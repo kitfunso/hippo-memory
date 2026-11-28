@@ -31,8 +31,8 @@ function withDb<T>(root: string, fn: (db: DatabaseSyncLike) => T): T {
 }
 
 function toV64(db: DatabaseSyncLike): void {
-  db.exec(`DROP INDEX ${ACTOR_TS}`);
-  db.exec(`DROP INDEX ${ACTOR_OP_TS}`);
+  db.exec(`DROP INDEX IF EXISTS ${ACTOR_TS}`);
+  db.exec(`DROP INDEX IF EXISTS ${ACTOR_OP_TS}`);
   setMeta(db, 'schema_version', '64');
   db.exec('PRAGMA user_version = 64');
 }
