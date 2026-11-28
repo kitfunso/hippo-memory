@@ -412,7 +412,7 @@ class HippoSync:
         since: str | None = None,
         limit: int | None = None,
     ) -> list[AuditEvent]:
-        """GET /v1/audit. Read audit events scoped to the caller's tenant."""
+        """GET /v1/audit. A member or viewer reads the rows it wrote in its tenant; an admin reads the tenant."""
         params: dict[str, Any] = {}
         if op is not None:
             params["op"] = op
