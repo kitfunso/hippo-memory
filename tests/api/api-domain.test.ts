@@ -379,4 +379,33 @@ describe('api domain — archive_raw / auth / audit', () => {
     expect(bAll.length).toBe(1);
     expect(bAll[0]!.targetId).toBe('b1');
   });
+
+  it('auditList gives a member or viewer only the rows its own subject wrote', async () => {
+    const db = openHippoDb(home);
+    try {
+      appendAuditEvents(db, [{ tenantId: 'tenant-a', actor: 'api_key:m1', op: 'remember', targetId: 'a1' }]);
+      appendAuditEvents(db, [{ tenantId: 'tenant-a', actor: 'api_key:m2', op: 'remember', targetId: 'a2' }]);
+      appendAuditEvents(db, [{ tenantId: 'tenant-a', actor: 'viewer-1', op: 'recall', targetId: 'a3' }]);
+      appendAuditEvents(db, [{ tenantId: 'tenant-a', actor: 'cli', op: 'forget', targetId: 'a4' }]);
+      appendAuditEvents(db, [{ tenantId: 'tenant-b', actor: 'api_key:m1', op: 'remember', targetId: 'b1' }]);
+    } finally {
+      closeHippoDb(db);
+    }
+
+    const member = apiCtx(home, 'tenant-a', { subject: 'api_key:m1', role: 'member' });
+    expect((await auditList(member, {})).map((e) => e.targetId)).toEqual(['a1']);
+
+    const viewer = apiCtx(home, 'tenant-a', { subject: 'viewer-1', role: 'viewer' });
+    expect((await auditList(viewer, {})).map((e) => e.targetId)).toEqual(['a3']);
+
+    const admin = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
+    expect((await auditList(admin, {})).map((e) => e.targetId)).toEqual(['a4', 'a3', 'a2', 'a1']);
+
+    const rowByM2 = (await auditList(admin, {})).find((e) => e.targetId === 'a2')!;
+    const ignoring = {
+      ...member,
+      store: { ...member.store, auditLog: { listAuditEvents: async () => [rowByM2] } },
+    };
+    await expect(auditList(ignoring, {})).rejects.toThrow('audit store ignored the actor filter');
+  });
 });

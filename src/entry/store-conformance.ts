@@ -2,6 +2,7 @@
 // describe, it and expect, so the package imports no test framework.
 import { NotFoundError } from '../base/errors/api-errors.js';
 import type { HippoStore } from '../base/ports/store-index.js';
+import type { AuditOp } from '../base/records/audit-ops.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
@@ -61,6 +62,66 @@ function revoke(
   return store.keyWrites.changeApiKey('revoke', { tenantId, keyId, actor: 'conformance', at });
 }
 
+const AUDIT_ROWS: readonly (readonly [string, string, AuditOp, string])[] = [
+  ['conf-a', 'conformance:a', 'remember', 't1'],
+  ['conf-a', 'conformance:a', 'forget', 't2'],
+  ['conf-a', 'conformance:b', 'remember', 't3'],
+  ['conf-a', 'conformance:a', 'remember', 't4'],
+  ['conf-a', 'conformance:b', 'recall', 't5'],
+  ['conf-b', 'conformance:a', 'remember', 't6'],
+];
+
+async function seedAuditRows(store: HippoStore) {
+  for (const [tenantId, actor, op, targetId] of AUDIT_ROWS) {
+    await store.appendAuditEvents([{ tenantId, actor, op, targetId }]);
+  }
+}
+
+const targetsOf = (rows: readonly { targetId: string | null }[]) =>
+  JSON.stringify(rows.map((row) => row.targetId));
+
+function auditReadChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: audit reads', () => {
+    it('reads only the rows the actor wrote in the asking tenant, newest first', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const mine = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'conformance:a',
+        });
+        expect(targetsOf(mine)).toBe('["t4","t2","t1"]');
+      }));
+
+    it('narrows by op as well as by actor', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const remembered = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'conformance:a',
+          op: 'remember',
+        });
+        expect(targetsOf(remembered)).toBe('["t4","t1"]');
+      }));
+
+    it('counts the limit over the actor rows alone, and resumes below a position', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const query = { tenantId: 'conf-a', actor: 'conformance:a', limit: 1 };
+        const first = await store.auditLog.listAuditEvents(query);
+        expect(targetsOf(first)).toBe('["t4"]');
+        const last = first[0];
+        const second = await store.auditLog.listAuditEvents({
+          ...query,
+          after: last === undefined ? undefined : { key: last.ts, id: last.id },
+        });
+        expect(targetsOf(second)).toBe('["t2"]');
+      }));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
  * empty store for each. */
 export function runStoreConformance(
@@ -99,4 +160,6 @@ export function runStoreConformance(
         expect((await store.findApiKey(key.keyId))?.revokedAt).toBe(null);
       }));
   });
+
+  auditReadChecks(runner, open);
 }

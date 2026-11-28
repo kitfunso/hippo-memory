@@ -599,10 +599,22 @@ describe('personal memories walk (plan lane T)', () => {
     expect((await recallIds(keys.B.plaintext, route)).status).toBe(403);
   });
 
-  it("GET /v1/audit names A's write by actor and memory id and holds no row text", async () => {
-    for (const who of ['A', 'B'] as const) {
-      expect((await http(keys[who].plaintext, 'GET', '/v1/audit?op=remember&limit=1000')).status, who).toBe(403);
-    }
+  it("GET /v1/audit gives A its own write by actor and memory id, B only B's rows, and holds no row text", async () => {
+    await post(keys.B.plaintext, { content: 'ochrequay ledger note for the audit read' });
+    const rowsOf = async (who: 'A' | 'B') => {
+      const r = await http(keys[who].plaintext, 'GET', '/v1/audit?op=remember&limit=1000');
+      expect(r.status, `${who}: ${r.text}`).toBe(200);
+      expect(r.text, who).not.toContain('zircon-kettle');
+      expect(r.text, who).not.toContain('quillonmarsh');
+      return json<Array<{ actor: string; targetId: string | null }>>(r);
+    };
+    const aRows = await rowsOf('A');
+    expect(aRows.every((e) => e.actor === `api_key:${keys.A.keyId}`)).toBe(true);
+    expect(aRows.find((e) => e.targetId === ids.aZircon)?.actor).toBe(`api_key:${keys.A.keyId}`);
+    const bRows = await rowsOf('B');
+    expect(bRows.length).toBeGreaterThan(0);
+    expect(bRows.every((e) => e.actor === `api_key:${keys.B.keyId}`)).toBe(true);
+    expect(bRows.some((e) => e.targetId === ids.aZircon)).toBe(false);
     for (const who of ['ADM'] as const) {
       const r = await http(keys[who].plaintext, 'GET', '/v1/audit?op=remember&limit=1000');
       expect(r.status, `${who}: ${r.text}`).toBe(200);

@@ -33,5 +33,4 @@ export const ADMIN_LEVEL = new Map([
   ['POST /v1/quarantine/:id/approve', 'admin'],
   ['POST /v1/quarantine/:id/reject', 'admin'],
   ['POST /v1/quarantine/:id/edit', 'admin'],
-  ['GET /v1/audit', 'admin'],
 ]);

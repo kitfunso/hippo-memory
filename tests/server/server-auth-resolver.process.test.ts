@@ -22,6 +22,7 @@ import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 import { createApiKey, type CreateApiKeyResult } from '../../src/store/sqlite/keys/auth.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { openHippoDb, closeHippoDb, getHippoDbPath } from '../../src/db/index.js';
+import { appendAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
 import type { AuditEvent } from '../../src/base/ports/store/types.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -229,6 +230,24 @@ describe('auth resolver tenant boundary', () => {
     expect((await get('/v1/audit?tenant=default', EXT)).status).toBe(403);
     expect((await get('/v1/audit', EXT)).status).toBe(200);
     expect((await get('/v1/audit?tenant=ext-tenant', EXT)).status).toBe(200);
+  });
+
+  it('gives a resolver member only the audit rows its own subject wrote', async () => {
+    await start(tokenResolver());
+    expect((await post('/v1/memories', EXT, { content: 'resolver member wrote this' })).status).toBe(200);
+    const db = openHippoDb(home);
+    try {
+      appendAuditEvents(db, [{ tenantId: 'ext-tenant', actor: 'user-2', op: 'remember', targetId: 'u2' }]);
+    } finally {
+      closeHippoDb(db);
+    }
+    const res = await get('/v1/audit', EXT);
+    expect(res.status).toBe(200);
+    // SAFETY: a 200 from this route is an array of audit rows.
+    const rows = (await res.json()) as AuditEvent[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.actor === 'user-1')).toBe(true);
+    expect(rows.some((r) => r.op === 'remember')).toBe(true);
   });
 
   it('still lets an API-key admin read another tenant audit log', async () => {
