@@ -369,6 +369,8 @@ describe('auth resolver sanitising', () => {
     'post-compact',
     'recall',
     'agent-memories',
+    'buildDag',
+    'quality-repair',
   ])('rejects reserved subject %s', async (subject) => {
     await start(tokenResolver({ subject }));
     expect((await get('/v1/memories?q=x', EXT)).status).toBe(401);
@@ -497,11 +499,25 @@ describe('exported authRevoke for add-ons', () => {
 });
 
 describe('isReservedActor', () => {
-  it.each(['cli', 'CLI:x', 'api_key:k1', 'system:addon:u1', 'localhost:cli'])('is true for %s', (s) => {
+  it.each([
+    'cli',
+    'CLI:x',
+    'api_key:k1',
+    'system:addon:u1',
+    'localhost:cli',
+    'dashboard',
+    'batch',
+    'sleep-batch',
+    'Sleep-Batch:x',
+    'conformance',
+    'quality-repair',
+    'buildDag',
+    'buildEntityProfiles',
+  ])('is true for %s', (s) => {
     expect(isReservedActor(s)).toBe(true);
   });
 
-  it.each(['clinton@corp', 'alice@corp', 'systems-team'])('is false for %s', (s) => {
+  it.each(['clinton@corp', 'alice@corp', 'systems-team', 'batchelor@corp'])('is false for %s', (s) => {
     expect(isReservedActor(s)).toBe(false);
   });
 });

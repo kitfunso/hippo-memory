@@ -119,8 +119,6 @@ type ContextOptions = AuthOptions &
   > &
   Partial<Pick<ResolvedServeOptions, 'callers' | 'signal' | 'ledgerStore'>>;
 
-// Built-in actors are the bare names below or `<name>:<detail>`; a plain prefix would also reject
-// `clinton@corp`.
 const RESERVED_ACTOR_NAMES = [
   'api_key',
   'localhost',
@@ -132,6 +130,13 @@ const RESERVED_ACTOR_NAMES = [
   'post-compact',
   'recall',
   'agent-memories',
+  'dashboard',
+  'batch',
+  'sleep-batch',
+  'conformance',
+  'quality-repair',
+  'builddag',
+  'buildentityprofiles',
 ] as const;
 
 /** Add-ons call this to refuse a subject that would collide with a built-in actor. */
