@@ -9,6 +9,7 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
 [![CI](https://github.com/kitfunso/hippo-memory/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/kitfunso/hippo-memory/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/kitfunso/hippo-memory/blob/master/LICENSE)
 [![website](https://img.shields.io/badge/website-hippo--memory.com-7c3aed)](https://hippo-memory.com)
+[![Glama MCP server](https://img.shields.io/badge/MCP-Glama-37a169)](https://glama.ai/mcp/servers/kitfunso/hippo-memory)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
