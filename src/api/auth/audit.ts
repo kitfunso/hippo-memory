@@ -24,16 +24,23 @@ export interface AuditListOptions {
   after?: KeysetPosition;
 }
 
-/** Read audit events scoped to `ctx.tenantId` on the store the request runs on. Read-only, no
+/** Read audit events scoped to `ctx.tenantId` on the store the request runs on. A member or
+ * viewer reads only the rows its own subject wrote; an admin reads the tenant. Read-only, no
  * audit emit. */
 export async function auditList(ctx: Context, opts: AuditListOptions): Promise<AuditEvent[]> {
-  return ctx.store.auditLog.listAuditEvents({
+  const actor = ctx.actor.role === 'admin' ? undefined : ctx.actor.subject;
+  const rows = await ctx.store.auditLog.listAuditEvents({
     tenantId: ctx.tenantId,
     op: opts.op,
     since: opts.since,
     limit: opts.limit,
     after: opts.after,
+    actor,
   });
+  if (actor !== undefined && rows.some((e) => e.actor !== actor)) {
+    throw new Error('audit store ignored the actor filter');
+  }
+  return rows;
 }
 
 /** The pass that removes audit errors; it leads the reason on each forget row. */

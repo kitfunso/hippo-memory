@@ -239,7 +239,6 @@ export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): 
   const since = auditSinceParam(query.get('since'));
   const limit = auditLimitParam(query.get('limit'));
   const after = parseCursor(query.get('cursor'), 'string', 'integer');
-  // ?tenant=<t> reads another tenant (e.g. '__host__' for consolidate rows); admin only.
   const tenantOverride = query.get('tenant');
   if (tenantOverride !== null && tenantOverride !== '') validateIdSegment(tenantOverride, 'tenant');
   const crossTenant =
