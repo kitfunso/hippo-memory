@@ -5,6 +5,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 import { log } from '../../src/base/util/log.js';
+import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { hostMismatch, mismatchSender, parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
 import {
   SECRET,
@@ -176,6 +177,34 @@ describe('POST /v1/connectors/github/events on GHES', () => {
     const row = liveRaws('github://ghes.example.com/acme/repo/issue/42')[0];
     expect(row?.tags).toContain('repo:ghes.example.com/acme/repo');
     expect(row?.scope).toBe('quarantine:private:github:public:ghes.example.com/acme/repo');
+  });
+
+  it('G7. a malformed envelope from another server parks as host_mismatch in the tenant its repository routes to', async () => {
+    const db = openHippoDb(root);
+    try {
+      db.prepare(`INSERT INTO github_repositories (repo_full_name, tenant_id, added_at) VALUES (?, ?, ?)`).run(
+        'acme/repo',
+        'tenant-b',
+        new Date().toISOString(),
+      );
+    } finally {
+      closeHippoDb(db);
+    }
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+    try {
+      const body = JSON.stringify({ ...JSON.parse(issueBody({ installationId: null })), installation: { id: {} } });
+      const headers = { ...defaultHeaders(body, 'issues', 'g7'), 'x-github-enterprise-host': 'other.example.com' };
+      const res = await postWebhook(handle.port, body, headers);
+      expect(await jsonAs<{ ok: boolean; status: string }>(res)).toEqual({ ok: true, status: 'dlq' });
+    } finally {
+      warn.mockRestore();
+    }
+
+    const store = sqliteStore(root);
+    expect(await store.connectorEvents.deadLetters('github', 'tenant-b', { limit: 10 })).toMatchObject([
+      { bucket: 'host_mismatch' },
+    ]);
+    expect(await store.connectorEvents.deadLetters('github', 'default', { limit: 10 })).toEqual([]);
   });
 });
 
