@@ -30,8 +30,9 @@ export interface QueryAuditOptions {
   op?: AuditOp;
   since?: string;
   limit?: number;
-  /** Resume below a position; `key` is the row's ts. A prune can delete that row between two
-   * pages, so a store resumes from the position itself and a missing row changes nothing. */
+  /** Resume below a (ts, id) position; `key` is the row's ts. The position need not name a row this
+   * read can see, since a prune can delete it between two pages and an admin cursor can carry any
+   * position. A store compares (ts, id) and never looks the row up. */
   after?: KeysetPosition;
   /** Only the rows this actor wrote, matched exactly. A store must honour it: a member's audit read relies on it. */
   actor?: string;

@@ -123,40 +123,94 @@ function auditReadChecks(
   });
 }
 
-const PRUNED_READS: readonly { tenantId: string; actor?: string }[] = [
+interface AuditRead {
+  tenantId: string;
+  actor?: string;
+}
+
+interface AuditPosition {
+  readonly key: string;
+  readonly id: number;
+}
+
+const PRUNED_TENANT_READS: readonly AuditRead[] = [
   { tenantId: 'conf-a' },
   { tenantId: 'conf-a', actor: 'conformance:a' },
 ];
 
+const OTHER_TENANT_READS: readonly AuditRead[] = [
+  { tenantId: 'conf-b' },
+  { tenantId: 'conf-b', actor: 'conformance:a' },
+];
+
+async function seedAndTakePosition(store: HippoStore) {
+  await seedAuditRows(store);
+  await store.appendAuditEvents([
+    { tenantId: 'conf-b', actor: 'conformance:a', op: 'remember', targetId: 't8' },
+  ]);
+  const [page] = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', limit: 1 });
+  if (page === undefined) throw new Error('the admin read of conf-a answered no row');
+  const cursor: AuditPosition = { key: page.ts, id: page.id };
+  return { cursor, targetId: page.targetId };
+}
+
+async function readBelowPosition(store: HippoStore, read: AuditRead, cursor: AuditPosition) {
+  const listing = await store.auditLog.listAuditEvents(read);
+  const expected = listing.filter(
+    (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
+  );
+  const resumed = await store.auditLog.listAuditEvents({ ...read, after: cursor });
+  return { listing, expected, resumed };
+}
+
+async function expectResumeKeepsOlderRows(
+  store: HippoStore,
+  expect: ConformanceRunner['expect'],
+  read: AuditRead,
+  cursor: AuditPosition,
+): Promise<void> {
+  const { listing, expected, resumed } = await readBelowPosition(store, read, cursor);
+  expect(expected.length > 0).toBe(true);
+  expect(expected.length < listing.length).toBe(true);
+  expect(targetsOf(resumed)).toBe(targetsOf(expected));
+}
+
+async function expectResumeFromOtherTenant(
+  store: HippoStore,
+  expect: ConformanceRunner['expect'],
+  read: AuditRead,
+): Promise<void> {
+  const { cursor } = await seedAndTakePosition(store);
+  await expectResumeKeepsOlderRows(store, expect, read, cursor);
+}
+
 async function expectResumeAfterPrune(
   store: HippoStore,
   expect: ConformanceRunner['expect'],
-  read: { tenantId: string; actor?: string },
 ): Promise<void> {
   if (!hasGroup(store, 'auditMaintenance')) return;
-  await seedAuditRows(store);
-  const [page] = await store.auditLog.listAuditEvents({ ...read, limit: 1 });
-  expect(page === undefined).toBe(false);
-  if (page === undefined) return;
-  const cursor = { key: page.ts, id: page.id };
-  await store.auditMaintenance.pruneAuditRows({
+  const { cursor, targetId } = await seedAndTakePosition(store);
+  const pruned = await store.auditMaintenance.pruneAuditRows({
     tenantId: 'conf-a',
     cutoff: new Date(Date.parse(cursor.key) + 1).toISOString(),
     actor: 'conformance:a',
     olderThanDays: 0,
     dryRun: false,
   });
+  expect(pruned > 0).toBe(true);
   await store.appendAuditEvents([
-    { tenantId: 'conf-a', actor: 'conformance:a', op: 'remember', targetId: 't8' },
+    { tenantId: 'conf-a', actor: 'conformance:a', op: 'remember', targetId: 't9' },
   ]);
-  const listing = await store.auditLog.listAuditEvents(read);
-  expect(listing.some((row) => row.id === cursor.id)).toBe(false);
-  expect(listing.length > 0).toBe(true);
-  const below = listing.filter(
-    (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
-  );
-  const resumed = await store.auditLog.listAuditEvents({ ...read, after: cursor });
-  expect(targetsOf(resumed)).toBe(targetsOf(below));
+  const left = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
+  expect(left.some((row) => row.targetId === targetId)).toBe(false);
+  for (const read of PRUNED_TENANT_READS) {
+    const { listing, expected, resumed } = await readBelowPosition(store, read, cursor);
+    expect(listing.length > 0).toBe(true);
+    expect(targetsOf(resumed)).toBe(targetsOf(expected));
+  }
+  for (const read of OTHER_TENANT_READS) {
+    await expectResumeKeepsOlderRows(store, expect, read, cursor);
+  }
 }
 
 function auditActorChecks(
@@ -181,11 +235,14 @@ function auditActorChecks(
         expect(targetsOf(none)).toBe('[]');
       }));
 
-    it('resumes from a cursor whose row a prune deleted, and reads nothing below it', async () => {
-      for (const read of PRUNED_READS) {
-        await withStore(open, (store) => expectResumeAfterPrune(store, expect, read));
+    it("resumes from a position another tenant's page returned", async () => {
+      for (const read of OTHER_TENANT_READS) {
+        await withStore(open, (store) => expectResumeFromOtherTenant(store, expect, read));
       }
     });
+
+    it('resumes from a position whose row a prune deleted', () =>
+      withStore(open, (store) => expectResumeAfterPrune(store, expect)));
   });
 }
 

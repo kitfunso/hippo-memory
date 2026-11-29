@@ -11,11 +11,13 @@ runPackagedConformance();
 
 const FROZEN_AT = '2026-03-01T12:00:00.000Z';
 const AUDIT_GROUPS = ['store conformance: audit reads', 'store conformance: audit actor match'];
+const OTHER_GROUPS = ['store conformance: key writes'];
 const TIED_STORES = [
   ['sqliteStore', (): HippoStore => sqliteStore(makeRoot('tied-conformance'))],
   ['the port-only store', (): HippoStore => portOnlyStore(makeRoot('tied-conformance'))],
 ] as const;
-const registered: string[] = [];
+const kept: string[] = [];
+const dropped: string[] = [];
 
 describe('the audit groups with every row on one timestamp', () => {
   beforeAll(() => {
@@ -40,8 +42,11 @@ describe('the audit groups with every row on one timestamp', () => {
     runStoreConformance(
       {
         describe: (name, body) => {
-          if (!name.startsWith('store conformance: audit')) return;
-          registered.push(name);
+          if (!name.startsWith('store conformance: audit')) {
+            dropped.push(name);
+            return;
+          }
+          kept.push(name);
           describe(name, body);
         },
         it,
@@ -50,7 +55,8 @@ describe('the audit groups with every row on one timestamp', () => {
       open,
     );
   });
-  it('registers exactly the audit groups of the suite on each store', () => {
-    expect(registered).toEqual(TIED_STORES.flatMap(() => AUDIT_GROUPS));
+  it('registers exactly the audit groups of the suite on each store, and drops the others', () => {
+    expect(kept).toEqual(TIED_STORES.flatMap(() => AUDIT_GROUPS));
+    expect(dropped).toEqual(TIED_STORES.flatMap(() => OTHER_GROUPS));
   });
 });

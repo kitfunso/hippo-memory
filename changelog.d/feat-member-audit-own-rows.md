@@ -4,7 +4,7 @@
 - **A resolver subject equal to a built-in actor is now refused.** `dashboard`, `batch`, `sleep-batch`, `conformance`, `quality-repair`, `buildDag` and `buildEntityProfiles`, or any of them followed by `:...`, in any case, join `cli`, `sleep` and the other reserved names. A signed-in person can no longer read rows that hippo writes under those names.
 - **Schema v65 adds two audit indexes.** They keep a member's read fast at any audit size, with or without `?op=`. They build once, on the first open after the upgrade. `min_compatible_binary` does not move, so an older binary still opens the store.
 - **Failure and compaction capture rows name the caller's subject.** From this release on, the audit rows that `captureFailureForCaller` and `saveCompactionItemsForCaller` write carry the caller's subject as the actor (for a key, `api_key:<id>`), as every other request-path writer does, and not the key's owner. An owned key reads those rows on `GET /v1/audit`. Rows written before this release keep the owner as their actor.
-- **`runStoreConformance` checks a resume from a cursor whose row a prune deleted.** A prune can delete the row that a cursor names between two pages. The suite prunes that row, then resumes from its cursor: the store must read nothing below it, and must not start again from page one. A store that needs the cursor's row to exist fails it.
+- **`runStoreConformance` checks a resume from a position that names no row the read can see.** The suite resumes from a position another tenant's page returned, and from a position whose row a prune deleted. A store that looks the row up, or starts again from page one, fails. A store without `auditMaintenance` runs the first case only, since no port method of its deletes an audit row.
 
 ### Fixed
 

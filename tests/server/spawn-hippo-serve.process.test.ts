@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { setImmediate as nextTick } from 'node:timers/promises';
+import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { hippoServe } from '../_helpers/spawn-hippo.js';
 
@@ -44,7 +44,7 @@ describe('hippoServe', () => {
     try {
       const served = hippoServe(['serve', '--port', '0'], { cwd: workspace, env: serveEnv(workspace) });
       await served.stop();
-      await nextTick();
+      await nextMacrotask();
       expect(unhandled).toEqual([]);
     } finally {
       process.off('unhandledRejection', onUnhandled);
