@@ -175,7 +175,7 @@ The plugin's MCP server starts in the plugin's folder, which has no store. For e
 3. Roots that lead to two or more stores get a tool error that names each project and asks you to open one project per window. The call saves and reads nothing.
 4. The global store, when the client sends no roots, the roots hold no store, or the answer is an empty list or an error. An error answer is not kept, so the next call asks again.
 
-The git folder is the root that holds the store, or else the first root that leads to it. `hippo_learn` reads that folder's git history, and `hippo_context` builds its automatic query from that folder's git state.
+The git folder is the root that holds the store, or else the first root that leads to it; a root that names a file counts as the folder that holds it. `hippo_learn` reads that folder's git history, and `hippo_context` builds its automatic query from that folder's git state.
 
 Copilot CLI 1.0.114 declares no roots capability and starts the plugin's MCP server in the plugin folder, so in the CLI the plugin's MCP tools save to the global store (`HIPPO_HOME`, by default `~/.hippo`). The hooks save to the project's store, which they find from the `cwd` in each hook payload. The `hippo` MCP entry that `hippo hook install copilot` writes starts in the project folder, so its tools use the project store.
 

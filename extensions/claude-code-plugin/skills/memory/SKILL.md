@@ -30,7 +30,7 @@ In Windows PowerShell, run `hippo.cmd` in place of `hippo`, as the plugin's hook
 
 `hippo remember` saves to the project's store. When it exits 1 with "No hippo store", the project has none: run the same command again with `--global`.
 
-The recall output gives each memory's id on its first line, such as `mem_f8eacd787ae9`, and marks a memory from the global store `[global]`. The store keeps one last recall, and another chat on the same store can replace it. So run `hippo outcome` with one `--id <id>` for each memory the task's recall showed, and send the `[global]` ids in a second call with `--global`. When the recall showed no memories, skip `hippo outcome`.
+The recall output gives each memory's id on its first line, such as `mem_f8eacd787ae9`, and marks a memory from the global store `[global]`. The store keeps one last recall, and another chat on the same store can replace it. So pass `hippo outcome` one `--id <id>` for each memory without `[global]`, and send the `[global]` ids in a second call with `--global`. Skip a call that has no ids, and skip `hippo outcome` when the recall showed no memories.
 
 ## When you learn something non-obvious
 
@@ -58,7 +58,7 @@ If the recalled memories were irrelevant:
 hippo outcome --bad
 ```
 
-In Copilot, add the ids and `--global` to `hippo outcome --good` and `--bad`, as the Copilot section says.
+In Copilot, pass one `--id` for each recalled memory without `[global]`, and send the `[global]` ids in a second call with `--global`, as the Copilot section says.
 
 ## When stuck or hitting repeated errors
 
