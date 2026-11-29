@@ -719,7 +719,7 @@ describe('backfillRepo', () => {
       ],
     });
 
-    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher, token: 't' });
+    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher, tokenSource: staticTokenSource('t') });
 
     const entries = loadAllEntries(root, 'default');
     const scopeOf = (suffix: string) => entries.find((e) => e.artifactRef?.endsWith(suffix))?.scope;
@@ -732,7 +732,12 @@ describe('backfillRepo', () => {
       issues: [{ items: [issueItem(3, '2026-05-03T10:00:00Z', false, 'NONE')], next: null, rateLimit: NO_RATE }],
     });
 
-    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher, token: 't', site: GHES_SITE });
+    await backfillRepo(ctx(root), {
+      repoFullName: REPO,
+      fetcher,
+      tokenSource: staticTokenSource('t'),
+      site: GHES_SITE,
+    });
 
     const row = loadAllEntries(root, 'default').find((e) => e.tags.includes('source:github'));
     expect(row?.artifactRef).toBe('github://ghes.example.com/acme/demo/issue/3');
