@@ -29,7 +29,12 @@ export interface GitHubBackfillPage {
   readonly rateLimit: RateLimitInfo;
 }
 
-export type GitHubFetcher = (args: { url: string; token: string }) => Promise<GitHubBackfillPage>;
+/** `listUrl` is the first page of the list; an error names it, since a later `url` is a link the server chose. */
+export type GitHubFetcher = (args: {
+  url: string;
+  token: string;
+  listUrl?: string;
+}) => Promise<GitHubBackfillPage>;
 
 /** Asked before every request, so a token that expires mid-run is replaced in time. */
 export type GitHubTokenSource = () => Promise<string>;
@@ -83,8 +88,12 @@ export function tokenScrub(...tokens: readonly string[]): Scrub {
 /** The one exit for a thrown error: its message, stack and cause chain pass the scrub, whichever site threw it. */
 export function scrubFailure<E>(err: E, scrub: Scrub): Error {
   if (!(err instanceof Error)) return safeCause(err, scrub);
-  err.message = scrub(err.message);
-  if (err.stack !== undefined) err.stack = scrub(err.stack);
+  try {
+    err.message = scrub(err.message);
+    if (err.stack !== undefined) err.stack = scrub(err.stack);
+  } catch {
+    return safeCause(err, scrub);
+  }
   if (err.cause !== undefined) err.cause = safeCause(err.cause, scrub);
   if (err instanceof GitHubFetchError) {
     Object.assign(err, {
@@ -128,9 +137,8 @@ const GITHUB_MAX_REPLY_BYTES = 32 * 1024 * 1024;
  * The items of a 200 list reply. A body that is not JSON, is over the cap or is not an array
  * throws, so it never reaches ingest as items.
  */
-async function readItems(res: Response, url: string, scrub: Scrub): Promise<JsonValue[]> {
-  // The path only: a `next` link comes from the server, so its query string is not ours to print.
-  const path = new URL(url).pathname;
+async function readItems(res: Response, listUrl: string, scrub: Scrub): Promise<JsonValue[]> {
+  const path = new URL(listUrl).pathname;
   let body: JsonValue;
   try {
     body = await readCappedJson(res, GITHUB_MAX_REPLY_BYTES);
@@ -160,8 +168,37 @@ async function errorExcerpt(res: Response, scrub: Scrub): Promise<string> {
   return scrub(body).slice(0, ERROR_BODY_SNIPPET_CHARS);
 }
 
+function linkHoldsToken(raw: string, href: string, token: string): boolean {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(href);
+  } catch {
+    return true;
+  }
+  const lowered = token.toLowerCase();
+  return [raw, href, decoded].some((form) => {
+    const text = form.toLowerCase();
+    return redactTokenWindows(text, lowered) !== text;
+  });
+}
+
+function checkedNext(raw: string | null, token: string, named: string): string | null {
+  if (raw === null) return null;
+  const href = tryParseUrl(raw)?.href ?? raw;
+  if (linkHoldsToken(raw, href, token)) {
+    throw new Error(`GitHub request to ${named} returned a next-page link that carries the token`);
+  }
+  return href;
+}
+
 // SHORTCUT: the scrubs inside fetchPage repeat the exit scrub in realGitHubFetcher as defence in depth.
-async function fetchPage(url: string, token: string, scrub: Scrub): Promise<GitHubBackfillPage> {
+async function fetchPage(
+  url: string,
+  token: string,
+  scrub: Scrub,
+  listUrl: string,
+): Promise<GitHubBackfillPage> {
+  const named = hostAndPath(listUrl);
   const res = await fetchWithRetry(
     url,
     {
@@ -173,43 +210,33 @@ async function fetchPage(url: string, token: string, scrub: Scrub): Promise<GitH
     },
     { timeoutMs: GITHUB_TIMEOUT_MS },
   ).catch((err) => {
-    // A GHES host that never answers must name itself; a bare "fetch failed" leaves the operator guessing.
-    throw new Error(`GitHub request to ${hostAndPath(url)} failed: ${scrub(errorMessage(err))}`, {
+    throw new Error(`GitHub request to ${named} failed: ${scrub(errorMessage(err))}`, {
       cause: safeCause(err, scrub),
     });
   });
-  // A redirect to another origin would feed that server's body into this server's refs.
   const finalOrigin = res.url ? tryParseUrl(res.url)?.origin : undefined;
   if (finalOrigin !== undefined && finalOrigin !== new URL(url).origin) {
-    throw new Error(`GitHub request to ${hostAndPath(url)} was redirected to ${finalOrigin}`);
+    throw new Error(`GitHub request to ${named} was redirected to ${finalOrigin}`);
   }
   const headers = headersToRecord(res.headers);
   const rateLimit = parseRateLimit(headers, res.status);
 
-  // Don't silently turn 401/403/404/500 into empty pages.
   if (res.status !== 200 && rateLimit.reason === 'none') {
-    throw new GitHubFetchError(res.status, await errorExcerpt(res, scrub), hostAndPath(url));
+    throw new GitHubFetchError(res.status, await errorExcerpt(res, scrub), named);
   }
 
-  const items = res.status === 200 ? await readItems(res, url, scrub) : [];
-  const next = parseNextLink(res.headers.get('link') ?? '');
-  // A link that echoes the token is refused whole, before it is checked, fetched or logged anywhere.
-  if (next !== null && scrub(next) !== next) {
-    throw new Error(
-      `GitHub request to ${hostAndPath(url)} returned a next-page link that carries the token`,
-    );
-  }
+  const items = res.status === 200 ? await readItems(res, listUrl, scrub) : [];
+  const next = checkedNext(parseNextLink(res.headers.get('link') ?? ''), token, named);
   return { items, next, rateLimit };
 }
 
-export const realGitHubFetcher: GitHubFetcher = async ({ url, token }) => {
-  // The window rule finds an echo only if the token's escaped form equals the token.
+export const realGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl }) => {
   if (!isGitHubTokenText(token)) {
     throw new Error("the GitHub token must use only letters, digits, '_', '.' and '-'");
   }
   const scrub = tokenScrub(token);
   try {
-    return await fetchPage(url, token, scrub);
+    return await fetchPage(url, token, scrub, listUrl ?? url);
   } catch (err) {
     throw scrubFailure(err, scrub);
   }

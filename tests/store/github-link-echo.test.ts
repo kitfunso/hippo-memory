@@ -15,8 +15,9 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 
 const WINDOW = 8;
 const { privateKey: APP_KEY } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const PAT = 'ghp_LINKECHOCANARY0123456789abcdefghijklmn';
-const MINTED = 'ghs_LINKMINTEDCANARY0123456789abcdefghijklm';
+const PAT = 'ghp_LINKECHOCANARYABCDEFGHIJKLMNOPQRSTUVWX';
+const MINTED = 'ghs_LINKMINTEDCANARYABCDEFGHIJKLMNOPQRSTUV';
+const ISSUES_PATH = '/api/v3/repos/acme/demo/issues';
 const REFUSAL = 'returned a next-page link that carries the token';
 
 type Page2 = (res: ServerResponse) => void;
@@ -71,9 +72,29 @@ async function serveLinks(next: (origin: string) => string, page2: Page2): Promi
   };
 }
 
-const samePath = (token: string) => (origin: string) =>
-  `${origin}/api/v3/repos/acme/demo/issues/echo/${token}/x?page=2`;
-const otherHost = (token: string) => () => `http://${token}.example.test/api/v3/repos/acme/demo/issues?page=2`;
+const withTabs = (token: string): string => token.replace(/.{4}/g, '$&\t');
+const percentEncoded = (token: string): string => Array.from(token, (c) => `%${c.charCodeAt(0).toString(16)}`).join('');
+
+const samePath = (token: string) => (origin: string) => `${origin}${ISSUES_PATH}/echo/${token}/x?page=2`;
+const otherHost = (token: string) => () => `http://${token}.example.test${ISSUES_PATH}?page=2`;
+const lowerCaseHost = (token: string) => () => `http://${token.toLowerCase()}.example.test${ISSUES_PATH}?page=2`;
+const normalizedPath = (token: string) => (origin: string) =>
+  `${origin}${ISSUES_PATH}/echo/${withTabs(token)}/x?page=2`;
+const encodedPath = (token: string) => (origin: string) =>
+  `${origin}${ISSUES_PATH}/echo/${percentEncoded(token)}/x?page=2`;
+
+type LinkFor = (token: string) => (origin: string) => string;
+
+const EXTRA_LINKS: ReadonlyArray<readonly [string, LinkFor]> = [
+  ['other-origin host in lower case', lowerCaseHost],
+  ['same-origin path that the URL parser normalizes into the token', normalizedPath],
+  ['same-origin path with the percent-encoded token', encodedPath],
+];
+const FETCHER_LINKS: ReadonlyArray<readonly [string, LinkFor]> = [
+  ['same-origin path', samePath],
+  ['other-origin host', otherHost],
+  ...EXTRA_LINKS,
+];
 
 async function failureOf(run: Promise<unknown>): Promise<Error> {
   try {
@@ -85,7 +106,8 @@ async function failureOf(run: Promise<unknown>): Promise<Error> {
   throw new Error('the fetch did not fail');
 }
 
-const leaked = (text: string, secret: string): string[] => tokenWindows(secret, WINDOW).filter((w) => text.includes(w));
+const leaked = (text: string, secret: string): string[] =>
+  tokenWindows(secret.toLowerCase(), WINDOW).filter((w) => text.toLowerCase().includes(w));
 
 describe('a Link next URL that echoes the token', () => {
   let server: LinkServer | undefined;
@@ -121,6 +143,7 @@ describe('a Link next URL that echoes the token', () => {
   const cases = (['pat', 'app'] as const).flatMap((auth) => [
     ...PAGE2.map(([name, page2]) => ({ auth, where: `same-origin path, page 2 is ${name}`, page2, link: samePath })),
     { auth, where: 'other-origin host', page2: PAGE2[0]![1], link: otherHost },
+    ...EXTRA_LINKS.map(([where, link]) => ({ auth, where, page2: PAGE2[0]![1], link })),
   ]);
 
   it.each(cases)('for $auth auth refuses a link with the token in its $where', async ({ auth, page2, link }) => {
@@ -139,16 +162,26 @@ describe('a Link next URL that echoes the token', () => {
     for (const jwt of jwts) expect(leaked(shown, jwt)).toEqual([]);
   });
 
-  it.each([
-    ['same-origin path', samePath],
-    ['other-origin host', otherHost],
-  ])('names only the request host and path in the fetcher error for an %s echo', async (_where, link) => {
-    server = await serveLinks(link(PAT), PAGE2[0]![1]);
-    const url = `${server.url}/api/v3/repos/acme/demo/issues?page=1`;
+  it.each(FETCHER_LINKS)(
+    'names only the request host and path in the fetcher error for an %s echo',
+    async (_where, link) => {
+      server = await serveLinks(link(PAT), PAGE2[0]![1]);
+      const url = `${server.url}${ISSUES_PATH}?page=1`;
 
-    const err = await failureOf(realGitHubFetcher({ url, token: PAT }));
+      const err = await failureOf(realGitHubFetcher({ url, token: PAT }));
 
-    expect(err.message).toBe(`GitHub request to ${server.url}/api/v3/repos/acme/demo/issues ${REFUSAL}`);
-    expect(leaked(chainText(err), PAT)).toEqual([]);
+      expect(err.message).toBe(`GitHub request to ${server.url}${ISSUES_PATH} ${REFUSAL}`);
+      expect(leaked(chainText(err), PAT)).toEqual([]);
+    },
+  );
+
+  it('names the first page, not the next link, when a later page fails', async () => {
+    server = await serveLinks(samePath('clean'), PAGE2[0]![1]);
+
+    const r = await backfill('pat', server.url);
+
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain(`backfill failed: GitHub 404 on ${server.url}${ISSUES_PATH}: not found`);
+    expect(server.page2Requests).toEqual([`${ISSUES_PATH}/echo/clean/x`]);
   });
 });

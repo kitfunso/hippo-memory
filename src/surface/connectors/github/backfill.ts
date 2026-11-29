@@ -156,7 +156,7 @@ async function drainStream(
   let maxUpdatedAt: string | null = null;
 
   while (url) {
-    const page = await fetchPagePastRateLimit(options, url);
+    const page = await fetchPagePastRateLimit(options, url, url0);
     pages++;
 
     for (const item of page.items) {
@@ -215,12 +215,13 @@ const MAX_RATE_LIMIT_WAIT_MS = 10 * MINUTE_MS;
 async function fetchPagePastRateLimit(
   options: DrainStreamOptions,
   url: string,
+  listUrl: string,
 ): Promise<GitHubBackfillPage> {
   const { fetcher, tokenSource, sleep } = options;
   let waitedMs = 0;
   for (let attempt = 1; ; attempt++) {
     const token = await tokenSource();
-    const page = await fetcher({ url, token });
+    const page = await fetcher({ url, token, listUrl });
     if (page.rateLimit.reason === 'none') return page;
     const waitMs = page.rateLimit.sleepSeconds * 1000;
     if (attempt >= MAX_RATE_LIMIT_ATTEMPTS || waitedMs + waitMs > MAX_RATE_LIMIT_WAIT_MS) {

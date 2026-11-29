@@ -5,6 +5,8 @@ import {
   parseNextLink,
   realGitHubFetcher,
   redactTokenWindows,
+  scrubFailure,
+  tokenScrub,
 } from '../../src/surface/connectors/github/octokit-client.js';
 import { paddedJsonResponse } from '../_helpers/padded-response.js';
 
@@ -256,4 +258,17 @@ describe('redactTokenWindows', () => {
       expect(() => redactTokenWindows('aa[token]', token)).toThrow('a token to redact must not hold [ or ]');
     },
   );
+});
+
+describe('scrubFailure', () => {
+  const TOKEN = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ab';
+
+  it('scrubs an error whose message has only a getter and does not throw', () => {
+    const err = new Error('unused');
+    Object.defineProperty(err, 'message', { get: () => `refused ${TOKEN}` });
+
+    const out = scrubFailure(err, tokenScrub(TOKEN));
+
+    expect(out.message).toBe('refused [token]');
+  });
 });

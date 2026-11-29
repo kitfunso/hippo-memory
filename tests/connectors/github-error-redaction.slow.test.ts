@@ -96,13 +96,30 @@ function fieldSegments(rng: Rng, token: string): string[] {
   return kinds.map((kind) => segmentText(rng, kind, token));
 }
 
+type Disguise = 'plain' | 'lowerCase' | 'tabbed' | 'percentEncoded';
+const DISGUISES: readonly Disguise[] = ['plain', 'lowerCase', 'tabbed', 'percentEncoded'];
+
+function disguised(text: string, disguise: Disguise): string {
+  switch (disguise) {
+    case 'plain':
+      return text;
+    case 'lowerCase':
+      return text.toLowerCase();
+    case 'tabbed':
+      return text.replace(/.{1,4}/g, '$&\t');
+    case 'percentEncoded':
+      return Array.from(Buffer.from(text), (b) => `%${b.toString(16).padStart(2, '0')}`).join('');
+  }
+}
+
 // The URL each reply field carries, built so that it still parses; segments are percent-encoded where a URL needs it.
 const FIELD_URLS = {
-  linkPath: (s) => `${ORIGIN}/repos/acme/app/issues/${s.map(encodeURIComponent).join('/')}?page=2`,
+  linkPath: (s, disguise) =>
+    `${ORIGIN}/repos/acme/app/issues/${s.map((t) => disguised(encodeURIComponent(t), disguise)).join('/')}?page=2`,
   linkQuery: (s) => `${LIST_URL}?${s.map((t, i) => `q${i}=${encodeURIComponent(t)}`).join('&')}`,
-  linkHost: (s) => `https://${s.map(hostSafe).join('.')}.example.test/x`,
+  linkHost: (s, disguise) => `https://${s.map((t) => disguised(hostSafe(t), disguise)).join('.')}.example.test/x`,
   location: (s) => `https://${s.map(hostSafe).join('.')}.example.test/x`,
-} satisfies Record<FieldKind, (segments: string[]) => string>;
+} satisfies Record<FieldKind, (segments: string[], disguise: Disguise) => string>;
 
 // fetch follows a 3xx and reports the target as `res.url`, so a Location echo reaches the client there.
 function replyFor(kind: FieldKind, target: string): () => Response {
@@ -146,7 +163,9 @@ function makeCase(rng: Rng): Case {
     .join('');
   const fieldUrls: Partial<Record<FieldKind, string>> = {};
   for (const kind of FIELD_KINDS) {
-    if (rng() < FIELD_SHARE) fieldUrls[kind] = FIELD_URLS[kind](fieldSegments(rng, token));
+    if (rng() < FIELD_SHARE) {
+      fieldUrls[kind] = FIELD_URLS[kind](fieldSegments(rng, token), DISGUISES[below(rng, DISGUISES.length)]!);
+    }
   }
   return { token, fieldUrls, body, copies, kinds: new Set(kinds) };
 }
@@ -186,9 +205,10 @@ describe('a GitHub reply that echoes the token', () => {
     if (outcome.err !== undefined) {
       log.warn(`github backfill failed: ${errorMessage(outcome.err)}`, errorFields(outcome.err));
     }
-    const text = `${outcomeText(outcome)}
-${logged.join('')}`;
-    return tokenWindows(token, WINDOW).filter((w) => text.includes(w));
+    const fold = kind === 'location' ? (t: string) => t : (t: string) => t.toLowerCase();
+    const text = fold(`${outcomeText(outcome)}
+${logged.join('')}`);
+    return tokenWindows(fold(token), WINDOW).filter((w) => text.includes(w));
   }
 
   it(`leaves no ${WINDOW}-character window of the token in ${CASES} generated cases`, async () => {
