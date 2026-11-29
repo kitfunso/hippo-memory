@@ -1,5 +1,47 @@
 # Changelog
 
+## 3.19.0 - 2026-11-26
+
+### Added
+
+- **`runConnectorCommand(ctx, argv)` on `hippo-memory/server` runs the `slack` and `github` CLI verbs on a store the caller hands in.** It takes the argv without the program name, such as `['github', 'dlq', 'replay', '12', '--force']`, and uses the CLI's own flags, help and exit codes. It resolves to that exit code. A store without the connector groups rejects with `StoreNotPortedError`. The standalone `--version`, `-v`, `--help`, `-h`, `help` and empty forms print the version or both verbs' usage and resolve to 0, as the CLI does, and `--version` after a verb prints the version without running it. A `tenantId` that is empty, blank, padded with spaces, or starts with `sess-` or `sess_`, rejects before any store call. The runner never opens hippo.db, so it writes to the handed store whatever `HIPPO_READ_ONLY` says, where the CLI's writes fail under it. These are operator calls that `ctx.tenantId` does not bound, so a host must gate them as admin. The semver promise covers the argv shape and the exit codes 0, 1, 2 and 3; the output text may change between releases. The type `ConnectorCommandContext` names what it takes: `tenantId`, `store`, `config`, and optionally `infra`, `callers` and `detached`.
+
+### Fixed
+
+- **GitHub dead-letter replay routes the tenant from the payload's installation and repository, as the webhook does.** Replay used to ingest every row into the caller's tenant. On an install with route rows, a replayed row now lands in the tenant today's routes name, or stays parked as `unroutable` (the retry count rises and nothing is ingested) unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. An install with no route rows replays into the caller's tenant, as before. A GitHub delivery whose installation id or repository full name has the wrong type now parks as `parse_error`, and a replay of such a row counts as a failed attempt with status `unhandled`.
+
+## 3.18.0 - 2026-11-26
+
+### Added
+
+- **`serve({ sleep })`: a server whose store is not hippo.db can run POST /v1/sleep its own way.** One runs at a time; a second call gets 503 with Retry-After 30. Unset, the route answers 501 on such a store, as before.
+
+### Changed
+
+- **POST /v1/sleep and auto-sleep run the hippo.db child only on a store that has the `consolidation` group.** A store spread from `sqliteStore()` without `consolidation` now answers 501 on POST /v1/sleep, or runs the host's own `sleep` when one is given, and starts no auto-sleep after writes; it used to start the hippo.db child. A store that is not hippo.db but holds `consolidation`, with no sleep given, now answers 501 before the role check, so a member key gets 501 where it got 403.
+
+## 3.17.2 - 2026-11-25
+
+### Security
+
+- **Promote on a shared store now asks the project write gate, with the row's own project.** `POST /v1/memories/:id/promote` asks `projectWriteGate` with the row's stored origin project, or null when it has none, after the row checks and before the audit row. A refusal answers 403 and writes no audit row. Before, promote trusted the project in the request body, so a key allowed one project could promote a row of another by naming that project, or by listing it as an alias. A row the caller cannot read answers 404 first and the gate is not asked. A personal row is never asked, because promote refuses it with 400. A user-global row asks with null, so a gate that refuses null for a bound key now refuses that promote too. `ProjectWriteCall.project` can now be a memory's stored origin, which never passed the caller-project name check (for example an older name with upper case). A gate should compare it as an opaque string. A row that changes project, is superseded or is deleted while the gate is asked answers 409, or 404 when the caller can no longer read it, or 400 when it turned personal, quarantined or secret, with no audit row. A server with no gate, and promote on a store that is not shared, work as before.
+
+## 3.17.1 - 2026-11-25
+
+### Fixed
+
+- **The local key keeps its flag on HTTP MCP.** A write that the server's own CLI key makes over `/mcp` now reaches the project write gate with `Actor.localKey` set, and the write screen treats it as the operator's write, as it does on REST. Before, `mcpContextFor` and `mcpActor` dropped the flag, so instruction-like text from the local key into a shared scope was held for review over MCP and kept over REST.
+
+## 3.17.0 - 2026-11-25
+
+### Added
+
+- **Four audit ops for SCIM group writes: `scim_group_create`, `scim_group_replace`, `scim_group_patch` and `scim_group_delete`.** An add-on that provisions groups over SCIM can write them, and `hippo audit list --op` and `GET /v1/audit?op=` accept them. Core writes none of them itself.
+
+### Changed
+
+- **A `latest` release now sends a `core-release` dispatch to a downstream CI.** The `release-dispatch` job in `npm-publish.yml` posts it after publish, from a `release-dispatch` environment limited to `v*.*.*` tags, and skips when its repo or token secret is unset. A failed dispatch never marks the release red.
+
 ## 3.16.0 - 2026-11-24
 
 ### Added

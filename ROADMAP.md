@@ -43,7 +43,7 @@
 | Next, 4 | EI2/EI10/EV1/EI11/EV6-EV9; required source adapters; EI15/CD11-CD14 | Deliver governed, low-touch memory and customer-defined value in an enterprise pilot | Scope one partner, required sources, identity provider and deployment. Close applicable access/derivation/revocation gates; configure one objective/metric contract and join permitted outcomes through Z10/Z2b. Include developer and administrator burden. Computer is not a prerequisite. | Keith; enterprise maintainer; customer administrator |
 | Next, 5; bounded development can accompany Now | CLF0/CLF1/CLF4/CLF12; CAE0-CAE4 | Improve a specific memory decision without unpredictable costs or recurring backend management | First compare one role at matched eligible candidates/input bounds against native and applicable Jev/local baselines, with quota controls and native fallback. Complete supported-surface conformance and independent task confirmation before adoption; extend all accepted CLEF roles one at a time. | Decision-layer/evaluation maintainer |
 | Alongside all priorities | MSG1-MSG6; canonical product facts; CAE6/CAE7; HG4 maintainer row; K8.6/CD10 registry submission (needs Keith's yes) | Give users consistent capability, setup, edition and evidence information | Correct current source copy, check roadmap IDs/references and affected tool contracts, then verify the tagged package, actual npm listing and deployed website through their release processes. A source commit is not publication evidence. | Product/release maintainer |
-| Later or separately gated research | Wider CLF rollout/private serving; CAE9; optional CW; S2/S8 where justified; HG3 outcome-benchmark runs after Z0 stage 0, then the HG claim gate; SI6 graded-work lessons after Z0 stage 2; LC4/Track G and grant research; AC0-AC3/AC8 admin console after the first partner security review | Retain optional capabilities only when they improve useful outcomes or total burden against simpler baselines | Keep required runtime coverage visible; register role-specific comparisons, data floors, deployment/permission checks and retain/reject decisions. No provider, learning system or agent dispatcher becomes required for ordinary memory. | Relevant track maintainer; Keith |
+| Later or separately gated research | Wider CLF rollout/private serving; CAE9; optional CW; S2/S8 where justified; HG3 outcome-benchmark runs after Z0 stage 0, then the HG claim gate; SI6 graded-work lessons after Z0 stage 2; LC4/Track G and grant research; AC0-AC3/AC8 admin console after the first partner security review; RR1/RR2 Raw-RAG retrieval and sleep checks, RR3 deferred, RR4 public comparison | Retain optional capabilities only when they improve useful outcomes or total burden against simpler baselines | Keep required runtime coverage visible; register role-specific comparisons, data floors, deployment/permission checks and retain/reject decisions. No provider, learning system or agent dispatcher becomes required for ordinary memory. | Relevant track maintainer; Keith |
 
 **Operating rule.** Prefer one complete memory loop and a small number of bounded experiments over opening every track simultaneously. Engineering fixtures and development prototypes can proceed alongside Z0 prerequisites; task-benefit/default claims retain their independent gates. Measure repeat mistakes, quality, correction/supervision burden, total cost and latency. Simulated intervention counts are proxies; active human time needs its own registered pilot. Historical benchmark scores do not establish these outcomes.
 
@@ -1282,7 +1282,7 @@ Triggered by a community request on X (Sep 2026, attributed to @sophiamyang; the
 | `hippo wm push/read/flush` working memory | README "Working memory" | per-card scratchpad, cleared on handoff |
 | `hippo outcome --good/--bad`, `--error` 2x half-life | README "errors stick" | limit and failure signal per runtime (W3) |
 | `hippo share` / `hippo peers`, `owner` in the envelope | `src/cli.ts:9268-9330`, `MEMORY_ENVELOPE.md` | multi-agent attribution |
-| Hooks and MCP for Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi | `integrations/`, `extensions/` | the adapter layer; Grok Build and Muse Code are NOT covered today |
+| Hooks and MCP for Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi | `integrations/`, `extensions/` | the adapter layer; Grok Build, Muse Code, Junie and Antigravity are covered by an MCP entry from `hippo init` |
 | `hippo dashboard` web UI (localhost:3333) | README command table, `ui/` | the board view; the proposal called the UI "planned", it is shipped |
 | CS1 PreCompact capture + compact-resume hook | Part IV | first limit detector (W4) |
 
@@ -1356,7 +1356,7 @@ W0 and W1 first: small, close the last E2 item, no non-goal tension. W2 next. W3
 - **"corvicai" handoff tools**: not found; corvic.ai is an unrelated enterprise data platform. Dropped.
 - **Sophia Yang**: NumFOCUS lists her on the HoloViz steering committee and grant review, not the board; "ex-Mistral" unconfirmed. The post itself was not retrievable. Cite as an unverified community request.
 - **hippo "planned web UI"**: `hippo dashboard` is shipped. **Pi** is an integration the proposal omitted.
-- **Muse** = Muse Code (Meta), **Grok** = Grok Build (xAI); both real terminal agents with worktree isolation, neither integrated with hippo today.
+- **Muse** = Muse Code (Meta), **Grok** = Grok Build (xAI); both real terminal agents with worktree isolation, neither integrated with hippo today. Update (2026-11-25): Muse Code and Grok Build now get the hippo MCP entry from `hippo init` and `hippo hook install`.
 
 **Discipline note (same as Part V):** the proposal was LLM-authored and carried three attribution errors, one fabricated product and one overstated paper claim; every item above that cites a paper or a product was re-read at source before it landed here.
 
@@ -1555,7 +1555,7 @@ Part III found merge summaries are concatenations and DAG slice 1 cost 6.3pp. An
 
 **Bars from Anthropic's agent-memory post (added 2026-11-06).** Two numbers from "Components of agent memory" (Lance Martin, Anthropic, 2026-11-06, [post](https://www.anthropic.com/research/components-of-agent-memory)) set the bar for any new attempt. Shape: agents writing contract terms into one shared table kept 41 of 57 graded facts; one page per contract quoting its terms verbatim kept 57 of 57. So a derived memory keeps every source fact in a form that can be checked against its source, and today's concatenation merge is the losing shape. Size: a wiki built over a 115 KB corpus grew to 203 KB and "effectively abstracted nothing", so a summary larger than its sources fails before any eval runs. The gain to chase is the one the post measured: a maintained representation plus search saved about 20,000 tokens a question against search alone, which is TE3's token-at-accuracy curve. HG1's subject profiles are the representation these bars apply to first.
 
-**Merge default (added 2026-11-07).** Sleep's merge pass still writes "[Consolidated from N related memories]" concatenations (`src/domain/consolidate/merge.ts`), and both measurements of consolidation so far were losses: the 6.3pp above, and a slept store 3.6 points lower at hit@5 (README). A default measured to hurt should not stay on by assumption, and a retrieval floor is not the success measure either (Part XXIII). So the S4 sleep-hygiene prereg decides, with one condition added before it runs: hygiene with merge off and dedupe on. If that condition beats sleep as shipped on DreamBench-SWE pass rate, or ties it with fewer tokens, merge ships off by default and existing consolidated rows stay as they are.
+**Merge default (added 2026-11-07).** Sleep's merge pass still writes "[Consolidated from N related memories]" concatenations (`src/domain/consolidate/merge.ts`), and both measurements of consolidation so far were losses: the 6.3pp above, and a slept store 3.6 points lower at hit@5 (README). A default measured to hurt should not stay on by assumption, and a retrieval floor is not the success measure either (Part XXIII). So the S4 sleep-hygiene prereg decides, with one condition added before it runs: hygiene with merge off and dedupe on. If that condition beats sleep as shipped on DreamBench-SWE pass rate, or ties it with fewer tokens, merge ships off by default and existing consolidated rows stay as they are. Part XXVII adds outside evidence (Raw-RAG: atomic-fact extraction cost 19.62 points on MemoryAgentBench, and Mem0 scored higher with update and delete off) and RR2, which finds the sleep step behind the README loss.
 
 **Workflow adoption [planned].** Use CAE5's consolidation `build-eval` for evidence-preserving compression and task effects. A permitted optional merge/summary prompt can `hillclimb` on independently rebuilt development stores; retain both TE3 and TE5 confirmation gates.
 
@@ -1889,6 +1889,9 @@ The source is the `MemoryDoc` schema in supermemory's company-brain (`src/brain/
 **Procedural follow-up [planned].** CAE9 extends the write contract to evidence-backed lesson-to-skill drafts. Validate conditions, exceptions, applicability and source links before export; routine lesson capture remains automatic where the supported runtime and existing opt-ins allow it.
 
 **CLEF integration [planned; CLF6/CLF12, CAE10].** Add schema-bound subject-quality and source-support screening through the shared decision interface. Compare native rules, the registered Jev arm and CLEF on fresh cases; keep source support, scope, observation status and the recall floor fixed. Optional inference does not replace the source/drafting contract.
+
+#### SI4a. Unpin capture rules that pinned without a project [planned; added 2026-11-26]
+Before the producer fix that ships with the Hermes provider, a capture into the global store with no project (`hippo capture --global`, or a Claude Code or Codex session end in a folder with no project) pinned the rules it found. Those rows have source `capture`, the `from-user` tag and no origin project, and they reach every project's prompts. New captures no longer pin them, but the rows already pinned stay pinned, and hippo has no unpin verb. `hippo forget <id>` deletes one row, but it reads the nearest `.hippo` folder at or above the current directory and takes no `--global`, so a global store under a `HIPPO_HOME` with another name has no route at all. Add `--global` to `hippo forget`, then add a `hippo doctor` line that counts pinned capture rows with the `from-user` tag and no origin project in the global store, and a `hippo audit repair` rule that unpins them after a preview, with the backup and recovery route that repair gives every other rule. **Done when** `hippo doctor` reports 0 on a store that held such rows after `hippo audit repair --apply`, and each row is still recalled as a plain memory.
 
 #### SI5. Distil before the host deletes [planned, after SI4]
 Claude Code deletes session transcripts after 30 days by default (`cleanupPeriodDays`). Hippo distils a session only when its SessionEnd or PreCompact hook fires, so a crashed session, a session from before install, or one on a box without the hooks is lost for good. `hippo capture --backfill` sweeps transcripts older than 20 days whose session id has no capture yet and distils them. It never archives the raw transcript (Phase E6 cut: "Ingesting every raw transcript forever"). `hippo doctor` reports the host's retention and how many sessions are within 7 days of deletion with no capture. Gated on SI4, because backfilling today's capture quality would add junk faster. **Pitch, once SI4 and SI5 ship:** "Claude Code forgets your sessions after 30 days; hippo keeps what they taught."
@@ -2620,7 +2623,7 @@ Prioritize ChatGPT and Claude packaging around the existing core, then a demand-
 - ChatGPT: [plugins](https://developers.openai.com/plugins/concepts/plugins) can bundle MCP tools, skills and Codex/Work lifecycle hooks. Validate each mode; web installation does not deploy hook scripts. [MCP Events](https://developers.openai.com/plugins/build/mcp-events) deliver subscribed server updates into ChatGPT, not every user prompt back to Hippo.
 - Claude: package local MCP as a [Desktop extension](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop); reuse an authenticated remote endpoint for other [supported surfaces](https://support.claude.com/en/articles/11725091-when-to-use-desktop-and-web-connectors). Tool access alone does not establish automatic chat capture.
 - Grok: test [custom MCP connectors](https://docs.x.ai/grok/connectors). Grok Bot's [Remote HTTPS/Command routes](https://docs.x.ai/grok-bot/team-bots) need separate computer/store and private/team identity mapping.
-- Muse: identify the exact product/runtime and supported interface before allocating an adapter. Other clients start with a tested MCP recipe.
+- Muse: both products are identified. Muse Code (Meta's terminal agent) gets the hippo MCP entry from `hippo init` and `hippo hook install muse-code`. The Muse app reaches `hippo serve` /mcp through a Custom Connector (`integrations/grok-bot-and-muse.md`). Next step: a native Muse Code adapter on its [lifecycle hooks](https://dev.meta.ai/docs/muse-code/extending#hooks) (`SessionStart`, `UserPromptSubmit`, `PreCompact`, `SessionEnd`). Other clients start with a tested MCP recipe.
 
 First check protocol/transport, local Node/SQLite support, authentication/scope, actual invocation and offline behaviour. Remote access projects a chosen canonical store; no silent cloud replication. Enforce permissions on the server regardless of client approval UI. Keep raw trajectory exports as permitted evidence outside recall.
 
@@ -2663,7 +2666,7 @@ All available modes of these products remain in the coverage register. Missing c
 | Devin cloud | Keep AZ2's separate authentication, session/source and knowledge-exchange work. Establish an authorised automatic checkpoint source and durable selected-store route before claiming preservation; CLI/desktop lifecycle results do not establish cloud access. Track the missing capabilities rather than silently dual-write or rely on manual export. |
 | Grok conversations: web / mobile and other supported modes | Extend AZ3's official connector pilot with a separately verified automatic input/checkpoint source, persistence and restore path. Tool discovery or built-in memory is not a compaction event stream. Keep inaccessible history/lifecycle cases as explicit AZ6 blockers. |
 | Grok Bot: private / team / command / remote modes | Extend AZ3's Bot-computer and authenticated identity/store mapping. Verify permitted runtime/checkpoint/trajectory sources, group/private isolation, compaction/resets and installed scripts on the actual Bot computer. Do not infer a user laptop's hooks/store or automatic capture from remote MCP connectivity. |
-| Muse | Retain AZ3's unresolved product/runtime identification as an owned coverage blocker. Once the exact available agent is identified, register its official hooks/SDK/MCP route and test the same save/restore contract; a name alone is not evidence of a supported interface. |
+| Muse | The products are identified: Muse Code (Meta's terminal agent) through the local MCP entry that `hippo init` writes, and the Muse app through a Custom Connector to `hippo serve` /mcp (`integrations/grok-bot-and-muse.md`). Next step: a native Muse Code adapter on its lifecycle hooks (`SessionStart`, `UserPromptSubmit`, `PreCompact`, `SessionEnd`), tested against the same save/restore contract; a name alone is not evidence of a supported interface. |
 | Every other compatible MCP client and custom CLI / HTTP / TypeScript / Python agent | Provide the common adapter/capture contract and a registration recipe over Hippo's existing public surfaces. When a developer owns the harness, wire supported turn/message checkpoints and a before-compaction/trim/reset flush once, then operate automatically. For external clients, discover and verify their supported interfaces first. MCP memory tools alone do not report lifecycle events; never label tool-only connectivity as automatic preservation. New named clients enter AZ6's register and the same low-touch acceptance suite. |
 
 - **Durable before loss.** Capture supported material incrementally under S6, with stable runtime/session/turn/source identities and a progress cursor, so an early decision is not lost outside a last-message tail. At pre-compaction, flush already validated memory candidates and the applicable working-state checkpoint within the host's time budget. If semantic extraction must finish later, persist permitted bounded evidence as pending work before loss; distinguish a durable receipt from a saved lesson. Do not count an empty event record as memory preservation or depend solely on the newly compressed summary or a normal SessionEnd.
@@ -3638,3 +3641,57 @@ CD6's and CD12's readers open SQLite directly, and on a Postgres store the repor
 
 **Rejected.** A purge of the store. Compaction items sampled read as specific and dated; the defect is volume and scope, so the fix is at the producers. `hippo audit repair` stays the route for memories hippo wrote itself with a certain defect (dormant, with backup), and a new certain defect goes into its rules, never into a one-off script.
 
+## Part XXVII - 2026-11-28 update: lessons from Raw-RAG (RR1-RR4)
+
+**Why.** On 2026-11-28 Keith asked what hippo can learn from Raw-RAG after a widely shared post about it. The source is "Is Complex Agentic Memory Always Needed? Naive RAG Is Stronger Than We Thought" ([arXiv 2610.30755](https://arxiv.org/abs/2610.30755), 2026-10-22, code at [Litmeb/RAW-RAG](https://github.com/Litmeb/RAW-RAG)). The figures below come from the v1 PDF.
+
+**What it does.** It cuts raw chat, with timestamps, into 256-token windows that overlap by 32 tokens, and embeds them in a flat index. For each question it takes the 128 nearest windows. A cross-encoder (Cohere Rerank 3.5 or Qwen3-Reranker-4B) keeps 15, which are widened to full turns. The reader works out the state changes. There is no extraction, summary, graph or mutation.
+
+**What it reports.**
+- It ranks first in 6 of 7 benchmark-model settings across LoCoMo, LongMemEval, MEME and MemoryAgentBench.
+- On MemoryAgentBench, removing the reranker costs 3.92 points, showing one item costs 11.73 and a top 120 costs 14.57. Chunk sizes from 128 to 1,024 make no significant change. Adding atomic-fact extraction cuts the total from 48.32 to 28.70.
+- On LoCoMo, Mem0 with UPDATE replaced by ADD and DELETE replaced by NONE scores 69.42, against 67.36 with its full policy.
+- On BEAM-1M, ingest takes 0.3 h, against 3.2 to 27 h for the compared systems.
+
+**What does not carry over.** The paper tests offline chat QA only (its section 6.1). Hippo's success measure is repeat mistakes and task outcomes (Part XXIII), and chat QA is only a floor. Its readers (GPT-4o-mini, GPT-4.1-mini, DeepSeek-V4-Flash) differ from the readers in hippo's published rows, so its scores cannot sit beside ours under the official-setup rule.
+
+**What hippo already has.** On the chat benches, raw turns are stored as memories. Hippo also has the lead-in field, verbatim capture of the user's words and supersede in place of delete. It has a local cross-encoder (`src/infra/cross-encoder.ts`, `Xenova/ms-marco-MiniLM-L-6-v2`), opt-in through `--reranker cross-encoder` at top 50; the hooks do not use it. Measured on LongMemEval-S (`hippo-bench/results-r2/longmemeval-s-*/score.txt` and the benchmarks page):
+- With the gpt-4o reader: 78.2 with the embedder only, 81.8 with the cross-encoder.
+- With the Sonnet 5 reader: `hippo-best` 86.1 against `hippo-emb` 83.4, a +2.6 gain with CI -0.4 to +5.7, so unresolved.
+- `hippo-emb` scores 88.5 with 200 memories shown, against 83.4 with 10.
+
+### RR1. Wide pool, then rerank [research; rollout gate: Z0, HG3; added 2026-11-28]
+
+**Question.** Do a wider reranked pool, more memories shown or a stronger local reranker raise answer accuracy, at a delay the prompt hook can carry?
+
+**Test.**
+1. Run the match-against-nonsense probe on any new reranker before the sweep.
+2. Over the saved LongMemEval-S `hippo-emb` store, sweep the reranked pool (50, 128, 200), the memories shown (10, 15, 20) and one larger local reranker. A `hippo-best` retrieve over that store took 68 s.
+3. Score the evidence hit rate first. Then run one answer and judge pass for the best setting: Sonnet 5 reader, gpt-5.6-sol judge through Codex, about 6 h, no OpenAI spend.
+4. Measure the delay each setting adds to one prompt hook.
+
+About 1 day. RR1 feeds CLF4: CLF4 keeps its top-40 comparison and takes RR1's pool and count if they win.
+
+**Gate.** Turning the reranker on in the hooks changes a default. It needs a delay bound and outcome evidence from Z0 or HG3.
+
+### RR2. Sleep steps that drop evidence [research; rollout gate: S4; added 2026-11-28]
+
+**Question.** Which sleep step causes the README's slept store to score 3.6 points lower at hit@5? The candidates are merge, dedupe and each other step in `src/api/sleep/` that rewrites or retires rows.
+
+**Test.** On copies of the same LongMemEval-S store, run sleep with one step on at a time. Score the evidence hit rate at the shown count. About 1 day, no paid calls.
+
+**Gate.** A retrieval floor does not change a default (Part XXIII). The results become conditions in the S4 sleep-hygiene prereg, beside TE9's "merge off, dedupe on".
+
+### RR3. Superseded rows for the reader [research; deferred until RR1 and RR2 report; added 2026-11-28]
+
+Raw-RAG leaves state changes to the reader. Hippo's recall hides superseded versions, and `--include-superseded` shows them. A coding agent that sees an old rule can follow it. So this runs only on chat-QA knowledge-update questions (LongMemEval-S knowledge updates, MEME). It never changes the hook default without a check on a planted old rule. About half a day.
+
+### RR4. A matched Raw-RAG comparison [planned; added 2026-11-28]
+
+For a public comparison, run `hippo-best` in the paper's own LongMemEval setup (GPT-4.1-mini reader, its judge protocol) and cite Raw-RAG's published 87.53. Never run Raw-RAG on hippo's tokens. Use the free daily OpenAI pool if it covers GPT-4.1-mini; otherwise the run needs a spend decision. A site copy change needs Keith's yes. About 2 days of wall time.
+
+**Not adopted: MeMo** ([arXiv 2605.15156](https://arxiv.org/abs/2605.15156)), reviewed the same day after a second viral post.
+- It trains a separate Qwen2.5-14B memory model on about 640,000 synthetic question-answer pairs per corpus, which takes 24 to 48 8xH100 GPU-hours.
+- New data means retraining or merging, and merging cut Gemini-3-Flash on NarrativeQA from 53.58 to 34.47.
+- Hippo's store changes every session on one machine, so this does not fit.
+- Its idea of asking memory several follow-up questions already works through hippo's MCP recall tools.
