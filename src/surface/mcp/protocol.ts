@@ -18,14 +18,8 @@ import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { errorReply, INTERNAL_ERROR, type McpRequest, type McpResponse } from './json-rpc.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import type { HippoStore } from '../../base/ports/store-index.js';
-import type {
-  GlobalTargetGroup,
-  OptionalGroup,
-  RequiredStore,
-  StoreWith,
-} from '../../base/ports/store.js';
+import type { OptionalGroup, RequiredStore, StoreWith } from '../../base/ports/store.js';
 import type { ContextWith, ProjectWriteGate } from '../../api/types.js';
-import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import type { CallerState } from '../../api/callers.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
@@ -236,11 +230,9 @@ export type GroupToolHandler<G extends OptionalGroup> = (
   call: GroupToolCall<G>,
 ) => string | Promise<string>;
 
-/** A share or peers call: a folder store and the global store its reach names, both checked by
- * the gate. */
+/** A share or peers call on a folder store; the api finds the global store in the reach. */
 export interface LocalToolCall extends ToolCall {
   store: StoreWith<'folderFiles'>;
-  globalTarget: ConfiguredFolder<StoreWith<GlobalTargetGroup>>;
 }
 
 export type LocalToolHandler = (call: LocalToolCall) => string | Promise<string>;

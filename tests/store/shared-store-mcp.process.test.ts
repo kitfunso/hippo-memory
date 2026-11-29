@@ -6,13 +6,16 @@ import * as path from 'node:path';
 import { adminActor, learn, MCP_LEARN } from '../../src/api/index.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
+import { mcpErrorResponse } from '../../src/surface/mcp/protocol.js';
 import { sharedStoreRefusal } from '../../src/surface/mcp/shared-gate.js';
+import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { processGit } from '../../src/infra/git-runner.js';
 
@@ -161,6 +164,32 @@ describe('the MCP tool gate on a shared store', () => {
       }
     }
     expect(loadAllEntries(store, 'default')).toEqual([]);
+  });
+
+  it('stdio hippo_share and hippo_peers on a shared store say why and copy nothing', async () => {
+    initTestStore(path.join(tmp, 'global'));
+    const store = flaggedStore();
+    const row = createMemory('the nightly export job truncates unicode names, set the client encoding first', {
+      pinned: true,
+      tags: ['error', 'gotcha'],
+    });
+    writeEntry(store, row);
+    await cliStdioHost().runFrame(new AbortController().signal, async (contextFor) => {
+      const calls: ReadonlyArray<readonly [string, Record<string, JsonValue>]> = [
+        ['hippo_share', { id: row.id, force: true }],
+        ['hippo_peers', {}],
+      ];
+      for (const [name, args] of calls) {
+        const request = { jsonrpc: '2.0' as const, id: 1, method: 'tools/call', params: { name, arguments: args } };
+        const [outcome] = await Promise.allSettled([handleMcpRequest(request, contextFor(store, 'default'))]);
+        expect(outcome?.status, name).toBe('rejected');
+        const reason = outcome?.status === 'rejected' ? outcome.reason : undefined;
+        expect(mcpErrorResponse(1, reason).error?.message, name).toMatch(
+          /is off on a shared store: it serves many people/,
+        );
+      }
+    });
+    expect(loadAllEntries(path.join(tmp, 'global'), 'default')).toEqual([]);
   });
 
   it('leaves stdio alone: the stdio host is never gated on a shared store', async () => {

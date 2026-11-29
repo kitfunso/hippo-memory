@@ -232,7 +232,7 @@ export interface SqliteReachOptions {
 /** What a call on `store` reaches, probed as the api's own context plan did (`shared` is the
  * transport's flag); `openGlobal` builds the global store, read and written, which a server
  * keeps on threads of its own. A root that probes per request passes its own `host`, so a store
- * once shared stays shared for it. */
+ * once shared stays shared for it. A shared store gets no global target. */
 export function sqliteReach({
   hippoRoot,
   store,
@@ -243,9 +243,9 @@ export function sqliteReach({
   const other = isHippoDbStore(store) ? undefined : store;
   const sharedStore = shared === true || host.isSharedStore(hippoRoot);
   const globalRoot = hippoHomeDir();
-  const canReadGlobal = !sharedStore && other === undefined && isInitialized(globalRoot);
-  const globalTarget =
-    other === undefined ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
+  const ownsGlobal = !sharedStore && other === undefined;
+  const canReadGlobal = ownsGlobal && isInitialized(globalRoot);
+  const globalTarget = ownsGlobal ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
   const reach: StoreReach = {
     hasLocal: other !== undefined || isInitialized(hippoRoot),
     isGlobal: isGlobalStoreRoot(hippoRoot),

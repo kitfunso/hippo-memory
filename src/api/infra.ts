@@ -20,15 +20,11 @@ export function rerankerOf(
 }
 
 /** The reach's global write target with an embedder filled in: the host's own, else the
- * context's. */
+ * context's. None on a shared store. */
 export function globalTargetOf(
   ctx: Pick<Context, 'reach' | 'infra'>,
 ): ConfiguredFolder<StoreWith<GlobalTargetGroup>> | undefined {
   const target = ctx.reach?.globalTarget;
-  return (
-    target && {
-      ...target,
-      embedderFor: target.embedderFor ?? ctx.infra.embedderFor,
-    }
-  );
+  if (target === undefined || ctx.reach?.shared === true) return undefined;
+  return { ...target, embedderFor: target.embedderFor ?? ctx.infra.embedderFor };
 }

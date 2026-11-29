@@ -1,4 +1,3 @@
-// A store flagged `"sharedStore": true` stamps NULL on a write that names no project, never the folder that holds it.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -10,13 +9,21 @@ import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import type { HippoStore } from '../../src/base/ports/store.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
-import { adminActor } from '../../src/api/index.js';
+import {
+  adminActor,
+  autoShareToGlobal,
+  sharePeers,
+  shareToGlobal,
+  sleepWholeStore,
+  syncFromGlobal,
+} from '../../src/api/index.js';
 import { promote } from '../../src/api/memories/promote.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { originFromSource } from '../../src/host/project-identity.js';
 import { projectNameRepairOnce } from '../../src/api/objects/projects.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
+import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
 import { saveCompaction } from '../../src/surface/capture/compaction-record.js';
 import { COMPACTION_MEMORY_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -31,6 +38,7 @@ import {
   loadAllEntries,
   batchWriteAndDeleteInFolder,
 } from '../_helpers/root-forms.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 
@@ -219,6 +227,118 @@ describe('shared store origin stamp', () => {
       initTestStore(store);
       expect(originOf(store, entry.id)).toBeNull();
     }
+  });
+});
+
+const GOTCHA_A = 'gotcha: the nightly export job truncates unicode names, set the client encoding first';
+const GOTCHA_B = 'gotcha: the staging proxy drops long headers, shorten the cookie before retrying';
+
+function highValue(tenantId: string, text: string): MemoryEntry {
+  return createMemory(text, { tenantId, pinned: true, tags: ['error', 'gotcha'] });
+}
+
+function flaggedLayout(index: number): Layout {
+  const layout = layouts(true)[index];
+  if (layout === undefined) throw new Error(`no layout ${index}`);
+  return layout;
+}
+
+function plainStore(): string {
+  const store = path.join(tmp, 'plain', '.hippo');
+  fs.mkdirSync(store, { recursive: true });
+  initTestStore(store);
+  return store;
+}
+
+describe('a shared store and the operator global store', () => {
+  beforeEach(() => {
+    initTestStore(getGlobalRoot());
+  });
+
+  it("a shared store's reach has no global target, from its config.json or the transport flag", () => {
+    for (const { store: hippoRoot } of layouts(true)) {
+      expect(sqliteReach({ hippoRoot, store: sqliteStore(hippoRoot) }).globalTarget).toBeUndefined();
+    }
+    const plain = plainStore();
+    expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain), shared: true }).globalTarget).toBeUndefined();
+    expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain) }).globalTarget).toBeDefined();
+  });
+
+  it.each([
+    { name: 'a server folder', index: 0 },
+    { name: 'a checkout', index: 1 },
+  ])("a sleep on a shared store in $name copies no tenant's row to the operator global store", async ({ index }) => {
+    const { store } = flaggedLayout(index);
+    writeEntry(store, highValue('tenant_a', GOTCHA_A));
+    writeEntry(store, highValue('tenant_b', GOTCHA_B));
+    const result = await sleepWholeStore(apiCtx(store, 'tenant_a'), {});
+    expect(result.shared).toBeUndefined();
+    expect(loadAllEntries(getGlobalRoot(), 'tenant_a')).toEqual([]);
+    expect(loadAllEntries(getGlobalRoot(), 'tenant_b')).toEqual([]);
+  });
+
+  it('a reach marked shared shares nothing on sleep, even with a global target', async () => {
+    const plain = plainStore();
+    writeEntry(plain, highValue('tenant_b', GOTCHA_B));
+    const base = apiCtx(plain, 'tenant_b');
+    if (base.reach === undefined) throw new Error('apiCtx builds a reach');
+    const ctx = { ...base, reach: { ...base.reach, shared: true } };
+    expect(ctx.reach.globalTarget).toBeDefined();
+    const result = await sleepWholeStore(ctx, {});
+    expect(result.shared).toBeUndefined();
+    expect(loadAllEntries(getGlobalRoot(), 'tenant_b')).toEqual([]);
+  });
+
+  it('share, auto-share, peers and sync on a shared store refuse with the reason and copy nothing', async () => {
+    writeEntry(getGlobalRoot(), { ...createMemory('my personal shell aliases live in dotfiles'), originProject: '' });
+    const { store } = flaggedLayout(0);
+    const row = highValue('tenant_b', GOTCHA_B);
+    writeEntry(store, row);
+    const ctx = apiCtx(store, 'tenant_b');
+    const calls: ReadonlyArray<readonly [string, () => Promise<void>]> = [
+      [
+        'share',
+        async () => {
+          await shareToGlobal(ctx, row.id, { force: true });
+        },
+      ],
+      [
+        'auto-share',
+        async () => {
+          await autoShareToGlobal(ctx, { minScore: 0, dryRun: false });
+        },
+      ],
+      [
+        'peers',
+        async () => {
+          await sharePeers(ctx);
+        },
+      ],
+      [
+        'sync',
+        async () => {
+          await syncFromGlobal(ctx, { includeCrossProject: true });
+        },
+      ],
+    ];
+    for (const [action, call] of calls) {
+      const refused = call();
+      await expect(refused, action).rejects.toBeInstanceOf(BadRequestError);
+      await expect(refused, action).rejects.toThrow(new RegExp(`^${action} is off on a shared store: `));
+    }
+    expect(loadAllEntries(getGlobalRoot(), 'tenant_b')).toEqual([]);
+    expect(loadAllEntries(store, 'tenant_b').map((e) => e.id)).toEqual([row.id]);
+    expect(loadAllEntries(store, 'default')).toEqual([]);
+  });
+
+  it('hippo share in a shared folder says why, exits 1 and copies nothing', async () => {
+    const { store } = flaggedLayout(1);
+    const row = highValue('default', GOTCHA_A);
+    writeEntry(store, row);
+    const result = await runCliAs(['share', row.id, '--force'], { cwd: path.dirname(store) });
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toContain('share is off on a shared store: ');
+    expect(loadAllEntries(getGlobalRoot(), 'default')).toEqual([]);
   });
 });
 

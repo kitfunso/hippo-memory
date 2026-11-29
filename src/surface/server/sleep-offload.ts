@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { type Actor, type SleepOptions, type SleepResult, type Context } from '../../api/index.js';
+import { sharedStoreOf } from '../../api/types.js';
 import { envSleepTimeoutMs } from '../../base/util/env.js';
 import { HttpError, STORE_NOT_PORTED_MESSAGE } from '../../base/errors/http-errors.js';
 import { replyError, type FailureReply } from './failure-reply.js';
@@ -17,6 +18,7 @@ export type SleepJob =
       readonly tenantId: string;
       readonly actor: Actor;
       readonly opts: SleepOptions;
+      readonly shared?: boolean;
     }
   | { readonly kind: 'consolidate'; readonly hippoRoot: string };
 
@@ -194,6 +196,7 @@ export function createSleepQueue(
               tenantId: ctx.tenantId,
               actor: ctx.actor,
               opts,
+              shared: sharedStoreOf(ctx),
             }),
           MAX_SLEEPS_IN_LINE,
         );

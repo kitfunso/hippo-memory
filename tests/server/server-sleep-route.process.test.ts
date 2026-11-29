@@ -31,6 +31,7 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { presentConnectionsAsRemote } from '../_helpers/listen.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { shareRoot } from '../_helpers/share-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
@@ -137,6 +138,37 @@ describe('POST /v1/sleep', () => {
       expect(res.status).toBe(200);
       expect((await jsonAs<{ shared?: number }>(res)).shared).toBe(1);
       expect(loadAllEntries(globalHome, 'default').map((e) => e.content)).toContain(row);
+    },
+  );
+
+  it.skipIf(needsHippoDb('sleep'))(
+    "on a shared store shares no tenant's row into the server account's global store",
+    async () => {
+      shareRoot(home);
+      for (const [tenantId, text] of [
+        ['tenant_a', 'gotcha: the nightly export job truncates unicode names, set the client encoding first'],
+        ['tenant_b', 'gotcha: the staging proxy drops long headers, shorten the cookie before retrying'],
+      ]) {
+        writeEntry(
+          home,
+          createMemory(text, {
+            baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+            pinned: true,
+            tags: ['error', 'gotcha'],
+            tenantId,
+          }),
+        );
+      }
+
+      const res = await fetch(`${handle.url}/v1/sleep`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(res.status).toBe(200);
+      expect((await jsonAs<{ shared?: number }>(res)).shared).toBeUndefined();
+      expect(loadAllEntries(globalHome, 'tenant_a')).toEqual([]);
+      expect(loadAllEntries(globalHome, 'tenant_b')).toEqual([]);
     },
   );
 
@@ -303,18 +335,19 @@ describe('POST /v1/sleep', () => {
 describe("the sleep child's end", () => {
   const deadlineText = 'sleep did not finish within 1000 ms and was stopped; the next sleep carries on from there';
   const result = { dryRun: false };
-  // SAFETY: the sleep queue reads only tenantId and actor from the context.
-  const ctx = { tenantId: 'default', actor: adminActor('test') } as Context;
+  // SAFETY: the sleep queue reads only tenantId, actor and reach.shared from the context.
+  const contextOn = (shared: boolean) =>
+    ({ tenantId: 'default', actor: adminActor('test'), reach: { shared } }) as Context;
 
   // The queue spawns its child one microtask after sleep(), so the first await lets the fake be listened to.
-  async function startSleep() {
+  async function startSleep(shared = false) {
     const child = Object.assign(new ChildProcess(), { send: vi.fn(), kill: vi.fn() });
     vi.spyOn(childProcess, 'spawn').mockReturnValue(child);
     syncBuiltinESMExports();
     vi.stubEnv('HIPPO_SLEEP_TIMEOUT_MS', '1000');
     vi.useFakeTimers();
     const queue = createSleepQueue('no-root', true);
-    const answer = queue.sleep(ctx, {});
+    const answer = queue.sleep(contextOn(shared), {});
     await Promise.resolve();
     expect(child.send).toHaveBeenCalledTimes(1);
     return { child, queue, answer };
@@ -325,6 +358,14 @@ describe("the sleep child's end", () => {
     syncBuiltinESMExports();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  it.each([true, false])('sends the child a job with shared %s when the request reach says so', async (shared) => {
+    const { child, answer } = await startSleep(shared);
+    expect(child.send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'sleep', shared }));
+    child.emit('message', { ok: true, result });
+    child.emit('close', 0, null);
+    await expect(answer).resolves.toEqual(result);
   });
 
   it('fails with the failure reply it was sent, stack included, when the child then closes', async () => {
