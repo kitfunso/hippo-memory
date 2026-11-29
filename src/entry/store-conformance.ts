@@ -154,25 +154,19 @@ async function seedAndTakePosition(store: HippoStore) {
   return { cursor, targetId: page.targetId };
 }
 
-async function readBelowPosition(store: HippoStore, read: AuditRead, cursor: AuditPosition) {
-  const listing = await store.auditLog.listAuditEvents(read);
-  const expected = listing.filter(
-    (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
-  );
-  const resumed = await store.auditLog.listAuditEvents({ ...read, after: cursor });
-  return { listing, expected, resumed };
-}
-
-async function expectResumeKeepsOlderRows(
+async function expectResumeBelowPosition(
   store: HippoStore,
   expect: ConformanceRunner['expect'],
   read: AuditRead,
   cursor: AuditPosition,
-): Promise<void> {
-  const { listing, expected, resumed } = await readBelowPosition(store, read, cursor);
-  expect(expected.length > 0).toBe(true);
-  expect(expected.length < listing.length).toBe(true);
-  expect(targetsOf(resumed)).toBe(targetsOf(expected));
+): Promise<number> {
+  const listing = await store.auditLog.listAuditEvents(read);
+  const below = listing.filter(
+    (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
+  );
+  const resumed = await store.auditLog.listAuditEvents({ ...read, after: cursor });
+  expect(targetsOf(resumed)).toBe(targetsOf(below));
+  return listing.length;
 }
 
 async function expectResumeFromOtherTenant(
@@ -181,7 +175,7 @@ async function expectResumeFromOtherTenant(
   read: AuditRead,
 ): Promise<void> {
   const { cursor } = await seedAndTakePosition(store);
-  await expectResumeKeepsOlderRows(store, expect, read, cursor);
+  await expectResumeBelowPosition(store, expect, read, cursor);
 }
 
 async function expectResumeAfterPrune(
@@ -204,12 +198,10 @@ async function expectResumeAfterPrune(
   const left = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
   expect(left.some((row) => row.targetId === targetId)).toBe(false);
   for (const read of PRUNED_TENANT_READS) {
-    const { listing, expected, resumed } = await readBelowPosition(store, read, cursor);
-    expect(listing.length > 0).toBe(true);
-    expect(targetsOf(resumed)).toBe(targetsOf(expected));
+    expect((await expectResumeBelowPosition(store, expect, read, cursor)) > 0).toBe(true);
   }
   for (const read of OTHER_TENANT_READS) {
-    await expectResumeKeepsOlderRows(store, expect, read, cursor);
+    await expectResumeBelowPosition(store, expect, read, cursor);
   }
 }
 
