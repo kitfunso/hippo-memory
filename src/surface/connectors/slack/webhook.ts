@@ -224,14 +224,10 @@ async function parkNotAnEnvelope(d: SignedSlackRequest, body: JsonValue): Promis
   });
 }
 
-/** The tenant the payload runs as; null once an unroutable envelope is parked. */
 async function tenantOrPark(
   d: SignedSlackRequest,
   body: JsonValue & SlackEventEnvelope,
 ): Promise<string | null> {
-  // Fail closed: resolveTenant returns null for an unknown team on a non-empty slack_workspaces;
-  // park it in slack_dlq (bucket='unroutable') and still ACKs 200 so Slack stops retrying; never
-  // call ingest.
   const resolvedTenant = await resolveTenant(
     d.store,
     { connector: 'slack', teamId: body.team_id },
@@ -239,7 +235,7 @@ async function tenantOrPark(
   );
   if (resolvedTenant === null) {
     await parkAndAck(d, {
-      tenantId: null, // unroutable - stored as '__unroutable__'
+      tenantId: null,
       teamId: body.team_id,
       error: `unroutable team_id: ${body.team_id}`,
       bucket: 'unroutable',
