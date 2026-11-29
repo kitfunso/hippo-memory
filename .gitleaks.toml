@@ -78,7 +78,7 @@ targetRules = ["aws-access-token"]
 description = "github-link-echo test: made-up PAT and installation token fixtures"
 paths = ['''^tests/(?:[\w-]+/)*github-link-echo[\w.-]*\.test\.ts$''']
 regexTarget = "secret"
-regexes = ['''^ghp_LINKECHOCANARYABCDEFGHIJKLMNOPQRSTUV$''', '''^ghs_LINKMINTEDCANARYABCDEFGHIJKLMNOPQRST$''']
+regexes = ['''^ghp_LINKECHOCANARYABCDEFGHIJKLMNOPQRSTUV$''', '''^ghs_LINKMINTEDCANARYABCDEFGHIJKLMNOPQRST$''', '''^ghp_LINKECHOCANARY0123456789abcdefghijkl$''', '''^ghs_LINKMINTEDCANARY0123456789abcdefghij$''']
 condition = "AND"
 targetRules = ["github-pat", "github-app-token"]
 
