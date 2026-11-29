@@ -93,6 +93,39 @@ async function seedAuditRows(store: HippoStore, rows: readonly AuditSeed[] = AUD
 const targetsOf = (rows: readonly { targetId: string | null }[]) =>
   JSON.stringify(rows.map((row) => row.targetId));
 
+const sortedTargetsOf = (rows: readonly { targetId: string | null }[]) =>
+  JSON.stringify(rows.map((row) => row.targetId).sort());
+
+function stampMs(ts: string): number {
+  const ms = Date.parse(ts);
+  if (!Number.isFinite(ms)) {
+    throw new Error(
+      `the suite reads an audit ts with Date.parse, and the store answered ${JSON.stringify(ts)}`,
+    );
+  }
+  return ms;
+}
+
+interface Stamped {
+  readonly ts: string;
+  readonly id: number;
+}
+
+function newestFirst(a: Stamped, b: Stamped): number {
+  const byInstant = stampMs(b.ts) - stampMs(a.ts);
+  if (byInstant !== 0) return byInstant;
+  if (a.ts !== b.ts) return a.ts < b.ts ? 1 : -1;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? 1 : -1;
+}
+
+async function ownRowsOf(store: HippoStore, op?: AuditOp) {
+  const rows = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
+  return rows
+    .filter((row) => row.actor === 'conformance:a' && (op === undefined || row.op === op))
+    .sort(newestFirst);
+}
+
 function auditReadChecks(
   { describe, it, expect }: ConformanceRunner,
   open: () => Promise<HippoStore> | HippoStore,
@@ -101,36 +134,42 @@ function auditReadChecks(
     it('reads only the rows the actor wrote in the asking tenant, newest first', () =>
       withStore(open, async (store) => {
         await seedAuditRows(store);
+        const own = await ownRowsOf(store);
+        expect(sortedTargetsOf(own)).toBe('["t1","t2","t4"]');
         const mine = await store.auditLog.listAuditEvents({
           tenantId: 'conf-a',
           actor: 'conformance:a',
         });
-        expect(targetsOf(mine)).toBe('["t4","t2","t1"]');
+        expect(targetsOf(mine)).toBe(targetsOf(own));
       }));
 
     it('narrows by op as well as by actor', () =>
       withStore(open, async (store) => {
         await seedAuditRows(store);
+        const own = await ownRowsOf(store, 'remember');
+        expect(sortedTargetsOf(own)).toBe('["t1","t4"]');
         const remembered = await store.auditLog.listAuditEvents({
           tenantId: 'conf-a',
           actor: 'conformance:a',
           op: 'remember',
         });
-        expect(targetsOf(remembered)).toBe('["t4","t1"]');
+        expect(targetsOf(remembered)).toBe(targetsOf(own));
       }));
 
     it('counts the limit over the actor rows alone, and resumes below a position', () =>
       withStore(open, async (store) => {
         await seedAuditRows(store);
+        const own = await ownRowsOf(store);
+        expect(sortedTargetsOf(own)).toBe('["t1","t2","t4"]');
         const query = { tenantId: 'conf-a', actor: 'conformance:a', limit: 1 };
         const first = await store.auditLog.listAuditEvents(query);
-        expect(targetsOf(first)).toBe('["t4"]');
+        expect(targetsOf(first)).toBe(targetsOf(own.slice(0, 1)));
         const last = first[0];
         const second = await store.auditLog.listAuditEvents({
           ...query,
           after: last === undefined ? undefined : { key: last.ts, id: last.id },
         });
-        expect(targetsOf(second)).toBe('["t2"]');
+        expect(targetsOf(second)).toBe(targetsOf(own.slice(1, 2)));
       }));
   });
 }
@@ -147,15 +186,20 @@ interface AuditPosition {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function stampMs(ts: string): number {
-  const ms = Date.parse(ts);
-  if (!Number.isFinite(ms)) {
-    throw new Error(
-      `the suite needs ISO 8601 text for an audit ts, and the store answered ${JSON.stringify(ts)}`,
-    );
-  }
-  return ms;
+function idAbove(id: number): number {
+  let step = 1;
+  while (id + step <= id) step *= 2;
+  return id + step;
 }
+
+function idBelow(id: number): number {
+  let step = 1;
+  while (id - step >= id) step *= 2;
+  return id - step;
+}
+
+const isBelow = (row: Stamped, position: AuditPosition) =>
+  newestFirst(row, { ts: position.key, id: position.id }) > 0;
 
 const RESUME_READS: readonly AuditRead[] = [
   { tenantId: 'conf-a' },
@@ -187,9 +231,9 @@ async function expectResumes(
   }
   const afterKey = new Date(Math.max(...stamps) + DAY_MS).toISOString();
   const beforeKey = new Date(Math.min(...stamps) - DAY_MS).toISOString();
-  const maxId = Math.max(...ids);
-  const minId = Math.min(...ids);
-  const positionIds = [cursor.id, maxId + 1];
+  const aboveEvery = idAbove(Math.max(...ids));
+  const belowEvery = idBelow(Math.min(...ids));
+  const positionIds = [cursor.id, aboveEvery, belowEvery];
   for (const read of RESUME_READS) {
     const listing = await store.auditLog.listAuditEvents(read);
     const newest = listing[0];
@@ -200,12 +244,11 @@ async function expectResumes(
       expect(await resumeFrom({ key: afterKey, id })).toBe(targetsOf(listing));
       expect(await resumeFrom({ key: beforeKey, id })).toBe('[]');
     }
-    expect(await resumeFrom({ key: newest.ts, id: maxId + 1 })).toBe(targetsOf(listing));
-    const older = listing.filter((row) => row.ts < newest.ts);
-    expect(await resumeFrom({ key: newest.ts, id: minId - 1 })).toBe(targetsOf(older));
-    const below = listing.filter(
-      (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
-    );
+    expect(await resumeFrom({ key: newest.ts, id: aboveEvery })).toBe(targetsOf(listing));
+    const atNewest = { key: newest.ts, id: belowEvery };
+    const older = listing.filter((row) => isBelow(row, atNewest));
+    expect(await resumeFrom(atNewest)).toBe(targetsOf(older));
+    const below = listing.filter((row) => isBelow(row, cursor));
     expect(await resumeFrom(cursor)).toBe(targetsOf(below));
   }
 }
