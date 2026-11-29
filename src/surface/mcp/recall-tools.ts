@@ -121,21 +121,20 @@ function localProject(
 }
 
 export async function runContextTool({ args, ctx, hippoRoot, config }: ToolCall): Promise<string> {
-  // Stdio names no project, and the store's folder or the launch cwd is no caller's; HTTP sends
-  // X-Hippo-Project.
   if (sharedStoreOf(ctx) && ctx.project === undefined) {
     return 'hippo_context needs a project on a shared store; use hippo_recall';
   }
   const { budget: budgetArg, scope: exactScope } = parseContextRequest(toolParams(args));
   const budget = budgetArg ?? config.defaultContextBudget;
   if (budget === 0) return '';
-  if (budget < memoriesReserve(budget)) return ''; // not even the heading fits, so nothing prints, as at budget 0
+  if (budget < memoriesReserve(budget)) return '';
   const ownsCwd = ownsServerCwd(ctx);
   const now = ctx.infra.clock();
   const result = await apiGetContext(mcpApiContext(ctx), {
-    // The server's git state is no remote caller's, so a project or remote caller gets rows by
-    // strength without a query.
-    q: ctx?.project || !ownsCwd ? undefined : autoDetectContext(ctx.infra.machine.git),
+    q:
+      ctx?.project || !ownsCwd
+        ? undefined
+        : autoDetectContext(ctx.infra.machine.git, ctx.infra.machine.cwd),
     budget,
     exactScope,
     currentProject: ctx?.project ?? localProject(hippoRoot, ownsCwd, ctx.infra.machine),

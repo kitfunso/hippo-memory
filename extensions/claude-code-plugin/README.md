@@ -30,7 +30,14 @@ copilot plugin marketplace add kitfunso/hippo-memory
 copilot plugin install hippo-memory@hippo-memory
 ```
 
-In VS Code, type `/plugin marketplace add kitfunso/hippo-memory` in the chat box. The plugin brings the session-start context, tool-failure capture, the pre-compact snapshot, per-reply and session-end capture, and the MCP server. [integrations/copilot.md](../../integrations/copilot.md) has the managed-settings block for an organisation, the store the MCP server uses, and what happens when `~/.copilot/hooks/hippo.json` is also present.
+In VS Code, type these two lines in the chat box:
+
+```
+/plugin marketplace add kitfunso/hippo-memory
+/plugin install hippo-memory@hippo-memory
+```
+
+The Copilot CLI gets the session-start context, tool-failure capture, the pre-compact snapshot, session-end capture and the MCP server. VS Code gets the session-start context, the pre-compact snapshot, per-reply capture and the MCP server. [integrations/copilot.md](../../integrations/copilot.md) has the managed-settings block for an organisation, the store the MCP server uses, and what happens when `~/.copilot/hooks/hippo.json` is also present.
 
 ### Local install (development)
 

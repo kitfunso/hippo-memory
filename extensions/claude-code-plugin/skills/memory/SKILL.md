@@ -10,9 +10,9 @@ Unused memories weaken over a year or two, each recall keeps one longer, and pin
 
 ## At the start of a task
 
-Hippo adds pinned rules and matching memories to the session on its own: with each prompt in Claude Code, and at session start in Copilot. If hippo memories were already added to this session, do not load more.
+Claude Code adds pinned rules and the memories matched to each prompt on its own, so there you load no more.
 
-Otherwise call `hippo_recall` with a short query that names the task. With no hippo tools listed, run this instead:
+Copilot adds pinned and recent memories at session start only, and they are not matched to the task. In Copilot, call `hippo_recall` with a short query that names each new task. With no hippo tools listed, run this instead:
 
 ```bash
 hippo context --auto --budget 1500

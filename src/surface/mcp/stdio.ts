@@ -1,5 +1,3 @@
-// Stdio transport: newline-delimited JSON-RPC frames in on stdin, replies out on stdout.
-
 import { exitAfterFlush, installCrashHandlers } from '../../base/util/crash-handlers.js';
 import { envRequestDeadlineMs, envTenant } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -21,14 +19,24 @@ import {
 } from './protocol.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { handleMcpRequest } from './request.js';
-import { StdioRoots, isResponseFrame, type RootsListRequest } from './stdio-roots.js';
+import {
+  NO_ROOTS_CHOICE,
+  StdioRoots,
+  isResponseFrame,
+  severalProjectsText,
+  type RootsListRequest,
+} from './stdio-roots.js';
 import type { RequiredStore } from '../../base/ports/store.js';
-import { errorReply, INVALID_REQUEST, PARSE_ERROR, REQUEST_TIMEOUT } from './json-rpc.js';
+import {
+  errorReply,
+  INVALID_REQUEST,
+  PARSE_ERROR,
+  REQUEST_TIMEOUT,
+  resultReply,
+} from './json-rpc.js';
 import { type JsonValue, isJsonNumber, isJsonString, isJsonObject } from '../../base/util/json.js';
 import { randomUUID } from 'node:crypto';
 
-// MCP stdio transport spec: messages are newline-delimited JSON-RPC, no embedded newlines.
-// https://modelcontextprotocol.io/specification/.../basic/transports#stdio
 function send(msg: McpResponse | RootsListRequest): void {
   process.stdout.write(JSON.stringify(msg) + '\n');
 }
@@ -225,12 +233,18 @@ async function handleFrame<S extends RequiredStore>(
   signal: AbortSignal,
   roots: StdioRoots,
 ): Promise<McpResponse | null> {
-  const rootsStore = req.method === 'tools/call' ? await roots.storeDir() : null;
+  const choice = req.method === 'tools/call' ? await roots.choose() : NO_ROOTS_CHOICE;
+  if (choice.kind === 'many') {
+    const text = severalProjectsText(choice.projects);
+    return resultReply(req.id, { content: [{ type: 'text', text }], isError: true });
+  }
   return host.runFrame(signal, async (contextFor) => {
     if (req.method !== 'tools/call') return handleMcpRequest(req, undefined);
     const tenantId = envTenant();
-    const root =
-      rootsStore ?? findHippoRoot() ?? (await createGlobalStoreOnFirstRun(contextFor, tenantId));
+    if (choice.kind === 'one') {
+      return handleMcpRequest(req, contextFor(choice.storeDir, tenantId, choice.cwd));
+    }
+    const root = findHippoRoot() ?? (await createGlobalStoreOnFirstRun(contextFor, tenantId));
     return handleMcpRequest(req, contextFor(root, tenantId));
   });
 }
@@ -301,10 +315,6 @@ function dispatchNotification<S extends RequiredStore>(
   );
 }
 
-/** Wires stdin/stdout to the dispatcher; idempotent. Only the entrypoint (cli.ts `hippo mcp`, or
- * this file run directly) should call it, so the HTTP daemon (which imports `handleMcpRequest`)
- * does not steal stdin or exit when its parent closes a pipe. The caller picks the host, so
- * src/surface/mcp names no store adapter and no scope plumbing. */
 export function startStdioLoop<S extends RequiredStore>(host: McpHost<S>): void {
   const roots = new StdioRoots(send);
   process.stdin.on(

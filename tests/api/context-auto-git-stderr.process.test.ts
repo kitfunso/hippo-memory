@@ -39,6 +39,11 @@ describe('autoDetectContext', () => {
     expect(autoDetectContext(processGit)).toBe('deployment txt');
   });
 
+  it('reads the folder it is given, not the one this process runs in', () => {
+    process.chdir(os.tmpdir());
+    expect(autoDetectContext(processGit, repo)).toBe('deployment txt');
+  });
+
   it('logs at debug why no git-derived query came back, and returns empty', () => {
     // A repo with no commit makes `git diff HEAD` fail, which stands for any git error or timeout.
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-ctx-auto-empty-'));

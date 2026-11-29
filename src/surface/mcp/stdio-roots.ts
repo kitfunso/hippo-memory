@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorFields, log } from '../../base/util/log.js';
 import { type JsonValue, isJsonNumber, isJsonObject, isJsonString } from '../../base/util/json.js';
@@ -13,6 +14,19 @@ export interface RootsListRequest {
 }
 
 type RootPaths = readonly string[] | undefined;
+
+export type RootsChoice =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'one'; readonly storeDir: string; readonly cwd: string }
+  | { readonly kind: 'many'; readonly projects: readonly string[] };
+
+export const NO_ROOTS_CHOICE: RootsChoice = { kind: 'none' };
+
+export function severalProjectsText(projects: readonly string[]): string {
+  const named = `${projects.length} projects with a hippo store: ${projects.join(', ')}`;
+  const advice = 'hippo cannot tell which store this call is for. Open one project per window.';
+  return `The client's roots name ${named}. ${advice}`;
+}
 
 interface PendingRequest {
   id: string;
@@ -75,17 +89,28 @@ export class StdioRoots {
       return;
     }
     this.pending = undefined;
+    if (isJsonObject(frame) && frame.error !== undefined) {
+      request.settle(undefined);
+      return;
+    }
     this.paths = pathsOf(frame);
     request.settle(this.paths);
   }
 
-  async storeDir(): Promise<string | null> {
-    if (!this.declared || findHippoStoreDir() !== null) return null;
+  async choose(): Promise<RootsChoice> {
+    if (!this.declared || findHippoStoreDir() !== null) return NO_ROOTS_CHOICE;
+    const firstRootOf = new Map<string, string>();
     for (const root of (await this.rootPaths()) ?? []) {
       const dir = findHippoStoreDir(root);
-      if (dir !== null) return dir;
+      if (dir !== null && !firstRootOf.has(dir)) firstRootOf.set(dir, root);
     }
-    return null;
+    const stores = [...firstRootOf];
+    if (stores.length > 1) {
+      return { kind: 'many', projects: stores.map(([dir]) => path.dirname(dir)) };
+    }
+    return stores.length === 0
+      ? NO_ROOTS_CHOICE
+      : { kind: 'one', storeDir: stores[0][0], cwd: stores[0][1] };
   }
 
   private rootPaths(): Promise<RootPaths> {

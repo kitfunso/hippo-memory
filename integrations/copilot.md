@@ -110,7 +110,7 @@ An organisation can switch off MCP servers and hooks for Copilot in VS Code with
 
 ## The agent plugin
 
-`extensions/claude-code-plugin` is also an Agent Plugins 1.0 plugin. VS Code and the Copilot CLI load it from `.claude-plugin/marketplace.json`, the same file Claude Code reads. It gives Copilot what `hippo hook install copilot` gives it, and writes no file in the developer's home folder:
+`extensions/claude-code-plugin` is also an Agent Plugins 1.0 plugin. VS Code and the Copilot CLI load it from `.claude-plugin/marketplace.json`, the same file Claude Code reads. It brings the same hooks as `hippo hook install copilot` and its own MCP server, `hippo-memory`. Unlike `hippo hook install copilot`, the plugin adds nothing to `~/.copilot/hooks/`, `mcp-config.json` or `copilot-instructions.md`. [Which store the plugin uses](#which-store-the-plugin-uses) names the store its tools use. The plugin holds these files:
 
 | What | File in the plugin |
 |------|--------------------|
@@ -132,6 +132,7 @@ Install it in VS Code, in the chat box:
 
 ```
 /plugin marketplace add kitfunso/hippo-memory
+/plugin install hippo-memory@hippo-memory
 ```
 
 ### For a whole organisation
@@ -148,9 +149,9 @@ An admin adds this to the enterprise `managed-settings.json`, next to any settin
 }
 ```
 
-`extraKnownMarketplaces` tells Copilot where the plugin lives, and `enabledPlugins` forces it on. `allowManagedHooksOnly: true` lets only managed hooks run, and the hooks of a plugin that `enabledPlugins` forces on. So each event makes hippo act once.
+`extraKnownMarketplaces` tells Copilot where the plugin lives, and `enabledPlugins` forces it on. `allowManagedHooksOnly: true` lets only managed hooks run, and the hooks of a plugin that `enabledPlugins` forces on. So in the Copilot CLI each event makes hippo act once.
 
-The admin also puts the `hippo` CLI and Node 22.16 or later on every machine with device management. Without the CLI, the MCP server prints its install line and each hook prints a warning. Whether `enabledPlugins` alone installs the plugin on a machine with no install step is not yet confirmed.
+The admin also puts the `hippo` CLI and Node 22.16 or later on every machine with device management. Without the CLI, the MCP server prints its install line and each hook prints a warning.
 
 ### When the user hooks file is also there
 
@@ -158,7 +159,7 @@ A developer who also has `~/.copilot/hooks/hippo.json` gets each event twice, as
 
 Two fixes:
 
-- `allowManagedHooksOnly: true` in the managed block lasts. The Copilot CLI then runs no user hooks, whatever `hippo init` writes. The setting applies to the Copilot CLI only. It also blocks repository hooks and the hooks of a plugin a user enabled by hand. It does not enable the plugin, so the block keeps `enabledPlugins`. `strictPluginOnlyCustomization` with `"hooks"` is the narrower block: it stops standalone user and repository hooks and lets plugin hooks run. For VS Code, a block on user hooks is not confirmed.
+- `allowManagedHooksOnly: true` in the managed block lasts. The Copilot CLI then runs no user hooks, whatever `hippo init` writes. The Copilot CLI hooks reference and the VS Code agent plugin reference both describe the setting. It also blocks repository hooks and the hooks of a plugin a user enabled by hand. It does not enable the plugin, so the block keeps `enabledPlugins`. `strictPluginOnlyCustomization` with `"hooks"` is the narrower block: it stops standalone user and repository hooks and lets plugin hooks run.
 - `hippo hook uninstall copilot` removes the user hooks file, hippo's server in `mcp-config.json`, the instructions block, and hippo's server and `prompts/hippo.instructions.md` in each VS Code User folder. It lasts only until the next `hippo setup` or plain `hippo init` writes them again. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
 
 Neither managed setting removes the user MCP entry. Only `hippo hook uninstall copilot` does.
@@ -167,7 +168,16 @@ VS Code delivers the plugin's MCP server with the plugin, so do not copy it into
 
 ### Which store the plugin uses
 
-The plugin's MCP server starts in the plugin's folder, which has no store. When the client declares roots, `hippo mcp` asks it for them with `roots/list` and uses the first root that has a `.hippo` folder. A call waits up to 2 seconds for the answer. A call that cannot wait, a client that sends no roots, an error and an empty list all use the global store. A store a root gains later is found on the next call. Hippo has not yet seen whether the Copilot CLI or VS Code sends roots. If a client sends none, the MCP tools save to the global store while the hooks save to the project's store, which they find from the `cwd` in each hook payload.
+The plugin's MCP server starts in the plugin's folder, which has no store. For each tool call, hippo picks the store in this order:
+
+1. A store in or above the folder the server started in. Hippo does not ask for roots.
+2. The store the client's roots lead to. When the client declares roots, hippo asks for them with `roots/list` and looks for a `.hippo` folder in or above each root. Roots that lead to one store use it. A call waits up to 2 seconds for the answer. A call that gets none in that time uses the global store, and the next call uses the answer once it has come. A store a root gains later is found on the next call.
+3. Roots that lead to two or more stores get a tool error that names each project and asks you to open one project per window. The call saves and reads nothing.
+4. The global store, when the client sends no roots, the roots hold no store, or the answer is an empty list or an error. An error answer is not kept, so the next call asks again.
+
+The git folder follows the chosen root: `hippo_learn` reads that project's git history, and `hippo_context` builds its automatic query from that project's git state.
+
+Copilot CLI 1.0.114 declares no roots capability and starts the plugin's MCP server in the plugin folder, so in the CLI the plugin's MCP tools save to the global store (`HIPPO_HOME`, by default `~/.hippo`). The hooks save to the project's store, which they find from the `cwd` in each hook payload. The `hippo` MCP entry that `hippo hook install copilot` writes starts in the project folder, so its tools use the project store.
 
 ### What Copilot runs
 
@@ -185,6 +195,6 @@ Run it before `npm uninstall -g hippo-memory`. The hooks call `hippo`, so once t
 
 ## Status
 
-The install and uninstall steps are covered by `tests/hooks/copilot-setup.test.ts`, and the hook commands by the other `tests/**/copilot-*.test.ts` files and `tests/capture/session-worker.process.test.ts`. Hippo has not yet been watched end to end in a live Copilot CLI or VS Code session. So `docs/integrations/agent-inventory.json` keeps the Copilot CLI at `planned` and marks VS Code agent mode `shipped`: built and covered by fixture tests, not yet verified live.
+The install and uninstall steps are covered by `tests/hooks/copilot-setup.test.ts`, and the hook commands by the other `tests/**/copilot-*.test.ts` files and `tests/capture/session-worker.process.test.ts`. Hippo's user hooks file ran live in Copilot CLI 1.0.114 on Windows: the context block at session start, tool-failure capture, the pre-compact snapshot and session-end capture. `docs/integrations/agent-inventory.json` lists the Copilot CLI as `planned` and VS Code agent mode as `shipped`.
 
-The plugin's manifest, MCP file and hooks file are covered by `tests/hooks/agent-plugin-manifest.test.ts` and `tests/hooks/claude-code-plugin-hooks.test.ts`, and its store choice through roots by `tests/mcp/stdio-roots.process.test.ts`. Hippo has not yet loaded the plugin in a live Copilot CLI or VS Code session.
+The plugin's manifest, MCP file and hooks file are covered by `tests/hooks/agent-plugin-manifest.test.ts` and `tests/hooks/claude-code-plugin-hooks.test.ts`, and its store choice and git folder through roots by `tests/mcp/stdio-roots.process.test.ts`. In Copilot CLI 1.0.114 on Windows, `copilot plugin marketplace add` and `copilot plugin install hippo-memory@hippo-memory` list the plugin at 0.8.0, with the MCP server `hippo-memory` and the skill `memory`. With the plugin alone, the CLI runs its sessionStart, postToolUseFailure, preCompact, agentStop and sessionEnd hooks and no Claude Code hook: one context block at session start, one capture per tool failure and one snapshot per `/compact`.

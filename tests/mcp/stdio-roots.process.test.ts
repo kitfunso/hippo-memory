@@ -1,9 +1,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { once } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { initGitRepo } from '../_helpers/churn-git-repo.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries } from '../_helpers/root-forms.js';
@@ -27,9 +28,9 @@ function env(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return { ...process.env, HIPPO_HOME: hippoHome, HIPPO_SKIP_AUTO_INTEGRATIONS: '1', ...extra };
 }
 
-function startServer(extra: NodeJS.ProcessEnv = {}): Server {
+function startServer(extra: NodeJS.ProcessEnv = {}, cwd: string = pluginRoot): Server {
   const proc = spawn(process.execPath, [HIPPO_BIN, 'mcp'], {
-    cwd: pluginRoot,
+    cwd,
     env: env(extra),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -69,7 +70,7 @@ async function initialize(server: Server, capabilities: JsonObject): Promise<voi
   server.write({ jsonrpc: '2.0', method: 'notifications/initialized' });
 }
 
-const toolCall = (id: number, name: string, args: Record<string, string>) => ({
+const toolCall = (id: number, name: string, args: Record<string, string | number>) => ({
   jsonrpc: '2.0',
   id,
   method: 'tools/call',
@@ -96,6 +97,13 @@ const textsAt = (root: string): string[] =>
   fs.existsSync(path.join(root, 'hippo.db')) ? loadEveryTenantEntries(root).map((e) => e.content) : [];
 
 const replyText = (frame: Frame): string => JSON.stringify(frame.result);
+
+interface ToolResult {
+  isError?: boolean;
+  content: { text: string }[];
+}
+
+const toolResult = (frame: Frame): ToolResult => JSON.parse(replyText(frame));
 
 beforeEach(() => {
   pluginRoot = makeRoot('roots-plugin', { init: false });
@@ -148,16 +156,30 @@ describe('stdio MCP roots', () => {
     expect(textsAt(project.root)).toEqual([]);
   });
 
-  it.each([
-    ['an error', { error: { code: -32603, message: 'no roots here' } }],
-    ['an empty list', { result: { roots: [] } }],
-  ])('uses the global store when the client answers with %s', async (_label, body) => {
+  it('uses the global store when the client answers with an empty list', async () => {
     const server = startServer();
     await initialize(server, { roots: {} });
     remember(server, 2, 'roots note fallback');
-    await answerWith(server, 1, body);
+    await answerRoots(server, 1, []);
     await server.reply(2);
     expect(textsAt(hippoHome)).toEqual(['roots note fallback']);
+  });
+
+  it('answers a call at once from the global store when the client answers with an error, and asks again on the next call', async () => {
+    const project = makeStore('roots-error');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note errored');
+    await answerWith(server, 1, { error: { code: -32603, message: 'no roots here' } });
+    const answered = Date.now();
+    await server.reply(2);
+    expect(Date.now() - answered).toBeLessThan(1500);
+    expect(server.frames().filter((f) => f.id === 'hippo-roots-1' && f.method === undefined)).toEqual([]);
+    remember(server, 3, 'roots note retried');
+    await answerRoots(server, 2, [project.base]);
+    await server.reply(3);
+    expect(textsAt(hippoHome)).toEqual(['roots note errored']);
+    expect(textsAt(project.root)).toEqual(['roots note retried']);
   });
 
   it('answers the first call from the global store when the client is slow, and asks once', async () => {
@@ -268,12 +290,81 @@ describe('stdio MCP roots', () => {
     expect(replyText(await other.reply(2))).not.toContain('zebracorn');
   });
 
-  it('gives no answer to a response frame it never asked for', async () => {
+  it('refuses a call whose roots name two projects with a store, and saves nowhere', async () => {
+    const first = makeStore('roots-many-a');
+    const second = makeStore('roots-many-b');
     const server = startServer();
     await initialize(server, { roots: {} });
-    server.write({ jsonrpc: '2.0', id: 'unknown', result: {} });
-    server.write({ jsonrpc: '2.0', id: 9, method: 'tools/list' });
-    await server.reply(9);
-    expect(server.frames().filter((f) => f.id === 'unknown')).toEqual([]);
+    remember(server, 2, 'roots note ambiguous');
+    await answerRoots(server, 1, [first.base, second.base]);
+    const result = toolResult(await server.reply(2));
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(fs.realpathSync.native(first.base));
+    expect(result.content[0].text).toContain(fs.realpathSync.native(second.base));
+    expect(result.content[0].text).toContain('one project per window');
+    expect(textsAt(first.root)).toEqual([]);
+    expect(textsAt(second.root)).toEqual([]);
+    expect(textsAt(hippoHome)).toEqual([]);
+  });
+
+  it('uses the one store that two roots in the same project resolve to', async () => {
+    const project = makeStore('roots-same');
+    const nested = path.join(project.base, 'packages', 'app');
+    fs.mkdirSync(nested, { recursive: true });
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note same project');
+    await answerRoots(server, 1, [project.base, nested]);
+    expect(toolResult(await server.reply(2)).isError).toBeUndefined();
+    expect(textsAt(project.root)).toEqual(['roots note same project']);
+    expect(textsAt(hippoHome)).toEqual([]);
+  });
+
+  it('keeps the store of the folder the server starts in, and never asks for roots', async () => {
+    const home = makeStore('roots-cwd');
+    const other = makeStore('roots-cwd-other');
+    const server = startServer({}, home.base);
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note cwd');
+    await server.reply(2);
+    expect(server.rootsRequests()).toHaveLength(0);
+    expect(textsAt(home.root)).toEqual(['roots note cwd']);
+    expect(textsAt(other.root)).toEqual([]);
+  });
+
+  it('drops a response whose id is not the pending roots request, and takes the right one', async () => {
+    const project = makeStore('roots-mismatch');
+    const decoy = makeStore('roots-mismatch-decoy');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note mismatch');
+    await requestsSent(server, 1);
+    server.write({
+      jsonrpc: '2.0',
+      id: 'hippo-roots-99',
+      result: { roots: [{ uri: pathToFileURL(decoy.base).href }] },
+    });
+    await answerRoots(server, 1, [project.base]);
+    await server.reply(2);
+    expect(textsAt(project.root)).toEqual(['roots note mismatch']);
+    expect(textsAt(decoy.root)).toEqual([]);
+  });
+
+  it('reads the git history of the project the client names, not of the folder the server starts in', async () => {
+    const empty = makeRoot('roots-git-empty', { init: false });
+    const repo = makeStore('roots-git');
+    initGitRepo(repo.base);
+    const git = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: repo.base, stdio: 'ignore' });
+    };
+    git('config', 'commit.gpgsign', 'false');
+    git('commit', '--allow-empty', '-q', '-m', 'fix: the dev server port is 5173 in the vite config for local work');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_learn', { days: 30 }));
+    await answerRoots(server, 1, [empty, repo.base]);
+    const result = toolResult(await server.reply(2));
+    expect(result.content[0].text).toContain('1 new');
+    expect(textsAt(repo.root).some((text) => text.includes('5173'))).toBe(true);
   });
 });
