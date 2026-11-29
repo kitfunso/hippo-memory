@@ -110,7 +110,9 @@ export class StdioRoots {
     }
     const dirs = [...firstPathOf.values()];
     if (dirs.length > 1) return { kind: 'many', projects: dirs.map((dir) => path.dirname(dir)) };
-    return dirs.length === 0 ? NO_ROOTS_CHOICE : { kind: 'one', storeDir: dirs[0], cwd: path.dirname(dirs[0]) };
+    return dirs.length === 0
+      ? NO_ROOTS_CHOICE
+      : { kind: 'one', storeDir: dirs[0], cwd: path.dirname(dirs[0]) };
   }
 
   private rootPaths(): Promise<RootPaths> {
