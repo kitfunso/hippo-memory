@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { errorFields, log } from '../../base/util/log.js';
 import { type JsonValue, isJsonNumber, isJsonObject, isJsonString } from '../../base/util/json.js';
 import { findHippoStoreDir } from '../../host/project-identity.js';
-import { realpathOrResolve } from '../../host/real-path.js';
+import { isFile, realpathOrResolve } from '../../host/real-path.js';
 import type { McpRequest } from './json-rpc.js';
 
 const ROOTS_WAIT_MS = 2000;
@@ -27,6 +27,16 @@ export function severalProjectsText(projects: readonly string[]): string {
   const named = `${projects.length} projects with a hippo store: ${projects.join(', ')}`;
   const advice = 'hippo cannot tell which store this call is for. Open one project per window.';
   return `The client's roots name ${named}. ${advice}`;
+}
+
+interface RootStore {
+  readonly folder: string;
+  readonly dir: string;
+}
+
+function holderOf(store: string, pairs: readonly RootStore[]): RootStore {
+  const holder = path.dirname(store);
+  return pairs.find(({ folder }) => realpathOrResolve(folder) === holder) ?? pairs[0];
 }
 
 interface PendingRequest {
@@ -101,24 +111,22 @@ export class StdioRoots {
 
   async choose(): Promise<RootsChoice> {
     if (!this.declared || findHippoStoreDir() !== null) return NO_ROOTS_CHOICE;
-    const rootsOf = new Map<string, string[]>();
+    const reaching = new Map<string, RootStore[]>();
     for (const root of (await this.rootPaths()) ?? []) {
       const dir = findHippoStoreDir(root);
       if (dir === null) continue;
-      const storeDir = realpathOrResolve(dir);
-      const reaching = rootsOf.get(storeDir);
-      if (reaching === undefined) rootsOf.set(storeDir, [root]);
-      else reaching.push(root);
+      const store = realpathOrResolve(dir);
+      const pair = { folder: isFile(root) ? path.dirname(root) : root, dir };
+      const known = reaching.get(store);
+      if (known === undefined) reaching.set(store, [pair]);
+      else known.push(pair);
     }
-    const stores = [...rootsOf];
-    if (stores.length > 1) {
-      return { kind: 'many', projects: stores.map(([storeDir]) => path.dirname(storeDir)) };
+    const picked = [...reaching].map(([store, pairs]) => holderOf(store, pairs));
+    if (picked.length > 1) {
+      return { kind: 'many', projects: picked.map(({ dir }) => path.dirname(dir)) };
     }
-    if (stores.length === 0) return NO_ROOTS_CHOICE;
-    const [storeDir, reaching] = stores[0];
-    const holder = path.dirname(storeDir);
-    const cwd = reaching.find((root) => realpathOrResolve(root) === holder) ?? reaching[0];
-    return { kind: 'one', storeDir, cwd };
+    if (picked.length === 0) return NO_ROOTS_CHOICE;
+    return { kind: 'one', storeDir: picked[0].dir, cwd: picked[0].folder };
   }
 
   private rootPaths(): Promise<RootPaths> {

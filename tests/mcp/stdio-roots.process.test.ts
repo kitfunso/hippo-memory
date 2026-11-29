@@ -476,6 +476,38 @@ describe('stdio MCP roots', () => {
     expect(textsAt(store.root).some((text) => text.includes('5173'))).toBe(true);
   });
 
+  it('reads the git history of the only root when it is a file inside the project', async () => {
+    const store = makeStore('roots-git-file');
+    initGitRepo(store.base);
+    commitIn(store.base, 'fix: the dev server port is 5173 in the vite config for local work');
+    const readme = path.join(store.base, 'README.md');
+    fs.writeFileSync(readme, 'readme\n');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_learn', { days: 30 }));
+    await answerRoots(server, 1, [readme]);
+    const result = toolResult(await server.reply(2));
+    expect(result.content[0].text).toContain('1 new');
+    expect(textsAt(store.root).some((text) => text.includes('5173'))).toBe(true);
+  });
+
+  it('keeps the identity of the project whose store is a link into another checkout', async () => {
+    const checkout = makeStore('roots-identity-data');
+    initGitRepo(checkout.base);
+    commitIn(checkout.base, 'fix: the other checkout pins the lodash range to 4.17 for its own build');
+    const project = makeRoot('roots-identity-project', { init: false });
+    initGitRepo(project);
+    commitIn(project, 'fix: the dev server port is 5173 in the vite config for local work');
+    fs.symlinkSync(checkout.root, path.join(project, '.hippo'), 'junction');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note identity');
+    await answerRoots(server, 1, [project]);
+    expect(toolResult(await server.reply(2)).isError).toBeUndefined();
+    const origins = loadEveryTenantEntries(checkout.root).map((entry) => entry.originProject);
+    expect(origins).toEqual([path.basename(project).toLowerCase()]);
+  });
+
   it('builds the automatic hippo_context query from the project the client names', async () => {
     const project = makeStore('roots-context');
     initGitRepo(project.base);

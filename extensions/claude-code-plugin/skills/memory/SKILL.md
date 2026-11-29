@@ -24,13 +24,13 @@ In Copilot (the CLI and VS Code), hippo adds pinned and recent memories at sessi
 hippo recall "<short query naming the task>"
 ```
 
-Use `hippo remember` and `hippo outcome` for the later steps. The Copilot CLI starts the plugin's MCP server outside the project, so there its tools use the global store. The shell commands find the project's store from the folder they run in.
+Use `hippo remember` and `hippo outcome` for the later steps. The Copilot CLI starts the plugin's MCP server outside the project, so there `hippo_recall`, `hippo_remember` and `hippo_outcome` use the global store. The shell commands find the project's store from the folder they run in.
 
 In Windows PowerShell, run `hippo.cmd` in place of `hippo`, as the plugin's hooks do.
 
-When no `.hippo` folder exists in the project folder or above it, add `--global` to `hippo remember` and `hippo outcome`. Then every step uses the global store.
+`hippo remember` saves to the project's store. When it exits 1 with "No hippo store", the project has none: run the same command again with `--global`.
 
-The recall output gives each memory's id on its first line, such as `mem_f8eacd787ae9`. The store keeps one last recall, and another chat on the same store can replace it. So pass one `--id <id>` to `hippo outcome` for each memory that the task's recall showed.
+The recall output gives each memory's id on its first line, such as `mem_f8eacd787ae9`, and marks a memory from the global store `[global]`. The store keeps one last recall, and another chat on the same store can replace it. So run `hippo outcome` with one `--id <id>` for each memory the task's recall showed, and send the `[global]` ids in a second call with `--global`. When the recall showed no memories, skip `hippo outcome`.
 
 ## When you learn something non-obvious
 
@@ -57,6 +57,8 @@ If the recalled memories were irrelevant:
 ```bash
 hippo outcome --bad
 ```
+
+In Copilot, add the ids and `--global` to `hippo outcome --good` and `--bad`, as the Copilot section says.
 
 ## When stuck or hitting repeated errors
 
