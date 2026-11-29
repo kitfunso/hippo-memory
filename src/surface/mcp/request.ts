@@ -191,7 +191,6 @@ async function runTool(
 ): Promise<string> {
   ctx.signal?.throwIfAborted();
   const text = await run(args);
-  ctx.signal?.throwIfAborted();
   await recordMcpTokens(toolName, text, ctx);
   return text;
 }

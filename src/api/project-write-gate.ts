@@ -1,4 +1,6 @@
-import { ForbiddenError } from '../base/errors/api-errors.js';
+import { ForbiddenError, memoryNotFoundText, NotFoundError } from '../base/errors/api-errors.js';
+import type { MemoryEntry } from '../base/memory/entry.js';
+import { isPersonalScope, readerReaches, scopeReaderOf } from '../base/scope/recall-scope.js';
 import { assertCallerProject } from '../base/scope/project-identity.js';
 import { DeadlineError, withDeadline } from '../base/util/deadline.js';
 import { HttpError } from '../base/errors/http-errors.js';
@@ -15,6 +17,12 @@ type GateContext = Pick<
   Context,
   'tenantId' | 'actor' | 'projectWriteGate' | 'projectWriteGateTimeoutMs'
 >;
+type RowGateContext = GateContext & Pick<Context, 'store' | 'signal'>;
+
+export interface RowIdJudgement {
+  readonly admitted: ReadonlySet<string>;
+  readonly refused: ReadonlySet<string>;
+}
 
 /** Validates the caller's project, then asks the server's gate; no gate checks nothing. */
 export async function admitProjectWrite(
@@ -60,4 +68,57 @@ async function askGate(ctx: GateContext, project: string | null): Promise<string
   // SAFETY: a JS gate may return any value; isJsonString is the check that it is text.
   const text = isJsonString(answer as JsonValue) ? (answer as string) : '';
   return text === '' ? DEFAULT_REFUSAL : text;
+}
+
+function rowProject(row: MemoryEntry): string | null {
+  return row.originProject || null;
+}
+
+export async function admitRowWrite(
+  ctx: RowGateContext,
+  id: string,
+  missing: string = memoryNotFoundText(id),
+): Promise<MemoryEntry | undefined> {
+  if (ctx.projectWriteGate === undefined) return undefined;
+  const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  if (row === undefined || !readerReaches(scopeReaderOf(ctx.actor), row.scope)) {
+    throw new NotFoundError(missing);
+  }
+  if (isPersonalScope(row.scope)) return row;
+  const refusal = await askGate(ctx, rowProject(row));
+  if (refusal !== null) throw new ForbiddenError(refusal);
+  return row;
+}
+
+export async function judgeRowIds(
+  ctx: RowGateContext,
+  ids: readonly string[],
+): Promise<RowIdJudgement | undefined> {
+  if (ctx.projectWriteGate === undefined) return undefined;
+  const admitted = new Set<string>();
+  const refused = new Set<string>();
+  if (ids.length === 0) return { admitted, refused };
+  const rows = new Map(
+    (await ctx.store.entriesByIds(ids, ctx.tenantId)).map((row) => [row.id, row]),
+  );
+  const reader = scopeReaderOf(ctx.actor);
+  const groups = new Map<string | null, string[]>();
+  for (const id of new Set(ids)) {
+    const row = rows.get(id);
+    if (row === undefined || !readerReaches(reader, row.scope)) continue;
+    if (isPersonalScope(row.scope)) {
+      admitted.add(id);
+      continue;
+    }
+    const project = rowProject(row);
+    const members = groups.get(project);
+    if (members === undefined) groups.set(project, [id]);
+    else members.push(id);
+  }
+  for (const [project, members] of groups) {
+    ctx.signal?.throwIfAborted();
+    const verdict = (await askGate(ctx, project)) === null ? admitted : refused;
+    for (const id of members) verdict.add(id);
+  }
+  return { admitted, refused };
 }

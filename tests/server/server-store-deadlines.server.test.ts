@@ -403,6 +403,34 @@ describe("a write still running at its request's deadline", () => {
     expect(await res.json()).toMatchObject({ baserate: { classTag: 'release', nClosed: 0 } });
     expect(auditOps(root).filter((op) => op === 'predict_baserate')).toHaveLength(1);
   });
+
+  it('answers a finished /mcp tool call with its result when the write finishes within the grace', async () => {
+    const root = newRoot();
+    deadline('0');
+    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
+    const server = await start(root, { store });
+    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const lock = holdWriteLock(root);
+    const expired = logged('warn', PAST_DEADLINE);
+
+    deadline(SHORT_DEADLINE_MS);
+    const call = post(server, '/mcp', {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'hippo_predict_baserate', arguments: { class_tag: 'release' } },
+    });
+    await expired;
+    lock.release();
+    const res = await call;
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      id: 7,
+      result: { content: [{ text: expect.stringContaining('No closed predictions in class "release"') }] },
+    });
+    expect(auditOps(root).filter((op) => op === 'predict_baserate')).toHaveLength(1);
+  });
 });
 
 describe('the handler deadline', () => {
