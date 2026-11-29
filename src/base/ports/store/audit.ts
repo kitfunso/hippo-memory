@@ -30,7 +30,8 @@ export interface QueryAuditOptions {
   op?: AuditOp;
   since?: string;
   limit?: number;
-  /** Resume after this row: the (ts, id) position the previous page ended on. */
+  /** Resume below a (ts, id) position. Its row may no longer exist, since a prune can delete it
+   * between two pages, so a store compares (ts, id) and never looks the row up. */
   after?: KeysetPosition;
   /** Only the rows this actor wrote, matched exactly. A store must honour it: a member's audit read relies on it. */
   actor?: string;

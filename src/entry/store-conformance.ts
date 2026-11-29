@@ -123,6 +123,41 @@ function auditReadChecks(
   });
 }
 
+async function expectResumeAtMissingRows(
+  store: HippoStore,
+  expect: ConformanceRunner['expect'],
+): Promise<void> {
+  const all = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
+  const other = await store.auditLog.listAuditEvents({ tenantId: 'conf-b' });
+  const mineAll = await store.auditLog.listAuditEvents({
+    tenantId: 'conf-a',
+    actor: 'conformance:a',
+  });
+  const ids = [...all, ...other].map((row) => row.id);
+  const high = Math.max(...ids) + 1_000_000;
+  const low = Math.min(...ids) - 1;
+  expect(ids.includes(high)).toBe(false);
+  expect(ids.includes(low)).toBe(false);
+  const key = all.find((row) => row.targetId === 't4')?.ts ?? '';
+  const below = <R extends { ts: string; id: number }>(rows: readonly R[], id: number): R[] =>
+    rows.filter((row) => row.ts < key || (row.ts === key && row.id < id));
+  expect(below(all, high).length > 0).toBe(true);
+  expect(below(mineAll, high).length > 0).toBe(true);
+  expect(below(all, low).length < all.length).toBe(true);
+  expect(below(mineAll, low).length < mineAll.length).toBe(true);
+  for (const id of [high, low]) {
+    const after = { key, id };
+    const admin = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', after });
+    expect(targetsOf(admin)).toBe(targetsOf(below(all, id)));
+    const mine = await store.auditLog.listAuditEvents({
+      tenantId: 'conf-a',
+      actor: 'conformance:a',
+      after,
+    });
+    expect(targetsOf(mine)).toBe(targetsOf(below(mineAll, id)));
+  }
+}
+
 function auditActorChecks(
   { describe, it, expect }: ConformanceRunner,
   open: () => Promise<HippoStore> | HippoStore,
@@ -148,26 +183,7 @@ function auditActorChecks(
     it('resumes below a position whose id names no row, for an admin read and for an actor read', () =>
       withStore(open, async (store) => {
         await seedAuditRows(store);
-        const all = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
-        const mineAll = await store.auditLog.listAuditEvents({
-          tenantId: 'conf-a',
-          actor: 'conformance:a',
-        });
-        const key = all.find((row) => row.targetId === 't4')?.ts ?? '';
-        const id = Math.max(...all.map((row) => row.id)) + 1_000_000;
-        const below = <R extends { ts: string; id: number }>(rows: readonly R[]): R[] =>
-          rows.filter((row) => row.ts < key || (row.ts === key && row.id < id));
-        expect(below(all).length > 0).toBe(true);
-        expect(below(mineAll).length > 0).toBe(true);
-        const after = { key, id };
-        const admin = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', after });
-        expect(targetsOf(admin)).toBe(targetsOf(below(all)));
-        const mine = await store.auditLog.listAuditEvents({
-          tenantId: 'conf-a',
-          actor: 'conformance:a',
-          after,
-        });
-        expect(targetsOf(mine)).toBe(targetsOf(below(mineAll)));
+        await expectResumeAtMissingRows(store, expect);
       }));
   });
 }
