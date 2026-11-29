@@ -478,8 +478,8 @@ const actorsOf = (reply: Reply): string[] => [...new Set(rowsOf(reply).map((row)
 const cursorOf = (reply: Reply | undefined): JsonValue | null =>
   reply?.next == null ? null : JSON.parse(Buffer.from(reply.next, 'base64url').toString('utf8'));
 
-function appendLateRow(root: string): void {
-  const db = openHippoDb(root);
+function appendLateRow(storeDir: string): void {
+  const db = openHippoDb(storeDir);
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
     vi.setSystemTime(new Date(at(8)));
