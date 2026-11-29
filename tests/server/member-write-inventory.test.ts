@@ -10,7 +10,7 @@ const MEMBER_WRITE_ROUTES = {
   'POST /v1/memories/:id/archive': { screen: 'no new text', gate: 'row origin' },
   'POST /v1/memories/:id/promote': {
     screen: 'no new text',
-    gate: 'not gated: a shared store admits by the body project, else a copy to the global store',
+    gate: 'row origin on a shared store; not gated on a copy to the global store',
   },
   'DELETE /v1/memories/:id': { screen: 'no new text', gate: 'row origin' },
   'POST /v1/outcome': { screen: 'no new text', gate: 'row origin' },
@@ -43,7 +43,8 @@ const MCP_WRITE_TOOLS = {
   hippo_share: { screen: 'no new text', gate: 'not gated: a copy, off on a shared store' },
 } satisfies Record<string, { screen: string; gate: string }>;
 
-const GATE_DECISION = /^(caller project|row origin(; null for a reject)?|not gated: .+)$/;
+const GATE_DECISION =
+  /^(caller project|row origin(; null for a reject| on a shared store; not gated on a copy to the global store)?|not gated: .+)$/;
 
 const memberWrites = V1_ROUTES.filter(
   (route) => (route.auth === 'viewer' || route.auth === 'editor') && route.method !== 'GET',
