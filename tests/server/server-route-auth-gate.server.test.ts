@@ -118,7 +118,7 @@ describe('the /v1 route levels', () => {
       ({ key, route }) => `${key} is ${route.auth}, wanted ${expected(key, route.method)}`,
     );
     expect(wrong).toEqual([]);
-    expect(V1_ROWS.filter(({ key }) => ADMIN_LEVEL.has(key))).toHaveLength(9);
+    expect(V1_ROWS.filter(({ key }) => ADMIN_LEVEL.has(key))).toHaveLength(8);
   });
 
   it('keeps every write off the viewer level, and the check sees a planted one', () => {

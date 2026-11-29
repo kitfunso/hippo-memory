@@ -1,7 +1,8 @@
 // The store-kit suite an add-on runs against its own HippoStore. It takes the test runner's
 // describe, it and expect, so the package imports no test framework.
 import { NotFoundError } from '../base/errors/api-errors.js';
-import type { HippoStore } from '../base/ports/store-index.js';
+import { hasGroup, type HippoStore } from '../base/ports/store-index.js';
+import type { AuditOp } from '../base/records/audit-ops.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
@@ -61,6 +62,207 @@ function revoke(
   return store.keyWrites.changeApiKey('revoke', { tenantId, keyId, actor: 'conformance', at });
 }
 
+type AuditSeed = readonly [string, string, AuditOp, string];
+
+const AUDIT_ROWS: readonly AuditSeed[] = [
+  ['conf-a', 'conformance:a', 'remember', 't1'],
+  ['conf-a', 'conformance:a', 'forget', 't2'],
+  ['conf-a', 'conformance:b', 'remember', 't3'],
+  ['conf-a', 'conformance:a', 'remember', 't4'],
+  ['conf-a', 'conformance:b', 'recall', 't5'],
+  ['conf-b', 'conformance:a', 'remember', 't6'],
+  ['conf-a', 'Conformance:A', 'remember', 't7'],
+];
+
+const OTHER_TENANT_ROWS: readonly AuditSeed[] = [
+  ['conf-b', 'conformance:a', 'remember', 't8'],
+  ['conf-b', 'conformance:b', 'recall', 't9'],
+];
+
+const AFTER_PRUNE_ROWS: readonly AuditSeed[] = [
+  ['conf-a', 'conformance:a', 'remember', 't10'],
+  ['conf-a', 'conformance:b', 'recall', 't11'],
+];
+
+async function seedAuditRows(store: HippoStore, rows: readonly AuditSeed[] = AUDIT_ROWS) {
+  for (const [tenantId, actor, op, targetId] of rows) {
+    await store.appendAuditEvents([{ tenantId, actor, op, targetId }]);
+  }
+}
+
+const targetsOf = (rows: readonly { targetId: string | null }[]) =>
+  JSON.stringify(rows.map((row) => row.targetId));
+
+function auditReadChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: audit reads', () => {
+    it('reads only the rows the actor wrote in the asking tenant, newest first', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const mine = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'conformance:a',
+        });
+        expect(targetsOf(mine)).toBe('["t4","t2","t1"]');
+      }));
+
+    it('narrows by op as well as by actor', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const remembered = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'conformance:a',
+          op: 'remember',
+        });
+        expect(targetsOf(remembered)).toBe('["t4","t1"]');
+      }));
+
+    it('counts the limit over the actor rows alone, and resumes below a position', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const query = { tenantId: 'conf-a', actor: 'conformance:a', limit: 1 };
+        const first = await store.auditLog.listAuditEvents(query);
+        expect(targetsOf(first)).toBe('["t4"]');
+        const last = first[0];
+        const second = await store.auditLog.listAuditEvents({
+          ...query,
+          after: last === undefined ? undefined : { key: last.ts, id: last.id },
+        });
+        expect(targetsOf(second)).toBe('["t2"]');
+      }));
+  });
+}
+
+interface AuditRead {
+  tenantId: string;
+  actor?: string;
+}
+
+interface AuditPosition {
+  readonly key: string;
+  readonly id: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function stampMs(ts: string): number {
+  const ms = Date.parse(ts);
+  if (!Number.isFinite(ms)) {
+    throw new Error(
+      `the suite needs ISO 8601 text for an audit ts, and the store answered ${JSON.stringify(ts)}`,
+    );
+  }
+  return ms;
+}
+
+const RESUME_READS: readonly AuditRead[] = [
+  { tenantId: 'conf-a' },
+  { tenantId: 'conf-a', actor: 'conformance:a' },
+  { tenantId: 'conf-b' },
+  { tenantId: 'conf-b', actor: 'conformance:a' },
+];
+
+async function seedAndTakeCursor(store: HippoStore) {
+  await seedAuditRows(store);
+  await seedAuditRows(store, OTHER_TENANT_ROWS);
+  const [page] = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', limit: 1 });
+  if (page === undefined) throw new Error('the admin read of conf-a answered no row');
+  const cursor: AuditPosition = { key: page.ts, id: page.id };
+  return { cursor, targetId: page.targetId };
+}
+
+async function expectResumes(
+  store: HippoStore,
+  expect: ConformanceRunner['expect'],
+  cursor: AuditPosition,
+): Promise<void> {
+  const stamps: number[] = [];
+  const ids: number[] = [];
+  for (const tenantId of ['conf-a', 'conf-b']) {
+    const rows = await store.auditLog.listAuditEvents({ tenantId });
+    stamps.push(...rows.map((row) => stampMs(row.ts)));
+    ids.push(...rows.map((row) => row.id));
+  }
+  const afterKey = new Date(Math.max(...stamps) + DAY_MS).toISOString();
+  const beforeKey = new Date(Math.min(...stamps) - DAY_MS).toISOString();
+  const maxId = Math.max(...ids);
+  const minId = Math.min(...ids);
+  const positionIds = [cursor.id, maxId + 1];
+  for (const read of RESUME_READS) {
+    const listing = await store.auditLog.listAuditEvents(read);
+    const newest = listing[0];
+    if (newest === undefined) throw new Error(`the read of ${read.tenantId} answered no row`);
+    const resumeFrom = async (position: AuditPosition) =>
+      targetsOf(await store.auditLog.listAuditEvents({ ...read, after: position }));
+    for (const id of positionIds) {
+      expect(await resumeFrom({ key: afterKey, id })).toBe(targetsOf(listing));
+      expect(await resumeFrom({ key: beforeKey, id })).toBe('[]');
+    }
+    expect(await resumeFrom({ key: newest.ts, id: maxId + 1 })).toBe(targetsOf(listing));
+    const older = listing.filter((row) => row.ts < newest.ts);
+    expect(await resumeFrom({ key: newest.ts, id: minId - 1 })).toBe(targetsOf(older));
+    const below = listing.filter(
+      (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
+    );
+    expect(await resumeFrom(cursor)).toBe(targetsOf(below));
+  }
+}
+
+async function expectResumeAfterPrune(
+  store: HippoStore,
+  expect: ConformanceRunner['expect'],
+): Promise<void> {
+  if (!hasGroup(store, 'auditMaintenance')) return;
+  const { cursor, targetId } = await seedAndTakeCursor(store);
+  const pruned = await store.auditMaintenance.pruneAuditRows({
+    tenantId: 'conf-a',
+    cutoff: new Date(stampMs(cursor.key) + 1).toISOString(),
+    actor: 'conformance:a',
+    olderThanDays: 0,
+    dryRun: false,
+  });
+  expect(pruned > 0).toBe(true);
+  await seedAuditRows(store, AFTER_PRUNE_ROWS);
+  const left = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
+  expect(left.some((row) => row.targetId === targetId)).toBe(false);
+  await expectResumes(store, expect, cursor);
+}
+
+function auditActorChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: audit actor match', () => {
+    it('matches the actor exactly, so a name that differs only in case reads its own rows', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const upper = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'Conformance:A',
+        });
+        expect(targetsOf(upper)).toBe('["t7"]');
+      }));
+
+    it('reads nothing for an empty actor, not the whole tenant', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const none = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', actor: '' });
+        expect(targetsOf(none)).toBe('[]');
+      }));
+
+    it("resumes from positions before and after every row, and from another tenant's position", () =>
+      withStore(open, async (store) => {
+        const { cursor } = await seedAndTakeCursor(store);
+        await expectResumes(store, expect, cursor);
+      }));
+
+    it('resumes from positions whose row a prune deleted', () =>
+      withStore(open, (store) => expectResumeAfterPrune(store, expect)));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
  * empty store for each. */
 export function runStoreConformance(
@@ -99,4 +301,7 @@ export function runStoreConformance(
         expect((await store.findApiKey(key.keyId))?.revokedAt).toBe(null);
       }));
   });
+
+  auditReadChecks(runner, open);
+  auditActorChecks(runner, open);
 }

@@ -8,12 +8,14 @@ import {
 } from '../../base/memory/memory-audit.js';
 import type { AuditMaintenance } from '../../base/ports/store.js';
 import { DAY_MS } from '../../base/util/time.js';
-import type { KeysetPosition } from '../../base/util/keyset.js';
+import { keysetPage, type KeysetPosition } from '../../base/util/keyset.js';
 import type { Context, ContextWith } from '../types.js';
 import { memoryPages } from '../memories/memories.js';
 import type { AuditEvent } from '../../base/ports/store/types.js';
 import type { AuditOp } from '../../base/records/audit-ops.js';
 import type { QualityRepairResult } from '../../base/ports/store/audit.js';
+import { encodeCursor, parseCursor } from '../cursor.js';
+import { openCursor, sealCursor } from '../audit-cursor.js';
 
 export interface AuditListOptions {
   op?: AuditOp;
@@ -24,16 +26,57 @@ export interface AuditListOptions {
   after?: KeysetPosition;
 }
 
-/** Read audit events scoped to `ctx.tenantId` on the store the request runs on. Read-only, no
- * audit emit. */
 export async function auditList(ctx: Context, opts: AuditListOptions): Promise<AuditEvent[]> {
-  return ctx.store.auditLog.listAuditEvents({
+  const actor = ctx.actor.role === 'admin' ? undefined : ctx.actor.subject;
+  const rows = await ctx.store.auditLog.listAuditEvents({
     tenantId: ctx.tenantId,
     op: opts.op,
     since: opts.since,
     limit: opts.limit,
     after: opts.after,
+    actor,
   });
+  if (actor !== undefined && rows.some((e) => e.actor !== actor || e.tenantId !== ctx.tenantId)) {
+    throw new Error('audit store ignored the actor or tenant filter');
+  }
+  return rows;
+}
+
+export interface AuditPageOptions {
+  op?: AuditOp;
+  since?: string;
+  limit: number;
+  cursor?: string | null;
+}
+
+export type AuditPageRow = Omit<AuditEvent, 'id'> & { readonly id?: number };
+
+export interface AuditPage {
+  readonly items: readonly AuditPageRow[];
+  readonly nextCursor: string | null;
+}
+
+function withoutId(row: AuditEvent): AuditPageRow {
+  const { ts, tenantId, actor, op, targetId, metadata } = row;
+  return { ts, tenantId, actor, op, targetId, metadata };
+}
+
+export async function auditPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
+  const admin = ctx.actor.role === 'admin';
+  const cursor = opts.cursor ?? null;
+  const after = admin ? parseCursor(cursor, 'string', 'integer') : openCursor(cursor);
+  const rows = await auditList(ctx, {
+    op: opts.op,
+    since: opts.since,
+    limit: opts.limit + 1,
+    after,
+  });
+  const page = keysetPage(rows, opts.limit, (row) => ({ key: row.ts, id: row.id }));
+  const seal = admin ? encodeCursor : sealCursor;
+  return {
+    items: admin ? page.rows : page.rows.map(withoutId),
+    nextCursor: page.next === null ? null : seal(page.next),
+  };
 }
 
 /** The pass that removes audit errors; it leads the reason on each forget row. */

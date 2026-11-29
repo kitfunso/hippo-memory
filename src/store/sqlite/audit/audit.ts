@@ -71,6 +71,10 @@ export function listAuditEvents(db: DatabaseSyncLike, opts: QueryAuditOptions): 
     where.push('ts >= ?');
     params.push(opts.since);
   }
+  if (opts.actor !== undefined) {
+    where.push('actor = ?');
+    params.push(opts.actor);
+  }
   const after = keysetAfter('ts', 'id', opts.after);
   const limit = auditRowsRead(opts.limit);
   const rows = cachedStatement(

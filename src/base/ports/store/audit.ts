@@ -14,9 +14,9 @@ export const auditRowsRead = (limit: number | undefined): number =>
 
 /** The read behind the audit list. It writes no audit row. */
 export interface AuditLog {
-  /** One tenant's rows newest first, by ts then id descending, narrowed by `op` and by `since`
-   * (ts at or after it); `limit` reads auditRowsRead rows, and `after` resumes below the (ts,
-   * id) position a page ended on. */
+  /** One tenant's rows newest first, by ts then id descending, narrowed by `op`, by `since` (ts
+   * at or after it) and by `actor` (only the rows that actor wrote); `limit` reads
+   * auditRowsRead rows, and `after` resumes below the (ts, id) position a page ended on. */
   listAuditEvents(query: QueryAuditOptions): Promise<AuditEvent[]>;
 }
 
@@ -28,10 +28,14 @@ export const AUDIT_LOG_EFFECTS = {
 export interface QueryAuditOptions {
   tenantId: string;
   op?: AuditOp;
-  since?: string; // ISO timestamp
+  since?: string;
   limit?: number;
-  /** Resume after this row: the (ts, id) position the previous page ended on. */
+  /** Resume below a (ts, id) position; `key` is a ts. The position need not name a row this
+   * read can see, since a prune can delete it between two pages and an admin cursor can carry any
+   * position. A store compares (ts, id) and never looks the row up. */
   after?: KeysetPosition;
+  /** Only the rows this actor wrote, matched exactly. A store must honour it: a member's audit read relies on it. */
+  actor?: string;
 }
 
 export type { RepairProtection };

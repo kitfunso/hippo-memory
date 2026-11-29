@@ -32,4 +32,6 @@ export const ENV_SCRUBBED_IN_TESTS = Object.freeze([
   'HIPPO_TLS_CERT',
   'HIPPO_TLS_KEY',
   'XDG_DATA_HOME',
+  'HIPPO_V1_RPS',
+  'HIPPO_CALLER_RPS',
 ]);

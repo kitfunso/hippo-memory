@@ -230,7 +230,7 @@ export const V1_ROUTES: readonly Route[] = [
   {
     method: 'GET',
     path: '/v1/audit',
-    auth: 'admin',
+    auth: 'viewer',
     handler: handleListAudit,
   },
   ...kindRows(PREDICTION_ROUTES),

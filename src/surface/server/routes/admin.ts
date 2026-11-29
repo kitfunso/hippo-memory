@@ -6,7 +6,7 @@ import {
   MAX_ID_LEN,
 } from '../../../base/util/limits.js';
 import {
-  auditList,
+  auditPage,
   authCreate,
   authGrant,
   authListRows,
@@ -232,28 +232,17 @@ export async function handleEditQuarantine(
   return;
 }
 
-// GET /v1/audit?op=&since=&limit=&cursor=: all three filters are validated at the route boundary so
-// an invalid value is a 400 before the DB is hit.
 export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): Promise<void> {
   const op = auditOpParam(query.get('op'));
   const since = auditSinceParam(query.get('since'));
   const limit = auditLimitParam(query.get('limit'));
-  const after = parseCursor(query.get('cursor'), 'string', 'integer');
-  // ?tenant=<t> reads another tenant (e.g. '__host__' for consolidate rows); admin only.
   const tenantOverride = query.get('tenant');
   if (tenantOverride !== null && tenantOverride !== '') validateIdSegment(tenantOverride, 'tenant');
   const crossTenant =
     tenantOverride !== null && tenantOverride !== '' && tenantOverride !== ctx.tenantId;
   if (crossTenant) assertCrossTenantAdmin(ctx, '/v1/audit?tenant= for another tenant');
   const effectiveCtx = crossTenant ? { ...ctx, tenantId: tenantOverride } : ctx;
-  const page = pageOf(
-    await auditList(effectiveCtx, { op, since, limit: limit + 1, after }),
-    limit,
-    (e) => ({
-      key: e.ts,
-      id: e.id,
-    }),
-  );
+  const page = await auditPage(effectiveCtx, { op, since, limit, cursor: query.get('cursor') });
   setNextCursorHeader(res, page.nextCursor);
   sendJson(res, 200, page.items);
   return;
