@@ -189,6 +189,7 @@ Cross-cutting tickets surfaced by the week-of-2026-05-21 retro. Small, automate-
 ### Slack backfill follow-up (2026-11-29)
 
 - [ ] Slack backfill: give rows from private channels, DMs and group DMs that a backfill stored before this release the `slack:private` scope (a per-channel re-scope that reads `conversations.info`).
+- [ ] A way to reset or lower the Slack backfill cursor for one channel, so a later run can fetch older pages.
 
 ### CD13 follow-ups (2026-09-25)
 

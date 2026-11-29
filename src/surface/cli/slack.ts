@@ -25,11 +25,24 @@ import { cliConnectorSource, type ConnectorSource } from './connector-source.js'
 import { CliExit, fail } from './exit.js';
 import { errorMessage } from '../../base/util/log.js';
 
+function typedDateExists(since: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
+  if (!m) return true;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+  );
+}
+
 function sinceTsFlag(flags: CliFlags): string | undefined {
   const since = stringFlagOrExit(flags, 'since');
   if (since === undefined) return undefined;
   const ms = new Date(since).getTime();
-  if (!Number.isFinite(ms)) {
+  if (!Number.isFinite(ms) || !typedDateExists(since)) {
     fail(
       `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );

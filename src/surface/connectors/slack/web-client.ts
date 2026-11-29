@@ -5,8 +5,6 @@ import { readCappedJson } from '../../../base/util/capped-json.js';
 import { errorMessage } from '../../../base/util/log.js';
 import { type JsonValue, isJsonObject, isJsonString } from '../../../base/util/json.js';
 
-/** Build a SlackHistoryFetcher that pages `conversations.history` over HTTP via `fetchWithRetry` (429 and 5xx handled).
- *  Slack omits `channel` from history messages, so the request channel id is stamped onto each one for ingest. */
 const SLACK_TIMEOUT_MS = 30_000;
 // A page is at most 200 messages, each up to 40,000 characters at 4 bytes, carried once as text and
 // once as rich-text blocks.

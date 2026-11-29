@@ -130,6 +130,17 @@ describe('slackChannelLookup', () => {
     expect(scopeFromChannel(pub)).toBe('slack:public:C1');
   });
 
+  it('reads a DM and a group DM as private even when Slack says is_private is false', async () => {
+    const replies = [
+      infoReply({ id: 'D1', is_im: true, is_private: false }),
+      infoReply({ id: 'G1', is_mpim: true, is_private: false }),
+    ];
+    const lookup = slackChannelLookup('xoxb-fake', async () => replies.shift() ?? infoReply());
+
+    expect(scopeFromChannel(await lookup('D1'))).toBe('slack:private:D1');
+    expect(scopeFromChannel(await lookup('G1'))).toBe('slack:private:G1');
+  });
+
   it('reads a channel with no is_private field as private', async () => {
     const lookup = slackChannelLookup('xoxb-fake', async () => infoReply({ id: 'C1' }));
 

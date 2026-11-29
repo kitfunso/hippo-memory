@@ -1,5 +1,5 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   backfillChannel,
   slackTs,
@@ -169,6 +169,20 @@ describe('backfillChannel --since bound', () => {
     expect(await firstOldest(other, '1700000000.000100')).toBe(SINCE);
   });
 
+  it('says on stderr that it starts at the saved cursor when the cursor is later than --since', async () => {
+    seedCursor(root, SINCE);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      await firstOldest(root, '1700000000.000100');
+      const written = stderr.mock.calls.map((c) => String(c[0])).join('');
+      expect(written).toContain(
+        `slack backfill: the saved cursor ${SINCE} is later than --since; starting at the cursor.`,
+      );
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
   it('saves --since as the cursor when the first window is empty, for that tenant only', async () => {
     await backfillChannel(ctx(root), {
       teamId: 'T1',
@@ -241,6 +255,24 @@ describe('backfillChannel --since bound', () => {
     expect(calls).toHaveLength(2);
     expect(slackRows(root)).toHaveLength(3);
     expect(await ctx(root).store.connectorEvents.cursor(at('default'))).toBe('1700000900.000000');
+  });
+
+  it('saves no cursor when maxMessages stops the walk before the end', async () => {
+    const calls: Array<string | null> = [];
+    const r = await backfillChannel(ctx(root), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      maxMessages: 1,
+      fetcher: async ({ cursor }) => {
+        calls.push(cursor);
+        return { messages: [msg('1700000900.000000'), msg('1700000800.000000')], next_cursor: 'P2' };
+      },
+    });
+
+    expect(r.ingested).toBe(1);
+    expect(calls).toEqual([null]);
+    expect(await ctx(root).store.connectorEvents.cursor(at('default'))).toBeNull();
   });
 
   it('keeps the --since bound as the cursor when the walk stops early before it reaches the end', async () => {

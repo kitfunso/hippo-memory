@@ -2,7 +2,7 @@ import type { ConnectorContext } from '../ingest.js';
 import { ingestMessage } from './ingest.js';
 import type { SlackMessageEvent } from './types.js';
 import type { ChannelMeta } from './scope.js';
-import { errorMessage } from '../../../base/util/log.js';
+import { errorMessage, log } from '../../../base/util/log.js';
 
 export interface SlackHistoryPage {
   messages: SlackMessageEvent[];
@@ -37,24 +37,31 @@ function laterTs(a: string | null, b: string | undefined): string | null {
   return a ?? b ?? null;
 }
 
-export async function backfillChannel(
-  ctx: ConnectorContext,
-  opts: BackfillOptions,
-): Promise<{ ingested: number; pages: number }> {
-  let meta: ChannelMeta;
+async function lookupMeta(opts: BackfillOptions): Promise<ChannelMeta> {
   try {
-    meta = await opts.lookupChannel(opts.channelId);
+    return await opts.lookupChannel(opts.channelId);
   } catch (err) {
     throw new Error(
       `cannot tell whether the channel is private, so nothing was imported: ${errorMessage(err)}`,
       { cause: err },
     );
   }
-  const channel: ChannelMeta = { ...meta, id: opts.channelId };
+}
+
+export async function backfillChannel(
+  ctx: ConnectorContext,
+  opts: BackfillOptions,
+): Promise<{ ingested: number; pages: number }> {
+  const channel: ChannelMeta = { ...(await lookupMeta(opts)), id: opts.channelId };
   const cursors = ctx.store.connectorEvents;
   const at = { connector: 'slack', tenantId: ctx.tenantId, channelId: opts.channelId } as const;
   const resumeFrom: string | null = await cursors.cursor(at);
   const bound = laterTs(resumeFrom, opts.sinceTs);
+  if (resumeFrom && opts.sinceTs && resumeFrom > opts.sinceTs) {
+    log.warn(
+      `slack backfill: the saved cursor ${resumeFrom} is later than --since; starting at the cursor.`,
+    );
+  }
   if (bound && bound !== resumeFrom) await cursors.saveCursor(at, bound);
   let cursor: string | null = null;
   let ingested = 0;

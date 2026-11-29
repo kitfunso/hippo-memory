@@ -150,12 +150,15 @@ describe('hippo slack backfill through the CLI', () => {
     expect(new URL(history ?? '').searchParams.get('oldest')).toBe('1767225600.000000');
   });
 
-  it.each([['yesterday'], ['2999-01-01'], [true]])('exits 1 on --since %j, before any Slack call', async (since) => {
-    stubSlack({});
+  it.each([['yesterday'], ['2999-01-01'], ['2026-02-30'], ['2026-02-30T10:00:00Z'], [true]])(
+    'exits 1 on --since %j, before any Slack call',
+    async (since) => {
+      stubSlack({});
 
-    await expect(backfill({ channel: 'C1', since })).rejects.toMatchObject({ code: 1 });
+      await expect(backfill({ channel: 'C1', since })).rejects.toMatchObject({ code: 1 });
 
-    expect(failed.join('\n')).toMatch(/--since/);
-    expect(urls).toEqual([]);
-  });
+      expect(failed.join('\n')).toMatch(/--since/);
+      expect(urls).toEqual([]);
+    },
+  );
 });

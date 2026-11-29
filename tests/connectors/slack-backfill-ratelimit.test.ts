@@ -8,14 +8,6 @@ import { loadAllEntries } from '../_helpers/root-forms.js';
 
 const ctx = (root: string): FullContext => apiCtx(root, 'default', { subject: 'connector:slack', role: 'admin' });
 
-/**
- * Integration test for rate-limit handling THROUGH the full backfill loop.
- * The /review skill flagged this gap (HIGH-test): tests/slack-ratelimit.test.ts
- * exercises only the inner fetchWithRetry helper. This wires a fake fetch
- * returning 429 then 200 into slackHistoryFetcher and runs backfillChannel
- * end-to-end, asserting the loop completes, messages land, and the cursor
- * advances despite the 429.
- */
 describe('backfill survives 429 + Retry-After through the full loop', () => {
   let root: string;
   beforeEach(() => {
@@ -49,6 +41,7 @@ describe('backfill survives 429 + Retry-After through the full loop', () => {
     const slackEntries = loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:slack'));
     expect(slackEntries).toHaveLength(1);
     expect(slackEntries[0].kind).toBe('raw');
+    expect(slackEntries[0].scope).toBe('slack:public:C1');
     expect(slackEntries[0].content).toBe('rate limit survivor');
   });
 });
