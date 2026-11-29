@@ -4,3 +4,7 @@
 - **A resolver subject equal to a built-in actor is now refused.** `dashboard`, `batch`, `sleep-batch`, `conformance`, `quality-repair`, `buildDag` and `buildEntityProfiles`, or any of them followed by `:...`, in any case, join `cli`, `sleep` and the other reserved names. A signed-in person can no longer read rows that hippo writes under those names.
 - **Schema v65 adds two audit indexes.** They keep a member's read fast at any audit size, with or without `?op=`. They build once, on the first open after the upgrade. `min_compatible_binary` does not move, so an older binary still opens the store.
 - **Failure and compaction capture rows name the caller's subject.** From this release on, the audit rows that `captureFailureForCaller` and `saveCompactionItemsForCaller` write carry the caller's subject as the actor (for a key, `api_key:<id>`), as every other request-path writer does, and not the key's owner. An owned key reads those rows on `GET /v1/audit`. Rows written before this release keep the owner as their actor.
+
+### Fixed
+
+- **An empty or blank `HIPPO_V1_RPS` now reads as unset, so the per-address limit stays at 20 requests a second.** Before, a `HIPPO_V1_RPS` set to an empty string turned that limit off. Only `HIPPO_V1_RPS=0` turns it off now, as only `HIPPO_CALLER_RPS=0` turns off the per-caller limit.

@@ -282,7 +282,7 @@ export const envPort = text('HIPPO_PORT');
 export const envHealthProbeMs = posInt('HIPPO_HEALTH_PROBE_MS');
 /** `1` lets a non-loopback bind start without TLS, for TLS that ends at a proxy in front. */
 export const envAllowCleartext = bool('HIPPO_ALLOW_CLEARTEXT');
-export const envV1Rps = text('HIPPO_V1_RPS');
+export const envV1Rps = trimmedText('HIPPO_V1_RPS');
 /** Requests per second each authenticated caller may make; `0` turns the per-caller limit off. */
 export const envCallerRps = trimmedText('HIPPO_CALLER_RPS');
 /** How long a request body may take to arrive; http-util.ts holds the default. */
