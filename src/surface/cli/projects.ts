@@ -12,16 +12,12 @@ import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import { processGit } from '../../infra/git-runner.js';
 
-/** Old per-worktree project names of the repo at cwd, mapped to the repo's main checkout name;
- * empty outside git. */
 function worktreeNames(): Map<string, string> {
   const run = processGit.run(['worktree', 'list', '--porcelain'], {
     timeoutMs: GIT_CALL_TIMEOUT_MS,
     stderr: 'drop',
   });
   if (!run.ok) {
-    // Outside a git checkout (git exits 128) or no git on PATH (ENOENT): the list just has no
-    // worktree hints.
     const expected = errorCode(run.error) === 'ENOENT' || run.status === 128;
     if (!expected) {
       log.once(

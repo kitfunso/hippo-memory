@@ -27,7 +27,6 @@ function send(pid: number, signal: NodeJS.Signals): void {
 
 type Snapshot = typeof parentsByPid;
 
-/** Parent of each process, from one `ps` snapshot. Rejects when ps cannot run. */
 function parentsByPid(): Promise<Map<number, number>> {
   return new Promise((resolve, reject) => {
     const ps = resolveCommand('ps');

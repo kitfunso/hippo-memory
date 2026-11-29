@@ -10,8 +10,6 @@ const DEFAULT_TIMEOUT_MS = 2000;
 // no commit) gives.
 const GIT_FATAL_STATUS = 128;
 
-/** git's stdout, or null when it has none to give; only a failure other than "not a repository"
- * is logged, once. */
 function gitOutput(args: readonly string[], cwd: string, timeoutMs: number): string | null {
   const run = processGit.run(args, { cwd, timeoutMs, stderr: 'drop' });
   if (run.ok) return run.stdout;
