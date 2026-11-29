@@ -370,10 +370,10 @@
     },
     {
       "id": "copilot",
-      "checked": "2026-10-07",
+      "checked": "2026-11-29",
       "names": ["Copilot CLI", "GitHub Copilot coding agent", "GitHub Copilot"],
-      "integration": ["native-hooks", "instruction-file", "mcp-recipe"],
-      "sources": ["src/surface/hooks-install/rules/copilot.ts", "src/surface/hooks-install/rules/json-hooks.ts", "src/surface/capture/session-worker.ts", "integrations/copilot.md"],
+      "integration": ["native-hooks", "native-plugin", "instruction-file", "mcp-recipe"],
+      "sources": ["src/surface/hooks-install/rules/copilot.ts", "src/surface/hooks-install/rules/json-hooks.ts", "src/surface/capture/session-worker.ts", "integrations/copilot.md", "extensions/claude-code-plugin"],
       "claims": ["README.md", "ROADMAP.md", "integrations/copilot.md"],
       "routes": {
         "promptContext": "sessionStart runs hippo context --pinned-only --format copilot in the Copilot CLI and VS Code's Local agent; the CLI's instructions block and VS Code's prompts/hippo.instructions.md also ask the agent to call hippo_recall at the start of each task",
@@ -384,16 +384,16 @@
         "compactResume": null
       },
       "upstream": { "preLossEvent": "preCompact", "beforeTrimOrReset": null },
-      "setup": "hippo setup, when ~/.copilot, $COPILOT_HOME or a VS Code User folder exists, writes hooks/hippo.json, the hippo server in mcp-config.json and a block in copilot-instructions.md, plus the server in each VS Code User mcp.json and prompts/hippo.instructions.md; hippo hook install copilot does the same; hippo init does the same when the Copilot home holds more than hooks/, the sign of the Copilot CLI",
+      "setup": "hippo setup, when ~/.copilot, $COPILOT_HOME or a VS Code User folder exists, writes hooks/hippo.json, the hippo server in mcp-config.json and a block in copilot-instructions.md, plus the server in each VS Code User mcp.json and prompts/hippo.instructions.md; hippo hook install copilot does the same; hippo init does the same when the Copilot home holds more than hooks/, the sign of the Copilot CLI; the agent plugin in extensions/claude-code-plugin brings the same hooks and its own hippo-memory MCP server and, unlike hippo hook install copilot, adds nothing to ~/.copilot/hooks/, mcp-config.json or copilot-instructions.md (integrations/copilot.md, section Which store the plugin uses, names the store its tools use), and GitHub's documentation lists enabledPlugins and extraKnownMarketplaces for enterprise managed settings, and allowManagedHooksOnly in its hooks reference",
       "store": null,
       "maxSaveDelay": null,
-      "interface": "Copilot version-1 hooks file with bash and powershell commands, mcp-config.json and copilot-instructions.md; in VS Code, the User mcp.json and prompts/hippo.instructions.md",
+      "interface": "Copilot version-1 hooks file with bash and powershell commands, mcp-config.json and copilot-instructions.md; in VS Code, the User mcp.json and prompts/hippo.instructions.md; for the plugin, the Agent Plugins 1.0 plugin.json, mcp.json and com.github.copilot/hooks/hooks.json",
       "modes": [
         {
           "name": "Copilot CLI, and Copilot CLI sessions in VS Code: all four hooks, the MCP server and the instructions block",
-          "checkpointBeforeLoss": "planned",
+          "checkpointBeforeLoss": "shipped",
           "lessonsBeforeLoss": "planned",
-          "fixtureEvidence": ["tests/hooks/copilot-setup.test.ts", "tests/db/copilot-hooks-cli.process.test.ts", "tests/cli/copilot-stdin-normaliser.test.ts", "tests/capture/copilot-transcript.test.ts", "tests/capture/copilot-failure-reading.test.ts"],
+          "fixtureEvidence": ["tests/hooks/copilot-setup.test.ts", "tests/db/copilot-hooks-cli.process.test.ts", "tests/cli/copilot-stdin-normaliser.test.ts", "tests/capture/copilot-transcript.test.ts", "tests/capture/copilot-failure-reading.test.ts", "tests/hooks/agent-plugin-manifest.test.ts", "tests/hooks/claude-code-plugin-hooks.test.ts", "tests/mcp/stdio-roots.process.test.ts"],
           "liveEvidence": []
         },
         {
@@ -407,7 +407,7 @@
         { "name": "SDK", "checkpointBeforeLoss": "planned", "lessonsBeforeLoss": "planned", "fixtureEvidence": [], "liveEvidence": [] }
       ],
       "owner": "maintainer",
-      "nextAction": "Watch a live Copilot CLI session and a live VS Code Local agent session end to end. The Local agent has no session-end or tool-failure event and reads neither copilot-instructions.md nor mcp-config.json, so it runs per-turn capture on agentStop (its Stop), the PascalCase PreCompact entry, the instructions file in <User>/prompts and hippo in its User mcp.json; the live check needs VS Code 1.109.3 or later and a Copilot sign-in. Verify cloud and SDK execution separately.",
+      "nextAction": "Watch a live VS Code Local agent session end to end. The Local agent has no session-end or tool-failure event and reads neither copilot-instructions.md nor mcp-config.json, so it runs per-turn capture on agentStop (its Stop), the PascalCase PreCompact entry, the instructions file in <User>/prompts and hippo in its User mcp.json; the live check needs VS Code 1.109.3 or later and a Copilot sign-in. Verify cloud and SDK execution separately.",
       "roadmap": "AZ4"
     },
     {

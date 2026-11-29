@@ -196,12 +196,10 @@ export function ownsServerCwd(ctx: McpCaller | undefined): boolean {
   return mcpActor(ctx).hostAdmin === true;
 }
 
-// ── JSON-ish domain type for untrusted MCP tool-call arguments ──
-
-/** The context of a tool call on a folder, built by the frame's composition root. */
 export type McpContextFor<S extends RequiredStore = RequiredStore> = (
   hippoRoot: string,
   tenantId: string,
+  cwd?: string,
 ) => McpContext<S>;
 
 /** What the stdio transport takes from its composition root: one frame's run, whose contexts

@@ -1,8 +1,10 @@
-# Hippo Memory - Claude Code Plugin
+# Hippo Memory - Agent Plugin for Claude Code, VS Code and Copilot CLI
 
 One memory for every agent you'll ever use. Hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.
 
 The plugin keeps what comes up as you work, such as a rule you stated, a tool call that failed or a fact that changed, and puts it back in front of Claude Code in later sessions. It is the alternative to the hooks `hippo init` installs. Use one, not both.
+
+One folder serves three clients. Claude Code reads `.claude-plugin/plugin.json`, `hooks/hooks.json` and `.mcp.json`. VS Code and the Copilot CLI read `plugin.json`, `mcp.json` and `com.github.copilot/hooks/hooks.json` as an Agent Plugins 1.0 plugin. All three read `.claude-plugin/marketplace.json` at the repository root.
 
 ## Install
 
@@ -20,6 +22,22 @@ On an older Claude Code:
 /plugin marketplace add kitfunso/hippo-memory
 /plugin install hippo-memory
 ```
+
+### In the Copilot CLI and VS Code
+
+```bash
+copilot plugin marketplace add kitfunso/hippo-memory
+copilot plugin install hippo-memory@hippo-memory
+```
+
+In VS Code, type these two lines in the chat box:
+
+```
+/plugin marketplace add kitfunso/hippo-memory
+/plugin install hippo-memory@hippo-memory
+```
+
+The Copilot CLI gets the session-start context, tool-failure capture, the pre-compact snapshot, session-end capture and the MCP server. VS Code gets the session-start context, the pre-compact snapshot, per-reply capture and the MCP server. [integrations/copilot.md](../../integrations/copilot.md) has the managed-settings block for an organisation, the store the MCP server uses, and what happens when `~/.copilot/hooks/hippo.json` is also present.
 
 ### Local install (development)
 
@@ -91,17 +109,22 @@ Use `/hippo-memory:memory` to manually invoke the memory skill, or Claude will a
 ```
 claude-code-plugin/
   .claude-plugin/
-    plugin.json          # Plugin manifest
+    plugin.json          # Claude Code manifest
+  plugin.json            # Agent Plugins 1.0 manifest (VS Code, Copilot CLI)
   skills/
     memory/
       SKILL.md           # Memory skill (auto-invoked)
   hooks/
     hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, PostToolUse, SessionEnd
+  com.github.copilot/
+    hooks/
+      hooks.json         # Copilot hooks: sessionStart, postToolUseFailure, preCompact, PreCompact, agentStop, sessionEnd
   scripts/
     hook.mjs             # Runs one hippo hook verb, always exits 0
     mcp.mjs              # Runs hippo mcp on the plugin's stdio
     spawn-hippo.mjs      # Starts hippo from PATH with no shell parsing
-  .mcp.json              # Starts scripts/mcp.mjs as the hippo-memory MCP server
+  .mcp.json              # Starts scripts/mcp.mjs as the hippo-memory MCP server (Claude Code)
+  mcp.json               # The same server, for VS Code and the Copilot CLI
   README.md
 ```
 

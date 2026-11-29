@@ -168,18 +168,18 @@ describe('MCP stdio fault handling', () => {
     expect(run.proc.exitCode).toBeNull();
   });
 
-  it('answers a frame that has an id and no string method with -32600, and only logs one that has neither', async () => {
+  it('answers a frame that has an id and no string method with -32600, and answers neither a response nor a frame with no id', async () => {
     const run = start([serverPath]);
     run.proc.stdin.write('{"jsonrpc":"2.0","id":2,"method":7}\n{"jsonrpc":"2.0","id":"abc","result":{}}\n');
     const invalid = { code: -32600, message: 'Invalid Request: method must be a string' };
     expect(JSON.parse(await run.nextLine())).toEqual({ jsonrpc: '2.0', id: 2, error: invalid });
-    expect(JSON.parse(await run.nextLine())).toEqual({ jsonrpc: '2.0', id: 'abc', error: invalid });
 
-    // No id means a notification, which may not be answered: the next line out is the reply to the frame after it.
-    run.proc.stdin.write('{"jsonrpc":"2.0","params":{}}\n');
     run.proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' })}\n`);
     expect(JSON.parse(await run.nextLine()).id).toBe(3);
-    // stderr is a second pipe with no ordering against stdout, so the warning can land after the reply.
+
+    run.proc.stdin.write('{"jsonrpc":"2.0","params":{}}\n');
+    run.proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list' })}\n`);
+    expect(JSON.parse(await run.nextLine()).id).toBe(4);
     const droppedLines = (): string[] =>
       run
         .stderr()
