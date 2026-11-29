@@ -199,9 +199,11 @@ describe('the MCP tool gate on a shared store', () => {
       const ctx = contextFor(flaggedStore(), 'default');
       for (const { name } of TOOLS) {
         const refusal = sharedStoreRefusal(name, ctx);
-        if (STDIO_OFF.includes(name))
+        if (STDIO_OFF.includes(name)) {
           expect(refusal, name).toMatch(new RegExp(`^${name} is off on a shared store: it `));
-        else expect(refusal, name).toBeUndefined();
+        } else {
+          expect(refusal, name).toBeUndefined();
+        }
       }
     });
   });
