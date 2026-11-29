@@ -334,30 +334,43 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
     expect(untouched(`${d}/smoke/w1`) && untouched(`${d}/smoke/w0`)).toBe(true);
   }, 240_000);
 
-  it('refuses -Retry 4 and -Retry 5 unless the previous attempt failed and the key has no done marker, each as one stdout line naming the folder and its state, on a dry run too', () => {
+  it('refuses -Retry 4 and -Retry 5 unless every earlier hand-retry predecessor failed and the key has no done marker, each as one stdout line naming the folder and its state, with and without -DryRun', () => {
     const d = world.dry.dir;
+    const refuse = (key: string, retry: number, message: string) => {
+      const folder = `${d}/raise/${key}-w2-a${retry}`;
+      const dry = run(args({ key, batch: 'raise', folder, more: ['-Retry', String(retry), '-DryRun'] }));
+      expect(dry.code, `-Retry ${retry} ${key} dry`).toBe(1);
+      expect(dry.lines).toEqual([message]);
+      const live = run(args({ key, batch: 'raise', folder, box: false, more: ['-BoxCheck', world.stubBox.bad, '-Retry', String(retry)] }));
+      expect(live.code, `-Retry ${retry} ${key} live`).toBe(1);
+      expect(live.lines).toEqual([message]);
+      expect(existsSync(folder), `${folder} was created`).toBe(false);
+      expect(untouched(folder), `${folder} was launched`).toBe(true);
+    };
     for (const retry of [4, 5]) {
-      const prev = (key: string) => `${d}/raise/${key}-w2-a${retry - 1}`;
-      const launch = (key: string) => run(args({ key, batch: 'raise', folder: `${d}/raise/${key}-w2-a${retry}`, more: ['-Retry', String(retry), '-DryRun'] }));
+      const pred = (key: string, n: number) => `${d}/raise/${key}-w2-a${n}`;
+      const state = (key: string, n: number, found: string) => `-Retry ${retry} follows a failed attempt only; ${pred(key, n)} is in state ${found} (Amendment J or K)`;
+      const failedBefore = (key: string, upTo: number) => {
+        for (let n = 3; n < upTo; n++) attemptFolder(pred(key, n), 'failed');
+      };
       const missing = `hand${retry}none`;
-      const none = launch(missing);
-      expect(none.code, `-Retry ${retry} with no previous folder`).toBe(1);
-      expect(none.lines).toEqual([`-Retry ${retry} follows a failed attempt only; ${prev(missing)} is in state none (Amendment J or K)`]);
+      refuse(missing, retry, state(missing, 3, 'none'));
       const finished = `hand${retry}done`;
-      attemptFolder(prev(finished), 'done');
-      const done = launch(finished);
-      expect(done.code, `-Retry ${retry} after a done previous folder`).toBe(1);
-      expect(done.lines).toEqual([`-Retry ${retry} follows a failed attempt only; ${prev(finished)} is in state done (Amendment J or K)`]);
+      failedBefore(finished, retry - 1);
+      attemptFolder(pred(finished, retry - 1), 'done');
+      refuse(finished, retry, state(finished, retry - 1, 'done'));
       for (const [key, marker] of [[`hand${retry}markw`, `hand${retry}markw-w2`], [`hand${retry}markk`, `hand${retry}markk`]]) {
-        attemptFolder(prev(key), 'failed');
+        failedBefore(key, retry);
         mkdirSync(`${d}/raise/done`, { recursive: true });
         writeFileSync(`${d}/raise/done/${marker}`, 'marked\n');
-        const marked = launch(key);
-        expect(marked.code, `-Retry ${retry} with done/${marker}`).toBe(1);
-        expect(marked.lines).toEqual([`${d}/raise/done/${marker} exists, so ${key} is settled and -Retry ${retry} would be read as its run (Amendment J or K)`]);
+        refuse(key, retry, `${d}/raise/done/${marker} exists, so ${key} is settled and -Retry ${retry} would be read as its run (Amendment J or K)`);
       }
     }
-  }, 360_000);
+    const old = 'hand5old';
+    attemptFolder(`${d}/raise/${old}-w2-a3`, 'done');
+    attemptFolder(`${d}/raise/${old}-w2-a4`, 'failed');
+    refuse(old, 5, `-Retry 5 follows a failed attempt only; ${d}/raise/${old}-w2-a3 is in state done (Amendment J or K)`);
+  }, 480_000);
 
   it('a DRYRUN root needs -FakeAgent, and a real-shaped root refuses -FakeAgent and -BoxCheck, each with exit 1 and nothing started', () => {
     const noFake = run(args({ fake: false, more: ['-DryRun'] }));

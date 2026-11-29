@@ -79,16 +79,23 @@ if ($Retry -eq 4 -or $Retry -eq 5) {
   foreach ($marker in @("$Root/raise/done/$Key-w2", "$Root/raise/done/$Key")) {
     if (Test-Path -LiteralPath $marker) { Stop-Launch "$marker exists, so $Key is settled and -Retry $Retry would be read as its run (Amendment J or K)" }
   }
-  $prevFolder = "$Root/raise/$Key-w2-a$($Retry - 1)"
+  $stale = $null
   $savedCheckout = $env:Z0_CHECKOUT
-  $env:Z0_CHECKOUT = $Checkout
-  $unit = Invoke-Native $GITBASH @("$($PSScriptRoot -replace '\\', '/')/s4-units.sh", 'unit_state', $prevFolder)
-  $env:Z0_CHECKOUT = $savedCheckout
-  $seen = (Lines $unit.out) -join ' '
-  if ($seen -cne "state failed $prevFolder") {
-    $found = if ($seen -cmatch '^state (\S+) ') { $Matches[1] } else { 'unreadable: ' + ((Lines ($unit.out + "`n" + $unit.err)) -join ' ') }
-    Stop-Launch "-Retry $Retry follows a failed attempt only; $prevFolder is in state $found (Amendment J or K)"
+  try {
+    $env:Z0_CHECKOUT = $Checkout
+    for ($n = 3; $n -lt $Retry -and -not $stale; $n++) {
+      $prevFolder = "$Root/raise/$Key-w2-a$n"
+      $unit = Invoke-Native $GITBASH @("$($PSScriptRoot -replace '\\', '/')/s4-units.sh", 'unit_state', $prevFolder)
+      $seen = (Lines $unit.out) -join ' '
+      if ($seen -cne "state failed $prevFolder") {
+        $found = if ($seen -cmatch '^state (\S+) ') { $Matches[1] } else { 'unreadable: ' + ((Lines ($unit.out + "`n" + $unit.err)) -join ' ') }
+        $stale = "-Retry $Retry follows a failed attempt only; $prevFolder is in state $found (Amendment J or K)"
+      }
+    }
+  } finally {
+    $env:Z0_CHECKOUT = $savedCheckout
   }
+  if ($stale) { Stop-Launch $stale }
 }
 
 $tasksDir = if (@('smoke', 'pilot', 'effort') -contains $Batch) { 'pilot-tasks' } else { 'tasks' }

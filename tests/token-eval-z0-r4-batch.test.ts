@@ -513,6 +513,36 @@ const F5d = async () => {
   return { c, r };
 };
 
+const F5e = async () => {
+  const c = raiseCase('F5e', ['fh'], ['fi']);
+  const fh = KEY_FX(c, 'fh', RAISE_SEEDS);
+  for (const s of ['', '-a2']) await c.plant(`fh-w2${s}`, fh, 1);
+  await c.plant('fh-w2-a3', fh);
+  await c.plant('fh-w2-a4', fh, 1);
+  put(`${c.dir('fh-w2-a5')}/launch.txt`, 'box check failed: reboot before a scored session\n');
+  const r = await c.run();
+  return { c, r };
+};
+
+const F5f = async () => {
+  const c = track(new Case({ name: 'F5f', keys1: ['fj'] }));
+  const fj = KEY_FX(c, 'fj');
+  for (const s of ['', '-a2', '-a3']) await c.plant(`fj-w1${s}`, fj, 1);
+  put(`${c.dir('fj-w1-a4')}/launch.txt`, 'box check failed: reboot before a scored session\n');
+  const r = await c.run();
+  return { c, r };
+};
+
+const F5g = async () => {
+  const c = raiseCase('F5g', ['fk'], ['fl']);
+  await c.plant('fk-w2', KEY_FX(c, 'fk', RAISE_SEEDS, { leaks: [4] }));
+  const rerun = KEY_FX(c, 'fk', [4], { tag: 'r' });
+  for (const s of ['', '-a2', '-a3']) await c.plant(`fk-e4${s}`, rerun, 1);
+  put(`${c.dir('fk-e4-a4')}/launch.txt`, 'box check failed: reboot before a scored session\n');
+  const r = await c.run();
+  return { c, r };
+};
+
 const D = async () => {
   const keys = ['d1', 'd2', 'df', 'dn', 'dl'];
   const c = track(new Case({ name: 'D', keys1: keys }));
@@ -832,7 +862,7 @@ function lazy<T>(fn: () => Promise<T>) {
     pending: (): Promise<unknown>[] => (started ? [started] : []),
   };
 }
-const runs = { A: lazy(A), B: lazy(B), H: lazy(H), HZ: lazy(HZ), BX: lazy(BX), K: lazy(K), L: lazy(L), G: lazy(G), G2: lazy(G2), T: lazy(T), F4: lazy(F4), F4b: lazy(F4b), F4c: lazy(F4c), F5: lazy(F5), F5b: lazy(F5b), F5c: lazy(F5c), F5d: lazy(F5d), D: lazy(D), Z: lazy(Z), R: lazy(R), RN: lazy(RN), Pq: lazy(Pq), Pf: lazy(Pf),
+const runs = { A: lazy(A), B: lazy(B), H: lazy(H), HZ: lazy(HZ), BX: lazy(BX), K: lazy(K), L: lazy(L), G: lazy(G), G2: lazy(G2), T: lazy(T), F4: lazy(F4), F4b: lazy(F4b), F4c: lazy(F4c), F5: lazy(F5), F5b: lazy(F5b), F5c: lazy(F5c), F5d: lazy(F5d), F5e: lazy(F5e), F5f: lazy(F5f), F5g: lazy(F5g), D: lazy(D), Z: lazy(Z), R: lazy(R), RN: lazy(RN), Pq: lazy(Pq), Pf: lazy(Pf),
   W1: lazy(W1), W2: lazy(W2), W3: lazy(W3), W4: lazy(W4), W5a: lazy(W5a), W5b: lazy(W5b), S: lazy(S), Q: lazy(Q),
   E: lazy(E), Bx: lazy(Bx), Sl: lazy(Sl), Pt: lazy(Pt), Pb: lazy(Pb), Pr: lazy(Pr), Pd: lazy(Pd), Ql: lazy(Ql), Zr: lazy(Zr) };
 const only = process.env.Z0_BATCH_ONLY?.split(',');
@@ -1129,6 +1159,27 @@ describe.skipIf(!win)('s4-batch.sh over stub launchers and stub runners (needs W
       const { c, r } = await runs.F5d.get();
       expect(r).toMatchObject({ code: 1, out: 'BATCH 1: fg-w1-a5 is out of scope; -a4 and -a5 are for raise first runs only (Amendment J or K)' });
       expect(c.markers()).toEqual([]);
+      expect(c.launches()).toEqual([]);
+    });
+
+    it('a fifth attempt after a done -a3 and a failed -a4 stops the batch with a follows line naming -a3 and writes no marker [Amendment K]', async () => {
+      const { c, r } = await runs.F5e.get();
+      expect(r).toMatchObject({ code: 1, out: 'BATCH raise: fh-w2-a5 follows fh-w2-a3 in state done; a hand retry follows a failed attempt only (Amendment J or K)' });
+      expect(c.markers()).toEqual([]);
+      expect(c.launches()).toEqual([]);
+    });
+
+    it('a lone fourth attempt folder under batch 1 stops the batch as out of scope, naming it, and writes no marker [Amendment J]', async () => {
+      const { c, r } = await runs.F5f.get();
+      expect(r).toMatchObject({ code: 1, out: 'BATCH 1: fj-w1-a4 is out of scope; -a4 and -a5 are for raise first runs only (Amendment J or K)' });
+      expect(c.markers()).toEqual([]);
+      expect(c.launches()).toEqual([]);
+    });
+
+    it('a hand retry on a raise leak rerun stops the batch as out of scope, naming it, and writes no marker for the rerun or the key [Amendment J]', async () => {
+      const { c, r } = await runs.F5g.get();
+      expect(r).toMatchObject({ code: 1, out: 'BATCH raise: fk-e4-a4 is out of scope; -a4 and -a5 are for raise first runs only (Amendment J or K)' });
+      expect(c.markers()).toEqual(['fk-w2']);
       expect(c.launches()).toEqual([]);
     });
   });
