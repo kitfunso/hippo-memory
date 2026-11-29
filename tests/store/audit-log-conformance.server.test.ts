@@ -478,6 +478,37 @@ const actorsOf = (reply: Reply): string[] => [...new Set(rowsOf(reply).map((row)
 const cursorOf = (reply: Reply | undefined): JsonValue | null =>
   reply?.next == null ? null : JSON.parse(Buffer.from(reply.next, 'base64url').toString('utf8'));
 
+function appendLateRow(root: string): void {
+  const db = openHippoDb(root);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date(at(8)));
+    appendAuditEvents(db, [{ tenantId: ORBIT, actor: holders.ana.subject, op: 'remember', targetId: 'z6' }]);
+  } finally {
+    vi.useRealTimers();
+    closeHippoDb(db);
+  }
+}
+
+async function readThroughLateRow(
+  who: 'ana' | 'orbitAdmin',
+  makeStore?: (root: string) => HippoStore,
+): Promise<string[]> {
+  return withServed({ makeStore, authResolver: resolver }, async (ask, root) => {
+    const read: string[] = [];
+    let cursor: string | null = null;
+    for (let turn = 0; turn < 20; turn++) {
+      const after = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`;
+      const reply = await ask(holders[who].token, `?limit=2${after}`);
+      read.push(...targetsOf(reply));
+      if (turn === 0) appendLateRow(root);
+      cursor = reply.next;
+      if (cursor === null) return read;
+    }
+    throw new Error('no last page after 20 pages of 2');
+  });
+}
+
 function callerContext(storeDir: string, subject: string, owner: string): CallerContext {
   const store = sqliteStore(storeDir);
   const config = loadConfig(storeDir);
@@ -539,14 +570,13 @@ describe('GET /v1/audit for a member or viewer', () => {
     expect(reply.status).toBe(500);
   });
 
-  it('sends a member no audit id in a row or in its cursor, which holds the timestamp and a count', () => {
+  it('sends a member no audit id in a row or in its cursor, which holds the timestamp and how many of its rows at that timestamp come after the last row shown', () => {
     const everyReply = [onHippoDb.ana, onHippoDb.anaOp, onHippoDb.ana2, onHippoDb.viewer, onHippoDb.local];
     for (const reply of [...everyReply, ...onHippoDb.pages.flat()]) {
       for (const row of rowsOf(reply)) expect(Object.keys(row)).not.toContain('id');
     }
-    const [first, second] = onHippoDb.pages[1] ?? [];
-    expect(cursorOf(first)).toEqual([at(8), 2]);
-    expect(cursorOf(second)).toEqual([at(8), 4]);
+    const cursors = (onHippoDb.pages[1] ?? []).map(cursorOf);
+    expect(cursors).toEqual([[at(8), 3], [at(8), 1], [at(6), 0], [at(3), 1], null]);
   });
 
   it('pages a member by cursor with full pages and no row twice or missed, five rows sharing one second', () => {
@@ -569,6 +599,18 @@ describe('GET /v1/audit for a member or viewer', () => {
       ['m4', 'm2', 'q1'],
       ['m1'],
     ]);
+  });
+
+  it('reads on from the last row shown when a row lands at the cursor timestamp between two pages, as the admin keyset does, on both stores', async () => {
+    const onDb = { member: await readThroughLateRow('ana'), admin: await readThroughLateRow('orbitAdmin') };
+    expect(onDb.member).toEqual(ANA);
+    expect(onDb.admin).toEqual(ORBIT_ROWS);
+    expect(onDb.admin.filter((target) => ANA.includes(target))).toEqual(onDb.member);
+    const onPortOnly = {
+      member: await readThroughLateRow('ana', portOnlyStore),
+      admin: await readThroughLateRow('orbitAdmin', portOnlyStore),
+    };
+    expect(onPortOnly).toEqual(onDb);
   });
 
   it('refuses another tenant to a member or viewer and answers the own tenant by name', () => {

@@ -16,7 +16,8 @@ export const auditRowsRead = (limit: number | undefined): number =>
 export interface AuditLog {
   /** One tenant's rows newest first, by ts then id descending, narrowed by `op`, by `since` (ts
    * at or after it) and by `actor` (only the rows that actor wrote); `limit` reads
-   * auditRowsRead rows, and `after` resumes below the (ts, id) position a page ended on. */
+   * auditRowsRead rows, and `after` resumes below a (ts, id) pair: any pair, not only the position
+   * of a real row. */
   listAuditEvents(query: QueryAuditOptions): Promise<AuditEvent[]>;
 }
 

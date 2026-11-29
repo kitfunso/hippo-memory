@@ -65,37 +65,61 @@ async function adminPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPag
   return { items: page.rows, nextCursor: page.next === null ? null : encodeCursor(page.next) };
 }
 
-function skipCount(after: KeysetPosition | undefined): number {
+function leftAtTs(after: KeysetPosition | undefined): number {
   const count = Number(after?.id);
   return count > 0 ? count : 0;
 }
 
-async function readOwnRows(
+async function* ownBatches(
+  ctx: Context,
+  opts: AuditPageOptions,
+  from: KeysetPosition | undefined,
+  first: number,
+): AsyncGenerator<AuditEvent[]> {
+  const { op, since } = opts;
+  let position = from;
+  let size = first;
+  for (;;) {
+    const read = auditRowsRead(size);
+    const batch = await auditList(ctx, { op, since, limit: read, after: position });
+    yield batch;
+    const last = batch[batch.length - 1];
+    if (last === undefined || batch.length < read) return;
+    position = { key: last.ts, id: last.id };
+    size = read * 2;
+  }
+}
+
+async function ownRows(
   ctx: Context,
   opts: AuditPageOptions,
   wanted: number,
 ): Promise<AuditEvent[]> {
-  const { op, since, after } = opts;
-  let skip = skipCount(after);
-  let from: KeysetPosition | undefined =
-    after === undefined ? undefined : { key: after.key, id: Number.MAX_SAFE_INTEGER };
-  const kept: AuditEvent[] = [];
-  while (kept.length < wanted) {
-    const read = auditRowsRead(skip + wanted - kept.length);
-    const batch = await auditList(ctx, { op, since, limit: read, after: from });
-    for (const row of batch) {
-      if (skip > 0 && row.ts === after?.key) {
-        skip -= 1;
-      } else {
-        skip = 0;
-        kept.push(row);
-      }
-    }
-    const last = batch[batch.length - 1];
-    if (last === undefined || batch.length < read) break;
-    from = { key: last.ts, id: last.id };
+  const { after } = opts;
+  const left = leftAtTs(after);
+  const from =
+    after === undefined
+      ? undefined
+      : { key: after.key, id: left === 0 ? 0 : Number.MAX_SAFE_INTEGER };
+  const head: AuditEvent[] = [];
+  const rest: AuditEvent[] = [];
+  for await (const batch of ownBatches(ctx, opts, from, left + wanted)) {
+    for (const row of batch) (rest.length === 0 && row.ts === after?.key ? head : rest).push(row);
+    if (head.length > left) head.splice(0, head.length - left);
+    if (rest.length > 0 && head.length + rest.length >= wanted) break;
   }
-  return kept;
+  return [...head, ...rest].slice(0, wanted);
+}
+
+async function rowsBelow(ctx: Context, opts: AuditPageOptions, last: AuditEvent): Promise<number> {
+  let count = 0;
+  for await (const batch of ownBatches(ctx, opts, { key: last.ts, id: last.id }, opts.limit + 1)) {
+    for (const row of batch) {
+      if (row.ts !== last.ts) return count;
+      count += 1;
+    }
+  }
+  return count;
 }
 
 function withoutId(row: AuditEvent): AuditPageRow {
@@ -104,14 +128,15 @@ function withoutId(row: AuditEvent): AuditPageRow {
 }
 
 async function ownRowsPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
-  const kept = await readOwnRows(ctx, opts, opts.limit + 1);
+  const kept = await ownRows(ctx, opts, opts.limit + 1);
   const shown = kept.slice(0, opts.limit);
   const last = shown[shown.length - 1];
   const items = shown.map(withoutId);
   if (last === undefined || kept.length <= opts.limit) return { items, nextCursor: null };
-  const carried = last.ts === opts.after?.key ? skipCount(opts.after) : 0;
-  const here = shown.filter((row) => row.ts === last.ts).length;
-  return { items, nextCursor: encodeCursor({ key: last.ts, id: carried + here }) };
+  return {
+    items,
+    nextCursor: encodeCursor({ key: last.ts, id: await rowsBelow(ctx, opts, last) }),
+  };
 }
 
 /** The pass that removes audit errors; it leads the reason on each forget row. */

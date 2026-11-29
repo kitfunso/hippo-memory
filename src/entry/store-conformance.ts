@@ -2,6 +2,7 @@
 // describe, it and expect, so the package imports no test framework.
 import { NotFoundError } from '../base/errors/api-errors.js';
 import type { HippoStore } from '../base/ports/store-index.js';
+import type { AuditEvent } from '../base/ports/store/types.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
 
 interface Expectation<T> {
@@ -147,6 +148,60 @@ function auditActorChecks(
   });
 }
 
+const PAGED = 'conf-p';
+const WAVES = ['w1', 'w2', 'w3'] as const;
+
+const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
+
+async function seedWaves(store: HippoStore): Promise<readonly AuditEvent[]> {
+  for (const wave of WAVES) {
+    await store.appendAuditEvents(
+      ['a', 'b', 'c'].map((suffix) => ({
+        tenantId: PAGED,
+        actor: 'conformance:p',
+        op: 'remember' as const,
+        targetId: `${wave}${suffix}`,
+      })),
+    );
+    await pause();
+  }
+  return store.auditLog.listAuditEvents({ tenantId: PAGED });
+}
+
+function instantOf(rows: readonly AuditEvent[]): string {
+  const stamps = [...new Set(rows.map((row) => row.ts))];
+  return stamps[Math.floor(stamps.length / 2)] ?? '';
+}
+
+function auditPositionChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: audit positions that match no row', () => {
+    it('reads every row at a timestamp and below from a position above any row id', () =>
+      withStore(open, async (store) => {
+        const rows = await seedWaves(store);
+        const at = instantOf(rows);
+        const read = await store.auditLog.listAuditEvents({
+          tenantId: PAGED,
+          after: { key: at, id: Number.MAX_SAFE_INTEGER },
+        });
+        expect(targetsOf(read)).toBe(targetsOf(rows.filter((row) => row.ts <= at)));
+      }));
+
+    it('reads only the rows below a timestamp from a position under any row id', () =>
+      withStore(open, async (store) => {
+        const rows = await seedWaves(store);
+        const at = instantOf(rows);
+        const read = await store.auditLog.listAuditEvents({
+          tenantId: PAGED,
+          after: { key: at, id: 0 },
+        });
+        expect(targetsOf(read)).toBe(targetsOf(rows.filter((row) => row.ts < at)));
+      }));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
  * empty store for each. */
 export function runStoreConformance(
@@ -188,4 +243,5 @@ export function runStoreConformance(
 
   auditReadChecks(runner, open);
   auditActorChecks(runner, open);
+  auditPositionChecks(runner, open);
 }
