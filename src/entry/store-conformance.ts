@@ -144,6 +144,22 @@ function auditActorChecks(
         const none = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', actor: '' });
         expect(targetsOf(none)).toBe('[]');
       }));
+
+    it('resumes below a position whose id names no row, for an admin read and for an actor read', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const all = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
+        const pivot = all.find((row) => row.targetId === 't4');
+        const after = pivot === undefined ? undefined : { key: pivot.ts, id: pivot.id - 0.5 };
+        const admin = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', after });
+        expect(targetsOf(admin)).toBe('["t3","t2","t1"]');
+        const mine = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'conformance:a',
+          after,
+        });
+        expect(targetsOf(mine)).toBe('["t2","t1"]');
+      }));
   });
 }
 

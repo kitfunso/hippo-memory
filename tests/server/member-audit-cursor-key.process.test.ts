@@ -32,14 +32,14 @@ async function startServe(): Promise<Served> {
     HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
   };
   delete env.HIPPO_API_KEY;
-  const served = await hippoServe(['serve', '--port', '0'], { cwd: workspace, env });
+  const served = hippoServe(['serve', '--port', '0'], { cwd: workspace, env });
   outputs.push(served.output);
   const stop = async (): Promise<void> => {
     await served.stop();
     rmSync(join(workspace, '.hippo', 'server.pid'), { force: true });
   };
   stops.push(stop);
-  return { url: served.url, stop };
+  return { url: await served.ready, stop };
 }
 
 function fetchAudit(server: Served, cursor?: string): Promise<Response> {

@@ -54,29 +54,28 @@ export function hippoRunAsync(
 export type HippoServeOptions = Pick<HippoSpawnOptions, 'cwd' | 'env' | 'exe'>;
 
 export interface HippoServed {
-  readonly url: string;
+  readonly ready: Promise<string>;
   readonly stop: () => Promise<void>;
   readonly output: () => string;
 }
 
-/** Starts a long-lived `hippo serve`; rejects on a spawn error or an early exit, and stop() waits for close. */
-export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}): Promise<HippoServed> {
+export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}): HippoServed {
   const { cwd, env } = opts;
-  return new Promise((resolve, reject) => {
-    const child = spawn(opts.exe ?? process.execPath, [HIPPO_BIN, ...args], {
-      cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    let stdout = '';
-    let stderr = '';
-    const output = (): string => `stdout=${stdout} stderr=${stderr}`;
-    const closed = new Promise<void>((done) => child.once('close', () => done()));
-    const stop = async (): Promise<void> => {
-      child.kill('SIGKILL');
-      await closed;
-    };
+  const child = spawn(opts.exe ?? process.execPath, [HIPPO_BIN, ...args], {
+    cwd,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let stdout = '';
+  let stderr = '';
+  const output = (): string => `stdout=${stdout} stderr=${stderr}`;
+  const closed = new Promise<void>((done) => child.once('close', () => done()));
+  const stop = async (): Promise<void> => {
+    child.kill('SIGKILL');
+    await closed;
+  };
+  const ready = new Promise<string>((resolve, reject) => {
     child.once('error', (err) => {
       reject(new Error(`hippo serve failed to start: ${err.message}. ${output()}`));
     });
@@ -89,7 +88,8 @@ export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8');
       const url = /listening on (\S+) /.exec(stdout)?.[1];
-      if (url !== undefined && stdout.includes('press Ctrl+C to stop')) resolve({ url, stop, output });
+      if (url !== undefined && stdout.includes('press Ctrl+C to stop')) resolve(url);
     });
   });
+  return { ready, stop, output };
 }
