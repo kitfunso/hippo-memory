@@ -348,6 +348,17 @@ describe('a shared store and the operator global store', () => {
     expect(result.status).toBe(1);
     expect(result.stdout + result.stderr).toContain('sync is off on a shared store: ');
     expect(result.stdout).not.toContain('No global store found');
+    expect(fs.existsSync(path.join(tmp, 'no-global'))).toBe(false);
+  });
+
+  it('hippo sync in a plain folder with no global store prints the setup hint, exits 0 and creates no global folder', async () => {
+    const noGlobal = path.join(tmp, 'no-global');
+    vi.stubEnv('HIPPO_HOME', noGlobal);
+    const plain = plainStore();
+    const result = await runCliAs(['sync'], { cwd: path.dirname(plain) });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('No global store found');
+    expect(fs.existsSync(noGlobal)).toBe(false);
   });
 });
 

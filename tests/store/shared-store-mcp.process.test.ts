@@ -6,7 +6,6 @@ import * as path from 'node:path';
 import { adminActor, learn, MCP_LEARN } from '../../src/api/index.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
-import { mcpErrorResponse } from '../../src/surface/mcp/protocol.js';
 import { sharedStoreRefusal } from '../../src/surface/mcp/shared-gate.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
@@ -25,6 +24,7 @@ afterEach(() => {
 
 type ToolReply = { result?: { content: Array<{ text: string }>; isError?: boolean } };
 const OFF = ['hippo_learn', 'hippo_share', 'hippo_resolve', 'hippo_peers'];
+const STDIO_OFF = ['hippo_share', 'hippo_peers'];
 const OPEN = new Map<string, Record<string, JsonValue>>([['hippo_predict_baserate', { class_tag: 'gate-check' }]]);
 
 let tmp: string;
@@ -166,7 +166,7 @@ describe('the MCP tool gate on a shared store', () => {
     expect(loadAllEntries(store, 'default')).toEqual([]);
   });
 
-  it('stdio hippo_share and hippo_peers on a shared store say why and copy nothing', async () => {
+  it('stdio hippo_share and hippo_peers on a shared store answer a tool error that says why and copy nothing', async () => {
     initTestStore(path.join(tmp, 'global'));
     const store = flaggedStore();
     const row = createMemory('the nightly export job truncates unicode names, set the client encoding first', {
@@ -181,21 +181,28 @@ describe('the MCP tool gate on a shared store', () => {
       ];
       for (const [name, args] of calls) {
         const request = { jsonrpc: '2.0' as const, id: 1, method: 'tools/call', params: { name, arguments: args } };
-        const [outcome] = await Promise.allSettled([handleMcpRequest(request, contextFor(store, 'default'))]);
-        expect(outcome?.status, name).toBe('rejected');
-        const reason = outcome?.status === 'rejected' ? outcome.reason : undefined;
-        expect(mcpErrorResponse(1, reason).error?.message, name).toMatch(
-          /is off on a shared store: it serves many people/,
-        );
+        const reply = await handleMcpRequest(request, contextFor(store, 'default'));
+        expect(reply?.error, name).toBeUndefined();
+        expect(reply, name).toMatchObject({
+          result: {
+            isError: true,
+            content: [{ text: expect.stringMatching(new RegExp(`^${name} is off on a shared store`)) }],
+          },
+        });
       }
     });
     expect(loadAllEntries(path.join(tmp, 'global'), 'default')).toEqual([]);
   });
 
-  it('leaves stdio alone: the stdio host is never gated on a shared store', async () => {
+  it('gates only hippo_share and hippo_peers on stdio: every other tool runs on a shared store without a project', async () => {
     await cliStdioHost().runFrame(new AbortController().signal, async (contextFor) => {
       const ctx = contextFor(flaggedStore(), 'default');
-      for (const { name } of TOOLS) expect(sharedStoreRefusal(name, ctx), name).toBeUndefined();
+      for (const { name } of TOOLS) {
+        const refusal = sharedStoreRefusal(name, ctx);
+        if (STDIO_OFF.includes(name))
+          expect(refusal, name).toMatch(new RegExp(`^${name} is off on a shared store: it `));
+        else expect(refusal, name).toBeUndefined();
+      }
     });
   });
 });

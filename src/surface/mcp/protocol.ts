@@ -99,7 +99,6 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   storeFor: <T extends HippoStore>(own: T) => T;
   /** The store's config, loaded by the transport's root for this call. */
   config: HippoConfig;
-  /** Set by the stdio host: the operator's own process, so no shared-store gate applies. */
   stdio?: true;
   reach?: ContextReach;
   /** The transport root's per-caller state; without it no session ring, last-shown list or
