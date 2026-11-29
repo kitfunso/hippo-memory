@@ -296,6 +296,26 @@ function countingReads(ctx: FullContext) {
 
 const decodedText = (cursor: string | null): string => Buffer.from(cursor ?? '', 'base64url').toString('latin1');
 
+const rowAt = (second: number, id: number, targetId: string): AuditEvent => ({
+  id,
+  ts: secondAt(second),
+  tenantId: 'tenant-a',
+  actor: OWN,
+  op: 'remember',
+  targetId,
+  metadata: {},
+});
+
+function serving(ctx: FullContext, rows: readonly AuditEvent[]) {
+  const auditLog = {
+    listAuditEvents: async ({ after, limit }: QueryAuditOptions) => {
+      const from = after === undefined ? 0 : rows.findIndex((row) => row.ts === after.key && row.id === after.id) + 1;
+      return rows.slice(from, limit === undefined ? undefined : from + limit);
+    },
+  };
+  return { ...ctx, store: { ...ctx.store, auditLog } } satisfies FullContext;
+}
+
 describe('api domain — archive_raw / auth / audit', () => {
   let home: string;
 
@@ -617,6 +637,34 @@ describe('api domain — archive_raw / auth / audit', () => {
       vi.useRealTimers();
       closeHippoDb(db);
     }
+  });
+
+  it('auditPage seals a member cursor to one length whatever the digit count of the audit id', async () => {
+    const member = apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' });
+    const cursorAt = async (id: number): Promise<string> => {
+      const page = await auditPage(serving(member, [rowAt(5, id, 'B'), rowAt(4, 1, 'A')]), { limit: 1 });
+      expect(page.nextCursor).not.toBeNull();
+      return page.nextCursor ?? '';
+    };
+    for (const [low, high] of [
+      [9, 10],
+      [99_999, 100_000],
+      [1, Number.MAX_SAFE_INTEGER],
+    ]) {
+      const [short, long] = [await cursorAt(low!), await cursorAt(high!)];
+      expect(short.length).toBeGreaterThan(40);
+      expect(long.length).toBe(short.length);
+    }
+  });
+
+  it('auditPage gives a member a cursor for a boundary row with audit id 0 and follows it to the next page, as it does an admin', async () => {
+    const rows = [rowAt(5, 0, 'B'), rowAt(4, 7, 'A')];
+    const member = serving(apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' }), rows);
+    const admin = serving(apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' }), rows);
+    const first = await auditPage(member, { limit: 1 });
+    expect(first.nextCursor).not.toBeNull();
+    expect(await readOn(member, 1, {}, first)).toEqual([['B'], ['A']]);
+    expect(await readOn(admin, 1)).toEqual([['B'], ['A']]);
   });
 
   it('auditPage sends a member no audit id in a row or in a cursor, and an admin both', async () => {
