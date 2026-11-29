@@ -4,10 +4,10 @@ import {
   isGitHubTokenText,
   parseNextLink,
   realGitHubFetcher,
-  redactTokenWindows,
   scrubFailure,
   tokenScrub,
 } from '../../src/surface/connectors/github/octokit-client.js';
+import { failureFor } from '../_helpers/github-token-leak.js';
 import { paddedJsonResponse } from '../_helpers/padded-response.js';
 
 describe('parseNextLink', () => {
@@ -235,27 +235,32 @@ describe('realGitHubFetcher with a token that has a character GitHub tokens do n
   });
 });
 
-describe('redactTokenWindows', () => {
+describe('the token echoed in a GitHub error body', () => {
   const TOKEN = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ab';
 
-  it('replaces each run of echoed text with one [token]', () => {
-    expect(redactTokenWindows(`sent ${TOKEN}, again ${TOKEN.slice(10, 30)}.`, TOKEN)).toBe(
+  afterEach(() => vi.unstubAllGlobals());
+
+  const excerptFor = async (body: string, token: string): Promise<string> =>
+    (await failureFor(body, 400, token)).message.replace(/^GitHub 400 on \S+: /, '');
+
+  it('is replaced, each run of echoed text with one [token]', async () => {
+    expect(await excerptFor(`sent ${TOKEN}, again ${TOKEN.slice(10, 30)}.`, TOKEN)).toBe(
       'sent [token], again [token].',
     );
   });
 
-  it('lets a fragment under 8 characters pass, as the property allows', () => {
-    expect(redactTokenWindows(`got ${TOKEN.slice(0, 7)} only`, TOKEN)).toBe(`got ${TOKEN.slice(0, 7)} only`);
+  it('lets a fragment under 8 characters pass, as the property allows', async () => {
+    expect(await excerptFor(`got ${TOKEN.slice(0, 7)} only`, TOKEN)).toBe(`got ${TOKEN.slice(0, 7)} only`);
   });
 
-  it('returns the text as given for a token under 8 characters', () => {
-    expect(redactTokenWindows('t is a token', 't')).toBe('t is a token');
+  it('leaves the text as given for a token under 8 characters', async () => {
+    expect(await excerptFor('t is a token', 't')).toBe('t is a token');
   });
 
   it.each(['aa[token]aa', 'a]bcdefghij', 'abcdefgh[ijklmno'])(
-    'refuses the token %s, since a window could form from the marker',
+    'is refused for the token %s, since a window could form from the marker',
     (token) => {
-      expect(() => redactTokenWindows('aa[token]', token)).toThrow('a token to redact must not hold [ or ]');
+      expect(() => tokenScrub(token)('aa[token]')).toThrow('a token to redact must not hold [ or ]');
     },
   );
 });

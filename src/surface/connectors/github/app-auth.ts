@@ -76,11 +76,11 @@ export function signAppJwt({ appId, privateKey, nowMs }: AppJwtInput): string {
   return `${header}.${payload}.${signature.toString('base64url')}`;
 }
 
-export function installationTokenUrl(site: GitHubSite, installationId: string): string {
+function installationTokenUrl(site: GitHubSite, installationId: string): string {
   return `${site.apiBase}/app/installations/${installationId}/access_tokens`;
 }
 
-export function repoInstallationUrl(site: GitHubSite, repoFullName: string): string {
+function repoInstallationUrl(site: GitHubSite, repoFullName: string): string {
   return `${site.apiBase}/repos/${repoFullName}/installation`;
 }
 

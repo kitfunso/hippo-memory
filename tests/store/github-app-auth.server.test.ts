@@ -9,17 +9,13 @@ import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { backfillRepo } from '../../src/surface/connectors/github/backfill.js';
-import {
-  appTokenSource,
-  installationTokenUrl,
-  repoInstallationUrl,
-} from '../../src/surface/connectors/github/app-auth.js';
+import { appTokenSource } from '../../src/surface/connectors/github/app-auth.js';
 import {
   realGitHubFetcher,
   type GitHubFetcher,
   type GitHubTokenSource,
 } from '../../src/surface/connectors/github/octokit-client.js';
-import { GITHUB_COM, parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
+import { GITHUB_COM, parseGitHubEnterpriseUrl, type GitHubSite } from '../../src/surface/connectors/github/site.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import {
   startFakeGitHub,
@@ -483,12 +479,35 @@ describe('GitHub App token source in backfillRepo', () => {
 });
 
 describe('GitHub App URLs', () => {
-  it('A7. both URLs start at the site API base', () => {
-    expect(installationTokenUrl(GITHUB_COM, '42')).toBe('https://api.github.com/app/installations/42/access_tokens');
-    expect(repoInstallationUrl(GITHUB_COM, 'acme/demo')).toBe('https://api.github.com/repos/acme/demo/installation');
-    const ghes = parseGitHubEnterpriseUrl('https://ghes.example.com');
-    expect(installationTokenUrl(ghes, '42')).toBe('https://ghes.example.com/api/v3/app/installations/42/access_tokens');
-    expect(repoInstallationUrl(ghes, 'acme/demo')).toBe('https://ghes.example.com/api/v3/repos/acme/demo/installation');
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function requestedUrls(site: GitHubSite): Promise<string[]> {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return url.endsWith('/installation')
+          ? new Response(JSON.stringify({ id: 42 }), { status: 200 })
+          : new Response(JSON.stringify({ token: 'ghs_a', expires_at: iso(T + HOUR) }), { status: 201 });
+      }),
+    );
+    const c = clocks();
+    await appTokenSource({ appId: '123', privateKey, site, repoFullName: REPO, wall: c.wall, mono: c.mono })();
+    return urls;
+  }
+
+  it('A7. both URLs start at the site API base', async () => {
+    expect(await requestedUrls(GITHUB_COM)).toEqual([
+      'https://api.github.com/repos/acme/demo/installation',
+      'https://api.github.com/app/installations/42/access_tokens',
+    ]);
+    expect(await requestedUrls(parseGitHubEnterpriseUrl('https://ghes.example.com'))).toEqual([
+      'https://ghes.example.com/api/v3/repos/acme/demo/installation',
+      'https://ghes.example.com/api/v3/app/installations/42/access_tokens',
+    ]);
   });
 });
 

@@ -57,10 +57,7 @@ export function isGitHubTokenText(token: string): boolean {
 const TOKEN_WINDOW_CHARS = 8;
 const TOKEN_MARK = '[token]';
 
-/** `text` with every run that an 8-character window of the token covers replaced by `[token]`, so
- * a whole copy, a cut copy and a partial echo all go, whatever the reply did to the token. A token
- * with `[` or `]` throws, since a window could then form from the marker and the text beside it. */
-export function redactTokenWindows(text: string, token: string): string {
+function redactTokenWindows(text: string, token: string): string {
   if (/[[\]]/.test(token)) throw new Error('a token to redact must not hold [ or ]');
   const windows = new Set<string>();
   for (let i = 0; i + TOKEN_WINDOW_CHARS <= token.length; i++) {
