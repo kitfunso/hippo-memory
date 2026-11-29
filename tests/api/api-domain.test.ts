@@ -657,6 +657,17 @@ describe('api domain — archive_raw / auth / audit', () => {
     }
   });
 
+  it('sealCursor seals one position twice to two different strings under two different nonces', () => {
+    const NONCE_BYTES = 12;
+    const position = { key: secondAt(5), id: 7 };
+    const [first, second] = [sealCursor(position), sealCursor(position)] as const;
+    const nonceOf = (cursor: string): string =>
+      Buffer.from(cursor, 'base64url').subarray(0, NONCE_BYTES).toString('hex');
+    expect(first).not.toBe(second);
+    expect(nonceOf(first)).toHaveLength(NONCE_BYTES * 2);
+    expect(nonceOf(first)).not.toBe(nonceOf(second));
+  });
+
   it('auditPage gives a member a cursor for a boundary row with audit id 0 and follows it to the next page, as it does an admin', async () => {
     const rows = [rowAt(5, 0, 'B'), rowAt(4, 7, 'A')];
     const member = serving(apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' }), rows);
