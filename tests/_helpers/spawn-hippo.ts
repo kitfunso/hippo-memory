@@ -55,16 +55,11 @@ export type HippoServeOptions = Pick<HippoSpawnOptions, 'cwd' | 'env' | 'exe'>;
 
 export interface HippoServed {
   readonly url: string;
-  /** Kills the child and waits for `close`, which Node emits after `error` too; later calls return at once. */
   readonly stop: () => Promise<void>;
-  /** What the child wrote so far, for a failing test to print. */
   readonly output: () => string;
 }
 
-/**
- * Starts a long-lived `hippo serve`: resolves once it prints its listening and Ctrl+C lines, and rejects with its
- * output on a spawn error or an exit before them.
- */
+/** Starts a long-lived `hippo serve`; rejects on a spawn error or an early exit, and stop() waits for close. */
 export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}): Promise<HippoServed> {
   const { cwd, env } = opts;
   return new Promise((resolve, reject) => {
