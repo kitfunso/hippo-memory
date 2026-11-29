@@ -92,6 +92,15 @@ describe('quoteCmdArg', () => {
   });
 });
 
+function thrownBy(run: () => void): Error | undefined {
+  try {
+    run();
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
+  return undefined;
+}
+
 describe.skipIf(process.platform !== 'win32')('spawnArgv command lookup', () => {
   it('does not find a shim that sits only in the working folder', () => {
     const dir = mkdtempSync(join(tmpdir(), 'hippo-cwd-shim-'));
@@ -119,6 +128,40 @@ describe.skipIf(process.platform !== 'win32')('spawnArgv command lookup', () => 
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('fails a bare name that PATH holds only as a type it cannot start', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hippo-other-type-'));
+    writeFileSync(join(dir, 'tool.js'), '');
+    vi.stubEnv('PATH', dir);
+    vi.stubEnv('PATHEXT', '.JS;.EXE');
+    try {
+      expect(thrownBy(() => spawnArgv(['tool'], { stdio: 'ignore' }))).toMatchObject({
+        code: 'ENOENT',
+        message: 'spawn tool ENOENT',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([undefined, 'Windows'])(
+    'fails a .cmd shim as not found, not through a bare cmd.exe, when SystemRoot is %s',
+    (systemRoot) => {
+      const dir = mkdtempSync(join(tmpdir(), 'hippo-no-systemroot-'));
+      writeFileSync(join(dir, 'shim.cmd'), '@exit /b 0\r\n');
+      vi.stubEnv('SystemRoot', systemRoot);
+      try {
+        expect(thrownBy(() => spawnArgv([join(dir, 'shim.cmd')], { stdio: 'ignore' }))).toMatchObject({
+          code: 'ENOENT',
+          message: 'spawn cmd.exe ENOENT',
+        });
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('finds a shim on a quoted PATH entry, as cmd.exe does', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'hippo-quoted-path-'));

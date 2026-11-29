@@ -4,8 +4,8 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
-import { envPathDirs, envPathExt, envSystemRoot } from '../base/util/env.js';
-import { findOnPath } from './command-path.js';
+import { envCommandDirs, envPathExt, envSystemRoot } from '../base/util/env.js';
+import { findOnPath, notFoundError } from './command-path.js';
 import { isFile } from './real-path.js';
 
 /** Quotes one cmd.exe argument; each `%` leaves the quotes as `^%`, so no %NAME% pair can
@@ -62,35 +62,44 @@ export function npmShimEntry(shimPath: string): string | null {
 }
 
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
+const SPAWNABLE_EXTS = ['.com', '.exe', '.bat', '.cmd'];
+const CMD_SHIM_EXTS = ['.bat', '.cmd'];
 
-/**
- * The file `command` names on win32: as given when it has a folder, else the first hit on PATH
- * (never the working folder, where a project file could stand in for a tool), trying each PATHEXT.
- */
+function spawnableExts(): string[] {
+  const listed = (envPathExt() ?? DEFAULT_PATHEXT)
+    .split(';')
+    .filter((ext) => SPAWNABLE_EXTS.includes(ext.toLowerCase()));
+  return listed.length > 0 ? listed : DEFAULT_PATHEXT.split(';');
+}
+
 function resolveWindowsCommand(command: string): string | null {
-  const pathExts = (envPathExt() ?? DEFAULT_PATHEXT).split(';').filter((ext) => ext.length > 0);
-  const exts = path.extname(command) === '' ? pathExts : ['', ...pathExts];
+  const types = spawnableExts();
+  const exts = SPAWNABLE_EXTS.includes(path.extname(command).toLowerCase())
+    ? ['', ...types]
+    : types;
   if (hasFolder(command)) return exts.map((ext) => command + ext).find(isFile) ?? null;
-  return findOnPath(command, { dirs: envPathDirs(), exts, platform: 'win32' });
+  return findOnPath(command, { dirs: envCommandDirs(), exts, platform: 'win32' });
 }
 
 function hasFolder(command: string): boolean {
   return process.platform === 'win32' ? /[\\/]/.test(command) : command.includes('/');
 }
 
-function notFound(command: string): Error {
-  return Object.assign(new Error(`spawn ${command} ENOENT`), {
-    code: 'ENOENT',
-    syscall: `spawn ${command}`,
-    path: command,
+export function resolveCommand(command: string): string | null {
+  if (process.platform === 'win32') return resolveWindowsCommand(command);
+  return findOnPath(command, {
+    dirs: envCommandDirs(),
+    exts: [''],
+    platform: process.platform,
   });
 }
 
 function cmdExe(): string {
   const systemRoot = envSystemRoot();
-  return systemRoot !== undefined && path.win32.isAbsolute(systemRoot)
-    ? path.win32.join(systemRoot, 'System32', 'cmd.exe')
-    : 'cmd.exe';
+  if (systemRoot === undefined || !path.win32.isAbsolute(systemRoot)) {
+    throw notFoundError('cmd.exe');
+  }
+  return path.win32.join(systemRoot, 'System32', 'cmd.exe');
 }
 
 /**
@@ -109,24 +118,19 @@ export function spawnArgv(argv: readonly string[], options: SpawnOptions): Child
   };
   if (process.platform === 'win32') {
     const resolved = resolveWindowsCommand(command);
-    const ext = resolved === null ? '' : path.extname(resolved).toLowerCase();
-    if (resolved !== null && (ext === '.cmd' || ext === '.bat')) {
+    if (resolved === null) {
+      if (!hasFolder(command)) throw notFoundError(command);
+    } else if (CMD_SHIM_EXTS.includes(path.extname(resolved).toLowerCase())) {
       return spawn(cmdExe(), cmdShimArgs(resolved, args), {
         ...spawnOptions,
         windowsVerbatimArguments: true,
       });
-    }
-    if (resolved !== null && (ext === '.exe' || ext === '.com')) {
+    } else {
       return spawn(resolved, args, spawnOptions);
     }
-    if (resolved === null && !hasFolder(command)) throw notFound(command);
   } else if (!hasFolder(command)) {
-    const resolved = findOnPath(command, {
-      dirs: envPathDirs(),
-      exts: [''],
-      platform: process.platform,
-    });
-    if (resolved === null) throw notFound(command);
+    const resolved = resolveCommand(command);
+    if (resolved === null) throw notFoundError(command);
     return spawn(resolved, args, spawnOptions);
   }
   return spawn(command, args, spawnOptions);

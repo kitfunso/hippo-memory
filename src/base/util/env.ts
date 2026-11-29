@@ -203,7 +203,7 @@ export function envXdgDataHome(): string | undefined {
 export function envHomeDir(): string | undefined {
   return raw('HOME') || raw('USERPROFILE');
 }
-export const envPath = text('PATH');
+const envPath = text('PATH');
 /** The extensions win32 tries on a bare command name, in order. */
 export const envPathExt = text('PATHEXT');
 
@@ -231,6 +231,12 @@ export function splitPathList(
 /** The folders of this process's PATH, read by {@link splitPathList}. */
 export function envPathDirs(): string[] {
   return splitPathList(envPath() ?? '');
+}
+const POSIX_DEFAULT_PATH_DIRS = ['/usr/bin', '/bin'];
+export function envCommandDirs(): string[] {
+  const value = envPath();
+  if (value === undefined && process.platform !== 'win32') return [...POSIX_DEFAULT_PATH_DIRS];
+  return splitPathList(value ?? '');
 }
 /** The Windows folder; its System32 holds the tools hippo starts by full path. */
 export const envSystemRoot = text('SystemRoot');

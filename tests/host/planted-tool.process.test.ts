@@ -1,8 +1,8 @@
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { envPath, envPathExt, envSystemRoot, splitPathList } from '../../src/base/util/env.js';
+import { envPathExt, envSystemRoot, splitPathList } from '../../src/base/util/env.js';
 import { errorCode } from '../../src/base/util/log.js';
 import { directExts, findOnPath } from '../../src/host/command-path.js';
 import { spawnArgv } from '../../src/host/spawn-argv.js';
@@ -128,7 +128,7 @@ describe.runIf(win32)('programs planted in the working folder', () => {
 
   it('spawnArgv runs git from PATH, not from the working folder', async () => {
     const onPath = findOnPath('git', {
-      dirs: splitPathList(envPath() ?? ''),
+      dirs: splitPathList(process.env.PATH ?? ''),
       exts: directExts('win32', envPathExt()),
       platform: 'win32',
     });
@@ -148,6 +148,29 @@ describe.runIf(win32)('programs planted in the working folder', () => {
     expect(await finished(child)).toBe(0);
     expect(existsSync(marker())).toBe(false);
   });
+
+  it('spawnArgv starts the .exe on PATH when an earlier PATH folder holds the name as another type', async () => {
+    const bin = mkdtempSync(join(tmpdir(), 'hippo-path-types-'));
+    try {
+      const [a, b] = [join(bin, 'a'), join(bin, 'b')];
+      mkdirSync(a);
+      mkdirSync(b);
+      writeFileSync(join(a, 'git.js'), '');
+      copyFileSync(process.execPath, join(b, 'git.exe'));
+      vi.stubEnv('PATH', `${a};${b}`);
+      vi.stubEnv('PATHEXT', '.JS;.EXE');
+      process.chdir(project);
+      const child = spawnArgv(['git', '-p', 'process.execPath'], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      let out = '';
+      child.stdout?.on('data', (chunk: Buffer) => (out += chunk.toString()));
+      expect(await finished(child)).toBe(0);
+      expect(out.trim().toLowerCase()).toBe(join(b, 'git.exe').toLowerCase());
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
 });
 
 describe.runIf(!win32)('git from PATH, POSIX', () => {
@@ -162,7 +185,7 @@ describe.runIf(!win32)('git from PATH, POSIX', () => {
     writeFileSync(join(project, 'planted'), `#!/bin/sh\necho x > ${MARKER}\n`);
     chmodSync(join(project, 'git'), 0o755);
     chmodSync(join(project, 'planted'), 0o755);
-    vi.stubEnv('PATH', `:.:${envPath() ?? ''}`);
+    vi.stubEnv('PATH', `:.:${process.env.PATH ?? ''}`);
   });
   afterEach(() => {
     process.chdir(home);

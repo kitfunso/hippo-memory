@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,12 +11,15 @@ const FOUND = win32 ? 'git.EXE' : 'git';
 
 let root: string;
 let home: string;
+let locked: string[];
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'hippo-command-path-'));
   home = process.cwd();
+  locked = [];
 });
 afterEach(() => {
   process.chdir(home);
+  for (const dir of locked) chmodSync(dir, 0o755);
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -74,10 +77,24 @@ describe('findOnPath', () => {
     expect(findOnPath('git', search(['//nosuchserver.invalid/share', b]))).toBe(join(b, FOUND));
   });
 
-  it.runIf(!win32)('skips a PATH entry that is a file, not a folder', () => {
-    const a = folder('a', { notafolder: 0o755 });
+  it.runIf(!win32 && process.getuid?.() !== 0)('skips a PATH folder closed to this user', () => {
+    const closed = folder('closed', { git: 0o755 });
+    locked.push(closed);
+    chmodSync(closed, 0o000);
     const b = folder('b', { git: 0o755 });
-    expect(findOnPath('git', search([join(a, 'notafolder'), b]))).toBe(join(b, FOUND));
+    expect(findOnPath('git', search([closed, b]))).toBe(join(b, FOUND));
+  });
+
+  it.runIf(!win32)('skips a PATH folder that is a symlink loop', () => {
+    const loop = join(root, 'loop');
+    symlinkSync('loop', loop);
+    const b = folder('b', { git: 0o755 });
+    expect(findOnPath('git', search([loop, b]))).toBe(join(b, FOUND));
+  });
+
+  it.runIf(!win32)('skips a PATH folder whose name is too long', () => {
+    const b = folder('b', { git: 0o755 });
+    expect(findOnPath('git', search([`/${'x'.repeat(5000)}`, b]))).toBe(join(b, FOUND));
   });
 
   it('returns null when no PATH folder holds the program', () => {

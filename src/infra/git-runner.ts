@@ -1,7 +1,7 @@
 // git as a child process: the one GitRunner that starts a process; the roots hand it down.
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import type { GitCall, GitRunner } from '../base/ports/git.js';
-import { envPath, envPathExt, splitPathList } from '../base/util/env.js';
+import { envCommandDirs, envPathExt } from '../base/util/env.js';
 import { errorCode, errorMessage } from '../base/util/log.js';
 import { directExts, findOnPath } from '../host/command-path.js';
 
@@ -10,10 +10,11 @@ const STDIO = { drop: ['ignore', 'pipe', 'ignore'], keep: ['pipe', 'pipe', 'pipe
 let found: { readonly key: string; readonly file: string } | undefined;
 
 function gitOnPath(): string | null {
-  const key = `${envPath() ?? ''}\0${envPathExt() ?? ''}`;
+  const dirs = envCommandDirs();
+  const key = `${dirs.join('\0')}\0\0${envPathExt() ?? ''}`;
   if (found?.key === key) return found.file;
   const file = findOnPath('git', {
-    dirs: splitPathList(envPath() ?? ''),
+    dirs,
     exts: directExts(process.platform, envPathExt()),
     platform: process.platform,
   });
@@ -48,8 +49,6 @@ function exitStatus(error: Error): number | null {
   return Number.isInteger(status) ? Number(status) : null;
 }
 
-/** git as a child process with no shell; a failure returns node's own error, so its message
- * names git's stderr. */
 export const processGit: GitRunner = {
   run(args, call) {
     try {
