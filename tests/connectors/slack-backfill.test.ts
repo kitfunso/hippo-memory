@@ -43,7 +43,7 @@ describe('backfillChannel', () => {
 
     const db = openHippoDb(root);
     try {
-      // SAFETY: backfillChannel() above persisted the cursor for tenant
+      // SAFETY: backfillChannel() above saved this cursor row, so the row and its latest_ts column exist.
       const row = db
         .prepare(`SELECT latest_ts FROM slack_cursors WHERE tenant_id=? AND channel_id=?`)
         .get('default', 'C1') as { latest_ts: string };
