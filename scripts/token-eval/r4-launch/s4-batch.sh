@@ -97,8 +97,8 @@ end_cmd() {
   [ "$CMD_RC" = 0 ] || die "BATCH $N END FAILED: $1 exit $CMD_RC"
 }
 
-current_of() { if [ -d "$1-a4" ]; then CUR=$1-a4; elif [ -d "$1-a3" ]; then CUR=$1-a3; elif [ -d "$1-a2" ]; then CUR=$1-a2; else CUR=$1; fi; }
-next_retry() { case $1 in *-a2) NEXT=${1%-a2}-a3 ;; *-a3 | *-a4) NEXT=$1 ;; *) NEXT=$1-a2 ;; esac; }
+current_of() { if [ -d "$1-a5" ]; then CUR=$1-a5; elif [ -d "$1-a4" ]; then CUR=$1-a4; elif [ -d "$1-a3" ]; then CUR=$1-a3; elif [ -d "$1-a2" ]; then CUR=$1-a2; else CUR=$1; fi; }
+next_retry() { case $1 in *-a2) NEXT=${1%-a2}-a3 ;; *-a3 | *-a4 | *-a5) NEXT=$1 ;; *) NEXT=$1-a2 ;; esac; }
 state_of() {
   local out
   out=$(unit_state "$1") || die "BATCH $N: ${out#"state error $1 "}"
@@ -154,9 +154,9 @@ wait_quiet() {
 queue_unit() {
   local kind=$1 k=$2 seed=$3 cur=$4 target=$4
   case $5 in
-    none) if [[ $cur == *-a4 ]]; then HAND+=("${cur##*/}"); return 0; fi ;;
+    none) if [[ $cur == *-a4 || $cur == *-a5 ]]; then HAND+=("${cur##*/}"); return 0; fi ;;
     failed)
-      if [[ $cur == *-a3 || $cur == *-a4 ]]; then SPENT+=("${cur##*/}"); return 0; fi
+      if [[ $cur == *-a3 || $cur == *-a4 || $cur == *-a5 ]]; then SPENT+=("${cur##*/}"); return 0; fi
       next_retry "$cur"
       target=$NEXT ;;
     *) return 0 ;;
@@ -195,7 +195,7 @@ phase_start() {
   FIRST_Q=() RERUN_Q=() SPENT=() HAND=()
   for k in "${KEYS[@]}"; do settle_key "$k"; done
   for f in "${SPENT[@]}"; do echo "BATCH $N RETRIES SPENT: $f"; say "BATCH $N RETRIES SPENT: $f"; done
-  for f in "${HAND[@]}"; do echo "BATCH $N: $f holds no run; launch it by hand (Amendment J)"; say "BATCH $N: $f holds no run; launch it by hand (Amendment J)"; done
+  for f in "${HAND[@]}"; do echo "BATCH $N: $f holds no run; launch it by hand (Amendment J or K)"; say "BATCH $N: $f holds no run; launch it by hand (Amendment J or K)"; done
   [ ${#SPENT[@]} -eq 0 ] && [ ${#HAND[@]} -eq 0 ] || exit 1
   QUEUE=("${FIRST_Q[@]}" "${RERUN_Q[@]}")
   [ ${#QUEUE[@]} -eq 0 ] || return 0
@@ -314,7 +314,7 @@ after_phase() {
     name=${f##*/}
     case $STATE in
       failed)
-        if [[ $f == *-a3 || $f == *-a4 ]]; then lines+=("BATCH $N RETRIES SPENT: $name"); rc=1; else
+        if [[ $f == *-a3 || $f == *-a4 || $f == *-a5 ]]; then lines+=("BATCH $N RETRIES SPENT: $name"); rc=1; else
           code=$(tr -dc '0-9' < "$f/run/exit.txt" 2> /dev/null)
           lines+=("BATCH $N FAILED: $name runner exit ${code:-unknown}")
         fi ;;

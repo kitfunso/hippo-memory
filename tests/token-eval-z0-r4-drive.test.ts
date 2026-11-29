@@ -411,6 +411,18 @@ describe.skipIf(!HAVE)('the driver: needs win32, PowerShell 5.1, Git Bash and th
     expect(four.entries()).toEqual([four.entry({ step: 'smoke', exit: 3, stopId: 'tag', tag: 'z0-r4-freeze-4', line: line5 })]);
   }, 300_000);
 
+  it('11c. once z0-r4-freeze-5 exists it is the tag in force, ahead of freeze-4 (Amendment K)', async () => {
+    const five = mk('five', makeCheckout(w.base, 'five-co'));
+    git(five.checkout, 'commit', '--allow-empty', '-qm', 'freeze-4 commit');
+    git(five.checkout, 'tag', 'z0-r4-freeze-4');
+    git(five.checkout, 'commit', '--allow-empty', '-qm', 'freeze-5 commit');
+    git(five.checkout, 'tag', 'z0-r4-freeze-5');
+    git(five.checkout, 'checkout', '-q', '--detach', 'z0-r4-freeze-4');
+    const line6 = `DRIVE: smoke must run on z0-r4-freeze-5; HEAD is ${five.entry({ step: 'smoke', exit: 3 }).commit}`;
+    expect(outcome(await five.run('smoke'))).toEqual([3, line6]);
+    expect(five.entries()).toEqual([five.entry({ step: 'smoke', exit: 3, stopId: 'tag', tag: 'z0-r4-freeze-5', line: line6 })]);
+  }, 300_000);
+
   it('12. steps 3 and 5 log one admit before their batch\'s first unit folder and none after it exists; step 2 then refuses', async () => {
     const c = ready('admit-once', '2');
     const labels = 'BATCH 1 LABELS: fill the labels files';
