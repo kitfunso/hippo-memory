@@ -394,7 +394,7 @@
           "checkpointBeforeLoss": "shipped",
           "lessonsBeforeLoss": "planned",
           "fixtureEvidence": ["tests/hooks/copilot-setup.test.ts", "tests/db/copilot-hooks-cli.process.test.ts", "tests/cli/copilot-stdin-normaliser.test.ts", "tests/capture/copilot-transcript.test.ts", "tests/capture/copilot-failure-reading.test.ts", "tests/hooks/agent-plugin-manifest.test.ts", "tests/hooks/claude-code-plugin-hooks.test.ts", "tests/mcp/stdio-roots.process.test.ts"],
-          "liveEvidence": ["integrations/copilot.md"]
+          "liveEvidence": []
         },
         {
           "name": "VS Code Local agent: sessionStart, PreCompact and capture after each reply on agentStop, with the hippo server in the User mcp.json and prompts/hippo.instructions.md",

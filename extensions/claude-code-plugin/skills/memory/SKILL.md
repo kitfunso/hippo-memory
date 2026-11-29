@@ -26,6 +26,12 @@ hippo recall "<short query naming the task>"
 
 Use `hippo remember` and `hippo outcome` for the later steps. The Copilot CLI starts the plugin's MCP server outside the project, so there its tools use the global store. The shell commands find the project's store from the folder they run in.
 
+In Windows PowerShell, run `hippo.cmd` in place of `hippo`, as the plugin's hooks do.
+
+When no `.hippo` folder exists in the project folder or above it, add `--global` to `hippo remember` and `hippo outcome`. Then every step uses the global store.
+
+The recall output gives each memory's id on its first line, such as `mem_f8eacd787ae9`. The store keeps one last recall, and another chat on the same store can replace it. So pass one `--id <id>` to `hippo outcome` for each memory that the task's recall showed.
+
 ## When you learn something non-obvious
 
 ```bash

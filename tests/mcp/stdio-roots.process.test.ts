@@ -174,7 +174,7 @@ describe('stdio MCP roots', () => {
     expect(textsAt(hippoHome)).toEqual(['roots note fallback']);
   });
 
-  it('answers a call at once from the global store when the client answers with an error, and asks again on the next call', async () => {
+  it('answers a call from the global store when the client answers with an error, and asks again on the next call', async () => {
     const project = makeStore('roots-error');
     const server = startServer();
     await initialize(server, { roots: {} });
@@ -415,6 +415,65 @@ describe('stdio MCP roots', () => {
     const saved = textsAt(project.root);
     expect(saved.some((text) => text.includes('5173'))).toBe(true);
     expect(saved.some((text) => text.includes('lodash'))).toBe(false);
+  });
+
+  it.each([
+    { order: 'the linked checkout first', linkedFirst: true },
+    { order: 'the project first', linkedFirst: false },
+  ])(
+    'reads the git history of the project, not of a checkout whose store is a link to it, with $order',
+    async ({ linkedFirst }) => {
+      const project = makeStore('roots-link-git');
+      initGitRepo(project.base);
+      commitIn(project.base, 'fix: the dev server port is 5173 in the vite config for local work');
+      const linked = makeRoot('roots-link-git-checkout', { init: false });
+      initGitRepo(linked);
+      commitIn(linked, 'fix: the linked checkout pins the lodash range to 4.17 for its own build');
+      fs.symlinkSync(project.root, path.join(linked, '.hippo'), 'junction');
+      const server = startServer();
+      await initialize(server, { roots: {} });
+      server.write(toolCall(2, 'hippo_learn', { days: 30 }));
+      await answerRoots(server, 1, linkedFirst ? [linked, project.base] : [project.base, linked]);
+      const result = toolResult(await server.reply(2));
+      expect(result.content[0].text).toContain('1 new');
+      const saved = textsAt(project.root);
+      expect(saved.some((text) => text.includes('5173'))).toBe(true);
+      expect(saved.some((text) => text.includes('lodash'))).toBe(false);
+    },
+  );
+
+  it('reads the git history of the only root, a nested checkout, when the project above it holds the store', async () => {
+    const project = makeStore('roots-git-nested-only');
+    initGitRepo(project.base);
+    commitIn(project.base, 'fix: the dev server port is 5173 in the vite config for local work');
+    const nested = path.join(project.base, 'vendor', 'lib');
+    fs.mkdirSync(nested, { recursive: true });
+    initGitRepo(nested);
+    commitIn(nested, 'fix: the vendored lib pins the lodash range to 4.17 for its own build');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_learn', { days: 30 }));
+    await answerRoots(server, 1, [nested]);
+    const result = toolResult(await server.reply(2));
+    expect(result.content[0].text).toContain('1 new');
+    const saved = textsAt(project.root);
+    expect(saved.some((text) => text.includes('lodash'))).toBe(true);
+    expect(saved.some((text) => text.includes('5173'))).toBe(false);
+  });
+
+  it('reads the git history of the only root, a repo below a store folder that is not a repo', async () => {
+    const store = makeStore('roots-git-above');
+    const repo = path.join(store.base, 'work', 'app');
+    fs.mkdirSync(repo, { recursive: true });
+    initGitRepo(repo);
+    commitIn(repo, 'fix: the dev server port is 5173 in the vite config for local work');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_learn', { days: 30 }));
+    await answerRoots(server, 1, [repo]);
+    const result = toolResult(await server.reply(2));
+    expect(result.content[0].text).toContain('1 new');
+    expect(textsAt(store.root).some((text) => text.includes('5173'))).toBe(true);
   });
 
   it('builds the automatic hippo_context query from the project the client names', async () => {

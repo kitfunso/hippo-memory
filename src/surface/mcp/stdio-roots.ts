@@ -101,18 +101,24 @@ export class StdioRoots {
 
   async choose(): Promise<RootsChoice> {
     if (!this.declared || findHippoStoreDir() !== null) return NO_ROOTS_CHOICE;
-    const firstPathOf = new Map<string, string>();
+    const rootsOf = new Map<string, string[]>();
     for (const root of (await this.rootPaths()) ?? []) {
       const dir = findHippoStoreDir(root);
       if (dir === null) continue;
-      const real = realpathOrResolve(dir);
-      if (!firstPathOf.has(real)) firstPathOf.set(real, dir);
+      const storeDir = realpathOrResolve(dir);
+      const reaching = rootsOf.get(storeDir);
+      if (reaching === undefined) rootsOf.set(storeDir, [root]);
+      else reaching.push(root);
     }
-    const dirs = [...firstPathOf.values()];
-    if (dirs.length > 1) return { kind: 'many', projects: dirs.map((dir) => path.dirname(dir)) };
-    return dirs.length === 0
-      ? NO_ROOTS_CHOICE
-      : { kind: 'one', storeDir: dirs[0], cwd: path.dirname(dirs[0]) };
+    const stores = [...rootsOf];
+    if (stores.length > 1) {
+      return { kind: 'many', projects: stores.map(([storeDir]) => path.dirname(storeDir)) };
+    }
+    if (stores.length === 0) return NO_ROOTS_CHOICE;
+    const [storeDir, reaching] = stores[0];
+    const holder = path.dirname(storeDir);
+    const cwd = reaching.find((root) => realpathOrResolve(root) === holder) ?? reaching[0];
+    return { kind: 'one', storeDir, cwd };
   }
 
   private rootPaths(): Promise<RootPaths> {
