@@ -42,8 +42,6 @@ const TAIL_MAX_LINE_CHARS = 2000;
 // precedes it may be key body.
 const ORPHAN_KEY_END_RE = /^[\s\S]*-----END [A-Z ]*PRIVATE KEY-----/;
 
-// The other env vars hippo reads outside the HIPPO_ prefix (src/infra/embedding-provider.ts,
-// surface/connectors/*).
 const OTHER_ENV_NAMES: readonly string[] = [
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',

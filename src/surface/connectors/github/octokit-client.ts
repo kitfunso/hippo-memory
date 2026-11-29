@@ -29,14 +29,12 @@ export interface GitHubBackfillPage {
   readonly rateLimit: RateLimitInfo;
 }
 
-/** `listUrl` is the first page of the list; an error names it, since a later `url` is a link the server chose. */
 export type GitHubFetcher = (args: {
   url: string;
   token: string;
   listUrl?: string;
 }) => Promise<GitHubBackfillPage>;
 
-/** Asked before every request, so a token that expires mid-run is replaced in time. */
 export type GitHubTokenSource = () => Promise<string>;
 
 type Scrub = (text: string) => string;
@@ -45,15 +43,12 @@ export function staticTokenSource(token: string): GitHubTokenSource {
   return () => Promise.resolve(token);
 }
 
-// With only these characters an escaped echo of a token equals the token, so a window finds it.
 const GITHUB_TOKEN_TEXT = /^[A-Za-z0-9_.-]+$/;
 
-/** True when the token uses only characters GitHub tokens use; the caller words its own refusal. */
 export function isGitHubTokenText(token: string): boolean {
   return GITHUB_TOKEN_TEXT.test(token);
 }
 
-// A fragment under this many characters may pass: the promise is that no window of this size survives.
 const TOKEN_WINDOW_CHARS = 8;
 const TOKEN_MARK = '[token]';
 
@@ -77,12 +72,10 @@ function redactTokenWindows(text: string, token: string): string {
   return out;
 }
 
-/** One scrub for every token in scope, applied in turn. */
 export function tokenScrub(...tokens: readonly string[]): Scrub {
   return (text) => tokens.reduce((acc, token) => redactTokenWindows(acc, token), text);
 }
 
-/** The one exit for a thrown error: its message, stack and cause chain pass the scrub, whichever site threw it. */
 export function scrubFailure<E>(err: E, scrub: Scrub): Error {
   if (!(err instanceof Error)) return safeCause(err, scrub);
   try {
@@ -117,7 +110,6 @@ function headersToRecord(h: Headers): Record<string, string | undefined> {
   return Object.fromEntries(entries);
 }
 
-/** Host and path only: the query string can carry a cursor or filter that is not ours to print. */
 export function hostAndPath(url: string): string {
   const { origin, pathname } = new URL(url);
   return origin + pathname;
@@ -130,10 +122,6 @@ const UTF8_MAX_BYTES_PER_CHAR = 4;
 // bytes, plus its fields.
 const GITHUB_MAX_REPLY_BYTES = 32 * 1024 * 1024;
 
-/**
- * The items of a 200 list reply. A body that is not JSON, is over the cap or is not an array
- * throws, so it never reaches ingest as items.
- */
 async function readItems(res: Response, listUrl: string, scrub: Scrub): Promise<JsonValue[]> {
   const path = new URL(listUrl).pathname;
   let body: JsonValue;
@@ -150,8 +138,6 @@ async function readItems(res: Response, listUrl: string, scrub: Scrub): Promise<
   return body;
 }
 
-// The status is the error reported, so a body that cannot be read only costs its snippet. A body
-// can echo the Authorization header, so the token is cut out before the snippet is built.
 async function errorExcerpt(res: Response, scrub: Scrub): Promise<string> {
   const body = await readCappedText(res, ERROR_BODY_SNIPPET_CHARS * UTF8_MAX_BYTES_PER_CHAR).catch(
     (err) => {

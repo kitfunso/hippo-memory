@@ -61,8 +61,6 @@ function parsedToIngestEvent(parsed: JsonValue, eventName: string): IngestEvent 
   return null;
 }
 
-// Console lines below are the `hippo github` command's printed result and usage text, so they stay
-// off the logger.
 export function printGitHubBackfillUsage(): void {
   console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>]');
   console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
@@ -100,7 +98,6 @@ function githubSiteOrExit(): GitHubSite {
   }
 }
 
-/** The backfill's credential; a setting the operator can fix exits 2 with its fixed text. */
 function githubAuthOrExit(input: GitHubAuthInput): GitHubAuth {
   try {
     return githubAuthFromEnv(input);

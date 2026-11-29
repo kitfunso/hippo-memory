@@ -7,11 +7,9 @@ import { forAll, mulberry32, type Gen, type Rng } from '../_helpers/property.js'
 const SEED = 20261122;
 const CASES = 2500;
 const WINDOW = 8;
-// errorExcerpt reads at most its 256-character excerpt at 4 bytes a character.
 const ERROR_READ_CAP_BYTES = 256 * 4;
 const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const PREFIXES = ['ghp_', 'ghs_', 'github_pat_'];
-// No letter, digit, '.', '_' or '-', so a window found in an error came from the token.
 const PUNCTUATION = ' \n:;,!?()[]{}"\'';
 
 const below = (rng: Rng, n: number): number => Math.floor(rng() * n);
@@ -40,7 +38,6 @@ function makeToken(rng: Rng): string {
 type Kind = 'whole' | 'cut' | 'cutThenWhole' | 'asciiPadding' | 'otherPadding';
 const KINDS: readonly Kind[] = ['whole', 'cut', 'cutThenWhole', 'asciiPadding', 'otherPadding'];
 
-// A random run of 8 or more characters from anywhere in the token, as a server that cuts or masks an echo sends it.
 function cutOf(rng: Rng, token: string): string {
   const start = below(rng, token.length - WINDOW + 1);
   const room = token.length - start;
@@ -86,10 +83,8 @@ const ORIGIN = 'https://api.github.com';
 const LIST_URL = `${ORIGIN}/repos/acme/app/issues`;
 const FIELD_SHARE = 0.4;
 
-// A host label keeps the token characters and nothing a host cannot hold.
 const hostSafe = (text: string): string => text.replace(/[^A-Za-z0-9_.-]/g, 'x');
 
-/** Echo segments for a reply field the client reads; at least one holds a whole copy of the token. */
 function fieldSegments(rng: Rng, token: string): string[] {
   const kinds = Array.from({ length: 1 + below(rng, 4) }, () => pickKind(rng));
   if (kinds.every((k) => k.endsWith('Padding'))) kinds[kinds.length - 1] = 'whole';
@@ -112,7 +107,6 @@ function disguised(text: string, disguise: Disguise): string {
   }
 }
 
-// The URL each reply field carries, built so that it still parses; segments are percent-encoded where a URL needs it.
 const FIELD_URLS = {
   linkPath: (s, disguise) =>
     `${ORIGIN}/repos/acme/app/issues/${s.map((t) => disguised(encodeURIComponent(t), disguise)).join('/')}?page=2`,
@@ -121,7 +115,6 @@ const FIELD_URLS = {
   location: (s) => `https://${s.map(hostSafe).join('.')}.example.test/x`,
 } satisfies Record<FieldKind, (segments: string[], disguise: Disguise) => string>;
 
-// fetch follows a 3xx and reports the target as `res.url`, so a Location echo reaches the client there.
 function replyFor(kind: FieldKind, target: string): () => Response {
   return () => {
     if (kind !== 'location') {
@@ -138,10 +131,8 @@ function replyFor(kind: FieldKind, target: string): () => Response {
 
 interface Case {
   readonly token: string;
-  /** The URL for each reply field that echoes the token in this case. */
   readonly fieldUrls: Partial<Record<FieldKind, string>>;
   readonly body: string;
-  /** The byte range of each whole token copy in the body. */
   readonly copies: ReadonlyArray<readonly [number, number]>;
   readonly kinds: ReadonlySet<Kind>;
 }
@@ -189,7 +180,6 @@ describe('a GitHub reply that echoes the token', () => {
     vi.unstubAllGlobals();
   });
 
-  // The error as inspected, its log lines and the warn line the CLI writes for it.
   async function leakedWindows(body: string, token: string): Promise<string[]> {
     logged.length = 0;
     const err = await failureFor(body, 400, token);
@@ -198,7 +188,6 @@ describe('a GitHub reply that echoes the token', () => {
     return tokenWindows(token, WINDOW).filter((w) => text.includes(w));
   }
 
-  // What a failed or returned page shows: the error as inspected, the log lines, the CLI's warn line, the page itself.
   async function leakedFromField(kind: FieldKind, target: string, token: string): Promise<string[]> {
     logged.length = 0;
     const outcome = await outcomeFor(replyFor(kind, target), LIST_URL, token);
@@ -254,15 +243,12 @@ target: ${target}`);
       }
     });
 
-    // The generator must keep reaching the cuts that leaked before, or this test proves nothing.
     expect(seen.overCap).toBeGreaterThan(CASES / 3);
     expect(seen.cutInCopy).toBeGreaterThan(CASES / 20);
     expect(seen.cutInChar).toBeGreaterThan(CASES / 20);
     expect(seen.endsInCopy).toBeGreaterThan(CASES / 20);
-    // A token whose last character equals its first, copied whole at the end of the read text: the class a trim-first order broke.
     expect(seen.borderEndsInCopy).toBeGreaterThanOrEqual(50);
     for (const kind of KINDS) expect(seen.kinds.get(kind) ?? 0, `cases with ${kind}`).toBeGreaterThanOrEqual(100);
-    // Every reply field the client reads must carry an echo in many cases, or one of them is untested.
     for (const field of ['body', ...FIELD_KINDS] as const) {
       expect(seen.fields.get(field) ?? 0, `cases with an echo in ${field}`).toBeGreaterThanOrEqual(100);
     }

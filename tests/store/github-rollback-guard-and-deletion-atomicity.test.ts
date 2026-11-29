@@ -244,9 +244,6 @@ describe('backfill HWM stays put on capped streams', () => {
   afterEach(() => safeRmSync(home));
 
   it('--max cap does NOT advance issues_hwm so the next run picks up the tail', async () => {
-    // Three issues across one page (no rel="next"), but maxPerStream=1.
-    // After v1.3.0: HWM advanced to issue 1's updated_at, skipping issues 2-3.
-    // After v1.3.1: drained=false, HWM unchanged.
     const items = [
       {
         number: 1,
@@ -283,7 +280,6 @@ describe('backfill HWM stays put on capped streams', () => {
         issuesPageServed = true;
         return { items, next: null, rateLimit: { sleepSeconds: 0, reason: 'none' } } satisfies GitHubBackfillPage;
       }
-      // Other streams (issues/comments, pulls/comments) return empty.
       return { items: [], next: null, rateLimit: { sleepSeconds: 0, reason: 'none' } } satisfies GitHubBackfillPage;
     };
 
@@ -296,12 +292,10 @@ describe('backfill HWM stays put on capped streams', () => {
 
     const db = openHippoDb(home);
     try {
-      // SAFETY: `SELECT issues_hwm` names exactly this one nullable text
-      // column; the row may be absent if this repo has no cursor row yet.
+      // SAFETY: `SELECT issues_hwm` names exactly this one nullable text column.
       const row = db
         .prepare(`SELECT issues_hwm FROM github_cursors WHERE tenant_id=? AND repo_full_name=?`)
         .get('default', 'acme/demo') as { issues_hwm: string | null } | undefined;
-      // HWM did NOT advance (capped run, drained=false).
       expect(row?.issues_hwm ?? null).toBeNull();
     } finally {
       closeHippoDb(db);
@@ -317,11 +311,6 @@ describe('backfill issues_hwm advances past skipped PRs', () => {
   afterEach(() => safeRmSync(home));
 
   it('a page consisting entirely of PRs (skipped) still advances issues_hwm', async () => {
-    // /issues returns 3 items, ALL of them PRs (have pull_request field).
-    // v1.3.0: maxUpdatedAt only tracked post-toIngestEvent items, so this
-    //         page didn't advance issues_hwm. Repo loops forever on PR-only pages.
-    // v1.3.1: track updated_at on every item BEFORE toIngestEvent skip, so
-    //         PR-only pages advance the HWM.
     const items = [
       {
         number: 1,
@@ -365,12 +354,11 @@ describe('backfill issues_hwm advances past skipped PRs', () => {
       tokenSource: staticTokenSource('fake-token'),
     });
 
-    expect(result.ingested.issues).toBe(0); // all skipped (PRs)
+    expect(result.ingested.issues).toBe(0);
 
     const db = openHippoDb(home);
     try {
-      // SAFETY: `SELECT issues_hwm` names exactly this one nullable text
-      // column; the row may be absent if this repo has no cursor row yet.
+      // SAFETY: `SELECT issues_hwm` names exactly this one nullable text column.
       const row = db
         .prepare(`SELECT issues_hwm FROM github_cursors WHERE tenant_id=? AND repo_full_name=?`)
         .get('default', 'acme/demo') as { issues_hwm: string | null } | undefined;

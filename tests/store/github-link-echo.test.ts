@@ -36,7 +36,6 @@ interface LinkServer {
   close(): Promise<void>;
 }
 
-/** Page 1 of every list is `[]` with `next(origin)` as its link; a request for a path under /echo/ is page 2. */
 async function serveLinks(next: (origin: string) => string, page2: Page2): Promise<LinkServer> {
   const page2Requests: string[] = [];
   const bearers: string[] = [];

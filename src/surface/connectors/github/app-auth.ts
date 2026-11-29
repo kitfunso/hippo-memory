@@ -24,11 +24,9 @@ import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { safeCause } from '../../../base/util/safe-cause.js';
 import { MINUTE_MS } from '../../../base/util/time.js';
 
-// A token is replaced this long before it ends, so a request in flight never meets its expiry.
 const REMINT_MARGIN_MS = 5 * MINUTE_MS;
 const MAX_TOKEN_TTL_MS = 60 * MINUTE_MS;
 const MAX_REPLY_BYTES = 1024 * 1024;
-// GitHub refuses a JWT that starts in its future or lives past 10 minutes.
 const JWT_BACKDATE_S = 60;
 const JWT_LIFETIME_S = 540;
 const INSTALLATION_HINT =
@@ -37,7 +35,6 @@ const INSTALLATION_HINT =
 const UNAUTHORIZED_HINT = "; check GITHUB_APP_ID, the key file and this machine's clock.";
 const RETRY_HINT = '; GitHub is unavailable or rate limited, so try again later.';
 
-/** The key as a node KeyObject; the parser's own error can quote what it read, so it is dropped. */
 export function parseAppPrivateKey(pem: string): KeyObject {
   let key: KeyObject;
   try {
@@ -61,7 +58,6 @@ export interface AppJwtInput {
   readonly nowMs: number;
 }
 
-/** An RS256 JWT for the App; an all-digit id goes in as a number, a client id as text. */
 export function signAppJwt({ appId, privateKey, nowMs }: AppJwtInput): string {
   const nowS = Math.floor(nowMs / 1000);
   const iss = /^[0-9]+$/.test(appId) ? Number(appId) : appId;
@@ -90,7 +86,6 @@ const scrubJwt = (jwt: string): ((text: string) => string) => tokenScrub(jwt);
 const tokenRequestAt = (url: string): string => `GitHub App token request to ${hostAndPath(url)}`;
 const lookupAt = (url: string): string => `GitHub App installation lookup at ${hostAndPath(url)}`;
 
-// No redirect is followed: the JWT can mint tokens for every installation, so it goes to one host.
 async function appRequest(
   url: string,
   jwt: string,
@@ -102,7 +97,6 @@ async function appRequest(
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   });
-  // fetch sends a string body as text/plain.
   if (body !== undefined) headers.set('Content-Type', 'application/json');
   return fetchWithRetry(
     url,
@@ -112,7 +106,6 @@ async function appRequest(
       body,
       redirect: 'manual',
     },
-    // A replayed mint only creates another short-lived token.
     { timeoutMs: GITHUB_TIMEOUT_MS, retryTransport: true },
   ).catch((err) => {
     const scrub = scrubJwt(jwt);
@@ -154,7 +147,6 @@ function lookupHint(status: number): string {
   return status === 429 || status >= 500 ? RETRY_HINT : '';
 }
 
-/** The installation id of the App on this repository, as digits. */
 async function lookupInstallation(
   site: GitHubSite,
   repoFullName: string,
@@ -178,8 +170,6 @@ interface MintedToken {
   readonly ttlMs: number;
 }
 
-// The ttl counts from before the request left, so a slow reply or a clock behind GitHub's only
-// shortens it; a reply with no usable expiry is broken.
 async function readMintReply(
   res: Response,
   url: string,
@@ -200,7 +190,6 @@ async function readMintReply(
   return { token, ttlMs };
 }
 
-/** One installation token for one repository; only a 201 is a token. */
 async function mintInstallationToken(
   site: GitHubSite,
   installationId: string,
@@ -221,13 +210,10 @@ async function mintInstallationToken(
 export interface AppTokenSourceOptions {
   readonly appId: string;
   readonly privateKey: KeyObject;
-  /** Looked up once for the repository when absent. */
   readonly installationId?: string;
   readonly site: GitHubSite;
   readonly repoFullName: string;
-  /** Wall clock in ms; tests inject it. */
   readonly wall?: () => number;
-  /** Monotonic clock in ms; tests inject it. */
   readonly mono?: () => number;
 }
 
@@ -237,8 +223,6 @@ interface CachedToken {
   readonly deadlineWall: number;
 }
 
-// Two deadlines: the monotonic one survives a wall clock that jumps back, the wall one counts
-// the time a sleeping machine did not.
 export function appTokenSource(opts: AppTokenSourceOptions): GitHubTokenSource {
   const { appId, privateKey, site, repoFullName } = opts;
   const wall = opts.wall ?? Date.now;

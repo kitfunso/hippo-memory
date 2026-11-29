@@ -12,7 +12,6 @@ function isText<T>(value: T): value is T & string {
   return typeof value === 'string';
 }
 
-// A getter or a null-prototype value can throw on any read, and the copy must still come back.
 function guarded<T>(read: () => T, fallback: T): T {
   try {
     return read();
@@ -55,9 +54,6 @@ function copyChain<E>(link: E, scrub: Scrub, seen: ReadonlySet<unknown>): Error 
   return copyLink(link, scrub, deeper);
 }
 
-/** A fresh Error per link of the cause chain (five at most) with only a scrubbed name, message and
- * string code: `util.inspect` and logs print every own field, such as the reply bytes a parser keeps.
- * It never throws: a field that cannot be read becomes a fixed text. */
 export function safeCause<E>(cause: E, scrub: Scrub): Error {
   return copyChain(cause, scrub, new Set([cause]));
 }

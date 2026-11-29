@@ -152,7 +152,6 @@ describe('GitHub App token source in backfillRepo', () => {
     return backfillRepo(ctx(), { repoFullName: REPO, fetcher: realGitHubFetcher, tokenSource, site });
   }
 
-  // Stream 2's comment request is the last one before stream 3 asks the source for its token.
   const atStream2 = (move: () => void): FakeGitHubOptions => ({
     onRequest: (method, path) => {
       if (method === 'GET' && path.includes('/issues/comments')) move();
@@ -161,7 +160,6 @@ describe('GitHub App token source in backfillRepo', () => {
 
   it('A1. mints one token from a verifiable App JWT, and every API request carries that token', async () => {
     const f = await serve();
-    // github.com now issues stateless tokens shaped like a JWT, so dots, dashes and underscores must pass.
     const stateless = 'ghs_123_eyJhbGc-iOi_J9.eyJpc3M-iOj_F9.c2ln-bmF0_dXJl';
     f.mintReplies.push({ status: 201, token: stateless, expiresAt: iso(T + HOUR) });
     await run(f, sourceFor(f, clocks(), '42'));
@@ -197,7 +195,6 @@ describe('GitHub App token source in backfillRepo', () => {
         c.state.wall += 56 * MINUTE;
       }),
     );
-    // GitHub's clock is 7 minutes ahead of ours, so its expires_at is 67 minutes out.
     f.mintReplies.push(
       { status: 201, token: 'ghs_1', expiresAt: iso(T + 67 * MINUTE) },
       { status: 201, token: 'ghs_2', expiresAt: iso(T + 56 * MINUTE + HOUR) },
@@ -264,7 +261,6 @@ describe('GitHub App token source in backfillRepo', () => {
     let mintsSeen = 0;
     const f = await serve({
       onRequest: (method, path) => {
-        // The monotonic clock stays put, as when the machine sleeps with the first mint's reply unsent.
         if (method === 'POST' && (mintsSeen += 1) === 1) c.state.wall += 30 * MINUTE;
         if (method === 'GET' && path.includes('/issues/comments')) c.state.wall += 26 * MINUTE;
       },
