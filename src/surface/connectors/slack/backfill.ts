@@ -2,6 +2,7 @@ import type { ConnectorContext } from '../ingest.js';
 import { ingestMessage } from './ingest.js';
 import type { SlackMessageEvent } from './types.js';
 import type { ChannelMeta } from './scope.js';
+import { errorMessage } from '../../../base/util/log.js';
 
 export interface SlackHistoryPage {
   messages: SlackMessageEvent[];
@@ -12,60 +13,76 @@ export type SlackHistoryFetcher = (args: {
   channelId: string;
   /** Slack's opaque pagination token. Null on first page of a backfill run. */
   cursor: string | null;
-  /** Incremental-resume bound: skip messages with ts <= oldest, from `slack_cursors.latest_ts`
-   * on the first page only. Kept apart from `cursor`: Slack treats `cursor` as an opaque token,
-   * so latest_ts there fails live. */
   oldest?: string;
 }) => Promise<SlackHistoryPage>;
 
+export type SlackChannelLookup = (channelId: string) => Promise<ChannelMeta>;
+
 export interface BackfillOptions {
   teamId: string;
-  channel: ChannelMeta;
+  channelId: string;
+  lookupChannel: SlackChannelLookup;
   fetcher: SlackHistoryFetcher;
+  sinceTs?: string;
   /** Stop after this many messages. Default: unlimited. */
   maxMessages?: number;
 }
 
-/** Page through `conversations.history` and ingest each message, persisting the cursor to `slack_cursors` per page.
- *  The synthesized eventId `backfill:${teamId}:${channelId}:${ts}` makes reruns dedupe via the `slack_event_log` PK. */
+const MIN_SLACK_TS_MS = 1_000_000_000_000;
+
+export function slackTs(ms: number): string {
+  return (Math.max(ms, MIN_SLACK_TS_MS) / 1000).toFixed(6);
+}
+
+function laterTs(a: string | null, b: string | undefined): string | null {
+  if (a && b) return a > b ? a : b;
+  return a ?? b ?? null;
+}
+
 export async function backfillChannel(
   ctx: ConnectorContext,
   opts: BackfillOptions,
 ): Promise<{ ingested: number; pages: number }> {
-  // `oldest` (numeric ts) is the resume bound for the first page only; `cursor` starts null and
-  // Slack mints the next-page token. Mixing the two would feed a numeric ts as an opaque cursor and
-  // break on rerun.
+  let meta: ChannelMeta;
+  try {
+    meta = await opts.lookupChannel(opts.channelId);
+  } catch (err) {
+    throw new Error(
+      `cannot tell whether the channel is private, so nothing was imported: ${errorMessage(err)}`,
+      { cause: err },
+    );
+  }
+  const channel: ChannelMeta = { ...meta, id: opts.channelId };
   const cursors = ctx.store.connectorEvents;
-  const at = { connector: 'slack', tenantId: ctx.tenantId, channelId: opts.channel.id } as const;
+  const at = { connector: 'slack', tenantId: ctx.tenantId, channelId: opts.channelId } as const;
   const resumeFrom: string | null = await cursors.cursor(at);
+  const bound = laterTs(resumeFrom, opts.sinceTs);
+  if (bound && bound !== resumeFrom) await cursors.saveCursor(at, bound);
   let cursor: string | null = null;
   let ingested = 0;
   let pages = 0;
-  let latestTs: string | null = resumeFrom;
+  let latestTs: string | null = bound;
   while (true) {
     const page = await opts.fetcher({
-      channelId: opts.channel.id,
+      channelId: opts.channelId,
       cursor,
-      oldest: pages === 0 && resumeFrom ? resumeFrom : undefined,
+      oldest: bound ?? undefined,
     });
     pages++;
     for (const msg of page.messages) {
       const r = await ingestMessage(ctx, {
         teamId: opts.teamId,
-        channel: opts.channel,
+        channel,
         message: msg,
-        eventId: `backfill:${opts.teamId}:${opts.channel.id}:${msg.ts}`,
+        eventId: `backfill:${opts.teamId}:${opts.channelId}:${msg.ts}`,
       });
       if (r.status === 'ingested') ingested++;
       if (!latestTs || msg.ts > latestTs) latestTs = msg.ts;
-      if (opts.maxMessages && ingested >= opts.maxMessages) {
-        if (latestTs) await cursors.saveCursor(at, latestTs);
-        return { ingested, pages };
-      }
+      if (opts.maxMessages && ingested >= opts.maxMessages) return { ingested, pages };
     }
-    if (latestTs) await cursors.saveCursor(at, latestTs);
     if (!page.next_cursor) break;
     cursor = page.next_cursor;
   }
+  if (latestTs) await cursors.saveCursor(at, latestTs);
   return { ingested, pages };
 }

@@ -35,7 +35,8 @@ describe('backfillChannel', () => {
     };
     const r = await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher,
     });
     expect(r.ingested).toBe(3);
@@ -72,8 +73,9 @@ describe('backfillChannel', () => {
         next_cursor: null,
       };
     };
-    await backfillChannel(ctx(root), { teamId: 'T1', channel: { id: 'C1' }, fetcher });
-    await backfillChannel(ctx(root), { teamId: 'T1', channel: { id: 'C1' }, fetcher });
+    const lookupChannel = async (id: string) => ({ id });
+    await backfillChannel(ctx(root), { teamId: 'T1', channelId: 'C1', lookupChannel, fetcher });
+    await backfillChannel(ctx(root), { teamId: 'T1', channelId: 'C1', lookupChannel, fetcher });
     expect(loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:slack'))).toHaveLength(1);
   });
 });

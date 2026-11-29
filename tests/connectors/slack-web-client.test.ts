@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { slackHistoryFetcher } from '../../src/surface/connectors/slack/web-client.js';
+import { slackChannelLookup, slackHistoryFetcher } from '../../src/surface/connectors/slack/web-client.js';
+import { scopeFromChannel } from '../../src/surface/connectors/slack/scope.js';
+import type { JsonValue } from '../../src/base/util/json.js';
 import { paddedJsonResponse } from '../_helpers/padded-response.js';
 
 type FetchImpl = typeof fetch;
@@ -100,5 +102,72 @@ describe('slackHistoryFetcher: a reply that is not the documented shape', () => 
     const page = await fetcher({ channelId: 'C0CHANNEL', cursor: null });
     expect(page.messages).toEqual([{ type: 'message', text: 'hi', ts: '1.1', channel: 'C0CHANNEL' }]);
     expect(page.next_cursor).toBeNull();
+  });
+});
+
+describe('slackChannelLookup', () => {
+  const infoReply = (channel?: JsonValue) => new Response(JSON.stringify({ ok: true, channel }), { status: 200 });
+
+  it('GETs conversations.info with the channel and the bearer token, and maps is_private', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const replies = [infoReply({ id: 'C1', is_private: true }), infoReply({ id: 'C1', is_private: false })];
+    const fakeFetch: FetchImpl = vi.fn(async (input, init) => {
+      calls.push({ url: String(input), init });
+      return replies.shift() ?? infoReply();
+    });
+    const lookup = slackChannelLookup('xoxb-fake', fakeFetch);
+
+    const priv = await lookup('C1');
+    const pub = await lookup('C1');
+
+    const url = new URL(calls[0].url);
+    expect(url.pathname).toBe('/api/conversations.info');
+    expect(url.searchParams.get('channel')).toBe('C1');
+    // SAFETY: slackApiGet builds init.headers as a plain object literal, so narrowing the HeadersInit union is sound.
+    const headers = calls[0].init?.headers as Record<string, string> | undefined;
+    expect(headers?.authorization).toBe('Bearer xoxb-fake');
+    expect(scopeFromChannel(priv)).toBe('slack:private:C1');
+    expect(scopeFromChannel(pub)).toBe('slack:public:C1');
+  });
+
+  it('reads a channel with no is_private field as private', async () => {
+    const lookup = slackChannelLookup('xoxb-fake', async () => infoReply({ id: 'C1' }));
+
+    expect(scopeFromChannel(await lookup('C1'))).toBe('slack:private:C1');
+  });
+
+  it('rejects with the Slack error code and the scope Slack needs, and never the token', async () => {
+    const missing = slackChannelLookup(
+      'xoxb-fake',
+      async () =>
+        new Response(JSON.stringify({ ok: false, error: 'missing_scope', needed: 'channels:read' }), { status: 200 }),
+    );
+    const unknown = slackChannelLookup(
+      'xoxb-fake',
+      async () => new Response(JSON.stringify({ ok: false, error: 'channel_not_found' }), { status: 200 }),
+    );
+
+    const first = await missing('C1').then(
+      () => new Error('resolved'),
+      (err: Error) => err,
+    );
+    const second = await unknown('C1').then(
+      () => new Error('resolved'),
+      (err: Error) => err,
+    );
+
+    expect(first.message).toMatch(/missing_scope/);
+    expect(first.message).toMatch(/channels:read/);
+    expect(first.message).not.toMatch(/xoxb/);
+    expect(second.message).toMatch(/channel_not_found/);
+    expect(second.message).not.toMatch(/xoxb/);
+  });
+
+  it('rejects after three rate-limited replies, and on a reply with no channel object', async () => {
+    const limited = vi.fn(async () => new Response('{}', { status: 429, headers: { 'retry-after': '0' } }));
+
+    await expect(slackChannelLookup('xoxb-fake', limited)('C1')).rejects.toThrow(/rate-limited/);
+    expect(limited).toHaveBeenCalledTimes(3);
+    await expect(slackChannelLookup('xoxb-fake', async () => infoReply())('C1')).rejects.toThrow(/no channel object/);
   });
 });

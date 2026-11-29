@@ -41,7 +41,8 @@ describe('backfill survives 429 + Retry-After through the full loop', () => {
     const fetcher = slackHistoryFetcher('xoxb-fake', fakeFetch);
     const r = await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher,
     });
 

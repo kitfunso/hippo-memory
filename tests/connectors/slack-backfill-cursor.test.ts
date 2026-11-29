@@ -2,12 +2,14 @@ import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   backfillChannel,
+  slackTs,
   type SlackHistoryFetcher,
   type SlackHistoryPage,
 } from '../../src/surface/connectors/slack/backfill.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 
 const ctx = (root: string): FullContext => apiCtx(root, 'default', { subject: 'connector:slack', role: 'admin' });
 
@@ -39,7 +41,8 @@ describe('backfillChannel cursor / oldest semantics', () => {
 
     await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher,
     });
 
@@ -71,7 +74,8 @@ describe('backfillChannel cursor / oldest semantics', () => {
 
     await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher,
     });
 
@@ -79,7 +83,7 @@ describe('backfillChannel cursor / oldest semantics', () => {
     expect(calls[0].cursor).toBeNull();
     expect(calls[0].oldest).toBeUndefined(); // No prior cursor row, so no resume bound.
     expect(calls[1].cursor).toBe('OPAQUE_PAGE2_TOKEN');
-    expect(calls[1].oldest).toBeUndefined(); // Page 2+ never sets oldest.
+    expect(calls[1].oldest).toBeUndefined();
   });
   it('a rerun resumes at the stored cursor instead of re-paging history', async () => {
     // TODOS v0.38.0 asked for a "stop at cursor" mode on the claim that backfill
@@ -97,7 +101,8 @@ describe('backfillChannel cursor / oldest semantics', () => {
     };
     const r1 = await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher: seed,
     });
     expect(r1.pages).toBe(2); // Fresh channel: drains, which is what backfill means.
@@ -109,12 +114,154 @@ describe('backfillChannel cursor / oldest semantics', () => {
     };
     await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher: rerun,
     });
 
     expect(calls).toHaveLength(1); // Caught up: one page, no walk back through history.
     expect(calls[0].oldest).toBe('300.0'); // Newest ts from run 1, replayed as the bound.
     expect(calls[0].cursor).toBeNull();
+  });
+});
+
+describe('backfillChannel --since bound', () => {
+  const SINCE = '1700000500.000000';
+  const msg = (ts: string) => ({ type: 'message' as const, channel: 'C1', user: 'U1', text: `m${ts}`, ts });
+  const at = (tenantId: string) => ({ connector: 'slack', tenantId, channelId: 'C1' }) as const;
+  const lookupChannel = async (id: string) => ({ id, is_private: false });
+  const slackRows = (root: string) => loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:slack'));
+
+  let root: string;
+  beforeEach(() => {
+    root = makeRoot('slack-bfs');
+  });
+
+  const seedCursor = (dir: string, latestTs: string): void => {
+    const db = openHippoDb(dir);
+    try {
+      db.prepare(`INSERT INTO slack_cursors (tenant_id, channel_id, latest_ts, updated_at) VALUES (?,?,?,?)`).run(
+        'default',
+        'C1',
+        latestTs,
+        new Date().toISOString(),
+      );
+    } finally {
+      closeHippoDb(db);
+    }
+  };
+
+  const firstOldest = async (dir: string, sinceTs: string): Promise<string | undefined> => {
+    const calls: Array<string | undefined> = [];
+    await backfillChannel(ctx(dir), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      sinceTs,
+      fetcher: async ({ oldest }) => {
+        calls.push(oldest);
+        return { messages: [], next_cursor: null };
+      },
+    });
+    return calls[0];
+  };
+
+  it('starts at the later of the saved cursor and --since', async () => {
+    seedCursor(root, '1700000000.000100');
+    expect(await firstOldest(root, SINCE)).toBe(SINCE);
+
+    const other = makeRoot('slack-bfs-other');
+    seedCursor(other, SINCE);
+    expect(await firstOldest(other, '1700000000.000100')).toBe(SINCE);
+  });
+
+  it('saves --since as the cursor when the first window is empty, for that tenant only', async () => {
+    await backfillChannel(ctx(root), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      sinceTs: SINCE,
+      fetcher: async () => ({ messages: [], next_cursor: null }),
+    });
+
+    expect(await ctx(root).store.connectorEvents.cursor(at('default'))).toBe(SINCE);
+    expect(await ctx(root).store.connectorEvents.cursor(at('other'))).toBeNull();
+  });
+
+  it('turns a millisecond time into a ten-digit Slack ts, clamped at 1000000000', () => {
+    expect(slackTs(Date.UTC(2026, 0, 1))).toBe('1767225600.000000');
+    expect(slackTs(Date.UTC(2026, 0, 1) + 123)).toBe('1767225600.123000');
+    expect(slackTs(0)).toBe('1000000000.000000');
+  });
+
+  it('sends the bound on every page, with the page cursor from page 2 on', async () => {
+    const calls: Array<{ cursor: string | null; oldest: string | undefined }> = [];
+    await backfillChannel(ctx(root), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      sinceTs: SINCE,
+      fetcher: async ({ cursor, oldest }) => {
+        calls.push({ cursor, oldest });
+        return cursor
+          ? { messages: [msg('1700000800.000000')], next_cursor: null }
+          : { messages: [msg('1700000900.000000')], next_cursor: 'P2' };
+      },
+    });
+
+    expect(calls).toEqual([
+      { cursor: null, oldest: SINCE },
+      { cursor: 'P2', oldest: SINCE },
+    ]);
+  });
+
+  it('saves the cursor only when the walk reaches the end, so a rerun after an early stop reads the older pages', async () => {
+    const stopped = backfillChannel(ctx(root), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      fetcher: async ({ cursor }) => {
+        if (cursor) throw new Error('page 2 failed');
+        return { messages: [msg('1700000900.000000'), msg('1700000800.000000')], next_cursor: 'P2' };
+      },
+    });
+
+    await expect(stopped).rejects.toThrow(/page 2 failed/);
+    expect(await ctx(root).store.connectorEvents.cursor(at('default'))).toBeNull();
+    expect(slackRows(root)).toHaveLength(2);
+
+    const calls: Array<{ cursor: string | null; oldest: string | undefined }> = [];
+    await backfillChannel(ctx(root), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      fetcher: async ({ cursor, oldest }) => {
+        calls.push({ cursor, oldest });
+        return cursor
+          ? { messages: [msg('1700000700.000000')], next_cursor: null }
+          : { messages: [msg('1700000900.000000'), msg('1700000800.000000')], next_cursor: 'P2' };
+      },
+    });
+
+    expect(calls[0].oldest).toBeUndefined();
+    expect(calls).toHaveLength(2);
+    expect(slackRows(root)).toHaveLength(3);
+    expect(await ctx(root).store.connectorEvents.cursor(at('default'))).toBe('1700000900.000000');
+  });
+
+  it('keeps the --since bound as the cursor when the walk stops early before it reaches the end', async () => {
+    const stopped = backfillChannel(ctx(root), {
+      teamId: 'T1',
+      channelId: 'C1',
+      lookupChannel,
+      sinceTs: SINCE,
+      fetcher: async ({ cursor }) => {
+        if (cursor) throw new Error('page 2 failed');
+        return { messages: [msg('1700000900.000000')], next_cursor: 'P2' };
+      },
+    });
+
+    await expect(stopped).rejects.toThrow(/page 2 failed/);
+    expect(await ctx(root).store.connectorEvents.cursor(at('default'))).toBe(SINCE);
   });
 });

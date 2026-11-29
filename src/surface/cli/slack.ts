@@ -9,8 +9,8 @@ import {
 import * as api from '../../api/index.js';
 import { listDlq } from '../connectors/dlq.js';
 import { replaySlackDlqEntry, slackDlq } from '../connectors/slack/dlq.js';
-import { backfillChannel } from '../connectors/slack/backfill.js';
-import { slackHistoryFetcher } from '../connectors/slack/web-client.js';
+import { backfillChannel, slackTs } from '../connectors/slack/backfill.js';
+import { slackChannelLookup, slackHistoryFetcher } from '../connectors/slack/web-client.js';
 import {
   addWorkspace as addSlackWorkspace,
   listWorkspaces as listSlackWorkspaces,
@@ -18,12 +18,25 @@ import {
 } from '../connectors/slack/workspaces.js';
 import { printError } from './output.js';
 import { printSlackBackfillUsage, printSlackWorkspacesUsage } from './usage.js';
-import { type CliFlags, stringFlag, type CommandContext } from './flag-values.js';
+import { type CliFlags, stringFlag, stringFlagOrExit, type CommandContext } from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import { CliExit, fail } from './exit.js';
 import { errorMessage } from '../../base/util/log.js';
+
+function sinceTsFlag(flags: CliFlags): string | undefined {
+  const since = stringFlagOrExit(flags, 'since');
+  if (since === undefined) return undefined;
+  const ms = new Date(since).getTime();
+  if (!Number.isFinite(ms)) {
+    fail(
+      `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
+    );
+  }
+  if (ms > Date.now()) fail(`Invalid --since: ${since} is in the future.`);
+  return slackTs(ms);
+}
 
 async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<void> {
   const channel = stringFlag(flags, 'channel');
@@ -31,6 +44,7 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
     printSlackBackfillUsage();
     throw new CliExit(1);
   }
+  const sinceTs = sinceTsFlag(flags);
   const token = envSlackBotToken();
   if (!token) {
     printError(
@@ -38,16 +52,15 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
     );
     throw new CliExit(2);
   }
-  if (stringFlag(flags, 'since')) {
-    printError('note: --since is ignored; the backfill resumes from the saved cursor.');
-  }
   const fetcher = slackHistoryFetcher(token);
   const ctx = source.context(api.adminActor('cli:slack-backfill'));
   try {
     const r = await backfillChannel(ctx, {
       teamId: envSlackTeamId() ?? 'T_UNKNOWN',
-      channel: { id: channel, is_private: false },
+      channelId: channel,
+      lookupChannel: slackChannelLookup(token),
       fetcher,
+      sinceTs,
     });
     console.log(`backfill ${channel}: ${r.ingested} new messages across ${r.pages} pages`);
   } catch (e) {
