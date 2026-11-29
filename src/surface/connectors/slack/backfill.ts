@@ -11,7 +11,6 @@ export interface SlackHistoryPage {
 
 export type SlackHistoryFetcher = (args: {
   channelId: string;
-  /** Slack's opaque pagination token. Null on first page of a backfill run. */
   cursor: string | null;
   oldest?: string;
 }) => Promise<SlackHistoryPage>;
@@ -24,7 +23,6 @@ export interface BackfillOptions {
   lookupChannel: SlackChannelLookup;
   fetcher: SlackHistoryFetcher;
   sinceTs?: string;
-  /** Stop after this many messages. Default: unlimited. */
   maxMessages?: number;
 }
 

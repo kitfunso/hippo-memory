@@ -27,10 +27,8 @@ describe('backfill survives 429 + Retry-After through the full loop', () => {
     const fakeFetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
       phase++;
       if (phase === 1) {
-        // 429 with Retry-After: 0.01 seconds → fetchWithRetry sleeps 10ms.
         return new Response('{}', { status: 429, headers: { 'retry-after': '0.01' } });
       }
-      // Second attempt succeeds with one message.
       return Response.json({
         ok: true,
         messages: [{ type: 'message', user: 'U1', text: 'rate limit survivor', ts: '1700000001.000100' }],
@@ -47,7 +45,7 @@ describe('backfill survives 429 + Retry-After through the full loop', () => {
     });
 
     expect(r.ingested).toBe(1);
-    expect(fakeFetch).toHaveBeenCalledTimes(2); // 429 + 200 retry.
+    expect(fakeFetch).toHaveBeenCalledTimes(2);
     const slackEntries = loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:slack'));
     expect(slackEntries).toHaveLength(1);
     expect(slackEntries[0].kind).toBe('raw');
