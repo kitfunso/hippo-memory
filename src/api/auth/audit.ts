@@ -8,12 +8,13 @@ import {
 } from '../../base/memory/memory-audit.js';
 import type { AuditMaintenance } from '../../base/ports/store.js';
 import { DAY_MS } from '../../base/util/time.js';
-import type { KeysetPosition } from '../../base/util/keyset.js';
+import { keysetPage, type KeysetPosition } from '../../base/util/keyset.js';
 import type { Context, ContextWith } from '../types.js';
 import { memoryPages } from '../memories/memories.js';
 import type { AuditEvent } from '../../base/ports/store/types.js';
 import type { AuditOp } from '../../base/records/audit-ops.js';
-import type { QualityRepairResult } from '../../base/ports/store/audit.js';
+import { auditRowsRead, type QualityRepairResult } from '../../base/ports/store/audit.js';
+import { encodeCursor } from '../cursor.js';
 
 export interface AuditListOptions {
   op?: AuditOp;
@@ -41,6 +42,79 @@ export async function auditList(ctx: Context, opts: AuditListOptions): Promise<A
     throw new Error('audit store ignored the actor filter');
   }
   return rows;
+}
+
+export interface AuditPageOptions {
+  op?: AuditOp;
+  since?: string;
+  limit: number;
+  after?: KeysetPosition;
+}
+
+export type AuditPageRow = Omit<AuditEvent, 'id'> & { readonly id?: number };
+
+export interface AuditPage {
+  readonly items: readonly AuditPageRow[];
+  readonly nextCursor: string | null;
+}
+
+export async function auditPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
+  return ctx.actor.role === 'admin' ? adminPage(ctx, opts) : ownRowsPage(ctx, opts);
+}
+
+async function adminPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
+  const rows = await auditList(ctx, { ...opts, limit: opts.limit + 1 });
+  const page = keysetPage(rows, opts.limit, (row) => ({ key: row.ts, id: row.id }));
+  return { items: page.rows, nextCursor: page.next === null ? null : encodeCursor(page.next) };
+}
+
+function skipCount(after: KeysetPosition | undefined): number {
+  const count = Number(after?.id);
+  return count > 0 ? count : 0;
+}
+
+async function readOwnRows(
+  ctx: Context,
+  opts: AuditPageOptions,
+  wanted: number,
+): Promise<AuditEvent[]> {
+  const { op, since, after } = opts;
+  let skip = skipCount(after);
+  let from: KeysetPosition | undefined =
+    after === undefined ? undefined : { key: after.key, id: Number.MAX_SAFE_INTEGER };
+  const kept: AuditEvent[] = [];
+  while (kept.length < wanted) {
+    const read = auditRowsRead(skip + wanted - kept.length);
+    const batch = await auditList(ctx, { op, since, limit: read, after: from });
+    for (const row of batch) {
+      if (skip > 0 && row.ts === after?.key) {
+        skip -= 1;
+      } else {
+        skip = 0;
+        kept.push(row);
+      }
+    }
+    const last = batch[batch.length - 1];
+    if (last === undefined || batch.length < read) break;
+    from = { key: last.ts, id: last.id };
+  }
+  return kept;
+}
+
+function withoutId(row: AuditEvent): AuditPageRow {
+  const { ts, tenantId, actor, op, targetId, metadata } = row;
+  return { ts, tenantId, actor, op, targetId, metadata };
+}
+
+async function ownRowsPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
+  const kept = await readOwnRows(ctx, opts, opts.limit + 1);
+  const shown = kept.slice(0, opts.limit);
+  const last = shown[shown.length - 1];
+  const items = shown.map(withoutId);
+  if (last === undefined || kept.length <= opts.limit) return { items, nextCursor: null };
+  const carried = last.ts === opts.after?.key ? skipCount(opts.after) : 0;
+  const here = shown.filter((row) => row.ts === last.ts).length;
+  return { items, nextCursor: encodeCursor({ key: last.ts, id: carried + here }) };
 }
 
 /** The pass that removes audit errors; it leads the reason on each forget row. */

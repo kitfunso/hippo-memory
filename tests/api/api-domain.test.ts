@@ -15,7 +15,12 @@ import {
   authListRows,
   authRevoke,
   auditList,
+  auditPage,
 } from '../../src/api/index.js';
+import { auditRowsRead } from '../../src/base/ports/store/audit.js';
+import type { AuditEvent } from '../../src/base/ports/store/types.js';
+import type { KeysetPosition } from '../../src/base/util/keyset.js';
+import { MAX_AUDIT_LIMIT } from '../../src/base/util/limits.js';
 import { appendAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
@@ -407,5 +412,45 @@ describe('api domain — archive_raw / auth / audit', () => {
       store: { ...member.store, auditLog: { listAuditEvents: async () => [rowByM2] } },
     };
     await expect(auditList(ignoring, {})).rejects.toThrow('audit store ignored the actor filter');
+  });
+
+  it('auditPage skips past one store read, resuming the next read from the real position of the last row read', async () => {
+    const newer = '2020-01-01T00:00:08.000Z';
+    const older = '2020-01-01T00:00:07.000Z';
+    const sameSecond = MAX_AUDIT_LIMIT + 50;
+    const held: AuditEvent[] = Array.from({ length: sameSecond + 3 }, (_, i) => ({
+      id: sameSecond + 3 - i,
+      ts: i < sameSecond ? newer : older,
+      tenantId: 'tenant-a',
+      actor: 'api_key:m1',
+      op: 'remember',
+      targetId: `t${i}`,
+      metadata: {},
+    }));
+    const reads: (KeysetPosition | undefined)[] = [];
+    const store = {
+      listAuditEvents: async (query: { after?: KeysetPosition; limit?: number }) => {
+        reads.push(query.after);
+        const after = query.after;
+        const below = held.filter(
+          (row) => after === undefined || row.ts < after.key || (row.ts === after.key && row.id < Number(after.id)),
+        );
+        return below.slice(0, auditRowsRead(query.limit));
+      },
+    };
+    const member = apiCtx(home, 'tenant-a', { subject: 'api_key:m1', role: 'member' });
+    const ctx = { ...member, store: { ...member.store, auditLog: store } };
+
+    const skipped = MAX_AUDIT_LIMIT + 20;
+    const page = await auditPage(ctx, { limit: 3, after: { key: newer, id: skipped } });
+
+    expect(page.items.map((row) => row.targetId)).toEqual([`t${skipped}`, `t${skipped + 1}`, `t${skipped + 2}`]);
+    expect(page.items.every((row) => !('id' in row))).toBe(true);
+    const next = JSON.parse(Buffer.from(page.nextCursor ?? '', 'base64url').toString('utf8'));
+    expect(next).toEqual([newer, skipped + 3]);
+    expect(reads).toEqual([
+      { key: newer, id: Number.MAX_SAFE_INTEGER },
+      { key: newer, id: held[MAX_AUDIT_LIMIT]?.id },
+    ]);
   });
 });

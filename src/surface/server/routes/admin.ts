@@ -6,7 +6,7 @@ import {
   MAX_ID_LEN,
 } from '../../../base/util/limits.js';
 import {
-  auditList,
+  auditPage,
   authCreate,
   authGrant,
   authListRows,
@@ -245,14 +245,7 @@ export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): 
     tenantOverride !== null && tenantOverride !== '' && tenantOverride !== ctx.tenantId;
   if (crossTenant) assertCrossTenantAdmin(ctx, '/v1/audit?tenant= for another tenant');
   const effectiveCtx = crossTenant ? { ...ctx, tenantId: tenantOverride } : ctx;
-  const page = pageOf(
-    await auditList(effectiveCtx, { op, since, limit: limit + 1, after }),
-    limit,
-    (e) => ({
-      key: e.ts,
-      id: e.id,
-    }),
-  );
+  const page = await auditPage(effectiveCtx, { op, since, limit, after });
   setNextCursorHeader(res, page.nextCursor);
   sendJson(res, 200, page.items);
   return;

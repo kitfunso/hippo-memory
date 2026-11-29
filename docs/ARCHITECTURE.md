@@ -110,6 +110,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 
 ### src/api/auth/audit.ts
 - `auditList`: Read-only, no audit emit. A member or viewer reads only the rows its own subject wrote, because tenant rows name other people and hold free text; an admin reads its tenant. If the store answers a row by another actor, auditList throws, so a store that drops the `actor` filter gives a 500, never a leak.
+- `auditPage`: The page `GET /v1/audit` sends. An admin's rows carry `id` and its cursor is `[ts, id]`. A member's or viewer's rows carry no `id`, because `audit_log.id` is one sequence for every tenant and its gaps would show activity the caller cannot read. That cursor is opaque: it holds the last timestamp and how many of the caller's rows at that timestamp it has been shown, and the store is read again from the real `(ts, id)` position of the last row read, so a skip longer than one store read still holds.
 - `auditPrune`: Audit log retention pruning (v1.12.9), moved here from `src/surface/cli/audit-prune.ts`, which keeps only the `--older-than` parser.
 - `auditPrune`: Closes TODOS A5 v2 M6: "Audit log unbounded growth. Add a daily `audit prune` cron + `hippo audit prune --older-than 90d` CLI in v2. Mind regulatory retention floors (HIPAA, SOX, GDPR); the prune should be opt-in per tenant and emit its own audit trail event."
 - `auditPrune` tenant: Required, taken from `ctx.tenantId`; prune is always tenant-scoped per the A5 v2 design.

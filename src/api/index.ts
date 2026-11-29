@@ -170,6 +170,7 @@ export type {
 } from './auth/auth.js';
 export {
   auditList,
+  auditPage,
   auditMemoryQuality,
   computeCutoff,
   auditPrune,
