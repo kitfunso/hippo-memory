@@ -77,9 +77,15 @@ targetRules = ["aws-access-token"]
 [[allowlists]]
 description = "github-link-echo test: made-up PAT and installation token fixtures"
 paths = ['''^tests/(?:[\w-]+/)*github-link-echo[\w.-]*\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^ghp_LINKECHOCANARYABCDEFGHIJKLMNOPQRSTUV$''', '''^ghs_LINKMINTEDCANARYABCDEFGHIJKLMNOPQRST$''']
+condition = "AND"
 targetRules = ["github-pat", "github-app-token"]
 
 [[allowlists]]
 description = "github-stream-cause test: made-up PAT and installation token fixtures"
 paths = ['''^tests/(?:[\w-]+/)*github-stream-cause[\w.-]*\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^ghp_STREAMCANARY0123456789abcdefghijklmn$''', '''^ghs_MINTEDCANARY0123456789abcdefghijklmn$''']
+condition = "AND"
 targetRules = ["github-pat", "github-app-token"]
