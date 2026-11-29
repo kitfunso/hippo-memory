@@ -340,6 +340,15 @@ describe('a shared store and the operator global store', () => {
     expect(result.stdout + result.stderr).toContain('share is off on a shared store: ');
     expect(loadAllEntries(getGlobalRoot(), 'default')).toEqual([]);
   });
+
+  it('hippo sync in a shared folder says why and exits 1 when the operator has no global store', async () => {
+    vi.stubEnv('HIPPO_HOME', path.join(tmp, 'no-global'));
+    const { store } = flaggedLayout(1);
+    const result = await runCliAs(['sync'], { cwd: path.dirname(store) });
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toContain('sync is off on a shared store: ');
+    expect(result.stdout).not.toContain('No global store found');
+  });
 });
 
 interface TaggedStore {

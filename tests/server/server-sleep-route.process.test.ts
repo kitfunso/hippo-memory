@@ -172,6 +172,28 @@ describe('POST /v1/sleep', () => {
     },
   );
 
+  it.skipIf(needsHippoDb('sleep'))(
+    "a sleep whose request reach is shared shares no row in the child, though the store's config.json is not flagged",
+    async () => {
+      writeEntry(
+        home,
+        createMemory('gotcha: powershell 5.1 has no pipeline chain operators, use if blocks', {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          pinned: true,
+          tags: ['error', 'gotcha'],
+          tenantId: 'default',
+        }),
+      );
+      const base = apiCtx(home, 'default', adminActor('test'));
+      if (base.reach === undefined) throw new Error('apiCtx builds a reach');
+
+      const result = await createSleepQueue(home, true).sleep({ ...base, reach: { ...base.reach, shared: true } }, {});
+
+      expect(result.shared).toBeUndefined();
+      expect(loadAllEntries(globalHome, 'default')).toEqual([]);
+    },
+  );
+
   it.skipIf(needsHippoDb('sleep'))('no_share=true keeps shared undefined', async () => {
     const ctx: FullContext = apiCtx(home, 'default', { subject: 'localhost:cli', role: 'admin' });
     await remember(ctx, { content: 'high-value would-trigger-share' });
@@ -339,7 +361,6 @@ describe("the sleep child's end", () => {
   const contextOn = (shared: boolean) =>
     ({ tenantId: 'default', actor: adminActor('test'), reach: { shared } }) as Context;
 
-  // The queue spawns its child one microtask after sleep(), so the first await lets the fake be listened to.
   async function startSleep(shared = false) {
     const child = Object.assign(new ChildProcess(), { send: vi.fn(), kill: vi.fn() });
     vi.spyOn(childProcess, 'spawn').mockReturnValue(child);

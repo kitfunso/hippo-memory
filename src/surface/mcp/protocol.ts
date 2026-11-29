@@ -230,7 +230,6 @@ export type GroupToolHandler<G extends OptionalGroup> = (
   call: GroupToolCall<G>,
 ) => string | Promise<string>;
 
-/** A share or peers call on a folder store; the api finds the global store in the reach. */
 export interface LocalToolCall extends ToolCall {
   store: StoreWith<'folderFiles'>;
 }

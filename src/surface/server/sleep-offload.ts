@@ -9,8 +9,6 @@ import type { ServeOptions } from './types.js';
 
 const DEFAULT_SLEEP_DEADLINE_MS = 600_000;
 
-/** What the child needs to rebuild the request's context (the store handle itself cannot cross a
- * process boundary), or the store an auto-sleep consolidates. */
 export type SleepJob =
   | {
       readonly kind: 'sleep';

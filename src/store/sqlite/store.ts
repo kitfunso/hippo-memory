@@ -229,10 +229,6 @@ export interface SqliteReachOptions {
   readonly host?: Host;
 }
 
-/** What a call on `store` reaches, probed as the api's own context plan did (`shared` is the
- * transport's flag); `openGlobal` builds the global store, read and written, which a server
- * keeps on threads of its own. A root that probes per request passes its own `host`, so a store
- * once shared stays shared for it. A shared store gets no global target. */
 export function sqliteReach({
   hippoRoot,
   store,
