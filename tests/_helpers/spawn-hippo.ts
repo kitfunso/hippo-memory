@@ -50,3 +50,51 @@ export function hippoRunAsync(
     child.stdin.end(opts.input ?? '');
   });
 }
+
+export type HippoServeOptions = Pick<HippoSpawnOptions, 'cwd' | 'env' | 'exe'>;
+
+export interface HippoServed {
+  readonly url: string;
+  /** Kills the child and waits for `close`, which Node emits after `error` too; later calls return at once. */
+  readonly stop: () => Promise<void>;
+  /** What the child wrote so far, for a failing test to print. */
+  readonly output: () => string;
+}
+
+/**
+ * Starts a long-lived `hippo serve`: resolves once it prints its listening and Ctrl+C lines, and rejects with its
+ * output on a spawn error or an exit before them.
+ */
+export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}): Promise<HippoServed> {
+  const { cwd, env } = opts;
+  return new Promise((resolve, reject) => {
+    const child = spawn(opts.exe ?? process.execPath, [HIPPO_BIN, ...args], {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    const output = (): string => `stdout=${stdout} stderr=${stderr}`;
+    const closed = new Promise<void>((done) => child.once('close', () => done()));
+    const stop = async (): Promise<void> => {
+      child.kill('SIGKILL');
+      await closed;
+    };
+    child.once('error', (err) => {
+      reject(new Error(`hippo serve failed to start: ${err.message}. ${output()}`));
+    });
+    child.once('close', (code) => {
+      reject(new Error(`hippo serve exited before it was ready (code=${code}). ${output()}`));
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8');
+      const url = /listening on (\S+) /.exec(stdout)?.[1];
+      if (url !== undefined && stdout.includes('press Ctrl+C to stop')) resolve({ url, stop, output });
+    });
+  });
+}
