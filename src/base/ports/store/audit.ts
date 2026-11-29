@@ -31,7 +31,7 @@ export interface QueryAuditOptions {
   op?: AuditOp;
   since?: string;
   limit?: number;
-  /** Resume after this row: the (ts, id) position the previous page ended on. */
+  /** Resume below this (ts, id) pair: any pair, not only the position of a real row. */
   after?: KeysetPosition;
   /** Only the rows this actor wrote, matched exactly. A store must honour it: a member's audit read relies on it. */
   actor?: string;
