@@ -1,4 +1,3 @@
-// killTree on a process that is already gone, and the warnings its failures raise, with the OS calls stubbed.
 import { ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

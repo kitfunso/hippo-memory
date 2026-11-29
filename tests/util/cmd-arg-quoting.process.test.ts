@@ -145,7 +145,7 @@ describe.skipIf(process.platform !== 'win32')('spawnArgv command lookup', () => 
     }
   });
 
-  it.each([undefined, 'Windows'])(
+  it.each([undefined, 'Windows', '\\Windows'])(
     'fails a .cmd shim as not found, not through a bare cmd.exe, when SystemRoot is %s',
     (systemRoot) => {
       const dir = mkdtempSync(join(tmpdir(), 'hippo-no-systemroot-'));

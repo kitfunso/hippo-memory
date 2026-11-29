@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { envCommandDirs, envPathExt, envSystemRoot } from '../base/util/env.js';
-import { findOnPath, notFoundError } from './command-path.js';
+import { findOnPath, isWin32FullyQualified, notFoundError } from './command-path.js';
 import { isFile } from './real-path.js';
 
 /** Quotes one cmd.exe argument; each `%` leaves the quotes as `^%`, so no %NAME% pair can
@@ -74,10 +74,13 @@ function spawnableExts(): string[] {
 
 function resolveWindowsCommand(command: string): string | null {
   const types = spawnableExts();
+  if (hasFolder(command)) {
+    const exts = path.extname(command) === '' ? types : ['', ...types];
+    return exts.map((ext) => command + ext).find(isFile) ?? null;
+  }
   const exts = SPAWNABLE_EXTS.includes(path.extname(command).toLowerCase())
     ? ['', ...types]
     : types;
-  if (hasFolder(command)) return exts.map((ext) => command + ext).find(isFile) ?? null;
   return findOnPath(command, { dirs: envCommandDirs(), exts, platform: 'win32' });
 }
 
@@ -96,10 +99,14 @@ export function resolveCommand(command: string): string | null {
 
 function cmdExe(): string {
   const systemRoot = envSystemRoot();
-  if (systemRoot === undefined || !path.win32.isAbsolute(systemRoot)) {
+  if (systemRoot === undefined || !isWin32FullyQualified(systemRoot)) {
     throw notFoundError('cmd.exe');
   }
   return path.win32.join(systemRoot, 'System32', 'cmd.exe');
+}
+
+function start(file: string, args: readonly string[], options: SpawnOptions): ChildProcess {
+  return spawn(file, args, { ...options, windowsHide: options.windowsHide ?? true, shell: false });
 }
 
 export function spawnArgv(argv: readonly string[], options: SpawnOptions): ChildProcess {
@@ -107,27 +114,22 @@ export function spawnArgv(argv: readonly string[], options: SpawnOptions): Child
   if (command === undefined || command.length === 0) {
     throw new RangeError('spawnArgv needs a command: argv is empty');
   }
-  const spawnOptions: SpawnOptions = {
-    ...options,
-    windowsHide: options.windowsHide ?? true,
-    shell: false,
-  };
   if (process.platform === 'win32') {
     const resolved = resolveWindowsCommand(command);
     if (resolved === null) {
       if (!hasFolder(command)) throw notFoundError(command);
     } else if (CMD_SHIM_EXTS.includes(path.extname(resolved).toLowerCase())) {
-      return spawn(cmdExe(), cmdShimArgs(resolved, args), {
-        ...spawnOptions,
+      return start(cmdExe(), cmdShimArgs(resolved, args), {
+        ...options,
         windowsVerbatimArguments: true,
       });
     } else {
-      return spawn(resolved, args, spawnOptions);
+      return start(resolved, args, options);
     }
   } else if (!hasFolder(command)) {
     const resolved = resolveCommand(command);
     if (resolved === null) throw notFoundError(command);
-    return spawn(resolved, args, spawnOptions);
+    return start(resolved, args, options);
   }
-  return spawn(command, args, spawnOptions);
+  return start(command, args, options);
 }

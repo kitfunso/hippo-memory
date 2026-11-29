@@ -38,8 +38,12 @@ export function notFoundError(command: string): Error {
   });
 }
 
+export function isWin32FullyQualified(dir: string): boolean {
+  return WIN32_ABSOLUTE.test(dir);
+}
+
 function isAbsoluteDir(dir: string, platform: NodeJS.Platform): boolean {
-  return platform === 'win32' ? WIN32_ABSOLUTE.test(dir) : dir.startsWith('/');
+  return platform === 'win32' ? isWin32FullyQualified(dir) : dir.startsWith('/');
 }
 
 function isProgram(file: string, platform: NodeJS.Platform): boolean {

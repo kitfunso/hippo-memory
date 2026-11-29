@@ -72,6 +72,8 @@ describe.runIf(win32)('programs planted in the working folder', () => {
     copyFileSync(process.execPath, join(project, 'cmd.exe'));
     writeFileSync(join(project, 'hook.cjs'), SCRIPT);
     writeFileSync(join(project, 'hit.cmd'), '@exit /b 0\r\n');
+    copyFileSync(process.execPath, join(project, 'tool.bin'));
+    writeFileSync(join(project, 'tool.bin.cmd'), `@echo x> "%~dp0${MARKER}"\r\n`);
     for (const shim of ['git.cmd', 'git.bat']) {
       writeFileSync(join(project, shim), `@echo x> "%~dp0${MARKER}"\r\n`);
     }
@@ -146,6 +148,18 @@ describe.runIf(win32)('programs planted in the working folder', () => {
       env: { ...process.env, NODE_OPTIONS: `--require "${hook}"` },
     });
     expect(await finished(child)).toBe(0);
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it('spawnArgv starts an explicit path with a suffix it does not list, not a shim beside it', async () => {
+    const tool = join(project, 'tool.bin');
+    const child = spawnArgv([tool, '-p', 'process.execPath'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    let out = '';
+    child.stdout?.on('data', (chunk: Buffer) => (out += chunk.toString()));
+    expect(await finished(child)).toBe(0);
+    expect(out.trim().toLowerCase()).toBe(tool.toLowerCase());
     expect(existsSync(marker())).toBe(false);
   });
 
