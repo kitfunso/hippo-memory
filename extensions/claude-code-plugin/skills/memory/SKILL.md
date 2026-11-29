@@ -10,15 +10,17 @@ Unused memories weaken over a year or two, each recall keeps one longer, and pin
 
 ## At the start of a task
 
-The plugin's UserPromptSubmit hook injects pinned rules and the memories that match each prompt, so do not load them yourself.
+Hippo adds pinned rules and matching memories to the session on its own: with each prompt in Claude Code, and at session start in Copilot. If hippo memories were already added to this session, do not load more.
 
-Only if no hippo memory block has appeared in this session, run this at the start of a task:
+Otherwise call `hippo_recall` with a short query that names the task. With no hippo tools listed, run this instead:
 
 ```bash
 hippo context --auto --budget 1500
 ```
 
 Read the output. These are things the project has learned from past sessions.
+
+When the hippo tools are listed, use `hippo_remember`, `hippo_outcome` and `hippo_recall` for the steps below. The shell commands stay as the fallback.
 
 ## When you learn something non-obvious
 
