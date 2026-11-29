@@ -1,9 +1,34 @@
 // git as a child process: the one GitRunner that starts a process; the roots hand it down.
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import type { GitCall, GitRunner } from '../base/ports/git.js';
-import { errorMessage } from '../base/util/log.js';
+import { envPath, envPathExt, splitPathList } from '../base/util/env.js';
+import { errorCode, errorMessage } from '../base/util/log.js';
+import { directExts, findOnPath } from '../host/command-path.js';
 
 const STDIO = { drop: ['ignore', 'pipe', 'ignore'], keep: ['pipe', 'pipe', 'pipe'] } as const;
+
+let found: { readonly key: string; readonly file: string } | undefined;
+
+function gitOnPath(): string | null {
+  const key = `${envPath() ?? ''}\0${envPathExt() ?? ''}`;
+  if (found?.key === key) return found.file;
+  const file = findOnPath('git', {
+    dirs: splitPathList(envPath() ?? ''),
+    exts: directExts(process.platform, envPathExt()),
+    platform: process.platform,
+  });
+  found = file === null ? undefined : { key, file };
+  return file;
+}
+
+function gitNotOnPath(args: readonly string[]): Error {
+  return Object.assign(new Error('spawnSync git ENOENT'), {
+    code: 'ENOENT',
+    syscall: 'spawnSync git',
+    path: 'git',
+    spawnargs: [...args],
+  });
+}
 
 function optionalOptions(call: GitCall): ExecFileSyncOptions {
   const options: ExecFileSyncOptions = {};
@@ -28,9 +53,11 @@ function exitStatus(error: Error): number | null {
 export const processGit: GitRunner = {
   run(args, call) {
     try {
+      const file = gitOnPath();
+      if (file === null) return { ok: false, status: null, error: gitNotOnPath(args) };
       return {
         ok: true,
-        stdout: execFileSync('git', args, {
+        stdout: execFileSync(file, args, {
           ...optionalOptions(call),
           encoding: 'utf8',
           timeout: call.timeoutMs,
@@ -38,6 +65,7 @@ export const processGit: GitRunner = {
         }),
       };
     } catch (err) {
+      if (errorCode(err) === 'ENOENT') found = undefined;
       const error = err instanceof Error ? err : new Error(errorMessage(err));
       return { ok: false, status: exitStatus(error), error };
     }

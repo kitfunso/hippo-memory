@@ -4,7 +4,8 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
-import { envPathDirs, envPathExt } from '../base/util/env.js';
+import { envPathDirs, envPathExt, envSystemRoot } from '../base/util/env.js';
+import { findOnPath } from './command-path.js';
 import { isFile } from './real-path.js';
 
 /** Quotes one cmd.exe argument; each `%` leaves the quotes as `^%`, so no %NAME% pair can
@@ -67,18 +68,29 @@ const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
  * (never the working folder, where a project file could stand in for a tool), trying each PATHEXT.
  */
 function resolveWindowsCommand(command: string): string | null {
-  const exts = (envPathExt() ?? DEFAULT_PATHEXT).split(';').filter((ext) => ext.length > 0);
-  const dirs = /[\\/]/.test(command) ? [''] : envPathDirs();
-  for (const dir of dirs) {
-    const base = dir === '' ? command : path.join(dir, command);
-    const candidates =
-      path.extname(command) === ''
-        ? exts.map((ext) => base + ext)
-        : [base, ...exts.map((ext) => base + ext)];
-    const hit = candidates.find(isFile);
-    if (hit !== undefined) return hit;
-  }
-  return null;
+  const pathExts = (envPathExt() ?? DEFAULT_PATHEXT).split(';').filter((ext) => ext.length > 0);
+  const exts = path.extname(command) === '' ? pathExts : ['', ...pathExts];
+  if (hasFolder(command)) return exts.map((ext) => command + ext).find(isFile) ?? null;
+  return findOnPath(command, { dirs: envPathDirs(), exts, platform: 'win32' });
+}
+
+function hasFolder(command: string): boolean {
+  return process.platform === 'win32' ? /[\\/]/.test(command) : command.includes('/');
+}
+
+function notFound(command: string): Error {
+  return Object.assign(new Error(`spawn ${command} ENOENT`), {
+    code: 'ENOENT',
+    syscall: `spawn ${command}`,
+    path: command,
+  });
+}
+
+function cmdExe(): string {
+  const systemRoot = envSystemRoot();
+  return systemRoot !== undefined && path.win32.isAbsolute(systemRoot)
+    ? path.win32.join(systemRoot, 'System32', 'cmd.exe')
+    : 'cmd.exe';
 }
 
 /**
@@ -90,21 +102,32 @@ export function spawnArgv(argv: readonly string[], options: SpawnOptions): Child
   if (command === undefined || command.length === 0) {
     throw new RangeError('spawnArgv needs a command: argv is empty');
   }
+  const spawnOptions: SpawnOptions = {
+    ...options,
+    windowsHide: options.windowsHide ?? true,
+    shell: false,
+  };
   if (process.platform === 'win32') {
     const resolved = resolveWindowsCommand(command);
     const ext = resolved === null ? '' : path.extname(resolved).toLowerCase();
     if (resolved !== null && (ext === '.cmd' || ext === '.bat')) {
-      return spawn('cmd.exe', cmdShimArgs(resolved, args), {
-        ...options,
-        windowsHide: options.windowsHide ?? true,
-        shell: false,
+      return spawn(cmdExe(), cmdShimArgs(resolved, args), {
+        ...spawnOptions,
         windowsVerbatimArguments: true,
       });
     }
+    if (resolved !== null && (ext === '.exe' || ext === '.com')) {
+      return spawn(resolved, args, spawnOptions);
+    }
+    if (resolved === null && !hasFolder(command)) throw notFound(command);
+  } else if (!hasFolder(command)) {
+    const resolved = findOnPath(command, {
+      dirs: envPathDirs(),
+      exts: [''],
+      platform: process.platform,
+    });
+    if (resolved === null) throw notFound(command);
+    return spawn(resolved, args, spawnOptions);
   }
-  return spawn(command, args, {
-    ...options,
-    windowsHide: options.windowsHide ?? true,
-    shell: false,
-  });
+  return spawn(command, args, spawnOptions);
 }

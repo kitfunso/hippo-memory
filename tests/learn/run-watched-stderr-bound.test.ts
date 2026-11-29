@@ -54,6 +54,12 @@ describe('runWatched', () => {
     expect(JSON.parse(stderr)).toEqual(SHELL_META);
   });
 
+  it('reports a program that is not on PATH as a failed run, not a throw', async () => {
+    const { exitCode, stderr } = await stderrOf(['hippo-no-such-program-for-watch']);
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('ENOENT');
+  });
+
   it.runIf(process.platform === 'win32')('runs a .cmd shim with the same literal arguments', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'hippo-run-watched-'));
     try {
