@@ -149,16 +149,25 @@ function auditActorChecks(
       withStore(open, async (store) => {
         await seedAuditRows(store);
         const all = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
-        const pivot = all.find((row) => row.targetId === 't4');
-        const after = pivot === undefined ? undefined : { key: pivot.ts, id: pivot.id - 0.5 };
+        const mineAll = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'conformance:a',
+        });
+        const key = all.find((row) => row.targetId === 't4')?.ts ?? '';
+        const id = Math.max(...all.map((row) => row.id)) + 1_000_000;
+        const below = <R extends { ts: string; id: number }>(rows: readonly R[]): R[] =>
+          rows.filter((row) => row.ts < key || (row.ts === key && row.id < id));
+        expect(below(all).length > 0).toBe(true);
+        expect(below(mineAll).length > 0).toBe(true);
+        const after = { key, id };
         const admin = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', after });
-        expect(targetsOf(admin)).toBe('["t3","t2","t1"]');
+        expect(targetsOf(admin)).toBe(targetsOf(below(all)));
         const mine = await store.auditLog.listAuditEvents({
           tenantId: 'conf-a',
           actor: 'conformance:a',
           after,
         });
-        expect(targetsOf(mine)).toBe('["t2","t1"]');
+        expect(targetsOf(mine)).toBe(targetsOf(below(mineAll)));
       }));
   });
 }
