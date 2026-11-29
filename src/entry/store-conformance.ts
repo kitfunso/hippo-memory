@@ -147,6 +147,16 @@ interface AuditPosition {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+function stampMs(ts: string): number {
+  const ms = Date.parse(ts);
+  if (!Number.isFinite(ms)) {
+    throw new Error(
+      `the suite needs ISO 8601 text for an audit ts, and the store answered ${JSON.stringify(ts)}`,
+    );
+  }
+  return ms;
+}
+
 const RESUME_READS: readonly AuditRead[] = [
   { tenantId: 'conf-a' },
   { tenantId: 'conf-a', actor: 'conformance:a' },
@@ -172,21 +182,27 @@ async function expectResumes(
   const ids: number[] = [];
   for (const tenantId of ['conf-a', 'conf-b']) {
     const rows = await store.auditLog.listAuditEvents({ tenantId });
-    stamps.push(...rows.map((row) => Date.parse(row.ts)));
+    stamps.push(...rows.map((row) => stampMs(row.ts)));
     ids.push(...rows.map((row) => row.id));
   }
   const afterKey = new Date(Math.max(...stamps) + DAY_MS).toISOString();
   const beforeKey = new Date(Math.min(...stamps) - DAY_MS).toISOString();
-  const positionIds = [cursor.id, Math.max(...ids) + 1];
+  const maxId = Math.max(...ids);
+  const minId = Math.min(...ids);
+  const positionIds = [cursor.id, maxId + 1];
   for (const read of RESUME_READS) {
     const listing = await store.auditLog.listAuditEvents(read);
-    expect(listing.length > 0).toBe(true);
+    const newest = listing[0];
+    if (newest === undefined) throw new Error(`the read of ${read.tenantId} answered no row`);
     const resumeFrom = async (position: AuditPosition) =>
       targetsOf(await store.auditLog.listAuditEvents({ ...read, after: position }));
     for (const id of positionIds) {
       expect(await resumeFrom({ key: afterKey, id })).toBe(targetsOf(listing));
       expect(await resumeFrom({ key: beforeKey, id })).toBe('[]');
     }
+    expect(await resumeFrom({ key: newest.ts, id: maxId + 1 })).toBe(targetsOf(listing));
+    const older = listing.filter((row) => row.ts < newest.ts);
+    expect(await resumeFrom({ key: newest.ts, id: minId - 1 })).toBe(targetsOf(older));
     const below = listing.filter(
       (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
     );
@@ -202,7 +218,7 @@ async function expectResumeAfterPrune(
   const { cursor, targetId } = await seedAndTakeCursor(store);
   const pruned = await store.auditMaintenance.pruneAuditRows({
     tenantId: 'conf-a',
-    cutoff: new Date(Date.parse(cursor.key) + 1).toISOString(),
+    cutoff: new Date(stampMs(cursor.key) + 1).toISOString(),
     actor: 'conformance:a',
     olderThanDays: 0,
     dryRun: false,

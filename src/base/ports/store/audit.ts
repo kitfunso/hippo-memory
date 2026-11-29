@@ -14,10 +14,9 @@ export const auditRowsRead = (limit: number | undefined): number =>
 
 /** The read behind the audit list. It writes no audit row. */
 export interface AuditLog {
-  /** One tenant's rows newest first, by ts then id descending, so a later append in a tenant sorts
-   * above an earlier one; narrowed by `op`, by `since` (ts at or after it) and by `actor` (only
-   * the rows that actor wrote); `limit` reads auditRowsRead rows, and `after` resumes below the
-   * (ts, id) position a page ended on. */
+  /** One tenant's rows newest first, by ts then id descending, narrowed by `op`, by `since` (ts
+   * at or after it) and by `actor` (only the rows that actor wrote); `limit` reads
+   * auditRowsRead rows, and `after` resumes below the (ts, id) position a page ended on. */
   listAuditEvents(query: QueryAuditOptions): Promise<AuditEvent[]>;
 }
 
