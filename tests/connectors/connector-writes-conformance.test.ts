@@ -244,6 +244,54 @@ describe('ConnectorWrites.writeConnectorEntry', () => {
     expect(added(side)).toEqual([remembered(first)]);
   });
 
+  it.each([
+    ['slack', slack('Ev_held_twice')],
+    ['github', github('key-held-twice')],
+  ] as const)(
+    'a %s key logged by a held write answers duplicate to a resend with the same id and stores nothing; tenant B gets a conflict',
+    async (_connector, event) => {
+      const held = { originalScope: PUBLIC_REPO, reason: 'imperative' };
+      const first = fresh('an outside author issue held for review', { scope: `quarantine:private:${PUBLIC_REPO}` });
+      const resend = { ...first, content: 'an outside author issue, edited, held for review' };
+      const otherTenant = { ...resend, tenantId: TENANT_B };
+      const side = await conforms([
+        write(first, { event, quarantine: held }),
+        write(resend, { event, quarantine: held }),
+        write(otherTenant, { event, quarantine: held }),
+        readBack(TENANT_A, first.id),
+        readBack(TENANT_B, first.id),
+      ]);
+      expect(side.outcomes).toEqual([
+        WRITTEN,
+        { value: { outcome: 'duplicate', memoryId: first.id } },
+        { error: `ConflictError: Memory ${first.id} belongs to another tenant` },
+        { value: project([first]) },
+        { value: [] },
+      ]);
+      expect(newEvents(side)).toEqual([logged(event, first.id)]);
+      expect(side.records).toEqual([
+        {
+          tenantId: TENANT_A,
+          memoryId: first.id,
+          originalScope: PUBLIC_REPO,
+          reason: 'imperative',
+          status: 'pending',
+          quarantinedAt: NOW,
+        },
+      ]);
+      expect(added(side)).toEqual([
+        {
+          tenantId: TENANT_A,
+          actor: ACTOR,
+          op: 'quarantine',
+          targetId: first.id,
+          metadata: { reason: 'imperative', originalScope: PUBLIC_REPO },
+        },
+        remembered(first),
+      ]);
+    },
+  );
+
   it('keeps one key space per connector, and answers a null memory id for an event logged with no memory', async () => {
     const [message, issue, replay] = [
       fresh('a slack line under a shared key'),
