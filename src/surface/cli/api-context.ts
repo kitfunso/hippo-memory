@@ -268,17 +268,11 @@ function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
     ).then((outcome) => (sleepWasRefused(outcome) ? outcome : undefined));
 }
 
-/** Stdio is the operator's own process: host admin, the folder's hippo.db, and an auto-sleep
- * that runs in process. One host per stdio loop, so its callers live as long as the loop, which
- * runs as one command on that command's runtime. */
 export function cliStdioHost(): McpHost<CliStore> {
   const hostTenantId = envTenant();
   const shared = createCallerState();
   const tools = allMcpTools();
-  // The command's runtime under `hippo mcp`; a host built outside a command keeps its own.
   const detached = cliRuntime() ?? new DetachedSet();
-  // The rings span the loop; each folder keeps an auto-sleep and its latch, as a write's context
-  // names no folder, and each frame counts on its own store.
   const byRoot = new Map<string, Pick<AutoSleepHost, 'run' | 'latch'>>();
   const callersOn = (root: string, store: StoreWith<'reports'>): CallerState => {
     let sleeps = byRoot.get(root);
@@ -290,9 +284,10 @@ export function cliStdioHost(): McpHost<CliStore> {
   };
   const contextIn =
     (session: StoreSession, signal: AbortSignal) =>
-    (hippoRoot: string, tenantId: string): McpContext<CliStore> => {
+    (hippoRoot: string, tenantId: string, cwd?: string): McpContext<CliStore> => {
       const store = cliStore(hippoRoot, session);
-      const infra = cliInfra();
+      const own = cliInfra();
+      const infra = cwd === undefined ? own : { ...own, machine: { ...own.machine, cwd } };
       return {
         hippoRoot,
         tenantId,
@@ -311,8 +306,6 @@ export function cliStdioHost(): McpHost<CliStore> {
         detached,
       };
     };
-  // Frames interleave, so each takes a session of its own and hands it to every store its context
-  // builds.
   return {
     runFrame: (signal, run) =>
       runStoreRequest((session) => run(contextIn(session, signal)), 'cli', cliRuntime()),

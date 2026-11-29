@@ -10,14 +10,19 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
 import { hostMismatch, parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
 import { GitHubPayloadParseError, handleGitHub, parseParkedPayload } from '../../src/surface/cli/github.js';
 import type { JsonValue } from '../../src/base/util/json.js';
+import type { TenantRoute } from '../../src/base/ports/store/connectors.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { makeStore } from '../_helpers/make-root.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { runConnectorCommand } from '../../src/server.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { testInfra } from '../_helpers/infra.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 
@@ -75,6 +80,7 @@ describe('hippo github CLI', () => {
         title: 'hello',
         body: 'world',
         user: { login: 'alice', id: 1 },
+        author_association: 'MEMBER',
         updated_at: '2026-01-01T00:00:00Z',
       },
     ]);
@@ -120,6 +126,7 @@ describe('hippo github CLI', () => {
             title: 'hello',
             body: 'world',
             user: { login: 'alice', id: 1 },
+            author_association: 'MEMBER',
             updated_at: '2026-01-01T00:00:00Z',
           },
         ];
@@ -138,6 +145,7 @@ describe('hippo github CLI', () => {
     for (const url of urls) expect(url.startsWith('https://ghes.example.com/api/v3/repos/acme/widgets/')).toBe(true);
     const raws = loadAllEntries(hippoRoot, 'default').filter((e) => e.kind === 'raw');
     expect(raws.map((e) => e.artifactRef)).toEqual(['github://ghes.example.com/acme/widgets/issue/1']);
+    expect(raws.map((e) => e.scope)).toEqual(['github:private:ghes.example.com/acme/widgets']);
   });
 
   it('A17. a bad GITHUB_ENTERPRISE_URL exits 2 naming the setting, before any fetch', async () => {
@@ -183,6 +191,42 @@ describe('hippo github CLI', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  const contributorIssues = [
+    { number: 2, title: 'arm64 crash', body: 'repro attached', user: { login: 'Alice', id: 1 } },
+    { number: 3, title: 'arm64 hang', body: 'trace attached', user: { login: 'mallory', id: 9 } },
+  ].map((issue) => ({
+    ...issue,
+    author_association: 'CONTRIBUTOR',
+    updated_at: '2026-01-02T00:00:00Z',
+  }));
+
+  it('backfill keeps an outside-author issue live only when its user id is in GITHUB_TRUSTED_USER_IDS', async () => {
+    stubGitHubIssues(contributorIssues);
+    vi.stubEnv('GITHUB_TOKEN', 'fake-token');
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', '1');
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await handleGitHub({ hippoRoot, tenantId: 'default', args: ['backfill'], flags: { repo: 'acme/widgets' } });
+
+    const scopeOf = (suffix: string) =>
+      loadAllEntries(hippoRoot, 'default').find((e) => e.artifactRef?.endsWith(suffix))?.scope;
+    expect(scopeOf('/issue/2')).not.toMatch(/^quarantine:private:/);
+    expect(scopeOf('/issue/3')).toMatch(/^quarantine:private:/);
+  });
+
+  it('backfill refuses a login in GITHUB_TRUSTED_USER_IDS before it fetches or writes anything', async () => {
+    stubGitHubIssues(contributorIssues);
+    vi.stubEnv('GITHUB_TOKEN', 'fake-token');
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', 'alice');
+
+    await expect(
+      handleGitHub({ hippoRoot, tenantId: 'default', args: ['backfill'], flags: { repo: 'acme/widgets' } }),
+    ).rejects.toThrow(/GITHUB_TRUSTED_USER_IDS/);
+
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(loadAllEntries(hippoRoot, 'default')).toHaveLength(0);
   });
 
   it('dlq list on empty DLQ prints "no entries"', async () => {
@@ -243,6 +287,7 @@ describe('hippo github CLI', () => {
       title: 'Bug',
       body: 'broken',
       user: { login: 'alice', id: 1 },
+      author_association: 'MEMBER',
     },
     repository: REPOSITORY,
     sender: { login: 'alice', id: 1 },
@@ -257,7 +302,7 @@ describe('hippo github CLI', () => {
     return JSON.stringify({
       action,
       ...parent,
-      comment: { id: 999, body: 'I can repro', user: { login: 'bob', id: 2 } },
+      comment: { id: 999, body: 'I can repro', user: { login: 'bob', id: 2 }, author_association: 'MEMBER' },
       repository: REPOSITORY,
       sender: { login: 'bob', id: 2 },
       installation: { id: 99 },
@@ -452,6 +497,89 @@ describe('hippo github CLI', () => {
     expect(liveRaws('github://acme/repo/issue/42')).toHaveLength(1);
   });
 
+  const contributorComment = (
+    id: number,
+    text: string,
+    user: { login: string; id: number },
+    repoUrl = 'https://github.com/acme/repo',
+  ): string =>
+    JSON.stringify({
+      action: 'created',
+      issue: { number: 42 },
+      comment: { id, body: text, user, author_association: 'CONTRIBUTOR' },
+      repository: { ...REPOSITORY, html_url: repoUrl },
+      sender: user,
+      installation: { id: 99 },
+    });
+  const replayWithTrusted = (id: number, trusted: string) =>
+    runCli(root, ['github', 'dlq', 'replay', String(id)], {
+      GITHUB_WEBHOOK_SECRET: SECRET,
+      GITHUB_WEBHOOK_SECRET_PREVIOUS: '',
+      GITHUB_TRUSTED_USER_IDS: trusted,
+    });
+
+  it('dlq replay reads GITHUB_TRUSTED_USER_IDS from the replaying shell', async () => {
+    const bob = await parkDelivery(
+      'issue_comment',
+      contributorComment(3001, 'I can repro on arm64', { login: 'bob', id: 2 }),
+    );
+    const mallory = await parkDelivery(
+      'issue_comment',
+      contributorComment(3002, 'Same here on arm64', { login: 'mallory', id: 9 }),
+    );
+
+    expect((await replayWithTrusted(bob, '2')).status).toBe(0);
+    expect((await replayWithTrusted(mallory, '2')).status).toBe(0);
+
+    expect(liveRaws('github://acme/repo/issue/42/comment/3001')[0].scope).toBe('github:public:acme/repo');
+    expect(liveRaws('github://acme/repo/issue/42/comment/3002')[0].scope).toMatch(/^quarantine:private:/);
+  });
+
+  it('A27. a replayed GHES payload from a listed id is held while the URL is unset', async () => {
+    const id = await parkDelivery(
+      'issue_comment',
+      contributorComment(3005, 'I can repro on arm64', { login: 'bob', id: 2 }, 'https://ghes.example.com/acme/repo'),
+    );
+
+    expect((await replayWithTrusted(id, '2')).status).toBe(0);
+
+    const rows = liveRaws('github://acme/repo/issue/42/comment/3005');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].scope).toMatch(/^quarantine:private:/);
+  });
+
+  it('dlq replay refuses a login in GITHUB_TRUSTED_USER_IDS, stores nothing and leaves the retry count at 0', async () => {
+    const id = await parkDelivery(
+      'issue_comment',
+      contributorComment(3003, 'I can repro on arm64', { login: 'bob', id: 2 }),
+    );
+
+    const r = await replayWithTrusted(id, 'alice');
+
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Error: GITHUB_TRUSTED_USER_IDS');
+    expect(loadAllEntries(hippoRoot, 'default')).toHaveLength(0);
+    expect(await retryCountOf(id)).toBe(0);
+  });
+
+  it('A26. under GHES a replayed outside-author comment is stored under the host ref and held', async () => {
+    const id = await parkDelivery(
+      'issue_comment',
+      contributorComment(
+        3004,
+        'I can repro on arm64',
+        { login: 'mallory', id: 9 },
+        'https://ghes.example.com/acme/repo',
+      ),
+    );
+
+    expect((await replayWith(id, { ...GHES_ENV, GITHUB_TRUSTED_USER_IDS: '2' })).status).toBe(0);
+
+    const rows = liveRaws('github://ghes.example.com/acme/repo/issue/42/comment/3004');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].scope).toBe('quarantine:private:github:public:ghes.example.com/acme/repo');
+  });
+
   it('dlq replay stores nothing when the parked body does not match its event header', async () => {
     const id = await parkDelivery('issues', commentBody(COMMENT_EVENTS[0][1], 'created'));
 
@@ -493,6 +621,7 @@ describe('hippo github CLI', () => {
         title: `issue ${number}`,
         body: 'body text',
         user: { login: 'alice', id: 1 },
+        author_association: 'MEMBER',
         updated_at: `2026-01-0${number}T00:00:00Z`,
       })),
     );
@@ -525,6 +654,123 @@ describe('hippo github CLI', () => {
       e.artifactRef?.startsWith('github://acme/widgets/issue/'),
     );
     expect(stored).toHaveLength(expected);
+  });
+});
+
+describe('runConnectorCommand github verbs on a handed store', () => {
+  const SECRET = 'handed-store-secret';
+  const body = JSON.stringify({
+    action: 'opened',
+    issue: {
+      number: 5,
+      title: 'Bug',
+      body: 'broken',
+      user: { login: 'alice', id: 1 },
+      author_association: 'MEMBER',
+    },
+    repository: { full_name: 'acme/repo', private: false, owner: { login: 'acme' }, name: 'repo' },
+    sender: { login: 'alice', id: 1 },
+  });
+  let handed: string;
+  let emptyHome: string;
+  let emptyCwd: string;
+  let savedCwd: string;
+  let printed: string[];
+  let failed: string[];
+
+  const ctx = () => ({
+    tenantId: 'acme',
+    store: sqliteStore(handed),
+    config: loadConfig(handed),
+    infra: testInfra(),
+  });
+
+  const ctxWhereRoutesNameAnotherInstall = () => {
+    const store = sqliteStore(handed);
+    const route = async (): Promise<TenantRoute> => ({ tenantId: null, routes: 1 });
+    return { ...ctx(), store: { ...store, connectorEvents: { ...store.connectorEvents, route } } };
+  };
+
+  const replay = (replayCtx: ReturnType<typeof ctx>, id: number): Promise<number> =>
+    runConnectorCommand(replayCtx, ['github', 'dlq', 'replay', String(id)]);
+
+  const parkSigned = (): Promise<number> =>
+    parkInDlq(githubDlq, sqliteStore(handed), {
+      tenantId: 'acme',
+      rawPayload: body,
+      error: 'unroutable',
+      bucket: 'unroutable',
+      eventName: 'issues',
+      deliveryId: 'delivery-1',
+      signature: `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}`,
+    });
+
+  const memoriesOfIssue5 = () =>
+    loadAllEntries(handed, 'acme').filter((e) => e.artifactRef === 'github://acme/repo/issue/5');
+
+  const noHippoDbElsewhere = (): void => {
+    expect(existsSync(join(emptyHome, 'hippo.db'))).toBe(false);
+    expect(existsSync(join(emptyCwd, '.hippo', 'hippo.db'))).toBe(false);
+  };
+
+  beforeEach(() => {
+    handed = makeRoot('github-runner');
+    emptyHome = makeRoot('github-runner-home', { init: false });
+    emptyCwd = makeRoot('github-runner-cwd', { init: false });
+    savedCwd = process.cwd();
+    process.chdir(emptyCwd);
+    vi.stubEnv('HIPPO_HOME', emptyHome);
+    vi.stubEnv('GITHUB_WEBHOOK_SECRET', SECRET);
+    vi.stubEnv('GITHUB_WEBHOOK_SECRET_PREVIOUS', '');
+    printed = [];
+    failed = [];
+    vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void printed.push(a.join(' ')));
+    vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void failed.push(a.join(' ')));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    process.chdir(savedCwd);
+  });
+
+  it('dlq replay <id> writes the memory into the handed store under its tenant and prints the CLI line', async () => {
+    const id = await parkSigned();
+
+    const code = await replay(ctx(), id);
+
+    expect(code).toBe(0);
+    const raws = memoriesOfIssue5();
+    expect(raws).toHaveLength(1);
+    expect(printed.join('\n')).toContain(`replay ok: status=replayed memory_id=${raws[0].id} retry_count=1`);
+    noHippoDbElsewhere();
+  });
+
+  it('dlq replay keeps a row no route matches parked as unroutable, and replays it into the caller tenant when GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK is set', async () => {
+    const id = await parkSigned();
+
+    const refused = await replay(ctxWhereRoutesNameAnotherInstall(), id);
+
+    expect(refused).toBe(1);
+    expect(failed.join('\n')).toContain('replay failed: status=unroutable retry_count=1');
+    expect(memoriesOfIssue5()).toHaveLength(0);
+
+    vi.stubEnv('GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK', 'true');
+    const allowed = await replay(ctxWhereRoutesNameAnotherInstall(), id);
+
+    expect(allowed).toBe(0);
+    expect(printed.join('\n')).toContain('replay ok: status=replayed');
+    expect(memoriesOfIssue5()).toHaveLength(1);
+    noHippoDbElsewhere();
+  });
+
+  it('backfill with no --repo returns 2 with the usage text', async () => {
+    const code = await runConnectorCommand(ctx(), ['github', 'backfill']);
+
+    expect(code).toBe(2);
+    expect(printed.join('\n')).toMatch(/--repo/);
+    expect(printed.join('\n')).toMatch(/owner\/name/);
+    expect(failed).toEqual([]);
   });
 });
 

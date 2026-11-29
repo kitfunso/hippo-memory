@@ -282,7 +282,7 @@ export const envPort = text('HIPPO_PORT');
 export const envHealthProbeMs = posInt('HIPPO_HEALTH_PROBE_MS');
 /** `1` lets a non-loopback bind start without TLS, for TLS that ends at a proxy in front. */
 export const envAllowCleartext = bool('HIPPO_ALLOW_CLEARTEXT');
-export const envV1Rps = text('HIPPO_V1_RPS');
+export const envV1Rps = trimmedText('HIPPO_V1_RPS');
 /** Requests per second each authenticated caller may make; `0` turns the per-caller limit off. */
 export const envCallerRps = trimmedText('HIPPO_CALLER_RPS');
 /** How long a request body may take to arrive; http-util.ts holds the default. */
@@ -358,6 +358,8 @@ export const envGitHubToken = trimmedText('GITHUB_TOKEN');
 export const envGitHubWebhookSecret = text('GITHUB_WEBHOOK_SECRET');
 export const envGitHubWebhookSecretPrevious = text('GITHUB_WEBHOOK_SECRET_PREVIOUS');
 export const envGitHubWebhookSecretPreviousUntil = text('GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL');
+/** Comma-separated GitHub user ids whose items skip the outside-author hold; connectors/github/webhook.ts parses it. */
+export const envGitHubTrustedUserIds = trimmedText('GITHUB_TRUSTED_USER_IDS');
 export const envGitHubAllowUnknownInstallationFallback = bool(
   'GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK',
 );

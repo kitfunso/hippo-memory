@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "hippo context --pinned-only --include-recent 5 --format copilot",
+        "powershell": "hippo.cmd context --pinned-only --include-recent 5 --format copilot",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "bash": "hippo capture-error --runtime copilot",
+        "powershell": "hippo.cmd capture-error --runtime copilot",
+        "timeoutSec": 10
+      }
+    ],
+    "preCompact": [
+      {
+        "type": "command",
+        "bash": "hippo pre-compact --runtime copilot",
+        "powershell": "hippo.cmd pre-compact --runtime copilot",
+        "timeoutSec": 30
+      }
+    ],
+    "PreCompact": [
+      {
+        "type": "command",
+        "bash": "hippo pre-compact --runtime copilot",
+        "powershell": "hippo.cmd pre-compact --runtime copilot",
+        "timeoutSec": 30
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "hippo session-end --runtime copilot --turn",
+        "powershell": "hippo.cmd session-end --runtime copilot --turn",
+        "timeoutSec": 30
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "hippo session-end --runtime copilot",
+        "powershell": "hippo.cmd session-end --runtime copilot",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}
