@@ -1,13 +1,19 @@
 // Admin routes: API keys, quarantine and the audit log.
-import { DEFAULT_LIST_LIMIT, MAX_AUDIT_LIMIT, MAX_ID_LEN } from '../../../base/util/limits.js';
 import {
-  auditList,
+  DEFAULT_LIST_LIMIT,
+  MAX_AUDIT_LIMIT,
+  MAX_CONTENT_LEN,
+  MAX_ID_LEN,
+} from '../../../base/util/limits.js';
+import {
+  auditPage,
   authCreate,
   authGrant,
   authListRows,
   authRevoke,
   authUngrant,
   quarantineApprove,
+  quarantineEdit,
   quarantineList,
   quarantineReject,
 } from '../../../api/index.js';
@@ -20,6 +26,7 @@ import type { AuthedRouteRequest, GroupRequest, RouteParams } from '../types.js'
 import {
   getString,
   isSetMember,
+  parseJsonBody,
   parseJsonObjectText,
   parseLimitParam,
   requiredString,
@@ -211,28 +218,31 @@ export async function handleRejectQuarantine(
   return;
 }
 
-// GET /v1/audit?op=&since=&limit=&cursor=: all three filters are validated at the route boundary so
-// an invalid value is a 400 before the DB is hit.
+// POST /v1/quarantine/:id/edit {content}: admin only; the text runs the write screen again.
+export async function handleEditQuarantine(
+  { req, res, ctx }: GroupRequest<'quarantine'>,
+  { id }: RouteParams,
+): Promise<void> {
+  validateIdSegment(id, 'memory id');
+  const content = getString(await parseJsonBody(req, ctx), 'content', MAX_CONTENT_LEN);
+  if (!content) {
+    throw new HttpError(400, 'content is required');
+  }
+  sendJson(res, 200, await quarantineEdit(ctx, id, content));
+  return;
+}
+
 export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): Promise<void> {
   const op = auditOpParam(query.get('op'));
   const since = auditSinceParam(query.get('since'));
   const limit = auditLimitParam(query.get('limit'));
-  const after = parseCursor(query.get('cursor'), 'string', 'integer');
-  // ?tenant=<t> reads another tenant (e.g. '__host__' for consolidate rows); admin only.
   const tenantOverride = query.get('tenant');
   if (tenantOverride !== null && tenantOverride !== '') validateIdSegment(tenantOverride, 'tenant');
   const crossTenant =
     tenantOverride !== null && tenantOverride !== '' && tenantOverride !== ctx.tenantId;
   if (crossTenant) assertCrossTenantAdmin(ctx, '/v1/audit?tenant= for another tenant');
   const effectiveCtx = crossTenant ? { ...ctx, tenantId: tenantOverride } : ctx;
-  const page = pageOf(
-    await auditList(effectiveCtx, { op, since, limit: limit + 1, after }),
-    limit,
-    (e) => ({
-      key: e.ts,
-      id: e.id,
-    }),
-  );
+  const page = await auditPage(effectiveCtx, { op, since, limit, cursor: query.get('cursor') });
   setNextCursorHeader(res, page.nextCursor);
   sendJson(res, 200, page.items);
   return;

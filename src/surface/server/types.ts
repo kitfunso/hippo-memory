@@ -1,6 +1,6 @@
 // Public option and handle types for serve(), plus the /v1 route shape.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Actor, Context, EntryContext } from '../../api/index.js';
+import type { Actor, Context, EntryContext, SleepOptions, SleepResult } from '../../api/index.js';
 import type { ContextWith, ProjectWriteGate } from '../../api/types.js';
 import type { JsonValue } from '../../base/util/json.js';
 import type { Role, RoleLevel } from '../../base/scope/role.js';
@@ -135,6 +135,11 @@ export interface ServeOptions {
    * to it; its caller closes it. */
   store?: HippoStore;
   autoSleep?: false;
+  /** How POST /v1/sleep runs on a store that is not hippo.db with its `consolidation` group: run it in
+   * another process and resolve once that process has ended. One runs at a time, and stop() waits for
+   * it. Core sets no deadline on it, so the promise must settle by the host's own deadline. Unset, the route
+   * answers 501 there. */
+  sleep?: (ctx: Context, opts: SleepOptions) => Promise<SleepResult>;
   routes?: readonly AddonRoute[];
   mintBodyDeadlineMs?: number;
   /** Tests only: shortens the wait for a signed webhook's body, which defaults to 10 s. */
@@ -161,7 +166,8 @@ export interface ServeOptions {
    * with that text. Statuses: 400 for a bad project name (the gate is not asked), 403 for a
    * refusal, 500 for any other throw or rejection (the gate's text stays in the server log),
    * 503 for a busy store or past the deadline. The local CLI key (subject localhost:cli, no owner)
-   * reaches the gate too, so a gate that should let it through must allow it. Add-on routes that
+   * reaches the gate too, so a gate that should let it through must allow it. A promote on a shared
+   * store asks with the row's stored origin, never the project in the request body. Add-on routes that
    * call the exported captureSessionTexts, preCompactForCaller, saveCompactionItemsForCaller,
    * captureFailureForCaller or sessionEndHandoffForCaller must call admitProjectWrite first: those
    * never ask the gate.
@@ -284,33 +290,30 @@ export type BoundRoute = { method: string; unported?: true } & (
   | ({ auth: 'webhook-signature' } & PathEndpoint<RouteRequest>)
 );
 
-/** A route that runs on any store, or with a `hippoDbOnly` reason on hippo.db alone. */
 type AnyStoreRoute = {
   method: string;
   auth: GatedAuth;
   storeReady?: never;
-  hippoDbOnly?: string;
-} & PathEndpoint<AuthedRouteRequest>;
+} & ({ hippoDbOnly?: string; runsSleep?: never } | { hippoDbOnly?: never; runsSleep: true }) &
+  PathEndpoint<AuthedRouteRequest>;
 
-/** A route that needs the optional group `G`: boot hands its handler the store it proved, or
- * marks the row 501. */
 export type GroupRouteOf<G extends OptionalGroup> = {
   method: string;
   auth: GatedAuth;
   storeReady: G;
   hippoDbOnly?: never;
+  runsSleep?: never;
 } & PathEndpoint<GroupRequest<G>>;
 
 /** A route that needs any one optional group. */
 export type GroupRoute = { [G in OptionalGroup]: GroupRouteOf<G> }[OptionalGroup];
 
-/** A connector webhook: boot hands it the connector store it proved, or answers 501 for a store
- * without one. */
 export type WebhookRoute = {
   method: string;
   auth: 'webhook-signature';
   storeReady?: never;
   hippoDbOnly?: never;
+  runsSleep?: never;
 } & PathEndpoint<WebhookRouteRequest>;
 
 /** One /v1 route: an exact path or a matchPath pattern, paired with one method's handler. Under

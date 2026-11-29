@@ -51,7 +51,11 @@ import { assertAddonRoutes, assertPublicJson } from './route-checks.js';
 import { answerRequest } from './failure-replies.js';
 import { bootLimiters } from './rate-limits.js';
 import type { RateLimiter } from './rate-limit.js';
-import { githubSiteFromEnv, warnGitHubPreviousSecretOpen } from '../connectors/github/webhook.js';
+import {
+  githubSiteFromEnv,
+  githubTrustedUserIds,
+  warnGitHubPreviousSecretOpen,
+} from '../connectors/github/webhook.js';
 import { warnSlackPreviousSecretOpen } from '../connectors/slack/webhook.js';
 import { oauthBoot } from './oauth-resource.js';
 import {
@@ -261,6 +265,7 @@ export async function serve(opts: ServeOptions): Promise<ServerHandle> {
   assertFlagsValid();
   // A bad GITHUB_ENTERPRISE_URL is refused here, not on the first delivery.
   githubSiteFromEnv();
+  githubTrustedUserIds(); // A bad entry refuses the start, as a flag typo does.
   const loopbackHosts = await loopbackBindHosts(host);
   assertTlsOrCleartextAllowed(
     host,
@@ -388,15 +393,14 @@ function servedOptsFor(
 ): ResolvedServeOptions {
   const { callerLimiter, failedAuthLimiter } = limiters;
   const { store } = runtime;
-  const sleeps = createSleepQueue(opts.hippoRoot, runtime.onHippoDb);
+  const childSleeps = runtime.onHippoDb && hasGroup(store, 'consolidation');
+  const sleeps = createSleepQueue(opts.hippoRoot, childSleeps, opts.sleep);
   const counts: ServerCounts = { handlerDeadlines: 0, autoSleeps: 0 };
   const run = (): Promise<void> => {
     counts.autoSleeps += 1;
     return sleeps.consolidate();
   };
-  // The auto-sleep child reopens hippo.db by its folder, so another store never starts one.
-  const sleepsHere = opts.autoSleep !== false && runtime.onHippoDb;
-  // The count reads the store's reports, so a store without them starts no sleep.
+  const sleepsHere = opts.autoSleep !== false && childSleeps;
   const counted = sleepsHere && hasGroup(store, 'reports') ? store : undefined;
   const autoSleep = counted && { run, hostTenantId: envTenant(), newSince: newRowsOn(counted) };
   const callers = createCallerState(autoSleep);
@@ -405,7 +409,7 @@ function servedOptsFor(
     routes,
     publicJsonBodies,
     oauthChallenge,
-    v1Routes: bindV1Routes(store, runtime.onHippoDb),
+    v1Routes: bindV1Routes(store, runtime.onHippoDb, childSleeps || opts.sleep !== undefined),
     addonRoutes: bindAddonRoutes(routes, store, runtime.onHippoDb),
     mcpTools: bindMcpTools(store),
     store,

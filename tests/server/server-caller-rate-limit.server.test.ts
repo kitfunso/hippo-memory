@@ -482,6 +482,15 @@ describe('the per-address bucket', () => {
     expect((await recall()).status).toBe(200);
     expect(await recall()).toEqual({ status: 429, retryAfter: '2' });
   });
+
+  it.each(['', '   '])('reads HIPPO_V1_RPS=%j as unset: 20 per second, a burst of 40, then 429', async (value) => {
+    vi.stubEnv('HIPPO_V1_RPS', value);
+    vi.stubEnv('HIPPO_CALLER_RPS', '0');
+    freezeClock();
+    await start();
+    expect(await statuses(() => recall(), 40)).toEqual(Array(40).fill(200));
+    expect(await recall()).toEqual({ status: 429, retryAfter: '1' });
+  });
 });
 
 describe('the per-caller default', () => {

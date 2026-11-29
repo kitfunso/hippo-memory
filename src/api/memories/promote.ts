@@ -11,6 +11,7 @@ import { assertCallerProject, classifyOriginProject } from '../../base/scope/pro
 import {
   createSuccessor,
   generateId,
+  withoutCaptureTags,
   type Layer,
   type MemoryEntry,
 } from '../../base/memory/entry.js';
@@ -18,6 +19,7 @@ import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
 import { globalTargetOf } from '../infra.js';
 import { withDetached } from '../detached.js';
+import { admitOriginWrite } from '../project-write-gate.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import {
   assertCopyRight,
@@ -27,6 +29,7 @@ import {
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
 
 /** `globalId` names the copy in the global store; on a shared store nothing is copied and it
  * equals `sourceId`. */
@@ -97,29 +100,23 @@ async function promoteInPlace(
   id: string,
   project: PromoteOptions['project'],
 ): Promise<PromoteResult> {
-  // A host admin names no project; every other caller must, before any row is read.
   if (!ctx.actor.hostAdmin) {
     if (project === undefined) {
       throw new BadRequestError("a shared store needs the caller's project");
     }
     assertCallerProject(project);
   }
-  const [entry] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  const ref =
-    project === undefined
-      ? undefined
-      : { name: project.name, legacyName: project.name, aliases: [...(project.aliases ?? [])] };
-  const admitted =
-    ctx.actor.hostAdmin === true ||
-    (entry !== undefined &&
-      ref !== undefined &&
-      classifyOriginProject(entry.originProject, ref) !== 'cross-project');
-  // An unadmitted row fails like a missing one, so the reply says nothing of other projects.
-  const row = admitted ? entry : undefined;
-  assertCopyRight(scopeReaderOf(ctx.actor), row, id, memoryNotFoundText(id));
-  assertPromotable(id, row);
-  // A shared store already serves the row to its project, so a copy would only be a duplicate the
-  // next dedupe deletes.
+  let row = await promotableRow(ctx, id, project);
+  if (ctx.projectWriteGate !== undefined) {
+    await admitOriginWrite(ctx, row.originProject);
+    const now = await promotableRow(ctx, id, project);
+    if ((now.originProject ?? null) !== (row.originProject ?? null)) {
+      throw new ConflictError(
+        `Refusing to promote ${id}: its project changed while the project write gate was asked; retry`,
+      );
+    }
+    row = now;
+  }
   await ctx.store.appendAuditEvents([
     {
       tenantId: ctx.tenantId,
@@ -130,6 +127,27 @@ async function promoteInPlace(
     },
   ]);
   return { ok: true, sourceId: id, globalId: id, originProject: row.originProject ?? null };
+}
+
+async function promotableRow(
+  ctx: Context,
+  id: string,
+  project: PromoteOptions['project'],
+): Promise<MemoryEntry> {
+  const [entry] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  const ref =
+    project === undefined
+      ? undefined
+      : { name: project.name, legacyName: project.name, aliases: [...(project.aliases ?? [])] };
+  const admitted =
+    ctx.actor.hostAdmin === true ||
+    (entry !== undefined &&
+      ref !== undefined &&
+      classifyOriginProject(entry.originProject, ref) !== 'cross-project');
+  const row = admitted ? entry : undefined;
+  assertCopyRight(scopeReaderOf(ctx.actor), row, id, memoryNotFoundText(id));
+  assertPromotable(id, row);
+  return row;
 }
 
 function assertPromotable(id: string, entry: MemoryEntry): void {
@@ -172,6 +190,8 @@ export interface SupersedeResult {
   ok: true;
   oldId: string;
   newId: string;
+  /** Set when the successor was held for review: the old row is superseded, and the new one waits in the queue. */
+  quarantined?: { reason: string };
 }
 /** What the successor takes instead of the old row's value. Never set from a request body: the
  * CLI fills it from its flags. */
@@ -186,28 +206,59 @@ export async function supersede(
   newContent: string,
   overrides: SupersedeOverrides = {},
 ): Promise<SupersedeResult> {
-  const store = ctx.store;
-  const entryWrites = store.entryWrites;
-  const [old] = await store.entriesByIds([oldId], ctx.tenantId);
-  const successor = createSuccessor(
-    assertSupersedable(ctx, oldId, old ?? null),
+  return supersedeScreened(ctx, oldId, newContent, overrides);
+}
+
+/** The successor runs the same screen as remember: a member's flagged text in a shared scope is held where the
+ * store reviews and holds a supersede (`supersedeHeld`), else tagged. Secret vetting is not done here. */
+async function supersedeScreened(
+  ctx: ContextWith<never, ReviewGroup>,
+  oldId: string,
+  newContent: string,
+  overrides: SupersedeOverrides,
+): Promise<SupersedeResult> {
+  const [old] = await ctx.store.entriesByIds([oldId], ctx.tenantId);
+  const target = assertSupersedable(ctx, oldId, old ?? null);
+  const reviewer = reviewerOf(ctx);
+  const tags = withoutCaptureTags(overrides.tags ?? target.tags);
+  const verdict = screenWrite(ctx.actor, {
+    // The successor keeps the old row's lead-in, and recall shows it above the new content.
+    text: { content: newContent, leadIn: target.leadIn },
+    tags,
+    scope: target.scope ?? null,
+    untrusted: false,
+    holds: reviewer?.supersedeHeld !== undefined,
+  });
+  const next = createSuccessor(
+    target,
     newContent,
     {
       tenantId: ctx.tenantId,
       baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
       layer: overrides.layer,
-      tags: overrides.tags,
+      tags: markedTags(tags, verdict.marks),
       pinned: overrides.pinned,
     },
     ctx.infra.clock(),
   );
-  await entryWrites.supersede({
+  const successor = { ...next, scope: verdict.scope };
+  const write = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     ...scopeReaderOf(ctx.actor),
     oldId,
     successor,
-  });
+  };
+  if (reviewer?.supersedeHeld && verdict.quarantine) {
+    await reviewer.supersedeHeld({ ...write, quarantine: verdict.quarantine });
+    return {
+      ok: true,
+      oldId,
+      newId: successor.id,
+      quarantined: { reason: verdict.quarantine.reason },
+    };
+  }
+  await ctx.store.entryWrites.supersede(write);
   return { ok: true, oldId, newId: successor.id };
 }
 

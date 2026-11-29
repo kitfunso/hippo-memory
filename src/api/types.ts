@@ -42,6 +42,9 @@ export interface Actor {
   /** The host's operator (CLI, stdio MCP, host-tenant admin key): may act beyond its
    * tenant. */
   hostAdmin?: true;
+  /** The operator's own CLI, signed with server.key. Server auth sets it; an embedder that builds its own Context can
+   * too, and gains nothing it could not pick (it picks the role too). */
+  localKey?: true;
   owner?: string; // the person behind the key; task state keys on it
 }
 
@@ -81,7 +84,8 @@ export type GlobalTargetInReach = Omit<
 export interface ProjectWriteCall {
   readonly tenantId: string;
   readonly actor: Readonly<Actor>;
-  /** The caller's project name, already checked by assertCallerProject; null when the write names none. */
+  /** The caller's project name, checked by assertCallerProject. For a write to an existing memory,
+   * that memory's stored origin, unchecked. null when the write names no single project. */
   readonly project: string | null;
   /** Aborts when the gate passes its deadline. */
   readonly signal: AbortSignal;

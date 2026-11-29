@@ -78,10 +78,11 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-describe('member keys stop at the audit route', () => {
-  it('answers a member key 403 on its own, another and the __host__ audit log, and an admin key 200', async () => {
+describe('member keys read only their own tenant on the audit route', () => {
+  it('answers a member key 200 on its own audit log, 403 on another and the __host__ audit log, and an admin key 200', async () => {
     const member = key('acme', 'member');
-    for (const qs of ['', '?tenant=other', '?tenant=__host__']) {
+    expect((await audit('', member)).status).toBe(200);
+    for (const qs of ['?tenant=other', '?tenant=__host__']) {
       const refused = await audit(qs, member);
       expect(refused.status).toBe(403);
       // SAFETY: HttpError responses are always JSON shaped { error: string }.

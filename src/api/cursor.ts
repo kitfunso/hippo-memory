@@ -28,7 +28,7 @@ function isPart(value: JsonValue | undefined, part: CursorPart): value is string
   return isJsonNumber(value) && Number.isInteger(value);
 }
 
-function toPosition(
+export function toPosition(
   parsed: JsonValue | undefined,
   keyPart: CursorPart,
   idPart: CursorPart,

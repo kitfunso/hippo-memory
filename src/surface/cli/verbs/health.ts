@@ -138,13 +138,14 @@ export const HEALTH_VERBS = {
     readOnly: 'refuse',
     repairsCodexWrapper: true,
     scoped: true,
-    flags: { switches: ['bad', 'good'], values: ['id'] },
+    flags: { switches: ['bad', 'global', 'good'], lists: ['id'] },
     usage: [
       `
   outcome                  Apply feedback to last recall
     --good                 Memories were helpful
     --bad                  Memories were irrelevant
-    --id <id>              Target a specific memory`,
+    --id <id>              Target a specific memory (repeatable)
+    --global               Apply to the global store ($HIPPO_HOME or ~/.hippo/)`,
     ],
   }),
   conflicts: verb(() => import('../conflicts.js'), 'handleConflicts', {
@@ -241,12 +242,14 @@ export const HEALTH_VERBS = {
     flags: { switches: ['all', 'global', 'json'] },
     usage: [
       `
-  quarantine [list]       List memories a connector flagged as an instruction attempt, pending review
+  quarantine [list]       List memories pending review (a connector flagged them as an instruction attempt)
     --all                  Include approved and rejected rows too (default: pending only)
     --json                 Output as JSON
     --global               Operate on the global store
     quarantine approve <id> Restore a quarantined memory to its original scope
-    quarantine reject <id>  Keep a quarantined memory hidden for good`,
+    quarantine reject <id>  Keep a quarantined memory hidden for good
+    quarantine edit <id> "<text>"
+                           Approve it with your cleaned text, checked again`,
     ],
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {

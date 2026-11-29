@@ -39,7 +39,7 @@ import {
 useCallerStore();
 
 describe('saveCompactionItemsForCaller', () => {
-  it('writes with ownerOrSubject as actor and the project as origin', async () => {
+  it("writes the caller's subject as actor and the project as origin", async () => {
     expect(await postCompact(owned('alice'))).toEqual({ written: 2 });
     const unowned: CallerContext = {
       store: sqliteStore(root),
@@ -57,8 +57,8 @@ describe('saveCompactionItemsForCaller', () => {
     });
     withDb((db) => {
       expect(writtenRows(db, 'compaction:sA')).toEqual([
-        { content: ITEMS[1], origin_project: 'acme/app', actor: 'alice' },
-        { content: ITEMS[0], origin_project: 'acme/app', actor: 'alice' },
+        { content: ITEMS[1], origin_project: 'acme/app', actor: 'api_key:hk_alice' },
+        { content: ITEMS[0], origin_project: 'acme/app', actor: 'api_key:hk_alice' },
       ]);
       expect(writtenRows(db, 'compaction:sC')).toEqual([
         { content: ITEMS[0], origin_project: 'acme/web', actor: 'api_key:hk_carol' },
@@ -79,7 +79,7 @@ describe('saveCompactionItemsForCaller', () => {
     expect(await postCompact(owned('alice'))).toEqual({ written: 1 });
     withDb((db) =>
       expect(writtenRows(db, 'compaction:sA')).toEqual([
-        { content: ITEMS[1], origin_project: 'acme/app', actor: 'alice' },
+        { content: ITEMS[1], origin_project: 'acme/app', actor: 'api_key:hk_alice' },
       ]),
     );
   });
@@ -155,11 +155,11 @@ describe('saveCompactionItemsForCaller', () => {
 });
 
 describe('captureFailureForCaller', () => {
-  it('lesson carries owner as actor and project origin, and the log row both', async () => {
+  it("lesson carries the caller's subject as actor and its project as origin, and the log row the owner and project", async () => {
     expect(await captureFailureForCaller(owned('alice'), failure())).toEqual({ outcome: 'stored' });
     withDb((db) => {
       expect(writtenRows(db, 'tool-failure')).toEqual([
-        { content: LESSON, origin_project: 'acme/app', actor: 'alice' },
+        { content: LESSON, origin_project: 'acme/app', actor: 'api_key:hk_alice' },
       ]);
       expect(failureRows(db)).toEqual([
         {
