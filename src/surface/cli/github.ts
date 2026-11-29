@@ -1,7 +1,10 @@
 /** `hippo github` subcommands, split out of cli.ts so tests can import them without triggering
  * main(); the verb table in verbs/health.ts dispatches to handleGitHub. */
 
-import { envGitHubWebhookSecret } from '../../base/util/env.js';
+import {
+  envGitHubAllowUnknownInstallationFallback,
+  envGitHubWebhookSecret,
+} from '../../base/util/env.js';
 import { adminActor } from '../../api/index.js';
 import { backfillRepo, type BackfillResult } from '../connectors/github/backfill.js';
 import { backfillLessons } from '../connectors/github/lesson-backfill.js';
@@ -15,11 +18,16 @@ import {
 import { listDlq } from '../connectors/dlq.js';
 import { githubDlq, replayGithubDlqEntry, type IngestHook } from '../connectors/github/dlq.js';
 import { ingestEvent, githubEventRef, type IngestEvent } from '../connectors/github/ingest.js';
+import { NO_TRUSTED_USER_IDS } from '../connectors/github/transform.js';
 import { handleCommentDeleted } from '../connectors/github/deletion.js';
 import { computeDeletionKey } from '../connectors/github/signature.js';
-import { githubPreviousSecret, githubSiteFromEnv } from '../connectors/github/webhook.js';
+import {
+  githubPreviousSecret,
+  githubSiteFromEnv,
+  githubTrustedUserIds,
+} from '../connectors/github/webhook.js';
 import { isGitHubRepoFullName } from '../connectors/github/ref.js';
-import type { GitHubSite } from '../connectors/github/site.js';
+import { payloadFromSite, payloadHost, type GitHubSite } from '../connectors/github/site.js';
 import {
   isGitHubIssueEvent,
   isGitHubIssueCommentEvent,
@@ -32,7 +40,7 @@ import type { JsonValue } from '../../base/util/json.js';
 import type { ConnectorContext } from '../connectors/ingest.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
-import { cliApiContext, cliStore } from './api-context.js';
+import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import {
   githubAuthFromEnv,
   GitHubAuthSettingError,
@@ -147,30 +155,32 @@ async function runLessonPass(
   }
 }
 
-async function backfillGitHub(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
+async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise<void> {
   const repo = stringFlag(flags, 'repo');
   if (repo === undefined || !isGitHubRepoFullName(repo)) {
     printGitHubBackfillUsage();
     throw new CliExit(2);
   }
   const site = githubSiteOrExit();
-  const { route, source } = githubAuthOrExit({ site, repoFullName: repo });
+  const { route, source: tokenSource } = githubAuthOrExit({ site, repoFullName: repo });
   console.error(`GitHub auth: ${route}`);
   const maxPerStream = maxPerStreamFlag(flags);
   const sinceIso = stringFlag(flags, 'since');
+  const trustedUserIds = githubTrustedUserIds();
 
-  const ctx = { ...cliApiContext(hippoRoot, tenantId), actor: adminActor('cli:github-backfill') };
+  const ctx = source.context(adminActor('cli:github-backfill'));
   try {
     const result = await backfillRepo(ctx, {
       repoFullName: repo,
       fetcher: realGitHubFetcher,
-      tokenSource: source,
+      tokenSource,
       maxPerStream,
       sinceIso,
       site,
+      trustedUserIds,
     });
     if (boolFlag(flags, 'lessons')) {
-      await runLessonPass(ctx, { repo, source, sinceIso, site }, result);
+      await runLessonPass(ctx, { repo, source: tokenSource, sinceIso, site }, result);
     } else {
       console.log(JSON.stringify(result, null, 2));
     }
@@ -181,12 +191,8 @@ async function backfillGitHub(hippoRoot: string, tenantId: string, flags: CliFla
   }
 }
 
-export async function listGitHubDlq(
-  hippoRoot: string,
-  tenantId: string,
-  _flags: CliFlags,
-): Promise<void> {
-  const items = await listDlq(githubDlq, cliStore(hippoRoot), { tenantId });
+export async function listGitHubDlq(source: ConnectorSource): Promise<void> {
+  const items = await listDlq(githubDlq, source.store(), { tenantId: source.tenantId });
   if (items.length === 0) {
     console.log('no entries');
     return;
@@ -230,7 +236,7 @@ async function replayPush(
   return { memoryId: memoryIds[0] ?? null };
 }
 
-function reingestParkedDelivery(site: GitHubSite): IngestHook {
+function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<number>): IngestHook {
   const { host, ownsBareRefs } = site;
   return async (innerCtx, args) => {
     const parsed = parseParkedPayload(args.rawPayload);
@@ -269,51 +275,57 @@ function reingestParkedDelivery(site: GitHubSite): IngestHook {
       deliveryId: args.deliveryId,
       host,
       ownsBareRefs,
+      // The parked row keeps no header, so the payload's repository host alone says the server.
+      trustedUserIds: payloadFromSite(host, payloadHost(parsed))
+        ? trustedUserIds
+        : NO_TRUSTED_USER_IDS,
     });
     return { memoryId: r.memoryId };
   };
 }
 
 export async function replayGitHubDlq(
-  hippoRoot: string,
-  tenantId: string,
-  args: string[],
+  source: ConnectorSource,
+  args: readonly string[],
   flags: CliFlags,
 ): Promise<void> {
   const site = githubSiteOrExit();
-  const ctx = { ...cliApiContext(hippoRoot, tenantId), actor: adminActor('cli:github-dlq-replay') };
-  // Without an ingestHook replay only bumps retry_count while printing "replay ok"; the real hook
-  // re-runs ingest.
+  const trustedUserIds = githubTrustedUserIds();
+  const ctx = source.context(adminActor('cli:github-dlq-replay'));
   await runDlqReplay('github', args[0], flags, (id, force) =>
     replayGithubDlqEntry(ctx, id, {
       force,
       webhookSecret: envGitHubWebhookSecret(),
       previousSecret: githubPreviousSecret(),
-      ingestHook: reingestParkedDelivery(site),
+      ingestHook: reingestParkedDelivery(site, trustedUserIds),
       site,
+      allowUnknownInstallationFallback: envGitHubAllowUnknownInstallationFallback(),
     }),
   );
 }
 
-export async function handleGitHub({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
+export async function runGitHub(
+  source: ConnectorSource,
+  args: readonly string[],
+  flags: CliFlags,
+): Promise<void> {
   const sub = args[0];
   if (sub === 'backfill') {
-    await backfillGitHub(hippoRoot, tenantId, flags);
+    await backfillGitHub(source, flags);
     return;
   }
   if (sub === 'dlq' && args[1] === 'list') {
-    await listGitHubDlq(hippoRoot, tenantId, flags);
+    await listGitHubDlq(source);
     return;
   }
   if (sub === 'dlq' && args[1] === 'replay') {
-    await replayGitHubDlq(hippoRoot, tenantId, args.slice(2), flags);
+    await replayGitHubDlq(source, args.slice(2), flags);
     return;
   }
   console.error('Usage: hippo github <backfill|dlq list|dlq replay <id> [--force]> [...]');
   throw new CliExit(1);
+}
+
+export function handleGitHub({ hippoRoot, tenantId, args, flags }: CommandContext): Promise<void> {
+  return runGitHub(cliConnectorSource(hippoRoot, tenantId), args, flags);
 }

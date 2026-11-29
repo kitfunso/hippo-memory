@@ -32,6 +32,10 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
 
   const tagStr = result.tags.join(', ') || 'none';
   const warnings = (result.warnings ?? []).map((w) => `\nWarning: ${w}`).join('');
+  if (result.quarantined) {
+    const reason = result.quarantined.reason;
+    return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${warnings}`;
+  }
   return `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr})${warnings}`;
 }
 
@@ -41,11 +45,9 @@ export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {
   const ids = keptShownIds(apiCtx);
   if (ids.length === 0) return 'No recent recalls to apply outcome to.';
 
-  // Route through src/api/index.ts so audit_log captures the caller identity (auth-resolved
-  // ctx.actor under HTTP-MCP, 'mcp' for stdio) and tenant scoping is uniform; outcome() also skips
-  // cross-tenant ids silently.
-  const { applied } = await apiOutcome(apiCtx, ids, good);
-  return `Applied ${good ? 'positive' : 'negative'} outcome to ${applied} memories`;
+  const { applied, refused } = await apiOutcome(apiCtx, ids, good);
+  const refusedText = refused === undefined ? '' : `; the project write gate refused ${refused}`;
+  return `Applied ${good ? 'positive' : 'negative'} outcome to ${applied} memories${refusedText}`;
 }
 
 export async function runLearnTool({

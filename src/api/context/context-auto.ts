@@ -24,15 +24,14 @@ function diffTerms(diff: string): string[] {
     .slice(0, MAX_DIFF_TERMS);
 }
 
-/** A context query from the cwd's git state ('' means `contextGet` lists by strength); the
- * caller's `git` runs the reads, since the api layer never starts a process. */
-export function autoDetectContext(git: GitRunner): string {
-  const diff = git.run(['diff', '--name-only', 'HEAD'], GIT_READ);
+export function autoDetectContext(git: GitRunner, cwd?: string): string {
+  const read = cwd === undefined ? GIT_READ : { ...GIT_READ, cwd };
+  const diff = git.run(['diff', '--name-only', 'HEAD'], read);
   if (!diff.ok) return noQuery(diff.error);
   const terms = diffTerms(diff.stdout.trim());
   if (terms.length > 0) return terms.join(' ');
 
-  const branch = git.run(['branch', '--show-current'], GIT_READ);
+  const branch = git.run(['branch', '--show-current'], read);
   if (!branch.ok) return noQuery(branch.error);
   const name = branch.stdout.trim();
   return name && name !== 'main' && name !== 'master' ? name.replace(/[-_/]/g, ' ') : '';

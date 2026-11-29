@@ -18,6 +18,7 @@ import type {
 } from '../base/ports/store.js';
 import type { ConfiguredFolder } from '../base/config/configured-folder.js';
 import type { CallerState } from './callers.js';
+import type { Role } from '../base/scope/role.js';
 import type { InfraPorts } from '../base/ports/infra.js';
 import type { FailureNotices } from '../base/util/failure-notices.js';
 import { strengthModelFor } from '../base/memory/eval-switches.js';
@@ -26,13 +27,14 @@ import type { EmbedderFor } from '../base/ports/embedder.js';
 import type { DetachedWork } from '../domain/search/detached-work.js';
 
 /** Actor identity + role for a Context: the audit-log subject (pass `ctx.actor.subject` to audit helpers) and the role
- *  for admin gating.
- *  Role checks happen at the request boundary (e.g. /v1/sleep), except in authCreate and authRevoke (ForbiddenError).
+ *  for admin gating; a viewer reads only.
+ *  Role checks happen at the request boundary (e.g. /v1/sleep), except in authCreate, authCreateSelf and
+ *  authRevoke (ForbiddenError).
  */
 export interface Actor {
   /** 'cli' | 'api_key:<key_id>' | 'mcp' | 'connector:slack' | 'connector:github' */
   subject: string;
-  role: 'admin' | 'member';
+  role: Role;
   /** Restricted scopes a member key may read (auth.ts grantScope). Unused for admin actors. */
   scopes?: readonly string[];
   /** An auth resolver vouched for this caller, so its admin role stops at its own tenant. */
@@ -40,6 +42,9 @@ export interface Actor {
   /** The host's operator (CLI, stdio MCP, host-tenant admin key): may act beyond its
    * tenant. */
   hostAdmin?: true;
+  /** The operator's own CLI, signed with server.key. Server auth sets it; an embedder that builds its own Context can
+   * too, and gains nothing it could not pick (it picks the role too). */
+  localKey?: true;
   owner?: string; // the person behind the key; task state keys on it
 }
 
@@ -79,7 +84,8 @@ export type GlobalTargetInReach = Omit<
 export interface ProjectWriteCall {
   readonly tenantId: string;
   readonly actor: Readonly<Actor>;
-  /** The caller's project name, already checked by assertCallerProject; null when the write names none. */
+  /** The caller's project name, checked by assertCallerProject. For a write to an existing memory,
+   * that memory's stored origin, unchecked. null when the write names no single project. */
   readonly project: string | null;
   /** Aborts when the gate passes its deadline. */
   readonly signal: AbortSignal;

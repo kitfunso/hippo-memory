@@ -12,7 +12,7 @@ import {
 import { githubCommitLessonRef } from '../../src/surface/connectors/github/ref.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { SECRET, defaultHeaders, postWebhook } from '../_helpers/github-webhook.js';
+import { SECRET, defaultHeaders, postWebhook } from '../_helpers/github-webhook-route.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';

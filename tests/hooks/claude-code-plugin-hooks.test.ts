@@ -74,11 +74,12 @@ describe('Claude Code plugin hook manifest', () => {
     }
   });
 
-  it('gives the marketplace entry the same version as the plugin manifest', () => {
+  it('gives the marketplace entry and the Agent Plugins manifest the same version as the plugin manifest', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8'));
     const marketplace = path.join(PLUGIN, '..', '..', '.claude-plugin', 'marketplace.json');
     expect(JSON.parse(fs.readFileSync(marketplace, 'utf8'))).toMatchObject({
       plugins: [{ source: './extensions/claude-code-plugin', version: plugin.version }],
     });
+    expect(JSON.parse(fs.readFileSync(path.join(PLUGIN, 'plugin.json'), 'utf8')).version).toBe(plugin.version);
   });
 });

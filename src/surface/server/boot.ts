@@ -51,8 +51,13 @@ import { assertAddonRoutes, assertPublicJson } from './route-checks.js';
 import { answerRequest } from './failure-replies.js';
 import { bootLimiters } from './rate-limits.js';
 import type { RateLimiter } from './rate-limit.js';
-import { githubSiteFromEnv, warnGitHubPreviousSecretOpen } from '../connectors/github/webhook.js';
+import {
+  githubSiteFromEnv,
+  githubTrustedUserIds,
+  warnGitHubPreviousSecretOpen,
+} from '../connectors/github/webhook.js';
 import { warnSlackPreviousSecretOpen } from '../connectors/slack/webhook.js';
+import { oauthBoot } from './oauth-resource.js';
 import {
   bindAddonRoutes,
   bindV1Routes,
@@ -63,6 +68,7 @@ import {
   HOST_ROUTES,
 } from './route-table.js';
 import type {
+  OAuthChallenge,
   ResolvedServeOptions,
   RouteRequest,
   ServeOptions,
@@ -252,12 +258,14 @@ export async function serve(opts: ServeOptions): Promise<ServerHandle> {
   const host = opts.host ?? DEFAULT_SERVER_HOST;
   const requestedPort = opts.port ?? Number(envPort() ?? DEFAULT_SERVER_PORT);
   const routes = frozenAddonRoutes(opts.routes);
-  const publicJsonBodies = assertPublicJson(opts.publicJson ?? {});
+  const oauth = oauthBoot(opts);
+  const publicJsonBodies = new Map([...assertPublicJson(opts.publicJson ?? {}), ...oauth.bodies]);
   const limiters = bootLimiters(opts.rateLimits);
   assertClientIpHeaderPinned();
   assertFlagsValid();
   // A bad GITHUB_ENTERPRISE_URL is refused here, not on the first delivery.
   githubSiteFromEnv();
+  githubTrustedUserIds(); // A bad entry refuses the start, as a flag typo does.
   const loopbackHosts = await loopbackBindHosts(host);
   assertTlsOrCleartextAllowed(
     host,
@@ -280,6 +288,7 @@ export async function serve(opts: ServeOptions): Promise<ServerHandle> {
       requestedPort,
       routes,
       publicJsonBodies,
+      oauthChallenge: oauth.challenge,
       limiters,
       startedAt,
     });
@@ -294,6 +303,7 @@ interface BootPlan {
   requestedPort: number;
   routes: ReturnType<typeof frozenAddonRoutes>;
   publicJsonBodies: ReturnType<typeof assertPublicJson>;
+  oauthChallenge: OAuthChallenge | undefined;
   limiters: ReturnType<typeof bootLimiters>;
   startedAt: string;
 }
@@ -362,8 +372,13 @@ function frozenAddonRoutes(
 ): NonNullable<ServeOptions['routes']> {
   // A frozen copy, so a route the caller adds or renames after boot never skips the check below.
   const routes = Object.freeze(
-    (addonRoutes ?? []).map(({ path, handler, storeReady }) =>
-      Object.freeze({ path, handler, ...(storeReady !== undefined && { storeReady }) }),
+    (addonRoutes ?? []).map(({ path, handler, storeReady, level }) =>
+      Object.freeze({
+        path,
+        handler,
+        ...(storeReady !== undefined && { storeReady }),
+        ...(level !== undefined && { level }),
+      }),
     ),
   );
   assertAddonRoutes(routes);
@@ -372,21 +387,20 @@ function frozenAddonRoutes(
 
 function servedOptsFor(
   opts: ServeOptions,
-  { routes, publicJsonBodies, limiters }: BootPlan,
+  { routes, publicJsonBodies, oauthChallenge, limiters }: BootPlan,
   runtime: ServerRuntime,
   localKey: LocalKey,
 ): ResolvedServeOptions {
   const { callerLimiter, failedAuthLimiter } = limiters;
   const { store } = runtime;
-  const sleeps = createSleepQueue(opts.hippoRoot, runtime.onHippoDb);
+  const childSleeps = runtime.onHippoDb && hasGroup(store, 'consolidation');
+  const sleeps = createSleepQueue(opts.hippoRoot, childSleeps, opts.sleep);
   const counts: ServerCounts = { handlerDeadlines: 0, autoSleeps: 0 };
   const run = (): Promise<void> => {
     counts.autoSleeps += 1;
     return sleeps.consolidate();
   };
-  // The auto-sleep child reopens hippo.db by its folder, so another store never starts one.
-  const sleepsHere = opts.autoSleep !== false && runtime.onHippoDb;
-  // The count reads the store's reports, so a store without them starts no sleep.
+  const sleepsHere = opts.autoSleep !== false && childSleeps;
   const counted = sleepsHere && hasGroup(store, 'reports') ? store : undefined;
   const autoSleep = counted && { run, hostTenantId: envTenant(), newSince: newRowsOn(counted) };
   const callers = createCallerState(autoSleep);
@@ -394,7 +408,8 @@ function servedOptsFor(
     ...opts,
     routes,
     publicJsonBodies,
-    v1Routes: bindV1Routes(store, runtime.onHippoDb),
+    oauthChallenge,
+    v1Routes: bindV1Routes(store, runtime.onHippoDb, childSleeps || opts.sleep !== undefined),
     addonRoutes: bindAddonRoutes(routes, store, runtime.onHippoDb),
     mcpTools: bindMcpTools(store),
     store,

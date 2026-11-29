@@ -106,11 +106,10 @@ describe('DELETE /v1/auth/keys/:keyId under another store', () => {
     const root = copyOf();
     const side = portOnlySide(root);
     handle = await serve({ hippoRoot: root, port: 0, store: side.store });
-    // The audit read verifies the key before its admin check refuses a member, which puts the key in the verified-key cache.
     const { url } = handle;
     const auditAs = async (token: string): Promise<number> =>
       (await fetch(`${url}/v1/audit`, { headers: bearer(token) })).status;
-    expect(await auditAs(fixture.tokens.memberA)).toBe(403);
+    expect(await auditAs(fixture.tokens.memberA)).toBe(200);
     const res = await revokeVia(handle.url, fixture.keys.memberA, fixture.tokens.adminA);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, revokedAt: expect.any(String) });

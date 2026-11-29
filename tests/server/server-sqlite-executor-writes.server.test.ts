@@ -349,6 +349,7 @@ describe('the worker-backed write, key and audit routes against the in-process s
         audit: 200,
         'audit an invalid op': 400,
         'audit another tenant': 403,
+        'audit as a member': 200,
         'audit with an unknown key': 401,
       });
       expect(onWorkers.audit.filter((row) => row.includes('"reject_refusal"'))).toHaveLength(2);

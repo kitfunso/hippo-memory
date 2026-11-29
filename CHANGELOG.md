@@ -1,5 +1,145 @@
 # Changelog
 
+## 3.20.0 - 2026-11-29
+
+### Added
+
+- **One hippo agent plugin for Claude Code, VS Code and the Copilot CLI.** `extensions/claude-code-plugin` is now also an Agent Plugins 1.0 plugin. A root `plugin.json`, `mcp.json` and `com.github.copilot/hooks/hooks.json` (the hooks `hippo hook install copilot` writes) sit beside the Claude Code files. Claude Code's hooks and `.mcp.json` do not change. VS Code and the Copilot CLI load it from `.claude-plugin/marketplace.json`. GitHub's documentation for enterprise managed settings says an admin lists a marketplace in `extraKnownMarketplaces` and requires a plugin in `enabledPlugins`. The plugin is now at 0.8.0. `integrations/copilot.md` has the install steps, the managed-settings block, and the double run when `~/.copilot/hooks/hippo.json` is also present, with its two fixes.
+- **The shared memory skill names the hippo MCP tools and the Copilot recall step.** In Claude Code, the skill tells the agent to call `hippo_recall` when hippo added no memories to the session. In Copilot, where hippo adds only pinned and recent memories at session start, it tells the agent to run `hippo recall` from the project folder for each new task, because the Copilot CLI starts the plugin's MCP server outside the project.
+- **A Hermes Agent memory provider ships in the package, and `hippo init`, `hippo setup` and `hippo hook install hermes` install it.** `extensions/hermes-memory-provider/hippo/` is a Hermes plugin. Before each local turn it gives Hermes the pinned rules and the memories that match the prompt, it gives the agent `hippo_recall`, `hippo_remember` and `hippo_outcome`, and it captures each local session into the global store. Gateway chats, cron jobs and Kanban workers get none of this unless `memory.hippo.platforms` in the Hermes `config.yaml` lists them. When a Hermes home exists, `hippo init`, `hippo setup` and `hippo hook install hermes` copy the plugin and `launcher.json` into the active profile's `plugins/hippo/` folder and print `hermes config set memory.provider hippo` (with `-p <profile>` for a named profile) without editing `config.yaml`; `hippo hook uninstall hermes` removes only what hippo wrote.
+- **`hippo recall`, `hippo outcome` and `hippo context` take `--global`.** With the switch each verb reads or writes the global store (`$HIPPO_HOME` or `~/.hippo/`) alone, whatever folder it runs in, as `hippo sleep --global` already does. Without it nothing changes. A caller with no project folder, such as a chat host, can now recall, mark outcomes and build hook context from the one store it writes to.
+- **`hippo outcome --id <id>` can be given more than once.** One call marks every id and prints the total applied. An id outside the caller's tenant is skipped, as before.
+- **`collectSessionTurns` reads plain `{"role", "content"}` lines.** A JSONL line with no `type` key, a `role` of `user` or `assistant` and a non-blank string `content` now gives one turn, so a chat host can hand `hippo capture --transcript` its messages as they are. Lines with a `type` (Claude Code, Codex, Copilot) read as before. `collectSessionTurns` is exported from `hippo-memory/session-text`, so an integrator's transcript with such lines now gets turns where it got none.
+- **`hippo import --agents` reads Hermes Agent memories.** It imports the entries of the active profile's `memories/MEMORY.md` and `memories/USER.md`; `hermes` is the tool id for `HIPPO_AGENT_MEMORY_TOOLS` and `agentMemories.tools`.
+- **`hippo init`, `hippo setup` and `hippo hook install` add the hippo MCP server for Junie, Antigravity, Grok Build and Muse Code.** Init and setup write it when the host's folder exists on the machine: `~/.junie`, `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`, `$GROK_HOME` (else `~/.grok`), or `$XDG_CONFIG_HOME/muse` (else `~/.config/muse`). `hippo hook install junie|antigravity|grok-build|muse-code` writes one host, and `hippo hook uninstall` removes only a default hippo entry, leaving hand-edited entries untouched. `hippo setup --all` writes every host and `--dry-run` names the files.
+- **A setup page for Grok Bot and the Muse app.** `integrations/grok-bot-and-muse.md` gives the steps: `hippo serve`, a key from `hippo auth create`, a Cloudflare tunnel, and the connector settings in each app. The README lists the four MCP hosts and the page.
+- **`POST /v1/outcome` and `hippo_outcome` say how many ids the gate refused.** The reply gains `refused` only when the gate refused an id. Those ids are skipped and the rest still apply, so the call never fails on them. A server with no gate answers as before.
+
+### Changed
+
+- **`hippo mcp` finds the project store through the client's roots.** When the folder it starts in has no store and the client declares roots, it asks for them with `roots/list` and looks for a `.hippo` folder in or above each root. Roots that lead to one store use it, and paths that reach one store through a symlink or junction count once. The git folder is the root that holds the store, or else the first root that leads to it; a root that names a file counts as the folder that holds it. The call reads that folder's git history, for `hippo_learn` and the automatic `hippo_context` query. Roots that lead to two or more stores get a tool error that names each project and asks for one project per window. It waits up to 2 seconds for the answer, then uses the global store. An error answer is not kept, so the next call asks again. A client that declares no roots behaves as before.
+- **`hippo mcp` no longer answers a JSON-RPC response frame with Invalid Request.** A frame with an id and a result or an error answers a request hippo sent, or is dropped when hippo sent none. A frame with an id and a method that is not a string still gets Invalid Request.
+- **Copilot now shares its MCP config code with the four new hosts.** The files hippo writes for Copilot and VS Code stay the same.
+- **A member or viewer reads its own audit rows.** `GET /v1/audit` now answers a member key, the local key, and a viewer or member signed in through an auth resolver with 200 and only the rows that caller wrote in its own tenant, paged by `limit` and cursor. A member's or viewer's rows carry no `id`, and its cursor is opaque: pass it back unchanged. A cursor from an earlier server process is refused with 400, and the walk starts again from the first page. An admin still reads every row of its tenant, and `?tenant=` for another tenant still needs a host admin. Other rows stay hidden because they name other people and can hold free text. A store built on `hippo-memory/store-kit` must honour the new `actor` field of `auditLog.listAuditEvents`; the store conformance suite checks it, and a store that ignores it fails the read with a 500.
+- **A resolver subject equal to a built-in actor is now refused.** `dashboard`, `batch`, `sleep-batch`, `conformance`, `quality-repair`, `buildDag` and `buildEntityProfiles`, or any of them followed by `:...`, in any case, join `cli`, `sleep` and the other reserved names. A signed-in person can no longer read rows that hippo writes under those names.
+- **Schema v65 adds two audit indexes.** They keep a member's read fast at any audit size, with or without `?op=`. They build once, on the first open after the upgrade. `min_compatible_binary` does not move, so an older binary still opens the store.
+- **Failure and compaction capture rows name the caller's subject.** From this release on, the audit rows that `captureFailureForCaller` and `saveCompactionItemsForCaller` write carry the caller's subject as the actor (for a key, `api_key:<id>`), as every other request-path writer does, and not the key's owner. An owned key reads those rows on `GET /v1/audit`. Rows written before this release keep the owner as their actor.
+- **`runStoreConformance` checks a resume from a position that names no row the read can see.** The suite resumes from positions before and after every row, with the id of a row and with an id above and an id below every id, from the newest row's ts with an id above and an id below every id, and from a position another tenant's page returned. It also resumes from a position whose row a prune deleted. In each, the store must read exactly the rows below the position by (ts, id), because an admin cursor can carry any ts and any integer id. A store without `auditMaintenance` runs the first case only, since no port method of its deletes an audit row.
+
+### Fixed
+
+- **`--x=` with an empty value on a repeatable flag now counts as given with no value, as `--x` does.** `hippo outcome --good --id=` fails with "--id requires a value" again, where it marked the last recall's memories. A missing global store now says `No global hippo store at <root>. Run \`hippo init --global\` first.`
+- **A capture into the global store with no project no longer pins the rules it finds.** This holds for `hippo capture --global`, and for a Claude Code or Codex session end in a folder with no project and no store of its own. Those rules used to reach every project's prompts. They are now stored as plain captured items, so recall still finds them. A capture that names a project, and a capture into a project's own store, pin as before. Rows pinned before this release stay pinned. To remove one, run `hippo forget <id>` in your home folder, where the global store is `~/.hippo`. If `HIPPO_HOME` names a folder called `.hippo`, run it in the folder that holds that store. A `HIPPO_HOME` store with another name has no removal command yet; ROADMAP item SI4a covers it.
+- **An empty or blank `HIPPO_V1_RPS` now reads as unset, so the per-address limit stays at 20 requests a second.** Before, a `HIPPO_V1_RPS` set to an empty string turned that limit off. Only `HIPPO_V1_RPS=0` turns it off now, as only `HIPPO_CALLER_RPS=0` turns off the per-caller limit.
+
+### Security
+
+- **The project write gate now judges a write to an existing memory by that memory's project.** Supersede, forget, raw archive, outcome and conflict resolve ask `projectWriteGate` with the row's own origin project, or null when it has none. A conflict resolve with `rejectLoser` also asks with null, because it removes every memory in the tenant that holds the same text. A row the caller cannot read answers 404 first, or is skipped by outcome, and the gate is not asked; a personal row is never asked. Outcome sends the store only the ids the gate admitted, and an outcome past the request deadline starts no more gate calls and no store write. Before, only a new memory asked the gate. `ProjectWriteCall.project` is now also a stored origin for supersede, forget, raw archive, outcome and resolve.
+
+### Documentation
+
+- **Try a shared memory in Claude Code, Codex and Cursor.** The shared-memory guide shows how to save a project convention in one agent and look it up in the other two.
+
+## 3.19.0 - 2026-11-26
+
+### Added
+
+- **`runConnectorCommand(ctx, argv)` on `hippo-memory/server` runs the `slack` and `github` CLI verbs on a store the caller hands in.** It takes the argv without the program name, such as `['github', 'dlq', 'replay', '12', '--force']`, and uses the CLI's own flags, help and exit codes. It resolves to that exit code. A store without the connector groups rejects with `StoreNotPortedError`. The standalone `--version`, `-v`, `--help`, `-h`, `help` and empty forms print the version or both verbs' usage and resolve to 0, as the CLI does, and `--version` after a verb prints the version without running it. A `tenantId` that is empty, blank, padded with spaces, or starts with `sess-` or `sess_`, rejects before any store call. The runner never opens hippo.db, so it writes to the handed store whatever `HIPPO_READ_ONLY` says, where the CLI's writes fail under it. These are operator calls that `ctx.tenantId` does not bound, so a host must gate them as admin. The semver promise covers the argv shape and the exit codes 0, 1, 2 and 3; the output text may change between releases. The type `ConnectorCommandContext` names what it takes: `tenantId`, `store`, `config`, and optionally `infra`, `callers` and `detached`.
+
+### Fixed
+
+- **GitHub dead-letter replay routes the tenant from the payload's installation and repository, as the webhook does.** Replay used to ingest every row into the caller's tenant. On an install with route rows, a replayed row now lands in the tenant today's routes name, or stays parked as `unroutable` (the retry count rises and nothing is ingested) unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. An install with no route rows replays into the caller's tenant, as before. A GitHub delivery whose installation id or repository full name has the wrong type now parks as `parse_error`, and a replay of such a row counts as a failed attempt with status `unhandled`.
+
+## 3.18.0 - 2026-11-26
+
+### Added
+
+- **`serve({ sleep })`: a server whose store is not hippo.db can run POST /v1/sleep its own way.** One runs at a time; a second call gets 503 with Retry-After 30. Unset, the route answers 501 on such a store, as before.
+
+### Changed
+
+- **POST /v1/sleep and auto-sleep run the hippo.db child only on a store that has the `consolidation` group.** A store spread from `sqliteStore()` without `consolidation` now answers 501 on POST /v1/sleep, or runs the host's own `sleep` when one is given, and starts no auto-sleep after writes; it used to start the hippo.db child. A store that is not hippo.db but holds `consolidation`, with no sleep given, now answers 501 before the role check, so a member key gets 501 where it got 403.
+
+## 3.17.2 - 2026-11-25
+
+### Security
+
+- **Promote on a shared store now asks the project write gate, with the row's own project.** `POST /v1/memories/:id/promote` asks `projectWriteGate` with the row's stored origin project, or null when it has none, after the row checks and before the audit row. A refusal answers 403 and writes no audit row. Before, promote trusted the project in the request body, so a key allowed one project could promote a row of another by naming that project, or by listing it as an alias. A row the caller cannot read answers 404 first and the gate is not asked. A personal row is never asked, because promote refuses it with 400. A user-global row asks with null, so a gate that refuses null for a bound key now refuses that promote too. `ProjectWriteCall.project` can now be a memory's stored origin, which never passed the caller-project name check (for example an older name with upper case). A gate should compare it as an opaque string. A row that changes project, is superseded or is deleted while the gate is asked answers 409, or 404 when the caller can no longer read it, or 400 when it turned personal, quarantined or secret, with no audit row. A server with no gate, and promote on a store that is not shared, work as before.
+
+## 3.17.1 - 2026-11-25
+
+### Fixed
+
+- **The local key keeps its flag on HTTP MCP.** A write that the server's own CLI key makes over `/mcp` now reaches the project write gate with `Actor.localKey` set, and the write screen treats it as the operator's write, as it does on REST. Before, `mcpContextFor` and `mcpActor` dropped the flag, so instruction-like text from the local key into a shared scope was held for review over MCP and kept over REST.
+
+## 3.17.0 - 2026-11-25
+
+### Added
+
+- **Four audit ops for SCIM group writes: `scim_group_create`, `scim_group_replace`, `scim_group_patch` and `scim_group_delete`.** An add-on that provisions groups over SCIM can write them, and `hippo audit list --op` and `GET /v1/audit?op=` accept them. Core writes none of them itself.
+
+### Changed
+
+- **A `latest` release now sends a `core-release` dispatch to a downstream CI.** The `release-dispatch` job in `npm-publish.yml` posts it after publish, from a `release-dispatch` environment limited to `v*.*.*` tags, and skips when its repo or token secret is unset. A failed dispatch never marks the release red.
+
+## 3.16.0 - 2026-11-24
+
+### Added
+
+- **Edit a held memory from the review queue.** `hippo quarantine edit <id> "<text>"` and `POST /v1/quarantine/:id/edit` (admin only; a member key gets 403) approve a held memory with the admin's cleaned text. The text runs the write screen again and answers 400 when it still reads as an instruction, alone or joined to the kept lead-in or the kept tags. A held row whose own lead-in or kept tags read as an instruction answers 400 too, because an edit keeps both: reject that item instead. Clean text sent twice, or an approve after an edit, answers 409. The held row stays as delivered and is superseded by a new memory that lists it in `parents`, keeps the lead-in of the held row the edit read plus its artifact, trust tags and confidence tier, and sits under the original scope. One `quarantine_edit` audit row records `{originalScope, newId}`.
+- **A viewer role, and one rule that maps an IdP groups claim onto it.** `roleFromGroups` from `hippo-memory/server` turns a groups claim into viewer, editor (stored as `member`) or admin; each resolver keeps its own group lists. Pass a null fallback to refuse a caller in no mapped group; Entra drops the claim above 200 groups, so a null fallback refuses those users. Map a team-admin IdP group to editor, never admin, until team admin ships: admin covers the whole tenant. A viewer signed in through an auth resolver can read and cannot write.
+- **Add-on routes take a `level`.** `AddonRoute.level` is 'viewer', 'editor' or 'admin', and an unset level means 'editor'.
+- **`pinnedInject.promptRecallShare` keeps room for prompt-matched memories.** In the prompt hook (`hippo context --pinned-only`), pinned memories now use at most 75% of the budget left (default share 0.25, from 0 to 1). The other quarter stays free for the memories that share words with the prompt. When the pins do not fit, the strongest stay, then the newest, and each dropped pin gets a `budget` row in the delivery ledger. The cap reads only the budget and the share, so the pinned block stays byte-identical from prompt to prompt. With prompt recall off, the share is 0 and pins use the whole budget as before.
+- **`pinnedInject.sessionRulesBudget` sets how many tokens `hippo session-rules` sends.** The SessionStart hook now sends the newest rules that fit 2,000 tokens (the default), oldest first, and then one line that counts the rules it did not show. A value of 0 or below warns and reads as 2,000.
+
+### Changed
+
+- **`hippo quarantine` shows a held item as pending review.** The stored status stays `pending`, so `GET /v1/quarantine` is unchanged.
+- **`remember` screens the lead-in joined to the content.** A connector write whose instruction splits across the two is held, and so is a member's shared write split the same way. Any Unicode space, invisible mark (`Default_Ignorable_Code_Point` or `Cf`), control character (`Cc`), or Braille blank (`U+2800`) at the join is ignored.
+- **The write screen reads every hidden mark both ways.** A hidden mark or control character inside a word, between words or at the lead-in join no longer hides a phrase, whatever mix of marks the text uses: each mark reads as nothing or as a space on its own. A mark counts raw or as a character reference. A reference spelled as earlier releases read it (`&#` and up to 7 decimal digits or `&#x` and up to 6 hex digits, each with a semicolon, and the five XML names) decodes to its character. Any other spelling (no semicolon, more digits, a blank name such as `&ZeroWidthSpace;` or `&shy;`, `&nbsp` or `&shy` with no semicolon) decodes only when its character is blank or the number names no character; otherwise it stays as written, so `&#46`, `&#124` and `&#000000082;` are text. A name with a semicolon that is in no table and starts with `shy` or `nbsp` decodes that prefix and keeps the rest as text (`&shytions;`). A reference is decoded once, a name outside those lists stays as written, a raw line break inside a phrase still ends the phrase, and a soft hyphen after a keyword syllable can flag hyphenated prose.
+- **Store port:** `Quarantine` gains an optional `editQuarantined`; a store without it answers 501 for an edit.
+- **501 store-port text:** `StoreNotPortedError` now reports `the '<storeKind>' store has no port for '<group>'; this code path is not ported to the store yet`, so the wording fits both port groups and single methods.
+- **`Actor.role`, `ResolvedBearer.role`, `McpCaller.role` and `ScopeActor.role` gain 'viewer'.** `ScopeActor` also reaches the store-kit entry. The store port still takes admin or member only (`StoreActor`), as before, so an add-on store adapter never sees 'viewer'.
+- **A resolver role that is missing, or outside 'admin', 'member' and 'viewer', now reads as 'viewer'.** It read as 'member' before. The server logs one warning that leaves out the value. An MCP context with no role reads as 'viewer' too.
+- **Widening `Actor.role` breaks an exhaustive switch over it at compile time.** Add a 'viewer' case.
+- **`DELETE /v1/auth/keys/:keyId` is open to a viewer.** `authRevoke` still lets a resolver caller below admin revoke only the keys it minted.
+- **Add-on routes refuse a viewer by default.** Set `level: 'viewer'` on a route that writes nothing.
+- **The request line carries `role=`** for /v1, add-on and MCP calls.
+- **The prompt hook orders matched memories with `hippo recall`'s word ranker.** The overlap gate still picks which memories match. Then `rankBm25` orders them, and `pinnedInject.promptRecallMaxItems` cuts the list after that order. A long memory that holds most of the prompt's words now ranks above short memories that share only two. A cleared memory that `rankBm25` does not return still follows, in gate order. Memories cut by the limit keep the `gate-max-items` reason in the delivery ledger.
+- **A blank prompt counts as a prompt with no matching words.** With `pinnedInject.promptRecall` on, the prompt hook gives a blank prompt the same pins as any other prompt and adds no recent memories, so it can reuse the pinned block. Before, a blank prompt fell back to the newest memories, and the next prompt sent the pinned block again. A hook call with no prompt field still gets the newest memories.
+
+### Security
+
+- **Self-mint and the MCP write tools refuse a viewer.** A viewer cannot mint its own member key or call `hippo_remember`, `hippo_outcome`, `hippo_learn`, `hippo_resolve` or `hippo_share`. A key minted while its owner was an editor keeps its role until it is revoked or expires; a viewer can revoke the keys it minted itself.
+- **A member key's flagged write is held for review, and a GitHub item from an outside author is held by rule.** Over HTTP and MCP, a member's remember, and over HTTP a member's supersede (MCP has no supersede tool), into a shared scope that the instruction check flags now goes to the quarantine queue instead of being stored framed. The check reads the member's tags and the lead-in as well as the content (on a supersede, the lead-in the new row keeps from the old one), so a tag or lead-in that holds an instruction holds the write. The reply carries `quarantined` (HTTP), `Quarantined [...]` (MCP), or a `Quarantined [...]` line naming `hippo quarantine approve <id>` (CLI through `hippo serve` with a member key in HIPPO_API_KEY). An admin releases it with `hippo quarantine approve <id>`. A GitHub issue, comment or pull request whose `author_association` is not OWNER, MEMBER or COLLABORATOR is held the same way, whatever its text. A store without the quarantine groups keeps the old frame, and a framed row's tags print inside the frame.
+- **The operator's own CLI is not screened through `hippo serve`.** A write signed with the server's local key is no longer tagged `instruction-like`, as a direct CLI write never was.
+- **A teammate whose GitHub organization membership is private can be vouched for.** Such a teammate can read as CONTRIBUTOR or NONE, so their items are held. GitHub's docs: "By default, your organization membership visibility is set to private." Either make the membership public (GitHub: "You can choose to publicize individual organization memberships on your profile."), or add the teammate's numeric GitHub user id to the new `GITHUB_TRUSTED_USER_IDS` (comma-separated). Get an id with `gh api users/<login> --jq .id`. The list takes ids, not logins, because GitHub lets anyone claim a login its owner gives up. Set it on the server, in the shell that runs `hippo github backfill`, and in the shell that runs `hippo github dlq replay`, which reads its own environment when you replay. An entry that is not a number stops `hippo serve` from starting and stops those two commands. The error names each bad entry by its position and never prints the entry, so a token pasted into the wrong variable stays out of the log. The list applies only to items from the configured GitHub server: github.com when `GITHUB_ENTERPRISE_URL` is unset, else that GHES host. An item from any other server is held by the author rule, even when its id is listed. A listed id skips only the author rule; the instruction check still holds a flagged item. Changing the list does not release items already held: approve each with `hippo quarantine approve <id>`.
+- **Store port:** `ConnectorWrites` gains an optional `supersedeHeld`. A store that implements it holds a member's flagged supersede for review. A store without it keeps that supersede framed and in its scope, as a store with no review queue does.
+
+## 3.15.1 - 2026-11-22
+
+### Documentation
+
+- **The npm page now shows the Comparison and Benchmarks sections.** The npm registry keeps only the first 64 KB of a README, and npmjs.com shows that copy. Both sections sat past 74 KB, so npm never showed them. They now come right after the results, before Setup in detail, and a new CI check (`check-readme-npm-window.mjs`) fails when either one ends past 64 KB.
+
+## 3.15.0 - 2026-11-22
+
+### Added
+
+- **`serve({ oauth })` makes `/mcp` an OAuth 2.1 protected resource.** Hippo serves the RFC 9728 metadata at the path-suffixed URL, for example `/.well-known/oauth-protected-resource/mcp`, and names it in the `WWW-Authenticate` header of a `POST /mcp` 401, so an MCP client can find your authorization server. It issues no tokens: your `authResolver` checks them, and `hk_` keys keep working. Off by default.
+
+### Changed
+
+- **The VS Code Marketplace publish signs in with Trusted Publishing, not a token.** `vscode-publish.yml` now runs `vsce publish --oidc`, backed by Trusted Publishing policies on the `kitfunso` publisher, so the `VSCE_PAT` secret is gone. Azure DevOps retires global personal access tokens on 1 December 2026, so a token-based publish would have stopped working. Open VSX still uses `OVSX_PAT`.
+
+### Fixed
+
+- **A failed Open VSX publish no longer stops the VS Code Marketplace publish.** The Marketplace step in `vscode-publish.yml` now runs whenever the package step worked, and the job still fails if either store fails. Before, Open VSX refusing a version (for example while the `kitfunso` namespace waits for approval) skipped the Marketplace too.
+
+### Documentation
+
+- **The README's benchmark table adds MemFail, InMind, MEME and TriggerBench.** Eleven official-setup rows, each run with the paper's own answer model and judge: TriggerBench 54.29 (1st of 3), MEME 0.25 (2nd of 3), MemFail by task (1st on conditional hard, last on long-hop) and InMind by judge (2nd on target recall, last on the naive query). MemFail's product numbers come from its Figure 1, so those rows carry that caveat. hippo-memory.com shows the same rows.
+
 ## 3.14.0 - 2026-11-22
 
 ### Added

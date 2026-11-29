@@ -6,6 +6,8 @@ exports[`fresh store schema > matches the pinned sqlite_master and user_version 
     "index idx_api_keys_live_owner: CREATE INDEX idx_api_keys_live_owner ON api_keys(tenant_id, owner_subject) WHERE revoked_at IS NULL",
     "index idx_api_keys_tenant_active: CREATE INDEX idx_api_keys_tenant_active ON api_keys(tenant_id) WHERE revoked_at IS NULL",
     "index idx_audit_log_conflict_resolve: CREATE INDEX idx_audit_log_conflict_resolve ON audit_log(ts) WHERE op = 'conflict_resolve'",
+    "index idx_audit_log_tenant_actor_op_ts: CREATE INDEX idx_audit_log_tenant_actor_op_ts ON audit_log(tenant_id, actor, op, ts DESC, id DESC)",
+    "index idx_audit_log_tenant_actor_ts: CREATE INDEX idx_audit_log_tenant_actor_ts ON audit_log(tenant_id, actor, ts DESC, id DESC)",
     "index idx_audit_log_tenant_op_ts: CREATE INDEX idx_audit_log_tenant_op_ts ON audit_log(tenant_id, op, ts DESC, id DESC)",
     "index idx_audit_log_tenant_ts: CREATE INDEX idx_audit_log_tenant_ts ON audit_log(tenant_id, ts DESC)",
     "index idx_card_comments_tenant_card: CREATE INDEX idx_card_comments_tenant_card ON card_comments(tenant_id, card_id, created_at DESC)",
@@ -242,6 +244,6 @@ exports[`fresh store schema > matches the pinned sqlite_master and user_version 
     "trigger trg_task_snapshots_status_check_insert: CREATE TRIGGER trg_task_snapshots_status_check_insert BEFORE INSERT ON task_snapshots WHEN NEW.status NOT IN ('active', 'superseded', 'cleared', 'done', 'session-ended') BEGIN SELECT RAISE(ABORT, 'invalid task snapshot status: must be active|superseded|cleared|done|session-ended'); END",
     "trigger trg_task_snapshots_status_check_update: CREATE TRIGGER trg_task_snapshots_status_check_update BEFORE UPDATE OF status ON task_snapshots WHEN NEW.status NOT IN ('active', 'superseded', 'cleared', 'done', 'session-ended') BEGIN SELECT RAISE(ABORT, 'invalid task snapshot status: must be active|superseded|cleared|done|session-ended'); END",
   ],
-  "userVersion": 64,
+  "userVersion": 65,
 }
 `;
