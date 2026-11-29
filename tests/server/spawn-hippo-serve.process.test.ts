@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
+import { setImmediate as nextTick } from 'node:timers/promises';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { hippoServe } from '../_helpers/spawn-hippo.js';
 
@@ -35,7 +36,18 @@ describe('hippoServe', () => {
 
   it('lets a caller stop() before ready and never read ready, with no unhandled rejection', async () => {
     const workspace = makeStore('serve-helper-stop-unread').base;
-    const served = hippoServe(['serve', '--port', '0'], { cwd: workspace, env: serveEnv(workspace) });
-    await served.stop();
+    const unhandled: unknown[] = [];
+    const onUnhandled: NodeJS.UnhandledRejectionListener = (reason) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const served = hippoServe(['serve', '--port', '0'], { cwd: workspace, env: serveEnv(workspace) });
+      await served.stop();
+      await nextTick();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

@@ -1,7 +1,7 @@
 // The store-kit suite an add-on runs against its own HippoStore. It takes the test runner's
 // describe, it and expect, so the package imports no test framework.
 import { NotFoundError } from '../base/errors/api-errors.js';
-import type { HippoStore } from '../base/ports/store-index.js';
+import { hasGroup, type HippoStore } from '../base/ports/store-index.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
 
 interface Expectation<T> {
@@ -123,39 +123,40 @@ function auditReadChecks(
   });
 }
 
-async function expectResumeAtMissingRows(
+const PRUNED_READS: readonly { tenantId: string; actor?: string }[] = [
+  { tenantId: 'conf-a' },
+  { tenantId: 'conf-a', actor: 'conformance:a' },
+];
+
+async function expectResumeAfterPrune(
   store: HippoStore,
   expect: ConformanceRunner['expect'],
+  read: { tenantId: string; actor?: string },
 ): Promise<void> {
-  const all = await store.auditLog.listAuditEvents({ tenantId: 'conf-a' });
-  const other = await store.auditLog.listAuditEvents({ tenantId: 'conf-b' });
-  const mineAll = await store.auditLog.listAuditEvents({
+  if (!hasGroup(store, 'auditMaintenance')) return;
+  await seedAuditRows(store);
+  const [page] = await store.auditLog.listAuditEvents({ ...read, limit: 1 });
+  expect(page === undefined).toBe(false);
+  if (page === undefined) return;
+  const cursor = { key: page.ts, id: page.id };
+  await store.auditMaintenance.pruneAuditRows({
     tenantId: 'conf-a',
+    cutoff: new Date(Date.parse(cursor.key) + 1).toISOString(),
     actor: 'conformance:a',
+    olderThanDays: 0,
+    dryRun: false,
   });
-  const ids = [...all, ...other].map((row) => row.id);
-  const high = Math.max(...ids) + 1_000_000;
-  const low = Math.min(...ids) - 1;
-  expect(ids.includes(high)).toBe(false);
-  expect(ids.includes(low)).toBe(false);
-  const key = all.find((row) => row.targetId === 't4')?.ts ?? '';
-  const below = <R extends { ts: string; id: number }>(rows: readonly R[], id: number): R[] =>
-    rows.filter((row) => row.ts < key || (row.ts === key && row.id < id));
-  expect(below(all, high).length > 0).toBe(true);
-  expect(below(mineAll, high).length > 0).toBe(true);
-  expect(below(all, low).length < all.length).toBe(true);
-  expect(below(mineAll, low).length < mineAll.length).toBe(true);
-  for (const id of [high, low]) {
-    const after = { key, id };
-    const admin = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', after });
-    expect(targetsOf(admin)).toBe(targetsOf(below(all, id)));
-    const mine = await store.auditLog.listAuditEvents({
-      tenantId: 'conf-a',
-      actor: 'conformance:a',
-      after,
-    });
-    expect(targetsOf(mine)).toBe(targetsOf(below(mineAll, id)));
-  }
+  await store.appendAuditEvents([
+    { tenantId: 'conf-a', actor: 'conformance:a', op: 'remember', targetId: 't8' },
+  ]);
+  const listing = await store.auditLog.listAuditEvents(read);
+  expect(listing.some((row) => row.id === cursor.id)).toBe(false);
+  expect(listing.length > 0).toBe(true);
+  const below = listing.filter(
+    (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
+  );
+  const resumed = await store.auditLog.listAuditEvents({ ...read, after: cursor });
+  expect(targetsOf(resumed)).toBe(targetsOf(below));
 }
 
 function auditActorChecks(
@@ -180,11 +181,11 @@ function auditActorChecks(
         expect(targetsOf(none)).toBe('[]');
       }));
 
-    it('resumes below a position whose id names no row, for an admin read and for an actor read', () =>
-      withStore(open, async (store) => {
-        await seedAuditRows(store);
-        await expectResumeAtMissingRows(store, expect);
-      }));
+    it('resumes from a cursor whose row a prune deleted, and reads nothing below it', async () => {
+      for (const read of PRUNED_READS) {
+        await withStore(open, (store) => expectResumeAfterPrune(store, expect, read));
+      }
+    });
   });
 }
 

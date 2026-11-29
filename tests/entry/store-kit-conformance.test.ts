@@ -10,6 +10,12 @@ import { runPackagedConformance } from '../_helpers/store-conformance.js';
 runPackagedConformance();
 
 const FROZEN_AT = '2026-03-01T12:00:00.000Z';
+const AUDIT_GROUPS = ['store conformance: audit reads', 'store conformance: audit actor match'];
+const TIED_STORES = [
+  ['sqliteStore', (): HippoStore => sqliteStore(makeRoot('tied-conformance'))],
+  ['the port-only store', (): HippoStore => portOnlyStore(makeRoot('tied-conformance'))],
+] as const;
+const registered: string[] = [];
 
 describe('the audit groups with every row on one timestamp', () => {
   beforeAll(() => {
@@ -19,10 +25,7 @@ describe('the audit groups with every row on one timestamp', () => {
   afterAll(() => {
     vi.useRealTimers();
   });
-  describe.each([
-    ['sqliteStore', (): HippoStore => sqliteStore(makeRoot('tied-conformance'))],
-    ['the port-only store', (): HippoStore => portOnlyStore(makeRoot('tied-conformance'))],
-  ])('%s', (_name, open) => {
+  describe.each(TIED_STORES)('%s', (_name, open) => {
     it('stamps every row at the frozen instant', async () => {
       const store = await open();
       try {
@@ -37,12 +40,17 @@ describe('the audit groups with every row on one timestamp', () => {
     runStoreConformance(
       {
         describe: (name, body) => {
-          if (name.startsWith('store conformance: audit')) describe(name, body);
+          if (!name.startsWith('store conformance: audit')) return;
+          registered.push(name);
+          describe(name, body);
         },
         it,
         expect,
       },
       open,
     );
+  });
+  it('registers exactly the audit groups of the suite on each store', () => {
+    expect(registered).toEqual(TIED_STORES.flatMap(() => AUDIT_GROUPS));
   });
 });
