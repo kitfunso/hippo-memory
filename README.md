@@ -1258,7 +1258,7 @@ Plugin docs: [extensions/openclaw-plugin/](extensions/openclaw-plugin/). Integra
 
 ### Agent Plugin (Claude Code, VS Code and Copilot CLI)
 
-Plugin with session, prompt and compaction hooks, error auto-capture, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and an organisation can turn it on for Copilot through managed settings. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
+Plugin with session, prompt and compaction hooks, error auto-capture, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and GitHub's documentation for enterprise managed settings lists `extraKnownMarketplaces` and `enabledPlugins` for rolling a plugin out to Copilot. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
 
 Full integration details: [integrations/](integrations/)
 

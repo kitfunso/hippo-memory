@@ -10,9 +10,7 @@ Unused memories weaken over a year or two, each recall keeps one longer, and pin
 
 ## At the start of a task
 
-Claude Code adds pinned rules and the memories matched to each prompt on its own, so there you load no more.
-
-Copilot adds pinned and recent memories at session start only, and they are not matched to the task. In Copilot, call `hippo_recall` with a short query that names each new task. With no hippo tools listed, run this instead:
+In Claude Code, if hippo memories were already added to this session, load no more. Otherwise call `hippo_recall` with a short query that names the task. The MCP tools `hippo_remember`, `hippo_outcome` and `hippo_recall` also do the steps below. With no hippo tools listed, run this instead:
 
 ```bash
 hippo context --auto --budget 1500
@@ -20,7 +18,13 @@ hippo context --auto --budget 1500
 
 Read the output. These are things the project has learned from past sessions.
 
-When the hippo tools are listed, use `hippo_remember`, `hippo_outcome` and `hippo_recall` for the steps below. The shell commands stay as the fallback.
+In Copilot (the CLI and VS Code), hippo adds pinned and recent memories at session start only, and they are not matched to the task. Run the shell commands from the project folder. For each new task, run this:
+
+```bash
+hippo recall "<short query naming the task>"
+```
+
+Use `hippo remember` and `hippo outcome` for the later steps. The Copilot CLI starts the plugin's MCP server outside the project, so there its tools use the global store. The shell commands find the project's store from the folder they run in.
 
 ## When you learn something non-obvious
 

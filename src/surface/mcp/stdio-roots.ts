@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { errorFields, log } from '../../base/util/log.js';
 import { type JsonValue, isJsonNumber, isJsonObject, isJsonString } from '../../base/util/json.js';
 import { findHippoStoreDir } from '../../host/project-identity.js';
+import { realpathOrResolve } from '../../host/real-path.js';
 import type { McpRequest } from './json-rpc.js';
 
 const ROOTS_WAIT_MS = 2000;
@@ -15,7 +16,7 @@ export interface RootsListRequest {
 
 type RootPaths = readonly string[] | undefined;
 
-export type RootsChoice =
+type RootsChoice =
   | { readonly kind: 'none' }
   | { readonly kind: 'one'; readonly storeDir: string; readonly cwd: string }
   | { readonly kind: 'many'; readonly projects: readonly string[] };
@@ -90,6 +91,7 @@ export class StdioRoots {
     }
     this.pending = undefined;
     if (isJsonObject(frame) && frame.error !== undefined) {
+      this.waitExpired = false;
       request.settle(undefined);
       return;
     }
@@ -99,18 +101,16 @@ export class StdioRoots {
 
   async choose(): Promise<RootsChoice> {
     if (!this.declared || findHippoStoreDir() !== null) return NO_ROOTS_CHOICE;
-    const firstRootOf = new Map<string, string>();
+    const firstPathOf = new Map<string, string>();
     for (const root of (await this.rootPaths()) ?? []) {
       const dir = findHippoStoreDir(root);
-      if (dir !== null && !firstRootOf.has(dir)) firstRootOf.set(dir, root);
+      if (dir === null) continue;
+      const real = realpathOrResolve(dir);
+      if (!firstPathOf.has(real)) firstPathOf.set(real, dir);
     }
-    const stores = [...firstRootOf];
-    if (stores.length > 1) {
-      return { kind: 'many', projects: stores.map(([dir]) => path.dirname(dir)) };
-    }
-    return stores.length === 0
-      ? NO_ROOTS_CHOICE
-      : { kind: 'one', storeDir: stores[0][0], cwd: stores[0][1] };
+    const dirs = [...firstPathOf.values()];
+    if (dirs.length > 1) return { kind: 'many', projects: dirs.map((dir) => path.dirname(dir)) };
+    return dirs.length === 0 ? NO_ROOTS_CHOICE : { kind: 'one', storeDir: dirs[0], cwd: path.dirname(dirs[0]) };
   }
 
   private rootPaths(): Promise<RootPaths> {

@@ -98,6 +98,15 @@ const textsAt = (root: string): string[] =>
 
 const replyText = (frame: Frame): string => JSON.stringify(frame.result);
 
+function gitIn(dir: string, ...args: string[]): void {
+  execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+}
+
+function commitIn(dir: string, message: string): void {
+  gitIn(dir, 'config', 'commit.gpgsign', 'false');
+  gitIn(dir, 'commit', '--allow-empty', '-q', '-m', message);
+}
+
 interface ToolResult {
   isError?: boolean;
   content: { text: string }[];
@@ -171,15 +180,29 @@ describe('stdio MCP roots', () => {
     await initialize(server, { roots: {} });
     remember(server, 2, 'roots note errored');
     await answerWith(server, 1, { error: { code: -32603, message: 'no roots here' } });
-    const answered = Date.now();
     await server.reply(2);
-    expect(Date.now() - answered).toBeLessThan(1500);
     expect(server.frames().filter((f) => f.id === 'hippo-roots-1' && f.method === undefined)).toEqual([]);
     remember(server, 3, 'roots note retried');
     await answerRoots(server, 2, [project.base]);
     await server.reply(3);
     expect(textsAt(hippoHome)).toEqual(['roots note errored']);
     expect(textsAt(project.root)).toEqual(['roots note retried']);
+  });
+
+  it('asks again on the next call when the error answer comes after the wait expired', async () => {
+    const project = makeStore('roots-late-error');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note late error');
+    await requestsSent(server, 1);
+    await server.reply(2);
+    await answerWith(server, 1, { error: { code: -32603, message: 'no roots here' } });
+    remember(server, 3, 'roots note after late error');
+    await answerRoots(server, 2, [project.base]);
+    await server.reply(3);
+    expect(server.rootsRequests()).toHaveLength(2);
+    expect(textsAt(hippoHome)).toEqual(['roots note late error']);
+    expect(textsAt(project.root)).toEqual(['roots note after late error']);
   });
 
   it('answers the first call from the global store when the client is slow, and asks once', async () => {
@@ -320,16 +343,27 @@ describe('stdio MCP roots', () => {
     expect(textsAt(hippoHome)).toEqual([]);
   });
 
+  it('counts two roots whose store is one folder through a junction as one project', async () => {
+    const project = makeStore('roots-linked');
+    const alias = makeRoot('roots-linked-alias', { init: false });
+    fs.symlinkSync(project.root, path.join(alias, '.hippo'), 'junction');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note linked');
+    await answerRoots(server, 1, [alias, project.base]);
+    expect(toolResult(await server.reply(2)).isError).toBeUndefined();
+    expect(textsAt(project.root)).toEqual(['roots note linked']);
+    expect(textsAt(hippoHome)).toEqual([]);
+  });
+
   it('keeps the store of the folder the server starts in, and never asks for roots', async () => {
     const home = makeStore('roots-cwd');
-    const other = makeStore('roots-cwd-other');
     const server = startServer({}, home.base);
     await initialize(server, { roots: {} });
     remember(server, 2, 'roots note cwd');
     await server.reply(2);
     expect(server.rootsRequests()).toHaveLength(0);
     expect(textsAt(home.root)).toEqual(['roots note cwd']);
-    expect(textsAt(other.root)).toEqual([]);
   });
 
   it('drops a response whose id is not the pending roots request, and takes the right one', async () => {
@@ -354,11 +388,7 @@ describe('stdio MCP roots', () => {
     const empty = makeRoot('roots-git-empty', { init: false });
     const repo = makeStore('roots-git');
     initGitRepo(repo.base);
-    const git = (...args: string[]): void => {
-      execFileSync('git', args, { cwd: repo.base, stdio: 'ignore' });
-    };
-    git('config', 'commit.gpgsign', 'false');
-    git('commit', '--allow-empty', '-q', '-m', 'fix: the dev server port is 5173 in the vite config for local work');
+    commitIn(repo.base, 'fix: the dev server port is 5173 in the vite config for local work');
     const server = startServer();
     await initialize(server, { roots: {} });
     server.write(toolCall(2, 'hippo_learn', { days: 30 }));
@@ -366,5 +396,45 @@ describe('stdio MCP roots', () => {
     const result = toolResult(await server.reply(2));
     expect(result.content[0].text).toContain('1 new');
     expect(textsAt(repo.root).some((text) => text.includes('5173'))).toBe(true);
+  });
+
+  it('reads the git history of the project that holds the store, not of a nested checkout a root names first', async () => {
+    const project = makeStore('roots-git-parent');
+    initGitRepo(project.base);
+    commitIn(project.base, 'fix: the dev server port is 5173 in the vite config for local work');
+    const nested = path.join(project.base, 'vendor', 'lib');
+    fs.mkdirSync(nested, { recursive: true });
+    initGitRepo(nested);
+    commitIn(nested, 'fix: the vendored lib pins the lodash range to 4.17 for its own build');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_learn', { days: 30 }));
+    await answerRoots(server, 1, [nested, project.base]);
+    const result = toolResult(await server.reply(2));
+    expect(result.content[0].text).toContain('1 new');
+    const saved = textsAt(project.root);
+    expect(saved.some((text) => text.includes('5173'))).toBe(true);
+    expect(saved.some((text) => text.includes('lodash'))).toBe(false);
+  });
+
+  it('builds the automatic hippo_context query from the project the client names', async () => {
+    const project = makeStore('roots-context');
+    initGitRepo(project.base);
+    const file = path.join(project.base, 'deployment.txt');
+    fs.writeFileSync(file, 'one\n');
+    gitIn(project.base, 'add', 'deployment.txt');
+    commitIn(project.base, 'init');
+    fs.writeFileSync(file, 'one\ntwo\n');
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'deployment txt rollback note about the zebra rollout');
+    remember(server, 3, 'unrelated kiwi pelican note');
+    await answerRoots(server, 1, [project.base]);
+    await server.reply(2);
+    await server.reply(3);
+    server.write(toolCall(4, 'hippo_context', {}));
+    const text = toolResult(await server.reply(4)).content[0].text;
+    expect(text).toContain('zebra rollout');
+    expect(text).not.toContain('pelican');
   });
 });

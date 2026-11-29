@@ -149,7 +149,7 @@ An admin adds this to the enterprise `managed-settings.json`, next to any settin
 }
 ```
 
-`extraKnownMarketplaces` tells Copilot where the plugin lives, and `enabledPlugins` forces it on. `allowManagedHooksOnly: true` lets only managed hooks run, and the hooks of a plugin that `enabledPlugins` forces on. So in the Copilot CLI each event makes hippo act once.
+GitHub's page "Managing plugin marketplaces and plugins with enterprise-managed settings" says `extraKnownMarketplaces` makes a marketplace available to enterprise members, and `enabledPlugins` set to `true` requires a plugin to be enabled. GitHub's hooks reference says `allowManagedHooksOnly: true` allows only enterprise-managed hooks and the hooks of plugins that a managed `enabledPlugins` entry requires. It blocks user hooks, repository hooks, and the hooks of plugins a user enabled. By those two pages, the plugin's hooks are then the only hippo hooks that run in the Copilot CLI.
 
 The admin also puts the `hippo` CLI and Node 22.16 or later on every machine with device management. Without the CLI, the MCP server prints its install line and each hook prints a warning.
 
@@ -171,17 +171,17 @@ VS Code delivers the plugin's MCP server with the plugin, so do not copy it into
 The plugin's MCP server starts in the plugin's folder, which has no store. For each tool call, hippo picks the store in this order:
 
 1. A store in or above the folder the server started in. Hippo does not ask for roots.
-2. The store the client's roots lead to. When the client declares roots, hippo asks for them with `roots/list` and looks for a `.hippo` folder in or above each root. Roots that lead to one store use it. A call waits up to 2 seconds for the answer. A call that gets none in that time uses the global store, and the next call uses the answer once it has come. A store a root gains later is found on the next call.
+2. The store the client's roots lead to. When the client declares roots, hippo asks for them with `roots/list` and looks for a `.hippo` folder in or above each root. Roots that lead to one store use it, and paths that reach one store through a symlink or junction count once. A call waits up to 2 seconds for the answer. A call that gets none in that time uses the global store, and the next call uses the answer once it has come. A store a root gains later is found on the next call.
 3. Roots that lead to two or more stores get a tool error that names each project and asks you to open one project per window. The call saves and reads nothing.
 4. The global store, when the client sends no roots, the roots hold no store, or the answer is an empty list or an error. An error answer is not kept, so the next call asks again.
 
-The git folder follows the chosen root: `hippo_learn` reads that project's git history, and `hippo_context` builds its automatic query from that project's git state.
+The git folder is the project folder that holds the chosen store. `hippo_learn` reads that folder's git history, and `hippo_context` builds its automatic query from that folder's git state, even when a root names a nested git checkout inside it.
 
 Copilot CLI 1.0.114 declares no roots capability and starts the plugin's MCP server in the plugin folder, so in the CLI the plugin's MCP tools save to the global store (`HIPPO_HOME`, by default `~/.hippo`). The hooks save to the project's store, which they find from the `cwd` in each hook payload. The `hippo` MCP entry that `hippo hook install copilot` writes starts in the project folder, so its tools use the project store.
 
 ### What Copilot runs
 
-Copilot's hooks reference says command hooks on `userPromptSubmitted` have their output dropped, and that `sessionStart` uses only `additionalContext`. It lists no `PostCompact` event. So in Copilot, memories reach the model at session start and through `hippo_recall`, not on each prompt, and a compaction saves a snapshot and no post-compact list.
+Copilot's hooks reference says command hooks on `userPromptSubmitted` have their output dropped, and that `sessionStart` uses only `additionalContext`. It lists no `PostCompact` event. So in Copilot, memories reach the model at session start and through recall, not on each prompt, and a compaction saves a snapshot and no post-compact list.
 
 ## Uninstall
 
@@ -195,6 +195,6 @@ Run it before `npm uninstall -g hippo-memory`. The hooks call `hippo`, so once t
 
 ## Status
 
-The install and uninstall steps are covered by `tests/hooks/copilot-setup.test.ts`, and the hook commands by the other `tests/**/copilot-*.test.ts` files and `tests/capture/session-worker.process.test.ts`. Hippo's user hooks file ran live in Copilot CLI 1.0.114 on Windows: the context block at session start, tool-failure capture, the pre-compact snapshot and session-end capture. `docs/integrations/agent-inventory.json` lists the Copilot CLI as `planned` and VS Code agent mode as `shipped`.
+The install and uninstall steps are covered by `tests/hooks/copilot-setup.test.ts`, and the hook commands by the other `tests/**/copilot-*.test.ts` files and `tests/capture/session-worker.process.test.ts`. Hippo's user hooks file ran live in Copilot CLI 1.0.114 on Windows: the context block at session start, tool-failure capture, the pre-compact snapshot and session-end capture. `docs/integrations/agent-inventory.json` lists the Copilot CLI checkpoint before loss as `shipped` and its lessons before loss as `planned`, with this page as the live evidence, and VS Code agent mode as `shipped`.
 
 The plugin's manifest, MCP file and hooks file are covered by `tests/hooks/agent-plugin-manifest.test.ts` and `tests/hooks/claude-code-plugin-hooks.test.ts`, and its store choice and git folder through roots by `tests/mcp/stdio-roots.process.test.ts`. In Copilot CLI 1.0.114 on Windows, `copilot plugin marketplace add` and `copilot plugin install hippo-memory@hippo-memory` list the plugin at 0.8.0, with the MCP server `hippo-memory` and the skill `memory`. With the plugin alone, the CLI runs its sessionStart, postToolUseFailure, preCompact, agentStop and sessionEnd hooks and no Claude Code hook: one context block at session start, one capture per tool failure and one snapshot per `/compact`.
