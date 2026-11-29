@@ -169,19 +169,24 @@ async function expectResumes(
   cursor: AuditPosition,
 ): Promise<void> {
   const stamps: number[] = [];
+  const ids: number[] = [];
   for (const tenantId of ['conf-a', 'conf-b']) {
     const rows = await store.auditLog.listAuditEvents({ tenantId });
     stamps.push(...rows.map((row) => Date.parse(row.ts)));
+    ids.push(...rows.map((row) => row.id));
   }
-  const after = { key: new Date(Math.max(...stamps) + DAY_MS).toISOString(), id: cursor.id };
-  const before = { key: new Date(Math.min(...stamps) - DAY_MS).toISOString(), id: cursor.id };
+  const afterKey = new Date(Math.max(...stamps) + DAY_MS).toISOString();
+  const beforeKey = new Date(Math.min(...stamps) - DAY_MS).toISOString();
+  const positionIds = [cursor.id, Math.max(...ids) + 1];
   for (const read of RESUME_READS) {
     const listing = await store.auditLog.listAuditEvents(read);
     expect(listing.length > 0).toBe(true);
     const resumeFrom = async (position: AuditPosition) =>
       targetsOf(await store.auditLog.listAuditEvents({ ...read, after: position }));
-    expect(await resumeFrom(after)).toBe(targetsOf(listing));
-    expect(await resumeFrom(before)).toBe('[]');
+    for (const id of positionIds) {
+      expect(await resumeFrom({ key: afterKey, id })).toBe(targetsOf(listing));
+      expect(await resumeFrom({ key: beforeKey, id })).toBe('[]');
+    }
     const below = listing.filter(
       (row) => row.ts < cursor.key || (row.ts === cursor.key && row.id < cursor.id),
     );
