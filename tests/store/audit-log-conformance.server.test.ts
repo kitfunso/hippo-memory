@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +37,8 @@ import { sqliteStore } from '../_helpers/test-session.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import * as api from '../../src/api/index.js';
 import type { JsonValue } from '../../src/base/util/json.js';
+import { sealCursor } from '../../src/api/audit-cursor.js';
+import { withByteChanged } from '../_helpers/sealed-cursor.js';
 
 const HOST = '__host__';
 const FAR_FUTURE = '2999-01-01T00:00:00.000Z';
@@ -467,6 +470,26 @@ async function observeMembers(makeStore?: (root: string) => HippoStore): Promise
   });
 }
 
+const sealedAway = (reply: Reply): Reply => ({ ...reply, next: reply.next === null ? null : 'sealed' });
+
+function withoutSealedCursors(view: MemberView): MemberView {
+  return {
+    ...view,
+    ana: sealedAway(view.ana),
+    anaOp: sealedAway(view.anaOp),
+    ana2: sealedAway(view.ana2),
+    quinn: sealedAway(view.quinn),
+    zed: sealedAway(view.zed),
+    viewer: sealedAway(view.viewer),
+    local: sealedAway(view.local),
+    anaQuartz: sealedAway(view.anaQuartz),
+    anaHost: sealedAway(view.anaHost),
+    anaOwn: sealedAway(view.anaOwn),
+    viewerQuartz: sealedAway(view.viewerQuartz),
+    pages: view.pages.map((read) => read.map(sealedAway)),
+  };
+}
+
 function rowsOf(reply: Reply): AuditEvent[] {
   expect(reply.status).toBe(200);
   // SAFETY: a 200 from this route is an array of audit rows.
@@ -542,7 +565,7 @@ describe('GET /v1/audit for a member or viewer', () => {
   });
 
   it('answers the same on hippo.db and through the port alone', () => {
-    expect(onPort).toEqual(onHippoDb);
+    expect(withoutSealedCursors(onPort)).toEqual(withoutSealedCursors(onHippoDb));
   });
 
   it('gives each caller only the rows its own subject wrote in its own tenant', () => {
@@ -570,13 +593,47 @@ describe('GET /v1/audit for a member or viewer', () => {
     expect(reply.status).toBe(500);
   });
 
-  it('sends a member no audit id in a row or in its cursor, which holds the timestamp and how many of its rows at that timestamp come after the last row shown', () => {
+  it('sends a member no audit id in a row, and a cursor that is sealed bytes, not JSON of a timestamp and an id', () => {
     const everyReply = [onHippoDb.ana, onHippoDb.anaOp, onHippoDb.ana2, onHippoDb.viewer, onHippoDb.local];
     for (const reply of [...everyReply, ...onHippoDb.pages.flat()]) {
       for (const row of rowsOf(reply)) expect(Object.keys(row)).not.toContain('id');
     }
-    const cursors = (onHippoDb.pages[1] ?? []).map(cursorOf);
-    expect(cursors).toEqual([[at(8), 3], [at(8), 1], [at(6), 0], [at(3), 1], null]);
+    const cursors = (onHippoDb.pages[1] ?? []).map((reply) => reply.next);
+    expect(cursors.map((cursor) => cursor !== null)).toEqual([true, true, true, true, false]);
+    for (const cursor of cursors) {
+      if (cursor !== null) expect(() => JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'))).toThrow();
+    }
+  });
+
+  it('answers 400 with no row for a cursor the server did not seal for the caller, and 200 for one it did', async () => {
+    const { refusals, accepted } = await withServed({ authResolver: resolver }, async (ask) => {
+      const memberFirst = await ask(holders.ana.token, '?limit=2');
+      const adminFirst = await ask(holders.orbitAdmin.token, '?limit=2');
+      const newest = rowsOf(adminFirst)[0];
+      const position = { key: newest?.ts ?? '', id: newest?.id ?? 0 };
+      const sealed = memberFirst.next ?? '';
+      const size = Buffer.from(sealed, 'base64url').length;
+      const refused: readonly (readonly [Holder, string])[] = [
+        ['ana', withByteChanged(sealed, 0)],
+        ['ana', withByteChanged(sealed, size >> 1)],
+        ['ana', withByteChanged(sealed, size - 1)],
+        ['ana', adminFirst.next ?? ''],
+        ['orbitAdmin', sealed],
+        ['ana', sealCursor(position, randomBytes(32))],
+      ];
+      const refusals: Reply[] = [];
+      for (const [who, cursor] of refused) {
+        refusals.push(await ask(holders[who].token, `?limit=2&cursor=${encodeURIComponent(cursor)}`));
+      }
+      const accepted = await ask(holders.ana.token, `?limit=2&cursor=${encodeURIComponent(sealCursor(position))}`);
+      return { refusals, accepted };
+    });
+    expect(refusals.map((reply) => reply.status)).toEqual([400, 400, 400, 400, 400, 400]);
+    for (const reply of refusals) {
+      expect(Array.isArray(reply.body)).toBe(false);
+      expect(reply.next).toBeNull();
+    }
+    expect(targetsOf(accepted)).toEqual(['z4', 'z3']);
   });
 
   it('pages a member by cursor with full pages and no row twice or missed, five rows sharing one second', () => {

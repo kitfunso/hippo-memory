@@ -13,8 +13,9 @@ import type { Context, ContextWith } from '../types.js';
 import { memoryPages } from '../memories/memories.js';
 import type { AuditEvent } from '../../base/ports/store/types.js';
 import type { AuditOp } from '../../base/records/audit-ops.js';
-import { auditRowsRead, type QualityRepairResult } from '../../base/ports/store/audit.js';
-import { encodeCursor } from '../cursor.js';
+import type { QualityRepairResult } from '../../base/ports/store/audit.js';
+import { encodeCursor, parseCursor } from '../cursor.js';
+import { openCursor, sealCursor } from '../audit-cursor.js';
 
 export interface AuditListOptions {
   op?: AuditOp;
@@ -45,7 +46,7 @@ export interface AuditPageOptions {
   op?: AuditOp;
   since?: string;
   limit: number;
-  after?: KeysetPosition;
+  cursor?: string | null;
 }
 
 export type AuditPageRow = Omit<AuditEvent, 'id'> & { readonly id?: number };
@@ -55,87 +56,26 @@ export interface AuditPage {
   readonly nextCursor: string | null;
 }
 
-export async function auditPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
-  return ctx.actor.role === 'admin' ? adminPage(ctx, opts) : ownRowsPage(ctx, opts);
-}
-
-async function adminPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
-  const rows = await auditList(ctx, { ...opts, limit: opts.limit + 1 });
-  const page = keysetPage(rows, opts.limit, (row) => ({ key: row.ts, id: row.id }));
-  return { items: page.rows, nextCursor: page.next === null ? null : encodeCursor(page.next) };
-}
-
-function leftAtTs(after: KeysetPosition | undefined): number {
-  const count = Number(after?.id);
-  return count > 0 ? count : 0;
-}
-
-async function* ownBatches(
-  ctx: Context,
-  opts: AuditPageOptions,
-  from: KeysetPosition | undefined,
-  first: number,
-): AsyncGenerator<AuditEvent[]> {
-  const { op, since } = opts;
-  let position = from;
-  let size = first;
-  for (;;) {
-    const read = auditRowsRead(size);
-    const batch = await auditList(ctx, { op, since, limit: read, after: position });
-    yield batch;
-    const last = batch[batch.length - 1];
-    if (last === undefined || batch.length < read) return;
-    position = { key: last.ts, id: last.id };
-    size = read * 2;
-  }
-}
-
-async function ownRows(
-  ctx: Context,
-  opts: AuditPageOptions,
-  wanted: number,
-): Promise<AuditEvent[]> {
-  const { after } = opts;
-  const left = leftAtTs(after);
-  const from =
-    after === undefined
-      ? undefined
-      : { key: after.key, id: left === 0 ? 0 : Number.MAX_SAFE_INTEGER };
-  const head: AuditEvent[] = [];
-  const rest: AuditEvent[] = [];
-  for await (const batch of ownBatches(ctx, opts, from, left + wanted)) {
-    for (const row of batch) (rest.length === 0 && row.ts === after?.key ? head : rest).push(row);
-    if (head.length > left) head.splice(0, head.length - left);
-    if (rest.length > 0 && head.length + rest.length >= wanted) break;
-  }
-  return [...head, ...rest].slice(0, wanted);
-}
-
-async function rowsBelow(ctx: Context, opts: AuditPageOptions, last: AuditEvent): Promise<number> {
-  let count = 0;
-  for await (const batch of ownBatches(ctx, opts, { key: last.ts, id: last.id }, opts.limit + 1)) {
-    for (const row of batch) {
-      if (row.ts !== last.ts) return count;
-      count += 1;
-    }
-  }
-  return count;
-}
-
 function withoutId(row: AuditEvent): AuditPageRow {
   const { ts, tenantId, actor, op, targetId, metadata } = row;
   return { ts, tenantId, actor, op, targetId, metadata };
 }
 
-async function ownRowsPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
-  const kept = await ownRows(ctx, opts, opts.limit + 1);
-  const shown = kept.slice(0, opts.limit);
-  const last = shown[shown.length - 1];
-  const items = shown.map(withoutId);
-  if (last === undefined || kept.length <= opts.limit) return { items, nextCursor: null };
+export async function auditPage(ctx: Context, opts: AuditPageOptions): Promise<AuditPage> {
+  const admin = ctx.actor.role === 'admin';
+  const cursor = opts.cursor ?? null;
+  const after = admin ? parseCursor(cursor, 'string', 'integer') : openCursor(cursor);
+  const rows = await auditList(ctx, {
+    op: opts.op,
+    since: opts.since,
+    limit: opts.limit + 1,
+    after,
+  });
+  const page = keysetPage(rows, opts.limit, (row) => ({ key: row.ts, id: row.id }));
+  const seal = admin ? encodeCursor : sealCursor;
   return {
-    items,
-    nextCursor: encodeCursor({ key: last.ts, id: await rowsBelow(ctx, opts, last) }),
+    items: admin ? page.rows : page.rows.map(withoutId),
+    nextCursor: page.next === null ? null : seal(page.next),
   };
 }
 

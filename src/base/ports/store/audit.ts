@@ -16,8 +16,7 @@ export const auditRowsRead = (limit: number | undefined): number =>
 export interface AuditLog {
   /** One tenant's rows newest first, by ts then id descending, narrowed by `op`, by `since` (ts
    * at or after it) and by `actor` (only the rows that actor wrote); `limit` reads
-   * auditRowsRead rows, and `after` resumes below a (ts, id) pair: any pair, not only the position
-   * of a real row. */
+   * auditRowsRead rows, and `after` resumes below the (ts, id) position a page ended on. */
   listAuditEvents(query: QueryAuditOptions): Promise<AuditEvent[]>;
 }
 
@@ -31,7 +30,7 @@ export interface QueryAuditOptions {
   op?: AuditOp;
   since?: string;
   limit?: number;
-  /** Resume below this (ts, id) pair: any pair, not only the position of a real row. */
+  /** Resume after this row: the (ts, id) position the previous page ended on. */
   after?: KeysetPosition;
   /** Only the rows this actor wrote, matched exactly. A store must honour it: a member's audit read relies on it. */
   actor?: string;

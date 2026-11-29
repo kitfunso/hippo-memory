@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { BadRequestError, ConflictError } from '../../src/base/errors/api-errors.js';
@@ -18,14 +19,13 @@ import {
   auditPage,
 } from '../../src/api/index.js';
 import type { AuditPage } from '../../src/api/auth/audit.js';
-import { parseCursor } from '../../src/api/cursor.js';
-import { auditRowsRead } from '../../src/base/ports/store/audit.js';
-import type { JsonValue } from '../../src/base/util/json.js';
+import { sealCursor } from '../../src/api/audit-cursor.js';
+import { auditRowsRead, type QueryAuditOptions } from '../../src/base/ports/store/audit.js';
+import type { AuditOp } from '../../src/base/records/audit-ops.js';
 import type { AuditEvent } from '../../src/base/ports/store/types.js';
-import type { KeysetPosition } from '../../src/base/util/keyset.js';
-import { MAX_AUDIT_LIMIT } from '../../src/base/util/limits.js';
 import { appendAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { withByteChanged } from '../_helpers/sealed-cursor.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, readEntry, apiCtx } = sessionPerTest();
@@ -247,26 +247,54 @@ describe('api domain — recall/forget/promote/supersede', () => {
 const OWN = 'api_key:m1';
 const secondAt = (second: number): string => `2020-01-01T00:00:${String(second).padStart(2, '0')}.000Z`;
 
-function appendAt(db: DatabaseSyncLike, second: number, actor: string, targetId: string): void {
+function appendAt(
+  db: DatabaseSyncLike,
+  second: number,
+  actor: string,
+  targetId: string,
+  op: AuditOp = 'remember',
+): void {
   vi.setSystemTime(new Date(secondAt(second)));
-  appendAuditEvents(db, [{ tenantId: 'tenant-a', actor, op: 'remember', targetId }]);
+  appendAuditEvents(db, [{ tenantId: 'tenant-a', actor, op, targetId }]);
 }
 
 const targetsOf = (page: AuditPage): string[] => page.items.map((row) => row.targetId ?? '');
 
-const cursorOf = (page: AuditPage): JsonValue | null =>
-  page.nextCursor === null ? null : JSON.parse(Buffer.from(page.nextCursor, 'base64url').toString('utf8'));
+interface PageFilter {
+  op?: AuditOp;
+  since?: string;
+}
 
-async function readOn(ctx: FullContext, limit: number, first?: AuditPage): Promise<string[][]> {
+async function readOn(
+  ctx: FullContext,
+  limit: number,
+  filter: PageFilter = {},
+  first?: AuditPage,
+): Promise<string[][]> {
   const read: string[][] = [];
-  let page = first ?? (await auditPage(ctx, { limit }));
+  let page = first ?? (await auditPage(ctx, { ...filter, limit }));
   for (let turn = 0; turn < 60; turn++) {
     read.push(targetsOf(page));
     if (page.nextCursor === null) return read;
-    page = await auditPage(ctx, { limit, after: parseCursor(page.nextCursor, 'string', 'integer') });
+    page = await auditPage(ctx, { ...filter, limit, cursor: page.nextCursor });
   }
   throw new Error(`no last page after 60 pages of ${limit}`);
 }
+
+function countingReads(ctx: FullContext) {
+  const reads: number[] = [];
+  const auditLog = {
+    listAuditEvents: async (query: QueryAuditOptions) => {
+      const rows = await ctx.store.auditLog.listAuditEvents(query);
+      reads.push(rows.length);
+      return rows;
+    },
+  };
+  const counted = { ...ctx, store: { ...ctx.store, auditLog } } satisfies FullContext;
+  return { ctx: counted, reads };
+}
+
+const decodedText = (cursor: string | null): string => Buffer.from(cursor ?? '', 'base64url').toString('latin1');
 
 describe('api domain — archive_raw / auth / audit', () => {
   let home: string;
@@ -464,8 +492,8 @@ describe('api domain — archive_raw / auth / audit', () => {
       const firstAdmin = await auditPage(admin, { limit: 1 });
       expect(targetsOf(firstMember)).toEqual(['C']);
       appendAt(db, 5, OWN, 'D');
-      const memberRows = (await readOn(member, 1, firstMember)).flat();
-      const adminRows = (await readOn(admin, 1, firstAdmin)).flat();
+      const memberRows = (await readOn(member, 1, {}, firstMember)).flat();
+      const adminRows = (await readOn(admin, 1, {}, firstAdmin)).flat();
       expect(memberRows).toEqual(['C', 'B', 'A']);
       expect(adminRows).toEqual(memberRows);
     } finally {
@@ -474,51 +502,53 @@ describe('api domain — archive_raw / auth / audit', () => {
     }
   });
 
-  it('auditPage ends a page on the oldest row of a timestamp with a cursor that starts the next page at the next older timestamp', async () => {
+  it('auditPage pages a member through its own rows at limits 1, 2 and 3, rows of one timestamp split across pages and other actors between them, with and without op and since', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const db = openHippoDb(home);
     try {
-      appendAt(db, 4, OWN, 'Y');
-      appendAt(db, 5, OWN, 'A');
-      appendAt(db, 5, 'cli', 'o1');
-      appendAt(db, 5, OWN, 'B');
-      appendAt(db, 6, OWN, 'X');
-      const member = apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' });
-      const first = await auditPage(member, { limit: 3 });
-      expect(targetsOf(first)).toEqual(['X', 'B', 'A']);
-      expect(cursorOf(first)).toEqual([secondAt(5), 0]);
-      const after = parseCursor(first.nextCursor, 'string', 'integer');
-      const next = await auditPage(member, { limit: 3, after });
-      expect(targetsOf(next)).toEqual(['Y']);
-      expect(next.nextCursor).toBeNull();
-    } finally {
-      vi.useRealTimers();
-      closeHippoDb(db);
-    }
-  });
-
-  it('auditPage pages a member through groups of 1, 3 and 5 own rows with other actors between them, each own row once and in order', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    const db = openHippoDb(home);
-    try {
-      const groups: readonly (readonly [number, readonly string[]])[] = [
-        [1, ['g1']],
-        [2, ['a1', 'a2', 'a3']],
-        [4, ['b1', 'b2', 'b3', 'b4', 'b5']],
+      const groups: readonly (readonly [number, readonly (readonly [string, AuditOp])[]])[] = [
+        [1, [['g1', 'remember']]],
+        [
+          2,
+          [
+            ['a1', 'remember'],
+            ['a2', 'forget'],
+            ['a3', 'remember'],
+          ],
+        ],
+        [
+          4,
+          [
+            ['b1', 'remember'],
+            ['b2', 'forget'],
+            ['b3', 'remember'],
+            ['b4', 'forget'],
+            ['b5', 'remember'],
+          ],
+        ],
       ];
-      for (const [second, targets] of groups) {
-        for (const target of targets) {
-          appendAt(db, second, 'cli', `x-${target}`);
-          appendAt(db, second, OWN, target);
+      for (const [second, rows] of groups) {
+        for (const [target, op] of rows) {
+          appendAt(db, second, 'cli', `x-${target}`, op === 'remember' ? 'forget' : 'remember');
+          appendAt(db, second, OWN, target, op);
         }
         appendAt(db, second + 1, 'cli', `after-${second}`);
       }
       const member = apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' });
-      const expected = ['b5', 'b4', 'b3', 'b2', 'b1', 'a3', 'a2', 'a1', 'g1'];
-      for (const limit of [1, 2, 3]) {
-        const read = await readOn(member, limit);
-        expect(read.flat()).toEqual(expected);
-        for (const page of read.slice(0, -1)) expect(page).toHaveLength(limit);
+      const cases: readonly (readonly [PageFilter, readonly string[]])[] = [
+        [{}, ['b5', 'b4', 'b3', 'b2', 'b1', 'a3', 'a2', 'a1', 'g1']],
+        [{ op: 'forget' }, ['b4', 'b2', 'a2']],
+        [{ op: 'remember' }, ['b5', 'b3', 'b1', 'a3', 'a1', 'g1']],
+        [{ since: secondAt(2) }, ['b5', 'b4', 'b3', 'b2', 'b1', 'a3', 'a2', 'a1']],
+        [{ op: 'forget', since: secondAt(2) }, ['b4', 'b2', 'a2']],
+        [{ op: 'remember', since: secondAt(4) }, ['b5', 'b3', 'b1']],
+      ];
+      for (const [filter, expected] of cases) {
+        for (const limit of [1, 2, 3]) {
+          const read = await readOn(member, limit, filter);
+          expect(read.flat()).toEqual(expected);
+          for (const page of read.slice(0, -1)) expect(page).toHaveLength(limit);
+        }
       }
     } finally {
       vi.useRealTimers();
@@ -526,43 +556,104 @@ describe('api domain — archive_raw / auth / audit', () => {
     }
   });
 
-  it('auditPage reads a timestamp group of more than one store read, resuming and counting from the real position of the last row read', async () => {
-    const newer = secondAt(8);
-    const older = secondAt(7);
-    const group = MAX_AUDIT_LIMIT + 2;
-    const held: AuditEvent[] = Array.from({ length: group + 3 }, (_, i) => ({
-      id: group + 3 - i,
-      ts: i < group ? newer : older,
-      tenantId: 'tenant-a',
-      actor: OWN,
-      op: 'remember',
-      targetId: `t${i}`,
-      metadata: {},
-    }));
-    const reads: (KeysetPosition | undefined)[] = [];
-    const store = {
-      listAuditEvents: async (query: { after?: KeysetPosition; limit?: number }) => {
-        reads.push(query.after);
-        const after = query.after;
-        const below = held.filter(
-          (row) => after === undefined || row.ts < after.key || (row.ts === after.key && row.id < Number(after.id)),
-        );
-        return below.slice(0, auditRowsRead(query.limit));
-      },
-    };
-    const member = apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' });
-    const ctx = { ...member, store: { ...member.store, auditLog: store } };
+  it('auditPage makes one store read of limit + 1 rows for each page, deep inside a group of 2,002 own rows at one timestamp', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const db = openHippoDb(home);
+    try {
+      vi.setSystemTime(new Date(secondAt(5)));
+      const rows = Array.from({ length: 2002 }, (_, i) => ({
+        tenantId: 'tenant-a',
+        actor: OWN,
+        op: 'remember' as const,
+        targetId: `t${i}`,
+      }));
+      appendAuditEvents(db, rows);
+      const { ctx, reads } = countingReads(apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' }));
+      const first = await auditPage(ctx, { limit: 1 });
+      const second = await auditPage(ctx, { limit: 1, cursor: first.nextCursor });
+      const wide = await auditPage(ctx, { limit: 1500, cursor: second.nextCursor });
+      const deep = await auditPage(ctx, { limit: 1, cursor: wide.nextCursor });
+      expect([first, second, deep].map(targetsOf)).toEqual([['t2001'], ['t2000'], ['t499']]);
+      expect(wide.items).toHaveLength(1500);
+      expect(reads).toEqual([2, 2, 1501, 2].map(auditRowsRead));
+    } finally {
+      vi.useRealTimers();
+      closeHippoDb(db);
+    }
+  });
 
-    const page = await auditPage(ctx, { limit: 3, after: { key: newer, id: MAX_AUDIT_LIMIT } });
+  it('auditPage refuses a cursor it did not seal for the caller with a BadRequestError and reads no row', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const db = openHippoDb(home);
+    try {
+      for (const target of ['A', 'B', 'C']) appendAt(db, 5, OWN, target);
+      const member = countingReads(apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' }));
+      const admin = countingReads(apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' }));
+      const sealed = (await auditPage(member.ctx, { limit: 1 })).nextCursor ?? '';
+      const adminCursor = (await auditPage(admin.ctx, { limit: 1 })).nextCursor ?? '';
+      const last = (await auditList(admin.ctx, { limit: 1 }))[0];
+      const position = { key: secondAt(5), id: last?.id ?? 0 };
+      member.reads.length = 0;
+      admin.reads.length = 0;
+      const refused: readonly (readonly [typeof member, string])[] = [
+        ...Array.from({ length: Buffer.from(sealed, 'base64url').length }, (_, i): [typeof member, string] => [
+          member,
+          withByteChanged(sealed, i),
+        ]),
+        [member, adminCursor],
+        [admin, sealed],
+        [member, sealCursor(position, randomBytes(32))],
+        [member, ''],
+        [member, 'AAAA'],
+      ];
+      for (const [who, cursor] of refused) {
+        await expect(auditPage(who.ctx, { limit: 1, cursor })).rejects.toBeInstanceOf(BadRequestError);
+      }
+      expect(member.reads).toEqual([]);
+      expect(admin.reads).toEqual([]);
+      expect(targetsOf(await auditPage(member.ctx, { limit: 1, cursor: sealed }))).toEqual(['B']);
+      expect(targetsOf(await auditPage(member.ctx, { limit: 5, cursor: sealCursor(position) }))).toEqual(['B', 'A']);
+    } finally {
+      vi.useRealTimers();
+      closeHippoDb(db);
+    }
+  });
 
-    expect(targetsOf(page)).toEqual(['t2', 't3', 't4']);
-    expect(page.items.every((row) => !('id' in row))).toBe(true);
-    expect(cursorOf(page)).toEqual([newer, group - 5]);
-    expect(reads.slice(0, 3)).toEqual([
-      { key: newer, id: Number.MAX_SAFE_INTEGER },
-      { key: newer, id: held[MAX_AUDIT_LIMIT]?.id },
-      { key: newer, id: held[4]?.id },
-    ]);
-    expect(reads.length).toBeGreaterThan(3);
+  it('auditPage sends a member no audit id in a row or in a cursor, and an admin both', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const db = openHippoDb(home);
+    try {
+      db.prepare(
+        'INSERT INTO audit_log (id, ts, tenant_id, actor, op, target_id, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(7_654_320, secondAt(0), 'tenant-z', 'cli', 'remember', 'seed', '{}');
+      for (const target of ['A', 'B', 'C', 'D', 'E']) appendAt(db, 5, OWN, target);
+      const member = apiCtx(home, 'tenant-a', { subject: OWN, role: 'member' });
+      const admin = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
+      const ids = (await auditList(admin, {})).map((row) => row.id);
+      expect(ids).toHaveLength(5);
+      expect(ids.every((id) => id > 7_654_320)).toBe(true);
+
+      const cursors: string[] = [];
+      let page = await auditPage(member, { limit: 2 });
+      for (let turn = 0; turn < 10; turn++) {
+        for (const row of page.items) expect(Object.keys(row)).not.toContain('id');
+        if (page.nextCursor === null) break;
+        cursors.push(page.nextCursor);
+        page = await auditPage(member, { limit: 2, cursor: page.nextCursor });
+      }
+      expect(cursors).toHaveLength(2);
+      for (const cursor of cursors) {
+        for (const id of ids) expect(decodedText(cursor)).not.toContain(String(id));
+      }
+
+      const adminPage = await auditPage(admin, { limit: 2 });
+      const adminLast = adminPage.items[1];
+      expect(adminPage.items.every((row) => Number.isInteger(row.id))).toBe(true);
+      expect(decodedText(adminPage.nextCursor)).toContain(String(adminLast?.id));
+      expect(JSON.parse(decodedText(adminPage.nextCursor))).toEqual([adminLast?.ts, adminLast?.id]);
+    } finally {
+      vi.useRealTimers();
+      closeHippoDb(db);
+    }
   });
 });

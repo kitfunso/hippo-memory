@@ -236,14 +236,13 @@ export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): 
   const op = auditOpParam(query.get('op'));
   const since = auditSinceParam(query.get('since'));
   const limit = auditLimitParam(query.get('limit'));
-  const after = parseCursor(query.get('cursor'), 'string', 'integer');
   const tenantOverride = query.get('tenant');
   if (tenantOverride !== null && tenantOverride !== '') validateIdSegment(tenantOverride, 'tenant');
   const crossTenant =
     tenantOverride !== null && tenantOverride !== '' && tenantOverride !== ctx.tenantId;
   if (crossTenant) assertCrossTenantAdmin(ctx, '/v1/audit?tenant= for another tenant');
   const effectiveCtx = crossTenant ? { ...ctx, tenantId: tenantOverride } : ctx;
-  const page = await auditPage(effectiveCtx, { op, since, limit, after });
+  const page = await auditPage(effectiveCtx, { op, since, limit, cursor: query.get('cursor') });
   setNextCursorHeader(res, page.nextCursor);
   sendJson(res, 200, page.items);
   return;
