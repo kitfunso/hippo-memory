@@ -478,9 +478,9 @@ const actorsOf = (reply: Reply): string[] => [...new Set(rowsOf(reply).map((row)
 const cursorOf = (reply: Reply | undefined): JsonValue | null =>
   reply?.next == null ? null : JSON.parse(Buffer.from(reply.next, 'base64url').toString('utf8'));
 
-function callerContext(root: string, subject: string, owner: string): CallerContext {
-  const store = sqliteStore(root);
-  const config = loadConfig(root);
+function callerContext(storeDir: string, subject: string, owner: string): CallerContext {
+  const store = sqliteStore(storeDir);
+  const config = loadConfig(storeDir);
   const ledger = { ledger: store.ledger, folderFiles: store.folderFiles, config };
   return {
     store,
@@ -617,10 +617,10 @@ describe('GET /v1/audit for a member or viewer', () => {
   });
 
   it('lets an owned key read the failure and compaction capture rows it caused, filed under its own subject', async () => {
-    const root = makeRoot('audit-owned-capture', { config: { embeddings: { enabled: false } } });
-    shareRoot(root);
+    const ownedStore = makeRoot('audit-owned-capture', { config: { embeddings: { enabled: false } } });
+    shareRoot(ownedStore);
     vi.stubEnv('HIPPO_HOME', makeRoot('audit-owned-capture-global', { init: false }));
-    const db = openHippoDb(root);
+    const db = openHippoDb(ownedStore);
     const key = createApiKey(db, {
       tenantId: ORBIT,
       label: 'owned',
@@ -630,13 +630,13 @@ describe('GET /v1/audit for a member or viewer', () => {
     });
     closeHippoDb(db);
     const subject = `api_key:${key.keyId}`;
-    const ctx = callerContext(root, subject, 'person-1');
+    const ctx = callerContext(ownedStore, subject, 'person-1');
     expect(await captureFailureForCaller(ctx, failure())).toEqual({ outcome: 'stored' });
     const items = { sessionId: 'sA', project: PROJECT, trigger: 'auto', items: ITEMS, requestId: 'cmp-1' };
     const { written } = await saveCompactionItemsForCaller(ctx, items);
     expect(written).toBeGreaterThan(0);
     const handle = await serve({
-      hippoRoot: root,
+      hippoRoot: ownedStore,
       port: 0,
       rateLimits: { perCaller: 'off', perAddress: 'off' },
     });
