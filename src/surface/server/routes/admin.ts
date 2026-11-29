@@ -232,8 +232,6 @@ export async function handleEditQuarantine(
   return;
 }
 
-// GET /v1/audit?op=&since=&limit=&cursor=: all three filters are validated at the route boundary so
-// an invalid value is a 400 before the DB is hit.
 export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): Promise<void> {
   const op = auditOpParam(query.get('op'));
   const since = auditSinceParam(query.get('since'));

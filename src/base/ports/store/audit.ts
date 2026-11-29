@@ -28,7 +28,7 @@ export const AUDIT_LOG_EFFECTS = {
 export interface QueryAuditOptions {
   tenantId: string;
   op?: AuditOp;
-  since?: string; // ISO timestamp
+  since?: string;
   limit?: number;
   /** Resume after this row: the (ts, id) position the previous page ended on. */
   after?: KeysetPosition;

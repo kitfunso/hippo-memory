@@ -407,11 +407,23 @@ describe('api domain — archive_raw / auth / audit', () => {
     expect((await auditList(admin, {})).map((e) => e.targetId)).toEqual(['a4', 'a3', 'a2', 'a1']);
 
     const rowByM2 = (await auditList(admin, {})).find((e) => e.targetId === 'a2')!;
-    const ignoring = {
+    const ownRow = (await auditList(member, {}))[0]!;
+    const rowInB = (await auditList(apiCtx(home, 'tenant-b', { subject: 'api_key:m1', role: 'member' }), {}))[0]!;
+    const answering = (rows: AuditEvent[]) => ({
       ...member,
-      store: { ...member.store, auditLog: { listAuditEvents: async () => [rowByM2] } },
-    };
-    await expect(auditList(ignoring, {})).rejects.toThrow('audit store ignored the actor filter');
+      store: { ...member.store, auditLog: { listAuditEvents: async () => rows } },
+    });
+    for (const rows of [
+      [rowByM2],
+      [ownRow, rowByM2],
+      [rowByM2, ownRow],
+      [rowInB],
+      [ownRow, rowInB],
+      [rowInB, ownRow],
+    ]) {
+      await expect(auditList(answering(rows), {})).rejects.toThrow('audit store ignored the actor or tenant filter');
+    }
+    expect(await auditList(answering([ownRow]), {})).toEqual([ownRow]);
   });
 
   it('auditPage skips past one store read, resuming the next read from the real position of the last row read', async () => {

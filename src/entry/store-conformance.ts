@@ -69,6 +69,7 @@ const AUDIT_ROWS: readonly (readonly [string, string, AuditOp, string])[] = [
   ['conf-a', 'conformance:a', 'remember', 't4'],
   ['conf-a', 'conformance:b', 'recall', 't5'],
   ['conf-b', 'conformance:a', 'remember', 't6'],
+  ['conf-a', 'Conformance:A', 'remember', 't7'],
 ];
 
 async function seedAuditRows(store: HippoStore) {
@@ -122,6 +123,30 @@ function auditReadChecks(
   });
 }
 
+function auditActorChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: audit actor match', () => {
+    it('matches the actor exactly, so a name that differs only in case reads its own rows', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const upper = await store.auditLog.listAuditEvents({
+          tenantId: 'conf-a',
+          actor: 'Conformance:A',
+        });
+        expect(targetsOf(upper)).toBe('["t7"]');
+      }));
+
+    it('reads nothing for an empty actor, not the whole tenant', () =>
+      withStore(open, async (store) => {
+        await seedAuditRows(store);
+        const none = await store.auditLog.listAuditEvents({ tenantId: 'conf-a', actor: '' });
+        expect(targetsOf(none)).toBe('[]');
+      }));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
  * empty store for each. */
 export function runStoreConformance(
@@ -162,4 +187,5 @@ export function runStoreConformance(
   });
 
   auditReadChecks(runner, open);
+  auditActorChecks(runner, open);
 }

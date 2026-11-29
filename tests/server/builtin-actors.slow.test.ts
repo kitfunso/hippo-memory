@@ -39,12 +39,36 @@ function walk(program: ts.Program): Walked {
   const sites: Site[] = [];
   const unresolved: string[] = [];
 
+  function sameFileStrings(expr: ts.Expression): string[] {
+    if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return [expr.text];
+    if (!ts.isIdentifier(expr)) return [];
+    const declarations = checker.getSymbolAtLocation(expr)?.declarations ?? [];
+    return declarations.flatMap((d) => {
+      const initializer = ts.isVariableDeclaration(d) ? d.initializer : undefined;
+      const isConst = (d.parent.flags & ts.NodeFlags.Const) !== 0;
+      const isLiteral =
+        initializer !== undefined &&
+        (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer));
+      return isConst && isLiteral && d.getSourceFile() === expr.getSourceFile() ? [initializer.text] : [];
+    });
+  }
+
+  function templateTexts(expr: ts.TemplateExpression): { text: string; isHead: boolean }[] {
+    let texts = [expr.head.text];
+    for (const span of expr.templateSpans) {
+      const parts = sameFileStrings(span.expression);
+      if (parts.length === 0) return texts.map((text) => ({ text, isHead: true }));
+      texts = texts.flatMap((text) => parts.map((part) => `${text}${part}${span.literal.text}`));
+    }
+    return texts.map((text) => ({ text, isHead: false }));
+  }
+
   function literals(expr: ts.Expression | undefined, seen: Set<ts.Symbol>): { text: string; isHead: boolean }[] {
     if (expr === undefined) return [];
     if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
       return [{ text: expr.text, isHead: false }];
     }
-    if (ts.isTemplateExpression(expr)) return [{ text: expr.head.text, isHead: true }];
+    if (ts.isTemplateExpression(expr)) return templateTexts(expr);
     if (
       ts.isParenthesizedExpression(expr) ||
       ts.isAsExpression(expr) ||
@@ -97,6 +121,14 @@ function walk(program: ts.Program): Walked {
     const visit = (n: ts.Node): void => {
       if (ts.isPropertyAssignment(n) && ACTOR_NAME.test(n.name.getText(sf))) {
         record(n, n.initializer);
+      }
+      if (
+        ts.isBinaryExpression(n) &&
+        n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(n.left) &&
+        ACTOR_NAME.test(n.left.name.text)
+      ) {
+        record(n, n.right);
       }
       if (ts.isShorthandPropertyAssignment(n) && ACTOR_NAME.test(n.name.text)) {
         const symbol = checker.getShorthandAssignmentValueSymbol(n);

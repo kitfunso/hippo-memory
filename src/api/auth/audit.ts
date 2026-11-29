@@ -25,9 +25,6 @@ export interface AuditListOptions {
   after?: KeysetPosition;
 }
 
-/** Read audit events scoped to `ctx.tenantId` on the store the request runs on. A member or
- * viewer reads only the rows its own subject wrote; an admin reads the tenant. Read-only, no
- * audit emit. */
 export async function auditList(ctx: Context, opts: AuditListOptions): Promise<AuditEvent[]> {
   const actor = ctx.actor.role === 'admin' ? undefined : ctx.actor.subject;
   const rows = await ctx.store.auditLog.listAuditEvents({
@@ -38,8 +35,8 @@ export async function auditList(ctx: Context, opts: AuditListOptions): Promise<A
     after: opts.after,
     actor,
   });
-  if (actor !== undefined && rows.some((e) => e.actor !== actor)) {
-    throw new Error('audit store ignored the actor filter');
+  if (actor !== undefined && rows.some((e) => e.actor !== actor || e.tenantId !== ctx.tenantId)) {
+    throw new Error('audit store ignored the actor or tenant filter');
   }
   return rows;
 }

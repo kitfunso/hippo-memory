@@ -1,5 +1,3 @@
-// AuditLog answers, with no audit row written, and GET /v1/audit built on
-// it answers the same over serve().
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -125,8 +123,6 @@ type Holder = keyof Holders;
 
 let holders: Holders;
 
-// tenant, who (a holder or a plain subject), op, second, target. Second 8 holds five rows of ana, with rows of other
-// subjects between them, and the viewer's name appears again with other letters in capitals.
 const MEMBER_ROWS: readonly (readonly [string, string, AuditOp, number, string])[] = [
   [ORBIT, 'ana', 'remember', 1, 'm1'],
   [ORBIT, 'ana2', 'remember', 2, 'x1'],
@@ -321,14 +317,12 @@ interface ServedOptions {
   readonly authResolver?: AuthResolver;
 }
 
-/** `use` on serve() over a fresh copy of the fixture, with `ask` sending GET /v1/audit under a bearer token. */
 async function withServed<T>(options: ServedOptions, use: (ask: Ask, root: string) => Promise<T>): Promise<T> {
   const home = mkdtempSync(join(tmpdir(), 'hippo-audit-served-'));
   try {
     const root = join(home, 'store');
     copyTree(fixture.dir, root);
     vi.stubEnv('HIPPO_HOME', join(home, 'global'));
-    // serve() reads another store as shared, so the hippo.db pass is shared too to compare like with like.
     shareRoot(root);
     const store = options.makeStore?.(root);
     const handle = await serve({ hippoRoot: root, port: 0, store, authResolver: options.authResolver });
@@ -347,7 +341,6 @@ async function withServed<T>(options: ServedOptions, use: (ask: Ask, root: strin
   }
 }
 
-/** Every SERVED request over serve() on a fresh copy of the fixture; a query ending in `cursor=` takes the cursor the reply before it gave. */
 function runServed(makeStore?: (root: string) => HippoStore): Promise<Reply[]> {
   const tokens = {
     adminA: fixture.tokens.adminA,
@@ -533,6 +526,17 @@ describe('GET /v1/audit for a member or viewer', () => {
     expect(onHippoDb.zed.status).toBe(200);
     expect(onHippoDb.zed.body).toEqual([]);
     expect(onHippoDb.zed.next).toBeNull();
+  });
+
+  it('answers 500 for a store that keeps the actor but drops the tenant', async () => {
+    const dropsTenant = (root: string): HippoStore => {
+      const inner = portOnlyStore(root);
+      const listAuditEvents: HippoStore['auditLog']['listAuditEvents'] = (query) =>
+        inner.auditLog.listAuditEvents({ ...query, tenantId: QUARTZ });
+      return { ...inner, auditLog: { listAuditEvents } };
+    };
+    const reply = await withServed({ makeStore: dropsTenant }, (ask) => ask(holders.ana.token));
+    expect(reply.status).toBe(500);
   });
 
   it('sends a member no audit id in a row or in its cursor, which holds the timestamp and a count', () => {

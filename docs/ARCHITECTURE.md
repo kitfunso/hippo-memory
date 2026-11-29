@@ -109,7 +109,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `assemble`: F4 (v1.6.5): byte compare canonical UTC ISO timestamps. ~50× faster than localeCompare and chronological by virtue of the timestamp invariant documented in src/base/memory/entry.ts above MemoryEntry.
 
 ### src/api/auth/audit.ts
-- `auditList`: Read-only, no audit emit. A member or viewer reads only the rows its own subject wrote, because tenant rows name other people and hold free text; an admin reads its tenant. If the store answers a row by another actor, auditList throws, so a store that drops the `actor` filter gives a 500, never a leak.
+- `auditList`: Read-only, no audit emit. A member or viewer reads only the rows its own subject wrote, because tenant rows name other people and hold free text; an admin reads its tenant. If the store answers a row by another actor or in another tenant, auditList throws, so a store that drops the `actor` or tenant filter gives a 500, never a leak.
 - `auditPage`: The page `GET /v1/audit` sends. An admin's rows carry `id` and its cursor is `[ts, id]`. A member's or viewer's rows carry no `id`, because `audit_log.id` is one sequence for every tenant and its gaps would show activity the caller cannot read. That cursor is opaque: it holds the last timestamp and how many of the caller's rows at that timestamp it has been shown, and the store is read again from the real `(ts, id)` position of the last row read, so a skip longer than one store read still holds.
 - `auditPrune`: Audit log retention pruning (v1.12.9), moved here from `src/surface/cli/audit-prune.ts`, which keeps only the `--older-than` parser.
 - `auditPrune`: Closes TODOS A5 v2 M6: "Audit log unbounded growth. Add a daily `audit prune` cron + `hippo audit prune --older-than 90d` CLI in v2. Mind regulatory retention floors (HIPAA, SOX, GDPR); the prune should be opt-in per tenant and emit its own audit trail event."
@@ -244,6 +244,12 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `transcriptWorkingState`: X9: these fields skip the capture content gate and reach a prompt, so the strict scrub runs. The caps protect the re-injection token budget and never split a surrogate pair (X2); `hippo snapshot save` stays uncapped.
 - `runPreCompact`: X3: the PreCompact hook fires in every Claude Code project, including ones that never ran `hippo init`, so gate before any store-opening call
 - `saveDerivedSnapshot`: Per-field merge (X1): a tool-heavy tail whose only user turns are tool_result arrays derives an empty task even though the summary is non-empty.
+
+### src/surface/capture/failure-caller.ts
+- `captureFailureForCaller`: From this release on, the `remember` audit row of the lesson names the caller's subject (`api_key:<id>`) as its actor, not the key's owner, as every other request-path writer does, so an owned key reads the rows its own capture calls caused on `GET /v1/audit`. The owner still names the session binding and the failure log row.
+
+### src/surface/capture/compaction-items-caller.ts
+- `saveCompactionItemsForCaller`: From this release on, the `remember` audit row of each saved item names the caller's subject, not the key's owner. Rows written before it keep the owner as their actor.
 
 ### src/surface/capture/extract.ts
 - `extractFromTexts`: #493 replaced the DF2 clause-bounding below with whole sentences: capture keeps the full sentence a keyword sits in (Intl.Segmenter, with inline code and abbreviation dots masked) and the shared quality gate decides. The follow-up parses each transcript turn on its own, so a fence or spec heading never runs into the next turn, follows CommonMark fence rules, joins wrapped lowercase lines only when the line above has not ended its sentence, and dedupes across turns. The DF2 entries below describe code that no longer exists; T1's negation guarantee holds because the whole sentence is kept.
@@ -567,6 +573,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 
 ### src/db/migrations/v65.ts
 - migration v65: Two audit indexes, `idx_audit_log_tenant_actor_ts (tenant_id, actor, ts DESC, id DESC)` and `idx_audit_log_tenant_actor_op_ts (tenant_id, actor, op, ts DESC, id DESC)`, so a member's read, with or without `op`, seeks only its own rows. Both are IF NOT EXISTS, so a second run changes nothing; no row is backfilled.
+- migration v65: Cost measured at 1,000,000 audit rows on one machine (Node 24.13.0), on disk. On a store where one actor wrote one row in ten, building `idx_audit_log_tenant_actor_ts` took 1,306 ms and `idx_audit_log_tenant_actor_op_ts` took 1,644 ms, and the store file grew from 256,098,304 to 377,470,976 bytes (47 percent). On a store where one actor wrote every row, the builds took 954 ms and 1,292 ms, and the file grew from 254,492,672 to 372,543,488 bytes (46 percent). At 100,000 rows the two builds took 96 to 101 ms and 117 to 125 ms.
 - migration v65: Does not touch `min_compatible_binary`. An older binary still opens a v65 store, through migrateAndHeal's slow open path, as it does a v61 or v64 store.
 
 ### src/db/vector-graph-index.ts
