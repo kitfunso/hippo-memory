@@ -25,13 +25,12 @@ import {
  * sees it. */
 class EventAlreadyLogged extends Error {}
 
-/** The record, then the log row, go in after the memory row and ahead of its remember row, as a
- * second store must order them. */
 function writeWithCompanions(
   db: DatabaseSyncLike,
   { entry, actor, event, quarantine }: ConnectorWrite,
 ): void {
   writeInOwnTenant(db, entry, actor, (handle, memoryId) => {
+    if (event && !logEvent(handle, event, memoryId)) throw new EventAlreadyLogged();
     if (quarantine) {
       recordQuarantine(handle, {
         tenantId: entry.tenantId,
@@ -41,7 +40,6 @@ function writeWithCompanions(
         actor,
       });
     }
-    if (event && !logEvent(handle, event, memoryId)) throw new EventAlreadyLogged();
   });
 }
 
