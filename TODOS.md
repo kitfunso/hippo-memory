@@ -191,6 +191,12 @@ Cross-cutting tickets surfaced by the week-of-2026-05-21 retro. Small, automate-
 - [ ] **`hippo tokens` has the two gaps CD13's review fixed in `hippo failures`.** `--global` goes through `resolveAuthRoot`, whose `initGlobal()` creates the global store just to read a report (`src/cli.ts:4328`, `8392-8396`). `--days` past the ledger's 90-day retention (`TOKEN_LEDGER_RETENTION_DAYS`) prints the longer window with no note that older rows are gone (`src/cli.ts:4340-4345`). `cmdFailures` (`src/cli.ts:4361`) has the shape to copy: it never creates a store, and its header says "(rows are kept 90 days)".
 - [ ] **`tests/server/server-outcome-route.server.test.ts` "1000 ids at boundary" flakes in full local runs.** It takes 12-14 s alone and 25-30 s in a full suite on the work box, against a 30 s budget. Re-timed after the write-path fix (2026-09-26, home box): 3.07 s alone before, 2.9 to 3.0 s after, 3.8 s in a full suite. It was never a write cost: the 997 missing ids never write. `outcome()` (`src/api/index.ts:1697`) calls `readEntry` per id, and each call runs `initStore` plus a database open and close. Fix: open the database once per request and look the ids up on it.
 
+### GitHub park routing follow-ups (9k, 2026-11-29)
+
+- [ ] `host_mismatch` parks route by the payload's installation and repository keys, which belong to one server; park them with no tenant unless a route names the sending server.
+- [ ] `githubRoute` counts only installation rows when a delivery names an installation id, so a deployment with repository routes only treats an unknown installation as single-tenant; count repository rows too, while an installation match still wins.
+- [ ] `hippo github dlq replay` run with `HIPPO_TENANT=__unroutable__` and `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` set uses the sentinel as the host tenant; pass `allowUnknown: false` in reingest for the sentinel.
+
 ---
 
 ## v1.11.4 (Episode B) — follow-ups for Episode C / future

@@ -162,6 +162,34 @@ describe('POST /v1/connectors/github/events parks in the tenant the delivery rou
     expect(await rows('host-tenant')).toEqual([]);
   });
 
+  it('P8. an unhandled event that routes nowhere parks in the host tenant when GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK is set', async () => {
+    routeRepo('globex/other', 'tenant-b');
+    vi.stubEnv('GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK', 'true');
+
+    await parked(discussionBody({ repoFullName: 'acme/repo' }), 'discussion', 'p8');
+
+    expect(await rows('host-tenant')).toHaveLength(1);
+    expect(await rows('__unroutable__')).toEqual([]);
+    expect(await rows('tenant-b')).toEqual([]);
+  });
+
+  it('P9. the top-level repository routes a parked delivery, not a nested full_name that comes first in the text', async () => {
+    routeRepo('globex/fork', 'tenant-c');
+    routeRepo('acme/repo', 'tenant-b');
+    const body = JSON.stringify({
+      action: 'created',
+      forkee: { full_name: 'globex/fork' },
+      repository: { full_name: 'acme/repo', private: false, owner: { login: 'acme' }, name: 'repo' },
+      sender: { login: 'alice', id: 1 },
+    });
+
+    await parked(body, 'fork', 'p9');
+
+    expect(await rows('tenant-b')).toHaveLength(1);
+    expect(await rows('tenant-c')).toEqual([]);
+    expect(await rows('host-tenant')).toEqual([]);
+  });
+
   it('P6. a body that is not JSON parks unassigned on an install with route rows, even when its text names a routed repository, and keeps that name for triage', async () => {
     routeRepo('acme/repo', 'tenant-b');
 

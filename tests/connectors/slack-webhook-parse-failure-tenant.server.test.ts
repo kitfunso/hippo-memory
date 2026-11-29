@@ -1,17 +1,3 @@
-/**
- * B4 v1.12.6: parse-failure tenant attribution.
- *
- * Pre-v1.12.6 the JSON.parse-catch path in POST /v1/connectors/slack/events
- * wrote DLQ rows with `tenantId = HIPPO_TENANT` regardless of the
- * originating workspace. On a multi-workspace install (slack_workspaces
- * non-empty), a parse failure from workspace A would silently leak into
- * the deployment's tenant DLQ instead of workspace A's tenant DLQ.
- *
- * Fix: the parse-failure path now resolves tenant via the regex-extracted
- * teamIdFromRaw + the same slack_workspaces table the happy path uses.
- * Unknown / un-extractable team → null → '__unroutable__' sentinel.
- */
-
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { serve, type ServerHandle } from '../../src/server.js';
@@ -214,6 +200,18 @@ describe('POST /v1/connectors/slack/events parse-failure tenant attribution', ()
 
     expect(await rowsByTenant('__unroutable__')).toHaveLength(1);
     expect(await rowsByTenant('deployment-default')).toEqual([]);
+    expect(await rowsByTenant('acme')).toEqual([]);
+  });
+
+  it('S3. a non-envelope body naming an unregistered team parks in the host tenant when SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK is set', async () => {
+    registerTeam('T_ACME', 'acme');
+    vi.stubEnv('HIPPO_TENANT', 'deployment-default');
+    vi.stubEnv('SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK', 'true');
+
+    await postNonEnvelope('T_OTHER');
+
+    expect(await rowsByTenant('deployment-default')).toHaveLength(1);
+    expect(await rowsByTenant('__unroutable__')).toEqual([]);
     expect(await rowsByTenant('acme')).toEqual([]);
   });
 });
