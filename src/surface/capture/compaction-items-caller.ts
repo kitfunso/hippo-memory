@@ -46,7 +46,7 @@ export async function saveCompactionItemsForCaller(
     requestId: req.requestId,
     project: req.project.name,
     items: scrubCompactionItems(req.items),
-    owner: key.owner,
+    owner: ctx.actor.subject,
     origins: key.project,
     baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
   });

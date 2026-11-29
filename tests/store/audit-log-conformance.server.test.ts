@@ -9,7 +9,13 @@ import { auditRowsOn } from '../_helpers/audit-rows.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { shareRoot } from '../_helpers/share-root.js';
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { serve, type AuthResolver, type ResolvedBearer } from '../../src/server.js';
+import {
+  captureFailureForCaller,
+  saveCompactionItemsForCaller,
+  serve,
+  type AuthResolver,
+  type ResolvedBearer,
+} from '../../src/server.js';
 import { type AuditEvent, type HippoStore, type KeysetPosition } from '../../src/entry/store-kit.js';
 import { CLEARED_ENV } from '../_helpers/recall-golden-seed.js';
 import {
@@ -27,6 +33,9 @@ import { copyTree } from '../_helpers/copy-tree.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { failure, ITEMS, PROJECT, SHARED_REACH, type CallerContext } from '../_helpers/compaction-callers.js';
+import { sqliteStore } from '../_helpers/test-session.js';
+import { loadConfig } from '../../src/host/config-file.js';
 import * as api from '../../src/api/index.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 
@@ -476,6 +485,19 @@ const actorsOf = (reply: Reply): string[] => [...new Set(rowsOf(reply).map((row)
 const cursorOf = (reply: Reply | undefined): JsonValue | null =>
   reply?.next == null ? null : JSON.parse(Buffer.from(reply.next, 'base64url').toString('utf8'));
 
+function callerContext(root: string, subject: string, owner: string): CallerContext {
+  const store = sqliteStore(root);
+  const config = loadConfig(root);
+  const ledger = { ledger: store.ledger, folderFiles: store.folderFiles, config };
+  return {
+    store,
+    config,
+    tenantId: ORBIT,
+    actor: { subject, role: 'member', owner },
+    reach: { ...SHARED_REACH, ledger },
+  };
+}
+
 const ANA = ['z5', 'z4', 'z3', 'z2', 'z1', 'p1', 'm4', 'm2', 'q1', 'm1'];
 const ORBIT_ROWS = 'z5 z4 y3 z3 y2 z2 y1 z1 p1 x2 m4 m3 ag m2 q1 V1 v1 x1 m1'.split(' ');
 
@@ -585,6 +607,41 @@ describe('GET /v1/audit for a member or viewer', () => {
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.every((row) => row.actor === VIEWER.subject)).toBe(true);
       expect(rows.some((row) => row.op === 'recall')).toBe(true);
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it('lets an owned key read the failure and compaction capture rows it caused, filed under its own subject', async () => {
+    const root = makeRoot('audit-owned-capture', { config: { embeddings: { enabled: false } } });
+    shareRoot(root);
+    vi.stubEnv('HIPPO_HOME', makeRoot('audit-owned-capture-global', { init: false }));
+    const db = openHippoDb(root);
+    const key = createApiKey(db, {
+      tenantId: ORBIT,
+      label: 'owned',
+      role: 'member',
+      ownerSubject: 'person-1',
+      expiresAt: FAR_FUTURE,
+    });
+    closeHippoDb(db);
+    const subject = `api_key:${key.keyId}`;
+    const ctx = callerContext(root, subject, 'person-1');
+    expect(await captureFailureForCaller(ctx, failure())).toEqual({ outcome: 'stored' });
+    const items = { sessionId: 'sA', project: PROJECT, trigger: 'auto', items: ITEMS, requestId: 'cmp-1' };
+    const { written } = await saveCompactionItemsForCaller(ctx, items);
+    expect(written).toBeGreaterThan(0);
+    const handle = await serve({
+      hippoRoot: root,
+      port: 0,
+      rateLimits: { perCaller: 'off', perAddress: 'off' },
+    });
+    try {
+      const res = await fetch(`${handle.url}/v1/audit?op=remember`, {
+        headers: { authorization: `Bearer ${key.plaintext}` },
+      });
+      const rows = rowsOf({ status: res.status, body: await res.json(), next: null });
+      expect(rows.map((row) => row.actor)).toEqual(Array.from({ length: written + 1 }, () => subject));
     } finally {
       await handle.stop();
     }

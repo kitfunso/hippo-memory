@@ -104,7 +104,11 @@ export async function captureFailureForCaller(
   if (earlier !== null && earlier !== 'store-failed') return { outcome: earlier };
   let logged: FailureOutcome = 'store-failed';
   try {
-    const caller = { actor: key.owner, originProject: req.project.name, origins: key.project };
+    const caller = {
+      actor: ctx.actor.subject,
+      originProject: req.project.name,
+      origins: key.project,
+    };
     // No embed: a server process keeps the model off its request path, as lean capture does.
     const outcome =
       failure.skip === null ? await storeLesson(ctx, failure.text, caller) : failure.skip;
