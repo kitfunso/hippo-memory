@@ -73,3 +73,13 @@ targetRules = ["generic-api-key"]
 description = "quarantine edit test: a made-up AWS key the edit's secret scrub must remove"
 paths = ['''^tests/store/quarantine-edit[\w.-]*\.test\.ts$''']
 targetRules = ["aws-access-token"]
+
+[[allowlists]]
+description = "github-link-echo test: made-up PAT and installation token fixtures"
+paths = ['''^tests/(?:[\w-]+/)*github-link-echo[\w.-]*\.test\.ts$''']
+targetRules = ["github-pat", "github-app-token"]
+
+[[allowlists]]
+description = "github-stream-cause test: made-up PAT and installation token fixtures"
+paths = ['''^tests/(?:[\w-]+/)*github-stream-cause[\w.-]*\.test\.ts$''']
+targetRules = ["github-pat", "github-app-token"]
