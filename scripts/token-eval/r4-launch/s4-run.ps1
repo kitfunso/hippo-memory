@@ -75,6 +75,21 @@ if ($Retry -ge 2) { $name = "$name-a$Retry" }
 $expected = "$Root/$name"
 if ($Folder -ne $expected) { Stop-Launch "-Folder $Folder does not match the layout for batch $Batch; expected $expected" }
 if ((Test-Path -LiteralPath "$Folder/run") -or (Test-Path -LiteralPath "$Folder/run.log")) { Stop-Launch "$Folder already holds a run (run/ or run.log); pick a new -Attempt or -Retry" }
+if ($Retry -eq 4 -or $Retry -eq 5) {
+  foreach ($marker in @("$Root/raise/done/$Key-w2", "$Root/raise/done/$Key")) {
+    if (Test-Path -LiteralPath $marker) { Stop-Launch "$marker exists, so $Key is settled and -Retry $Retry would be read as its run (Amendment J or K)" }
+  }
+  $prevFolder = "$Root/raise/$Key-w2-a$($Retry - 1)"
+  $savedCheckout = $env:Z0_CHECKOUT
+  $env:Z0_CHECKOUT = $Checkout
+  $unit = Invoke-Native $GITBASH @("$($PSScriptRoot -replace '\\', '/')/s4-units.sh", 'unit_state', $prevFolder)
+  $env:Z0_CHECKOUT = $savedCheckout
+  $seen = (Lines $unit.out) -join ' '
+  if ($seen -cne "state failed $prevFolder") {
+    $found = if ($seen -cmatch '^state (\S+) ') { $Matches[1] } else { 'unreadable: ' + ((Lines ($unit.out + "`n" + $unit.err)) -join ' ') }
+    Stop-Launch "-Retry $Retry follows a failed attempt only; $prevFolder is in state $found (Amendment J or K)"
+  }
+}
 
 $tasksDir = if (@('smoke', 'pilot', 'effort') -contains $Batch) { 'pilot-tasks' } else { 'tasks' }
 $tasks = "$Root/$tasksDir/$Key/tasks-run.json"

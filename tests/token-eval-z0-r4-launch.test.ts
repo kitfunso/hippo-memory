@@ -195,6 +195,10 @@ function args(over: { root?: Root; key?: string; batch?: string; folder?: string
     ...(root.dry && over.fake !== false ? ['-FakeAgent', world.knobs] : []), ...(root.dry && over.box !== false ? ['-BoxCheck', world.stubBox.ok] : []), ...(over.more ?? []),
   ];
 }
+function attemptFolder(folder: string, state: 'failed' | 'done') {
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(`${folder}/run.log`, state === 'done' ? `Records: ${folder}/run/runs.jsonl\n` : 'the stub run was cut short\n');
+}
 const untouched = (folder: string) => ['run.log', 'run.err', 'run/exit.txt'].every((f) => !existsSync(`${folder}/${f}`)) && !existsSync(`${dirname(folder)}/pids.txt`);
 
 describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 5.1 and this box\'s z0 tools (s3x-env.ps1, poetry-2.5.1, claude.exe, box-check.sh)', () => {
@@ -252,12 +256,16 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
     const good: [string, string[], string][] = [
       ['pilot', ['-Attempt', '2'], `${d}/pilot/${k}-p2`], ['pilot', ['-Retry', '2'], `${d}/pilot/${k}-p1-a2`], ['pilot', ['-Attempt', '3', '-Retry', '3'], `${d}/pilot/${k}-p3-a3`],
       ['2', [], `${d}/batch2/${k}-w1`], ['raise', [], `${d}/raise/${k}-w2`], ['1', ['-OnlySeed', '2'], `${d}/batch1/${k}-e2`], ['raise', ['-OnlySeed', '5', '-Retry', '2'], `${d}/raise/${k}-e5-a2`],
-      ['1', ['-Retry', '2'], `${d}/batch1/${k}-w1-a2`], ['raise', ['-Retry', '4'], `${d}/raise/${k}-w2-a4`], ['raise', ['-Retry', '5'], `${d}/raise/${k}-w2-a5`],
+      ['1', ['-Retry', '2'], `${d}/batch1/${k}-w1-a2`], ['raise', ['-Retry', '4'], `${d}/raise/${k}-w2-a4`],
     ];
+    attemptFolder(`${d}/raise/${k}-w2-a3`, 'failed');
     for (const [batch, more, folder] of good) {
       const r = folderOf(batch, more, folder);
       expect(r.code, `${batch} ${more.join(' ')}: ${r.out}`).toBe(0);
     }
+    attemptFolder(`${d}/raise/${k}-w2-a4`, 'failed');
+    const fifth = folderOf('raise', ['-Retry', '5'], `${d}/raise/${k}-w2-a5`);
+    expect(fifth.code, fifth.out).toBe(0);
     const wrong = folderOf('pilot', [], `${d}/pilot/${k}-p2`);
     expect(wrong.code).toBe(1);
     expect(wrong.out).toContain(`${d}/pilot/${k}-p2`);
@@ -308,17 +316,16 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
     expect(retry.code).toBe(1);
     expect(retry.lines).toHaveLength(1);
     expect(retry.lines[0]).toContain('-Retry 6 must be 2, 3, 4 or 5');
-    const fours: [string, string[], string][] = [['pilot', [], `${d}/pilot/${KEYS.npm}-p1-a4`], ['raise', ['-OnlySeed', '5'], `${d}/raise/${KEYS.npm}-e5-a4`]];
-    for (const [batch, more, folder] of fours) {
-      const four = run(args({ batch, folder, more: [...more, '-Retry', '4', '-DryRun'] }));
-      expect(four.code, `${batch} ${more.join(' ')}`).toBe(1);
-      expect(four.lines).toEqual(['-Retry 4 is for a raise first run only (Amendment J)']);
-    }
-    const fives: [string, string[], string][] = [['pilot', [], `${d}/pilot/${KEYS.npm}-p1-a5`], ['raise', ['-OnlySeed', '5'], `${d}/raise/${KEYS.npm}-e5-a5`]];
-    for (const [batch, more, folder] of fives) {
-      const five = run(args({ batch, folder, more: [...more, '-Retry', '5', '-DryRun'] }));
-      expect(five.code, `${batch} ${more.join(' ')}`).toBe(1);
-      expect(five.lines).toEqual(['-Retry 5 is for a raise first run only (Amendment K)']);
+    const notRaiseFirst: [string, string[], string][] = [
+      ['smoke', [], `${d}/smoke/w1`], ['pilot', [], `${d}/pilot/${KEYS.npm}-p1`], ['effort', ['-Effort', 'low'], `${d}/effort/low-p1`],
+      ['1', [], `${d}/batch1/${KEYS.npm}-w1`], ['2', [], `${d}/batch2/${KEYS.npm}-w1`], ['raise', ['-OnlySeed', '5'], `${d}/raise/${KEYS.npm}-e5`],
+    ];
+    for (const [retry, amendment] of [['4', 'J'], ['5', 'K']]) {
+      for (const [batch, more, base] of notRaiseFirst) {
+        const hand = run(args({ batch, folder: `${base}-a${retry}`, more: [...more, '-Retry', retry, '-DryRun'] }));
+        expect(hand.code, `${batch} ${more.join(' ')} -Retry ${retry}`).toBe(1);
+        expect(hand.lines, `${batch} ${more.join(' ')} -Retry ${retry}`).toEqual([`-Retry ${retry} is for a raise first run only (Amendment ${amendment})`]);
+      }
     }
     const attempt = run(args({ folder: `${d}/smoke/w0`, more: ['-Attempt', '0', '-DryRun'] }));
     expect(attempt.code).toBe(1);
@@ -326,6 +333,31 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
     expect(attempt.lines[0]).toContain('-Attempt 0 must be 1 or more');
     expect(untouched(`${d}/smoke/w1`) && untouched(`${d}/smoke/w0`)).toBe(true);
   }, 240_000);
+
+  it('refuses -Retry 4 and -Retry 5 unless the previous attempt failed and the key has no done marker, each as one stdout line naming the folder and its state, on a dry run too', () => {
+    const d = world.dry.dir;
+    for (const retry of [4, 5]) {
+      const prev = (key: string) => `${d}/raise/${key}-w2-a${retry - 1}`;
+      const launch = (key: string) => run(args({ key, batch: 'raise', folder: `${d}/raise/${key}-w2-a${retry}`, more: ['-Retry', String(retry), '-DryRun'] }));
+      const missing = `hand${retry}none`;
+      const none = launch(missing);
+      expect(none.code, `-Retry ${retry} with no previous folder`).toBe(1);
+      expect(none.lines).toEqual([`-Retry ${retry} follows a failed attempt only; ${prev(missing)} is in state none (Amendment J or K)`]);
+      const finished = `hand${retry}done`;
+      attemptFolder(prev(finished), 'done');
+      const done = launch(finished);
+      expect(done.code, `-Retry ${retry} after a done previous folder`).toBe(1);
+      expect(done.lines).toEqual([`-Retry ${retry} follows a failed attempt only; ${prev(finished)} is in state done (Amendment J or K)`]);
+      for (const [key, marker] of [[`hand${retry}markw`, `hand${retry}markw-w2`], [`hand${retry}markk`, `hand${retry}markk`]]) {
+        attemptFolder(prev(key), 'failed');
+        mkdirSync(`${d}/raise/done`, { recursive: true });
+        writeFileSync(`${d}/raise/done/${marker}`, 'marked\n');
+        const marked = launch(key);
+        expect(marked.code, `-Retry ${retry} with done/${marker}`).toBe(1);
+        expect(marked.lines).toEqual([`${d}/raise/done/${marker} exists, so ${key} is settled and -Retry ${retry} would be read as its run (Amendment J or K)`]);
+      }
+    }
+  }, 360_000);
 
   it('a DRYRUN root needs -FakeAgent, and a real-shaped root refuses -FakeAgent and -BoxCheck, each with exit 1 and nothing started', () => {
     const noFake = run(args({ fake: false, more: ['-DryRun'] }));

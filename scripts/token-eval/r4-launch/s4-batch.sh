@@ -97,7 +97,16 @@ end_cmd() {
   [ "$CMD_RC" = 0 ] || die "BATCH $N END FAILED: $1 exit $CMD_RC"
 }
 
-current_of() { if [ -d "$1-a5" ]; then CUR=$1-a5; elif [ -d "$1-a4" ]; then CUR=$1-a4; elif [ -d "$1-a3" ]; then CUR=$1-a3; elif [ -d "$1-a2" ]; then CUR=$1-a2; else CUR=$1; fi; }
+current_of() {
+  local f prev
+  if [[ $1 != "$ROOT"/raise/*-w2 ]]; then
+    for f in "$1-a5" "$1-a4"; do [ ! -d "$f" ] || die "BATCH $N: ${f##*/} is out of scope; -a4 and -a5 are for raise first runs only (Amendment J or K)"; done
+  fi
+  if [ -d "$1-a5" ]; then CUR=$1-a5; elif [ -d "$1-a4" ]; then CUR=$1-a4; elif [ -d "$1-a3" ]; then CUR=$1-a3; elif [ -d "$1-a2" ]; then CUR=$1-a2; else CUR=$1; fi
+  case $CUR in *-a4) prev=${CUR%-a4}-a3 ;; *-a5) prev=${CUR%-a5}-a4 ;; *) return 0 ;; esac
+  state_of "$prev"
+  [ "$STATE" = failed ] || die "BATCH $N: ${CUR##*/} follows ${prev##*/} in state $STATE; a hand retry follows a failed attempt only (Amendment J or K)"
+}
 next_retry() { case $1 in *-a2) NEXT=${1%-a2}-a3 ;; *-a3 | *-a4 | *-a5) NEXT=$1 ;; *) NEXT=$1-a2 ;; esac; }
 state_of() {
   local out
