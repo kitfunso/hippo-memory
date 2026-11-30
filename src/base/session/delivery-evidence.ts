@@ -1,0 +1,129 @@
+import type {
+  DeliveryBlockState,
+  DeliveryEventType,
+  DeliverySessionState,
+  DeliveryWriteStore,
+} from './delivery.js';
+
+/** `emitted` is hippo's own record that the block was sent; `confirmed` adds the host's record
+ * that the model received it. */
+export type DeliveryConfirmation = 'emitted' | 'confirmed';
+
+/** One memory a turn delivered. */
+export interface DeliveredId {
+  memoryId: string;
+  outcome: 'emitted' | 'reused';
+  sourceStore: DeliveryWriteStore;
+  confirmation: DeliveryConfirmation;
+}
+
+/** One ledger event of the session, with the memories it delivered. */
+export interface DeliveryTurn {
+  eventId: number;
+  ts: string;
+  eventType: DeliveryEventType;
+  blockState: DeliveryBlockState;
+  ids: DeliveredId[];
+}
+
+/** A tool failure the session logged. */
+export interface DeliveryToolFailure {
+  eventId: number;
+  ts: string;
+  failureId: number | null;
+  toolUseId: string | null;
+}
+
+/** A link from the session to an artifact it produced. */
+export interface SessionLink {
+  eventId: number;
+  ts: string;
+  artifactRef: string;
+}
+
+/** What the ledger cannot say about the session: `no-ledger-rows` (ledger off, or no event for
+ * the session) and `no-ledger-table` (a store that never ran the ledger's migration). */
+export type DeliveryGap = 'no-ledger-rows' | 'no-ledger-table';
+
+/** What one session was delivered, read from the delivery ledger. `turns` are in `(ts, id)`
+ * order; `subagentEvents` counts the sub-agent events that are not turns. */
+export interface DeliveryEvidence {
+  sessionId: string;
+  turns: DeliveryTurn[];
+  toolFailures: DeliveryToolFailure[];
+  links: SessionLink[];
+  subagentEvents: number;
+  gaps: DeliveryGap[];
+}
+
+// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
+/** One ledger event as the reader selects it. */
+export interface DeliveryEventRecord {
+  id: number;
+  ts: string;
+  eventType: DeliveryEventType;
+  blockState: DeliveryBlockState;
+  sessionState: DeliverySessionState;
+  toolUseId: string | null;
+  failureId: number | null;
+}
+
+// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
+/** One delivered candidate row as the reader selects it. */
+export interface DeliveryCandidateRecord {
+  eventId: number;
+  memoryId: string;
+  sourceStore: DeliveryWriteStore;
+  outcome: 'emitted' | 'reused';
+}
+
+/**
+ * The evidence for `sessionId` from its ledger rows. `events` come in `(ts, id)` order and hold no
+ * duplicate rows. A confirmed event confirms the ids it emitted; an id it reused stays emitted.
+ */
+export function assembleDeliveryEvidence(
+  sessionId: string,
+  events: readonly DeliveryEventRecord[],
+  candidates: readonly DeliveryCandidateRecord[],
+  confirms: readonly number[] = [],
+  links: readonly SessionLink[] = [],
+): DeliveryEvidence {
+  const confirmed = new Set(confirms);
+  const idsOf = new Map<number, DeliveredId[]>();
+  for (const c of candidates) {
+    const ids = idsOf.get(c.eventId) ?? [];
+    ids.push({
+      memoryId: c.memoryId,
+      outcome: c.outcome,
+      sourceStore: c.sourceStore,
+      confirmation: c.outcome === 'emitted' && confirmed.has(c.eventId) ? 'confirmed' : 'emitted',
+    });
+    idsOf.set(c.eventId, ids);
+  }
+  const turns: DeliveryTurn[] = [];
+  const toolFailures: DeliveryToolFailure[] = [];
+  let subagentEvents = 0;
+  for (const e of events) {
+    if (e.sessionState === 'subagent') {
+      subagentEvents += 1;
+    } else if (e.eventType === 'tool-failure') {
+      toolFailures.push({
+        eventId: e.id,
+        ts: e.ts,
+        failureId: e.failureId,
+        toolUseId: e.toolUseId,
+      });
+    } else {
+      const { id: eventId, ts, eventType, blockState } = e;
+      turns.push({ eventId, ts, eventType, blockState, ids: idsOf.get(eventId) ?? [] });
+    }
+  }
+  return {
+    sessionId,
+    turns,
+    toolFailures,
+    links: [...links],
+    subagentEvents,
+    gaps: events.length === 0 ? ['no-ledger-rows'] : [],
+  };
+}
