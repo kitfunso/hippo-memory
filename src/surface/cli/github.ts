@@ -6,8 +6,15 @@ import {
   envGitHubWebhookSecret,
 } from '../../base/util/env.js';
 import { adminActor } from '../../api/index.js';
-import { backfillRepo } from '../connectors/github/backfill.js';
-import { realGitHubFetcher } from '../connectors/github/octokit-client.js';
+import { backfillRepo, type BackfillResult } from '../connectors/github/backfill.js';
+import { backfillLessons } from '../connectors/github/lesson-backfill.js';
+import { ingestPushLessons } from '../connectors/github/lessons.js';
+import {
+  noRedirectGitHubFetcher,
+  realGitHubCommitFetcher,
+  realGitHubFetcher,
+  type GitHubTokenSource,
+} from '../connectors/github/octokit-client.js';
 import { listDlq } from '../connectors/dlq.js';
 import { githubDlq, replayGithubDlqEntry, type IngestHook } from '../connectors/github/dlq.js';
 import { ingestEvent, githubEventRef, type IngestEvent } from '../connectors/github/ingest.js';
@@ -26,9 +33,12 @@ import {
   isGitHubIssueCommentEvent,
   isGitHubPullRequestEvent,
   isGitHubPullRequestReviewCommentEvent,
+  isGitHubPushEvent,
+  type GitHubPushEvent,
 } from '../connectors/github/types.js';
 import type { JsonValue } from '../../base/util/json.js';
-import { type CliFlags, type CommandContext, stringFlag } from './flag-values.js';
+import type { ConnectorContext } from '../connectors/ingest.js';
+import { type CliFlags, type CommandContext, boolFlag, stringFlag } from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import {
@@ -62,10 +72,14 @@ function parsedToIngestEvent(parsed: JsonValue, eventName: string): IngestEvent 
 }
 
 export function printGitHubBackfillUsage(): void {
-  console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>]');
+  console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]');
   console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
   console.log('  --since  Initial high-water-mark for first run (optional, ISO 8601)');
   console.log('  --max    Cap items per stream (optional, integer)');
+  console.log('  --lessons  Also write revert and CODEOWNERS lessons from default-branch commits.');
+  console.log(
+    '           Window: --since on every run, else 30 days; the three streams use --since on their first run only.',
+  );
   console.log('  Auth: GITHUB_TOKEN with repo read scope, or a GitHub App: GITHUB_APP_ID,');
   console.log(
     '  GITHUB_APP_PRIVATE_KEY_FILE (the path to its .pem) and GITHUB_APP_INSTALLATION_ID',
@@ -108,6 +122,34 @@ function githubAuthOrExit(input: GitHubAuthInput): GitHubAuth {
   }
 }
 
+interface LessonPassInput {
+  readonly repo: string;
+  readonly source: GitHubTokenSource;
+  readonly sinceIso: string | undefined;
+  readonly site: GitHubSite;
+}
+
+async function runLessonPass(
+  ctx: ConnectorContext,
+  input: LessonPassInput,
+  result: BackfillResult,
+): Promise<void> {
+  try {
+    const lessons = await backfillLessons(ctx, {
+      repoFullName: input.repo,
+      listFetcher: noRedirectGitHubFetcher,
+      commitFetcher: realGitHubCommitFetcher,
+      tokenSource: input.source,
+      sinceIso: input.sinceIso,
+      site: input.site,
+    });
+    console.log(JSON.stringify({ ...result, lessons }, null, 2));
+  } catch (e) {
+    console.log(JSON.stringify({ ...result, lessons: null }, null, 2));
+    throw e;
+  }
+}
+
 async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise<void> {
   const repo = stringFlag(flags, 'repo');
   if (repo === undefined || !isGitHubRepoFullName(repo)) {
@@ -132,7 +174,11 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
       site,
       trustedUserIds,
     });
-    console.log(JSON.stringify(result, null, 2));
+    if (boolFlag(flags, 'lessons')) {
+      await runLessonPass(ctx, { repo, source: tokenSource, sinceIso, site }, result);
+    } else {
+      console.log(JSON.stringify(result, null, 2));
+    }
   } catch (e) {
     console.error('backfill failed:', errorMessage(e));
     log.warn(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
@@ -175,16 +221,27 @@ export function parseParkedPayload(rawPayload: string): JsonValue {
   }
 }
 
+async function replayPush(
+  ctx: ConnectorContext,
+  payload: GitHubPushEvent,
+  deliveryId: string,
+  site: GitHubSite,
+): Promise<{ memoryId: string | null }> {
+  const { memoryIds } = await ingestPushLessons(ctx, payload, { site, deliveryId });
+  return { memoryId: memoryIds[0] ?? null };
+}
+
 function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<number>): IngestHook {
   const { host, ownsBareRefs } = site;
   return async (innerCtx, args) => {
     const parsed = parseParkedPayload(args.rawPayload);
+    if (args.eventName === 'push' && isGitHubPushEvent(parsed, 'push')) {
+      return replayPush(innerCtx, parsed, args.deliveryId, site);
+    }
     const event = parsedToIngestEvent(parsed, args.eventName);
     if (!event) {
       return { memoryId: null };
     }
-    // A replayed comment `.deleted` row must route to the deletion handler, NOT to ingestEvent, which
-    // would write the deleted comment as a NEW raw memory instead of archiving the matching ones.
     if (
       (event.eventName === 'issue_comment' || event.eventName === 'pull_request_review_comment') &&
       event.payload.action === 'deleted'
@@ -201,8 +258,6 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
         eventName: event.eventName,
         ownsBareRefs,
       });
-      // archivedCount maps to memoryId only loosely (the archive can affect multiple rows), so return
-      // null; the replay audit trail is github_dlq.retry_count + retried_at.
       return { memoryId: r.archivedCount > 0 ? 'archived' : null };
     }
     const r = await ingestEvent(innerCtx, {
@@ -211,7 +266,6 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
       deliveryId: args.deliveryId,
       host,
       ownsBareRefs,
-      // The parked row keeps no header, so the payload's repository host alone says the server.
       trustedUserIds: payloadFromSite(host, payloadHost(parsed))
         ? trustedUserIds
         : NO_TRUSTED_USER_IDS,

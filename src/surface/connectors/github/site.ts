@@ -20,6 +20,10 @@ export const GITHUB_COM: GitHubSite = {
   ownsBareRefs: false,
 };
 
+export function githubWebOrigin(site: GitHubSite): string {
+  return site.host === undefined ? 'https://github.com' : new URL(site.apiBase).origin;
+}
+
 const SETTING = 'GITHUB_ENTERPRISE_URL';
 const BARE_SETTING = 'GITHUB_ENTERPRISE_BARE_REFS_HOST';
 

@@ -1,7 +1,6 @@
-// A GitHub Enterprise Server on 127.0.0.1: the App token mint, the repo installation lookup and the three backfill list
-// streams, so App auth runs through the real fetcher with no network. Callers fill the reply queues before they run.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { JsonValue } from '../../src/base/util/json.js';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ISSUE_TIME = '2026-11-22T11:00:00Z';
@@ -37,7 +36,24 @@ export interface FakeGitHub {
   close(): Promise<void>;
 }
 
+export interface FakeRefusal {
+  readonly route: 'list' | 'detail';
+  readonly status: number;
+  readonly headers?: Record<string, string>;
+  readonly times: number;
+}
+
+export interface FakeCommits {
+  readonly lists?: Record<string, JsonValue[]>;
+  readonly detail?: Record<string, JsonValue>;
+  readonly detailPages?: Record<string, JsonValue[]>;
+  readonly redirect?: 'list' | 'detail';
+  readonly listNext?: string;
+  readonly refuse?: FakeRefusal;
+}
+
 export interface FakeGitHubOptions {
+  readonly commits?: FakeCommits;
   readonly installationId?: number;
   readonly onRequest?: (method: string, path: string) => void;
 }
@@ -55,6 +71,55 @@ function item(kind: 'issue' | 'issueComment' | 'prComment', base: string) {
   return { id: 7, body: 'a comment', user, updated_at: ISSUE_TIME, ...link };
 }
 
+interface CommitsReply {
+  readonly status: number;
+  readonly body: string;
+  readonly headers: Record<string, string>;
+}
+
+const OK = 200;
+
+type CommitsState = FakeCommits & { root: string; refused: { count: number } };
+
+function detailReply(
+  sha: string,
+  pathname: string,
+  search: URLSearchParams,
+  commits: CommitsState,
+): CommitsReply | undefined {
+  const pages = commits.detailPages?.[sha];
+  if (pages === undefined) {
+    const detail = commits.detail?.[sha];
+    return detail === undefined ? undefined : { status: OK, body: JSON.stringify(detail), headers: {} };
+  }
+  const page = Number(search.get('page') ?? '1');
+  const more = page < pages.length;
+  const headers: Record<string, string> = more
+    ? { link: `<${commits.root}${pathname}?page=${page + 1}>; rel="next"` }
+    : {};
+  return { status: OK, body: JSON.stringify(pages[page - 1] ?? {}), headers };
+}
+
+function commitsReply(pathname: string, search: URLSearchParams, commits: CommitsState): CommitsReply | undefined {
+  const m = /^\/api\/v3\/repos\/[^/]+\/[^/]+\/commits(?:\/([^/]+))?$/.exec(pathname);
+  if (m === null) return undefined;
+  const sha = m[1];
+  const route = sha === undefined ? 'list' : 'detail';
+  if (commits.redirect === route) {
+    return { status: 302, body: '', headers: { location: `${commits.root}/elsewhere` } };
+  }
+  const { refuse } = commits;
+  if (refuse?.route === route && commits.refused.count < refuse.times) {
+    commits.refused.count++;
+    return { status: refuse.status, body: '{"message":"secret-reply-text"}', headers: refuse.headers ?? {} };
+  }
+  if (sha !== undefined) return detailReply(sha, pathname, search, commits);
+  const key = `${search.get('path') ?? ''}|${search.get('sha') ?? ''}`;
+  const headers: Record<string, string> =
+    commits.listNext === undefined ? {} : { link: `<${commits.listNext}>; rel="next"` };
+  return { status: OK, body: JSON.stringify(commits.lists?.[key] ?? []), headers };
+}
+
 function listBody(pathname: string, base: string): string | undefined {
   if (pathname.endsWith('/issues/comments')) return JSON.stringify([item('issueComment', base)]);
   if (pathname.endsWith('/pulls/comments')) return JSON.stringify([item('prComment', base)]);
@@ -63,10 +128,11 @@ function listBody(pathname: string, base: string): string | undefined {
 }
 
 export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<FakeGitHub> {
-  const { installationId = 42, onRequest } = options;
+  const { installationId = 42, onRequest, commits } = options;
   const requests: FakeRequest[] = [];
   const mintReplies: MintReply[] = [];
   const lookupReplies: LookupReply[] = [{ status: 200, id: installationId }];
+  const refused = { count: 0 };
   let root = '';
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -74,7 +140,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     req.on('end', () => {
       const method = req.method ?? 'GET';
       const path = req.url ?? '/';
-      const { pathname } = new URL(path, root);
+      const { pathname, searchParams } = new URL(path, root);
       requests.push({
         method,
         path,
@@ -83,8 +149,8 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         body: Buffer.concat(chunks).toString('utf8'),
       });
       onRequest?.(method, path);
-      const send = (status: number, body: string, location?: string): void => {
-        res.writeHead(status, location === undefined ? {} : { location }).end(body);
+      const send = (status: number, body: string, headers: Record<string, string> = {}): void => {
+        res.writeHead(status, headers).end(body);
       };
       if (pathname === '/elsewhere') {
         if (method === 'GET') return send(200, JSON.stringify({ id: 99 }));
@@ -96,14 +162,17 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         if (reply === undefined) return send(400, 'no mint reply queued');
         const json = reply.token !== undefined || reply.expiresAt !== undefined;
         const body = json ? JSON.stringify({ token: reply.token, expires_at: reply.expiresAt }) : (reply.body ?? '');
-        return send(reply.status, body, reply.location);
+        return send(reply.status, body, reply.location === undefined ? {} : { location: reply.location });
       }
       if (method === 'GET' && /^\/api\/v3\/repos\/[^/]+\/[^/]+\/installation$/.test(pathname)) {
         const reply = nextReply(lookupReplies);
         if (reply === undefined) return send(400, 'no lookup reply queued');
         const body = reply.id === undefined ? (reply.body ?? '') : JSON.stringify({ id: reply.id });
-        return send(reply.status, body, reply.location);
+        return send(reply.status, body, reply.location === undefined ? {} : { location: reply.location });
       }
+      const state = commits && { ...commits, root, refused };
+      const commit = method === 'GET' && state ? commitsReply(pathname, searchParams, state) : undefined;
+      if (commit !== undefined) return send(commit.status, commit.body, commit.headers);
       const list = method === 'GET' ? listBody(pathname, `${root}/api/v3/repos/acme/demo`) : undefined;
       if (list !== undefined) return send(200, list);
       send(404, '{"message":"Not Found"}');

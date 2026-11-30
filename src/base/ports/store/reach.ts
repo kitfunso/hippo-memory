@@ -32,6 +32,5 @@ export interface StoreReach {
   readonly global?: FolderStore<StoreWith<GlobalGroup>>;
   // The primary store has local files, whose folder `hippo embed` and sleep reach.
   readonly isHippoDb?: boolean;
-  // Where share, promote and sync write; perhaps not created.
   readonly globalTarget?: FolderStore<StoreWith<GlobalTargetGroup>>;
 }

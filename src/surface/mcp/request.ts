@@ -35,7 +35,7 @@ import {
 import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API, WRITE_TOOLS } from './tools.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
-import { readOnlyOf } from '../../api/types.js';
+import { readOnlyOf, sharedStoreOf } from '../../api/types.js';
 import { runRecallTool, runAssembleTool, runDrillTool, runContextTool } from './recall-tools.js';
 import { runRememberTool, runOutcomeTool, runLearnTool } from './memory-tools.js';
 import {
@@ -101,14 +101,11 @@ function needing<G extends OptionalGroup>(needs: readonly G[], run: GroupToolHan
   };
 }
 
-/** A tool that runs only under a folder store with a global store in its reach. */
 function localTool(run: LocalToolHandler): ToolRow {
-  const on = (ctx: McpCaller, store: StoreWith<'folderFiles'>): ToolRun | undefined => {
-    const globalTarget = globalTargetOf(ctx);
-    return globalTarget === undefined
+  const on = (ctx: McpCaller, store: StoreWith<'folderFiles'>): ToolRun | undefined =>
+    globalTargetOf(ctx) === undefined && !sharedStoreOf(ctx)
       ? undefined
-      : (args) => run({ ...toolCall(ctx), args, store, globalTarget });
-  };
+      : (args) => run({ ...toolCall(ctx), args, store });
   return {
     bind: (proved) =>
       hasGroup(proved, 'folderFiles') ? (ctx) => on(ctx, ctx.storeFor(proved)) : undefined,

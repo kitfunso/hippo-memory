@@ -18,6 +18,8 @@ import {
   isGitHubIssueCommentEvent,
   isGitHubPullRequestEvent,
   isGitHubPullRequestReviewCommentEvent,
+  isGitHubPushEvent,
+  type GitHubPushEvent,
   type GitHubWebhookEnvelope,
 } from './types.js';
 import {
@@ -36,6 +38,7 @@ import {
 } from './site.js';
 import { NO_TRUSTED_USER_IDS } from './transform.js';
 import { handleCommentDeleted as handleGitHubCommentDeleted } from './deletion.js';
+import { ingestPushLessons } from './lessons.js';
 import { parkInDlq } from '../dlq.js';
 import { githubDlq, type DlqBucket } from './dlq.js';
 import { routingOf, routingOfParsed, type DlqRouting } from './routing.js';
@@ -47,6 +50,7 @@ import {
   isHeaderString,
   closeIfBodyUnread,
   readWebhookBody,
+  sendJson,
   type WebhookRequest,
 } from '../../http/http-util.js';
 import { type JsonValue, tryParseJson } from '../../../base/util/json.js';
@@ -201,6 +205,7 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
   'issue_comment',
   'pull_request',
   'pull_request_review_comment',
+  'push',
 ]);
 
 type SignedEnvelope = JsonValue & GitHubWebhookEnvelope;
@@ -400,6 +405,8 @@ async function dispatchGitHubEvent({
     });
   } else if (action.kind === 'archive-comment') {
     await answerCommentDeleted(d, ctx, action, deliveryId);
+  } else if (action.kind === 'push-lessons') {
+    await answerPush(d, ctx, action.payload, deliveryId);
   } else {
     const r = await ingestGitHubEvent(ctx, {
       event: action.event,
@@ -417,14 +424,38 @@ async function dispatchGitHubEvent({
   return true;
 }
 
-/** What a signed delivery asks for once its body has matched its event header. */
+async function answerPush(
+  d: SignedDelivery,
+  ctx: ConnectorContext,
+  payload: GitHubPushEvent,
+  deliveryId: string,
+): Promise<void> {
+  const { ingested } = await ingestPushLessons(ctx, payload, { site: d.site, deliveryId });
+  sendJson(d.res, 200, {
+    ok: true,
+    status: ingested > 0 ? 'ingested' : 'skipped',
+    lessons: ingested,
+  });
+}
+
 type DeliveryAction =
   | { kind: 'ingest'; event: GitHubIngestEvent }
+  | { kind: 'push-lessons'; payload: GitHubPushEvent }
   | { kind: 'archive-comment'; eventName: string; artifactRef: string; updatedAt: string | null }
   | { kind: 'manual-review' };
 
-// Dispatch by event header. Type guards cross-check the body shape against the header so a payload
-// of one event type cannot satisfy another's guard.
+function commentDeletedAction(
+  event: Extract<GitHubIngestEvent, { eventName: 'issue_comment' | 'pull_request_review_comment' }>,
+  host: string | undefined,
+): DeliveryAction {
+  return {
+    kind: 'archive-comment',
+    eventName: event.eventName,
+    artifactRef: githubEventRef(event, host),
+    updatedAt: event.payload.comment.updated_at ?? null,
+  };
+}
+
 function deliveryAction(
   eventName: string | null,
   body: SignedEnvelope,
@@ -437,13 +468,7 @@ function deliveryAction(
 
   if (eventName === 'issue_comment' && isGitHubIssueCommentEvent(body, 'issue_comment')) {
     if (body.action === 'deleted') {
-      const artifactRef = githubEventRef({ eventName: 'issue_comment', payload: body }, host);
-      return {
-        kind: 'archive-comment',
-        eventName,
-        artifactRef,
-        updatedAt: body.comment.updated_at ?? null,
-      };
+      return commentDeletedAction({ eventName: 'issue_comment', payload: body }, host);
     }
     return { kind: 'ingest', event: { eventName: 'issue_comment', payload: body } };
   }
@@ -457,19 +482,16 @@ function deliveryAction(
     isGitHubPullRequestReviewCommentEvent(body, 'pull_request_review_comment')
   ) {
     if (body.action === 'deleted') {
-      const artifactRef = githubEventRef(
+      return commentDeletedAction(
         { eventName: 'pull_request_review_comment', payload: body },
         host,
       );
-      // Same "deleted:" key namespace as the issue_comment branch above.
-      return {
-        kind: 'archive-comment',
-        eventName,
-        artifactRef,
-        updatedAt: body.comment.updated_at ?? null,
-      };
     }
     return { kind: 'ingest', event: { eventName: 'pull_request_review_comment', payload: body } };
+  }
+
+  if (eventName === 'push' && isGitHubPushEvent(body, 'push')) {
+    return { kind: 'push-lessons', payload: body };
   }
   return null;
 }

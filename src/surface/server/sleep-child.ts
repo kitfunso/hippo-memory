@@ -35,8 +35,6 @@ const storeIn = (session: StoreSession) => (root: string) =>
 const childHost = createHost();
 const childInfra = rootInfra(childHost);
 
-/** The served sleep, with the reach `hippo sleep` probes, so it shares into the same global
- * store. */
 function sleepJob(
   { hippoRoot, ...job }: Extract<SleepJob, { kind: 'sleep' }>,
   session: StoreSession,
@@ -46,7 +44,7 @@ function sleepJob(
   const config = loadConfig(hippoRoot);
   const infra = childInfra();
   const reach = contextReach(
-    defaultReach({ hippoRoot, store, shared: undefined, openGlobal: storeAt, host: childHost }),
+    defaultReach({ hippoRoot, store, shared: job.shared, openGlobal: storeAt, host: childHost }),
     loadConfig,
     infra.embedderFor,
     { ledger: store.ledger, folderFiles: store.folderFiles, config },
