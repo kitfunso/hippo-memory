@@ -70,19 +70,20 @@ export function quarantineScopeFor(original: string | null): string {
 /** Recall scope filter: 'default-deny' (exclude RECALL_DEFAULT_DENY_SCOPES), 'exact' (scope =
  * value), 'default-deny-or-exact' (both; CLI `--scope`); a store's reads apply it as data. */
 export type RecallScopeFilter =
-  | { mode: 'default-deny'; ownScope?: string }
+  | { mode: 'default-deny'; ownScope?: string; grants?: readonly string[] }
   | { mode: 'exact'; value: string }
   | { mode: 'default-deny-or-exact'; value: string; ownScope?: string };
 
-/** None requested is default-deny; 'exact' narrows to the request; 'additive' adds it to the
- * default set, unless it is personal, which only `ownScope` opens. */
 export function recallScopeFilter(
   requestedScope: string | undefined,
   mode: 'exact' | 'additive',
   ownScope?: string,
+  grants?: readonly string[],
 ): RecallScopeFilter {
   if (!requestedScope || (mode === 'additive' && isPersonalScope(requestedScope))) {
-    return { mode: 'default-deny', ownScope };
+    return mode === 'exact' && grants !== undefined && grants.length > 0
+      ? { mode: 'default-deny', ownScope, grants }
+      : { mode: 'default-deny', ownScope };
   }
   return mode === 'additive'
     ? { mode: 'default-deny-or-exact', value: requestedScope, ownScope }
@@ -111,17 +112,23 @@ export function ownScopeTouches(ownScope: string | null, scope: string | null): 
 
 /** JS half of the recall default-deny rule (SQL half: `listSearchRows`). A non-empty `requested`
  * needs an exact match; otherwise `<source>:private:*` and `RECALL_DEFAULT_DENY_SCOPES` buckets are
- * denied, while null, public scopes and the caller's `ownScope` pass.
+ * denied, while null, public scopes, the caller's `ownScope` and each scope in `grants`
+ * (scopeGranted) pass.
  */
 export function passesScopeFilterForRecall(
   scope: string | null,
   requested: string | undefined,
   ownScope?: string | null,
+  grants?: readonly string[],
 ): boolean {
   if (requested !== undefined && requested !== '') {
     return scope === requested;
   }
-  return !isRestrictedScope(scope) || (ownScope != null && scope === ownScope);
+  return (
+    !isRestrictedScope(scope) ||
+    (ownScope != null && scope === ownScope) ||
+    scopeGranted(grants, scope)
+  );
 }
 
 /**
@@ -296,6 +303,14 @@ export function assertScopeRequestAllowed(actor: ScopeActor, requested: string |
   if (requested === undefined || requested === '') return;
   if (canReadScope(actor, requested)) return;
   throw new ScopeForbiddenError(requested);
+}
+
+export function recallGrantsOf(actor: ScopeActor): readonly string[] | undefined {
+  if (actor.role === 'admin') return undefined;
+  const grants = [...new Set(actor.scopes ?? [])].filter(
+    (scope) => isRestrictedScope(scope) && !isPersonalScope(scope),
+  );
+  return grants.length > 0 ? grants : undefined;
 }
 
 /** Scope a derived row keeps from one source: the restricted scope itself, else null. */

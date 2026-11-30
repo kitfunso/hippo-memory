@@ -21,7 +21,8 @@ export interface VectorReads {
   ): Promise<Map<string, StoredParts[P]>>;
   /** The `spec.limit ?? VECTOR_CANDIDATE_LIMIT` rows nearest `queryVector` by `rankVectorRows`,
    * filtered by tenant (when set), kind != 'archived', superseded only with `includeSuperseded`,
-   * scope per `RecallScopeFilter`, and origin '' or listed (when `spec.origin` is set). */
+   * scope per `RecallScopeFilter`, its `grants` included, and origin '' or listed (when
+   * `spec.origin` is set). */
   nearestEntries(queryVector: readonly number[], spec: VectorCandidateSpec): Promise<MemoryEntry[]>;
 }
 

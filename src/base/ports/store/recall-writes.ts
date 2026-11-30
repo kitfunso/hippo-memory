@@ -14,6 +14,10 @@ export interface RecallSearchArgs {
   /** The caller's personal scope, which the default deny admits; undefined admits no personal
    * row. */
   readonly ownScope: string | undefined;
+  /** Restricted scopes the default deny also admits under explicitScopeMode 'exact' with no
+   * requestedScope: exact matches, never a personal scope (scopeGranted). A store that ignores it
+   * admits none of them. */
+  readonly grants?: readonly string[];
 }
 
 /** Everything one recall writes once its reply is decided, so a store writes it on one

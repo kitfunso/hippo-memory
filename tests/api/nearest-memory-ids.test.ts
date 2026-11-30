@@ -55,6 +55,10 @@ describe('nearestMemoryIds', () => {
       nearestMemoryIds(member, [1, 0, 0], spec({ scope: { mode: 'default-deny', ownScope: TEAM_B } })),
     ).rejects.toBeInstanceOf(ScopeForbiddenError);
     expect(await nearestMemoryIds(granted, [1, 0, 0], teamB)).toEqual(['team-b']);
+
+    const grantedDefault = spec({ scope: { mode: 'default-deny', grants: [TEAM_B] } });
+    await expect(nearestMemoryIds(member, [1, 0, 0], grantedDefault)).rejects.toBeInstanceOf(ScopeForbiddenError);
+    expect(await nearestMemoryIds(granted, [1, 0, 0], grantedDefault)).toContain('team-b');
   });
 
   it('refuses a read on a shared store that names no project', async () => {

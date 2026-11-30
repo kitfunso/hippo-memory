@@ -55,12 +55,10 @@ export function poolScope(opts: RankRecallOptions): PoolScope {
   };
 }
 
-/** The JS half of the load's scope rule: the CLI's additive unlock, or an API caller's exact
- * scope and own scope. */
 function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
   const { requested } = poolScope(opts);
   return opts.scopeMode === 'exact'
-    ? (e) => passesScopeFilterForRecall(e.scope ?? null, requested, opts.ownScope)
+    ? (e) => passesScopeFilterForRecall(e.scope ?? null, requested, opts.ownScope, opts.grants)
     : (e) => passesCliRecallScopeFilter(e.scope ?? null, requested);
 }
 
@@ -78,16 +76,13 @@ export async function loadRecallPool(
     includeSuperseded: loadSuperseded,
     originProjects: opts.originProjects,
     ownScope: opts.ownScope,
+    ...(opts.grants && { grants: opts.grants }),
   };
-  // The two stores are independent, so their reads overlap; Promise.all keeps the local-then-global
-  // order.
   const reads = await Promise.all([
     ctx.store.searchRecallEntries(opts.query, load),
     ctx.global ? ctx.global.store.searchRecallEntries(opts.query, load) : Promise.resolve([]),
   ]);
   let [local, global] = reads;
-  // The SQL load already left out some rows, so the total is taken before the JS filters, which
-  // normally drop nothing.
   const total = local.length + global.length;
   const passes = poolAdmits(opts);
   local = local.filter(passes);
@@ -203,7 +198,7 @@ function poolVectorCandidates(ctx: RankRecallCtx, opts: RankRecallOptions): Hybr
   const { requested, loadSuperseded } = poolScope(opts);
   return {
     tenantId: ctx.tenantId,
-    scope: recallScopeFilter(requested, opts.scopeMode ?? 'additive', opts.ownScope),
+    scope: recallScopeFilter(requested, opts.scopeMode ?? 'additive', opts.ownScope, opts.grants),
     includeSuperseded: loadSuperseded,
     origin: opts.originProjects,
     admit: poolAdmits(opts),

@@ -37,8 +37,6 @@ import { LIKE_WINDOW_ROWS, LIKE_WINDOW_TERMS } from '../../rules/windows.js';
 import { splitLikeTerms } from '../../rules/like-terms.js';
 import { interleaveRows } from '../../../base/util/interleave.js';
 
-/** The recall scope rule for a table column prefix (`m.` or none); `passesScopeFilterForRecall`
- * in recall-scope.ts is its JS twin. */
 function recallScopeClause(
   col: 'm.' | '',
   scopeFilter: RecallScopeFilter | undefined,
@@ -47,12 +45,14 @@ function recallScopeClause(
   if (scopeFilter.mode === 'exact') {
     return { sql: ` AND ${col}scope = ?`, params: [scopeFilter.value] };
   }
-  const admit = scopeAdmitSql(col, scopeFilter.ownScope);
+  const admit = scopeAdmitSql(
+    col,
+    scopeFilter.ownScope,
+    scopeFilter.mode === 'default-deny' ? scopeFilter.grants : undefined,
+  );
   if (scopeFilter.mode === 'default-deny') {
     return { sql: ` AND ${admit.sql}`, params: admit.params };
   }
-  // The trailing arm keeps a deliberately requested scope loadable, private or quarantined
-  // included.
   return {
     sql: ` AND (${admit.sql} OR ${col}scope = ?)`,
     params: [...admit.params, scopeFilter.value],
@@ -349,8 +349,6 @@ export function listRecallEntries(
   return listRecallEntriesWithout(db, query, options, []);
 }
 
-/** `listRecallEntries` with rows tagged `excludeTags` cut before the limit, which the recall port
- * has no option for. */
 export function listRecallEntriesWithout(
   db: DatabaseSyncLike,
   query: string,
@@ -365,8 +363,9 @@ export function listRecallEntriesWithout(
     includeSuperseded = true,
     originProjects,
     ownScope,
+    grants,
   } = options;
-  const scopeFilter = recallScopeFilter(requestedScope, explicitScopeMode, ownScope);
+  const scopeFilter = recallScopeFilter(requestedScope, explicitScopeMode, ownScope, grants);
   return listSearchRows(db, {
     query,
     limit,
