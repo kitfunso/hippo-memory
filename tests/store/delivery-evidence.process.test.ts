@@ -291,8 +291,7 @@ describe('assembleDeliveryEvidence', () => {
 
   it('confirms the emitted ids of a confirmed event and leaves a reused id emitted', () => {
     const got = assembleDeliveryEvidence(
-      'default',
-      's1',
+      { tenantId: 'default', sessionId: 's1' },
       events,
       [candidate(1, 'fresh', 'emitted'), candidate(1, 'again', 'reused'), candidate(2, 'later', 'emitted')],
       [1],
@@ -311,8 +310,7 @@ describe('assembleDeliveryEvidence', () => {
       { ...events[1]!, id: 3 },
     ];
     const got = assembleDeliveryEvidence(
-      'default',
-      's1',
+      { tenantId: 'default', sessionId: 's1' },
       rows,
       [
         candidate(1, 'shared', 'reused'),
@@ -337,7 +335,7 @@ describe('assembleDeliveryEvidence', () => {
       { ...events[1]!, id: 2, duplicateOf: 1 },
       { ...events[1]!, id: 3, duplicateOf: 99 },
     ];
-    const got = assembleDeliveryEvidence('default', 's1', rows, [
+    const got = assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, rows, [
       candidate(2, 'm1', 'emitted'),
       candidate(3, 'm2', 'emitted'),
     ]);
@@ -347,7 +345,9 @@ describe('assembleDeliveryEvidence', () => {
 
   it('carries the links it is given and lists none by default', () => {
     const link = { eventId: 3, ts: '2026-10-01T00:00:03.000Z', artifactRef: 'github://github.com/acme/app/pull/7' };
-    expect(assembleDeliveryEvidence('default', 's1', events, [], [], [link]).links).toEqual([link]);
-    expect(assembleDeliveryEvidence('default', 's1', events, []).links).toEqual([]);
+    expect(assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, events, [], [], [link]).links).toEqual([
+      link,
+    ]);
+    expect(assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, events, []).links).toEqual([]);
   });
 });

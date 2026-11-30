@@ -77,22 +77,7 @@ export interface DeliveryCandidateRecord {
   outcome: 'emitted' | 'reused';
 }
 
-/**
- * The evidence for `tenantId`'s `sessionId` from its ledger rows. `events` come in `(ts, id)` order. A row with
- * `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id emitted
- * on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`, and each
- * id appears once per turn. A confirmed turn confirms the ids emitted on it or on its duplicates;
- * a reused id is never confirmed.
- */
-export function assembleDeliveryEvidence(
-  tenantId: string,
-  sessionId: string,
-  events: readonly DeliveryEventRecord[],
-  candidates: readonly DeliveryCandidateRecord[],
-  confirms: readonly number[] = [],
-  links: readonly SessionLink[] = [],
-): DeliveryEvidence {
-  const confirmed = new Set(confirms);
+function turnOfEvents(events: readonly DeliveryEventRecord[]): Map<number, number> {
   const isTurnRow = (e: DeliveryEventRecord) =>
     e.sessionState !== 'subagent' && e.eventType !== 'tool-failure';
   const turnOf = new Map<number, number>();
@@ -102,6 +87,14 @@ export function assembleDeliveryEvidence(
       turnOf.set(e.id, e.duplicateOf);
     }
   }
+  return turnOf;
+}
+
+function idsByTurn(
+  turnOf: ReadonlyMap<number, number>,
+  candidates: readonly DeliveryCandidateRecord[],
+  confirmed: ReadonlySet<number>,
+): Map<number, Map<string, DeliveredId>> {
   const idsOf = new Map<number, Map<string, DeliveredId>>();
   for (const c of candidates) {
     const turn = turnOf.get(c.eventId);
@@ -117,6 +110,24 @@ export function assembleDeliveryEvidence(
     }
     idsOf.set(turn, ids);
   }
+  return idsOf;
+}
+
+/**
+ * The evidence for one tenant's session from its ledger rows. `events` come in `(ts, id)` order. A
+ * row with `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id
+ * emitted on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`,
+ * and each id appears once per turn. A confirmed turn confirms the ids emitted on it or on its
+ * duplicates; a reused id is never confirmed.
+ */
+export function assembleDeliveryEvidence(
+  session: { tenantId: string; sessionId: string },
+  events: readonly DeliveryEventRecord[],
+  candidates: readonly DeliveryCandidateRecord[],
+  confirms: readonly number[] = [],
+  links: readonly SessionLink[] = [],
+): DeliveryEvidence {
+  const idsOf = idsByTurn(turnOfEvents(events), candidates, new Set(confirms));
   const turns: DeliveryTurn[] = [];
   const toolFailures: DeliveryToolFailure[] = [];
   let subagentEvents = 0;
@@ -143,8 +154,8 @@ export function assembleDeliveryEvidence(
     }
   }
   return {
-    tenantId,
-    sessionId,
+    tenantId: session.tenantId,
+    sessionId: session.sessionId,
     turns,
     toolFailures,
     links: [...links],

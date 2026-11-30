@@ -63,10 +63,10 @@ export function readDeliveryEvidence(
   return withReadSnapshot(handle, () => {
     if (handle.prepare(LEDGER_TABLE_SQL).all().length === 0) {
       const gaps: DeliveryGap[] = ['no-ledger-table'];
-      return { ...assembleDeliveryEvidence(tenantId, sessionId, [], []), gaps };
+      return { ...assembleDeliveryEvidence({ tenantId, sessionId }, [], []), gaps };
     }
     const events = rowsOf<DeliveryEventRecord>(handle, eventsSql(handle), tenantId, sessionId);
     const candidates = rowsOf<DeliveryCandidateRecord>(handle, CANDIDATES_SQL, tenantId, sessionId);
-    return assembleDeliveryEvidence(tenantId, sessionId, events, candidates);
+    return assembleDeliveryEvidence({ tenantId, sessionId }, events, candidates);
   });
 }
