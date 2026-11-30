@@ -2416,6 +2416,8 @@ Exit check [engineering part passed; exit open]: a read-only reader (`scripts/z1
 
 Slice 3 [built, off by default]: schema v55 adds `tool_use_id` and `failure_id` to `delivery_events`; `hippo capture-error` writes one `tool-failure` row per failed tool call, linked to its `failure_log` row, with the host's tool call id as the per-call duplicate key; rows at `ledger_version` 4 hash the store's resolved root, so each store has one hash; the reader lists a session's tool failures and links each stored lesson to its failure by signature; result in [the slice 3 result](docs/evals/2026-10-11-z10-ledger-slice3-result.md). Fixtures, controls, mutants, a live Claude Code check and the tool-failure overhead run (p95 2.9 ms against 30 ms) pass, so Z10's engineering exit closes; overhead against H4's budget still gates broad default installation.
 
+Delivery evidence reader [built]: `readDeliveryEvidence` in `hippo-memory/store-kit` returns one session's delivered memory ids, tool failures and gaps from the ledger on one read snapshot, with no write. Every id reads `emitted` until a later slice books the host's confirmation; the writer, the Ledger port and the recorder are unchanged.
+
 ### Z1d. Trigger-then-gate [experiment; after Z10]
 
 Register a new arm using the current prompt, bounded recent conversational context and task state, alongside scoped path, error class, test identity or command-family triggers. Include indirect references such as continuing a previously agreed approach; do not require an explicit file or error to qualify. A path match alone is not relevance. Freeze query construction, allowed context sources and bounds before scoring. Retrieve a small set and admit it only when the registered gate clears; otherwise inject no additional claims. Applicable pins remain.
@@ -2429,6 +2431,8 @@ The 2026-09-26 lexical `promptRecall` arm is on by default since 1.55.0 (Z11 exc
 ### Z2b. Evidence-specific outcomes [extends Z2]
 
 Link feedback only to IDs confirmed delivered in the applicable turn/task, using Z10. A later pass does not credit every shown memory, and an unrelated failure does not blame them. Record ambiguous signals as unknown. Use evidence tied to the claim's prediction or prescribed action; log the rule, source and reversal. Preserve manual explicit-ID feedback. No default batch auto `--bad`, and no strengthening merely because a row appeared in context. Re-run SI0's validity checks before enabling automatic outcome writes.
+
+Z2b slice 1 [built, contract only, no outcome writes]: `attributeOutcome` in `hippo-memory/store-kit` credits an id only when a label names it, the session delivered it at or before the outcome, and the host confirmed that delivery. A missing label, an unknown signal or application, another session, or an unconfirmed delivery stays unknown.
 
 **Workflow adoption [planned].** Use CAE5's outcome/experience `build-eval` fixtures to expose false attribution and ambiguous signals. Only an optional semantic extractor/classifier is a later `hillclimb` surface; delivered-ID linking, unknown states and the evidence/promotion rules stay fixed.
 
