@@ -121,7 +121,12 @@ function keepId(
       deliveredAt,
     });
   } else if (confirmedHere && held.outcome === 'emitted' && held.confirmation === 'emitted') {
-    ids.set(c.memoryId, { ...held, sourceStore: c.sourceStore, confirmation: 'confirmed', deliveredAt });
+    ids.set(c.memoryId, {
+      ...held,
+      sourceStore: c.sourceStore,
+      confirmation: 'confirmed',
+      deliveredAt,
+    });
   }
 }
 
