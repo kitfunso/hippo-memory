@@ -15,6 +15,7 @@ import { onHandle, storeFilesOf } from '../../src/store/sqlite/runtime/handles.j
 import type { StoreFiles } from '../../src/store/sqlite/runtime/open.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, openStoreAt } from '../_helpers/make-root.js';
+import { both, forAll, map, str } from '../_helpers/property.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -25,6 +26,11 @@ afterEach(() => {
 type Row = { tenant_id: string; content: string; strength: number };
 const rowOf = (db: DatabaseSyncLike, id: string) =>
   db.prepare('SELECT tenant_id, content, strength FROM memories WHERE id = ?').get(id) as Row | undefined;
+
+const TENANTS = map(both(str('abc', 1, 3), str('abc', 1, 3)), ([holder, other]) => ({
+  holder: `t-${holder}`,
+  other: holder === other ? `u-${other}` : `t-${other}`,
+}));
 
 function intruderOf(a: MemoryEntry): MemoryEntry {
   return { ...a, tenantId: 'tenant-b', content: 'taken over', strength: 0.123 };
@@ -58,6 +64,25 @@ describe('a write of an id another tenant holds', () => {
     withHeldRow((db, files, a, b) =>
       expect(() => writePromotedEntry(db, files, b, { sourceId: a.id })).toThrow(ConflictError),
     );
+  });
+
+  it('is refused and leaves the holder row as it was, for any two tenants', async () => {
+    const root = makeRoot('entry-writes-cross-tenant-property');
+    roots.push(root);
+    let written = 0;
+    await forAll(0x1025, 40, TENANTS, ({ holder, other }) => {
+      const held = createMemory(`held row ${written++}`, { tenantId: holder });
+      onHandle(
+        root,
+        (db) => {
+          writeEntryDbOnly(db, held);
+          const intruder = { ...intruderOf(held), tenantId: other };
+          expect(() => writeEntryOn(db, storeFilesOf(root), intruder)).toThrow(ConflictError);
+          expect(rowOf(db, held.id)).toEqual({ tenant_id: holder, content: held.content, strength: held.strength });
+        },
+        openStoreAt,
+      );
+    });
   });
 
   it('fails writeEntriesTogether whole, so a clean row beside it does not land', () => {
