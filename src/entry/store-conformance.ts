@@ -320,10 +320,14 @@ const CONNECTOR_ACTOR = 'connector:slack';
 const HELD_TENANT = 'conf-held';
 const OTHER_HELD_TENANT = 'conf-held-other';
 
-const heldMessage = (() => {
-  const refusal = new DeliveryHeldError('slack');
-  return `${refusal.name}: ${refusal.message}`;
-})();
+async function refusedAsHeld(run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run();
+  } catch (err) {
+    return err instanceof DeliveryHeldError;
+  }
+  return false;
+}
 
 const slackEvent = (eventId: string): ConnectorEvent => ({ connector: 'slack', eventId });
 
@@ -405,31 +409,32 @@ async function expectWriteHolds(expect: Expect, { held, events, store }: HeldSto
   );
   expect(JSON.stringify(written)).toBe('{"outcome":"written"}');
   expect(await isFree(events, 'sig-w')).toBe(false);
-  const stopped = await failureOf(() =>
+  const stopped = await refusedAsHeld(() =>
     held.writeConnectorEntry(
       { entry: second, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_w2') },
       deliveryHold('sig-w'),
     ),
   );
-  expect(stopped).toBe(heldMessage);
+  expect(stopped).toBe(true);
   expect(await keptOf(store, first, second)).toBe(first.id);
 }
 
 async function expectMarkHolds(expect: Expect, { held, events }: HeldStore): Promise<void> {
   const marked = await held.markEventSeen(slackEvent('Ev_m1'), undefined, deliveryHold('sig-m'));
-  expect(JSON.stringify(marked)).toBe('{"duplicate":false,"archived":0}');
+  expect(marked.duplicate).toBe(false);
+  expect(marked.archived).toBe(0);
   expect(await isFree(events, 'sig-m')).toBe(false);
-  const stopped = await failureOf(() =>
+  const stopped = await refusedAsHeld(() =>
     held.markEventSeen(slackEvent('Ev_m2'), undefined, deliveryHold('sig-m')),
   );
-  expect(stopped).toBe(heldMessage);
+  expect(stopped).toBe(true);
 }
 
 async function expectParkHolds(expect: Expect, { held, events }: HeldStore): Promise<void> {
   await held.parkDeadLetter(parkable, deliveryHold('sig-p'));
   expect(await isFree(events, 'sig-p')).toBe(false);
-  const stopped = await failureOf(() => held.parkDeadLetter(parkable, deliveryHold('sig-p')));
-  expect(stopped).toBe(heldMessage);
+  const stopped = await refusedAsHeld(() => held.parkDeadLetter(parkable, deliveryHold('sig-p')));
+  expect(stopped).toBe(true);
   const parked = await events.deadLetters('slack', HELD_TENANT, { limit: 10 });
   expect(String(parked.length)).toBe('1');
 }
@@ -447,10 +452,10 @@ async function expectArchiveHolds(
     deliveryHold('sig-a'),
   );
   expect(await isFree(events, 'sig-a')).toBe(false);
-  const stopped = await failureOf(() =>
+  const stopped = await refusedAsHeld(() =>
     held.archiveConnectorEntry(rawArchiveOf(other.id, slackEvent('Ev_a2')), deliveryHold('sig-a')),
   );
-  expect(stopped).toBe(heldMessage);
+  expect(stopped).toBe(true);
   expect(await keptOf(store, line, other)).toBe(other.id);
 }
 
@@ -470,17 +475,16 @@ async function expectDuplicateHolds(
     { entry: again, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_d') },
     deliveryHold('sig-d2'),
   );
-  expect(JSON.stringify(duplicate)).toBe(
-    JSON.stringify({ outcome: 'duplicate', memoryId: first.id }),
-  );
+  expect(duplicate.outcome).toBe('duplicate');
+  expect(duplicate.outcome === 'duplicate' ? duplicate.memoryId : undefined).toBe(first.id);
   expect(await isFree(events, 'sig-d2')).toBe(false);
-  const stopped = await failureOf(() =>
+  const stopped = await refusedAsHeld(() =>
     held.writeConnectorEntry(
       { entry: third, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_d3') },
       deliveryHold('sig-d2'),
     ),
   );
-  expect(stopped).toBe(heldMessage);
+  expect(stopped).toBe(true);
   expect(await keptOf(store, first, again, third)).toBe(first.id);
 }
 

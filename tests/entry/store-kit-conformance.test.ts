@@ -1,7 +1,7 @@
 // The conformance suite hippo-memory/store-kit ships passes on hippo.db's store and on the smallest store.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { runStoreConformance } from '../../src/entry/store-kit.js';
+import { DeliveryHeldError, runStoreConformance } from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
@@ -58,5 +58,94 @@ describe('the audit groups with every row on one timestamp', () => {
   it('registers exactly the audit groups of the suite on each store, and drops the others', () => {
     expect(kept).toEqual(TIED_STORES.flatMap(() => AUDIT_GROUPS));
     expect(dropped).toEqual(TIED_STORES.flatMap(() => OTHER_GROUPS));
+  });
+});
+
+const HELD_GROUP = 'store conformance: held writes';
+
+async function heldChecks(open: () => HippoStore): Promise<{ ran: number; failed: string[] }> {
+  const checks: Array<[string, () => Promise<void>]> = [];
+  runStoreConformance(
+    {
+      describe: (name, body) => {
+        if (name === HELD_GROUP) body();
+      },
+      it: (name, body) => {
+        checks.push([name, body]);
+      },
+      expect,
+    },
+    open,
+  );
+  const failed: string[] = [];
+  for (const [name, body] of checks) {
+    try {
+      await body();
+    } catch {
+      failed.push(name);
+    }
+  }
+  return { ran: checks.length, failed };
+}
+
+type SqliteStore = ReturnType<typeof sqliteStore>;
+
+function reversed<T extends object>(value: T): T {
+  // SAFETY: the same fields of `value`, listed in reverse order.
+  return Object.fromEntries(Object.entries(value).reverse()) as T;
+}
+
+function reverseHeldResults(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  return {
+    ...store,
+    heldWrites: {
+      ...held,
+      writeConnectorEntry: async (write, claim) => reversed(await held.writeConnectorEntry(write, claim)),
+      markEventSeen: async (event, deleted, claim) => reversed(await held.markEventSeen(event, deleted, claim)),
+    },
+  };
+}
+
+function plainHeldRefusals(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  const plain = async <R>(run: () => Promise<R>): Promise<R> => {
+    try {
+      return await run();
+    } catch (err) {
+      if (!(err instanceof DeliveryHeldError)) throw err;
+      throw Object.assign(new Error(err.message), { name: 'DeliveryHeldError' });
+    }
+  };
+  return {
+    ...store,
+    heldWrites: {
+      writeConnectorEntry: (write, claim) => plain(() => held.writeConnectorEntry(write, claim)),
+      archiveConnectorEntry: (archive, claim) => plain(() => held.archiveConnectorEntry(archive, claim)),
+      markEventSeen: (event, deleted, claim) => plain(() => held.markEventSeen(event, deleted, claim)),
+      parkDeadLetter: (letter, claim) => plain(() => held.parkDeadLetter(letter, claim)),
+    },
+  };
+}
+
+describe('the held write checks compare fields and the error class', () => {
+  const open = (wrap: (store: SqliteStore) => HippoStore) => (): HippoStore =>
+    wrap(sqliteStore(makeRoot('held-conformance')));
+
+  it('passes a store whose held results list their keys in reverse order', async () => {
+    const { ran, failed } = await heldChecks(open(reverseHeldResults));
+    expect(ran).toBeGreaterThan(0);
+    expect(failed).toEqual([]);
+  });
+
+  it('passes a store whose held refusal is a DeliveryHeldError', async () => {
+    const { ran, failed } = await heldChecks(open((store) => store));
+    expect(ran).toBeGreaterThan(0);
+    expect(failed).toEqual([]);
+  });
+
+  it('fails a store whose held refusal is a plain Error named DeliveryHeldError', async () => {
+    const { failed } = await heldChecks(open(plainHeldRefusals));
+    expect(failed).toHaveLength(2);
   });
 });
