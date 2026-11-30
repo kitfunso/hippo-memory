@@ -1,5 +1,5 @@
 // hippo.db's half of the ConnectorEvents store group: each call on a handle of its own.
-import type { DatabaseSyncLike } from '../../../db/index.js';
+import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { githubCursor, githubRoute, GITHUB_DLQ, saveGitHubCursor } from './github.js';
 import {
   listSlackWorkspaces,
@@ -11,15 +11,17 @@ import {
   upsertSlackWorkspace,
 } from './slack.js';
 import { eventRecord, markEventSeen } from './events.js';
-import { claimDelivery, releaseDelivery } from './replay.js';
+import { claimDelivery, holdOrRefuse, releaseDelivery } from './replay.js';
 import type { OnHandle } from '../runtime/open.js';
 import { answered, bound, type Bodies } from '../runtime/bound.js';
 import type {
+  ConnectorDeadLetter,
   ConnectorEvents,
   CursorKey,
   DeadLetterConnector,
   DeadLetterQuery,
   DeadLetterRows,
+  DeliveryClaim,
   RouteQuery,
   TenantRoute,
 } from '../../../base/ports/store/connectors.js';
@@ -37,6 +39,24 @@ function deadLetters(
   if (!('id' in which)) return queue.list(db, tenantId, which.limit);
   const row = queue.get(db, tenantId, which.id);
   return row === null ? [] : [row];
+}
+
+function parkOnce(db: DatabaseSyncLike, letter: ConnectorDeadLetter): number {
+  return letter.connector === 'slack'
+    ? SLACK_DLQ.insert(db, letter)
+    : GITHUB_DLQ.insert(db, letter);
+}
+
+function parkDeadLetter(
+  db: DatabaseSyncLike,
+  letter: ConnectorDeadLetter,
+  claim?: DeliveryClaim,
+): number {
+  if (claim === undefined) return parkOnce(db, letter);
+  return withWriteScope(db, 'claimed_park', () => {
+    holdOrRefuse(db, claim);
+    return parkOnce(db, letter);
+  });
 }
 
 function route(db: DatabaseSyncLike, query: RouteQuery): TenantRoute {
@@ -78,14 +98,8 @@ const connectorBodies: Bodies<Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLet
 export function sqliteConnectorEvents(on: OnHandle): ConnectorEvents {
   return {
     ...bound(on, connectorBodies),
-    parkDeadLetter: (letter) =>
-      answered(() =>
-        on((db) =>
-          letter.connector === 'slack'
-            ? SLACK_DLQ.insert(db, letter)
-            : GITHUB_DLQ.insert(db, letter),
-        ),
-      ),
+    parkDeadLetter: (letter, claim) =>
+      answered(() => on((db) => parkDeadLetter(db, letter, claim))),
     // SAFETY: queueOf(connector) is the queue holding C's rows, so what it reads is
     // DeadLetterRows[C].
     deadLetters: <C extends DeadLetterConnector>(

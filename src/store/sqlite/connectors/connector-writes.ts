@@ -1,7 +1,9 @@
 // hippo.db's half of the ConnectorWrites store group: a write, archive or held supersede with its
 // companion rows, in one transaction on one handle.
 import type { DatabaseSyncLike } from '../../../db/index.js';
+import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import { logEvent, loggedMemory } from './events.js';
+import { claimDelivery, holdOrRefuse } from './replay.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import { bound } from '../runtime/bound.js';
 import { openStore } from '../runtime/handles.js';
@@ -10,6 +12,7 @@ import type {
   ConnectorWrite,
   ConnectorWriteOutcome,
   ConnectorWrites,
+  DeliveryClaim,
   HeldSupersede,
 } from '../../../base/ports/store.js';
 import { recordQuarantine } from './quarantine.js';
@@ -27,9 +30,10 @@ class EventAlreadyLogged extends Error {}
 
 function writeWithCompanions(
   db: DatabaseSyncLike,
-  { entry, actor, event, quarantine }: ConnectorWrite,
+  { entry, actor, event, quarantine, claim }: ConnectorWrite,
 ): void {
   writeInOwnTenant(db, entry, actor, (handle, memoryId) => {
+    if (claim) holdOrRefuse(handle, claim);
     if (event && !logEvent(handle, event, memoryId)) throw new EventAlreadyLogged();
     if (quarantine) {
       recordQuarantine(handle, {
@@ -43,12 +47,17 @@ function writeWithCompanions(
   });
 }
 
+function holdAlone(db: DatabaseSyncLike, claim: DeliveryClaim | undefined): void {
+  if (claim && !claimDelivery(db, claim)) throw new DeliveryHeldError(claim.connector);
+}
+
 function writeOnce(db: DatabaseSyncLike, write: ConnectorWrite): ConnectorWriteOutcome {
   try {
     writeWithCompanions(db, write);
     return { outcome: 'written' };
   } catch (err) {
     if (!(err instanceof EventAlreadyLogged) || !write.event) throw err;
+    holdAlone(db, write.claim);
     // The scope has unwound, so this reads the winner's committed row.
     return { outcome: 'duplicate', memoryId: loggedMemory(db, write.event) };
   }
@@ -62,6 +71,7 @@ function archiveConnectorEntry(
   archive: ConnectorArchive,
 ): string {
   return archiveRaw(db, files, archive, (handle, archivedId) => {
+    if (archive.claim) holdOrRefuse(handle, archive.claim);
     logEvent(handle, archive.event, archivedId);
   });
 }
