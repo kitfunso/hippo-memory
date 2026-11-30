@@ -319,7 +319,6 @@ const TABLE: readonly SurfaceRow[] = [
   {
     name: 'hippo_outcome on the ids of the last recall',
     covers: ['hippo_outcome'],
-    // N's recall of S is refused, so it has no row to rate: this cell is not coverage of N.
     expected: { O: 'applied', M: 'applied', N: 'skipped', A: 'applied' },
     run: (who) =>
       outcomeDelta(async () => {
@@ -369,7 +368,6 @@ const TABLE: readonly SurfaceRow[] = [
   {
     name: 'context with a scope query, over HTTP',
     covers: ['GET /v1/context'],
-    // HTTP reads `scope` as a tag boost, not an admission request, so no key reads S here and none is refused.
     expected: { O: 'hidden', M: 'hidden', N: 'hidden', A: 'hidden' },
     run: async (who) => {
       const reply = await http(who, 'GET', `/v1/context?scope=${encodeURIComponent(S)}`);
