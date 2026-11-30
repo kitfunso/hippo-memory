@@ -153,6 +153,7 @@ describe('delivery ledger schema v50', () => {
         // SAFETY: one TEXT column `sql`.
         const link = db.prepare(`SELECT sql FROM sqlite_master WHERE name = ?`).get(name) as { sql: string };
         expect(link.sql).toMatch(/UNIQUE/);
+        expect(link.sql).toContain(`(tenant_id, session_id, ${column})`);
         expect(link.sql).toContain(`WHERE ${column} IS NOT NULL AND turn_seq IS NOT NULL`);
       }
       expect(

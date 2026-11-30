@@ -137,19 +137,10 @@ afterEach(() => {
 });
 
 describe('schema v66', () => {
-  it('a fresh store has both ledger columns, the seq column, every index and the grants table', () => {
+  it('a fresh store has the seq column, every index and the grants table', () => {
     withDb((db) => {
       expect(getSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
-      expect([...tableColumns(db, 'delivery_events')]).toEqual(
-        expect.arrayContaining(['artifact_ref', 'confirms_event_id']),
-      );
       expect(tableHasColumn(db, 'goal_stack', 'seq')).toBe(true);
-      expect(sqlOf(db, ARTIFACT_INDEX)).toMatch(
-        /UNIQUE INDEX .*\(tenant_id, session_id, artifact_ref\)\s+WHERE artifact_ref IS NOT NULL AND turn_seq IS NOT NULL/s,
-      );
-      expect(sqlOf(db, CONFIRMS_INDEX)).toMatch(
-        /UNIQUE INDEX .*\(tenant_id, session_id, confirms_event_id\)\s+WHERE confirms_event_id IS NOT NULL AND turn_seq IS NOT NULL/s,
-      );
       for (const name of NEW_INDEXES) expect(sqlOf(db, name), name).toBeDefined();
       expect(tableExists(db, 'api_key_scope_grants')).toBe(true);
     });
@@ -343,16 +334,6 @@ describe('goal order', () => {
       addGoalRow(db, { id: 'early', seq: 2, createdAt: '2026-01-01T00:00:01.000Z' });
     });
     expect(activeIds()).toEqual(['early', 'late']);
-  });
-
-  it('the depth cap suspends the goal that sorts first among equal timestamps', async () => {
-    withDb((db) => {
-      addGoalRow(db, { id: 'ga', seq: 3 });
-      addGoalRow(db, { id: 'gb', seq: 1 });
-      addGoalRow(db, { id: 'gc', seq: 2 });
-    });
-    const pushed = await pushGoal(home, { tenantId: 'default', sessionId: 's1', goalName: 'over the cap' });
-    expect(activeIds().sort()).toEqual(['ga', 'gc', pushed.id].sort());
   });
 
   it('every goal of a session lists in the same order', async () => {

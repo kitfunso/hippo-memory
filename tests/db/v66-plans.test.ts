@@ -191,3 +191,80 @@ describe('goal push', () => {
     expect(plan).not.toMatch(/(SCAN|SEARCH) goal_stack(?! USING)/);
   });
 });
+
+const byCreatedThenId = (a: MemoryEntry, b: MemoryEntry): number =>
+  a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : 1;
+
+const idsOf = (rows: readonly MemoryEntry[]): string[] => rows.map((row) => row.id);
+
+const TOP = 'top';
+const MIDDLE: ReadonlyArray<readonly [string, number]> = [
+  ['par-a', 2_000],
+  ['par-b', 2_000],
+  ['par-c', 1_000],
+];
+const LEAVES: ReadonlyArray<readonly [string, string, number]> = [
+  ['par-a', 'a-3', 8_000],
+  ['par-a', 'a-1', 3_000],
+  ['par-a', 'a-4', 8_000],
+  ['par-a', 'a-2', 3_000],
+  ['par-b', 'b-3', 2_000],
+  ['par-b', 'b-1', 1_000],
+  ['par-b', 'b-2', 1_000],
+  ['par-c', 'c-2', 9_000],
+  ['par-c', 'c-1', 9_000],
+];
+
+interface TwoLevels {
+  readonly root: string;
+  readonly parents: readonly MemoryEntry[];
+  readonly leaves: readonly MemoryEntry[];
+}
+
+function seededTwoLevels(): TwoLevels {
+  const root = makeRoot('v66-drill2');
+  roots.push(root);
+  const parents = MIDDLE.map(([id, at]) => entry(id, BASE + at, { dagLevel: 2, dagParentId: TOP })).sort(
+    byCreatedThenId,
+  );
+  const leaves = LEAVES.map(([parent, id, at]) => entry(id, BASE + at, { dagLevel: 1, dagParentId: parent }));
+  writeEntriesTogether(root, [
+    entry(TOP, BASE, { dagLevel: 3 }),
+    ...leaves,
+    ...parents,
+    entry('other-leaf', BASE - 5_000, { dagLevel: 1, dagParentId: 'par-a', tenantId: 'other' }),
+  ]);
+  return {
+    root,
+    parents,
+    leaves: parents.flatMap((parent) => leaves.filter((leaf) => leaf.dagParentId === parent.id).sort(byCreatedThenId)),
+  };
+}
+
+describe('capped drill read over two levels', () => {
+  const walk = (root: string, rows: number) =>
+    sqliteStore(root).dagReads.summaryWithDescendants(TENANT, TOP, { depth: 2, admit: {}, page: { rows } });
+
+  it('every page size from 0 to one past the total reads the rows of a sorted walk', async () => {
+    const { root, parents, leaves } = seededTwoLevels();
+    const total = parents.length + leaves.length;
+    for (let rows = 0; rows <= total + 1; rows++) {
+      const walked = await walk(root, rows);
+      expect(walked?.sizes, `page of ${rows}`).toEqual([parents.length, leaves.length]);
+      expect(walked?.levels.map(idsOf), `page of ${rows}`).toEqual([
+        idsOf(parents.slice(0, rows)),
+        idsOf(leaves.slice(0, Math.max(0, rows - parents.length))),
+      ]);
+    }
+  });
+
+  it('a page that ends inside the second parent reads the first parent whole and caps the second', async () => {
+    const { root, parents, leaves } = seededTwoLevels();
+    const first = leaves.filter((leaf) => leaf.dagParentId === parents[0]?.id).length;
+    const rows = parents.length + first + 2;
+    const log = await recordStatementsAsync(() => walk(root, rows));
+    expect(idsOf(log.result?.levels[1] ?? [])).toEqual(idsOf(leaves.slice(0, first + 2)));
+    const capped = statementOf(log.statements, /dag_parent_id = \? AND id <> \? ORDER BY created ASC, id ASC LIMIT \?/);
+    expect(log.reads.filter((read) => read.sql === capped).reduce((sum, read) => sum + read.rows, 0)).toBe(2);
+  });
+});
