@@ -24,6 +24,7 @@ export { StoreRuntime, type StoreRuntimeOptions } from '../../db/store-runtime.j
 export type { RequestStores } from '../../db/index.js';
 export { tenantOfApiKey, type ResolveOptions } from './runtime/tenant.js';
 export { askingNearestFirst } from './vectors/vector-reads.js';
+export { readDeliveryEvidence, type LedgerReadHandle } from './ledger/delivery-evidence.js';
 export { saveVectorGraphFile } from './vectors/vector-graph-file.js';
 export { OTHER_STORE_MARKER, withSharedStoreHandles } from '../../db/index.js';
 // The ./store-kit entry's vector rules, so an add-on store keeps hippo.db's bytes and ranking.

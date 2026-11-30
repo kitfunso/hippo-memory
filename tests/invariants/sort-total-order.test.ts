@@ -95,9 +95,9 @@ const CASES = {
     ),
   'sort:src/entry/store-conformance.ts:ownRowsOf#1': async (key: string) =>
     everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) =>
+    everyRow(await comparatorAt<Dated>(key, 'byCreatedThenId'), dated, TWO, SIX_OF_TWO_KEYS),
 } satisfies Record<string, (key: string) => Promise<string[]>>;
-
-const BY_CREATED_THEN_ID = 'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1';
 
 describe('every sort comparator in src/store and src/entry is a total order on its grid', () => {
   for (const [key, violations] of Object.entries(CASES)) {
@@ -105,17 +105,6 @@ describe('every sort comparator in src/store and src/entry is a total order on i
       expect(await violations(key)).toEqual([]);
     });
   }
-
-  it('byCreatedThenId orders rows with different ids as a total order', async () => {
-    const compare = await comparatorAt<Dated>(BY_CREATED_THEN_ID, 'byCreatedThenId');
-    expect(distinctRows(compare, dated, TWO, SIX_OF_TWO_KEYS)).toEqual([]);
-  });
-
-  it.fails('keeps byCreatedThenId at 0 when a row is compared with itself', async () => {
-    const compare = await comparatorAt<Dated>(BY_CREATED_THEN_ID, 'byCreatedThenId');
-    const steps = [{ created: CREATED[0]!, id: IDS[0]! }];
-    for (const row of steps) expect(compare(row, row)).toBe(0);
-  });
 });
 
 describe('the checker rejects a comparator that is not a total order', () => {
@@ -155,11 +144,5 @@ describe('the bounds the catalogue states for these grids', () => {
     expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([
       'a' + String.fromCharCode(0xfffd) + 'b',
     ]);
-  });
-
-  it('byCreatedThenId answers 1 both ways for two rows that share created and id', async () => {
-    const compare = await comparatorAt<Dated>(BY_CREATED_THEN_ID, 'byCreatedThenId');
-    const row = { created: CREATED[0]!, id: IDS[0]! };
-    expect([compare(row, { ...row }), compare({ ...row }, row)]).toEqual([1, 1]);
   });
 });
