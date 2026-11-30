@@ -16,6 +16,7 @@ export type Application = 'observed' | 'judged' | 'unknown';
 /** One outcome a source system reported for a session's work. */
 export interface OutcomeEvidence {
   subjectRef: string;
+  tenantId: string;
   sessionId: string;
   signal: OutcomeSignal;
   source: string;
@@ -37,6 +38,7 @@ export type UnknownReason =
   | 'no-label'
   | 'signal-unknown'
   | 'application-unknown'
+  | 'other-tenant'
   | 'other-session'
   | 'observed-at-invalid'
   | 'delivery-unconfirmed'
@@ -68,6 +70,7 @@ function refusal(
 ): UnknownReason | null {
   if (evidence.signal === 'unknown') return 'signal-unknown';
   if (label.application === 'unknown') return 'application-unknown';
+  if (evidence.tenantId !== delivery.tenantId) return 'other-tenant';
   if (evidence.sessionId !== delivery.sessionId) return 'other-session';
   if (!Number.isFinite(Date.parse(evidence.observedAt))) return 'observed-at-invalid';
   return null;
@@ -92,9 +95,10 @@ function deliveriesByMemory(delivery: DeliveryEvidence): Map<string, Delivered[]
 }
 
 /**
- * Which of `label`'s memories `evidence` may credit, from what the session was delivered. A
- * memory is credited only when the label names it, the session delivered it at or before
- * `observedAt`, and the host confirmed that delivery; every other case stays unknown.
+ * Which of `label`'s memories `evidence` may credit, from what the session was delivered. The
+ * outcome and the delivery evidence must name the same tenant and session. A memory is credited
+ * only when the label names it, the session delivered it at or before `observedAt`, and the host
+ * confirmed that delivery; every other case stays unknown.
  */
 export function attributeOutcome(
   evidence: OutcomeEvidence,

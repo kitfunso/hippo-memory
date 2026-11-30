@@ -129,8 +129,13 @@ describe('hippo-memory/store-kit entry types', () => {
   it('attributeOutcome takes the outcome, the delivery evidence and an optional label, and assembleDeliveryEvidence builds that evidence from rows', () => {
     expectTypeOf(attributeOutcome).parameters.toEqualTypeOf<[OutcomeEvidence, DeliveryEvidence, Label?]>();
     expectTypeOf(attributeOutcome).returns.toEqualTypeOf<Attribution>();
-    expectTypeOf(assembleDeliveryEvidence).parameter(1).toEqualTypeOf<readonly DeliveryEventRecord[]>();
-    expectTypeOf(assembleDeliveryEvidence).parameter(2).toEqualTypeOf<readonly DeliveryCandidateRecord[]>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(0).toEqualTypeOf<string>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(1).toEqualTypeOf<string>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(2).toEqualTypeOf<readonly DeliveryEventRecord[]>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(3).toEqualTypeOf<readonly DeliveryCandidateRecord[]>();
     expectTypeOf(assembleDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
+    expectTypeOf<DeliveryEvidence['tenantId']>().toEqualTypeOf<string>();
+    expectTypeOf<OutcomeEvidence['tenantId']>().toEqualTypeOf<string>();
+    expectTypeOf<'other-tenant'>().toMatchTypeOf<Attribution['reason']>();
   });
 });

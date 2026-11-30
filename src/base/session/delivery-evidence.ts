@@ -48,6 +48,7 @@ export type DeliveryGap = 'no-ledger-rows' | 'no-ledger-table';
 /** What one session was delivered, read from the delivery ledger. `turns` are in `(ts, id)`
  * order; `subagentEvents` counts the sub-agent events that are not turns. */
 export interface DeliveryEvidence {
+  tenantId: string;
   sessionId: string;
   turns: DeliveryTurn[];
   toolFailures: DeliveryToolFailure[];
@@ -77,13 +78,14 @@ export interface DeliveryCandidateRecord {
 }
 
 /**
- * The evidence for `sessionId` from its ledger rows. `events` come in `(ts, id)` order. A row with
+ * The evidence for `tenantId`'s `sessionId` from its ledger rows. `events` come in `(ts, id)` order. A row with
  * `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id emitted
  * on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`, and each
  * id appears once per turn. A confirmed turn confirms the ids emitted on it or on its duplicates;
  * a reused id is never confirmed.
  */
 export function assembleDeliveryEvidence(
+  tenantId: string,
   sessionId: string,
   events: readonly DeliveryEventRecord[],
   candidates: readonly DeliveryCandidateRecord[],
@@ -141,6 +143,7 @@ export function assembleDeliveryEvidence(
     }
   }
   return {
+    tenantId,
     sessionId,
     turns,
     toolFailures,

@@ -55,6 +55,7 @@ describe('readDeliveryEvidence', () => {
     expect(got.turns.map((t) => t.eventId)).toEqual([mine]);
     expect(got.turns[0]?.ids.map((i) => i.memoryId)).toEqual(['mine']);
     expect(readSession('s1', 'other').turns[0]?.ids.map((i) => i.memoryId)).toEqual(['theirs']);
+    expect([got.tenantId, readSession('s1', 'other').tenantId]).toEqual(['default', 'other']);
   });
 
   it('skips a row the writer marked as the duplicate of another', () => {
@@ -141,6 +142,7 @@ describe('readDeliveryEvidence', () => {
     const bare = new DatabaseSync(':memory:');
     try {
       expect(readDeliveryEvidence(bare, 'default', 's1')).toEqual({
+        tenantId: 'default',
         sessionId: 's1',
         turns: [],
         toolFailures: [],
@@ -211,6 +213,7 @@ describe('readDeliveryEvidence', () => {
     const verdict = attributeOutcome(
       {
         subjectRef: 'github://github.com/acme/app/pull/7',
+        tenantId: 'default',
         sessionId: 's1',
         signal: 'resolved-check',
         source: 'ci',
@@ -246,6 +249,7 @@ describe('assembleDeliveryEvidence', () => {
 
   it('confirms the emitted ids of a confirmed event and leaves a reused id emitted', () => {
     const got = assembleDeliveryEvidence(
+      'default',
       's1',
       events,
       [candidate(1, 'fresh', 'emitted'), candidate(1, 'again', 'reused'), candidate(2, 'later', 'emitted')],
@@ -265,6 +269,7 @@ describe('assembleDeliveryEvidence', () => {
       { ...events[1]!, id: 3 },
     ];
     const got = assembleDeliveryEvidence(
+      'default',
       's1',
       rows,
       [
@@ -290,14 +295,17 @@ describe('assembleDeliveryEvidence', () => {
       { ...events[1]!, id: 2, duplicateOf: 1 },
       { ...events[1]!, id: 3, duplicateOf: 99 },
     ];
-    const got = assembleDeliveryEvidence('s1', rows, [candidate(2, 'm1', 'emitted'), candidate(3, 'm2', 'emitted')]);
+    const got = assembleDeliveryEvidence('default', 's1', rows, [
+      candidate(2, 'm1', 'emitted'),
+      candidate(3, 'm2', 'emitted'),
+    ]);
     expect(got.turns).toEqual([]);
     expect(got.subagentEvents).toBe(1);
   });
 
   it('carries the links it is given and lists none by default', () => {
     const link = { eventId: 3, ts: '2026-10-01T00:00:03.000Z', artifactRef: 'github://github.com/acme/app/pull/7' };
-    expect(assembleDeliveryEvidence('s1', events, [], [], [link]).links).toEqual([link]);
-    expect(assembleDeliveryEvidence('s1', events, []).links).toEqual([]);
+    expect(assembleDeliveryEvidence('default', 's1', events, [], [], [link]).links).toEqual([link]);
+    expect(assembleDeliveryEvidence('default', 's1', events, []).links).toEqual([]);
   });
 });

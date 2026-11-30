@@ -136,7 +136,7 @@ decide is `indeterminate`, with a reason. Application comes only from a label, n
 _Avoid_: delivery status, outcome (an outcome is one of the label's signals)
 
 **Delivery evidence**:
-What the delivery ledger says one session was delivered: its turns in time order with the memory ids each
+What the delivery ledger says one tenant's session was delivered: its turns in time order with the memory ids each
 emitted or reused (a duplicate fire of a turn adds its ids to that turn), its tool failures, the sub-agent events it leaves out, and the gaps it cannot fill (no rows,
 no table). An id is `emitted` on the ledger's word alone and `confirmed` only when the host's own record agrees.
 Read only; `readDeliveryEvidence` returns it.
@@ -146,7 +146,8 @@ _Avoid_: delivery log, ledger dump
 One outcome a source system reports for a session's work: the subject, the signal (resolved check, failed check,
 explicit correction, revert, repeated error or unknown), the source and rule, when it was seen, and any outcome it
 reverses. It credits a memory only through `attributeOutcome`: a label names the memory, the session delivered it
-at or before the outcome, and the delivery is confirmed. Every other case is unknown.
+at or before the outcome, and the delivery is confirmed. The outcome and the delivery evidence must name the
+same tenant and session. Every other case is unknown.
 _Avoid_: feedback, credit, result
 
 **Failure log**:

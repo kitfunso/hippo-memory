@@ -16,6 +16,7 @@ const id = (memoryId: string, confirmation: DeliveredId['confirmation']): Delive
 
 function deliveries(...turns: Array<[ts: string, ids: DeliveredId[]]>): DeliveryEvidence {
   return {
+    tenantId: 'tenant-a',
     sessionId: 'sess-a',
     turns: turns.map(([ts, ids], n) => ({
       eventId: n + 1,
@@ -33,6 +34,7 @@ function deliveries(...turns: Array<[ts: string, ids: DeliveredId[]]>): Delivery
 
 const outcome = (o: Partial<OutcomeEvidence> = {}): OutcomeEvidence => ({
   subjectRef: 'github://github.com/acme/app/pull/7',
+  tenantId: 'tenant-a',
   sessionId: 'sess-a',
   signal: 'resolved-check',
   source: 'ci',
@@ -145,6 +147,18 @@ describe('attributeOutcome', () => {
     const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
     const got = attributeOutcome(outcome({ sessionId: 'sess-b' }), delivered, label(['m1']));
     expect(got).toMatchObject({ status: 'unknown', creditedIds: [], reason: 'other-session' });
+  });
+
+  it('never lets one tenant evidence credit another tenant outcome that names the same session', () => {
+    const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
+    const got = attributeOutcome(outcome({ tenantId: 'tenant-b' }), delivered, label(['m1']));
+    expect(got).toEqual({
+      status: 'unknown',
+      creditedIds: [],
+      candidateIds: [],
+      dropped: [],
+      reason: 'other-tenant',
+    });
   });
 
   it('is unknown when the outcome time is not a time', () => {
