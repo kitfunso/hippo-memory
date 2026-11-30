@@ -1,5 +1,3 @@
-// hippo.db's HeldWrites store group: the four connector writes with the delivery's hold taken in
-// their own transaction, each on the same body as its plain twin.
 import { bound } from '../runtime/bound.js';
 import { openStore } from '../runtime/handles.js';
 import type { Handles } from '../runtime/open.js';

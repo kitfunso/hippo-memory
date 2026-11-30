@@ -101,8 +101,6 @@ export function writeConnectorEntry(
   return result;
 }
 
-/** Each call on its own handle; the mirror follows the commit, so a duplicate or a rolled-back
- * write leaves none. */
 export function sqliteConnectorWrites({ on, files }: Handles): ConnectorWrites {
   return {
     ...bound<Pick<ConnectorWrites, 'writeConnectorEntry'>>(
