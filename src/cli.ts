@@ -7,10 +7,7 @@ import { READ_ONLY_REFUSAL } from './base/errors/read-only.js';
 import { assertTenantId } from './base/scope/tenant-id.js';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { repairCodexWrapperIfInstalled } from './surface/hooks-install/codex-wrapper.js';
-import { getHippoRoot } from './host/project-identity.js';
 import { readPackageVersion } from './host/package-version.js';
-import { printGitHubBackfillUsage, runGitHub } from './surface/cli/github.js';
 import { printError } from './surface/cli/output.js';
 import { errorFields, errorMessage, isLevelEnabled, log } from './base/util/log.js';
 import { hasGroup, isStoreBusy, OPTIONAL_GROUPS, STORE_BUSY_MESSAGE } from './base/ports/store.js';
@@ -26,6 +23,7 @@ import {
   USAGE_HEADER,
   USAGE_EXAMPLES,
   printAuditPruneUsage,
+  printGitHubBackfillUsage,
   printSlackBackfillUsage,
   printSlackWorkspacesUsage,
 } from './surface/cli/usage.js';
@@ -37,10 +35,7 @@ import {
   undeclaredFlags,
 } from './surface/cli/flags.js';
 import { assertVerbPorted, CLI_STORE, COMMANDS, type ServedGroups } from './surface/cli/verbs.js';
-import {
-  type ConnectorEntryContext,
-  entryConnectorSource,
-} from './surface/cli/connector-source.js';
+import type { ConnectorEntryContext } from './surface/cli/connector-source.js';
 import type { VerbSpec } from './surface/cli/verb-row.js';
 import { CliExit, fail } from './surface/cli/exit.js';
 import { runCliCommand } from './surface/cli/cli-runtime.js';
@@ -154,12 +149,10 @@ export function shouldAutoRepairCodexWrapper(currentCommand: string, flags: CliF
   return true;
 }
 
-// Repair-only: never first-installs, because silently swapping the codex binary on routine commands
-// is a consent violation and reads as binary hijacking to supply-chain scanners.
-function maybeRepairCodexWrapper(currentCommand: string, flags: CliFlags): void {
+async function maybeRepairCodexWrapper(currentCommand: string, flags: CliFlags): Promise<void> {
   if (!shouldAutoRepairCodexWrapper(currentCommand, flags)) return;
   try {
-    repairCodexWrapperIfInstalled();
+    (await import('./surface/hooks-install/codex-wrapper.js')).repairCodexWrapperIfInstalled();
   } catch (err) {
     log.debug(`codex wrapper not repaired: ${errorMessage(err)}`, errorFields(err));
   }
@@ -303,23 +296,22 @@ function wantsUsage(command: string): boolean {
   return command === '' || command === 'help' || command === '--help' || command === '-h';
 }
 
-async function main(
-  command: string,
-  args: string[],
-  flags: CliFlags,
-  hippoRoot: string,
-): Promise<void> {
+function answerWithoutStore(command: string, args: string[], flags: CliFlags): boolean {
   if (wantsVersion(command, flags)) printVersion();
   if (wantsUsage(command)) {
     printUsage();
-    return;
+    return true;
   }
   if (Object.hasOwn(flags, 'help')) {
     printHelp(command, args);
-    return;
+    return true;
   }
+  return false;
+}
+
+async function main(command: string, args: string[], flags: CliFlags): Promise<void> {
   const spec = COMMAND_INDEX.get(command);
-  maybeRepairCodexWrapper(command, flags);
+  await maybeRepairCodexWrapper(command, flags);
   refuseBadFlags(command, args, flags, spec);
   if (!spec) {
     printError(`Unknown command: ${command}`);
@@ -331,6 +323,8 @@ async function main(
     stopReadOnly(command, spec.readOnly);
     return;
   }
+  const { getHippoRoot } = await import('./host/project-identity.js');
+  const hippoRoot = getHippoRoot(process.cwd());
   const run = (): void | Promise<void> =>
     spec.run({ hippoRoot, tenantId: envTenant(), args, flags });
   await (spec.scoped ? (await import('./surface/cli/api-context.js')).cliRequest(run) : run());
@@ -349,8 +343,10 @@ async function runConnectorVerb(
   const spec = COMMANDS[command];
   refuseBadFlags(command, args, flags, spec);
   assertVerbPorted(spec, servedGroupsOf(ctx.store));
-  const source = entryConnectorSource(ctx);
-  if (command === 'github') return runGitHub(source, args, flags);
+  const source = (await import('./surface/cli/connector-source.js')).entryConnectorSource(ctx);
+  if (command === 'github') {
+    return (await import('./surface/cli/github.js')).runGitHub(source, args, flags);
+  }
   return (await import('./surface/cli/slack.js')).runSlack(source, args, flags);
 }
 
@@ -397,7 +393,8 @@ export async function runCli(argv: string[] = process.argv): Promise<void> {
   const { command, args, flags } = parseArgs(argv);
   warnUnknownFlagValues();
   try {
-    await runCliCommand(() => main(command, args, flags, getHippoRoot(process.cwd())));
+    if (answerWithoutStore(command, args, flags)) return;
+    await runCliCommand(() => main(command, args, flags));
   } catch (err) {
     // The verb printed its own message. The process ends as a success does, never by process.exit,
     // which on Windows aborts Node (libuv async.c) while a fetch still has work in flight.

@@ -1,3 +1,4 @@
+import { JEV_DEFAULT_TOP_K } from '../../base/util/limits.js';
 // The hosted rerankers' names and pool size: recall sizes its pool from these, and their clients
 // live in src/infra.
 
@@ -11,5 +12,4 @@ export function isClefModel(name: string): name is ClefModel {
   return CLEF_MODELS.some((m) => m === name);
 }
 
-// The pool size the eval numbers were measured at.
-export const JEV_DEFAULT_TOP_K = 40;
+export { JEV_DEFAULT_TOP_K };

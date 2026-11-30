@@ -117,6 +117,16 @@ describe('misnamedTests', () => {
     expect(misnamedIn(files)).toEqual([{ file: 'tests/f.test.ts', has: 'unit', want: 'process' }]);
   });
 
+  it('follows a literal import() call to a module that starts a child, and ignores a type-only import()', () => {
+    const files = {
+      'lib/lazy.ts': CHILD,
+      'lazy.process.test.ts': "const m = await import('./lib/lazy.js');\nvoid m;\n",
+      'typed.process.test.ts': "type Lazy = typeof import('./lib/lazy.js');\n",
+      'budget.test.ts': "vi.setConfig({ testTimeout: 20_000 });\ntype Lazy = typeof import('./lib/lazy.js');\n",
+    };
+    expect(misnamedIn(files)).toEqual([{ file: 'tests/typed.process.test.ts', has: 'process', want: 'unit' }]);
+  });
+
   it('passes matching names, a plain unit test and an eval test the eval config runs', () => {
     const files = {
       'g.process.test.ts': CHILD,
