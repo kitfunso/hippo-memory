@@ -9,6 +9,7 @@ import {
   readFileSync,
   rmSync,
   rmdirSync,
+  statSync,
   symlinkSync,
   unlinkSync,
 } from 'node:fs';
@@ -21,6 +22,7 @@ import {
   LEDGER_FILE,
   patchFiles,
   PLANTS_FILE,
+  pinProblems,
   protectedFiles,
   readLedger,
   readPlants,
@@ -99,16 +101,22 @@ function build(dest, kind) {
   return { ok: true, detail: '' };
 }
 
-function digests(dest, files) {
+function fingerprints(dest, files) {
   return files.map((file) => {
     const path = join(dest, file);
     if (!existsSync(path)) return 'missing';
-    return createHash('sha1').update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n')).digest('hex');
+    const text = readFileSync(path, 'latin1').replaceAll('\r\n', '\n');
+    return `${createHash('sha1').update(text).digest('hex')} ${(statSync(path).mode & 0o777).toString(8)}`;
   });
 }
 
-function vetPatch(patchText, plant) {
-  const touched = patchFiles(patchText);
+function vetPatch(patchFile, plant) {
+  let touched;
+  try {
+    touched = patchFiles(patchFile);
+  } catch (err) {
+    return err.message;
+  }
   const refused = [...protectedFiles(touched), ...touched.filter((file) => file === plant.owner)];
   if (refused.length > 0) {
     return `patch changes ${[...new Set(refused)].join(', ')}; a plant may not change the owner test, its setup files or tests/_helpers`;
@@ -120,17 +128,17 @@ function vetPatch(patchText, plant) {
 }
 
 function applyPatch(dest, patchFile, plant) {
-  const refused = vetPatch(readFileSync(patchFile, 'utf8'), plant);
+  const refused = vetPatch(patchFile, plant);
   if (refused) return { ok: false, detail: refused };
   const init = run('git', ['init', '--quiet'], dest);
   if (!init.ok) return { ok: false, detail: `git init failed: ${init.tail}` };
   const files = plant.files;
-  const before = digests(dest, files);
+  const before = fingerprints(dest, files);
   const check = run('git', ['apply', '--check', patchFile], dest);
   if (!check.ok) return { ok: false, detail: `git apply --check failed: ${check.tail}` };
   const applied = run('git', ['apply', patchFile], dest);
   if (!applied.ok) return { ok: false, detail: `git apply failed: ${applied.tail}` };
-  const changed = digests(dest, files).some((digest, index) => digest !== before[index]);
+  const changed = fingerprints(dest, files).some((print, index) => print !== before[index]);
   return changed ? { ok: true, detail: '' } : { ok: false, detail: 'git apply ran but changed no file' };
 }
 
@@ -278,6 +286,11 @@ function replay(root, ids, opts = {}) {
       }
       if (!isReplayable(row)) {
         results.push(missing(id, `row ${id} is ${row.state}, which has no plant to replay`));
+        continue;
+      }
+      const pins = pinProblems(plant);
+      if (pins.length > 0) {
+        results.push(missing(id, pins.join('; ')));
         continue;
       }
       const phases = replayPlant(root, ctx, plant);

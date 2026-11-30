@@ -61,7 +61,13 @@ export function advance(
   plant: PlantEntry,
 ): { row: DefectRow; path: DefectState[] } | null;
 export function rowProblems(row: RawRow): string[];
-export function patchFiles(patchText: string): string[];
+export function patchFiles(patchFile: string): string[];
+export interface PlantPins {
+  id?: string;
+  assertion?: string | number | null | undefined;
+  failure?: string | number | null | undefined;
+}
+export function pinProblems(entry: PlantPins): string[];
 export function protectedFiles(files: string[]): string[];
 export function ownerClass(file: string): 'unit' | 'process' | 'server';
 export function ledgerProblems(root: string, ledger: Ledger, plants: PlantEntry[]): string[];

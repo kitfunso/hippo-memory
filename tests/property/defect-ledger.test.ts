@@ -14,6 +14,7 @@ import {
   ledgerProblems,
   patchFiles,
   pathTo,
+  pinProblems,
   protectedFiles,
   readLedger,
   readPlants,
@@ -56,6 +57,32 @@ const folders: string[] = [];
 afterEach(() => {
   for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+function scratch(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'plant-fixture-'));
+  folders.push(root);
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  return root;
+}
+
+const HIDDEN_TEST_EDIT = [
+  'diff --git a/src/value.txt b/src/value.txt',
+  '--- a/src/value.txt',
+  '+++ b/src/value.txt',
+  '@@ -1 +1 @@',
+  '-good',
+  '+bad',
+  String.raw`diff --git "a/tests/\303\274n\303\257.test.ts" "b/tests/\303\274n\303\257.test.ts"`,
+  String.raw`--- "a/tests/\303\274n\303\257.test.ts"`,
+  String.raw`+++ "b/tests/\303\274n\303\257.test.ts"`,
+  '@@ -1 +1 @@',
+  '-a',
+  '+b',
+  '',
+].join('\n');
 
 const WRITTEN: DefectRow = { ...BASE, state: 'written', test: TEST };
 const STUCK: DefectRow = { ...BASE, state: 'stuck', test: TEST, plant: PLANTED };
@@ -202,12 +229,10 @@ describe('a plant entry', () => {
 
   it('is refused when it pins no failure message, so any failure of the pinned test would count', () => {
     const entry = { ...first, failure: ' ' };
-    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('failure is empty');
+    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('failure must be text that is not blank');
   });
 
   it('is refused when its patch changes a test helper, though the entry lists that file', () => {
-    const root = mkdtempSync(join(tmpdir(), 'plant-fixture-'));
-    folders.push(root);
     const helper = 'tests/_helpers/property.ts';
     const patch = [
       `diff --git a/${helper} b/${helper}`,
@@ -218,17 +243,44 @@ describe('a plant entry', () => {
       '+b',
       '',
     ].join('\n');
-    const put = (file: string, text: string): void => {
-      mkdirSync(dirname(join(root, file)), { recursive: true });
-      writeFileSync(join(root, file), text);
-    };
-    put(first.patch, patch);
-    put(first.owner, `it('${first.assertion}', () => {});`);
-    put(helper, 'a\n');
+    const root = scratch({
+      [first.patch]: patch,
+      [first.owner]: `it('${first.assertion}', () => {});`,
+      [helper]: 'a\n',
+    });
     const entry = { ...first, files: [helper] };
     expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
       `the patch changes ${helper}, which a plant may not`,
     );
+  });
+
+  it('is refused when its patch edits a test through a quoted path that sits beside the listed file', () => {
+    const root = scratch({
+      [first.patch]: HIDDEN_TEST_EDIT,
+      [first.owner]: `it('${first.assertion}', () => {});`,
+      'src/value.txt': 'good\n',
+    });
+    const entry = { ...first, files: ['src/value.txt'] };
+    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+      'the patch changes tests/ünï.test.ts, which a plant may not',
+    );
+  });
+
+  it('is refused when git cannot read its patch', () => {
+    const root = scratch({ [first.patch]: 'not a patch\n', [first.owner]: `it('${first.assertion}', () => {});` });
+    expect(ledgerProblems(root, ledger, [first]).join('\n')).toContain('git cannot read');
+  });
+});
+
+describe('the pins of a plant', () => {
+  it.each([[undefined], [''], ['  '], [5], [null]])('refuse %s as a failure', (failure) => {
+    expect(pinProblems({ id: 'D-0001', assertion: 'holds', failure })).toEqual([
+      'plant D-0001: failure must be text that is not blank',
+    ]);
+  });
+
+  it('accept text for the assertion and the failure', () => {
+    expect(pinProblems({ id: 'D-0001', assertion: 'holds', failure: 'to be' })).toEqual([]);
   });
 });
 
@@ -252,16 +304,17 @@ describe('the files a plant may not change', () => {
     ]);
   });
 
-  it('are found in a patch by every path it names, so a rename into tests/ is seen', () => {
-    const patch = [
+  it('are found in a patch by the paths git applies, both sides of a rename and quoted names too', () => {
+    const rename = [
       'diff --git a/src/a.ts b/tests/b.test.ts',
-      'similarity index 90%',
+      'similarity index 100%',
       'rename from src/a.ts',
       'rename to tests/b.test.ts',
-      '--- a/src/a.ts',
-      '+++ b/tests/b.test.ts',
       '',
     ].join('\n');
-    expect(protectedFiles(patchFiles(patch))).toEqual(['tests/b.test.ts']);
+    const root = scratch({ 'rename.patch': rename, 'quoted.patch': HIDDEN_TEST_EDIT });
+    expect(patchFiles(join(root, 'rename.patch'))).toEqual(['src/a.ts', 'tests/b.test.ts']);
+    expect(protectedFiles(patchFiles(join(root, 'rename.patch')))).toEqual(['tests/b.test.ts']);
+    expect(patchFiles(join(root, 'quoted.patch'))).toEqual(['src/value.txt', 'tests/ünï.test.ts']);
   });
 });

@@ -43,6 +43,35 @@ const EDIT_OWNER = `diff --git a/${OWNER_FILE} b/${OWNER_FILE}
 +${OWNER_LINE.replace("'good'", "'bad'")}
 `;
 
+const HIDDEN_TEST_EDIT = [
+  'diff --git a/src/value.txt b/src/value.txt',
+  '--- a/src/value.txt',
+  '+++ b/src/value.txt',
+  '@@ -1 +1 @@',
+  '-good',
+  '+bad',
+  String.raw`diff --git "a/tests/\303\274n\303\257.test.ts" "b/tests/\303\274n\303\257.test.ts"`,
+  String.raw`--- "a/tests/\303\274n\303\257.test.ts"`,
+  String.raw`+++ "b/tests/\303\274n\303\257.test.ts"`,
+  '@@ -1 +1 @@',
+  '-a',
+  '+b',
+  '',
+].join('\n');
+
+const MODE_ONLY = `diff --git a/src/value.txt b/src/value.txt
+old mode 100644
+new mode 100755
+`;
+
+const EXECUTABLE_OWNER_TEST = `import { statSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', () => {
+  expect(statSync(new URL('../../src/value.txt', import.meta.url)).mode & 0o111).toBe(0);
+});
+`;
+
 const SAME_VALUE = `diff --git a/src/value.txt b/src/value.txt
 --- a/src/value.txt
 +++ b/src/value.txt
@@ -88,9 +117,20 @@ interface Fixture {
   readonly scripts?: Record<string, string>;
   readonly ownerTest?: string;
   readonly inside?: string;
+  readonly failure?: string;
+  readonly rawEntry?: (entry: PlantEntry) => object;
 }
 
-function fixture({ patch, files, build = 'none', scripts = {}, ownerTest = OWNER_TEST, inside }: Fixture): string {
+function fixture({
+  patch,
+  files,
+  build = 'none',
+  scripts = {},
+  ownerTest = OWNER_TEST,
+  inside,
+  failure = FAILURE,
+  rawEntry = (entry) => entry,
+}: Fixture): string {
   const root = mkdtempSync(join(inside ?? tmpdir(), 'replay-fixture-'));
   folders.push(root);
   const row: DefectRow = {
@@ -107,7 +147,7 @@ function fixture({ patch, files, build = 'none', scripts = {}, ownerTest = OWNER
     files,
     owner: row.state === 'written' ? row.test : '',
     assertion: ASSERTION,
-    failure: FAILURE,
+    failure,
     build,
   };
   const put = (file: string, text: string): void => {
@@ -119,7 +159,7 @@ function fixture({ patch, files, build = 'none', scripts = {}, ownerTest = OWNER
   put('src/other.txt', 'a\n');
   put(OWNER_FILE, ownerTest);
   put('tests/property/defect-ledger.json', formatJson(ledger));
-  put('tests/property/plants/index.json', formatJson([entry]));
+  put('tests/property/plants/index.json', JSON.stringify([rawEntry(entry)]));
   put('tests/property/plants/D-9001.patch', patch);
   spawnSync('git', ['init', '--quiet'], { cwd: root });
   return root;
@@ -236,6 +276,49 @@ describe('a replay verdict', () => {
     expect(status).toBe(2);
     expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
     expect(result?.plant?.detail).toContain('changed no file');
+  });
+
+  it.each([
+    ['a blank', (entry: PlantEntry) => ({ ...entry, failure: '  ' })],
+    [
+      'a missing',
+      (entry: PlantEntry) => Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'failure')),
+    ],
+    ['a non-text', (entry: PlantEntry) => ({ ...entry, failure: 5 })],
+  ])('refuses %s failure pin before it replays, so no error can count as the defect', (_name, rawEntry) => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: HOOK_OWNER_TEST, rawEntry });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean.detail).toContain('failure must be text that is not blank');
+    expect(result?.plant).toBeNull();
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('reads every path git will apply, so a quoted test path hidden beside a listed file is refused', () => {
+    const root = fixture({ patch: HIDDEN_TEST_EDIT, files: ['src/value.txt'] });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('tests/ünï.test.ts');
+    expect(result?.plant?.detail).toContain('a plant may not change');
+  });
+
+  it.skipIf(process.platform === 'win32')('counts a patch that only changes a file mode as applied', () => {
+    const root = fixture({
+      patch: MODE_ONLY,
+      files: ['src/value.txt'],
+      ownerTest: EXECUTABLE_OWNER_TEST,
+      failure: 'to be 0',
+    });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(0);
+    expect(result?.verdict).toBe('proved');
+    expect(result?.plant?.result).toBe('FAIL');
   });
 
   it('still applies the plant when the temp folder sits inside another git checkout', () => {

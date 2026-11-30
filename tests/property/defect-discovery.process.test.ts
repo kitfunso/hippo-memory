@@ -1,15 +1,24 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   FROZEN_COMMIT,
   ISSUE_SNAPSHOT,
   bulletsUnder,
+  discover,
   formatCounts,
   type DiscoverCounts,
 } from '../../scripts/defects/discover.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
+
+const folders: string[] = [];
+
+afterEach(() => {
+  for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 const LOG = [
   '# Changelog',
@@ -85,5 +94,41 @@ describe('the frozen issue count', () => {
     const lines = formatCounts({ ...COUNTS, liveIssues: 21 }).split(/\r?\n/);
     expect(lines.at(-1)).toMatch(/^\s*21 {2}live GitHub issues now \(not frozen\)$/);
     expect(lines.filter((line) => line.includes('GitHub issues'))).toHaveLength(2);
+  });
+});
+
+describe('the issue count of a commit', () => {
+  it('follows the commit, not how its id is spelled, and is skipped for any other commit', () => {
+    const root = mkdtempSync(join(tmpdir(), 'discover-fixture-'));
+    folders.push(root);
+    const git = (...args: string[]): string => {
+      const settings = [
+        '-c',
+        'user.name=fixture',
+        '-c',
+        'user.email=fixture@example.com',
+        '-c',
+        'commit.gpgsign=false',
+      ];
+      return spawnSync('git', ['-C', root, ...settings, ...args], { encoding: 'utf8' }).stdout.trim();
+    };
+    git('init', '--quiet');
+    writeFileSync(join(root, 'CHANGELOG.md'), '## 1.0.0\n\n### Fixed\n\n- one\n');
+    git('add', '-A');
+    git('commit', '--quiet', '-m', 'first');
+    const full = git('rev-parse', 'HEAD');
+    mkdirSync(join(root, 'scripts', 'defects'), { recursive: true });
+    const snapshot = { commit: full.slice(0, 9).toUpperCase(), ids: [3, 4, 5] };
+    writeFileSync(join(root, ISSUE_SNAPSHOT), JSON.stringify(snapshot));
+
+    for (const spelling of [full, full.toUpperCase(), full.slice(0, 9), 'HEAD']) {
+      expect(discover(root, { commit: spelling }).issues, spelling).toBe(3);
+    }
+
+    writeFileSync(join(root, 'CHANGELOG.md'), '## 1.0.1\n\n### Fixed\n\n- two\n');
+    git('add', '-A');
+    git('commit', '--quiet', '-m', 'second');
+    expect(discover(root, { commit: 'HEAD' }).issues).toBeNull();
+    expect(discover(root, { commit: full }).issues).toBe(3);
   });
 });

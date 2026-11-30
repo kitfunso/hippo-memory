@@ -62,10 +62,13 @@ function liveIssueCount(root) {
   return JSON.parse(out).length;
 }
 
+function fullId(root, revision) {
+  return git(root, ['rev-parse', '--verify', `${revision}^{commit}`]).trim();
+}
+
 function frozenIssueCount(root, commit) {
   const snapshot = JSON.parse(readFileSync(join(root, ISSUE_SNAPSHOT), 'utf8'));
-  const same = snapshot.commit.startsWith(commit) || commit.startsWith(snapshot.commit);
-  return same ? snapshot.ids.length : null;
+  return fullId(root, snapshot.commit) === fullId(root, commit) ? snapshot.ids.length : null;
 }
 
 export function discover(root, { commit = FROZEN_COMMIT, live = false } = {}) {

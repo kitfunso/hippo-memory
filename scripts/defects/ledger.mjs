@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 export const LEDGER_FILE = 'tests/property/defect-ledger.json';
 export const PLANTS_FILE = 'tests/property/plants/index.json';
@@ -96,14 +97,28 @@ export function rowProblems(row) {
   return problems;
 }
 
-export function patchFiles(patchText) {
-  const files = new Set();
-  for (const match of patchText.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)) {
-    files.add(match[1]);
-    files.add(match[2]);
+function numstatNames(patchFile, reverse) {
+  const args = ['apply', ...(reverse ? ['-R'] : []), '--numstat', '-z', patchFile];
+  const folder = dirname(patchFile);
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(folder) };
+  let out;
+  try {
+    out = execFileSync('git', args, { cwd: folder, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (err) {
+    const why = String(err.stderr ?? err.message)
+      .trim()
+      .split('\n')[0];
+    throw new Error(`git cannot read ${patchFile}: ${why}`, { cause: err });
   }
-  for (const match of patchText.matchAll(/^(?:---|\+\+\+) [ab]\/([^\t\r\n]+)/gm)) files.add(match[1]);
-  return [...files].sort();
+  return out
+    .split('\0')
+    .filter(Boolean)
+    .map((record) => record.replace(/^(?:\d+|-)\t(?:\d+|-)\t/, ''));
+}
+
+export function patchFiles(patchFile) {
+  const file = resolve(patchFile);
+  return [...new Set([...numstatNames(file, false), ...numstatNames(file, true)])].sort();
 }
 
 const PROTECTED_PATHS = [/^tests\//, /^vitest(\.[\w-]+)?\.config\./, /^scripts\/lib\/test-/];
@@ -112,8 +127,31 @@ export function protectedFiles(files) {
   return files.filter((file) => PROTECTED_PATHS.some((pattern) => pattern.test(file)));
 }
 
+export function pinProblems(entry) {
+  const where = `plant ${entry?.id}`;
+  return ['assertion', 'failure']
+    .filter((field) => !isText(entry?.[field]))
+    .map((field) => `${where}: ${field} must be text that is not blank`);
+}
+
 export function ownerClass(file) {
   return /\.(process|server)\.test\.ts$/.exec(file)?.[1] ?? 'unit';
+}
+
+function patchProblems(where, patchFile, files) {
+  let touched;
+  try {
+    touched = patchFiles(patchFile);
+  } catch (err) {
+    return [`${where}: ${err.message}`];
+  }
+  const problems = protectedFiles(touched).map((file) => `${where}: the patch changes ${file}, which a plant may not`);
+  if (JSON.stringify(touched) !== JSON.stringify([...files].sort())) {
+    problems.push(
+      `${where}: files ${JSON.stringify(files)} differ from the patch, which touches ${JSON.stringify(touched)}`,
+    );
+  }
+  return problems;
 }
 
 function plantProblems(root, entry, rowOf) {
@@ -131,8 +169,7 @@ function plantProblems(root, entry, rowOf) {
   if (entry.build === 'none' && ownerClass(entry.owner) !== 'unit') {
     problems.push(`${where}: a ${ownerClass(entry.owner)} owner runs dist, so build cannot be none`);
   }
-  if (!isText(entry.assertion)) problems.push(`${where}: assertion is empty`);
-  if (!isText(entry.failure)) problems.push(`${where}: failure is empty`);
+  problems.push(...pinProblems(entry));
   for (const file of [entry.patch, entry.owner]) {
     if (!existsSync(join(root, file))) problems.push(`${where}: ${file} does not exist`);
   }
@@ -142,15 +179,7 @@ function plantProblems(root, entry, rowOf) {
     }
   }
   if (existsSync(join(root, entry.patch))) {
-    const touched = patchFiles(readFileSync(join(root, entry.patch), 'utf8'));
-    for (const file of protectedFiles(touched)) {
-      problems.push(`${where}: the patch changes ${file}, which a plant may not`);
-    }
-    if (JSON.stringify(touched) !== JSON.stringify([...entry.files].sort())) {
-      problems.push(
-        `${where}: files ${JSON.stringify(entry.files)} differ from the patch, which touches ${JSON.stringify(touched)}`,
-      );
-    }
+    problems.push(...patchProblems(where, join(root, entry.patch), entry.files));
   }
   for (const file of entry.files) {
     if (!existsSync(join(root, file))) problems.push(`${where}: ${file} does not exist`);
