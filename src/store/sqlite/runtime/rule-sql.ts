@@ -117,8 +117,10 @@ export function scopeAdmitSql(
   if (grants === undefined || grants.length === 0) {
     return { sql: `(${admitted}${ownArm})`, params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams] };
   }
+  const listed = `${col}scope IN (SELECT value FROM json_each(?))`;
+  const notPersonal = `${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
   return {
-    sql: `(${admitted}${ownArm} OR (${col}scope IN (SELECT value FROM json_each(?)) AND ${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'))`,
+    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonal}))`,
     params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
   };
 }
