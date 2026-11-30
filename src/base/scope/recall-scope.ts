@@ -170,6 +170,9 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
  * /v1/auth/keys/:id/grants` runs, for an add-on that grants scopes of its own.
  */
 export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): void {
+  if (op === 'grant' && scope.length > MAX_ID_LEN) {
+    throw new BadRequestError(`scope exceeds ${MAX_ID_LEN}-character cap`);
+  }
   if (op === 'grant' && /^personal:/i.test(scope)) {
     throw new BadRequestError(
       `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
