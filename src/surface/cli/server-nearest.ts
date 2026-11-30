@@ -3,6 +3,7 @@
 import type { JsonValue } from '../../base/util/json.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
+import type { RecallScopeFilter } from '../../base/scope/recall-scope.js';
 import type { NearestIdsAsk, VectorCandidateSpec } from '../../base/ports/store/vectors.js';
 import { detectServer } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
@@ -40,7 +41,6 @@ export function serverNearestAsk(hippoRoot: string): NearestIdsAsk {
   };
 }
 
-// ALL_TENANTS is a symbol, which no request can carry, so that read stays local.
 function wireSpec(spec: VectorCandidateSpec): JsonValue | undefined {
   if (spec.tenantId === ALL_TENANTS) return undefined;
   const { tenantId, includeSuperseded, limit, scope, origin } = spec;
@@ -48,8 +48,13 @@ function wireSpec(spec: VectorCandidateSpec): JsonValue | undefined {
     tenantId,
     includeSuperseded,
     ...(limit !== undefined && { limit }),
-    ...(scope !== undefined && { scope: { ...scope } }),
-    // The store reads one origin and a list of one alike.
+    ...(scope !== undefined && { scope: wireScope(scope) }),
     ...(origin !== undefined && { origin: [origin].flat() }),
   };
+}
+
+function wireScope(scope: RecallScopeFilter): JsonValue {
+  if (scope.mode !== 'default-deny') return { ...scope };
+  const { ownScope } = scope;
+  return ownScope === undefined ? { mode: scope.mode } : { mode: scope.mode, ownScope };
 }
