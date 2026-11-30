@@ -118,8 +118,8 @@ function keepId(
       confirmation: confirmedHere ? 'confirmed' : 'emitted',
       deliveredAt,
     });
-  } else if (confirmedHere && held.outcome === 'emitted') {
-    ids.set(c.memoryId, { ...held, confirmation: 'confirmed' });
+  } else if (confirmedHere && held.outcome === 'emitted' && held.confirmation === 'emitted') {
+    ids.set(c.memoryId, { ...held, confirmation: 'confirmed', deliveredAt });
   }
 }
 
@@ -130,7 +130,11 @@ function idsByTurn(
   confirmed: ReadonlySet<number>,
 ): Map<number, Map<string, DeliveredId>> {
   const byEvent = new Map<number, DeliveryCandidateRecord[]>();
-  for (const c of candidates) byEvent.set(c.eventId, [...(byEvent.get(c.eventId) ?? []), c]);
+  for (const c of candidates) {
+    const rows = byEvent.get(c.eventId);
+    if (rows === undefined) byEvent.set(c.eventId, [c]);
+    else rows.push(c);
+  }
   const idsOf = new Map<number, Map<string, DeliveredId>>();
   for (const e of events) {
     const turn = turnOf.get(e.id);

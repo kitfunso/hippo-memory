@@ -387,7 +387,7 @@ describe('assembleDeliveryEvidence', () => {
     expect(got.turns[0]?.ids.map((i) => [i.memoryId, i.confirmation, i.deliveredAt])).toEqual([
       ['own', 'emitted', T1],
       ['again', 'emitted', T1],
-      ['both', 'confirmed', T1],
+      ['both', 'confirmed', T2],
       ['dup-only', 'confirmed', T2],
     ]);
   });
@@ -437,6 +437,38 @@ describe('assembleDeliveryEvidence', () => {
       creditedIds: ['m1'],
       dropped: [{ memoryId: 'm2', reason: 'delivered-after-outcome' }],
     });
+  });
+
+  it('dates a confirmed id from the earliest row that confirmed it', () => {
+    const numbered = '2026-11-01T00:00:00.000Z';
+    const duplicate = '2026-11-01T00:00:02.000Z';
+    const rows: DeliveryEventRecord[] = [
+      { ...events[0]!, id: 1, ts: numbered },
+      { ...events[1]!, id: 2, ts: duplicate, duplicateOf: 1 },
+    ];
+    const session = { tenantId: 'default', sessionId: 's1' };
+    const both = [candidate(1, 'a', 'emitted'), candidate(2, 'a', 'emitted')];
+    const dupOnly = assembleDeliveryEvidence(session, rows, both, [2]);
+    expect(dupOnly.turns[0]?.ids).toEqual([
+      { memoryId: 'a', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed', deliveredAt: duplicate },
+    ]);
+    const between = attributeOutcome(resolvedAt('2026-11-01T00:00:01.000Z'), dupOnly, {
+      memoryIds: ['a'],
+      application: 'observed',
+    });
+    expect(between).toMatchObject({
+      status: 'unknown',
+      creditedIds: [],
+      reason: 'delivered-after-outcome',
+      dropped: [{ memoryId: 'a', reason: 'delivered-after-outcome' }],
+    });
+    const after = attributeOutcome(resolvedAt('2026-11-01T00:00:03.000Z'), dupOnly, {
+      memoryIds: ['a'],
+      application: 'observed',
+    });
+    expect(after).toMatchObject({ status: 'linked', creditedIds: ['a'] });
+    const bothConfirmed = assembleDeliveryEvidence(session, rows, both, [1, 2]);
+    expect(bothConfirmed.turns[0]?.ids.map((i) => [i.confirmation, i.deliveredAt])).toEqual([['confirmed', numbered]]);
   });
 
   it('takes the failure id of a tool failure from its first duplicate that holds one', () => {
