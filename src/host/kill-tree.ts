@@ -2,7 +2,8 @@
 // otherwise leave the program running after a plain kill.
 import { execFile } from 'node:child_process';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
-import { spawnArgv } from './spawn-argv.js';
+import { notFoundError } from './command-path.js';
+import { resolveCommand, spawnArgv } from './spawn-argv.js';
 
 /** Starts taskkill; a test passes a stand-in, as it does for the ps snapshot. */
 type SpawnKiller = typeof spawnArgv;
@@ -26,11 +27,15 @@ function send(pid: number, signal: NodeJS.Signals): void {
 
 type Snapshot = typeof parentsByPid;
 
-/** Parent of each process, from one `ps` snapshot. Rejects when ps cannot run. */
 function parentsByPid(): Promise<Map<number, number>> {
   return new Promise((resolve, reject) => {
+    const ps = resolveCommand('ps');
+    if (ps === null) {
+      reject(notFoundError('ps'));
+      return;
+    }
     execFile(
-      'ps',
+      ps,
       ['-A', '-o', 'pid=,ppid='],
       { timeout: PS_MS, windowsHide: true },
       (err, stdout) => {

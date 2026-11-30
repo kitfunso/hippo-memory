@@ -7,13 +7,11 @@ import type { JsonValue } from '../../src/base/util/json.js';
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ISSUE_TIME = '2026-11-22T11:00:00Z';
 
-/** What the mint answers. A token or expiresAt makes a JSON body of them; otherwise `body` goes out as sent. */
 export interface MintReply {
   readonly status: number;
   readonly token?: string;
   readonly expiresAt?: string;
   readonly body?: string;
-  /** A Location header, for a 3xx. */
   readonly location?: string;
 }
 
@@ -26,7 +24,6 @@ export interface LookupReply {
 
 export interface FakeRequest {
   readonly method: string;
-  /** The path with its query string. */
   readonly path: string;
   readonly authorization: string | undefined;
   readonly contentType: string | undefined;
@@ -34,16 +31,13 @@ export interface FakeRequest {
 }
 
 export interface FakeGitHub {
-  /** The server root, which GITHUB_ENTERPRISE_URL takes. */
   readonly url: string;
   readonly requests: FakeRequest[];
-  /** Served in order; the last reply repeats. Empty answers 400. */
   readonly mintReplies: MintReply[];
   readonly lookupReplies: LookupReply[];
   close(): Promise<void>;
 }
 
-/** A canned answer a commit route gives its first `times` requests, before its real reply. */
 export interface FakeRefusal {
   readonly route: 'list' | 'detail';
   readonly status: number;
@@ -51,28 +45,21 @@ export interface FakeRefusal {
   readonly times: number;
 }
 
-/** The commit routes: lists are keyed `<path>|<sha>` from the query ('' when absent), detail by sha. */
 export interface FakeCommits {
   readonly lists?: Record<string, JsonValue[]>;
   readonly detail?: Record<string, JsonValue>;
-  /** A commit's reply in pages: `?page=N` picks one and every page but the last links to the next. */
   readonly detailPages?: Record<string, JsonValue[]>;
-  /** Answers 302 to `/elsewhere` on the list route or on the detail route. */
   readonly redirect?: 'list' | 'detail';
-  /** A rel="next" link every list reply carries. */
   readonly listNext?: string;
   readonly refuse?: FakeRefusal;
 }
 
 export interface FakeGitHubOptions {
   readonly commits?: FakeCommits;
-  /** The installation id the default lookup reply names. */
   readonly installationId?: number;
-  /** Runs before each reply, so a test can move a clock when a given request arrives. */
   readonly onRequest?: (method: string, path: string) => void;
 }
 
-/** The next reply of a queue: the last one stays, so a test lists only the replies that differ. */
 function nextReply<T>(queue: T[]): T | undefined {
   return queue.length > 1 ? queue.shift() : queue[0];
 }

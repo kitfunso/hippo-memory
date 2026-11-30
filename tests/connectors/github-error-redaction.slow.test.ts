@@ -1,17 +1,15 @@
-// No 8-character window of a token reaches a GitHub error body excerpt, whatever the reply echoes of it, however the read cap cuts it.
+// No 8-character window of a token reaches an error, a log line or a returned page, whichever reply field echoes it (body, Link next path, query or host, redirect target) and however the read cap cuts it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorFields, errorMessage, log } from '../../src/base/util/log.js';
-import { chainText, failureFor, tokenWindows } from '../_helpers/github-token-leak.js';
+import { chainText, failureFor, outcomeFor, outcomeText, tokenWindows } from '../_helpers/github-token-leak.js';
 import { forAll, mulberry32, type Gen, type Rng } from '../_helpers/property.js';
 
 const SEED = 20261122;
 const CASES = 2500;
 const WINDOW = 8;
-// errorExcerpt reads at most its 256-character excerpt at 4 bytes a character.
 const ERROR_READ_CAP_BYTES = 256 * 4;
 const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const PREFIXES = ['ghp_', 'ghs_', 'github_pat_'];
-// No letter, digit, '.', '_' or '-', so a window found in an error came from the token.
 const PUNCTUATION = ' \n:;,!?()[]{}"\'';
 
 const below = (rng: Rng, n: number): number => Math.floor(rng() * n);
@@ -40,7 +38,6 @@ function makeToken(rng: Rng): string {
 type Kind = 'whole' | 'cut' | 'cutThenWhole' | 'asciiPadding' | 'otherPadding';
 const KINDS: readonly Kind[] = ['whole', 'cut', 'cutThenWhole', 'asciiPadding', 'otherPadding'];
 
-// A random run of 8 or more characters from anywhere in the token, as a server that cuts or masks an echo sends it.
 function cutOf(rng: Rng, token: string): string {
   const start = below(rng, token.length - WINDOW + 1);
   const room = token.length - start;
@@ -80,10 +77,62 @@ function pickKind(rng: Rng): Kind {
   return roll < 0.75 ? 'asciiPadding' : 'otherPadding';
 }
 
+type FieldKind = 'linkPath' | 'linkQuery' | 'linkHost' | 'location';
+const FIELD_KINDS: readonly FieldKind[] = ['linkPath', 'linkQuery', 'linkHost', 'location'];
+const ORIGIN = 'https://api.github.com';
+const LIST_URL = `${ORIGIN}/repos/acme/app/issues`;
+const FIELD_SHARE = 0.4;
+
+const hostSafe = (text: string): string => text.replace(/[^A-Za-z0-9_.-]/g, 'x');
+
+function fieldSegments(rng: Rng, token: string): string[] {
+  const kinds = Array.from({ length: 1 + below(rng, 4) }, () => pickKind(rng));
+  if (kinds.every((k) => k.endsWith('Padding'))) kinds[kinds.length - 1] = 'whole';
+  return kinds.map((kind) => segmentText(rng, kind, token));
+}
+
+type Disguise = 'plain' | 'lowerCase' | 'tabbed' | 'percentEncoded';
+const DISGUISES: readonly Disguise[] = ['plain', 'lowerCase', 'tabbed', 'percentEncoded'];
+
+function disguised(text: string, disguise: Disguise): string {
+  switch (disguise) {
+    case 'plain':
+      return text;
+    case 'lowerCase':
+      return text.toLowerCase();
+    case 'tabbed':
+      return text.replace(/.{1,4}/g, '$&\t');
+    case 'percentEncoded':
+      return Array.from(Buffer.from(text), (b) => `%${b.toString(16).padStart(2, '0')}`).join('');
+  }
+}
+
+const FIELD_URLS = {
+  linkPath: (s, disguise) =>
+    `${ORIGIN}/repos/acme/app/issues/${s.map((t) => disguised(encodeURIComponent(t), disguise)).join('/')}?page=2`,
+  linkQuery: (s) => `${LIST_URL}?${s.map((t, i) => `q${i}=${encodeURIComponent(t)}`).join('&')}`,
+  linkHost: (s, disguise) => `https://${s.map((t) => disguised(hostSafe(t), disguise)).join('.')}.example.test/x`,
+  location: (s) => `https://${s.map(hostSafe).join('.')}.example.test/x`,
+} satisfies Record<FieldKind, (segments: string[], disguise: Disguise) => string>;
+
+function replyFor(kind: FieldKind, target: string): () => Response {
+  return () => {
+    if (kind !== 'location') {
+      return new Response('[]', {
+        status: 200,
+        headers: { link: `<${target}>; rel="next"` },
+      });
+    }
+    const res = new Response('[]', { status: 200 });
+    Object.defineProperty(res, 'url', { value: target });
+    return res;
+  };
+}
+
 interface Case {
   readonly token: string;
+  readonly fieldUrls: Partial<Record<FieldKind, string>>;
   readonly body: string;
-  /** The byte range of each whole token copy in the body. */
   readonly copies: ReadonlyArray<readonly [number, number]>;
   readonly kinds: ReadonlySet<Kind>;
 }
@@ -103,12 +152,18 @@ function makeCase(rng: Rng): Case {
       return text;
     })
     .join('');
-  return { token, body, copies, kinds: new Set(kinds) };
+  const fieldUrls: Partial<Record<FieldKind, string>> = {};
+  for (const kind of FIELD_KINDS) {
+    if (rng() < FIELD_SHARE) {
+      fieldUrls[kind] = FIELD_URLS[kind](fieldSegments(rng, token), DISGUISES[below(rng, DISGUISES.length)]!);
+    }
+  }
+  return { token, fieldUrls, body, copies, kinds: new Set(kinds) };
 }
 
 const cases: Gen<Case> = (rng) => ({ value: makeCase(rng), smaller: () => [] });
 
-describe('a GitHub error body that echoes the token', () => {
+describe('a GitHub reply that echoes the token', () => {
   const logged: string[] = [];
 
   beforeEach(() => {
@@ -125,7 +180,6 @@ describe('a GitHub error body that echoes the token', () => {
     vi.unstubAllGlobals();
   });
 
-  // The error as inspected, its log lines and the warn line the CLI writes for it.
   async function leakedWindows(body: string, token: string): Promise<string[]> {
     logged.length = 0;
     const err = await failureFor(body, 400, token);
@@ -134,8 +188,21 @@ describe('a GitHub error body that echoes the token', () => {
     return tokenWindows(token, WINDOW).filter((w) => text.includes(w));
   }
 
+  async function leakedFromField(kind: FieldKind, target: string, token: string): Promise<string[]> {
+    logged.length = 0;
+    const outcome = await outcomeFor(replyFor(kind, target), LIST_URL, token);
+    if (outcome.err !== undefined) {
+      log.warn(`github backfill failed: ${errorMessage(outcome.err)}`, errorFields(outcome.err));
+    }
+    const fold = kind === 'location' ? (t: string) => t : (t: string) => t.toLowerCase();
+    const text = fold(`${outcomeText(outcome)}
+${logged.join('')}`);
+    return tokenWindows(fold(token), WINDOW).filter((w) => text.includes(w));
+  }
+
   it(`leaves no ${WINDOW}-character window of the token in ${CASES} generated cases`, async () => {
     const seen = {
+      fields: new Map<FieldKind | 'body', number>(),
       overCap: 0,
       cutInCopy: 0,
       cutInChar: 0,
@@ -143,7 +210,18 @@ describe('a GitHub error body that echoes the token', () => {
       borderEndsInCopy: 0,
       kinds: new Map<Kind, number>(),
     };
-    await forAll(SEED, CASES, cases, async ({ token, body, copies, kinds }) => {
+    await forAll(SEED, CASES, cases, async ({ token, fieldUrls, body, copies, kinds }) => {
+      seen.fields.set('body', (seen.fields.get('body') ?? 0) + 1);
+      for (const kind of FIELD_KINDS) {
+        const target = fieldUrls[kind];
+        if (target === undefined) continue;
+        seen.fields.set(kind, (seen.fields.get(kind) ?? 0) + 1);
+        const leakedField = await leakedFromField(kind, target, token);
+        if (leakedField.length > 0) {
+          throw new Error(`${kind} echo of a ${token.length}-character token leaked ${leakedField[0]}
+target: ${target}`);
+        }
+      }
       const bytes = Buffer.from(body);
       for (const kind of kinds) seen.kinds.set(kind, (seen.kinds.get(kind) ?? 0) + 1);
       const readEnd = Math.min(bytes.length, ERROR_READ_CAP_BYTES);
@@ -165,14 +243,15 @@ describe('a GitHub error body that echoes the token', () => {
       }
     });
 
-    // The generator must keep reaching the cuts that leaked before, or this test proves nothing.
     expect(seen.overCap).toBeGreaterThan(CASES / 3);
     expect(seen.cutInCopy).toBeGreaterThan(CASES / 20);
     expect(seen.cutInChar).toBeGreaterThan(CASES / 20);
     expect(seen.endsInCopy).toBeGreaterThan(CASES / 20);
-    // A token whose last character equals its first, copied whole at the end of the read text: the class a trim-first order broke.
     expect(seen.borderEndsInCopy).toBeGreaterThanOrEqual(50);
     for (const kind of KINDS) expect(seen.kinds.get(kind) ?? 0, `cases with ${kind}`).toBeGreaterThanOrEqual(100);
+    for (const field of ['body', ...FIELD_KINDS] as const) {
+      expect(seen.fields.get(field) ?? 0, `cases with an echo in ${field}`).toBeGreaterThanOrEqual(100);
+    }
   });
 
   const rng = mulberry32(511);
@@ -208,5 +287,13 @@ describe('a GitHub error body that echoes the token', () => {
     ['an exactly 8-character cut from the middle of a PAT', `see ${PAT.slice(10, 18)} here`, PAT],
   ])('leaves no window of the token for %s', async (_name, body, token) => {
     expect(await leakedWindows(body, token)).toEqual([]);
+  });
+
+  it('scrubs the origin a redirect ends at, a site that prints it without a scrub of its own', async () => {
+    const token = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789ab';
+    const outcome = await outcomeFor(replyFor('location', `https://${token}.example.test/x`), LIST_URL, token);
+
+    expect(outcome.err?.message).toBe(`GitHub request to ${LIST_URL} was redirected to https://[token].example.test`);
+    expect(await leakedFromField('location', `https://${token}.example.test/x`, token)).toEqual([]);
   });
 });

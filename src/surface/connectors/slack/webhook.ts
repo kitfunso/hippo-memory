@@ -25,7 +25,12 @@ import {
   sendJson,
   type WebhookRequest,
 } from '../../http/http-util.js';
-import { type JsonValue, isJsonObject, tryParseJson } from '../../../base/util/json.js';
+import {
+  type JsonValue,
+  isJsonObject,
+  isJsonString,
+  tryParseJson,
+} from '../../../base/util/json.js';
 import type { ConnectorContext, WebhookPorts } from '../ingest.js';
 
 export function warnSlackPreviousSecretOpen(): void {
@@ -187,6 +192,10 @@ async function routeSignedSlackPayload(d: SignedSlackRequest): Promise<void> {
     return;
   }
   if (answerUrlVerification(res, body)) return;
+  if (!isSlackEventEnvelope(body)) {
+    await parkNotAnEnvelope(d, body);
+    return;
+  }
   const resolvedTenant = await tenantOrPark(d, body);
   if (resolvedTenant === null) return;
   const ctx: ConnectorContext = {
@@ -196,27 +205,29 @@ async function routeSignedSlackPayload(d: SignedSlackRequest): Promise<void> {
     config: d.config,
     infra: d.infra,
   };
-  if (!isSlackEventEnvelope(body)) {
-    await parkAndAck(d, {
-      tenantId: ctx.tenantId,
-      teamId: teamIdFromRaw,
-      error: 'not an event_callback envelope',
-      bucket: 'parse_error',
-    });
-    return;
-  }
   await dispatchSlackEvent(d, ctx, body);
 }
 
-/** The tenant the payload runs as; null once an unroutable envelope is parked. */
-async function tenantOrPark(d: SignedSlackRequest, body: JsonValue): Promise<string | null> {
-  // Fail closed: resolveTenant returns null for an unknown team on a non-empty slack_workspaces;
-  // park it in slack_dlq (bucket='unroutable') and still ACKs 200 so Slack stops retrying; never
-  // call ingest.
-  if (!isSlackEventEnvelope(body)) {
-    // Non-envelope payload: use env tenant for the DLQ row's bookkeeping.
-    return envTenant();
-  }
+async function parkNotAnEnvelope(d: SignedSlackRequest, body: JsonValue): Promise<void> {
+  const teamId =
+    isJsonObject(body) && isJsonString(body.team_id) && body.team_id !== '' ? body.team_id : null;
+  // SHORTCUT: a body naming no team stays in the host tenant; routing it needs a route query with no team id.
+  const tenantId =
+    teamId === null
+      ? envTenant()
+      : await resolveTenant(d.store, { connector: 'slack', teamId }, hostFallback());
+  await parkAndAck(d, {
+    tenantId,
+    teamId,
+    error: 'not an event_callback envelope',
+    bucket: 'parse_error',
+  });
+}
+
+async function tenantOrPark(
+  d: SignedSlackRequest,
+  body: JsonValue & SlackEventEnvelope,
+): Promise<string | null> {
   const resolvedTenant = await resolveTenant(
     d.store,
     { connector: 'slack', teamId: body.team_id },
@@ -224,7 +235,7 @@ async function tenantOrPark(d: SignedSlackRequest, body: JsonValue): Promise<str
   );
   if (resolvedTenant === null) {
     await parkAndAck(d, {
-      tenantId: null, // unroutable - stored as '__unroutable__'
+      tenantId: null,
       teamId: body.team_id,
       error: `unroutable team_id: ${body.team_id}`,
       bucket: 'unroutable',

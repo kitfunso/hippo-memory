@@ -9,17 +9,13 @@ import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { backfillRepo } from '../../src/surface/connectors/github/backfill.js';
-import {
-  appTokenSource,
-  installationTokenUrl,
-  repoInstallationUrl,
-} from '../../src/surface/connectors/github/app-auth.js';
+import { appTokenSource } from '../../src/surface/connectors/github/app-auth.js';
 import {
   realGitHubFetcher,
   type GitHubFetcher,
   type GitHubTokenSource,
 } from '../../src/surface/connectors/github/octokit-client.js';
-import { GITHUB_COM, parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
+import { GITHUB_COM, parseGitHubEnterpriseUrl, type GitHubSite } from '../../src/surface/connectors/github/site.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import {
   startFakeGitHub,
@@ -156,7 +152,6 @@ describe('GitHub App token source in backfillRepo', () => {
     return backfillRepo(ctx(), { repoFullName: REPO, fetcher: realGitHubFetcher, tokenSource, site });
   }
 
-  // Stream 2's comment request is the last one before stream 3 asks the source for its token.
   const atStream2 = (move: () => void): FakeGitHubOptions => ({
     onRequest: (method, path) => {
       if (method === 'GET' && path.includes('/issues/comments')) move();
@@ -165,7 +160,6 @@ describe('GitHub App token source in backfillRepo', () => {
 
   it('A1. mints one token from a verifiable App JWT, and every API request carries that token', async () => {
     const f = await serve();
-    // github.com now issues stateless tokens shaped like a JWT, so dots, dashes and underscores must pass.
     const stateless = 'ghs_123_eyJhbGc-iOi_J9.eyJpc3M-iOj_F9.c2ln-bmF0_dXJl';
     f.mintReplies.push({ status: 201, token: stateless, expiresAt: iso(T + HOUR) });
     await run(f, sourceFor(f, clocks(), '42'));
@@ -201,7 +195,6 @@ describe('GitHub App token source in backfillRepo', () => {
         c.state.wall += 56 * MINUTE;
       }),
     );
-    // GitHub's clock is 7 minutes ahead of ours, so its expires_at is 67 minutes out.
     f.mintReplies.push(
       { status: 201, token: 'ghs_1', expiresAt: iso(T + 67 * MINUTE) },
       { status: 201, token: 'ghs_2', expiresAt: iso(T + 56 * MINUTE + HOUR) },
@@ -268,7 +261,6 @@ describe('GitHub App token source in backfillRepo', () => {
     let mintsSeen = 0;
     const f = await serve({
       onRequest: (method, path) => {
-        // The monotonic clock stays put, as when the machine sleeps with the first mint's reply unsent.
         if (method === 'POST' && (mintsSeen += 1) === 1) c.state.wall += 30 * MINUTE;
         if (method === 'GET' && path.includes('/issues/comments')) c.state.wall += 26 * MINUTE;
       },
@@ -483,12 +475,35 @@ describe('GitHub App token source in backfillRepo', () => {
 });
 
 describe('GitHub App URLs', () => {
-  it('A7. both URLs start at the site API base', () => {
-    expect(installationTokenUrl(GITHUB_COM, '42')).toBe('https://api.github.com/app/installations/42/access_tokens');
-    expect(repoInstallationUrl(GITHUB_COM, 'acme/demo')).toBe('https://api.github.com/repos/acme/demo/installation');
-    const ghes = parseGitHubEnterpriseUrl('https://ghes.example.com');
-    expect(installationTokenUrl(ghes, '42')).toBe('https://ghes.example.com/api/v3/app/installations/42/access_tokens');
-    expect(repoInstallationUrl(ghes, 'acme/demo')).toBe('https://ghes.example.com/api/v3/repos/acme/demo/installation');
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function requestedUrls(site: GitHubSite): Promise<string[]> {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return url.endsWith('/installation')
+          ? new Response(JSON.stringify({ id: 42 }), { status: 200 })
+          : new Response(JSON.stringify({ token: 'ghs_a', expires_at: iso(T + HOUR) }), { status: 201 });
+      }),
+    );
+    const c = clocks();
+    await appTokenSource({ appId: '123', privateKey, site, repoFullName: REPO, wall: c.wall, mono: c.mono })();
+    return urls;
+  }
+
+  it('A7. both URLs start at the site API base', async () => {
+    expect(await requestedUrls(GITHUB_COM)).toEqual([
+      'https://api.github.com/repos/acme/demo/installation',
+      'https://api.github.com/app/installations/42/access_tokens',
+    ]);
+    expect(await requestedUrls(parseGitHubEnterpriseUrl('https://ghes.example.com'))).toEqual([
+      'https://ghes.example.com/api/v3/repos/acme/demo/installation',
+      'https://ghes.example.com/api/v3/app/installations/42/access_tokens',
+    ]);
   });
 });
 

@@ -29,7 +29,6 @@ interface RawServer {
   close(): Promise<void>;
 }
 
-/** A TCP server that answers the first request head on each connection with `reply(head)` as raw bytes. */
 async function serve(reply: (head: string) => string): Promise<RawServer> {
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {
@@ -88,7 +87,6 @@ describe('a reply with broken framing that echoes a secret', () => {
     vi.unstubAllEnvs();
   });
 
-  // What an operator or a crash printer shows: every field of every link, then the warn line the CLI writes.
   function shown(err: Error): string {
     log.warn(`github backfill failed: ${errorMessage(err)}`, errorFields(err));
     return `${inspect(err, { depth: null })}\n${written.join('')}`;

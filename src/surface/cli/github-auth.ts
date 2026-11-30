@@ -20,7 +20,6 @@ import {
 } from '../connectors/github/octokit-client.js';
 import type { GitHubSite } from '../connectors/github/site.js';
 
-/** A setting the operator can fix; the CLI prints its text and exits 2. */
 export class GitHubAuthSettingError extends Error {
   constructor(message: string) {
     super(message);
@@ -28,7 +27,6 @@ export class GitHubAuthSettingError extends Error {
   }
 }
 
-// An App ID is digits; a client ID starts Iv. Both are valid JWT `iss` values.
 const APP_ID_RE = /^(?:[1-9][0-9]{0,14}|Iv[A-Za-z0-9.]{2,40})$/;
 const INSTALLATION_ID_RE = /^[1-9][0-9]*$/;
 
@@ -38,7 +36,6 @@ export interface GitHubAuthInput {
 }
 
 export interface GitHubAuth {
-  /** What the stderr line names: the credential in use, never its value. */
   readonly route: string;
   readonly source: GitHubTokenSource;
 }
@@ -49,7 +46,6 @@ interface AppSettings {
   readonly installationId: string | undefined;
 }
 
-/** The App settings, or undefined when none is set; some set without the ID or the key file throws. */
 function appSettingsFromEnv(): AppSettings | undefined {
   const appId = envGitHubAppId();
   const keyFile = envGitHubAppPrivateKeyFile();
@@ -80,7 +76,6 @@ function checkAppIds({ appId, installationId }: AppSettings): void {
   }
 }
 
-/** Reads and parses the key before the backfill starts, so a bad file exits 2 and not mid-run. */
 function readAppKey(file: string): KeyObject {
   let pem: string;
   try {
@@ -96,8 +91,6 @@ function readAppKey(file: string): KeyObject {
   }
 }
 
-// fetch quotes a header value it rejects, so a token with such a character must not get that far;
-// the GitHub character rule then keeps an escaped echo equal to the token, which redaction finds.
 function checkPat(pat: string): void {
   try {
     checkHeaderSafe('GITHUB_TOKEN', pat);
@@ -111,7 +104,6 @@ function checkPat(pat: string): void {
   }
 }
 
-/** A fully set App wins over GITHUB_TOKEN, which developers keep in env for other tools. */
 export function githubAuthFromEnv({ site, repoFullName }: GitHubAuthInput): GitHubAuth {
   const app = appSettingsFromEnv();
   const pat = envGitHubToken();

@@ -21,20 +21,13 @@ import { MINUTE_MS } from '../../../base/util/time.js';
 import type { CursorKey, GitHubStream } from '../../../base/ports/store/connectors.js';
 
 export interface BackfillOptions {
-  /** e.g. 'acme/repo'. */
   repoFullName: string;
   fetcher: GitHubFetcher;
-  /** Asked before every request; a PAT goes in through staticTokenSource. */
   tokenSource: GitHubTokenSource;
-  /** Optional cap on items per stream. Useful for tests. */
   maxPerStream?: number;
-  /** First-run `--since`; seeds all three HWMs, keeping any HWM a stream already saved. */
   sinceIso?: string;
-  /** sleep ms — injectable so tests don't actually wait. */
   sleepMs?: (ms: number) => Promise<void>;
-  /** github.com unless the caller passes GITHUB_ENTERPRISE_URL's site. */
   site?: GitHubSite;
-  /** GitHub user ids GITHUB_TRUSTED_USER_IDS vouches for; the CLI reads it. */
   trustedUserIds?: ReadonlySet<number>;
 }
 
@@ -115,9 +108,6 @@ function isCommentItem(x: JsonValue): x is JsonValue & (IssueCommentItem | PrRev
   return isGitHubUser(x.user);
 }
 
-/** Drain one stream end-to-end, pausing on rate-limit and throwing on any other fetch error so
- * the caller leaves the HWM unchanged. Callers MUST NOT advance the HWM when drained=false, or a
- * capped run would skip the unfetched tail. */
 interface DrainStreamOptions {
   readonly toIngestEvent: (item: JsonValue) => IngestEvent | null;
   readonly fetcher: GitHubFetcher;
@@ -159,14 +149,12 @@ async function drainStream(
   while (url) {
     const pageUrl = url;
     const page = await fetchPastRateLimit(
-      (token) => options.fetcher({ url: pageUrl, token }),
+      (token) => options.fetcher({ url: pageUrl, token, listUrl: url0 }),
       options,
     );
     pages++;
 
     for (const item of page.items) {
-      // Track updated_at on EVERY item, before the toIngestEvent filter, so PR-only pages don't
-      // loop forever.
       const updatedAt = itemUpdatedAt(item);
       if (updatedAt && (!maxUpdatedAt || updatedAt > maxUpdatedAt)) {
         maxUpdatedAt = updatedAt;
@@ -177,7 +165,6 @@ async function drainStream(
       if (await ingestBackfillItem(ctx, item, evt, updatedAt, options)) ingested++;
 
       if (maxItems && ingested >= maxItems) {
-        // Capped mid-stream: caller MUST NOT advance the HWM (drained=false).
         return { ingested, pages, maxUpdatedAt, drained: false };
       }
     }
@@ -344,7 +331,6 @@ async function resumeFrom(
   };
 }
 
-/** Drains one stream, then persists its HWM only when the stream ran to the end. */
 async function backfillStream(
   ctx: ConnectorContext,
   opts: BackfillOptions,
@@ -366,8 +352,6 @@ async function backfillStream(
     ownsBareRefs: site.ownsBareRefs,
     trustedUserIds: opts.trustedUserIds,
   });
-  // A capped run (--max) must leave the HWM at its previous value so the next run re-fetches the
-  // unprocessed tail.
   if (res.drained && res.maxUpdatedAt) {
     await ctx.store.connectorEvents.saveCursor(
       hwmOf(ctx, opts, site, stream.name),

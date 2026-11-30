@@ -4,7 +4,8 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
-import { envPathDirs, envPathExt } from '../base/util/env.js';
+import { envCommandDirs, envPathExt, envSystemRoot } from '../base/util/env.js';
+import { findOnPath, isWin32FullyQualified, notFoundError } from './command-path.js';
 import { isFile } from './real-path.js';
 
 /** Quotes one cmd.exe argument; each `%` leaves the quotes as `^%`, so no %NAME% pair can
@@ -61,30 +62,53 @@ export function npmShimEntry(shimPath: string): string | null {
 }
 
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
+const SPAWNABLE_EXTS = ['.com', '.exe', '.bat', '.cmd'];
+const CMD_SHIM_EXTS = ['.bat', '.cmd'];
 
-/**
- * The file `command` names on win32: as given when it has a folder, else the first hit on PATH
- * (never the working folder, where a project file could stand in for a tool), trying each PATHEXT.
- */
-function resolveWindowsCommand(command: string): string | null {
-  const exts = (envPathExt() ?? DEFAULT_PATHEXT).split(';').filter((ext) => ext.length > 0);
-  const dirs = /[\\/]/.test(command) ? [''] : envPathDirs();
-  for (const dir of dirs) {
-    const base = dir === '' ? command : path.join(dir, command);
-    const candidates =
-      path.extname(command) === ''
-        ? exts.map((ext) => base + ext)
-        : [base, ...exts.map((ext) => base + ext)];
-    const hit = candidates.find(isFile);
-    if (hit !== undefined) return hit;
-  }
-  return null;
+function spawnableExts(): string[] {
+  const listed = (envPathExt() ?? DEFAULT_PATHEXT)
+    .split(';')
+    .filter((ext) => SPAWNABLE_EXTS.includes(ext.toLowerCase()));
+  return listed.length > 0 ? listed : DEFAULT_PATHEXT.split(';');
 }
 
-/**
- * Spawns argv[0] with the rest as its arguments and no shell. Node refuses to start a .cmd or
- * .bat without one (CVE-2024-27980), so on win32 such a shim runs through cmd.exe with every
- * argument quoted for it. */
+function resolveWindowsCommand(command: string): string | null {
+  const types = spawnableExts();
+  if (hasFolder(command)) {
+    const exts = path.extname(command) === '' ? types : ['', ...types];
+    return exts.map((ext) => command + ext).find(isFile) ?? null;
+  }
+  const exts = SPAWNABLE_EXTS.includes(path.extname(command).toLowerCase())
+    ? ['', ...types]
+    : types;
+  return findOnPath(command, { dirs: envCommandDirs(), exts, platform: 'win32' });
+}
+
+function hasFolder(command: string): boolean {
+  return process.platform === 'win32' ? /[\\/]/.test(command) : command.includes('/');
+}
+
+export function resolveCommand(command: string): string | null {
+  if (process.platform === 'win32') return resolveWindowsCommand(command);
+  return findOnPath(command, {
+    dirs: envCommandDirs(),
+    exts: [''],
+    platform: process.platform,
+  });
+}
+
+function cmdExe(): string {
+  const systemRoot = envSystemRoot();
+  if (systemRoot === undefined || !isWin32FullyQualified(systemRoot)) {
+    throw notFoundError('cmd.exe');
+  }
+  return path.win32.join(systemRoot, 'System32', 'cmd.exe');
+}
+
+function start(file: string, args: readonly string[], options: SpawnOptions): ChildProcess {
+  return spawn(file, args, { ...options, windowsHide: options.windowsHide ?? true, shell: false });
+}
+
 export function spawnArgv(argv: readonly string[], options: SpawnOptions): ChildProcess {
   const [command, ...args] = argv;
   if (command === undefined || command.length === 0) {
@@ -92,19 +116,20 @@ export function spawnArgv(argv: readonly string[], options: SpawnOptions): Child
   }
   if (process.platform === 'win32') {
     const resolved = resolveWindowsCommand(command);
-    const ext = resolved === null ? '' : path.extname(resolved).toLowerCase();
-    if (resolved !== null && (ext === '.cmd' || ext === '.bat')) {
-      return spawn('cmd.exe', cmdShimArgs(resolved, args), {
+    if (resolved === null) {
+      if (!hasFolder(command)) throw notFoundError(command);
+    } else if (CMD_SHIM_EXTS.includes(path.extname(resolved).toLowerCase())) {
+      return start(cmdExe(), cmdShimArgs(resolved, args), {
         ...options,
-        windowsHide: options.windowsHide ?? true,
-        shell: false,
         windowsVerbatimArguments: true,
       });
+    } else {
+      return start(resolved, args, options);
     }
+  } else if (!hasFolder(command)) {
+    const resolved = resolveCommand(command);
+    if (resolved === null) throw notFoundError(command);
+    return start(resolved, args, options);
   }
-  return spawn(command, args, {
-    ...options,
-    windowsHide: options.windowsHide ?? true,
-    shell: false,
-  });
+  return start(command, args, options);
 }
