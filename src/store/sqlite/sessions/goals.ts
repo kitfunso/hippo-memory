@@ -182,11 +182,9 @@ function pushGoal(
   const policy = opts.policy ? retrievalPolicyOf(id, opts.policy) : undefined;
 
   withWriteScope(db, 'push_goal', () => {
-    // Depth cap: count active for (tenant, session); suspend oldest if at cap.
     enforceDepthCapWithinTx(db, opts.tenantId, opts.sessionId);
     assertParentInSession(opts, opts.parentGoalId ? parentOf(db, opts.parentGoalId) : undefined);
 
-    // Parent goal_stack row first (FK target).
     cachedStatement(db, INSERT_GOAL_SQL).run(
       id,
       opts.sessionId,
