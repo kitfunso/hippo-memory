@@ -27,6 +27,8 @@ from the granted scope and none from an ungranted one.
   SQL has one arm in `scopeAdmitSql`: an exact match on one bound JSON list, never a personal
   scope, inside the parentheses that the tenant and project clauses wrap. The JS twin is
   `scopeGranted` in `passesScopeFilterForRecall`. A parity test holds the two equal.
+- A grant on a quarantine bucket (`quarantine:private:*`) enters default recall like any other
+  restricted grant.
 - An admin keeps the default deny when it names no scope. A key with no grants, and the
   server's local key, run the same SQL text and params as before. A named scope stays exact. A
   personal scope is never granted. The CLI additive mode takes no grants.
