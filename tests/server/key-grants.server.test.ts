@@ -10,6 +10,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { serve } from '../_helpers/store-switch.js';
+import { waitFor } from '../_helpers/wait-for.js';
 
 const WIDE = { ratePerSec: 1000, burst: 1000 };
 const JSON_BODY = { 'content-type': 'application/json' };
@@ -141,6 +142,12 @@ interface Seen {
   readonly signal: AbortSignal;
 }
 
+const stderrText = (): string =>
+  vi
+    .mocked(process.stderr.write)
+    .mock.calls.map(([chunk]) => String(chunk))
+    .join('');
+
 interface Hook {
   readonly keyGrants: KeyGrants;
   readonly seen: Seen[];
@@ -241,6 +248,8 @@ describe('a keyGrants hook that cannot answer', () => {
     ['answers null', () => null],
     ['answers 1025 entries', () => Array.from({ length: 1025 }, (_, i) => `slack:private:c${i}`)],
     ['answers an entry over the length cap', () => [S, tooLong]],
+    ['answers a number among the entries', () => [S, 42]],
+    ['answers a null entry', () => [null]],
   ];
 
   it.each(bad)('A5: %s, so the request is a 503', async (_name, answer) => {
@@ -250,6 +259,35 @@ describe('a keyGrants hook that cannot answer', () => {
     expect(reply.status).toBe(503);
     expect(JSON.parse(reply.body)).toEqual(UNAVAILABLE);
     expect((await mcpRecall(m.plaintext)).failed).toBe(true);
+  });
+
+  it('A5: an error that cannot be printed is still a logged 503, never a 500', async () => {
+    const m = mint();
+    const noText = Object.create(null);
+    await start({ keyGrants: hookOf(() => Promise.reject(noText)).keyGrants });
+    const reply = await recall(m.plaintext);
+    expect(reply.status).toBe(503);
+    expect(JSON.parse(reply.body)).toEqual(UNAVAILABLE);
+    expect(stderrText()).toContain('key grants hook failed (the error cannot be printed)');
+  });
+
+  it('A5: an unreadable answer whose error cannot be printed is a logged 503', async () => {
+    const m = mint();
+    const noStack = Object.defineProperty(new Error('no stack'), 'stack', {
+      get() {
+        throw new Error('stack unreadable');
+      },
+    });
+    const unreadable = new Proxy([S], {
+      get() {
+        throw noStack;
+      },
+    });
+    await start({ keyGrants: hookOf(() => unreadable).keyGrants });
+    const reply = await recall(m.plaintext);
+    expect(reply.status).toBe(503);
+    expect(JSON.parse(reply.body)).toEqual(UNAVAILABLE);
+    expect(stderrText()).toContain('(the error cannot be printed)');
   });
 
   it('A5: a hook that never settles is a 503 at keyGrantsTimeoutMs, with its signal aborted', async () => {
@@ -267,5 +305,49 @@ describe('a keyGrants hook that cannot answer', () => {
     const filler = Array.from({ length: 1023 }, (_, i) => `x${i}`.padEnd(MAX_ID_LEN, 'y'));
     await start({ keyGrants: hookOf(() => [...filler, S]).keyGrants });
     expect((await recall(m.plaintext)).status).toBe(200);
+  });
+});
+
+describe('a keyGrants hook on an open stream', () => {
+  it('A10: a hook that fails at a heartbeat skips that tick, and the stream stays open', async () => {
+    vi.stubEnv('MCP_SSE_HEARTBEAT_MS', '100');
+    const m = mint();
+    let failing = false;
+    await start({
+      keyGrants: hookOf(() => {
+        if (failing) throw new Error('idp down');
+        return [S];
+      }).keyGrants,
+    });
+    const res = await fetch(`${url}/mcp/stream`, {
+      headers: { accept: 'text/event-stream', ...bearer(m.plaintext) },
+    });
+    expect(res.status).toBe(200);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let phase: 'open' | 'failing' | 'recovered' = 'open';
+    const frames: Array<{ phase: string; text: string }> = [];
+    const pump = (async () => {
+      for (let r = await reader.read(); !r.done; r = await reader.read()) {
+        frames.push({ phase, text: decoder.decode(r.value) });
+      }
+    })();
+
+    await waitFor(() => frames.length > 0, { what: 'the first ping', timeoutMs: 3000 });
+    phase = 'failing';
+    failing = true;
+    await waitFor(() => stderrText().includes('heartbeat tick skipped'), {
+      what: 'a skipped heartbeat tick',
+      timeoutMs: 3000,
+    });
+    phase = 'recovered';
+    failing = false;
+    await waitFor(() => frames.some((f) => f.phase === 'recovered' && f.text.includes(': ping')), {
+      what: 'a ping after the hook recovers',
+      timeoutMs: 3000,
+    });
+    await reader.cancel();
+    await pump;
+    expect(frames.map((f) => f.text).join('')).not.toContain('auth_revoked');
   });
 });
