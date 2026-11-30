@@ -242,8 +242,6 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
     if (!event) {
       return { memoryId: null };
     }
-    // A replayed comment `.deleted` row must route to the deletion handler, NOT to ingestEvent, which
-    // would write the deleted comment as a NEW raw memory instead of archiving the matching ones.
     if (
       (event.eventName === 'issue_comment' || event.eventName === 'pull_request_review_comment') &&
       event.payload.action === 'deleted'
@@ -260,8 +258,6 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
         eventName: event.eventName,
         ownsBareRefs,
       });
-      // archivedCount maps to memoryId only loosely (the archive can affect multiple rows), so return
-      // null; the replay audit trail is github_dlq.retry_count + retried_at.
       return { memoryId: r.archivedCount > 0 ? 'archived' : null };
     }
     const r = await ingestEvent(innerCtx, {
@@ -270,7 +266,6 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
       deliveryId: args.deliveryId,
       host,
       ownsBareRefs,
-      // The parked row keeps no header, so the payload's repository host alone says the server.
       trustedUserIds: payloadFromSite(host, payloadHost(parsed))
         ? trustedUserIds
         : NO_TRUSTED_USER_IDS,

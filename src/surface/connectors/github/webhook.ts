@@ -385,7 +385,6 @@ interface DispatchGitHubEventOptions {
   readonly routing: DlqRouting;
 }
 
-/** Ingests, archives or parks by event header; false when no guard matched the body. */
 async function dispatchGitHubEvent({
   d,
   ctx,
@@ -397,8 +396,6 @@ async function dispatchGitHubEvent({
   if (action === null) return false;
 
   if (action.kind === 'manual-review') {
-    // issues.deleted (admin-initiated) is logged, not archived: archiving could lose the memory if
-    // the issue moves between accounts.
     await parkAndAck(d, {
       ...routing,
       tenantId: ctx.tenantId,
@@ -406,8 +403,6 @@ async function dispatchGitHubEvent({
       bucket: 'unhandled',
     });
   } else if (action.kind === 'archive-comment') {
-    // The "deleted:" key namespace keeps this from colliding with the ingest key for the same
-    // artifact; a shared key would make hasSeenKey skip the archive.
     const idempotencyKey = computeGitHubDeletionKey(action.artifactRef, action.updatedAt);
     const r = await handleGitHubCommentDeleted(ctx, {
       artifactRef: action.artifactRef,
@@ -426,7 +421,6 @@ async function dispatchGitHubEvent({
       deliveryId,
       host: d.site.host,
       ownsBareRefs: d.site.ownsBareRefs,
-      // GitHub user ids are unique per server: the list holds only for items from the configured one.
       trustedUserIds: fromSite(d.site, headerHost(d.enterpriseHost), payloadHost(body))
         ? githubTrustedUserIds()
         : NO_TRUSTED_USER_IDS,
@@ -450,7 +444,6 @@ async function answerPush(
   });
 }
 
-/** What a signed delivery asks for once its body has matched its event header. */
 type DeliveryAction =
   | { kind: 'ingest'; event: GitHubIngestEvent }
   | { kind: 'push-lessons'; payload: GitHubPushEvent }
@@ -469,8 +462,6 @@ function commentDeletedAction(
   };
 }
 
-// Dispatch by event header. Type guards cross-check the body shape against the header so a payload
-// of one event type cannot satisfy another's guard.
 function deliveryAction(
   eventName: string | null,
   body: SignedEnvelope,

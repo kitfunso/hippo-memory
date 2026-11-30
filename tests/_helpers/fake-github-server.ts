@@ -1,5 +1,3 @@
-// A GitHub Enterprise Server on 127.0.0.1: the App token mint, the repo installation lookup and the three backfill list
-// streams, so App auth runs through the real fetcher with no network. Callers fill the reply queues before they run.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { JsonValue } from '../../src/base/util/json.js';

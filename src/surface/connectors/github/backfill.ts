@@ -42,15 +42,12 @@ export interface BackfillResult {
   pages: BackfillStreamCounts;
 }
 
-/** Build a synthetic `repository` from the known repo full name, because REST list items often omit it.
- *  `private` stays undefined so scopeFromRepository falls through to private. */
 export function syntheticRepository(repoFullName: string): GitHubRepository {
   const [owner, name] = repoFullName.split('/');
   return {
     full_name: repoFullName,
     name: name ?? repoFullName,
     owner: { login: owner ?? repoFullName },
-    // private intentionally omitted — fail-safe to private scope.
   };
 }
 
@@ -119,8 +116,6 @@ interface DrainStreamOptions {
   readonly trustedUserIds?: ReadonlySet<number>;
 }
 
-/** The next page's URL. A link to another origin or with credentials throws, so the token never
- * leaves the server the backfill started on and no link text is printed. */
 export function sameOriginNext(next: string | null, origin: string): string | null {
   if (next === null) return null;
   const link = tryParseUrl(next);
