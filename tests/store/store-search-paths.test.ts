@@ -504,9 +504,9 @@ describe('FTS candidates read the top rows first', () => {
 });
 
 describe('FTS candidates: random stores, terms and limits', () => {
-  const VOCAB = ['alpha', 'beta', 'gamma', 'delta'];
-  const row = both(both(arr(pick(VOCAB), 1, 4), int(0, 1)), both(int(0, 2), int(0, 7)));
-  const store = both(arr(row, 0, 40), both(arr(pick(VOCAB), 1, 2), both(int(1, 4), int(0, 2))));
+  const VOCAB = ['alpha', 'beta', 'gamma'];
+  const row = both(both(arr(pick(VOCAB), 1, 2), int(0, 1)), both(int(0, 2), int(0, 7)));
+  const store = both(arr(row, 0, 60), both(arr(pick(VOCAB), 1, 2), both(int(1, 4), int(0, 2))));
   const scopeOf = (choice: number): string | undefined => (choice === 0 ? undefined : choice === 1 ? 'proj:a' : 'proj:b');
 
   it('the answer is the first rows of the full sort, whichever path ran', async () => {
