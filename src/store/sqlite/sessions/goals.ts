@@ -140,9 +140,6 @@ export function rowToGoal(row: GoalRow): Goal {
   };
 }
 
-/** Depth-cap enforcer for pushGoal and resumeGoal: suspends the oldest `overflow` goals;
- * **caller MUST be inside a `BEGIN IMMEDIATE` transaction**. @internal Internal goal-stack
- * invariant. Subject to change. */
 function enforceDepthCapWithinTx(db: DatabaseSyncLike, tenantId: string, sessionId: string): void {
   // SAFETY: an aggregate with no GROUP BY always answers one row.
   const activeCount = (
@@ -246,7 +243,6 @@ export function activeGoalsWithPolicies(
   return { goals, policies: readGoalPolicies(db, goals) };
 }
 
-/** Every goal of a (tenant, session), whatever its status, oldest first. */
 function listSessionGoals(db: DatabaseSyncLike, tenantId: string, sessionId: string): Goal[] {
   const rows = cachedStatement(
     db,
