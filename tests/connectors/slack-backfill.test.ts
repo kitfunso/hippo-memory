@@ -35,16 +35,15 @@ describe('backfillChannel', () => {
     };
     const r = await backfillChannel(ctx(root), {
       teamId: 'T1',
-      channel: { id: 'C1', is_private: false },
+      channelId: 'C1',
+      lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher,
     });
     expect(r.ingested).toBe(3);
 
     const db = openHippoDb(root);
     try {
-      // SAFETY: backfillChannel() above persisted the cursor for tenant
-      // 'default'/channel 'C1' in this same test, so the row is guaranteed
-      // present with a latest_ts column.
+      // SAFETY: backfillChannel() above saved this cursor row, so the row and its latest_ts column exist.
       const row = db
         .prepare(`SELECT latest_ts FROM slack_cursors WHERE tenant_id=? AND channel_id=?`)
         .get('default', 'C1') as { latest_ts: string };
@@ -66,14 +65,14 @@ describe('backfillChannel', () => {
           next_cursor: null,
         };
       }
-      // Second pass returns the same message — replay must not duplicate.
       return {
         messages: [{ type: 'message', channel: 'C1', user: 'U1', text: 'msg-a', ts: '1.1' }],
         next_cursor: null,
       };
     };
-    await backfillChannel(ctx(root), { teamId: 'T1', channel: { id: 'C1' }, fetcher });
-    await backfillChannel(ctx(root), { teamId: 'T1', channel: { id: 'C1' }, fetcher });
+    const lookupChannel = async (id: string) => ({ id });
+    await backfillChannel(ctx(root), { teamId: 'T1', channelId: 'C1', lookupChannel, fetcher });
+    await backfillChannel(ctx(root), { teamId: 'T1', channelId: 'C1', lookupChannel, fetcher });
     expect(loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:slack'))).toHaveLength(1);
   });
 });
