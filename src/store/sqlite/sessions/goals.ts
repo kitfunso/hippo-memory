@@ -98,9 +98,12 @@ function goalOutcomeMultiplier(score: number): number {
 const INSERT_GOAL_SQL = `
   INSERT INTO goal_stack
     (id, session_id, tenant_id, goal_name, level, parent_goal_id, status,
-     success_condition, retrieval_policy_id, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?)
+     success_condition, retrieval_policy_id, created_at, seq)
+  VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?,
+          COALESCE((SELECT MAX(seq) FROM goal_stack), 0) + 1)
 `;
+
+const GOAL_ORDER = 'created_at ASC, seq ASC NULLS LAST, id ASC';
 
 // SAFETY: every read cast to this row selects GOAL_COLUMNS; scripts/checks/check-row-casts.mjs proves it.
 export interface GoalRow {
@@ -163,7 +166,7 @@ function enforceDepthCapWithinTx(db: DatabaseSyncLike, tenantId: string, session
       WHERE id IN (
         SELECT id FROM goal_stack
         WHERE tenant_id = ? AND session_id = ? AND status = 'active'
-        ORDER BY created_at ASC, rowid ASC
+        ORDER BY ${GOAL_ORDER}
         LIMIT ?
       )
     `,
@@ -251,7 +254,7 @@ function listSessionGoals(db: DatabaseSyncLike, tenantId: string, sessionId: str
     SELECT ${GOAL_COLUMNS}
     FROM goal_stack
     WHERE tenant_id = ? AND session_id = ?
-    ORDER BY created_at ASC, rowid ASC
+    ORDER BY ${GOAL_ORDER}
   `,
   ).all(tenantId, sessionId) as GoalRow[];
   return rows.map(rowToGoal);
@@ -264,7 +267,7 @@ function listActiveGoalsOn(db: DatabaseSyncLike, opts: GetActiveGoalsOptions): G
     SELECT ${GOAL_COLUMNS}
     FROM goal_stack
     WHERE tenant_id = ? AND session_id = ? AND status = 'active'
-    ORDER BY created_at ASC, rowid ASC
+    ORDER BY ${GOAL_ORDER}
   `,
   ).all(opts.tenantId, opts.sessionId) as GoalRow[];
   return rows.map(rowToGoal);
