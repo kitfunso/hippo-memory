@@ -16,6 +16,7 @@ import type {
   ListApiKeysOptions,
   NewApiKey,
 } from '../../base/ports/store/keys.js';
+import { MAX_TTL_DAYS } from '../../base/util/limits.js';
 
 const API_KEY_SUBJECT = 'api_key:';
 
@@ -89,8 +90,7 @@ function newKey<F extends KeyFields>(ctx: Context, fields: F): MintedKeyRow<F> {
 
 export { DEFAULT_KEY_TTL_DAYS };
 
-// The ceiling keeps toISOString in range.
-export const MAX_TTL_DAYS = 3650;
+export { MAX_TTL_DAYS };
 
 /** A 400, not a RangeError, since the caller of the mint chose these. */
 function mintExpiry({ ttlDays, noExpiry }: AuthCreateOptions, now: Date): string | null {

@@ -1,0 +1,3 @@
+### Changed
+
+- **`hippo --version` starts in about 50 ms instead of about 800 ms, and `hippo --help` in about 90 ms.** The CLI loaded about 650 modules before it read its first argument, because the verb table and `cli.ts` imported the whole API graph for constants and for the GitHub and codex-wrapper code. `--version` is now answered by `bin/hippo.js` alone, and a verb loads the modules it runs. Several default constants moved to `base/util/limits.ts`; each keeps its old export. `npm run build` now ends with `scripts/checks/check-cli-start.mjs`, which fails when `hippo --version` or `hippo --help` loads more dist modules than their ceilings.

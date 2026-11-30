@@ -8,8 +8,9 @@ import { personalScopeOf } from '../../base/scope/recall-scope.js';
 import { descendantAdmits, type DescendantAdmission } from '../../base/scope/read-admission.js';
 import type { CallerProject } from '../prompt-hook.js';
 import type { ContextWith } from '../types.js';
+import { DEFAULT_DRILL_DOWN_LIMIT } from '../../base/util/limits.js';
 
-export const DEFAULT_DRILL_DOWN_LIMIT = 50;
+export { DEFAULT_DRILL_DOWN_LIMIT };
 export const MAX_DRILL_DOWN_DEPTH = 10;
 
 export interface DrillDownOptions {

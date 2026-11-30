@@ -9,11 +9,12 @@ import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
 import type { Context, ContextWith } from './types.js';
 import type { SessionRawCount, SessionRawKey } from '../base/ports/store/context-reads.js';
+import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../base/util/limits.js';
 
-export const DEFAULT_FRESH_TAIL_COUNT = 10;
+export { DEFAULT_FRESH_TAIL_COUNT };
 const DEFAULT_ROW_CAP = 5000;
 
-export const DEFAULT_ASSEMBLE_BUDGET = 4000;
+export { DEFAULT_ASSEMBLE_BUDGET };
 
 export interface AssembleOptions {
   /** Token budget. Default DEFAULT_ASSEMBLE_BUDGET. */

@@ -423,6 +423,3 @@ export type {
 export type { EntryFilter, PageRequest } from './store/reports.js';
 export type { TextsHoldingOptions } from './store/capture.js';
 export type { FolderFiles, StoreHome } from './store/folder-files.js';
-
-// Value exports of the effect tables, kept in a port file of their own.
-export { BASE_EFFECTS, STORE_EFFECTS } from './store/store-effects.js';

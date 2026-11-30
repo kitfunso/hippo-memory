@@ -66,6 +66,7 @@ export function longestOwnTimeoutMs(source) {
 export const RAISES_OWN_TIMEOUT = /\bvi\.setConfig\(\s*\{\s*testTimeout\b/;
 
 const CHILD_MODULE = /^(?:node:)?child_process$/;
+const DYNAMIC_LOCAL_IMPORT = /\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g;
 const localImports = new Map();
 
 function resolveLocal(from, spec) {
@@ -73,28 +74,22 @@ function resolveLocal(from, spec) {
   return [base, `${base}.ts`, `${base}/index.ts`].find((p) => existsSync(p) && statSync(p).isFile()) ?? null;
 }
 
-/** The files a source loads at startup (type-only imports are erased) and whether it names child_process itself. */
 function importsOf(file) {
   const cached = localImports.get(file);
   if (cached) return cached;
-  const live = readFacts(readFileSync(file, 'utf8'), file, ['imports']).imports.filter((i) => !i.typeOnly);
+  const source = readFileSync(file, 'utf8');
+  const live = readFacts(source, file, ['imports']).imports.filter((i) => !i.typeOnly);
+  const lazy = [...source.matchAll(DYNAMIC_LOCAL_IMPORT)].map((m) => m[1]);
   const facts = {
     child: live.some((i) => CHILD_MODULE.test(i.spec)),
-    deps: live
-      .filter((i) => isLocalSpec(i.spec))
-      .map((i) => resolveLocal(file, i.spec))
+    deps: [...live.filter((i) => isLocalSpec(i.spec)).map((i) => i.spec), ...lazy]
+      .map((spec) => resolveLocal(file, spec))
       .filter(Boolean),
   };
   localImports.set(file, facts);
   return facts;
 }
 
-/**
- * Whether `file` or a module its static imports reach loads child_process. A name match on the test text misses a test
- * that calls an API which spawns git inside src; the import graph sees it.
- * @param {string} file absolute path of a test or source file
- * @returns {boolean}
- */
 export function reachesChildProcess(file) {
   const queue = [file];
   const seen = new Set(queue);

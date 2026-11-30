@@ -1,0 +1,83 @@
+{
+  "target": {
+    "question": "Which paths must get 100 times faster?",
+    "choices": ["hook", "every-path"],
+    "default": "hook",
+    "answered": false
+  },
+  "gates": [
+    {
+      "id": "prompt-hook-http",
+      "label": "prompt hook, HTTP mode",
+      "unit": "ms",
+      "now": 1728,
+      "rule": "at-most",
+      "target": 17
+    },
+    {
+      "id": "prompt-hook-command",
+      "label": "prompt hook, command mode",
+      "unit": "ms",
+      "now": 1728,
+      "rule": "at-most",
+      "target": 60
+    },
+    {
+      "id": "hook-recall-warm",
+      "label": "hook recall query, warm",
+      "unit": "ms",
+      "now": 37,
+      "rule": "at-most",
+      "target": 12
+    },
+    {
+      "id": "server-context-query",
+      "label": "server context with a query",
+      "unit": "ms",
+      "now": 300,
+      "rule": "no-slower",
+      "target": 300
+    },
+    {
+      "id": "cli-start",
+      "label": "CLI start (hippo --version)",
+      "unit": "ms",
+      "now": 891,
+      "rule": "at-most",
+      "target": 70,
+      "measured": {
+        "runs": 20,
+        "tool": "node benchmarks/speed/cli-start.mjs --runs 20 --arms global,local,bare --cmd --version --cmd --help --cmd \"context --pinned-only --include-recent 5 --format additional-context\"",
+        "bare_node_median_ms": 41.7,
+        "commands": {
+          "--version": {
+            "arm_a_global_3_19_0_median_ms": 802.3,
+            "arm_b_worktree_median_ms": 50.4
+          },
+          "--help": {
+            "arm_a_global_3_19_0_median_ms": 801.9,
+            "arm_b_worktree_median_ms": 89.4
+          },
+          "context --pinned-only --include-recent 5 --format additional-context": {
+            "arm_a_global_3_19_0_median_ms": 985.1,
+            "arm_b_worktree_median_ms": 1056.2
+          }
+        },
+        "route": "lazy imports and a --version fast path in bin/hippo.js",
+        "bundle_route_medians_ms": {
+          "--version": 71.6,
+          "--help": 73.0,
+          "context --pinned-only --include-recent 5 --format additional-context": 194.4
+        }
+      }
+    },
+    {
+      "id": "remember",
+      "label": "remember, CLI and server",
+      "unit": "ms",
+      "now": null,
+      "rule": "no-slower",
+      "target": null
+    }
+  ]
+}
