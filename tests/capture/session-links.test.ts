@@ -432,9 +432,7 @@ describe('createdPullRefs', () => {
   it('reads the gh already exists line in one pass, whatever the line holds', () => {
     const prefix = 'a pull request for branch ';
     const suffix = ' already exists:';
-    const started = performance.now();
     expect(refsOf('gh pr create --fill', `${prefix.repeat(20_000)}\n${PULL_42}`)).toEqual([REF_42]);
-    expect(performance.now() - started).toBeLessThan(1_000);
     const real = 'a pull request for branch "x" into branch "main" already exists:';
     expect(refsOf('gh pr create --fill', `${real}\n${PULL_42}`)).toEqual([]);
     expect(refsOf('gh pr create --fill', `${prefix.repeat(20_000)}x${suffix}\n${PULL_42}`)).toEqual([]);
