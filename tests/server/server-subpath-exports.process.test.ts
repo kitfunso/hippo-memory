@@ -144,6 +144,9 @@ const STORE_KIT_VALUES = [
   'tallyAmbientEntries',
   'targetReader',
   'tombstoneDigest',
+  'assembleDeliveryEvidence',
+  'attributeOutcome',
+  'readDeliveryEvidence',
 ];
 const STORE_KIT_TYPES = [
   'ActiveGoals',
@@ -289,6 +292,24 @@ const STORE_KIT_TYPES = [
   'CallerItemsSaved',
   'CompactionStart',
   'Compactions',
+  'Application',
+  'Attribution',
+  'AttributionReason',
+  'DeliveredId',
+  'DeliveryCandidateRecord',
+  'DeliveryConfirmation',
+  'DeliveryEventRecord',
+  'DeliveryEvidence',
+  'DeliveryGap',
+  'DeliveryToolFailure',
+  'DeliveryTurn',
+  'DroppedReason',
+  'Label',
+  'LedgerReadHandle',
+  'OutcomeEvidence',
+  'OutcomeSignal',
+  'SessionLink',
+  'UnknownReason',
 ];
 
 const sorted = (names: readonly string[]): string[] => [...names].sort();
