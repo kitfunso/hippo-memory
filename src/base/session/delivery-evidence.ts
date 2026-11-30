@@ -147,7 +147,8 @@ function idsByTurn(
  * row with `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id
  * emitted on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`,
  * and each id appears once per turn, with the `ts` of the row it was kept from as `deliveredAt`.
- * `confirms` are ledger event ids: an id is confirmed only when a row whose own candidate emitted
+ * A folded turn keeps the `blockState` of its numbered row, so a row that reused its block can list
+ * ids a duplicate emitted. `confirms` are ledger event ids: an id is confirmed only when a row whose own candidate emitted
  * it, the numbered row or a duplicate, is in `confirms`; a reused id is never confirmed. A tool
  * failure whose numbered row holds no failure id takes it from the first duplicate that holds one.
  */
