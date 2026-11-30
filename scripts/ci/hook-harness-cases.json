@@ -1,0 +1,10 @@
+[
+  {
+    "file": "tests/eval/token-eval-z0-homes.test.ts",
+    "title": "a real A2 init plus import keeps the canaries out"
+  },
+  {
+    "file": "tests/eval/token-eval-ab-run.test.ts",
+    "title": "hippo init and hooks never touch the operator home"
+  }
+]
