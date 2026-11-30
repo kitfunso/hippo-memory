@@ -7,14 +7,17 @@ const T1 = '2026-10-01T00:01:00.000Z';
 const T2 = '2026-10-01T00:02:00.000Z';
 const T3 = '2026-10-01T00:03:00.000Z';
 
-const id = (memoryId: string, confirmation: DeliveredId['confirmation']): DeliveredId => ({
+type StubId = Omit<DeliveredId, 'deliveredAt'> & { deliveredAt: string | undefined };
+
+const id = (memoryId: string, confirmation: DeliveredId['confirmation'], deliveredAt?: string): StubId => ({
   memoryId,
   outcome: 'emitted',
   sourceStore: 'local',
   confirmation,
+  deliveredAt,
 });
 
-function deliveries(...turns: Array<[ts: string, ids: DeliveredId[]]>): DeliveryEvidence {
+function deliveries(...turns: Array<[ts: string, ids: StubId[]]>): DeliveryEvidence {
   return {
     tenantId: 'tenant-a',
     sessionId: 'sess-a',
@@ -23,7 +26,7 @@ function deliveries(...turns: Array<[ts: string, ids: DeliveredId[]]>): Delivery
       ts,
       eventType: 'prompt-submit',
       blockState: 'sent',
-      ids,
+      ids: ids.map((i) => ({ ...i, deliveredAt: i.deliveredAt ?? ts })),
     })),
     toolFailures: [],
     links: [],
@@ -110,6 +113,14 @@ describe('attributeOutcome', () => {
     expect(got.dropped).toEqual([{ memoryId: 'late', reason: 'delivered-after-outcome' }]);
     const exact = attributeOutcome(outcome({ observedAt: T3 }), delivered, label(['late']));
     expect(exact.creditedIds).toEqual(['late']);
+  });
+
+  it('compares the outcome time with each id deliveredAt, not with the ts of its turn', () => {
+    const delivered = deliveries([T0, [id('early', 'confirmed'), id('late', 'confirmed', T3)]]);
+    const got = attributeOutcome(outcome({ observedAt: T2 }), delivered, label(['early', 'late']));
+    expect(got.creditedIds).toEqual(['early']);
+    expect(got.dropped).toEqual([{ memoryId: 'late', reason: 'delivered-after-outcome' }]);
+    expect(attributeOutcome(outcome({ observedAt: T3 }), delivered, label(['late'])).creditedIds).toEqual(['late']);
   });
 
   it('names delivered-after-outcome when every label id was delivered only after the outcome', () => {

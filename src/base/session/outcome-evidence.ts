@@ -104,10 +104,9 @@ interface Delivered {
 function deliveriesByMemory(delivery: DeliveryEvidence): Map<string, Delivered[]> {
   const byMemory = new Map<string, Delivered[]>();
   for (const turn of delivery.turns) {
-    const at = Date.parse(turn.ts);
     for (const id of turn.ids) {
       const seen = byMemory.get(id.memoryId) ?? [];
-      seen.push({ at, confirmed: id.confirmation === 'confirmed' });
+      seen.push({ at: Date.parse(id.deliveredAt), confirmed: id.confirmation === 'confirmed' });
       byMemory.set(id.memoryId, seen);
     }
   }
@@ -117,7 +116,8 @@ function deliveriesByMemory(delivery: DeliveryEvidence): Map<string, Delivered[]
 /**
  * Which of `label`'s memories `evidence` may credit, from what the session was delivered. The
  * outcome and the delivery evidence must name the same tenant and session. A memory is credited
- * only when the label names it, the session delivered it at or before `observedAt`, and the host
+ * only when the label names it, the session delivered it at or before `observedAt` (each id's
+ * `deliveredAt`, not its turn's `ts`), and the host
  * confirmed that delivery; every other case stays unknown, and so does every case where the delivery
  * evidence names a gap. `observedAt` must be ISO 8601 with an explicit zone, so a time with no zone
  * is never read in the host's local zone.

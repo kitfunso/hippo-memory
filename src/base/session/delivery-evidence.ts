@@ -9,12 +9,14 @@ import type {
  * that the model received it. */
 export type DeliveryConfirmation = 'emitted' | 'confirmed';
 
-/** One memory a turn delivered. */
+/** One memory a turn delivered. `deliveredAt` is the `ts` of the ledger row the id was kept from:
+ * the earliest row of the turn that emitted it, else the earliest row that reused it. */
 export interface DeliveredId {
   memoryId: string;
   outcome: 'emitted' | 'reused';
   sourceStore: DeliveryWriteStore;
   confirmation: DeliveryConfirmation;
+  deliveredAt: string;
 }
 
 /** One ledger event of the session, with the memories it delivered. */
@@ -90,24 +92,38 @@ function turnOfEvents(events: readonly DeliveryEventRecord[]): Map<number, numbe
   return turnOf;
 }
 
+function keepId(
+  ids: Map<string, DeliveredId>,
+  c: DeliveryCandidateRecord,
+  deliveredAt: string,
+  confirmed: boolean,
+): void {
+  const held = ids.get(c.memoryId);
+  if (held === undefined || (held.outcome === 'reused' && c.outcome === 'emitted')) {
+    ids.set(c.memoryId, {
+      memoryId: c.memoryId,
+      outcome: c.outcome,
+      sourceStore: c.sourceStore,
+      confirmation: c.outcome === 'emitted' && confirmed ? 'confirmed' : 'emitted',
+      deliveredAt,
+    });
+  }
+}
+
 function idsByTurn(
+  events: readonly DeliveryEventRecord[],
   turnOf: ReadonlyMap<number, number>,
   candidates: readonly DeliveryCandidateRecord[],
   confirmed: ReadonlySet<number>,
 ): Map<number, Map<string, DeliveredId>> {
+  const byEvent = new Map<number, DeliveryCandidateRecord[]>();
+  for (const c of candidates) byEvent.set(c.eventId, [...(byEvent.get(c.eventId) ?? []), c]);
   const idsOf = new Map<number, Map<string, DeliveredId>>();
-  for (const c of candidates) {
-    const turn = turnOf.get(c.eventId);
+  for (const e of events) {
+    const turn = turnOf.get(e.id);
     if (turn === undefined) continue;
     const ids = idsOf.get(turn) ?? new Map<string, DeliveredId>();
-    if (ids.get(c.memoryId)?.outcome !== 'emitted') {
-      ids.set(c.memoryId, {
-        memoryId: c.memoryId,
-        outcome: c.outcome,
-        sourceStore: c.sourceStore,
-        confirmation: c.outcome === 'emitted' && confirmed.has(turn) ? 'confirmed' : 'emitted',
-      });
-    }
+    for (const c of byEvent.get(e.id) ?? []) keepId(ids, c, e.ts, confirmed.has(turn));
     idsOf.set(turn, ids);
   }
   return idsOf;
@@ -117,8 +133,9 @@ function idsByTurn(
  * The evidence for one tenant's session from its ledger rows. `events` come in `(ts, id)` order. A
  * row with `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id
  * emitted on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`,
- * and each id appears once per turn. A confirmed turn confirms the ids emitted on it or on its
- * duplicates; a reused id is never confirmed.
+ * and each id appears once per turn, with the `ts` of the row it was kept from as `deliveredAt`. A
+ * confirmed turn confirms the ids emitted on it or on its duplicates; a reused id is never
+ * confirmed.
  */
 export function assembleDeliveryEvidence(
   session: { tenantId: string; sessionId: string },
@@ -127,7 +144,7 @@ export function assembleDeliveryEvidence(
   confirms: readonly number[] = [],
   links: readonly SessionLink[] = [],
 ): DeliveryEvidence {
-  const idsOf = idsByTurn(turnOfEvents(events), candidates, new Set(confirms));
+  const idsOf = idsByTurn(events, turnOfEvents(events), candidates, new Set(confirms));
   const turns: DeliveryTurn[] = [];
   const toolFailures: DeliveryToolFailure[] = [];
   let subagentEvents = 0;
