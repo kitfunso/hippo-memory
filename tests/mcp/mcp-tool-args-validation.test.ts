@@ -124,9 +124,9 @@ describe('MCP tool argument validation', () => {
   });
 
   it('rejects before the tool runs, so a bad remember writes nothing', async () => {
-    const r = await call('hippo_remember', { text: 'kept out', pin: 'yes' });
+    const r = await call('hippo_remember', { text: 'kept out', error: 'yes' });
     expect(r.isError).toBe(true);
-    expect(r.text).toContain('pin must be a boolean');
+    expect(r.text).toContain('error must be a boolean');
     expect(loadAllEntries(home, 'default')).toHaveLength(0);
   });
 
