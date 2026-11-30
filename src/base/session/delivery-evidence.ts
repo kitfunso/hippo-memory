@@ -9,8 +9,10 @@ import type {
  * that the model received it. */
 export type DeliveryConfirmation = 'emitted' | 'confirmed';
 
-/** One memory a turn delivered. `deliveredAt` is the `ts` of the ledger row the id was kept from:
- * the earliest row of the turn that emitted it, else the earliest row that reused it. */
+/** One memory a turn delivered. `deliveredAt` is the `ts` of the ledger row the id was kept from.
+ * A confirmed id keeps the earliest row whose own candidate emitted it and whose event id the host
+ * confirmed. Any other id keeps the earliest row that emitted it, else the earliest row that
+ * reused it. */
 export interface DeliveredId {
   memoryId: string;
   outcome: 'emitted' | 'reused';
@@ -150,11 +152,13 @@ function idsByTurn(
  * The evidence for one tenant's session from its ledger rows. `events` come in `(ts, id)` order. A
  * row with `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id
  * emitted on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`,
- * and each id appears once per turn, with the `ts` of the row it was kept from as `deliveredAt`.
- * A folded turn keeps the `blockState` of its numbered row, so a row that reused its block can list
- * ids a duplicate emitted. `confirms` are ledger event ids: an id is confirmed only when a row whose own candidate emitted
- * it, the numbered row or a duplicate, is in `confirms`; a reused id is never confirmed. A tool
- * failure whose numbered row holds no failure id takes it from the first duplicate that holds one.
+ * and each id appears once per turn. A folded turn keeps the `blockState` of its numbered row, so a
+ * row that reused its block can list ids a duplicate emitted. `confirms` are ledger event ids: an
+ * id is confirmed only when a row whose own candidate emitted it, the numbered row or a duplicate,
+ * is in `confirms`; a reused id is never confirmed. `deliveredAt` of a confirmed id is the `ts` of
+ * the earliest row that emitted it and is in `confirms`; any other id takes the `ts` of the
+ * earliest row that emitted it, else of the earliest row that reused it. A tool failure whose
+ * numbered row holds no failure id takes it from the first duplicate that holds one.
  */
 export function assembleDeliveryEvidence(
   session: { tenantId: string; sessionId: string },
