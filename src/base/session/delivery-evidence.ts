@@ -92,6 +92,16 @@ function turnOfEvents(events: readonly DeliveryEventRecord[]): Map<number, numbe
   return turnOf;
 }
 
+function failureIdsOfDuplicates(events: readonly DeliveryEventRecord[]): Map<number, number> {
+  const failureIds = new Map<number, number>();
+  for (const e of events) {
+    if (e.duplicateOf !== null && e.failureId !== null && !failureIds.has(e.duplicateOf)) {
+      failureIds.set(e.duplicateOf, e.failureId);
+    }
+  }
+  return failureIds;
+}
+
 function keepId(
   ids: Map<string, DeliveredId>,
   c: DeliveryCandidateRecord,
@@ -138,7 +148,8 @@ function idsByTurn(
  * emitted on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`,
  * and each id appears once per turn, with the `ts` of the row it was kept from as `deliveredAt`.
  * `confirms` are ledger event ids: an id is confirmed only when a row whose own candidate emitted
- * it, the numbered row or a duplicate, is in `confirms`; a reused id is never confirmed.
+ * it, the numbered row or a duplicate, is in `confirms`; a reused id is never confirmed. A tool
+ * failure whose numbered row holds no failure id takes it from the first duplicate that holds one.
  */
 export function assembleDeliveryEvidence(
   session: { tenantId: string; sessionId: string },
@@ -148,6 +159,7 @@ export function assembleDeliveryEvidence(
   links: readonly SessionLink[] = [],
 ): DeliveryEvidence {
   const idsOf = idsByTurn(events, turnOfEvents(events), candidates, new Set(confirms));
+  const duplicateFailureIds = failureIdsOfDuplicates(events);
   const turns: DeliveryTurn[] = [];
   const toolFailures: DeliveryToolFailure[] = [];
   let subagentEvents = 0;
@@ -159,7 +171,7 @@ export function assembleDeliveryEvidence(
       toolFailures.push({
         eventId: e.id,
         ts: e.ts,
-        failureId: e.failureId,
+        failureId: e.failureId ?? duplicateFailureIds.get(e.id) ?? null,
         toolUseId: e.toolUseId,
       });
     } else {

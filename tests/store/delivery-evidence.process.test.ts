@@ -439,6 +439,33 @@ describe('assembleDeliveryEvidence', () => {
     });
   });
 
+  it('takes the failure id of a tool failure from its first duplicate that holds one', () => {
+    const failure = (id: number, o: Partial<DeliveryEventRecord> = {}): DeliveryEventRecord => ({
+      ...events[0]!,
+      id,
+      eventType: 'tool-failure',
+      blockState: 'empty',
+      toolUseId: 'tu-1',
+      ...o,
+    });
+    const rows = [
+      failure(1),
+      failure(2, { duplicateOf: 1 }),
+      failure(3, { duplicateOf: 1, failureId: 9 }),
+      failure(4, { duplicateOf: 1, failureId: 11 }),
+      failure(5, { failureId: 5 }),
+      failure(6, { duplicateOf: 5, failureId: 7 }),
+      failure(7),
+    ];
+    const got = assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, rows, []);
+    expect(got.toolFailures.map((f) => [f.eventId, f.failureId])).toEqual([
+      [1, 9],
+      [5, 5],
+      [7, null],
+    ]);
+    expect(got.turns).toEqual([]);
+  });
+
   it('leaves out the candidates of a duplicate whose original is not a turn', () => {
     const rows: DeliveryEventRecord[] = [
       { ...events[0]!, id: 1, sessionState: 'subagent' },
