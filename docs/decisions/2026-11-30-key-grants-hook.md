@@ -19,12 +19,12 @@ D2. `ServeOptions.keyGrants(call, signal)` is asked inside `resolveApiKey`.
 - Rejected: asking the hook for resolver callers too. One caller would then have two sources of scopes.
 
 D3. A hook failure is a 503, `key grants unavailable`.
-- This covers a throw, a rejection, a miss of the deadline (`keyGrantsTimeoutMs`, default 5000 ms), an answer that is not an array, more than 1024 entries, an entry that is not a string, and an entry over `MAX_ID_LEN`. These bounds match the ones `sanitiseResolved` applies to resolver scopes.
+- This covers a throw, a rejection, a miss of the deadline (`keyGrantsTimeoutMs`, default 5000 ms), an answer that is not an array, more than 1024 entries, an entry that is not a string, and an entry over `MAX_ID_LEN`. The count and length bounds match the ones `sanitiseResolved` applies to resolver scopes. A non-string entry is refused here, where `sanitiseResolved` drops it: a hook that answers a non-string is broken, and a 503 says so.
 - An answer is read inside a guard, since a hostile object can throw when core reads it.
 - Rejected: fail open, as `keyQuota` does. A quota guards load. Grants guard access, and a silent miss returns wrong recall results. A 503 also reads as `unavailable`, not `revoked`, on a stream heartbeat.
 
 D7. `assertGrantableScope(scope, op)` is exported from `hippo-memory/server`.
-- `changeGrant` uses it, so `POST /v1/auth/keys/:id/grants` and an add-on that grants scopes refuse the same scopes with the same text. A personal scope and a padded scope are refused on grant only, and a scope that is not restricted on both.
+- `changeGrant` uses it, so `POST /v1/auth/keys/:id/grants` and an add-on that grants scopes refuse the same scopes with the same text. A scope over `MAX_ID_LEN` (256 characters), a personal scope and a padded scope are refused on grant only, and a scope that is not restricted on both.
 - Rejected: copy the rule into the add-on. The two copies would drift.
 
 D8. One deadline helper, `deadlineMsOr(set, fallback)` in `src/base/util/deadline.ts`.
