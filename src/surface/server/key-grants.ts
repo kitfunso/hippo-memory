@@ -23,14 +23,6 @@ function grantsOf(answer: JsonValue | undefined): readonly string[] | null {
   return kept;
 }
 
-function logFailure<E>(headline: string, thrown: E): void {
-  try {
-    log.error(headline, errorFields(thrown));
-  } catch {
-    log.error(headline);
-  }
-}
-
 export async function askKeyGrants(
   hook: KeyGrants,
   call: KeyGrantsCall,
@@ -42,14 +34,14 @@ export async function askKeyGrants(
     // SAFETY: a JS hook may return any value; grantsOf checks the shape and each entry it reads.
     answer = (await withDeadline(deadlineMs, (signal) => hook(call, signal))) as JsonValue;
   } catch (err) {
-    logFailure('key grants hook failed', err);
+    log.error('key grants hook failed', errorFields(err));
     throw new HttpError(503, KEY_GRANTS_UNAVAILABLE);
   }
   let granted: readonly string[] | null;
   try {
     granted = grantsOf(answer);
   } catch (err) {
-    logFailure(BAD_ANSWER, err);
+    log.error(BAD_ANSWER, errorFields(err));
     throw new HttpError(503, KEY_GRANTS_UNAVAILABLE);
   }
   if (granted === null) {
