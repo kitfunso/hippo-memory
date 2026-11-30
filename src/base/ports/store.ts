@@ -97,6 +97,7 @@ export const OPTIONAL_GROUPS = [
   'agentImport',
   'connectorWrites',
   'connectorEvents',
+  'heldWrites',
   'quarantine',
   'objects',
   'cards',
@@ -323,6 +324,7 @@ export type {
   DeliveryClaim,
   ConnectorDeadLetter,
   ConnectorEvents,
+  HeldWrites,
   DeadLetterConnector,
   DeadLetterRows,
 } from './store/connectors.js';

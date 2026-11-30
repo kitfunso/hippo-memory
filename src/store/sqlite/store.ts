@@ -25,6 +25,7 @@ import { sqliteReports } from './reports/reports.js';
 import { sqliteSessions, listSessionEvents } from './sessions/sessions.js';
 import { sqliteConnectorEvents } from './connectors/connector-events.js';
 import { sqliteConnectorWrites } from './connectors/connector-writes.js';
+import { sqliteHeldWrites } from './connectors/held-writes.js';
 import { sqliteConsolidation } from './consolidation/consolidation.js';
 import { sqliteLearning } from './learning/learning.js';
 import { sqlitePromotion } from './sharing/promotion.js';
@@ -98,10 +99,6 @@ function sqliteLocalGroups(handles: Handles): SleepGroups & CaptureGroups & Main
   };
 }
 
-/** The built-in store on `handles`: hippo.db under the port's own method names, each call run to
- * its end on its own short-lived handle before its Promise settles, so no write scope spans an
- * await. The caller passes the handles, so a store built over this one opens a single set, and a
- * store worker's opens all reach its thread's one connection. */
 export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
   const { on, files } = handles;
   return {
@@ -118,6 +115,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     graphReads: sqliteGraphReads(on),
     connectorWrites: sqliteConnectorWrites(handles),
     connectorEvents: sqliteConnectorEvents(on),
+    heldWrites: sqliteHeldWrites(handles),
     objects: sqliteObjects(handles),
     readiness: sqliteReadiness(files.hippoRoot, on),
     vectors: sqliteVectorReads(handles),

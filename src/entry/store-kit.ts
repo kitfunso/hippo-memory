@@ -166,6 +166,7 @@ export {
 } from '../store/rules/windows.js';
 export { auditRowsRead } from '../base/ports/store/audit.js';
 export { RawAppendOnlyError } from '../base/errors/raw-append-only.js';
+export { DeliveryHeldError } from '../base/errors/delivery-held.js';
 /** The tags that keep an unpinned row out of ambient context; a list, so a new tag changes no
  * public type. */
 export const RECALL_ONLY_TAGS: readonly string[] = Object.freeze([...recallOnlyTags]);

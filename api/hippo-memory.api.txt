@@ -193,6 +193,7 @@ entry/store-kit.d.ts: DeliveryConfirmation re-export
 entry/store-kit.d.ts: DeliveryEventRecord re-export
 entry/store-kit.d.ts: DeliveryEvidence re-export
 entry/store-kit.d.ts: DeliveryGap re-export
+entry/store-kit.d.ts: DeliveryHeldError re-export
 entry/store-kit.d.ts: DeliveryToolFailure re-export
 entry/store-kit.d.ts: DeliveryTurn re-export
 entry/store-kit.d.ts: DescendantAdmission re-export

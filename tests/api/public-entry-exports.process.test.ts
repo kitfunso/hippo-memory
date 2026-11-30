@@ -273,6 +273,7 @@ describe('published runtime exports', () => {
         scrubForSharing sessionTail
         transcriptWorkingState",
           "./store-kit": "ALL_TENANTS
+        DeliveryHeldError
         EMBEDDING_MODEL_META_KEY
         GRAPH_ID_BATCH
         LIKE_WINDOW_ROWS LIKE_WINDOW_TERMS

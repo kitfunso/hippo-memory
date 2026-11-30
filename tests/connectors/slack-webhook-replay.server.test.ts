@@ -7,6 +7,8 @@ import { slackDlq } from '../../src/surface/connectors/slack/dlq.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
+import { breakWritesAndFreeing, holdCount, mendWritesAndFreeing } from '../_helpers/delivery-hold-triggers.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 
 interface Reply {
@@ -32,15 +34,21 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-async function post(ts: string): Promise<Reply> {
-  const signature = `v0=${createHmac('sha256', SECRET).update(`v0:${ts}:${BODY}`).digest('hex')}`;
+const signatureOf = (ts: string, body: string): string =>
+  `v0=${createHmac('sha256', SECRET).update(`v0:${ts}:${body}`).digest('hex')}`;
+
+async function post(ts: string, body: string = BODY): Promise<Reply> {
+  const signature = signatureOf(ts, body);
   const res = await fetch(`${handle.url}/v1/connectors/slack/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-slack-request-timestamp': ts, 'x-slack-signature': signature },
-    body: BODY,
+    body,
   });
   return { status: res.status, body: await res.json() };
 }
+
+const envelope = (eventId: string, event: JsonValue): string =>
+  JSON.stringify({ type: 'event_callback', team_id: 'T1', event_id: eventId, event_time: 1_700_000_000, event });
 
 describe('POST /v1/connectors/slack/events replay', () => {
   it('answers a second copy of a signed request as a duplicate and parks nothing more', async () => {
@@ -80,5 +88,84 @@ describe('POST /v1/connectors/slack/events replay', () => {
     expect(await post(String(now - 1))).toEqual({ status: 200, body: { ok: true, status: 'dlq' } });
     expect(await post(String(now))).toEqual({ status: 200, body: { ok: true, status: 'dlq' } });
     expect(await listDlq(slackDlq, sqliteStore(root), { tenantId: 'default' })).toHaveLength(2);
+  });
+
+  it('holds nothing when the park fails, even if the hold could not be freed, so the retry is parked', async () => {
+    breakWritesAndFreeing(root, 'slack_dlq');
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect((await post(ts)).status).toBe(500);
+    expect(holdCount(root, 'slack:%')).toBe(0);
+
+    mendWritesAndFreeing(root, 'slack_dlq');
+    expect(await post(ts)).toEqual({ status: 200, body: { ok: true, status: 'dlq' } });
+    expect(await listDlq(slackDlq, sqliteStore(root), { tenantId: 'default' })).toHaveLength(1);
+  });
+
+  it('holds nothing when the archive of a deleted message fails, so the retry archives it', async () => {
+    const message = envelope('Ev_m', {
+      type: 'message',
+      channel: 'C1',
+      channel_type: 'channel',
+      user: 'U1',
+      text: 'outage at noon',
+      ts: '1700000000.000100',
+    });
+    const deletion = envelope('Ev_d', {
+      type: 'message',
+      subtype: 'message_deleted',
+      channel: 'C1',
+      deleted_ts: '1700000000.000100',
+      ts: '1700000500.000100',
+    });
+    const rawRows = () =>
+      loadAllEntries(root, 'default').filter((e) => e.kind === 'raw' && e.artifactRef?.startsWith('slack://'));
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect((await post(ts, message)).body).toMatchObject({ ok: true, status: 'ingested' });
+
+    breakWritesAndFreeing(root, 'slack_event_log');
+    expect((await post(ts, deletion)).status).toBe(500);
+    expect(holdCount(root, 'slack:%')).toBe(1);
+    expect(rawRows()).toHaveLength(1);
+
+    mendWritesAndFreeing(root, 'slack_event_log');
+    expect(await post(ts, deletion)).toEqual({ status: 200, body: { ok: true, status: 'archived' } });
+    expect(rawRows()).toHaveLength(0);
+    expect(holdCount(root, `slack:${signatureOf(ts, deletion)}`)).toBe(1);
+  });
+
+  it('holds the key of a delivery whose message has no text, logged with no memory', async () => {
+    const empty = envelope('Ev_e', {
+      type: 'message',
+      channel: 'C1',
+      channel_type: 'channel',
+      user: 'U1',
+      text: '',
+      ts: '1700000000.000200',
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect((await post(ts, empty)).body).toMatchObject({ ok: true, status: 'skipped' });
+    expect(holdCount(root, `slack:${signatureOf(ts, empty)}`)).toBe(1);
+    expect(await post(ts, empty)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
+  });
+
+  it('holds the key of a deletion whose message was never stored', async () => {
+    const deletion = envelope('Ev_n', {
+      type: 'message',
+      subtype: 'message_deleted',
+      channel: 'C1',
+      deleted_ts: '1700000000.000300',
+      ts: '1700000500.000300',
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect((await post(ts, deletion)).body).toMatchObject({ ok: true, status: 'not_found' });
+    expect(holdCount(root, `slack:${signatureOf(ts, deletion)}`)).toBe(1);
+    expect(await post(ts, deletion)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
+  });
+
+  it('holds a delivery that writes nothing, so a url_verification posted twice is answered once', async () => {
+    const challenge = JSON.stringify({ type: 'url_verification', challenge: 'abc123' });
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect(await post(ts, challenge)).toEqual({ status: 200, body: { challenge: 'abc123' } });
+    expect(await post(ts, challenge)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
   });
 });

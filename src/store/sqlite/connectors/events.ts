@@ -9,6 +9,7 @@ import type {
   ArtifactLookup,
   ConnectorEvent,
   ConnectorEventRecord,
+  DeliveryClaim,
   EventMarked,
 } from '../../../base/ports/store/connectors.js';
 import {
@@ -18,6 +19,7 @@ import {
   markGitHubEventSeen,
 } from './github.js';
 import { markSlackEventSeen, slackEventMemory, slackEventRecord, slackEventSeen } from './slack.js';
+import { holdOrRefuse } from './replay.js';
 
 // The tenant filter keeps one tenant's deletion from reaching another's row under the same ref.
 const RAW_ROWS = `SELECT id FROM memories WHERE artifact_ref IN (?, ?) AND tenant_id = ? AND kind = 'raw'`;
@@ -64,9 +66,7 @@ export function eventRecord(
   return { seen: false, memoryId: row?.id ?? null };
 }
 
-/** With `deleted`, every raw row of the tenant's artifact is archived and the log row names the
- * first; a failed archive rolls back the batch and the log row. */
-export function markEventSeen(
+function markOnce(
   db: DatabaseSyncLike,
   event: ConnectorEvent,
   deleted?: ArtifactDeletion,
@@ -80,7 +80,6 @@ export function markEventSeen(
   ) as Array<{ id: string }>;
   const ids = rows.map((r) => r.id);
   if (ids.length === 0) {
-    // Still logged, so a retry of the same delete answers 'duplicate'.
     logEvent(db, event, null);
     return { duplicate: false, archived: 0 };
   }
@@ -89,4 +88,17 @@ export function markEventSeen(
     logEvent(db, event, ids[0]!);
   });
   return { duplicate: false, archived: ids.length };
+}
+
+export function markEventSeen(
+  db: DatabaseSyncLike,
+  event: ConnectorEvent,
+  deleted?: ArtifactDeletion,
+  claim?: DeliveryClaim,
+): EventMarked {
+  if (claim === undefined) return markOnce(db, event, deleted);
+  return withWriteScope(db, 'claimed_event_seen', () => {
+    holdOrRefuse(db, claim);
+    return markOnce(db, event, deleted);
+  });
 }
