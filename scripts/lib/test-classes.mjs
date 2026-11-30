@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { isLocalSpec, readFacts } from './ts-facts.mjs';
 
 /** Each builds real git repositories and worktrees per case, too slow for every shard: vitest.eval.config.ts runs them. */
@@ -66,7 +67,6 @@ export function longestOwnTimeoutMs(source) {
 export const RAISES_OWN_TIMEOUT = /\bvi\.setConfig\(\s*\{\s*testTimeout\b/;
 
 const CHILD_MODULE = /^(?:node:)?child_process$/;
-const DYNAMIC_LOCAL_IMPORT = /\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g;
 const localImports = new Map();
 
 function resolveLocal(from, spec) {
@@ -74,12 +74,26 @@ function resolveLocal(from, spec) {
   return [base, `${base}.ts`, `${base}/index.ts`].find((p) => existsSync(p) && statSync(p).isFile()) ?? null;
 }
 
+/** The relative specifiers of real `import('./x.js')` calls; `typeof import('./x.js')` is a type node, not a call. */
+function lazySpecifiers(sourceFile) {
+  const specs = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [arg] = node.arguments;
+      if (arg && ts.isStringLiteralLike(arg) && isLocalSpec(arg.text)) specs.push(arg.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return specs;
+}
+
 function importsOf(file) {
   const cached = localImports.get(file);
   if (cached) return cached;
-  const source = readFileSync(file, 'utf8');
-  const live = readFacts(source, file, ['imports']).imports.filter((i) => !i.typeOnly);
-  const lazy = [...source.matchAll(DYNAMIC_LOCAL_IMPORT)].map((m) => m[1]);
+  const { imports, sourceFile } = readFacts(readFileSync(file, 'utf8'), file, ['imports']);
+  const live = imports.filter((i) => !i.typeOnly);
+  const lazy = lazySpecifiers(sourceFile);
   const facts = {
     child: live.some((i) => CHILD_MODULE.test(i.spec)),
     deps: [...live.filter((i) => isLocalSpec(i.spec)).map((i) => i.spec), ...lazy]

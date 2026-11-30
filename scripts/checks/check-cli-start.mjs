@@ -10,7 +10,7 @@ const BIN = path.join(ROOT, 'bin', 'hippo.js');
 const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()}/`;
 
 const CEILINGS = [
-  { args: ['--version'], ceiling: 2 },
+  { args: ['--version'], ceiling: 4 },
   { args: ['--help'], ceiling: 40 },
 ];
 

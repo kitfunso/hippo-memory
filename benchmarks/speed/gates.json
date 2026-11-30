@@ -46,28 +46,41 @@
       "rule": "at-most",
       "target": 70,
       "measured": {
-        "runs": 20,
-        "tool": "node benchmarks/speed/cli-start.mjs --runs 20 --arms global,local,bare --cmd --version --cmd --help --cmd \"context --pinned-only --include-recent 5 --format additional-context\"",
-        "bare_node_median_ms": 41.7,
+        "date": "2026-11-30",
+        "node": "24.13.0",
+        "launcher": "node <dir>/bin/hippo.js on every arm",
+        "base": "43d0d65b0, the merge base, built in its own clean folder",
+        "branch": "perf/cli-start",
+        "tool": "node benchmarks/speed/cli-start.mjs --floor --arm base=<base>/bin/hippo.js --arm branch=<branch>/bin/hippo.js --cmd <args>",
+        "load_note": "Other programs loaded this PC during the runs, so medians carry that noise. The floor is node -e \"\" in the same run; for each command the run with the lowest floor is the one recorded.",
         "commands": {
           "--version": {
-            "arm_a_global_3_19_0_median_ms": 802.3,
-            "arm_b_worktree_median_ms": 50.4
+            "runs": 40,
+            "base_median_ms": 1287.2,
+            "branch_median_ms": 240,
+            "floor_median_ms": 80.4,
+            "base_min_ms": 910.9,
+            "branch_min_ms": 50.9,
+            "floor_min_ms": 40.4
           },
           "--help": {
-            "arm_a_global_3_19_0_median_ms": 801.9,
-            "arm_b_worktree_median_ms": 89.4
+            "runs": 40,
+            "base_median_ms": 1415.6,
+            "branch_median_ms": 176.9,
+            "floor_median_ms": 81.9,
+            "base_min_ms": 986.1,
+            "branch_min_ms": 99.3,
+            "floor_min_ms": 48.9
           },
           "context --pinned-only --include-recent 5 --format additional-context": {
-            "arm_a_global_3_19_0_median_ms": 985.1,
-            "arm_b_worktree_median_ms": 1056.2
+            "runs": 20,
+            "base_median_ms": 1789,
+            "branch_median_ms": 1731.8,
+            "floor_median_ms": 272,
+            "base_min_ms": 1199.4,
+            "branch_min_ms": 1007.9,
+            "floor_min_ms": 53.8
           }
-        },
-        "route": "lazy imports and a --version fast path in bin/hippo.js",
-        "bundle_route_medians_ms": {
-          "--version": 71.6,
-          "--help": 73.0,
-          "context --pinned-only --include-recent 5 --format additional-context": 194.4
         }
       }
     },

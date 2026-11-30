@@ -1,83 +1,119 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_BIN = path.resolve(HERE, '..', '..', 'bin', 'hippo.js');
-const ARMS = ['global', 'local', 'bare'];
-const USAGE = `Usage: node benchmarks/speed/cli-start.mjs [options] [-- <hippo args>]
-  --runs <n>           timed runs per arm and command (default 20)
-  --arms <list>        comma list of global (hippo on PATH), local (node <bin>) and bare (node -e '', the floor)
-                       (default global,local)
-  --bin <file>         bin script for the local arm (default bin/hippo.js of this checkout)
-  --cmd "<args>"       one command to time; repeat for several (default: --version)
-  --source-db <file>   copy this hippo.db with a read-only VACUUM INTO into a temp HIPPO_HOME
-  --home <dir>         use this folder as HIPPO_HOME (default: an empty temp folder)
-  --keep-home          keep the temp HIPPO_HOME after the run
-One JSON line per arm and command: {"arm","command","runs","median_ms","p90_ms","min_ms","max_ms","exit_codes"}.`;
-
-function parseOptions(argv) {
-  const opts = { runs: 20, arms: ['global', 'local'], bin: REPO_BIN, cmds: [], keep: false };
-  const rest = [];
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === '--') {
-      rest.push(...argv.slice(i + 1));
-      break;
-    }
-    if (arg === '--help') {
-      process.stdout.write(`${USAGE}\n`);
-      process.exit(0);
-    }
-    if (arg === '--keep-home') opts.keep = true;
-    else if (arg === '--runs') opts.runs = Number(argv[++i]);
-    else if (arg === '--arms') opts.arms = String(argv[++i]).split(',');
-    else if (arg === '--bin') opts.bin = path.resolve(argv[++i]);
-    else if (arg === '--cmd') opts.cmds.push(String(argv[++i]).split(' ').filter(Boolean));
-    else if (arg === '--source-db') opts.sourceDb = path.resolve(argv[++i]);
-    else if (arg === '--home') opts.home = path.resolve(argv[++i]);
-    else fail(`unknown option ${arg}\n${USAGE}`);
-  }
-  if (rest.length > 0) opts.cmds.push(rest);
-  if (opts.cmds.length === 0) opts.cmds.push(['--version']);
-  if (!Number.isInteger(opts.runs) || opts.runs < 1) fail('--runs needs a positive integer');
-  for (const arm of opts.arms) if (!ARMS.includes(arm)) fail(`unknown arm ${arm}`);
-  return opts;
-}
+const FLOOR = 'bare';
+const USAGE = `Usage: node benchmarks/speed/cli-start.mjs [options] [--cmd "<args>" ...] [-- <hippo args>]
+  --arm <label>=<bin.js>    time \`node <bin.js> <args>\`; repeat for each arm (default: local=this checkout's bin/hippo.js)
+  --arm <label>=installed   the global \`hippo\`, resolved from its npm shim to its bin script, so it runs the same way
+  --floor                   add the arm "${FLOOR}": \`node -e ""\`, the cost of starting node alone
+  --runs <n>                timed runs per arm and command (default 20)
+  --cmd "<args>"            a command to time, split on spaces; repeat for several (default: --version)
+  --writes                  the commands write: each arm's start state is restored before every timed run
+  --source-db <file>        start state: a copy of this hippo.db made with VACUUM INTO over a normal read-only
+                            connection. SQLite may leave -shm and -wal files beside a WAL source, so point this
+                            at a copy when its folder must stay untouched. A lock or open error stops the run.
+  --keep                    keep the temp folder
+Every arm runs with its own copy of the start state (HIPPO_HOME and cwd), and gets the same argv unchanged.
+One JSON line per arm and command: {"arm","bin","command","writes","runs","median_ms","p90_ms","min_ms","max_ms",
+"exit_codes"}.`;
 
 function fail(message) {
   process.stderr.write(`${message}\n`);
   process.exit(2);
 }
 
-async function snapshotStore(sourceDb, home) {
-  for (const sidecar of ['-wal', '-shm']) {
-    if (existsSync(sourceDb + sidecar)) {
-      fail(`${sourceDb + sidecar} exists: a writer has the store open; retry when it is closed`);
+function parseOptions(argv) {
+  const opts = { runs: 20, arms: [], floor: false, cmds: [], writes: false, keep: false };
+  const takeValue = (i, flag) => argv[i + 1] ?? fail(`${flag} needs a value`);
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--') {
+      opts.cmds.push(argv.slice(i + 1));
+      break;
     }
+    if (arg === '--help') {
+      process.stdout.write(`${USAGE}\n`);
+      process.exit(0);
+    } else if (arg === '--floor') opts.floor = true;
+    else if (arg === '--writes') opts.writes = true;
+    else if (arg === '--keep') opts.keep = true;
+    else if (arg === '--runs') opts.runs = Number(takeValue(i++, arg));
+    else if (arg === '--arm') opts.arms.push(parseArm(takeValue(i++, arg)));
+    else if (arg === '--cmd') opts.cmds.push(takeValue(i++, arg).split(' ').filter(Boolean));
+    else if (arg === '--source-db') opts.sourceDb = path.resolve(takeValue(i++, arg));
+    else fail(`unknown option ${arg}\n${USAGE}`);
   }
+  if (opts.arms.length === 0) opts.arms.push({ label: 'local', bin: REPO_BIN });
+  if (opts.cmds.length === 0) opts.cmds.push(['--version']);
+  if (!Number.isInteger(opts.runs) || opts.runs < 1) fail('--runs needs a positive integer');
+  const labels = opts.arms.map((arm) => arm.label);
+  if (new Set(labels).size !== labels.length || labels.includes(FLOOR)) fail('arm labels must be unique');
+  return opts;
+}
+
+function parseArm(spec) {
+  const cut = spec.indexOf('=');
+  if (cut < 1 || cut === spec.length - 1) fail(`--arm takes <label>=<bin.js|installed>, got ${spec}`);
+  const label = spec.slice(0, cut);
+  const target = spec.slice(cut + 1);
+  const bin = target === 'installed' ? resolveInstalledBin() : path.resolve(target);
+  if (!existsSync(bin)) fail(`arm ${label}: ${bin} does not exist`);
+  return { label, bin };
+}
+
+function resolveInstalledBin() {
+  const finder = process.platform === 'win32' ? 'where' : 'which';
+  const found = spawnSync(finder, ['hippo'], { encoding: 'utf8' });
+  const shim = found.status === 0 ? found.stdout.split(/\r?\n/).find(Boolean) : undefined;
+  if (shim === undefined) fail('--arm installed: no hippo on PATH');
+  const linked = realpathSync(shim);
+  if (linked.endsWith('.js')) return linked;
+  return path.join(path.dirname(shim), 'node_modules', 'hippo-memory', 'bin', 'hippo.js');
+}
+
+async function snapshotStore(sourceDb, destFile) {
   const { DatabaseSync } = await import('node:sqlite');
-  const source = new DatabaseSync(`${pathToFileURL(sourceDb).href}?immutable=1`, { readOnly: true });
+  let source;
   try {
-    source.exec(`VACUUM INTO '${path.join(home, 'hippo.db').replaceAll("'", "''")}'`);
+    source = new DatabaseSync(sourceDb, { readOnly: true });
+    source.exec(`VACUUM INTO '${destFile.replaceAll("'", "''")}'`);
+  } catch (err) {
+    fail(
+      `cannot snapshot ${sourceDb}: ${err.message}. ` +
+        'If a writer holds the store, retry when it is idle or snapshot a copy.',
+    );
   } finally {
-    source.close();
+    source?.close();
   }
 }
 
-function spawnArm(arm, bin, args, env, cwd) {
-  const options = { env, cwd, stdio: 'ignore' };
-  if (arm === 'global') return spawnSync(['hippo', ...args].join(' '), { ...options, shell: true });
-  if (arm === 'bare') return spawnSync(process.execPath, ['-e', ''], options);
-  return spawnSync(process.execPath, [bin, ...args], options);
+function armState(root, label) {
+  return { home: path.join(root, 'arms', label, 'home'), cwd: path.join(root, 'arms', label, 'cwd') };
 }
 
-function timeOnce(arm, bin, args, env, cwd) {
+function restore(root, label) {
+  const state = armState(root, label);
+  for (const [name, dir] of [
+    ['home', state.home],
+    ['cwd', state.cwd],
+  ]) {
+    rmSync(dir, { recursive: true, force: true });
+    cpSync(path.join(root, 'template', name), dir, { recursive: true });
+  }
+  return state;
+}
+
+function timeOnce(arm, args, state) {
+  const env = { ...process.env, HIPPO_HOME: state.home, HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+  const argv = arm.label === FLOOR ? ['-e', ''] : [arm.bin, ...args];
   const start = process.hrtime.bigint();
-  const result = spawnArm(arm, bin, args, env, cwd);
+  const result = spawnSync(process.execPath, argv, { env, cwd: state.cwd, stdio: 'ignore' });
   return { ms: Number(process.hrtime.bigint() - start) / 1e6, status: result.status };
 }
 
@@ -85,49 +121,50 @@ function quantile(sorted, q) {
   return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)];
 }
 
-function measure(opts, env, cwd) {
-  const lines = [];
-  for (const args of opts.cmds) {
-    const samples = new Map(opts.arms.map((arm) => [arm, { ms: [], codes: new Set() }]));
-    for (const arm of opts.arms) timeOnce(arm, opts.bin, args, env, cwd);
-    for (let i = 0; i < opts.runs; i++) {
-      for (const arm of opts.arms) {
-        const { ms, status } = timeOnce(arm, opts.bin, args, env, cwd);
-        samples.get(arm).ms.push(ms);
-        samples.get(arm).codes.add(status);
-      }
-    }
-    for (const [arm, { ms, codes }] of samples) {
-      const sorted = [...ms].sort((a, b) => a - b);
-      const round = (n) => Math.round(n * 10) / 10;
-      lines.push({
-        arm,
-        command: args.join(' '),
-        runs: opts.runs,
-        median_ms: round(quantile(sorted, 0.5)),
-        p90_ms: round(quantile(sorted, 0.9)),
-        min_ms: round(sorted[0]),
-        max_ms: round(sorted[sorted.length - 1]),
-        exit_codes: [...codes],
-      });
+function summarize(arm, args, opts, ms, codes) {
+  const sorted = [...ms].sort((a, b) => a - b);
+  const round = (n) => Math.round(n * 10) / 10;
+  return {
+    arm: arm.label,
+    bin: arm.label === FLOOR ? null : arm.bin,
+    command: args.join(' '),
+    writes: opts.writes,
+    runs: opts.runs,
+    median_ms: round(quantile(sorted, 0.5)),
+    p90_ms: round(quantile(sorted, 0.9)),
+    min_ms: round(sorted[0]),
+    max_ms: round(sorted[sorted.length - 1]),
+    exit_codes: [...codes],
+  };
+}
+
+function measureCommand(args, arms, opts, root) {
+  const states = new Map(arms.map((arm) => [arm.label, restore(root, arm.label)]));
+  const samples = new Map(arms.map((arm) => [arm.label, { ms: [], codes: new Set() }]));
+  for (const arm of arms) timeOnce(arm, args, states.get(arm.label));
+  for (let i = 0; i < opts.runs; i++) {
+    for (const arm of arms) {
+      const state = opts.writes ? restore(root, arm.label) : states.get(arm.label);
+      const { ms, status } = timeOnce(arm, args, state);
+      samples.get(arm.label).ms.push(ms);
+      samples.get(arm.label).codes.add(status);
     }
   }
-  return lines;
+  return arms.map((arm) => summarize(arm, args, opts, samples.get(arm.label).ms, samples.get(arm.label).codes));
 }
 
 async function main() {
   const opts = parseOptions(process.argv.slice(2));
-  const ownsHome = opts.home === undefined;
-  const home = opts.home ?? mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
-  const cwd = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-cwd-'));
-  mkdirSync(home, { recursive: true });
+  const arms = opts.floor ? [...opts.arms, { label: FLOOR, bin: null }] : opts.arms;
+  const root = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
-    if (opts.sourceDb) await snapshotStore(opts.sourceDb, home);
-    const env = { ...process.env, HIPPO_HOME: home, HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
-    for (const line of measure(opts, env, cwd)) process.stdout.write(`${JSON.stringify(line)}\n`);
+    for (const name of ['home', 'cwd']) mkdirSync(path.join(root, 'template', name), { recursive: true });
+    if (opts.sourceDb) await snapshotStore(opts.sourceDb, path.join(root, 'template', 'home', 'hippo.db'));
+    for (const args of opts.cmds) {
+      for (const line of measureCommand(args, arms, opts, root)) process.stdout.write(`${JSON.stringify(line)}\n`);
+    }
   } finally {
-    rmSync(cwd, { recursive: true, force: true });
-    if (ownsHome && !opts.keep) rmSync(home, { recursive: true, force: true });
+    if (!opts.keep) rmSync(root, { recursive: true, force: true });
   }
 }
 
