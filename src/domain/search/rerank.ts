@@ -1,8 +1,9 @@
 import { cosineOf } from '../../base/rank/cosine.js';
 import type { RerankerFn, RerankerOptions, RerankResult } from '../../base/ports/reranker.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
+import { DEFAULT_RERANK_TOP_K } from '../../base/util/limits.js';
 
-export const DEFAULT_RERANK_TOP_K = 50;
+export { DEFAULT_RERANK_TOP_K };
 
 // MMR is O(K^2) cosine ops; candidates below this window never survive budget filtering anyway.
 const MMR_CANDIDATE_CAP = 100;

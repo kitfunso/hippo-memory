@@ -1,4 +1,3 @@
-// Node fires a longer setTimeout after 1 ms, so a huge deadline is clamped to its ceiling.
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** Thrown by withDeadline when the callback misses its deadline. */
@@ -85,4 +84,8 @@ export async function withDeadline<T>(
   const late = new DeadlineError(deadlineMs);
   if (!abort.signal.aborted) abort.abort(late);
   throw late;
+}
+
+export function deadlineMsOr(set: number | undefined, fallback: number): number {
+  return set !== undefined && Number.isFinite(set) && set > 0 ? set : fallback;
 }

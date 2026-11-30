@@ -4468,5 +4468,23 @@
     "where": "hippo.db:task_snapshots",
     "status": "open",
     "why": "not linked"
+  },
+  {
+    "id": "I-0493",
+    "key": "schema:delivery_events:unique-index:idx_delivery_events_artifact_ref",
+    "statement": "delivery_events holds at most one row for each key (tenant_id, session_id, artifact_ref) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0494",
+    "key": "schema:delivery_events:unique-index:idx_delivery_events_confirms_event",
+    "statement": "delivery_events holds at most one row for each key (tenant_id, session_id, confirms_event_id) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
   }
 ]

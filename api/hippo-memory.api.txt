@@ -115,15 +115,19 @@ entry/search.d.ts: temporalBoost re-export
 entry/session-text.d.ts: COMPACTION_ITEM_MAX_CHARS re-export
 entry/session-text.d.ts: COMPACTION_ITEM_ROW_CAP re-export
 entry/session-text.d.ts: FailureReport re-export
+entry/session-text.d.ts: SeenBlock re-export
 entry/session-text.d.ts: SessionTurn re-export
 entry/session-text.d.ts: WORKING_STATE_CAPS re-export
 entry/session-text.d.ts: collectHandoffEvidence re-export
 entry/session-text.d.ts: collectSessionTurns re-export
 entry/session-text.d.ts: compactSummaryBody re-export
+entry/session-text.d.ts: createdPullRefs re-export
 entry/session-text.d.ts: failureReport re-export
+entry/session-text.d.ts: githubArtifactRef re-export
 entry/session-text.d.ts: lessonFromFailure re-export
 entry/session-text.d.ts: parseCompactionItems re-export
 entry/session-text.d.ts: scrubForSharing re-export
+entry/session-text.d.ts: seenBlockHashes re-export
 entry/session-text.d.ts: sessionTail re-export
 entry/session-text.d.ts: transcriptWorkingState re-export
 entry/sleep.d.ts: ConsolidationResult re-export
@@ -472,6 +476,8 @@ server.d.ts: GROUPS_CLAIM_TOO_LONG re-export
 server.d.ts: HippoStore re-export
 server.d.ts: HttpError re-export
 server.d.ts: JsonValue re-export
+server.d.ts: KeyGrants re-export
+server.d.ts: KeyGrantsCall re-export
 server.d.ts: KeyQuota re-export
 server.d.ts: KeyQuotaCall re-export
 server.d.ts: KeyQuotaRefusal re-export
@@ -494,6 +500,7 @@ server.d.ts: SessionCaptureResult re-export
 server.d.ts: VIEWER_REFUSAL re-export
 server.d.ts: WorkingState re-export
 server.d.ts: admitProjectWrite re-export
+server.d.ts: assertGrantableScope re-export
 server.d.ts: authCreate function
 server.d.ts: authCreateSelf function
 server.d.ts: authRevoke function

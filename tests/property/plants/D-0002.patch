@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/entry-row.ts b/src/store/sqlite/entries/entry-row.ts
+index 3a550c9e2..205c0da5c 100644
+--- a/src/store/sqlite/entries/entry-row.ts
++++ b/src/store/sqlite/entries/entry-row.ts
+@@ -92,7 +92,7 @@ function raiseFloorForLeadIn(db: DatabaseSyncLike, entries: readonly MemoryEntry
+ 
+ // Storage spells "no successor" one way: a blank link is stored as none. Whitespace stays a link.
+ function storedLink(link: string | null | undefined): string | null {
+-  return link === '' ? null : (link ?? null);
++  return link ?? null;
+ }
+ 
+ /** Bind values for WRITTEN_COLUMNS, in its order. */

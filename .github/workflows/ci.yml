@@ -274,12 +274,31 @@ jobs:
         env:
           HIPPO_TEST_STORE: port-only
 
+  paths:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      retrieval: ${{ steps.retrieval.outputs.retrieval }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - id: retrieval
+        run: node scripts/ci/retrieval-paths.mjs
+
   # Tier-1 micro-eval (benchmarks/micro). Its ranking fixtures are calibrated
   # with the local embedding backend present, so this job installs it without
   # touching package.json and caches the ~175 MB of model weights. Kept apart
   # from `test` so that job stays zero-dep and its timing unchanged. See
   # docs/plans/2026-09-05-micro-eval-red-fixtures.md.
   micro-eval:
+    needs: paths
+    if: github.event_name != 'pull_request' || needs.paths.outputs.retrieval == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -321,6 +340,7 @@ jobs:
   # The oldest Node that package.json engines accepts. The floor said 22.5 while
   # hippo needed 22.16 (node:sqlite unflagged, FTS5 bundled), because nothing ran there.
   node-floor:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -346,6 +366,7 @@ jobs:
   # One slow job sets the wall time of the whole run, so the Windows and macOS suites split in three.
   suite:
     name: suite (${{ matrix.os }}, ${{ matrix.shard }})
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -373,6 +394,25 @@ jobs:
           # On Windows a store write-and-close cycle costs 69 ms in runner.temp (D:) against 175 ms in the default TEMP (C:).
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
+
+  windows-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Windows owner tests
+        run: node scripts/ci/windows-tests.mjs
+        env:
+          HIPPO_REQUIRE_SYMLINKS: '1'
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
 
   # The dashboard is its own package with its own tests; the root suite never runs them.
   ui:
@@ -416,8 +456,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         hermes-python: ['3.11', '3.14']
-        include:
-          - { os: windows-latest, hermes-python: '3.14' }
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[]' || '[{"os":"windows-latest","hermes-python":"3.14"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

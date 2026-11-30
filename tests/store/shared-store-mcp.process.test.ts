@@ -121,7 +121,7 @@ describe('MCP writes on a shared store', () => {
     expect(rows[0]?.originProject).toBeNull();
   });
 
-  it('hippo_remember takes exactly text, error, pin, tag, personal and lead_in', async () => {
+  it('hippo_remember takes exactly text, error, tag, personal and lead_in', async () => {
     handle = await serveKeyed({ hippoRoot: flaggedStore(), port: 0 }, serve);
     const body = await mcp<{ result?: { tools: Array<{ name: string; inputSchema: { properties: object } }> } }>(
       handle,
@@ -132,7 +132,6 @@ describe('MCP writes on a shared store', () => {
       'error',
       'lead_in',
       'personal',
-      'pin',
       'tag',
       'text',
     ]);

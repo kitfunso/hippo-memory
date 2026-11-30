@@ -1,6 +1,7 @@
 // What crosses between the server thread and a store worker, and which kind of worker runs each
 // store method.
-import { type HippoStore, STORE_EFFECTS } from '../../../base/ports/store.js';
+import type { HippoStore } from '../../../base/ports/store.js';
+import { STORE_EFFECTS } from '../../../base/ports/store/store-effects.js';
 import type { WireError } from './error-codec.js';
 import type { TenantMark } from './tenant-wire.js';
 import type { StoreRules } from '../../../base/ports/infra.js';

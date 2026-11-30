@@ -1,0 +1,86 @@
+[
+  {
+    "file": "tests/host/command-path.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/planted-tool.process.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/file-lock.process.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/kill-tree.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/host/kill-tree-gone.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/host/windows-acl.process.test.ts",
+    "reason": "acl"
+  },
+  {
+    "file": "tests/host/write-secret-file.test.ts",
+    "reason": "acl"
+  },
+  {
+    "file": "tests/store/store-guard-ancestors.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/store/store-root-walkup.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/db/delivery-ledger-exit-reader-cli.process.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/hooks/hooks.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/claude-code-plugin-scripts.process.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/codex-wrapper.process.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/session-end-spawn-error.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/cli/install-steps-scheduler.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/cli/scheduler-windows-task.process.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/util/atomic-write.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/util/cmd-arg-quoting.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/util/git-runner-lookup.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/db/server-shutdown-bound.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/store/summaries-batch-children.test.ts",
+    "reason": "timing"
+  }
+]

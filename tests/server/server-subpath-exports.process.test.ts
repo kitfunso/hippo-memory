@@ -8,6 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const SERVER_VALUES = [
   'admitProjectWrite',
+  'assertGrantableScope',
   'authCreate',
   'authCreateSelf',
   'authRevoke',
@@ -66,6 +67,8 @@ const SERVER_TYPES = [
   'DetachedWork',
   'HippoStore',
   'JsonValue',
+  'KeyGrants',
+  'KeyGrantsCall',
   'KeyQuota',
   'KeyQuotaCall',
   'KeyQuotaRefusal',

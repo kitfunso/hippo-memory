@@ -1,6 +1,6 @@
 {
   "name": "hippo-memory",
-  "version": "3.21.0",
+  "version": "3.22.0",
   "description": "One memory for every agent you'll ever use. Hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.",
   "mcpName": "io.github.kitfunso/hippo-memory",
   "type": "module",
@@ -38,7 +38,7 @@
   ],
   "scripts": {
     "baseline": "npm run build && npm test",
-    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.benchmarks.json && tsc -p tsconfig.extensions.json",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.benchmarks.json && tsc -p tsconfig.extensions.json && node scripts/checks/check-cli-start.mjs",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "check:dts": "node scripts/checks/check-dts-diff.mjs --check",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs && depcruise src --config .dependency-cruiser-cycles.cjs",
@@ -54,7 +54,9 @@
     "fmt": "oxfmt src tests scripts bin",
     "fmt:check": "oxfmt --check src tests scripts bin",
     "invariants": "node scripts/invariants/index.mjs",
+    "replay": "node scripts/defects/replay.mjs",
     "sbom": "node scripts/sbom.mjs",
+    "size": "node scripts/size/count.mjs",
     "audit:security": "node scripts/checks/check-audit.mjs",
     "smoke:pack": "node scripts/smoke-pack.mjs",
     "smoke:openclaw-install": "node scripts/smoke-openclaw-install.mjs",
@@ -112,7 +114,8 @@
     "oxlint": "^1.78.0",
     "typescript": "^5.4.0",
     "vite": "^8.3.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "yaml": "^2.9.1"
   },
   "peerDependenciesMeta": {
     "@xenova/transformers": {
