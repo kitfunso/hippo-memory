@@ -27,6 +27,7 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { escapeRegex } from '../../base/util/escape.js';
 import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
+import { TAIL_MAX_LINES } from '../../base/util/limits.js';
 
 export interface SupportBundleOptions extends DoctorOptions {
   readonly cwd: string;
@@ -36,7 +37,7 @@ export interface SupportBundleOptions extends DoctorOptions {
 }
 
 const TAIL_MAX_BYTES = 256 * 1024;
-export const TAIL_MAX_LINES = 200;
+export { TAIL_MAX_LINES };
 const TAIL_MAX_LINE_CHARS = 2000;
 // Greedy on purpose: complete key blocks are redacted first, so any END left is an orphan and what
 // precedes it may be key body.

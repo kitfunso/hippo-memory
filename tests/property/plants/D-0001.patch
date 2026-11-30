@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/sessions/sessions.ts b/src/store/sqlite/sessions/sessions.ts
+index dba4237b4..afcc93d59 100644
+--- a/src/store/sqlite/sessions/sessions.ts
++++ b/src/store/sqlite/sessions/sessions.ts
+@@ -439,7 +439,7 @@ function evictOverCapacity(db: DatabaseSyncLike, scope: string, tenantId: string
+       WHERE id IN (
+         SELECT id FROM working_memory
+         WHERE scope = ? AND tenant_id = ?
+-        ORDER BY importance ASC, created_at ASC, id ASC
++        ORDER BY importance ASC, created_at ASC
+         LIMIT ?
+       )
+     `,

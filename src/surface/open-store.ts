@@ -46,6 +46,7 @@ export {
   type VectorMatch,
   type VectorRow,
 } from '../store/sqlite/index.js';
+export { readDeliveryEvidence, type LedgerReadHandle } from '../store/sqlite/index.js';
 
 /** The default store as ./store-kit publishes it, with only the rules an add-on picks: a runtime
  * or a session belongs to a composition root, and the published entries export neither. */

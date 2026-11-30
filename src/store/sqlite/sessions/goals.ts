@@ -98,9 +98,12 @@ function goalOutcomeMultiplier(score: number): number {
 const INSERT_GOAL_SQL = `
   INSERT INTO goal_stack
     (id, session_id, tenant_id, goal_name, level, parent_goal_id, status,
-     success_condition, retrieval_policy_id, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?)
+     success_condition, retrieval_policy_id, created_at, seq)
+  VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?,
+          COALESCE((SELECT MAX(seq) FROM goal_stack WHERE tenant_id = ? AND session_id = ?), 0) + 1)
 `;
+
+const GOAL_ORDER = 'created_at ASC, seq ASC NULLS LAST, id ASC';
 
 // SAFETY: every read cast to this row selects GOAL_COLUMNS; scripts/checks/check-row-casts.mjs proves it.
 export interface GoalRow {
@@ -137,9 +140,6 @@ export function rowToGoal(row: GoalRow): Goal {
   };
 }
 
-/** Depth-cap enforcer for pushGoal and resumeGoal: suspends the oldest `overflow` goals;
- * **caller MUST be inside a `BEGIN IMMEDIATE` transaction**. @internal Internal goal-stack
- * invariant. Subject to change. */
 function enforceDepthCapWithinTx(db: DatabaseSyncLike, tenantId: string, sessionId: string): void {
   // SAFETY: an aggregate with no GROUP BY always answers one row.
   const activeCount = (
@@ -163,7 +163,7 @@ function enforceDepthCapWithinTx(db: DatabaseSyncLike, tenantId: string, session
       WHERE id IN (
         SELECT id FROM goal_stack
         WHERE tenant_id = ? AND session_id = ? AND status = 'active'
-        ORDER BY created_at ASC, rowid ASC
+        ORDER BY ${GOAL_ORDER}
         LIMIT ?
       )
     `,
@@ -182,11 +182,9 @@ function pushGoal(
   const policy = opts.policy ? retrievalPolicyOf(id, opts.policy) : undefined;
 
   withWriteScope(db, 'push_goal', () => {
-    // Depth cap: count active for (tenant, session); suspend oldest if at cap.
     enforceDepthCapWithinTx(db, opts.tenantId, opts.sessionId);
     assertParentInSession(opts, opts.parentGoalId ? parentOf(db, opts.parentGoalId) : undefined);
 
-    // Parent goal_stack row first (FK target).
     cachedStatement(db, INSERT_GOAL_SQL).run(
       id,
       opts.sessionId,
@@ -196,6 +194,8 @@ function pushGoal(
       opts.parentGoalId ?? null,
       opts.successCondition ?? null,
       createdAt,
+      opts.tenantId,
+      opts.sessionId,
     );
     if (policy) insertRetrievalPolicy(db, policy);
   });
@@ -243,7 +243,6 @@ export function activeGoalsWithPolicies(
   return { goals, policies: readGoalPolicies(db, goals) };
 }
 
-/** Every goal of a (tenant, session), whatever its status, oldest first. */
 function listSessionGoals(db: DatabaseSyncLike, tenantId: string, sessionId: string): Goal[] {
   const rows = cachedStatement(
     db,
@@ -251,7 +250,7 @@ function listSessionGoals(db: DatabaseSyncLike, tenantId: string, sessionId: str
     SELECT ${GOAL_COLUMNS}
     FROM goal_stack
     WHERE tenant_id = ? AND session_id = ?
-    ORDER BY created_at ASC, rowid ASC
+    ORDER BY ${GOAL_ORDER}
   `,
   ).all(tenantId, sessionId) as GoalRow[];
   return rows.map(rowToGoal);
@@ -264,7 +263,7 @@ function listActiveGoalsOn(db: DatabaseSyncLike, opts: GetActiveGoalsOptions): G
     SELECT ${GOAL_COLUMNS}
     FROM goal_stack
     WHERE tenant_id = ? AND session_id = ? AND status = 'active'
-    ORDER BY created_at ASC, rowid ASC
+    ORDER BY ${GOAL_ORDER}
   `,
   ).all(opts.tenantId, opts.sessionId) as GoalRow[];
   return rows.map(rowToGoal);

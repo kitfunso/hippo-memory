@@ -1,10 +1,3 @@
-/**
- * Recall-side scope predicates, in a leaf module so search-both.ts can apply the same default-deny
- * rule to searchBothHybrid's candidate loads without an import cycle. src/api/index.ts imports
- * these and re-exports them for back-compat (`api.isPrivateScope`, tests importing
- * `passesScopeFilterForRecall`).
- */
-
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
@@ -175,6 +168,31 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
     /:private:/i.test(scope) ||
     (RECALL_DEFAULT_DENY_SCOPES as readonly string[]).includes(scope)
   );
+}
+
+/**
+ * Throws BadRequestError for a scope no key can be granted or ungranted: a scope over 256
+ * characters, a personal scope and a padded one on `'grant'` only (an ungrant takes the text as
+ * stored, so an older grant can still be removed), and any scope that is not restricted on both.
+ * The check `POST /v1/auth/keys/:id/grants` runs, for an add-on that grants scopes of its own.
+ */
+export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): void {
+  if (op === 'grant' && scope.length > MAX_ID_LEN) {
+    throw new BadRequestError(`scope exceeds ${MAX_ID_LEN}-character cap`);
+  }
+  if (op === 'grant' && /^personal:/i.test(scope)) {
+    throw new BadRequestError(
+      `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
+    );
+  }
+  if (op === 'grant' && scope !== scope.trim()) {
+    throw new BadRequestError('scope must not start or end with a space');
+  }
+  if (!isRestrictedScope(scope)) {
+    throw new BadRequestError(
+      `${scope} is not a restricted scope; it is already readable by default`,
+    );
+  }
 }
 
 /** The identity a scope check runs against: a role, any scope grants, and the person who owns

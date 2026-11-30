@@ -64,8 +64,9 @@ import { v62 } from './v62.js';
 import { v63 } from './v63.js';
 import { v64 } from './v64.js';
 import { v65 } from './v65.js';
+import { v66 } from './v66.js';
 
-export const CURRENT_SCHEMA_VERSION = 65;
+export const CURRENT_SCHEMA_VERSION = 66;
 
 export const MIGRATIONS: Migration[] = [
   v01,
@@ -133,4 +134,5 @@ export const MIGRATIONS: Migration[] = [
   v63,
   v64,
   v65,
+  v66,
 ];

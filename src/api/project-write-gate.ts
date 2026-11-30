@@ -2,7 +2,7 @@ import { ForbiddenError, memoryNotFoundText, NotFoundError } from '../base/error
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { isPersonalScope, readerReaches, scopeReaderOf } from '../base/scope/recall-scope.js';
 import { assertCallerProject } from '../base/scope/project-identity.js';
-import { DeadlineError, withDeadline } from '../base/util/deadline.js';
+import { DeadlineError, deadlineMsOr, withDeadline } from '../base/util/deadline.js';
 import { HttpError } from '../base/errors/http-errors.js';
 import { type JsonValue, isJsonString } from '../base/util/json.js';
 import { errorFields, log } from '../base/util/log.js';
@@ -47,8 +47,7 @@ export async function admitOriginWrite(
 async function askGate(ctx: GateContext, project: string | null): Promise<string | null> {
   const gate = ctx.projectWriteGate;
   if (gate === undefined) return null;
-  const t = ctx.projectWriteGateTimeoutMs;
-  const deadlineMs = t !== undefined && Number.isFinite(t) && t > 0 ? t : DEFAULT_GATE_DEADLINE_MS;
+  const deadlineMs = deadlineMsOr(ctx.projectWriteGateTimeoutMs, DEFAULT_GATE_DEADLINE_MS);
   const actor = frozenActor(ctx.actor);
   let answer: unknown;
   try {

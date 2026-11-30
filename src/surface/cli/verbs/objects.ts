@@ -1,6 +1,6 @@
 // First-class object, server, goal and auth verbs, in `hippo help` order.
 
-import { DEFAULT_KEY_TTL_DAYS, MAX_TTL_DAYS } from '../../../api/auth/auth.js';
+import { DEFAULT_KEY_TTL_DAYS } from '../../../base/scope/api-key.js';
 import {
   DEFAULT_DASHBOARD_PORT,
   DEFAULT_SERVER_HOST,
@@ -8,7 +8,7 @@ import {
 } from '../../server/defaults.js';
 import { DEFAULT_GOAL_LEVEL } from '../../../base/ports/store/goals.js';
 import { WM_DEFAULT_IMPORTANCE } from '../flag-defaults.js';
-import { WM_MAX_ENTRIES } from '../../../base/util/limits.js';
+import { MAX_TTL_DAYS, WM_MAX_ENTRIES } from '../../../base/util/limits.js';
 import { type VerbSpec, verb } from '../verb-row.js';
 
 export const OBJECT_VERBS = {

@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { createApiKey, readApiKeyRecord, revokeApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { createApiKey, grantScope, readApiKeyRecord, revokeApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { serve, type ServerHandle } from '../../src/server.js';
@@ -208,6 +209,39 @@ describe('scope grants over HTTP', () => {
       admin.plaintext,
     );
     expect(await adminRes.text()).toContain('zzzprivatemarkerzzz');
+  });
+
+  it('hippo auth grant refuses a scope over the length cap, and a grant stored over it still reads and ungrants', async () => {
+    const overlong = 'slack:private:'.padEnd(MAX_ID_LEN + 40, 'x');
+    const member = mintKey(home, 'member');
+    const cli = (sub: 'grant' | 'ungrant'): void => {
+      execFileSync('node', [HIPPO_BIN, 'auth', sub, member.keyId, overlong, '--global'], {
+        cwd: home,
+        env: { ...process.env, HIPPO_HOME: home, HIPPO_TENANT: 'default' },
+        stdio: 'pipe',
+      });
+    };
+    const read = (): Promise<Response> =>
+      get(`/v1/memories?q=kowalski&scope=${encodeURIComponent(overlong)}`, member.plaintext);
+
+    expect(() => cli('grant')).toThrow(`scope exceeds ${MAX_ID_LEN}-character cap`);
+
+    const db = openHippoDb(home);
+    try {
+      grantScope(db, member.keyId, overlong);
+    } finally {
+      closeHippoDb(db);
+    }
+    writeEntry(home, {
+      ...createMemory(PRIVATE_TEXT, { layer: Layer.Episodic }),
+      scope: overlong,
+    });
+    const granted = await read();
+    expect(granted.status).toBe(200);
+    expect(await granted.text()).toContain('payroll');
+
+    cli('ungrant');
+    expect((await read()).status).toBe(403);
   });
 });
 

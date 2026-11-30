@@ -121,7 +121,8 @@ describe('mcp hippo_predict_baserate', () => {
     const text = extractText(res);
     expect(text).toContain('No closed predictions');
     expect(text).toContain('never-seen');
-    expect(text).toContain('hippo_predict');
+    expect(text).toContain('hippo predict close');
+    expect(text).not.toContain('hippo_predict_close');
   });
 
   it('missing class_tag is rejected as an invalid argument', async () => {

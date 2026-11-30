@@ -1,0 +1,2090 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`surface a caller can see > pins each CLI verb with its aliases and the kind of each flag it reads 1`] = `
+[
+  [
+    "init",
+    [],
+    {
+      "numbers": [
+        "days",
+      ],
+      "switches": [
+        "global",
+        "no-embeddings",
+        "no-hooks",
+        "no-learn",
+        "no-schedule",
+      ],
+      "values": [
+        "scan",
+      ],
+    },
+  ],
+  [
+    "remember",
+    [],
+    {
+      "lists": [
+        "tag",
+      ],
+      "switches": [
+        "error",
+        "extract",
+        "force",
+        "global",
+        "inferred",
+        "observed",
+        "pin",
+        "verified",
+      ],
+      "values": [
+        "artifact-ref",
+        "kind",
+        "layer",
+        "lead-in",
+        "owner",
+        "scope",
+      ],
+    },
+  ],
+  [
+    "supersede",
+    [],
+    {
+      "lists": [
+        "tag",
+      ],
+      "switches": [
+        "pin",
+      ],
+      "values": [
+        "layer",
+      ],
+    },
+  ],
+  [
+    "recall",
+    [],
+    {
+      "numbers": [
+        "limit",
+        "local-bump",
+        "min-results",
+        "mmr-lambda",
+        "reranker-top-k",
+      ],
+      "switches": [
+        "classic",
+        "continuity",
+        "equal-sources",
+        "evc-adaptive",
+        "filter-conflicts",
+        "global",
+        "graph-stream",
+        "include-superseded",
+        "json",
+        "multihop",
+        "no-mmr",
+        "physics",
+        "rerank-utility",
+        "value-aware",
+        "why",
+      ],
+      "values": [
+        "as-of",
+        "budget",
+        "goal",
+        "graph-hops",
+        "graph-seeds",
+        "hops",
+        "layer",
+        "max-neighbors",
+        "outcome",
+        "reranker",
+        "salience-threshold",
+        "scope",
+        "session-id",
+      ],
+    },
+  ],
+  [
+    "explain",
+    [],
+    {
+      "numbers": [
+        "limit",
+        "local-bump",
+        "mmr-lambda",
+      ],
+      "switches": [
+        "classic",
+        "equal-sources",
+        "include-superseded",
+        "json",
+        "no-mmr",
+        "physics",
+      ],
+      "values": [
+        "as-of",
+        "budget",
+        "scope",
+      ],
+    },
+  ],
+  [
+    "trace",
+    [],
+    {
+      "lists": [
+        "tag",
+      ],
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "outcome",
+        "session",
+        "source",
+        "steps",
+        "task",
+      ],
+    },
+  ],
+  [
+    "refine",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "all",
+        "dry-run",
+        "json",
+      ],
+      "values": [
+        "model",
+      ],
+    },
+  ],
+  [
+    "eval",
+    [],
+    {
+      "numbers": [
+        "embedding-weight",
+        "local-bump",
+        "max-cases",
+        "min-mrr",
+        "mmr-lambda",
+      ],
+      "switches": [
+        "bootstrap",
+        "equal-sources",
+        "json",
+        "no-mmr",
+        "save-baseline",
+        "show-cases",
+        "suite",
+      ],
+      "values": [
+        "baseline",
+        "compare",
+        "out",
+      ],
+    },
+  ],
+  [
+    "context",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "auto",
+        "cross-project",
+        "global",
+        "no-skip-unchanged",
+        "pinned-only",
+      ],
+      "values": [
+        "budget",
+        "format",
+        "framing",
+        "include-recent",
+        "runtime",
+        "scope",
+      ],
+    },
+  ],
+  [
+    "sleep",
+    [],
+    {
+      "switches": [
+        "dry-run",
+        "global",
+        "no-learn",
+        "no-share",
+      ],
+      "values": [
+        "log-file",
+      ],
+    },
+  ],
+  [
+    "daily-runner",
+    [],
+    {},
+  ],
+  [
+    "dedup",
+    [],
+    {
+      "numbers": [
+        "threshold",
+      ],
+      "switches": [
+        "dry-run",
+      ],
+    },
+  ],
+  [
+    "status",
+    [],
+    {},
+  ],
+  [
+    "audit",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "apply",
+        "dry-run",
+        "fix",
+        "global",
+        "json",
+      ],
+      "values": [
+        "older-than",
+        "op",
+        "since",
+        "tenant",
+      ],
+    },
+  ],
+  [
+    "github",
+    [],
+    {
+      "switches": [
+        "force",
+        "lessons",
+      ],
+      "values": [
+        "max",
+        "repo",
+        "since",
+      ],
+    },
+  ],
+  [
+    "slack",
+    [],
+    {
+      "switches": [
+        "force",
+      ],
+      "values": [
+        "channel",
+        "since",
+        "team",
+        "tenant",
+      ],
+    },
+  ],
+  [
+    "provenance",
+    [],
+    {
+      "switches": [
+        "json",
+        "strict",
+      ],
+    },
+  ],
+  [
+    "dag",
+    [],
+    {
+      "switches": [
+        "stats",
+      ],
+    },
+  ],
+  [
+    "drill",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "budget",
+        "depth",
+      ],
+    },
+  ],
+  [
+    "assemble",
+    [],
+    {
+      "switches": [
+        "json",
+        "no-summarize-older",
+      ],
+      "values": [
+        "budget",
+        "fresh-tail",
+        "scope",
+        "session",
+      ],
+    },
+  ],
+  [
+    "correction-latency",
+    [],
+    {
+      "switches": [
+        "json",
+      ],
+    },
+  ],
+  [
+    "outcome",
+    [],
+    {
+      "lists": [
+        "id",
+      ],
+      "switches": [
+        "bad",
+        "global",
+        "good",
+      ],
+    },
+  ],
+  [
+    "conflicts",
+    [],
+    {
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "status",
+      ],
+    },
+  ],
+  [
+    "resolve",
+    [],
+    {
+      "switches": [
+        "forget",
+        "reject-loser",
+      ],
+      "values": [
+        "keep",
+        "reason",
+      ],
+    },
+  ],
+  [
+    "reject",
+    [],
+    {
+      "switches": [
+        "global",
+      ],
+      "values": [
+        "reason",
+        "value",
+      ],
+    },
+  ],
+  [
+    "rejections",
+    [],
+    {
+      "switches": [
+        "global",
+        "json",
+      ],
+    },
+  ],
+  [
+    "unreject",
+    [],
+    {
+      "switches": [
+        "global",
+      ],
+    },
+  ],
+  [
+    "dormant",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "global",
+        "json",
+      ],
+    },
+  ],
+  [
+    "projects",
+    [],
+    {
+      "switches": [
+        "apply",
+        "global",
+        "json",
+      ],
+    },
+  ],
+  [
+    "quarantine",
+    [],
+    {
+      "switches": [
+        "all",
+        "global",
+        "json",
+      ],
+    },
+  ],
+  [
+    "capture-error",
+    [],
+    {
+      "values": [
+        "format",
+        "runtime",
+      ],
+    },
+  ],
+  [
+    "doctor",
+    [],
+    {
+      "switches": [
+        "json",
+      ],
+    },
+  ],
+  [
+    "support-bundle",
+    [],
+    {
+      "switches": [
+        "include-logs",
+      ],
+      "values": [
+        "out",
+      ],
+    },
+  ],
+  [
+    "tokens",
+    [],
+    {
+      "numbers": [
+        "days",
+      ],
+      "switches": [
+        "global",
+        "json",
+      ],
+    },
+  ],
+  [
+    "failures",
+    [],
+    {
+      "numbers": [
+        "days",
+      ],
+      "switches": [
+        "global",
+        "json",
+      ],
+    },
+  ],
+  [
+    "snapshot",
+    [],
+    {
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "id",
+        "next-step",
+        "session",
+        "source",
+        "status",
+        "summary",
+        "task",
+      ],
+    },
+  ],
+  [
+    "session",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "content",
+        "id",
+        "outcome",
+        "session",
+        "source",
+        "summary",
+        "task",
+        "type",
+      ],
+    },
+  ],
+  [
+    "handoff",
+    [],
+    {
+      "lists": [
+        "artifact",
+        "constraint",
+      ],
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "card-id",
+        "id",
+        "next",
+        "outcome",
+        "session",
+        "summary",
+        "target-runtime",
+        "task",
+        "tests",
+      ],
+    },
+  ],
+  [
+    "card",
+    [],
+    {
+      "lists": [
+        "depends-on",
+      ],
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "author",
+        "body",
+        "budget",
+        "contract",
+        "outcome",
+        "reason",
+        "repo",
+        "run",
+        "runtime",
+        "session",
+        "status",
+        "title",
+      ],
+    },
+  ],
+  [
+    "current",
+    [],
+    {
+      "switches": [
+        "json",
+      ],
+    },
+  ],
+  [
+    "forget",
+    [],
+    {
+      "switches": [
+        "archive",
+        "dry-run",
+      ],
+      "values": [
+        "reason",
+      ],
+    },
+  ],
+  [
+    "inspect",
+    [],
+    {},
+  ],
+  [
+    "embed",
+    [],
+    {
+      "switches": [
+        "global",
+        "reset-physics",
+        "status",
+      ],
+    },
+  ],
+  [
+    "watch",
+    [],
+    {},
+  ],
+  [
+    "learn",
+    [],
+    {
+      "numbers": [
+        "days",
+      ],
+      "switches": [
+        "git",
+      ],
+      "values": [
+        "repos",
+      ],
+    },
+  ],
+  [
+    "promote",
+    [],
+    {},
+  ],
+  [
+    "share",
+    [],
+    {
+      "numbers": [
+        "min-score",
+      ],
+      "switches": [
+        "auto",
+        "dry-run",
+        "force",
+      ],
+    },
+  ],
+  [
+    "peers",
+    [],
+    {
+      "switches": [
+        "all-tenants",
+      ],
+    },
+  ],
+  [
+    "sync",
+    [],
+    {
+      "switches": [
+        "cross-project",
+      ],
+    },
+  ],
+  [
+    "import",
+    [],
+    {
+      "lists": [
+        "tag",
+      ],
+      "switches": [
+        "agents",
+        "dry-run",
+        "global",
+      ],
+      "values": [
+        "chatgpt",
+        "claude",
+        "cursor",
+        "file",
+        "markdown",
+        "name",
+        "scope",
+        "vault",
+      ],
+    },
+  ],
+  [
+    "export",
+    [],
+    {
+      "values": [
+        "format",
+      ],
+    },
+  ],
+  [
+    "capture",
+    [],
+    {
+      "switches": [
+        "dry-run",
+        "global",
+        "last-session",
+        "stdin",
+      ],
+      "values": [
+        "file",
+        "log-file",
+        "transcript",
+      ],
+    },
+  ],
+  [
+    "setup",
+    [],
+    {
+      "switches": [
+        "all",
+        "dry-run",
+        "no-learn",
+        "no-schedule",
+      ],
+    },
+  ],
+  [
+    "last-sleep",
+    [],
+    {
+      "switches": [
+        "keep",
+      ],
+      "values": [
+        "path",
+      ],
+    },
+  ],
+  [
+    "session-rules",
+    [],
+    {},
+  ],
+  [
+    "session-end",
+    [],
+    {
+      "switches": [
+        "dry-run",
+        "no-learn",
+        "no-share",
+        "turn",
+      ],
+      "values": [
+        "format",
+        "log-file",
+        "runtime",
+        "session-id",
+        "transcript",
+      ],
+    },
+  ],
+  [
+    "__session-end-worker",
+    [],
+    {
+      "switches": [
+        "dry-run",
+        "no-learn",
+        "no-share",
+        "turn",
+      ],
+      "values": [
+        "log-file",
+        "session-id",
+        "transcript",
+      ],
+    },
+  ],
+  [
+    "pre-compact",
+    [],
+    {
+      "values": [
+        "format",
+        "log-file",
+        "runtime",
+      ],
+    },
+  ],
+  [
+    "compact-resume",
+    [],
+    {},
+  ],
+  [
+    "post-compact",
+    [],
+    {
+      "values": [
+        "log-file",
+      ],
+    },
+  ],
+  [
+    "note-written",
+    [],
+    {
+      "values": [
+        "log-file",
+      ],
+    },
+  ],
+  [
+    "__note-import-worker",
+    [],
+    {
+      "values": [
+        "cwd",
+        "from",
+        "log-file",
+        "transcript",
+      ],
+    },
+  ],
+  [
+    "codex-run",
+    [],
+    {},
+  ],
+  [
+    "__codex-session-end-worker",
+    [],
+    {
+      "values": [
+        "codex-home",
+        "history-path",
+        "log-file",
+        "start-offset",
+        "started-at",
+      ],
+    },
+  ],
+  [
+    "hook",
+    [],
+    {
+      "switches": [
+        "force",
+      ],
+    },
+  ],
+  [
+    "predict",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "actual",
+        "class",
+        "estimate",
+        "note",
+        "state",
+        "status",
+        "target",
+        "unit",
+      ],
+    },
+  ],
+  [
+    "decide",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "context",
+        "status",
+        "supersedes",
+      ],
+    },
+  ],
+  [
+    "incident",
+    [],
+    {
+      "lists": [
+        "link",
+      ],
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "context",
+        "resolution",
+        "status",
+      ],
+    },
+  ],
+  [
+    "process",
+    [],
+    {
+      "lists": [
+        "step",
+      ],
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "change",
+        "description",
+        "status",
+      ],
+    },
+  ],
+  [
+    "policy",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "change",
+        "from",
+        "name",
+        "status",
+        "text",
+        "to",
+      ],
+    },
+  ],
+  [
+    "skill",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "change",
+        "instructions",
+        "status",
+        "trigger",
+      ],
+    },
+  ],
+  [
+    "brief",
+    [
+      "project-brief",
+    ],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "dry-run",
+      ],
+      "values": [
+        "change",
+        "repo",
+        "status",
+        "summary",
+      ],
+    },
+  ],
+  [
+    "note",
+    [
+      "customer-note",
+    ],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "values": [
+        "change",
+        "customer",
+        "status",
+        "text",
+      ],
+    },
+  ],
+  [
+    "graph",
+    [],
+    {
+      "switches": [
+        "json",
+        "open",
+      ],
+      "values": [
+        "entity",
+        "format",
+        "out",
+      ],
+    },
+  ],
+  [
+    "invalidate",
+    [],
+    {
+      "switches": [
+        "churn",
+        "dry-run",
+      ],
+      "values": [
+        "id",
+        "reason",
+      ],
+    },
+  ],
+  [
+    "wm",
+    [],
+    {
+      "numbers": [
+        "limit",
+      ],
+      "switches": [
+        "json",
+      ],
+      "values": [
+        "content",
+        "importance",
+        "scope",
+        "session",
+        "task",
+      ],
+    },
+  ],
+  [
+    "dashboard",
+    [],
+    {
+      "numbers": [
+        "port",
+      ],
+    },
+  ],
+  [
+    "mcp",
+    [],
+    {},
+  ],
+  [
+    "serve",
+    [],
+    {
+      "numbers": [
+        "port",
+      ],
+      "switches": [
+        "allow-cleartext",
+      ],
+      "values": [
+        "host",
+        "tls-cert",
+        "tls-key",
+      ],
+    },
+  ],
+  [
+    "goal",
+    [],
+    {
+      "switches": [
+        "all",
+        "no-propagate",
+      ],
+      "values": [
+        "level",
+        "outcome",
+        "parent",
+        "policy",
+        "session-id",
+        "success",
+        "tenant-id",
+      ],
+    },
+  ],
+  [
+    "auth",
+    [],
+    {
+      "numbers": [
+        "ttl-days",
+      ],
+      "switches": [
+        "all",
+        "global",
+        "json",
+        "no-expiry",
+      ],
+      "values": [
+        "label",
+        "role",
+        "tenant",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`surface a caller can see > pins each HTTP route in dispatch order, without its handler 1`] = `
+{
+  "host": {
+    "health": {
+      "method": "GET",
+      "path": "/health",
+    },
+    "mcp": {
+      "method": "POST",
+      "path": "/mcp",
+    },
+    "mcpStream": {
+      "method": "GET",
+      "path": "/mcp/stream",
+    },
+    "ready": {
+      "method": "GET",
+      "path": "/ready",
+    },
+  },
+  "v1": [
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/memories",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/graph",
+      "storeReady": "graphReads",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/memories",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/sessions/:id/assemble",
+      "storeReady": "dagReads",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/recall/drill/:id",
+      "storeReady": "dagReads",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/memories/:id/archive",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/memories/:id/supersede",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/memories/:id/promote",
+    },
+    {
+      "auth": "editor",
+      "method": "DELETE",
+      "pattern": "/v1/memories/:id",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/outcome",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/context",
+    },
+    {
+      "auth": "viewer",
+      "method": "POST",
+      "path": "/v1/vectors/nearest",
+      "storeReady": "vectors",
+    },
+    {
+      "auth": "host-admin-local",
+      "method": "POST",
+      "path": "/v1/sleep",
+      "runsSleep": true,
+    },
+    {
+      "auth": "admin",
+      "method": "POST",
+      "path": "/v1/auth/keys",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/auth/keys",
+    },
+    {
+      "auth": "viewer",
+      "method": "DELETE",
+      "pattern": "/v1/auth/keys/:keyId",
+    },
+    {
+      "auth": "admin",
+      "method": "POST",
+      "pattern": "/v1/auth/keys/:keyId/grants",
+    },
+    {
+      "auth": "admin",
+      "method": "DELETE",
+      "pattern": "/v1/auth/keys/:keyId/grants",
+    },
+    {
+      "auth": "admin",
+      "method": "GET",
+      "path": "/v1/quarantine",
+      "storeReady": "quarantine",
+    },
+    {
+      "auth": "admin",
+      "method": "POST",
+      "pattern": "/v1/quarantine/:id/approve",
+      "storeReady": "quarantine",
+    },
+    {
+      "auth": "admin",
+      "method": "POST",
+      "pattern": "/v1/quarantine/:id/reject",
+      "storeReady": "quarantine",
+    },
+    {
+      "auth": "admin",
+      "method": "POST",
+      "pattern": "/v1/quarantine/:id/edit",
+      "storeReady": "quarantine",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/audit",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/predictions",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/predictions",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/predictions/stats",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/predictions/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/predictions/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/decisions",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/decisions",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/decisions/:id(int)/supersede",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/decisions/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/decisions/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/incidents",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/incidents",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/incidents/:id(int)/resolve",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/incidents/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/incidents/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/processes",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/processes",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/processes/:id(int)/supersede",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/processes/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/processes/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/policies",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/policies",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/policies/asof",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/policies/:id(int)/supersede",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/policies/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/policies/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/skills",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/skills",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/skills/export",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/skills/:id(int)/supersede",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/skills/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/skills/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/project-briefs",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/project-briefs",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/project-briefs/refresh",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/project-briefs/:id(int)/supersede",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/project-briefs/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/project-briefs/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "path": "/v1/customer-notes",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "path": "/v1/customer-notes",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/customer-notes/:id(int)/supersede",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "editor",
+      "method": "POST",
+      "pattern": "/v1/customer-notes/:id(int)/close",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "viewer",
+      "method": "GET",
+      "pattern": "/v1/customer-notes/:id(int)",
+      "storeReady": "objects",
+    },
+    {
+      "auth": "webhook-signature",
+      "method": "POST",
+      "path": "/v1/connectors/slack/events",
+    },
+    {
+      "auth": "webhook-signature",
+      "method": "POST",
+      "path": "/v1/connectors/github/events",
+    },
+  ],
+}
+`;
+
+exports[`surface a caller can see > pins each MCP tool with its input schema 1`] = `
+[
+  [
+    "hippo_recall",
+    {
+      "properties": {
+        "budget": {
+          "description": "Token limit for the returned text (default: config.defaultBudget, 4000; max 100000). 0 uses the default.",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "number",
+        },
+        "fresh_tail_count": {
+          "description": "How many of the newest kind=raw rows to add, tagged isFreshTail=true, even when they do not match the query. Capped at 200. Default 0 (off). Useful for "what did I just see".",
+          "type": "number",
+        },
+        "fresh_tail_session_id": {
+          "description": "Limit the fresh tail to one session. Without it the fresh tail covers every session of the tenant. Required with fresh_tail_count > 0 when the server sets HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL=1.",
+          "type": "string",
+        },
+        "include_continuity": {
+          "description": "true adds a "## Continuity" section after the memories: the active task snapshot, the latest matching session handoff and the last 5 session events. Default false. Use it at session start.",
+          "type": "boolean",
+        },
+        "query": {
+          "description": "What to look for, in plain words (for example "deploy rollback error"). Required and not empty.",
+          "type": "string",
+        },
+        "scope": {
+          "description": "Exact scope label to search, applied to memories and continuity rows. Default: none, which hides every <source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name a private scope here to read it.",
+          "type": "string",
+        },
+        "scorer_window": {
+          "description": "Positive integer, at most 1000: how many top-ranked memories the fresh-tail and summary rows are worked out against. The main list ranks the whole store, so this does not narrow it. Default 200. Any other value is rejected as RecallContractError code=invalid_scorer_window.",
+          "type": "number",
+        },
+        "session_id": {
+          "description": "Optional session id, at most 256 characters. When this session has active goals, memories that match those goals rank higher.",
+          "maxLength": 256,
+          "type": "string",
+        },
+        "summarize_overflow": {
+          "description": "true (default): memories cut by the limit that share a level-2 parent summary are replaced by that summary, which you can open with hippo_drill. false: keep the strict limit.",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_assemble",
+    {
+      "properties": {
+        "budget": {
+          "description": "Token limit for the whole window (default 4000; max 100000). 0 uses the default. Items are evicted when the window is over it.",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "number",
+        },
+        "fresh_tail_count": {
+          "description": "How many of the newest raw rows to keep word for word and never evict (default 10). Use 0 or more; 0 keeps none.",
+          "type": "number",
+        },
+        "scope": {
+          "description": "Exact scope label to read. Default: none, which hides every <source>:private:* scope and unknown:legacy rows. Pass a private scope to assemble a private session, if your key allows it.",
+          "type": "string",
+        },
+        "session_id": {
+          "description": "Id of the session to rebuild. Required. Only kind=raw rows that carry this session id are used.",
+          "type": "string",
+        },
+        "summarize_older": {
+          "description": "true (default): older rows that share a level-2 parent summary are replaced by that summary. false: keep every older raw row as it is.",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "session_id",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_drill",
+    {
+      "properties": {
+        "budget": {
+          "description": "Token limit for the returned children, measured on the printed lines (max 100000). Children are kept in creation order until the next one would not fit. Default: no token limit, so only limit applies. 0 means unset.",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "number",
+        },
+        "depth": {
+          "description": "How many levels to walk down (default 1, direct children only; max 10). Higher values also return the children of children. limit and budget cover all levels together.",
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "limit": {
+          "description": "Most children to return, counted over all levels (default 50; max 1000). 0 uses the default.",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "number",
+        },
+        "summary_id": {
+          "description": "Id of the summary to open, taken from a [summary] line of hippo_recall or hippo_assemble. Required. It must be a summary of level 2 or higher; a leaf memory id is not drillable.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "summary_id",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_remember",
+    {
+      "properties": {
+        "error": {
+          "description": "true saves it as an error memory: it gets the "error" tag and a half-life twice as long. Default false.",
+          "type": "boolean",
+        },
+        "lead_in": {
+          "description": "Optional: the conversation text just before this memory (for example the turn before it), so a short memory keeps its context. Recall shows it above the memory, and search matches its words. Only its last 2000 characters are kept.",
+          "type": "string",
+        },
+        "personal": {
+          "description": "true stores it as your own private memory: only you can recall it, in every project. Needs a key you minted or a sign-in. Default false.",
+          "type": "boolean",
+        },
+        "tag": {
+          "description": "One extra tag, at most 256 characters (for example "deploy"). Send one tag, not a list. Default: none.",
+          "type": "string",
+        },
+        "text": {
+          "description": "The memory to store. Required. One or two specific, concrete sentences work best; at most 1048576 characters.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "text",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_outcome",
+    {
+      "properties": {
+        "good": {
+          "description": "Required. true: the memories helped. false: they were irrelevant or did not help.",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "good",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_context",
+    {
+      "properties": {
+        "budget": {
+          "description": "Token limit for the whole text, sections included (default: config.defaultContextBudget, 3000; max 100000). 0 returns nothing.",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "number",
+        },
+        "scope": {
+          "description": "Exact scope label to read for memories, snapshot, handoff and trail. Default: none, which hides every <source>:private:* scope (slack, github, ...) and unknown-legacy rows.",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_status",
+    {
+      "properties": {},
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_learn",
+    {
+      "properties": {
+        "days": {
+          "description": "How many days of commit history to scan (default: 7). 0 uses the default.",
+          "type": "number",
+        },
+      },
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_conflicts",
+    {
+      "properties": {},
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_resolve",
+    {
+      "properties": {
+        "conflict_id": {
+          "description": "Numeric id of the open conflict: the number after "conflict_" in hippo_conflicts. Required.",
+          "type": "number",
+        },
+        "forget": {
+          "description": "true deletes the loser instead of weakening it. Use it when the loser is wrong. Default false.",
+          "type": "boolean",
+        },
+        "keep": {
+          "description": "Id of the memory to keep: one of the two memory ids on that conflict line of hippo_conflicts. Required.",
+          "type": "string",
+        },
+        "reason": {
+          "description": "Why you settle it this way, at most 4096 characters. It is stored on the tombstone when rejectLoser is true. Default: a text that names the conflict and the kept memory.",
+          "type": "string",
+        },
+        "rejectLoser": {
+          "description": "true deletes the loser and its same-text copies and tombstones the text, so it is refused if saved again. Wins over forget. Not allowed for a personal memory. Default false.",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "conflict_id",
+        "keep",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_share",
+    {
+      "properties": {
+        "force": {
+          "description": "true copies the memory even when its transfer score is below 0.3. It does not lift the refusal for secrets, quarantined rows or personal memories. Default false.",
+          "type": "boolean",
+        },
+        "id": {
+          "description": "Id of the memory to copy, for example the id in "Remembered [id]" from hippo_remember. Required.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_peers",
+    {
+      "properties": {},
+      "type": "object",
+    },
+  ],
+  [
+    "hippo_predict_baserate",
+    {
+      "properties": {
+        "class_tag": {
+          "description": "Label of the prediction class, for example "migration-effort", "rollout-risk" or "deadline-week". Required. It must match the class given when the predictions were recorded (hippo predict ... --class <c>). At most 256 characters.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "class_tag",
+      ],
+      "type": "object",
+    },
+  ],
+]
+`;
+
+exports[`surface a caller can see > pins the names each package.json exports entry loads from the packed tarball 1`] = `
+{
+  ".": [
+    "CARD_LEASE_MS",
+    "CARD_TRANSITIONS",
+    "Layer",
+    "applyOutcome",
+    "calculateStrength",
+    "captureError",
+    "computeAmbientState",
+    "computeSalience",
+    "computeSchemaFit",
+    "confidenceFacets",
+    "consolidate",
+    "createMemory",
+    "estimateTokens",
+    "extractLessons",
+    "formatAmbientVector",
+    "generateId",
+    "getEmbedding",
+    "getGlobalRoot",
+    "isCardStatus",
+    "isEmbeddingAvailable",
+    "isHandoffOutcome",
+    "llmRoute",
+    "markRetrieved",
+    "partitionLessons",
+    "renderAmbientSummary",
+    "resolveConfidence",
+    "sleep",
+    "strengthBucket",
+    "textOverlap",
+    "tokenize",
+    "transferScore",
+  ],
+  "./eval": [
+    "buildSyntheticCorpus",
+    "detectRegressions",
+    "formatResult",
+    "resultToBaseline",
+    "runFeatureEval",
+  ],
+  "./importers": [
+    "importChatGPT",
+    "importClaude",
+    "importCursor",
+    "importEntries",
+    "importGenericFile",
+    "importMarkdown",
+    "importVault",
+  ],
+  "./json-hooks": [
+    "installJsonHooks",
+    "readJsonFile",
+    "resolveJsonHookPaths",
+    "uninstallJsonHooks",
+    "writeSettingsFile",
+  ],
+  "./project-identity": [
+    "MAX_PROJECT_ALIASES",
+    "MCP_PROJECT_SCOPED_HEADER",
+    "assertCallerProject",
+    "resolveProjectIdentity",
+  ],
+  "./search": [
+    "DEFAULT_MAX_NEIGHBORS",
+    "MAX_HOPS",
+    "computeTemporalRange",
+    "detectTemporalDirection",
+    "explainMatch",
+    "graphExpandRecall",
+    "hybridSearch",
+    "multihopSearch",
+    "search",
+    "temporalBoost",
+  ],
+  "./server": [
+    "BadRequestError",
+    "ConflictError",
+    "ForbiddenError",
+    "GROUPS_CLAIM_TOO_LONG",
+    "HttpError",
+    "LOOPBACK_HOST_HEADER",
+    "NO_MAPPED_GROUP",
+    "NotFoundError",
+    "VIEWER_REFUSAL",
+    "admitProjectWrite",
+    "assertGrantableScope",
+    "authCreate",
+    "authCreateSelf",
+    "authRevoke",
+    "bindSessionOwner",
+    "captureFailureForCaller",
+    "captureSessionTexts",
+    "clientIpForRateLimit",
+    "compactResumeForCaller",
+    "embedAll",
+    "folderIndex",
+    "isCrossSite",
+    "isLoopback",
+    "isReservedActor",
+    "ownerOrSubject",
+    "preCompactForCaller",
+    "promptHookContext",
+    "roleFromGroups",
+    "runConnectorCommand",
+    "saveCompactionItemsForCaller",
+    "serve",
+    "sessionEndHandoffForCaller",
+  ],
+  "./session-text": [
+    "COMPACTION_ITEM_MAX_CHARS",
+    "COMPACTION_ITEM_ROW_CAP",
+    "WORKING_STATE_CAPS",
+    "collectHandoffEvidence",
+    "collectSessionTurns",
+    "compactSummaryBody",
+    "createdPullRefs",
+    "failureReport",
+    "githubArtifactRef",
+    "lessonFromFailure",
+    "parseCompactionItems",
+    "scrubForSharing",
+    "seenBlockHashes",
+    "sessionTail",
+    "transcriptWorkingState",
+  ],
+  "./store-kit": [
+    "ALL_TENANTS",
+    "DeliveryHeldError",
+    "EMBEDDING_MODEL_META_KEY",
+    "GRAPH_ID_BATCH",
+    "LIKE_WINDOW_ROWS",
+    "LIKE_WINDOW_TERMS",
+    "OPTIONAL_GROUPS",
+    "OTHER_STORE_MARKER",
+    "PROTECTED_ROWS",
+    "RECALL_DEFAULT_DENY_SCOPES",
+    "RECALL_ONLY_TAGS",
+    "RawAppendOnlyError",
+    "RejectedValueError",
+    "SCHEMA_FIT_WINDOW_ROWS",
+    "SECRET_TAGS",
+    "StoreBusyError",
+    "ambientRefusal",
+    "assembleDeliveryEvidence",
+    "assertWriteRight",
+    "attributeOutcome",
+    "auditRowsRead",
+    "bufferToFloat32",
+    "canReadScope",
+    "cjkIndexTerms",
+    "decodeVector",
+    "descendantAdmits",
+    "diffGraph",
+    "duplicateHash",
+    "encodeVector",
+    "entryAfterOutcome",
+    "float32ToBuffer",
+    "ftsTermParts",
+    "hasGroup",
+    "heldTexts",
+    "identityText",
+    "initStore",
+    "interleaveRows",
+    "isSharedStore",
+    "isoInstant",
+    "loadConfig",
+    "normalizeValueForRejection",
+    "ownScopeTouches",
+    "partitionCjkTerms",
+    "passesScopeFilterForRecall",
+    "physicsSearch",
+    "rankVectorRows",
+    "rarestFtsQuery",
+    "readDeliveryEvidence",
+    "readerMayChange",
+    "readerReaches",
+    "rejectionDigest",
+    "repairKeeps",
+    "replacesIndex",
+    "requireGroup",
+    "rowDigests",
+    "runStoreConformance",
+    "sortableStamp",
+    "splitLikeTerms",
+    "sqliteStore",
+    "tallyAmbientEntries",
+    "targetReader",
+    "tombstoneDigest",
+  ],
+  "./testing": [
+    "ambientSecretAdmit",
+    "ambientSecretAdmitWire",
+    "batchWriteAndDeleteWire",
+    "buildIndexFromDb",
+    "calculateStrengthWire",
+    "createMemoryWire",
+    "embedMemory",
+    "embedMemoryWire",
+    "hybridSearchWire",
+    "initStore",
+    "isWorthSurfacingWire",
+    "loadAllEntries",
+    "loadAllEntriesWire",
+    "loadEmbeddingIndex",
+    "loadRecallSearchEntries",
+    "loadVectorCandidateEntriesAt",
+    "recordTokenUse",
+    "resolveTenantId",
+    "saveCustomerNote",
+    "saveDecision",
+    "savePolicy",
+    "saveProjectBrief",
+    "tokensBySession",
+    "upsertEntryRow",
+    "upsertEntryRowWire",
+    "writeDeliveryEventOnHandle",
+    "writeEntry",
+    "writeEntryDbOnly",
+    "writeEntryWire",
+    "writeIndexMirror",
+  ],
+}
+`;
