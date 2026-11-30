@@ -254,7 +254,7 @@ describe('published runtime exports', () => {
         LOOPBACK_HOST_HEADER
         NO_MAPPED_GROUP NotFoundError
         VIEWER_REFUSAL
-        admitProjectWrite authCreate authCreateSelf authRevoke
+        admitProjectWrite assertGrantableScope authCreate authCreateSelf authRevoke
         bindSessionOwner
         captureFailureForCaller captureSessionTexts clientIpForRateLimit compactResumeForCaller
         embedAll

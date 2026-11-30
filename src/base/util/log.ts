@@ -186,6 +186,14 @@ function valuePreview<E>(value: E): string {
     : redacted;
 }
 
+function readFields(read: () => LogFields): LogFields {
+  try {
+    return read();
+  } catch {
+    return { errorClass: 'Unreadable' };
+  }
+}
+
 /** The class name, stack and cause chain of a thrown value, as log fields; a non-Error throw has
  * no stack but a short preview of the value. Both texts repeat the message, so `scrub` runs over
  * them where the message is redacted. */
@@ -193,23 +201,27 @@ export function errorFields<E>(
   err: E,
   scrub: (text: string) => string = (text) => text,
 ): LogFields {
-  if (!(err instanceof Error)) return { errorClass: 'NonError', value: scrub(valuePreview(err)) };
-  const cause = causeChain(err);
-  return {
-    errorClass: err.constructor.name,
-    stack: err.stack === undefined ? undefined : scrub(err.stack),
-    cause: cause === undefined ? undefined : scrub(cause),
-  };
+  return readFields(() => {
+    if (!(err instanceof Error)) return { errorClass: 'NonError', value: scrub(valuePreview(err)) };
+    const cause = causeChain(err);
+    return {
+      errorClass: err.constructor.name,
+      stack: err.stack === undefined ? undefined : scrub(err.stack),
+      cause: cause === undefined ? undefined : scrub(cause),
+    };
+  });
 }
 
 /** The class and errno name of a thrown value without its text, for a line that must not carry
  * caller data. */
 export function errorClassFields<E>(err: E): LogFields {
-  if (!(err instanceof Error)) return { errorClass: 'NonError' };
-  const code = errorCode(err);
-  return code === ''
-    ? { errorClass: err.constructor.name }
-    : { errorClass: err.constructor.name, errno: code };
+  return readFields(() => {
+    if (!(err instanceof Error)) return { errorClass: 'NonError' };
+    const code = errorCode(err);
+    return code === ''
+      ? { errorClass: err.constructor.name }
+      : { errorClass: err.constructor.name, errno: code };
+  });
 }
 
 let requestTrailOn = false;
