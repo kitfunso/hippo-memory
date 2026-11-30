@@ -1,6 +1,3 @@
-/** `hippo github backfill --lessons` and the replay of a parked push, through the CLI and a fake
- * GHES on loopback. */
-
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';

@@ -276,7 +276,6 @@ async function readStrictJson(res: Response, url: string, scrub: Scrub): Promise
   }
 }
 
-/** A list fetcher that never follows a redirect and puts no reply text in an error. */
 export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token }) => {
   const scrub = scrubFor(token);
   const { res, rateLimit } = await strictReply(url, token, scrub);
@@ -288,8 +287,6 @@ export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token }) => 
   return { items: body, next: parseNextLink(res.headers.get('link') ?? ''), rateLimit };
 };
 
-/** The reply to one commit request; commit is null only when GitHub rate limited. `next` is the
- * link to the commit's next page of files, which GitHub pages past 300 files. */
 export interface GitHubCommitReply {
   readonly commit: Record<string, JsonValue> | null;
   readonly next: string | null;

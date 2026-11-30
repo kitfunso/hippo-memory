@@ -1,6 +1,3 @@
-/** Revert and CODEOWNERS lessons from backfill: the real strict fetchers against a fake GHES on
- * loopback, and injected fetchers where a case needs a reply the fake cannot make. */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { log } from '../../src/base/util/log.js';
@@ -39,7 +36,6 @@ const NEEDS_CONTENTS_READ =
   "the token needs Contents read on this repository, or GitHub's secondary rate limit refused the request; check the token, then retry later";
 const REDIRECT_REFUSED = 'the redirect was refused; if the repository was renamed, pass its new name to --repo';
 const PRIMARY = { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '0' } };
-// The transport retries a 429 three times on its own, so a limit reaches the lesson pass only when all three are 429.
 const SECONDARY = { status: 429, headers: { 'retry-after': '1' } };
 const DOCS_PATCH = '@@ -1 +1 @@\n-/docs/ @carol\n+/docs/ @dave';
 

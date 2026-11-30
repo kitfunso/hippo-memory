@@ -204,8 +204,6 @@ async function ingestBackfillItem(
 const MAX_RATE_LIMIT_ATTEMPTS = 5;
 const MAX_RATE_LIMIT_WAIT_MS = 10 * MINUTE_MS;
 
-/** Runs one request, asking the token source before each attempt and pausing while GitHub rate
- * limits it; throws when the limit outlasts the attempts or the wait cap. */
 export async function fetchPastRateLimit<T extends { readonly rateLimit: RateLimitInfo }>(
   fetchOnce: (token: string) => Promise<T>,
   opts: Pick<DrainStreamOptions, 'tokenSource' | 'sleep'>,

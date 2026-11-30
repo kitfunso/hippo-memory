@@ -1,6 +1,3 @@
-/** Backfill of revert and CODEOWNERS lessons from the default branch's commits. It has no cursor:
- * each run reads from its own window start, and the commit-keyed lessons dedupe the overlap. */
-
 import type { ConnectorContext } from '../ingest.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
 import { log } from '../../../base/util/log.js';
@@ -24,14 +21,10 @@ import { githubCommitLessonRef } from './ref.js';
 import { GITHUB_COM, type GitHubSite } from './site.js';
 
 export interface LessonBackfillOptions {
-  /** e.g. 'acme/repo'. */
   readonly repoFullName: string;
-  /** Lists commits; must not follow a redirect (noRedirectGitHubFetcher). */
   readonly listFetcher: GitHubFetcher;
-  /** Reads one commit object, for the diff of a CODEOWNERS change. */
   readonly commitFetcher: GitHubCommitFetcher;
   readonly tokenSource: GitHubTokenSource;
-  /** Window start; 30 days before now when absent. */
   readonly sinceIso?: string;
   readonly sleepMs?: (ms: number) => Promise<void>;
   readonly site?: GitHubSite;
@@ -104,7 +97,6 @@ async function revertsOnPage(run: LessonRun, items: readonly JsonValue[]): Promi
   let written = 0;
   for (const raw of items) {
     const item = commitItem(raw);
-    // A merge commit repeats the revert its branch holds; the branch's own commit is the key.
     if (item === null || item.parents > 1) continue;
     const parts = parseRevertMessage(item.message, run.opts.repoFullName);
     if (parts === null) continue;
@@ -137,7 +129,6 @@ async function revertPass(run: LessonRun): Promise<{ written: number; pages: num
   return { written, pages };
 }
 
-/** The files of one commit, across every page GitHub gives it. */
 async function commitFiles(run: LessonRun, item: CommitItem): Promise<JsonValue[]> {
   let url: string | null = `${run.site.apiBase}/repos/${run.opts.repoFullName}/commits/${item.sha}`;
   const origin = new URL(url).origin;
@@ -162,8 +153,6 @@ async function commitFiles(run: LessonRun, item: CommitItem): Promise<JsonValue[
   return files;
 }
 
-/** One lesson for a commit, from every CODEOWNERS file it changed; `listed` are the paths whose
- * commit list named it, which stand in when the detail holds no entry. */
 async function codeownersLesson(
   run: LessonRun,
   item: CommitItem,
@@ -207,7 +196,6 @@ async function codeownersPass(run: LessonRun): Promise<{ written: number; pages:
   return { written, pages };
 }
 
-/** Writes a lesson for each revert and each CODEOWNERS change on the default branch in the window. */
 export async function backfillLessons(
   ctx: ConnectorContext,
   opts: LessonBackfillOptions,

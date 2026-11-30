@@ -1,5 +1,3 @@
-/** Revert lessons from a signed push webhook, through the real route and store. */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { isQuarantineScope } from '../../src/domain/trust/quarantine.js';
@@ -51,7 +49,6 @@ function repository(fullName = 'acme/repo') {
   return { full_name: fullName, private: false, owner: { login: owner }, name, default_branch: 'trunk' };
 }
 
-// `after` is the push head; GitHub lists the head commit last.
 function pushBody(
   commits: PushCommit[],
   ref = 'refs/heads/trunk',
@@ -107,7 +104,6 @@ describe('push webhooks give revert lessons', () => {
     author: { login: 'alice', id: 1 },
   });
   const page = (items: JsonValue[]): GitHubBackfillPage => ({ items, next: null, rateLimit: NONE });
-  // The default branch's commit list, as backfill reads it; CODEOWNERS path lists stay empty.
   const backfill = (items: JsonValue[], repoFullName = 'acme/repo') => {
     const listFetcher: GitHubFetcher = ({ url }) => Promise.resolve(page(url.includes('path=') ? [] : items));
     return backfillLessons(ctx(), {
@@ -387,7 +383,6 @@ describe('push webhooks give revert lessons', () => {
     const body = pushBody([nested]);
     expect(body.length).toBeLessThan(1024 * 1024);
 
-    // The first delivery writes the lesson; a redelivery of the commit finds it logged, so its time is the parse.
     const first = await postWebhook(handle.port, body, defaultHeaders(body, 'push', 'd-nested-1'));
     expect(first.status).toBe(200);
     const again = pushBody([nested, { id: P, message: 'Bump the version' }]);

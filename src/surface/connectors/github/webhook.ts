@@ -436,7 +436,6 @@ async function dispatchGitHubEvent({
   return true;
 }
 
-/** Writes the lessons a push carries and answers with their count. */
 async function answerPush(
   d: SignedDelivery,
   ctx: ConnectorContext,
@@ -498,7 +497,6 @@ function deliveryAction(
     isGitHubPullRequestReviewCommentEvent(body, 'pull_request_review_comment')
   ) {
     if (body.action === 'deleted') {
-      // Same "deleted:" key namespace as the issue_comment branch above.
       return commentDeletedAction(
         { eventName: 'pull_request_review_comment', payload: body },
         host,

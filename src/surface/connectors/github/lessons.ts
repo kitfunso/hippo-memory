@@ -1,6 +1,3 @@
-/** Lessons a default-branch commit gives: a revert, or a change to a CODEOWNERS file. Each is keyed on
- * its commit sha, so a webhook push and a backfill of one commit write one row. */
-
 import type { RememberOptions } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
@@ -17,13 +14,11 @@ export const SHA_RE = /^[0-9a-f]{40}$/;
 
 const MERGE_SUBJECT = /^Merge (pull request #|branch |remote-tracking branch )/;
 const REVERT_SUBJECT = /^(Revert|Reapply) "(.+)"(?: \(#\d+\))?$/;
-// Git's own revert lines; for a merge it wraps after "reversing", and "changes made to" starts the next line.
 const REVERTS_COMMIT =
   /^This reverts commit ([0-9a-f]{7,40})(?:\.|, reversing(?: changes made to [0-9a-f]{7,40}\.)?)$/;
 const REVERTS_REFERENCE = /^This reverts commit ([0-9a-f]{7,40}) \((.+), (\d{4}-\d{2}-\d{2})\)\.?$/;
 const REVERTS_PULL = /^Reverts ([^\s#]+)#(\d+)$/;
 const SQUASH_BULLET = /^[*-] /;
-// A trailer that names any repository ("Fixes owner/repo#12") says what a change closed, not why.
 const NOT_A_REASON = [
   /^This reverts commit /,
   /^changes made to [0-9a-f]{7,40}\.?$/,
@@ -33,9 +28,7 @@ const NOT_A_REASON = [
   SQUASH_BULLET,
 ];
 const LINE_BREAK = /\r\n|[\n\r\u0085\u2028\u2029]/;
-// The bidi controls cannot start a line, but they reorder what a person reads in `hippo inspect`.
 const CONTROL_TEXT = /[\p{Cc}\u0085\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu;
-// Each wrapper peel re-reads the rest of the subject, so both the length and the peels are bounded.
 const MAX_SUBJECT_CODE_POINTS = 1000;
 const MAX_REVERT_WRAPPERS = 10;
 const MAX_TEXT_CHARS = 200;
@@ -46,16 +39,13 @@ export interface RevertParts {
   readonly original: string;
   readonly reason: string | null;
   readonly revertsSha: string | null;
-  /** The number of a pull request of this repository that the commit says it reverts. */
   readonly revertsPull: number | null;
 }
 
-/** A message's lines, split on every break a terminal or a reader shows as a new line. */
 function messageLines(message: string): string[] {
   return message.split(LINE_BREAK);
 }
 
-/** The first line of a commit message. */
 export function commitSubject(message: string): string {
   return messageLines(message)[0].trim();
 }
@@ -67,7 +57,6 @@ function reasonOf(bodyLines: readonly string[]): string | null {
   return line === undefined ? null : line.trim();
 }
 
-/** Only this repository's own pull request counts: a "Reverts owner/repo#N" line can name any repository. */
 function pullOf(lines: readonly string[], repoFullName: string): number | null {
   for (const raw of lines) {
     const m = REVERTS_PULL.exec(raw.trimEnd());
@@ -76,7 +65,6 @@ function pullOf(lines: readonly string[], repoFullName: string): number | null {
   return null;
 }
 
-/** The sha a body's revert line names, and the title when it is git's --reference form. */
 function revertLine(lines: readonly string[]): { sha: string; title: string | null } | null {
   for (const raw of lines) {
     const line = raw.trimEnd();
@@ -88,8 +76,6 @@ function revertLine(lines: readonly string[]): { sha: string; title: string | nu
   return null;
 }
 
-/** `Revert "X"` or `Reapply "X"` with up to ten wrappers peeled; an even count of Revert wrappers
- * leaves the change applied, so a revert of a revert is a reapply of X. */
 function subjectParts(subject: string): Pick<RevertParts, 'action' | 'original'> | null {
   let m = REVERT_SUBJECT.exec(subject);
   if (m === null) return null;
@@ -103,14 +89,12 @@ function subjectParts(subject: string): Pick<RevertParts, 'action' | 'original'>
   return { action: reverts % 2 === 1 ? 'reverted' : 'reapplied', original };
 }
 
-/** The parts of a revert or reapply commit message; null when the message is neither. */
 export function parseRevertMessage(message: string, repoFullName: string): RevertParts | null {
   const [first, ...rest] = messageLines(message);
   const subject = cutCodePoints(first.trim(), MAX_SUBJECT_CODE_POINTS);
   if (MERGE_SUBJECT.test(subject)) return null;
   const s = subjectParts(subject);
   const line = revertLine(rest);
-  // A squash body lists each branch commit as a bullet, so its revert line is not this commit's.
   if (s === null && (line === null || rest.some((l) => SQUASH_BULLET.test(l)))) return null;
   return {
     action: s?.action ?? 'reverted',
@@ -127,7 +111,6 @@ export interface CodeownersEntry {
   readonly patch: string | null;
 }
 
-/** The files[] entry a commit detail holds for a CODEOWNERS path, by its new or old name. */
 export function codeownersPatch(
   files: JsonValue | undefined,
   path: string,
@@ -164,7 +147,6 @@ function codeownersLineChanges(patch: string): OwnerLineChanges {
   return { added, removed };
 }
 
-/** The commit a lesson comes from; authorLogin null is an author GitHub did not name. */
 export interface LessonCommit {
   readonly repository: GitHubRepository;
   readonly sha: string;
@@ -174,7 +156,6 @@ export interface LessonCommit {
 
 export type LessonOpts = RememberOptions & { artifactRef: string };
 
-/** Cuts at `max` code points, so a surrogate pair is never split. */
 function cutCodePoints(text: string, max: number): string {
   let end = 0;
   let count = 0;
@@ -186,8 +167,6 @@ function cutCodePoints(text: string, max: number): string {
   return text.slice(0, end);
 }
 
-/** An outside one-line field: control text folded to a space, secrets redacted over the whole
- * text, then cut, so a token that crosses the cut is redacted before it. */
 function oneLine(text: string): string {
   return cutCodePoints(vetSecrets(text.replace(CONTROL_TEXT, ' ')).content, MAX_TEXT_CHARS);
 }
@@ -241,19 +220,16 @@ function ownerLines(label: string, marker: '+' | '-', lines: readonly string[]):
   return `${label}\n${shown.join('\n')}`;
 }
 
-/** A CODEOWNERS file a commit changed; entry is null when GitHub gave none. */
 export interface CodeownersFile {
   readonly path: string;
   readonly entry: CodeownersEntry | null;
 }
 
-/** What a CODEOWNERS commit changed: its subject and every CODEOWNERS file it touched. */
 export interface CodeownersChange {
   readonly subject: string;
   readonly files: readonly CodeownersFile[];
 }
 
-/** Every CODEOWNERS entry in a commit's files, once each; a rename matches under both names. */
 export function codeownersFiles(files: JsonValue | undefined): CodeownersFile[] {
   const found: CodeownersFile[] = [];
   for (const path of CODEOWNERS_PATHS) {
@@ -298,13 +274,11 @@ function lessonEvent(ref: string, deliveryId: string, eventName: string): Connec
   };
 }
 
-/** True when a lesson with this ref is already logged. */
 export async function lessonSeen(ctx: ConnectorContext, ref: string): Promise<boolean> {
   const seen = await ctx.store.connectorEvents.eventRecord(lessonEvent(ref, '', 'commit'));
   return seen.seen;
 }
 
-/** Writes a lesson once per ref, through the same untrusted path as an issue body. */
 export async function ingestLesson(
   ctx: ConnectorContext,
   opts: LessonOpts,
@@ -325,7 +299,6 @@ interface PushRevert {
 
 const PR_SUFFIX = / \(#\d+\)$/;
 
-/** What a push says about itself: `after` is its head sha. */
 interface PushHead {
   readonly head: string | undefined;
   readonly commitCount: number;
@@ -352,8 +325,6 @@ function pushReverts(commits: readonly JsonValue[], repoFullName: string): PushR
 const plainFirst = (group: readonly PushRevert[]): PushRevert =>
   group.find((r) => !PR_SUFFIX.test(r.subject)) ?? group[0];
 
-/** The merge commit of a revert PR whose title is the message. A PR merge commit can only be the
- * push head, so only the head is dropped, and only beside a revert that names a sha. */
 function isTitleMerge(r: PushRevert, push: PushHead, reverts: readonly PushRevert[]): boolean {
   return (
     r.sha === push.head &&
@@ -364,15 +335,11 @@ function isTitleMerge(r: PushRevert, push: PushHead, reverts: readonly PushRever
   );
 }
 
-/** A reverted sha is one revert whatever pull request metadata a copy carries; the pull request
- * and title tell apart only the commits that name no sha. */
 function groupKey({ parts }: PushRevert): string {
   if (parts.revertsSha !== null) return JSON.stringify([parts.action, parts.revertsSha]);
   return JSON.stringify([parts.action, parts.original, parts.revertsPull]);
 }
 
-/** One commit per reverted sha, else per action, original and reverted pull request. A push gives
- * no order, so a group keeps the commit without a PR-title suffix wherever it stands. */
 function onePerRevert(reverts: readonly PushRevert[], push: PushHead): PushRevert[] {
   const groups = new Map<string, PushRevert[]>();
   for (const r of reverts) {
@@ -384,7 +351,6 @@ function onePerRevert(reverts: readonly PushRevert[], push: PushHead): PushRever
   return reverts.filter((r) => kept.has(r));
 }
 
-/** Writes a lesson for each revert a push to the default branch carries. */
 export async function ingestPushLessons(
   ctx: ConnectorContext,
   evt: GitHubPushEvent,

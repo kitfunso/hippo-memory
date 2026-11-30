@@ -22,7 +22,6 @@ const COMMIT: LessonCommit = {
   site: GITHUB_COM,
 };
 
-// Real messages: cli/cli 189706bccb and 2a28fcda1e, and this repo's 3727599be (#772).
 const BUTTON_REVERT =
   'Revert "Use internal Apple codesign action (#14437)"\n\nThis reverts commit 38316c1c4f275030e3df6666382922e75410d68b.';
 const SUBJECT_ONLY_REVERT = 'Revert "ci: add temporary step to verify Linux repo signing keys"';
