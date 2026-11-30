@@ -54,6 +54,7 @@
     "fmt": "oxfmt src tests scripts bin",
     "fmt:check": "oxfmt --check src tests scripts bin",
     "sbom": "node scripts/sbom.mjs",
+    "size": "node scripts/size/count.mjs",
     "audit:security": "node scripts/checks/check-audit.mjs",
     "smoke:pack": "node scripts/smoke-pack.mjs",
     "smoke:openclaw-install": "node scripts/smoke-openclaw-install.mjs",
