@@ -245,6 +245,13 @@ describe('createdPullRefs', () => {
     }
   });
 
+  it('counts a create whose body comes from a heredoc inside quotes, once', () => {
+    const command =
+      'gh pr create --title "x" --body "$(cat <<\'EOF\'\n## Summary\n- a; b\ngh pr create --fill\nEOF\n)"';
+    expect(refsOf(command, PULL_42)).toEqual([REF_42]);
+    expect(refsOf(command, `${PULL_42}\nhttps://github.com/acme/web/pull/9`)).toEqual([]);
+  });
+
   it('gives nothing for gh pr create with --dry-run', () => {
     for (const command of [
       'gh pr create --dry-run',
