@@ -53,6 +53,7 @@
     "lint": "oxlint",
     "fmt": "oxfmt src tests scripts bin",
     "fmt:check": "oxfmt --check src tests scripts bin",
+    "invariants": "node scripts/invariants/index.mjs",
     "sbom": "node scripts/sbom.mjs",
     "audit:security": "node scripts/checks/check-audit.mjs",
     "smoke:pack": "node scripts/smoke-pack.mjs",

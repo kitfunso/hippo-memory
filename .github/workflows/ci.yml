@@ -98,6 +98,8 @@ jobs:
       - run: node scripts/checks/check-readme-npm-window.mjs
       - run: npm run build
       # A module move breaks a script's dist/ import here, not only in the one shard or eval that runs the script.
+      - name: Every listed invariant in scope has a catalogue row
+        run: node scripts/invariants/index.mjs --check
       - name: Every dist/ import in scripts, benchmarks, evals and tests resolves
         run: node scripts/checks/check-dist-imports.mjs
       # A block text with no listed hash reads as a user's edit once the text changes again, so init skips its refresh.
