@@ -1,6 +1,6 @@
 // Runs a transfer command with its stderr streamed live and bounded, under a deadline.
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { killTree } from '../../host/kill-tree.js';
 import { spawnArgv } from '../../host/spawn-argv.js';
 
@@ -21,14 +21,19 @@ export class RunWatchedTimeoutError extends Error {
   }
 }
 
-/** Runs argv with no shell, so `;`, `&` and `$()` reach it literally; stderr streams live and
- * only its last 64 KiB comes back. Rejects with RunWatchedTimeoutError past `deadlineMs`. */
 export function runWatched(
   argv: readonly string[],
   deadlineMs: number = RUN_WATCHED_DEADLINE_MS,
   kill: (pid: number) => Promise<void> = killTree,
 ): Promise<{ exitCode: number; stderr: string }> {
-  return watchChild(spawnArgv(argv, WATCHED_SPAWN_OPTIONS), deadlineMs, kill);
+  let child: ChildProcess;
+  try {
+    child = spawnArgv(argv, WATCHED_SPAWN_OPTIONS);
+  } catch (err) {
+    if (errorCode(err) !== 'ENOENT') throw err;
+    return Promise.resolve({ exitCode: 1, stderr: errorMessage(err) });
+  }
+  return watchChild(child, deadlineMs, kill);
 }
 
 const WATCHED_SPAWN_OPTIONS: SpawnOptions = {

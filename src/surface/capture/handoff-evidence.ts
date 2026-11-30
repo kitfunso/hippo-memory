@@ -1,8 +1,8 @@
 // A handoff's git evidence, read with no store, so a hook with no store can send it with the
 // session's end.
-import { execFileSync } from 'node:child_process';
 import type { HandoffEvidence } from '../../base/session/handoff.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { processGit } from '../../infra/git-runner.js';
 
 const DEFAULT_TIMEOUT_MS = 2000;
 
@@ -10,25 +10,14 @@ const DEFAULT_TIMEOUT_MS = 2000;
 // no commit) gives.
 const GIT_FATAL_STATUS = 128;
 
-/** git's stdout, or null when it has none to give; only a failure other than "not a repository"
- * is logged, once. */
 function gitOutput(args: readonly string[], cwd: string, timeoutMs: number): string | null {
-  try {
-    return execFileSync('git', args, {
-      cwd,
-      encoding: 'utf8',
-      timeout: timeoutMs,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    });
-  } catch (err) {
-    const notARepo = err instanceof Error && 'status' in err && err.status === GIT_FATAL_STATUS;
-    if (!notARepo) {
-      const message = `git ${args.join(' ')} failed (${errorCode(err) || 'no code'}): ${errorMessage(err)}`;
-      log.warnThenSample(`handoff-evidence:git ${args[0]}`, message, errorFields(err));
-    }
-    return null;
+  const run = processGit.run(args, { cwd, timeoutMs, stderr: 'drop' });
+  if (run.ok) return run.stdout;
+  if (run.status !== GIT_FATAL_STATUS) {
+    const message = `git ${args.join(' ')} failed (${errorCode(run.error) || 'no code'}): ${errorMessage(run.error)}`;
+    log.warnThenSample(`handoff-evidence:git ${args[0]}`, message, errorFields(run.error));
   }
+  return null;
 }
 
 // Best-effort git state; a missing git, non-repo cwd, or a call past timeoutMs (each call, default
