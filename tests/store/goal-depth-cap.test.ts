@@ -42,6 +42,31 @@ describe('goal stack depth cap', () => {
     }
   });
 
+  it('suspends the goal that sorts first by seq when every active goal shares one created_at', async () => {
+    const db = openHippoDb(root);
+    try {
+      const insert = db.prepare(
+        `INSERT INTO goal_stack (id, session_id, tenant_id, goal_name, level, status, created_at, seq)
+         VALUES (?, 's1', 'default', ?, 0, 'active', '2026-01-01T00:00:00.000Z', ?)`,
+      );
+      for (const [id, seq] of [
+        ['ga', 3],
+        ['gb', 1],
+        ['gc', 2],
+      ] as const) {
+        insert.run(id, id, seq);
+      }
+    } finally {
+      closeHippoDb(db);
+    }
+    const pushed = await pushGoal(root, { ...ctx, goalName: 'over the cap' });
+    expect(
+      activeGoalsOf(root, ctx)
+        .map((g) => g.id)
+        .sort(),
+    ).toEqual(['ga', 'gc', pushed.id].sort());
+  });
+
   it('cap is per-(tenant, session)', async () => {
     await pushGoal(root, { sessionId: 's1', tenantId: 'default', goalName: 'A1' });
     await pushGoal(root, { sessionId: 's1', tenantId: 'default', goalName: 'A2' });

@@ -7,9 +7,13 @@ import {
   COMPACTION_ITEM_ROW_CAP,
   collectSessionTurns,
   compactSummaryBody,
+  createdPullRefs,
+  githubArtifactRef,
   parseCompactionItems,
   scrubForSharing,
+  seenBlockHashes,
   sessionTail,
+  type SeenBlock,
   type SessionTurn,
 } from '../../src/entry/session-text.js';
 
@@ -40,6 +44,18 @@ describe('hippo-memory/session-text entry types', () => {
     expectTypeOf(compactSummaryBody).toEqualTypeOf<(compactSummary: string) => string>();
     expectTypeOf(parseCompactionItems).parameters.toEqualTypeOf<[summaryBody: string]>();
     expectTypeOf(parseCompactionItems).returns.toEqualTypeOf<{ found: boolean; items: string[] }>();
+  });
+
+  it('the session link readers take the transcript text', () => {
+    expectTypeOf(createdPullRefs).toEqualTypeOf<(jsonl: string) => string[]>();
+    expectTypeOf(seenBlockHashes).toEqualTypeOf<(jsonl: string) => SeenBlock[]>();
+    expectTypeOf<SeenBlock>().toEqualTypeOf<{
+      readonly promptHash: string;
+      readonly blockHash: string;
+    }>();
+    // @ts-expect-error the transcript is the JSONL text, not a turn list
+    typeOnly(() => seenBlockHashes([]));
+    expect(githubArtifactRef('acme/api', { kind: 'pull', number: 1 }, undefined)).toBe('github://acme/api/pull/1');
   });
 
   it('the caps keep their literal types', () => {

@@ -16,7 +16,7 @@ import {
   type PlanningFallacyDecision,
 } from '../../domain/predictions/planning-fallacy.js';
 import { detectAvailabilityBias, type AvailabilityHint } from '../availability.js';
-import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
+import { passesScopeFilterForRecall, recallGrantsOf } from '../../base/scope/recall-scope.js';
 import type {
   RecallSuppressionSummary,
   RecallOptions,
@@ -59,17 +59,12 @@ export interface CandidateWindow {
   droppedByBudget: number;
 }
 
-/** What a recall reads once its candidates are known, worked out first so the reads can go to
- * hippo.db or the port. */
 export interface RecallPlan {
   limit: number;
   window: CandidateWindow;
-  /** The caller's personal scope, from the authenticated actor. */
   personalScope: string | undefined;
-  /** Set when a session and no explicit goal tag ask for the goal-stack boost. */
+  grants?: readonly string[];
   goalBoost: GoalStackBoostOptions | null;
-  /** Overflowed children by summary parent, for the parents that may stand in for them; read
-   * only when not empty. */
   overflow: Map<string, MemoryEntry[]>;
   claim: ForwardClaimMatch | null;
 }
@@ -106,12 +101,14 @@ export function planRecall(
   { opts, all, personalScope, profile }: PlanRecallOptions,
 ): RecallPlan {
   const limit = opts.window?.limit ?? DEFAULT_RECALL_LIMIT;
-  const window = admitCandidates(opts, all, limit, personalScope);
+  const grants = recallGrantsOf(ctx.actor);
+  const window = admitCandidates(opts, all, limit, personalScope, grants);
   const { sessionId, goalTag } = opts.boost ?? {};
   return {
     limit,
     window,
     personalScope,
+    grants,
     goalBoost:
       profile.goalBoost.band && sessionId && !goalTag
         ? { sessionId, tenantId: ctx.tenantId, limit, now: ctx.infra.clock() }
@@ -213,25 +210,21 @@ function recallResult(
   };
 }
 
-// The SQL load already applied tenant and scope; a recall candidate loader must go through
-// store.searchRecallEntries.
 function admitCandidates(
   opts: RecallOptions,
   all: MemoryEntry[],
   limit: number,
   personalScope: string | undefined,
+  grants: readonly string[] | undefined,
 ): CandidateWindow {
   const current = all.filter((e) => !isSuperseded(e));
   const scope = opts.filter?.scope;
   let entries: typeof all;
   if (scope !== undefined && scope !== '') {
-    // SQL already exact-matched; the JS filter is defense-in-depth against a SQL-clause regression.
     entries = current.filter((e) => e.scope === scope);
   } else {
-    // SQL pre-filtered ':private:' loosely before the window; this is the exact anchored
-    // `<source>:private:*` rule.
     entries = current.filter((e) =>
-      passesScopeFilterForRecall(e.scope ?? null, undefined, personalScope),
+      passesScopeFilterForRecall(e.scope ?? null, undefined, personalScope, grants),
     );
   }
   const droppedPreRank = all.length - entries.length;
@@ -239,7 +232,6 @@ function admitCandidates(
     .map((e, i) => ({ e, s: (1 - i / entries.length) * churnStaleFactor(e) }))
     .sort((a, b) => b.s - a.s)
     .map((r) => r.e);
-  // BM25 ordering already comes from store.searchRecallEntries; cap to `limit`.
   const baseSlice = entries.slice(0, limit);
   return { entries, baseSlice, droppedPreRank, droppedByBudget: entries.length - baseSlice.length };
 }

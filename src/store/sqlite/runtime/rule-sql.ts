@@ -105,16 +105,23 @@ export const AUTO_DELETABLE: SqlFragment = {
   params: KEEP_PAIR_SQL.flatMap((k) => k.params),
 };
 
-/** SQL twin of the no-request arm of passesScopeFilterForRecall; `ownScope` is bound and
- * compared with `=`, so `%` or `_` in an owner match nothing extra. */
-export function scopeAdmitSql(col: '' | 'm.', ownScope?: string | null): SqlFragment {
+export function scopeAdmitSql(
+  col: '' | 'm.',
+  ownScope?: string | null,
+  grants?: readonly string[],
+): SqlFragment {
   const marks = placeholders(RECALL_DEFAULT_DENY_SCOPES.length);
   const admitted = `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%')`;
-  if (ownScope == null) return { sql: `(${admitted})`, params: [...RECALL_DEFAULT_DENY_SCOPES] };
-  // The own arm sits inside the outer parentheses so a caller's `AND ${sql}` cannot split it off.
+  const ownArm = ownScope == null ? '' : ` OR ${col}scope = ?`;
+  const ownParams = ownScope == null ? [] : [ownScope];
+  if (grants === undefined || grants.length === 0) {
+    return { sql: `(${admitted}${ownArm})`, params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams] };
+  }
+  const listed = `${col}scope IN (SELECT value FROM json_each(?))`;
+  const notPersonal = `${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
   return {
-    sql: `(${admitted} OR ${col}scope = ?)`,
-    params: [...RECALL_DEFAULT_DENY_SCOPES, ownScope],
+    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonal}))`,
+    params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
   };
 }
 

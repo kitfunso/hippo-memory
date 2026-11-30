@@ -1,7 +1,10 @@
 // Continuity, transfer, capture and agent-hook verbs, in `hippo help` order.
 
-import { DEFAULT_LEARN_DAYS, SESSION_EVENT_LIMIT } from '../../../base/util/limits.js';
-import { AUTO_SHARE_MIN_SCORE } from '../../../domain/sharing/share.js';
+import {
+  AUTO_SHARE_MIN_SCORE,
+  DEFAULT_LEARN_DAYS,
+  SESSION_EVENT_LIMIT,
+} from '../../../base/util/limits.js';
 import { boolFlag } from '../flag-values.js';
 import { type VerbSpec, verb } from '../verb-row.js';
 

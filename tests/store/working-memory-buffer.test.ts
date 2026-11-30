@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { openHippoDb, closeHippoDb, getSchemaVersion, getCurrentSchemaVersion } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { wmPush, wmRead, wmClear } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
@@ -8,6 +9,18 @@ sessionPerTest();
 
 // The store's per-scope cap; a literal here so a change to it fails these tests on purpose.
 const WM_MAX_ENTRIES = 20;
+const CLOCK_START = Date.parse('2026-10-20T00:00:00.000Z');
+
+const PUSHES = arr(both(pick([0, 0.25, 0.5, 1]), int(0, 2)), WM_MAX_ENTRIES + 1, WM_MAX_ENTRIES + 10);
+
+function survivors(importances: readonly number[]): string[] {
+  return importances
+    .map((importance, index) => ({ importance, index }))
+    .sort((a, b) => b.importance - a.importance || b.index - a.index)
+    .slice(0, WM_MAX_ENTRIES)
+    .map(({ index }) => `push-${index}`)
+    .sort();
+}
 
 let tmpDir: string;
 
@@ -129,6 +142,26 @@ describe('bounded buffer eviction', () => {
     const contents = items.map((item) => item.content);
     expect(contents).not.toContain('entry-0');
     expect(contents).toContain('newest');
+  });
+
+  it('keeps the highest importance and the newest of equal importance at any clock tie', async () => {
+    let scopeCount = 0;
+    await forAll(0x5ee1, 25, PUSHES, async (pushes) => {
+      const scope = `run-${scopeCount++}`;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        let now = CLOCK_START;
+        for (const [index, [importance, tick]] of pushes.entries()) {
+          now += tick;
+          vi.setSystemTime(now);
+          await wmPush(tmpDir, { scope, content: `push-${index}`, importance });
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+      const kept = await wmRead(tmpDir, { scope, limit: 100 });
+      expect(kept.map((item) => item.content).sort()).toEqual(survivors(pushes.map(([importance]) => importance)));
+    });
   });
 
   it('does not evict across different scopes', async () => {

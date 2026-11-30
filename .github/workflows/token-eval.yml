@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         # One Codex file per runner: each runs set X end to end many times, and together they overran one 30-minute job.
         # One shard per -z0-codex- file in EVAL_TESTS; a new file there needs a new shard here.
         # The harness project splits three ways so its Windows jobs do not set the wall time of a PR's checks.

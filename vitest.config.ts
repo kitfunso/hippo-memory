@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { ENV_SCRUBBED_IN_TESTS } from './scripts/lib/test-env-scrub.mjs';
 import { EVAL_TESTS, PROCESS_GLOBS, SERVER_GLOBS, SLOW_GLOBS } from './scripts/lib/test-classes.mjs';
+import { TimeShardSequencer } from './tests/_time-shards.ts';
 
 const TMP_KEYS = ['TMPDIR', 'TEMP', 'TMP'];
 const AGENT_HOME_KEYS = [
@@ -124,6 +125,7 @@ export default defineConfig({
     // One run of the guard and the template, however many projects a run selects; only the build check is per project.
     globalSetup: SETUP,
     environment: 'node',
+    sequence: { sequencer: TimeShardSequencer },
     // Workers get the isolated homes and blank provider keys (a real key would bill and leak prompts);
     // the process.env writes at module scope above cover the main process. Both are required.
     env: {

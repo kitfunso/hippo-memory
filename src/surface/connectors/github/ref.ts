@@ -36,6 +36,9 @@ export function githubRepoKey(repoFullName: string | undefined, host: string | u
   return host === undefined ? repo : `${host}/${repo}`;
 }
 
+/** The github:// ref of one issue, pull request or comment: github://owner/name/issue/7 for
+ * github.com, github://host/owner/name/issue/7 for a GHES server. `host` is the server's host name
+ * without a port; undefined means github.com. An undefined `repoFullName` gives unknown/unknown. */
 export function githubArtifactRef(
   repoFullName: string | undefined,
   item: GitHubItem,

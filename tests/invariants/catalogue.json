@@ -1,0 +1,4490 @@
+[
+  {
+    "id": "I-0001",
+    "key": "schema:api_key_scope_grants:notnull:key_id",
+    "statement": "api_key_scope_grants.key_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_key_scope_grants",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0002",
+    "key": "schema:api_key_scope_grants:notnull:scope",
+    "statement": "api_key_scope_grants.scope is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_key_scope_grants",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0003",
+    "key": "schema:api_key_scope_grants:notnull:granted_at",
+    "statement": "api_key_scope_grants.granted_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_key_scope_grants",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0004",
+    "key": "schema:api_key_scope_grants:pk:key_id,scope",
+    "statement": "api_key_scope_grants holds at most one row for each key (key_id, scope)",
+    "source": "schema",
+    "where": "hippo.db:api_key_scope_grants",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0005",
+    "key": "schema:api_keys:notnull:key_id",
+    "statement": "api_keys.key_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0006",
+    "key": "schema:api_keys:notnull:key_hash",
+    "statement": "api_keys.key_hash is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0007",
+    "key": "schema:api_keys:notnull:tenant_id",
+    "statement": "api_keys.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0008",
+    "key": "schema:api_keys:notnull:created_at",
+    "statement": "api_keys.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0009",
+    "key": "schema:api_keys:notnull:role",
+    "statement": "api_keys.role is never NULL",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0010",
+    "key": "schema:api_keys:pk:id",
+    "statement": "api_keys holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0011",
+    "key": "schema:api_keys:unique:key_id",
+    "statement": "api_keys holds at most one row for each key (key_id)",
+    "source": "schema",
+    "where": "hippo.db:api_keys",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0012",
+    "key": "schema:audit_log:notnull:ts",
+    "statement": "audit_log.ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:audit_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0013",
+    "key": "schema:audit_log:notnull:tenant_id",
+    "statement": "audit_log.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:audit_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0014",
+    "key": "schema:audit_log:notnull:actor",
+    "statement": "audit_log.actor is never NULL",
+    "source": "schema",
+    "where": "hippo.db:audit_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0015",
+    "key": "schema:audit_log:notnull:op",
+    "statement": "audit_log.op is never NULL",
+    "source": "schema",
+    "where": "hippo.db:audit_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0016",
+    "key": "schema:audit_log:notnull:metadata_json",
+    "statement": "audit_log.metadata_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:audit_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0017",
+    "key": "schema:audit_log:pk:id",
+    "statement": "audit_log holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:audit_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0018",
+    "key": "schema:card_comments:notnull:card_id",
+    "statement": "card_comments.card_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0019",
+    "key": "schema:card_comments:notnull:author",
+    "statement": "card_comments.author is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0020",
+    "key": "schema:card_comments:notnull:body",
+    "statement": "card_comments.body is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0021",
+    "key": "schema:card_comments:notnull:created_at",
+    "statement": "card_comments.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0022",
+    "key": "schema:card_comments:notnull:tenant_id",
+    "statement": "card_comments.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0023",
+    "key": "schema:card_comments:pk:id",
+    "statement": "card_comments holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0024",
+    "key": "schema:card_comments:fk:card_id->cards(id)",
+    "statement": "card_comments(card_id) always names a row of cards(id); on delete: NO ACTION",
+    "source": "schema",
+    "where": "hippo.db:card_comments",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0025",
+    "key": "schema:card_deps:notnull:parent",
+    "statement": "card_deps.parent is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0026",
+    "key": "schema:card_deps:notnull:child",
+    "statement": "card_deps.child is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0027",
+    "key": "schema:card_deps:notnull:tenant_id",
+    "statement": "card_deps.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0028",
+    "key": "schema:card_deps:notnull:created_at",
+    "statement": "card_deps.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0029",
+    "key": "schema:card_deps:pk:parent,child",
+    "statement": "card_deps holds at most one row for each key (parent, child)",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0030",
+    "key": "schema:card_deps:fk:child->cards(id)",
+    "statement": "card_deps(child) always names a row of cards(id); on delete: NO ACTION",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0031",
+    "key": "schema:card_deps:fk:parent->cards(id)",
+    "statement": "card_deps(parent) always names a row of cards(id); on delete: NO ACTION",
+    "source": "schema",
+    "where": "hippo.db:card_deps",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0032",
+    "key": "schema:card_runs:notnull:card",
+    "statement": "card_runs.card is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0033",
+    "key": "schema:card_runs:notnull:runtime",
+    "statement": "card_runs.runtime is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0034",
+    "key": "schema:card_runs:notnull:started",
+    "statement": "card_runs.started is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0035",
+    "key": "schema:card_runs:notnull:created_at",
+    "statement": "card_runs.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0036",
+    "key": "schema:card_runs:notnull:updated_at",
+    "statement": "card_runs.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0037",
+    "key": "schema:card_runs:notnull:tenant_id",
+    "statement": "card_runs.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0038",
+    "key": "schema:card_runs:pk:id",
+    "statement": "card_runs holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0039",
+    "key": "schema:card_runs:fk:card->cards(id)",
+    "statement": "card_runs(card) always names a row of cards(id); on delete: NO ACTION",
+    "source": "schema",
+    "where": "hippo.db:card_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0040",
+    "key": "schema:cards:notnull:id",
+    "statement": "cards.id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0041",
+    "key": "schema:cards:notnull:title",
+    "statement": "cards.title is never NULL",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0042",
+    "key": "schema:cards:notnull:status",
+    "statement": "cards.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0043",
+    "key": "schema:cards:notnull:created_at",
+    "statement": "cards.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0044",
+    "key": "schema:cards:notnull:updated_at",
+    "statement": "cards.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0045",
+    "key": "schema:cards:notnull:tenant_id",
+    "statement": "cards.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0046",
+    "key": "schema:cards:pk:id",
+    "statement": "cards holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:cards",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0047",
+    "key": "schema:compactions:notnull:tenant_id",
+    "statement": "compactions.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0048",
+    "key": "schema:compactions:notnull:id",
+    "statement": "compactions.id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0049",
+    "key": "schema:compactions:notnull:session_id",
+    "statement": "compactions.session_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0050",
+    "key": "schema:compactions:notnull:origin_project",
+    "statement": "compactions.origin_project is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0051",
+    "key": "schema:compactions:notnull:snapshot_saved",
+    "statement": "compactions.snapshot_saved is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0052",
+    "key": "schema:compactions:notnull:started_at",
+    "statement": "compactions.started_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0053",
+    "key": "schema:compactions:notnull:items_written",
+    "statement": "compactions.items_written is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0054",
+    "key": "schema:compactions:notnull:status",
+    "statement": "compactions.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0055",
+    "key": "schema:compactions:pk:tenant_id,id",
+    "statement": "compactions holds at most one row for each key (tenant_id, id)",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0056",
+    "key": "schema:compactions:unique-index:idx_compactions_request",
+    "statement": "compactions holds at most one row for each key (tenant_id, request_id) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0057",
+    "key": "schema:compactions:check:f73b0388",
+    "statement": "compactions never holds a row for which CHECK (status IN ('started','summarised','done','no-summary')) is false",
+    "source": "schema",
+    "where": "hippo.db:compactions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0058",
+    "key": "schema:consolidation_runs:notnull:timestamp",
+    "statement": "consolidation_runs.timestamp is never NULL",
+    "source": "schema",
+    "where": "hippo.db:consolidation_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0059",
+    "key": "schema:consolidation_runs:notnull:decayed",
+    "statement": "consolidation_runs.decayed is never NULL",
+    "source": "schema",
+    "where": "hippo.db:consolidation_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0060",
+    "key": "schema:consolidation_runs:notnull:merged",
+    "statement": "consolidation_runs.merged is never NULL",
+    "source": "schema",
+    "where": "hippo.db:consolidation_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0061",
+    "key": "schema:consolidation_runs:notnull:removed",
+    "statement": "consolidation_runs.removed is never NULL",
+    "source": "schema",
+    "where": "hippo.db:consolidation_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0062",
+    "key": "schema:consolidation_runs:notnull:tenant_id",
+    "statement": "consolidation_runs.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:consolidation_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0063",
+    "key": "schema:consolidation_runs:pk:id",
+    "statement": "consolidation_runs holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:consolidation_runs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0064",
+    "key": "schema:customer_notes:notnull:tenant_id",
+    "statement": "customer_notes.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0065",
+    "key": "schema:customer_notes:notnull:customer",
+    "statement": "customer_notes.customer is never NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0066",
+    "key": "schema:customer_notes:notnull:note",
+    "statement": "customer_notes.note is never NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0067",
+    "key": "schema:customer_notes:notnull:version",
+    "statement": "customer_notes.version is never NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0068",
+    "key": "schema:customer_notes:notnull:status",
+    "statement": "customer_notes.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0069",
+    "key": "schema:customer_notes:notnull:created_at",
+    "statement": "customer_notes.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0070",
+    "key": "schema:customer_notes:pk:id",
+    "statement": "customer_notes holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0071",
+    "key": "schema:customer_notes:fk:superseded_by->customer_notes(id)",
+    "statement": "customer_notes(superseded_by) when superseded_by is not NULL, names a row of customer_notes(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0072",
+    "key": "schema:customer_notes:fk:memory_id->memories(id)",
+    "statement": "customer_notes(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0073",
+    "key": "schema:customer_notes:check:35f1e0bb",
+    "statement": "customer_notes never holds a row for which CHECK (status IN ('active', 'superseded', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0074",
+    "key": "schema:decisions:notnull:tenant_id",
+    "statement": "decisions.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0075",
+    "key": "schema:decisions:notnull:decision_text",
+    "statement": "decisions.decision_text is never NULL",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0076",
+    "key": "schema:decisions:notnull:status",
+    "statement": "decisions.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0077",
+    "key": "schema:decisions:notnull:created_at",
+    "statement": "decisions.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0078",
+    "key": "schema:decisions:pk:id",
+    "statement": "decisions holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0079",
+    "key": "schema:decisions:fk:superseded_by->decisions(id)",
+    "statement": "decisions(superseded_by) when superseded_by is not NULL, names a row of decisions(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0080",
+    "key": "schema:decisions:fk:memory_id->memories(id)",
+    "statement": "decisions(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0081",
+    "key": "schema:decisions:check:35f1e0bb",
+    "statement": "decisions never holds a row for which CHECK (status IN ('active', 'superseded', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0082",
+    "key": "schema:delivery_candidates:notnull:event_id",
+    "statement": "delivery_candidates.event_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0083",
+    "key": "schema:delivery_candidates:notnull:tenant_id",
+    "statement": "delivery_candidates.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0084",
+    "key": "schema:delivery_candidates:notnull:memory_id",
+    "statement": "delivery_candidates.memory_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0085",
+    "key": "schema:delivery_candidates:notnull:source_store",
+    "statement": "delivery_candidates.source_store is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0086",
+    "key": "schema:delivery_candidates:notnull:pool",
+    "statement": "delivery_candidates.pool is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0087",
+    "key": "schema:delivery_candidates:notnull:stage",
+    "statement": "delivery_candidates.stage is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0088",
+    "key": "schema:delivery_candidates:notnull:outcome",
+    "statement": "delivery_candidates.outcome is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0089",
+    "key": "schema:delivery_candidates:pk:event_id,memory_id",
+    "statement": "delivery_candidates holds at most one row for each key (event_id, memory_id)",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0090",
+    "key": "schema:delivery_candidates:fk:event_id->delivery_events(id)",
+    "statement": "delivery_candidates(event_id) always names a row of delivery_events(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:delivery_candidates",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0091",
+    "key": "schema:delivery_events:notnull:ts",
+    "statement": "delivery_events.ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0092",
+    "key": "schema:delivery_events:notnull:ledger_version",
+    "statement": "delivery_events.ledger_version is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0093",
+    "key": "schema:delivery_events:notnull:tenant_id",
+    "statement": "delivery_events.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0094",
+    "key": "schema:delivery_events:notnull:runtime",
+    "statement": "delivery_events.runtime is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0095",
+    "key": "schema:delivery_events:notnull:event_type",
+    "statement": "delivery_events.event_type is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0096",
+    "key": "schema:delivery_events:notnull:surface",
+    "statement": "delivery_events.surface is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0097",
+    "key": "schema:delivery_events:notnull:store_hash",
+    "statement": "delivery_events.store_hash is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0098",
+    "key": "schema:delivery_events:notnull:write_store",
+    "statement": "delivery_events.write_store is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0099",
+    "key": "schema:delivery_events:notnull:session_state",
+    "statement": "delivery_events.session_state is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0100",
+    "key": "schema:delivery_events:notnull:prompt_length",
+    "statement": "delivery_events.prompt_length is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0101",
+    "key": "schema:delivery_events:notnull:block_state",
+    "statement": "delivery_events.block_state is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0102",
+    "key": "schema:delivery_events:notnull:prompt_recall",
+    "statement": "delivery_events.prompt_recall is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0103",
+    "key": "schema:delivery_events:notnull:considered_count",
+    "statement": "delivery_events.considered_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0104",
+    "key": "schema:delivery_events:notnull:filtered_count",
+    "statement": "delivery_events.filtered_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0105",
+    "key": "schema:delivery_events:notnull:selected_count",
+    "statement": "delivery_events.selected_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0106",
+    "key": "schema:delivery_events:notnull:emitted_count",
+    "statement": "delivery_events.emitted_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0107",
+    "key": "schema:delivery_events:notnull:rejected_count",
+    "statement": "delivery_events.rejected_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0108",
+    "key": "schema:delivery_events:notnull:rejected_unlisted",
+    "statement": "delivery_events.rejected_unlisted is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0109",
+    "key": "schema:delivery_events:notnull:sections_shown",
+    "statement": "delivery_events.sections_shown is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0110",
+    "key": "schema:delivery_events:notnull:sections_dropped",
+    "statement": "delivery_events.sections_dropped is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0111",
+    "key": "schema:delivery_events:notnull:budget_tokens",
+    "statement": "delivery_events.budget_tokens is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0112",
+    "key": "schema:delivery_events:notnull:selected_tokens",
+    "statement": "delivery_events.selected_tokens is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0113",
+    "key": "schema:delivery_events:notnull:injected_tokens",
+    "statement": "delivery_events.injected_tokens is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0114",
+    "key": "schema:delivery_events:notnull:elapsed_ms",
+    "statement": "delivery_events.elapsed_ms is never NULL",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0115",
+    "key": "schema:delivery_events:pk:id",
+    "statement": "delivery_events holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0116",
+    "key": "schema:delivery_events:unique-index:idx_delivery_events_tool_call",
+    "statement": "delivery_events holds at most one row for each key (tenant_id, session_id, tool_use_id) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0117",
+    "key": "schema:delivery_events:unique-index:idx_delivery_events_turn",
+    "statement": "delivery_events holds at most one row for each key (tenant_id, session_id, event_type, turn_seq) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0118",
+    "key": "schema:dormant_memories:notnull:tenant_id",
+    "statement": "dormant_memories.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0119",
+    "key": "schema:dormant_memories:notnull:id",
+    "statement": "dormant_memories.id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0120",
+    "key": "schema:dormant_memories:notnull:content",
+    "statement": "dormant_memories.content is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0121",
+    "key": "schema:dormant_memories:notnull:entry_json",
+    "statement": "dormant_memories.entry_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0122",
+    "key": "schema:dormant_memories:notnull:reason",
+    "statement": "dormant_memories.reason is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0123",
+    "key": "schema:dormant_memories:notnull:strength",
+    "statement": "dormant_memories.strength is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0124",
+    "key": "schema:dormant_memories:notnull:dormant_at",
+    "statement": "dormant_memories.dormant_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0125",
+    "key": "schema:dormant_memories:pk:tenant_id,id",
+    "statement": "dormant_memories holds at most one row for each key (tenant_id, id)",
+    "source": "schema",
+    "where": "hippo.db:dormant_memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0126",
+    "key": "schema:entities:notnull:tenant_id",
+    "statement": "entities.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0127",
+    "key": "schema:entities:notnull:entity_type",
+    "statement": "entities.entity_type is never NULL",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0128",
+    "key": "schema:entities:notnull:name",
+    "statement": "entities.name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0129",
+    "key": "schema:entities:notnull:source_kind",
+    "statement": "entities.source_kind is never NULL",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0130",
+    "key": "schema:entities:notnull:created_at",
+    "statement": "entities.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0131",
+    "key": "schema:entities:pk:id",
+    "statement": "entities holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0132",
+    "key": "schema:entities:fk:memory_id->memories(id)",
+    "statement": "entities(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0133",
+    "key": "schema:entities:check:5146839f",
+    "statement": "entities never holds a row for which CHECK (entity_type IN ('person', 'project', 'customer', 'system', 'policy', 'decision')) is false",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0134",
+    "key": "schema:entities:check:348aef39",
+    "statement": "entities never holds a row for which CHECK (source_kind IN ('distilled', 'superseded')) is false",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0135",
+    "key": "schema:entities:check:b0543936",
+    "statement": "entities never holds a row for which CHECK (source_object_type IS NULL OR source_object_type IN ('decision', 'policy', 'customer', 'project')) is false",
+    "source": "schema",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0136",
+    "key": "schema:failure_log:notnull:ts",
+    "statement": "failure_log.ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:failure_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0137",
+    "key": "schema:failure_log:notnull:tenant_id",
+    "statement": "failure_log.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:failure_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0138",
+    "key": "schema:failure_log:notnull:outcome",
+    "statement": "failure_log.outcome is never NULL",
+    "source": "schema",
+    "where": "hippo.db:failure_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0139",
+    "key": "schema:failure_log:pk:id",
+    "statement": "failure_log holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:failure_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0140",
+    "key": "schema:failure_log:unique-index:idx_failure_log_request",
+    "statement": "failure_log holds at most one row for each key (tenant_id, request_id) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:failure_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0141",
+    "key": "schema:github_cursors:notnull:tenant_id",
+    "statement": "github_cursors.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0142",
+    "key": "schema:github_cursors:notnull:repo_full_name",
+    "statement": "github_cursors.repo_full_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0143",
+    "key": "schema:github_cursors:notnull:updated_at",
+    "statement": "github_cursors.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0144",
+    "key": "schema:github_cursors:pk:tenant_id,repo_full_name",
+    "statement": "github_cursors holds at most one row for each key (tenant_id, repo_full_name)",
+    "source": "schema",
+    "where": "hippo.db:github_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0145",
+    "key": "schema:github_dlq:notnull:tenant_id",
+    "statement": "github_dlq.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0146",
+    "key": "schema:github_dlq:notnull:raw_payload",
+    "statement": "github_dlq.raw_payload is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0147",
+    "key": "schema:github_dlq:notnull:error",
+    "statement": "github_dlq.error is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0148",
+    "key": "schema:github_dlq:notnull:retry_count",
+    "statement": "github_dlq.retry_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0149",
+    "key": "schema:github_dlq:notnull:received_at",
+    "statement": "github_dlq.received_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0150",
+    "key": "schema:github_dlq:notnull:bucket",
+    "statement": "github_dlq.bucket is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0151",
+    "key": "schema:github_dlq:pk:id",
+    "statement": "github_dlq holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:github_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0152",
+    "key": "schema:github_event_log:notnull:delivery_id",
+    "statement": "github_event_log.delivery_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_event_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0153",
+    "key": "schema:github_event_log:notnull:event_name",
+    "statement": "github_event_log.event_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_event_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0154",
+    "key": "schema:github_event_log:notnull:ingested_at",
+    "statement": "github_event_log.ingested_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_event_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0155",
+    "key": "schema:github_event_log:pk:idempotency_key",
+    "statement": "github_event_log holds at most one row for each key (idempotency_key) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:github_event_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0156",
+    "key": "schema:github_installations:notnull:tenant_id",
+    "statement": "github_installations.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_installations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0157",
+    "key": "schema:github_installations:notnull:added_at",
+    "statement": "github_installations.added_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_installations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0158",
+    "key": "schema:github_installations:pk:installation_id",
+    "statement": "github_installations holds at most one row for each key (installation_id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:github_installations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0159",
+    "key": "schema:github_repositories:notnull:repo_full_name",
+    "statement": "github_repositories.repo_full_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_repositories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0160",
+    "key": "schema:github_repositories:notnull:tenant_id",
+    "statement": "github_repositories.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_repositories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0161",
+    "key": "schema:github_repositories:notnull:added_at",
+    "statement": "github_repositories.added_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:github_repositories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0162",
+    "key": "schema:github_repositories:pk:repo_full_name,tenant_id",
+    "statement": "github_repositories holds at most one row for each key (repo_full_name, tenant_id)",
+    "source": "schema",
+    "where": "hippo.db:github_repositories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0163",
+    "key": "schema:goal_recall_log:notnull:goal_id",
+    "statement": "goal_recall_log.goal_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0164",
+    "key": "schema:goal_recall_log:notnull:memory_id",
+    "statement": "goal_recall_log.memory_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0165",
+    "key": "schema:goal_recall_log:notnull:tenant_id",
+    "statement": "goal_recall_log.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0166",
+    "key": "schema:goal_recall_log:notnull:session_id",
+    "statement": "goal_recall_log.session_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0167",
+    "key": "schema:goal_recall_log:notnull:recalled_at",
+    "statement": "goal_recall_log.recalled_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0168",
+    "key": "schema:goal_recall_log:notnull:score",
+    "statement": "goal_recall_log.score is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0169",
+    "key": "schema:goal_recall_log:pk:id",
+    "statement": "goal_recall_log holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0170",
+    "key": "schema:goal_recall_log:unique-index:uniq_goal_recall_log_memory_goal",
+    "statement": "goal_recall_log holds at most one row for each key (memory_id, goal_id)",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0171",
+    "key": "schema:goal_recall_log:fk:memory_id->memories(id)",
+    "statement": "goal_recall_log(memory_id) always names a row of memories(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0172",
+    "key": "schema:goal_recall_log:fk:goal_id->goal_stack(id)",
+    "statement": "goal_recall_log(goal_id) always names a row of goal_stack(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:goal_recall_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0173",
+    "key": "schema:goal_stack:notnull:session_id",
+    "statement": "goal_stack.session_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0174",
+    "key": "schema:goal_stack:notnull:tenant_id",
+    "statement": "goal_stack.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0175",
+    "key": "schema:goal_stack:notnull:goal_name",
+    "statement": "goal_stack.goal_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0176",
+    "key": "schema:goal_stack:notnull:level",
+    "statement": "goal_stack.level is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0177",
+    "key": "schema:goal_stack:notnull:status",
+    "statement": "goal_stack.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0178",
+    "key": "schema:goal_stack:notnull:created_at",
+    "statement": "goal_stack.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0179",
+    "key": "schema:goal_stack:pk:id",
+    "statement": "goal_stack holds at most one row for each key (id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0180",
+    "key": "schema:goal_stack:fk:parent_goal_id->goal_stack(id)",
+    "statement": "goal_stack(parent_goal_id) when parent_goal_id is not NULL, names a row of goal_stack(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0181",
+    "key": "schema:goal_stack:check:e26bdfdc",
+    "statement": "goal_stack never holds a row for which CHECK (level BETWEEN 0 AND 2) is false",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0182",
+    "key": "schema:goal_stack:check:04914aba",
+    "statement": "goal_stack never holds a row for which CHECK (status IN ('active','suspended','completed')) is false",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0183",
+    "key": "schema:goal_stack:check:93a57fa2",
+    "statement": "goal_stack never holds a row for which CHECK (outcome_score IS NULL OR (outcome_score >= 0 AND outcome_score <= 1)) is false",
+    "source": "schema",
+    "where": "hippo.db:goal_stack",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0184",
+    "key": "schema:graph_extraction_queue:notnull:tenant_id",
+    "statement": "graph_extraction_queue.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0185",
+    "key": "schema:graph_extraction_queue:notnull:memory_id",
+    "statement": "graph_extraction_queue.memory_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0186",
+    "key": "schema:graph_extraction_queue:notnull:kind",
+    "statement": "graph_extraction_queue.kind is never NULL",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0187",
+    "key": "schema:graph_extraction_queue:notnull:status",
+    "statement": "graph_extraction_queue.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0188",
+    "key": "schema:graph_extraction_queue:notnull:enqueued_at",
+    "statement": "graph_extraction_queue.enqueued_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0189",
+    "key": "schema:graph_extraction_queue:pk:id",
+    "statement": "graph_extraction_queue holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0190",
+    "key": "schema:graph_extraction_queue:fk:memory_id->memories(id)",
+    "statement": "graph_extraction_queue(memory_id) always names a row of memories(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0191",
+    "key": "schema:graph_extraction_queue:check:9dfb44dd",
+    "statement": "graph_extraction_queue never holds a row for which CHECK (kind IN ('distilled', 'superseded')) is false",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0192",
+    "key": "schema:graph_extraction_queue:check:74d97c83",
+    "statement": "graph_extraction_queue never holds a row for which CHECK (status IN ('pending', 'processed', 'skipped')) is false",
+    "source": "schema",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0193",
+    "key": "schema:incidents:notnull:tenant_id",
+    "statement": "incidents.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0194",
+    "key": "schema:incidents:notnull:incident_text",
+    "statement": "incidents.incident_text is never NULL",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0195",
+    "key": "schema:incidents:notnull:status",
+    "statement": "incidents.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0196",
+    "key": "schema:incidents:notnull:linked_memory_ids",
+    "statement": "incidents.linked_memory_ids is never NULL",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0197",
+    "key": "schema:incidents:notnull:created_at",
+    "statement": "incidents.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0198",
+    "key": "schema:incidents:pk:id",
+    "statement": "incidents holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0199",
+    "key": "schema:incidents:fk:memory_id->memories(id)",
+    "statement": "incidents(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0200",
+    "key": "schema:incidents:check:26d8ed1f",
+    "statement": "incidents never holds a row for which CHECK (status IN ('open', 'resolved', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0201",
+    "key": "schema:memories:notnull:created",
+    "statement": "memories.created is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0202",
+    "key": "schema:memories:notnull:last_retrieved",
+    "statement": "memories.last_retrieved is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0203",
+    "key": "schema:memories:notnull:retrieval_count",
+    "statement": "memories.retrieval_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0204",
+    "key": "schema:memories:notnull:strength",
+    "statement": "memories.strength is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0205",
+    "key": "schema:memories:notnull:half_life_days",
+    "statement": "memories.half_life_days is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0206",
+    "key": "schema:memories:notnull:layer",
+    "statement": "memories.layer is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0207",
+    "key": "schema:memories:notnull:tags_json",
+    "statement": "memories.tags_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0208",
+    "key": "schema:memories:notnull:emotional_valence",
+    "statement": "memories.emotional_valence is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0209",
+    "key": "schema:memories:notnull:schema_fit",
+    "statement": "memories.schema_fit is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0210",
+    "key": "schema:memories:notnull:source",
+    "statement": "memories.source is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0211",
+    "key": "schema:memories:notnull:conflicts_with_json",
+    "statement": "memories.conflicts_with_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0212",
+    "key": "schema:memories:notnull:pinned",
+    "statement": "memories.pinned is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0213",
+    "key": "schema:memories:notnull:confidence",
+    "statement": "memories.confidence is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0214",
+    "key": "schema:memories:notnull:content",
+    "statement": "memories.content is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0215",
+    "key": "schema:memories:notnull:updated_at",
+    "statement": "memories.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0216",
+    "key": "schema:memories:notnull:outcome_positive",
+    "statement": "memories.outcome_positive is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0217",
+    "key": "schema:memories:notnull:outcome_negative",
+    "statement": "memories.outcome_negative is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0218",
+    "key": "schema:memories:notnull:parents_json",
+    "statement": "memories.parents_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0219",
+    "key": "schema:memories:notnull:starred",
+    "statement": "memories.starred is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0220",
+    "key": "schema:memories:notnull:dag_level",
+    "statement": "memories.dag_level is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0221",
+    "key": "schema:memories:notnull:tenant_id",
+    "statement": "memories.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0222",
+    "key": "schema:memories:notnull:descendant_count",
+    "statement": "memories.descendant_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0223",
+    "key": "schema:memories:notnull:summary_dirty",
+    "statement": "memories.summary_dirty is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0224",
+    "key": "schema:memories:notnull:rebuild_count",
+    "statement": "memories.rebuild_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0225",
+    "key": "schema:memories:pk:id",
+    "statement": "memories holds at most one row for each key (id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0226",
+    "key": "schema:memory_conflicts:notnull:memory_a_id",
+    "statement": "memory_conflicts.memory_a_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0227",
+    "key": "schema:memory_conflicts:notnull:memory_b_id",
+    "statement": "memory_conflicts.memory_b_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0228",
+    "key": "schema:memory_conflicts:notnull:reason",
+    "statement": "memory_conflicts.reason is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0229",
+    "key": "schema:memory_conflicts:notnull:score",
+    "statement": "memory_conflicts.score is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0230",
+    "key": "schema:memory_conflicts:notnull:status",
+    "statement": "memory_conflicts.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0231",
+    "key": "schema:memory_conflicts:notnull:detected_at",
+    "statement": "memory_conflicts.detected_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0232",
+    "key": "schema:memory_conflicts:notnull:updated_at",
+    "statement": "memory_conflicts.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0233",
+    "key": "schema:memory_conflicts:notnull:tenant_id",
+    "statement": "memory_conflicts.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0234",
+    "key": "schema:memory_conflicts:pk:id",
+    "statement": "memory_conflicts holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0235",
+    "key": "schema:memory_conflicts:unique:memory_a_id,memory_b_id",
+    "statement": "memory_conflicts holds at most one row for each key (memory_a_id, memory_b_id)",
+    "source": "schema",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0236",
+    "key": "schema:memory_physics:notnull:position_blob",
+    "statement": "memory_physics.position_blob is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0237",
+    "key": "schema:memory_physics:notnull:velocity_blob",
+    "statement": "memory_physics.velocity_blob is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0238",
+    "key": "schema:memory_physics:notnull:mass",
+    "statement": "memory_physics.mass is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0239",
+    "key": "schema:memory_physics:notnull:charge",
+    "statement": "memory_physics.charge is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0240",
+    "key": "schema:memory_physics:notnull:temperature",
+    "statement": "memory_physics.temperature is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0241",
+    "key": "schema:memory_physics:notnull:last_simulation",
+    "statement": "memory_physics.last_simulation is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0242",
+    "key": "schema:memory_physics:notnull:updated_at",
+    "statement": "memory_physics.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0243",
+    "key": "schema:memory_physics:pk:memory_id",
+    "statement": "memory_physics holds at most one row for each key (memory_id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0244",
+    "key": "schema:memory_physics:fk:memory_id->memories(id)",
+    "statement": "memory_physics(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:memory_physics",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0245",
+    "key": "schema:memory_quarantine:notnull:tenant_id",
+    "statement": "memory_quarantine.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0246",
+    "key": "schema:memory_quarantine:notnull:memory_id",
+    "statement": "memory_quarantine.memory_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0247",
+    "key": "schema:memory_quarantine:notnull:reason",
+    "statement": "memory_quarantine.reason is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0248",
+    "key": "schema:memory_quarantine:notnull:status",
+    "statement": "memory_quarantine.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0249",
+    "key": "schema:memory_quarantine:notnull:quarantined_at",
+    "statement": "memory_quarantine.quarantined_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0250",
+    "key": "schema:memory_quarantine:pk:tenant_id,memory_id",
+    "statement": "memory_quarantine holds at most one row for each key (tenant_id, memory_id)",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0251",
+    "key": "schema:memory_quarantine:check:ae08318b",
+    "statement": "memory_quarantine never holds a row for which CHECK (status IN ('pending','approved','rejected')) is false",
+    "source": "schema",
+    "where": "hippo.db:memory_quarantine",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0252",
+    "key": "schema:memory_vectors:notnull:model",
+    "statement": "memory_vectors.model is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_vectors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0253",
+    "key": "schema:memory_vectors:notnull:dim",
+    "statement": "memory_vectors.dim is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_vectors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0254",
+    "key": "schema:memory_vectors:notnull:vector",
+    "statement": "memory_vectors.vector is never NULL",
+    "source": "schema",
+    "where": "hippo.db:memory_vectors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0255",
+    "key": "schema:memory_vectors:pk:memory_id",
+    "statement": "memory_vectors holds at most one row for each key (memory_id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:memory_vectors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0256",
+    "key": "schema:meta:notnull:value",
+    "statement": "meta.value is never NULL",
+    "source": "schema",
+    "where": "hippo.db:meta",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0257",
+    "key": "schema:meta:pk:key",
+    "statement": "meta holds at most one row for each key (key) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:meta",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0258",
+    "key": "schema:policies:notnull:tenant_id",
+    "statement": "policies.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0259",
+    "key": "schema:policies:notnull:policy_name",
+    "statement": "policies.policy_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0260",
+    "key": "schema:policies:notnull:policy_text",
+    "statement": "policies.policy_text is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0261",
+    "key": "schema:policies:notnull:valid_from",
+    "statement": "policies.valid_from is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0262",
+    "key": "schema:policies:notnull:version",
+    "statement": "policies.version is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0263",
+    "key": "schema:policies:notnull:status",
+    "statement": "policies.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0264",
+    "key": "schema:policies:notnull:created_at",
+    "statement": "policies.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0265",
+    "key": "schema:policies:pk:id",
+    "statement": "policies holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0266",
+    "key": "schema:policies:fk:superseded_by->policies(id)",
+    "statement": "policies(superseded_by) when superseded_by is not NULL, names a row of policies(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0267",
+    "key": "schema:policies:fk:memory_id->memories(id)",
+    "statement": "policies(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0268",
+    "key": "schema:policies:check:35f1e0bb",
+    "statement": "policies never holds a row for which CHECK (status IN ('active', 'superseded', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0269",
+    "key": "schema:predictions:notnull:tenant_id",
+    "statement": "predictions.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0270",
+    "key": "schema:predictions:notnull:class_tag",
+    "statement": "predictions.class_tag is never NULL",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0271",
+    "key": "schema:predictions:notnull:claim_text",
+    "statement": "predictions.claim_text is never NULL",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0272",
+    "key": "schema:predictions:notnull:closure_state",
+    "statement": "predictions.closure_state is never NULL",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0273",
+    "key": "schema:predictions:notnull:created_at",
+    "statement": "predictions.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0274",
+    "key": "schema:predictions:pk:id",
+    "statement": "predictions holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0275",
+    "key": "schema:predictions:fk:memory_id->memories(id)",
+    "statement": "predictions(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0276",
+    "key": "schema:predictions:check:8e9fd549",
+    "statement": "predictions never holds a row for which CHECK (closure_state IN ('open', 'closed', 'closed-unknown')) is false",
+    "source": "schema",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0277",
+    "key": "schema:processes:notnull:tenant_id",
+    "statement": "processes.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0278",
+    "key": "schema:processes:notnull:process_name",
+    "statement": "processes.process_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0279",
+    "key": "schema:processes:notnull:steps",
+    "statement": "processes.steps is never NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0280",
+    "key": "schema:processes:notnull:version",
+    "statement": "processes.version is never NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0281",
+    "key": "schema:processes:notnull:status",
+    "statement": "processes.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0282",
+    "key": "schema:processes:notnull:created_at",
+    "statement": "processes.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0283",
+    "key": "schema:processes:pk:id",
+    "statement": "processes holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0284",
+    "key": "schema:processes:fk:superseded_by->processes(id)",
+    "statement": "processes(superseded_by) when superseded_by is not NULL, names a row of processes(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0285",
+    "key": "schema:processes:fk:memory_id->memories(id)",
+    "statement": "processes(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0286",
+    "key": "schema:processes:check:35f1e0bb",
+    "statement": "processes never holds a row for which CHECK (status IN ('active', 'superseded', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0287",
+    "key": "schema:project_briefs:notnull:tenant_id",
+    "statement": "project_briefs.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0288",
+    "key": "schema:project_briefs:notnull:repo",
+    "statement": "project_briefs.repo is never NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0289",
+    "key": "schema:project_briefs:notnull:summary",
+    "statement": "project_briefs.summary is never NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0290",
+    "key": "schema:project_briefs:notnull:version",
+    "statement": "project_briefs.version is never NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0291",
+    "key": "schema:project_briefs:notnull:status",
+    "statement": "project_briefs.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0292",
+    "key": "schema:project_briefs:notnull:created_at",
+    "statement": "project_briefs.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0293",
+    "key": "schema:project_briefs:pk:id",
+    "statement": "project_briefs holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0294",
+    "key": "schema:project_briefs:fk:superseded_by->project_briefs(id)",
+    "statement": "project_briefs(superseded_by) when superseded_by is not NULL, names a row of project_briefs(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0295",
+    "key": "schema:project_briefs:fk:memory_id->memories(id)",
+    "statement": "project_briefs(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0296",
+    "key": "schema:project_briefs:check:35f1e0bb",
+    "statement": "project_briefs never holds a row for which CHECK (status IN ('active', 'superseded', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0297",
+    "key": "schema:raw_archive:notnull:memory_id",
+    "statement": "raw_archive.memory_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:raw_archive",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0298",
+    "key": "schema:raw_archive:notnull:archived_at",
+    "statement": "raw_archive.archived_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:raw_archive",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0299",
+    "key": "schema:raw_archive:notnull:reason",
+    "statement": "raw_archive.reason is never NULL",
+    "source": "schema",
+    "where": "hippo.db:raw_archive",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0300",
+    "key": "schema:raw_archive:notnull:payload_json",
+    "statement": "raw_archive.payload_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:raw_archive",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0301",
+    "key": "schema:raw_archive:pk:id",
+    "statement": "raw_archive holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:raw_archive",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0302",
+    "key": "schema:raw_archive:unique-index:idx_raw_archive_id_at",
+    "statement": "raw_archive holds at most one row for each key (memory_id, archived_at)",
+    "source": "schema",
+    "where": "hippo.db:raw_archive",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0303",
+    "key": "schema:recall_trace_outcomes:notnull:trace_id",
+    "statement": "recall_trace_outcomes.trace_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0304",
+    "key": "schema:recall_trace_outcomes:notnull:ts",
+    "statement": "recall_trace_outcomes.ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0305",
+    "key": "schema:recall_trace_outcomes:notnull:tenant_id",
+    "statement": "recall_trace_outcomes.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0306",
+    "key": "schema:recall_trace_outcomes:notnull:outcome",
+    "statement": "recall_trace_outcomes.outcome is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0307",
+    "key": "schema:recall_trace_outcomes:notnull:memory_ids_json",
+    "statement": "recall_trace_outcomes.memory_ids_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0308",
+    "key": "schema:recall_trace_outcomes:pk:id",
+    "statement": "recall_trace_outcomes holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0309",
+    "key": "schema:recall_trace_outcomes:fk:trace_id->recall_traces(id)",
+    "statement": "recall_trace_outcomes(trace_id) always names a row of recall_traces(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0310",
+    "key": "schema:recall_trace_outcomes:check:a7391032",
+    "statement": "recall_trace_outcomes never holds a row for which CHECK (outcome IN ('positive','negative')) is false",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_outcomes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0311",
+    "key": "schema:recall_trace_results:notnull:trace_id",
+    "statement": "recall_trace_results.trace_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0312",
+    "key": "schema:recall_trace_results:notnull:tenant_id",
+    "statement": "recall_trace_results.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0313",
+    "key": "schema:recall_trace_results:notnull:memory_id",
+    "statement": "recall_trace_results.memory_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0314",
+    "key": "schema:recall_trace_results:notnull:result_rank",
+    "statement": "recall_trace_results.result_rank is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0315",
+    "key": "schema:recall_trace_results:notnull:score",
+    "statement": "recall_trace_results.score is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0316",
+    "key": "schema:recall_trace_results:pk:trace_id,result_rank",
+    "statement": "recall_trace_results holds at most one row for each key (trace_id, result_rank)",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0317",
+    "key": "schema:recall_trace_results:fk:trace_id->recall_traces(id)",
+    "statement": "recall_trace_results(trace_id) always names a row of recall_traces(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:recall_trace_results",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0318",
+    "key": "schema:recall_traces:notnull:ts",
+    "statement": "recall_traces.ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0319",
+    "key": "schema:recall_traces:notnull:tenant_id",
+    "statement": "recall_traces.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0320",
+    "key": "schema:recall_traces:notnull:pipeline",
+    "statement": "recall_traces.pipeline is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0321",
+    "key": "schema:recall_traces:notnull:query_hash",
+    "statement": "recall_traces.query_hash is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0322",
+    "key": "schema:recall_traces:notnull:query_length",
+    "statement": "recall_traces.query_length is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0323",
+    "key": "schema:recall_traces:notnull:result_count",
+    "statement": "recall_traces.result_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0324",
+    "key": "schema:recall_traces:notnull:explain_mode",
+    "statement": "recall_traces.explain_mode is never NULL",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0325",
+    "key": "schema:recall_traces:pk:id",
+    "statement": "recall_traces holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0326",
+    "key": "schema:recall_traces:check:dc6df629",
+    "statement": "recall_traces never holds a row for which CHECK (pipeline IN ('api','cli','context','mcp')) is false",
+    "source": "schema",
+    "where": "hippo.db:recall_traces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0327",
+    "key": "schema:rejected_values:notnull:tenant_id",
+    "statement": "rejected_values.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:rejected_values",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0328",
+    "key": "schema:rejected_values:notnull:digest",
+    "statement": "rejected_values.digest is never NULL",
+    "source": "schema",
+    "where": "hippo.db:rejected_values",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0329",
+    "key": "schema:rejected_values:notnull:rejected_at",
+    "statement": "rejected_values.rejected_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:rejected_values",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0330",
+    "key": "schema:rejected_values:pk:tenant_id,digest",
+    "statement": "rejected_values holds at most one row for each key (tenant_id, digest)",
+    "source": "schema",
+    "where": "hippo.db:rejected_values",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0331",
+    "key": "schema:relations:notnull:tenant_id",
+    "statement": "relations.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0332",
+    "key": "schema:relations:notnull:from_entity_id",
+    "statement": "relations.from_entity_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0333",
+    "key": "schema:relations:notnull:to_entity_id",
+    "statement": "relations.to_entity_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0334",
+    "key": "schema:relations:notnull:rel_type",
+    "statement": "relations.rel_type is never NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0335",
+    "key": "schema:relations:notnull:source_kind",
+    "statement": "relations.source_kind is never NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0336",
+    "key": "schema:relations:notnull:created_at",
+    "statement": "relations.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0337",
+    "key": "schema:relations:pk:id",
+    "statement": "relations holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0338",
+    "key": "schema:relations:fk:memory_id->memories(id)",
+    "statement": "relations(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0339",
+    "key": "schema:relations:fk:to_entity_id->entities(id)",
+    "statement": "relations(to_entity_id) always names a row of entities(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0340",
+    "key": "schema:relations:fk:from_entity_id->entities(id)",
+    "statement": "relations(from_entity_id) always names a row of entities(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0341",
+    "key": "schema:relations:check:b12ac846",
+    "statement": "relations never holds a row for which CHECK (rel_type IN ('owns', 'supersedes', 'depends-on', 'blocked-by', 'references')) is false",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0342",
+    "key": "schema:relations:check:348aef39",
+    "statement": "relations never holds a row for which CHECK (source_kind IN ('distilled', 'superseded')) is false",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0343",
+    "key": "schema:relations:check:b0543936",
+    "statement": "relations never holds a row for which CHECK (source_object_type IS NULL OR source_object_type IN ('decision', 'policy', 'customer', 'project')) is false",
+    "source": "schema",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0344",
+    "key": "schema:retrieval_policy:notnull:goal_id",
+    "statement": "retrieval_policy.goal_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0345",
+    "key": "schema:retrieval_policy:notnull:policy_type",
+    "statement": "retrieval_policy.policy_type is never NULL",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0346",
+    "key": "schema:retrieval_policy:notnull:weight_schema_fit",
+    "statement": "retrieval_policy.weight_schema_fit is never NULL",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0347",
+    "key": "schema:retrieval_policy:notnull:weight_recency",
+    "statement": "retrieval_policy.weight_recency is never NULL",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0348",
+    "key": "schema:retrieval_policy:notnull:weight_outcome",
+    "statement": "retrieval_policy.weight_outcome is never NULL",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0349",
+    "key": "schema:retrieval_policy:notnull:error_priority",
+    "statement": "retrieval_policy.error_priority is never NULL",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0350",
+    "key": "schema:retrieval_policy:pk:id",
+    "statement": "retrieval_policy holds at most one row for each key (id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0351",
+    "key": "schema:retrieval_policy:fk:goal_id->goal_stack(id)",
+    "statement": "retrieval_policy(goal_id) always names a row of goal_stack(id); on delete: CASCADE",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0352",
+    "key": "schema:retrieval_policy:check:64e37435",
+    "statement": "retrieval_policy never holds a row for which CHECK (policy_type IN ('schema-fit-biased','error-prioritized','recency-first','hybrid')) is false",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0353",
+    "key": "schema:retrieval_policy:check:3a6ca617",
+    "statement": "retrieval_policy never holds a row for which CHECK (weight_schema_fit >= 0 AND weight_schema_fit <= 100) is false",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0354",
+    "key": "schema:retrieval_policy:check:61025274",
+    "statement": "retrieval_policy never holds a row for which CHECK (weight_recency >= 0 AND weight_recency <= 100) is false",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0355",
+    "key": "schema:retrieval_policy:check:4b55c0d4",
+    "statement": "retrieval_policy never holds a row for which CHECK (weight_outcome >= 0 AND weight_outcome <= 100) is false",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0356",
+    "key": "schema:retrieval_policy:check:d686a76b",
+    "statement": "retrieval_policy never holds a row for which CHECK (error_priority >= 0 AND error_priority <= 100) is false",
+    "source": "schema",
+    "where": "hippo.db:retrieval_policy",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0357",
+    "key": "schema:session_events:notnull:session_id",
+    "statement": "session_events.session_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0358",
+    "key": "schema:session_events:notnull:event_type",
+    "statement": "session_events.event_type is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0359",
+    "key": "schema:session_events:notnull:content",
+    "statement": "session_events.content is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0360",
+    "key": "schema:session_events:notnull:source",
+    "statement": "session_events.source is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0361",
+    "key": "schema:session_events:notnull:metadata_json",
+    "statement": "session_events.metadata_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0362",
+    "key": "schema:session_events:notnull:created_at",
+    "statement": "session_events.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0363",
+    "key": "schema:session_events:notnull:tenant_id",
+    "statement": "session_events.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0364",
+    "key": "schema:session_events:pk:id",
+    "statement": "session_events holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:session_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0365",
+    "key": "schema:session_handoffs:notnull:session_id",
+    "statement": "session_handoffs.session_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_handoffs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0366",
+    "key": "schema:session_handoffs:notnull:summary",
+    "statement": "session_handoffs.summary is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_handoffs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0367",
+    "key": "schema:session_handoffs:notnull:artifacts_json",
+    "statement": "session_handoffs.artifacts_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_handoffs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0368",
+    "key": "schema:session_handoffs:notnull:created_at",
+    "statement": "session_handoffs.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_handoffs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0369",
+    "key": "schema:session_handoffs:notnull:tenant_id",
+    "statement": "session_handoffs.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_handoffs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0370",
+    "key": "schema:session_handoffs:pk:id",
+    "statement": "session_handoffs holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:session_handoffs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0371",
+    "key": "schema:session_owners:notnull:tenant_id",
+    "statement": "session_owners.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_owners",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0372",
+    "key": "schema:session_owners:notnull:session_id",
+    "statement": "session_owners.session_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_owners",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0373",
+    "key": "schema:session_owners:notnull:owner_subject",
+    "statement": "session_owners.owner_subject is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_owners",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0374",
+    "key": "schema:session_owners:notnull:created_at",
+    "statement": "session_owners.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:session_owners",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0375",
+    "key": "schema:session_owners:pk:tenant_id,session_id",
+    "statement": "session_owners holds at most one row for each key (tenant_id, session_id)",
+    "source": "schema",
+    "where": "hippo.db:session_owners",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0376",
+    "key": "schema:skills:notnull:tenant_id",
+    "statement": "skills.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0377",
+    "key": "schema:skills:notnull:skill_name",
+    "statement": "skills.skill_name is never NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0378",
+    "key": "schema:skills:notnull:instructions",
+    "statement": "skills.instructions is never NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0379",
+    "key": "schema:skills:notnull:version",
+    "statement": "skills.version is never NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0380",
+    "key": "schema:skills:notnull:status",
+    "statement": "skills.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0381",
+    "key": "schema:skills:notnull:created_at",
+    "statement": "skills.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0382",
+    "key": "schema:skills:pk:id",
+    "statement": "skills holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0383",
+    "key": "schema:skills:fk:superseded_by->skills(id)",
+    "statement": "skills(superseded_by) when superseded_by is not NULL, names a row of skills(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0384",
+    "key": "schema:skills:fk:memory_id->memories(id)",
+    "statement": "skills(memory_id) when memory_id is not NULL, names a row of memories(id); on delete: SET NULL",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0385",
+    "key": "schema:skills:check:35f1e0bb",
+    "statement": "skills never holds a row for which CHECK (status IN ('active', 'superseded', 'closed')) is false",
+    "source": "schema",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0386",
+    "key": "schema:slack_cursors:notnull:tenant_id",
+    "statement": "slack_cursors.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0387",
+    "key": "schema:slack_cursors:notnull:channel_id",
+    "statement": "slack_cursors.channel_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0388",
+    "key": "schema:slack_cursors:notnull:latest_ts",
+    "statement": "slack_cursors.latest_ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0389",
+    "key": "schema:slack_cursors:notnull:updated_at",
+    "statement": "slack_cursors.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0390",
+    "key": "schema:slack_cursors:pk:tenant_id,channel_id",
+    "statement": "slack_cursors holds at most one row for each key (tenant_id, channel_id)",
+    "source": "schema",
+    "where": "hippo.db:slack_cursors",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0391",
+    "key": "schema:slack_dlq:notnull:tenant_id",
+    "statement": "slack_dlq.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0392",
+    "key": "schema:slack_dlq:notnull:raw_payload",
+    "statement": "slack_dlq.raw_payload is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0393",
+    "key": "schema:slack_dlq:notnull:error",
+    "statement": "slack_dlq.error is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0394",
+    "key": "schema:slack_dlq:notnull:received_at",
+    "statement": "slack_dlq.received_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0395",
+    "key": "schema:slack_dlq:notnull:bucket",
+    "statement": "slack_dlq.bucket is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0396",
+    "key": "schema:slack_dlq:notnull:retry_count",
+    "statement": "slack_dlq.retry_count is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0397",
+    "key": "schema:slack_dlq:pk:id",
+    "statement": "slack_dlq holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:slack_dlq",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0398",
+    "key": "schema:slack_event_log:notnull:ingested_at",
+    "statement": "slack_event_log.ingested_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_event_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0399",
+    "key": "schema:slack_event_log:pk:event_id",
+    "statement": "slack_event_log holds at most one row for each key (event_id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:slack_event_log",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0400",
+    "key": "schema:slack_workspaces:notnull:tenant_id",
+    "statement": "slack_workspaces.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_workspaces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0401",
+    "key": "schema:slack_workspaces:notnull:added_at",
+    "statement": "slack_workspaces.added_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:slack_workspaces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0402",
+    "key": "schema:slack_workspaces:pk:team_id",
+    "statement": "slack_workspaces holds at most one row for each key (team_id) that has no NULL part",
+    "source": "schema",
+    "where": "hippo.db:slack_workspaces",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0403",
+    "key": "schema:task_snapshots:notnull:task",
+    "statement": "task_snapshots.task is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0404",
+    "key": "schema:task_snapshots:notnull:summary",
+    "statement": "task_snapshots.summary is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0405",
+    "key": "schema:task_snapshots:notnull:next_step",
+    "statement": "task_snapshots.next_step is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0406",
+    "key": "schema:task_snapshots:notnull:status",
+    "statement": "task_snapshots.status is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0407",
+    "key": "schema:task_snapshots:notnull:source",
+    "statement": "task_snapshots.source is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0408",
+    "key": "schema:task_snapshots:notnull:created_at",
+    "statement": "task_snapshots.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0409",
+    "key": "schema:task_snapshots:notnull:updated_at",
+    "statement": "task_snapshots.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0410",
+    "key": "schema:task_snapshots:notnull:tenant_id",
+    "statement": "task_snapshots.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0411",
+    "key": "schema:task_snapshots:pk:id",
+    "statement": "task_snapshots holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0412",
+    "key": "schema:token_ledger:notnull:ts",
+    "statement": "token_ledger.ts is never NULL",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0413",
+    "key": "schema:token_ledger:notnull:tenant_id",
+    "statement": "token_ledger.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0414",
+    "key": "schema:token_ledger:notnull:surface",
+    "statement": "token_ledger.surface is never NULL",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0415",
+    "key": "schema:token_ledger:notnull:event",
+    "statement": "token_ledger.event is never NULL",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0416",
+    "key": "schema:token_ledger:notnull:items",
+    "statement": "token_ledger.items is never NULL",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0417",
+    "key": "schema:token_ledger:notnull:tokens",
+    "statement": "token_ledger.tokens is never NULL",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0418",
+    "key": "schema:token_ledger:pk:id",
+    "statement": "token_ledger holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:token_ledger",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0419",
+    "key": "schema:working_memory:notnull:scope",
+    "statement": "working_memory.scope is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0420",
+    "key": "schema:working_memory:notnull:importance",
+    "statement": "working_memory.importance is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0421",
+    "key": "schema:working_memory:notnull:content",
+    "statement": "working_memory.content is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0422",
+    "key": "schema:working_memory:notnull:metadata_json",
+    "statement": "working_memory.metadata_json is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0423",
+    "key": "schema:working_memory:notnull:created_at",
+    "statement": "working_memory.created_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0424",
+    "key": "schema:working_memory:notnull:updated_at",
+    "statement": "working_memory.updated_at is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0425",
+    "key": "schema:working_memory:notnull:tenant_id",
+    "statement": "working_memory.tenant_id is never NULL",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0426",
+    "key": "schema:working_memory:pk:id",
+    "statement": "working_memory holds at most one row for each key (id)",
+    "source": "schema",
+    "where": "hippo.db:working_memory",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0427",
+    "key": "sort:src/entry/store-conformance.ts:sortedTargetsOf#1",
+    "statement": "sortedTargetsOf lists the target ids in one order whatever order the store returns the rows.",
+    "source": "sort",
+    "where": "src/entry/store-conformance.ts:107",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0428",
+    "key": "sort:src/entry/store-conformance.ts:ownRowsOf#1",
+    "statement": "newestFirst is a total order on the audit rows ownRowsOf sorts, which differ by instant, then stamp text, then id: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/entry/store-conformance.ts:134",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/entry/store-conformance.ts:ownRowsOf#1"
+  },
+  {
+    "id": "I-0429",
+    "key": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
+    "statement": "byCreatedThenId is a total order on the rows listDuplicateCandidates collects, so a row compares 0 with itself. It does not hold: compare({ created: '2026-01-01T00:00:00.000Z', id: 'm1' }, the same row) returns 1, and so does the call with the arguments swapped, because a tie on created and id takes the else arm of the id test.",
+    "source": "sort",
+    "where": "src/store/sqlite/consolidation/sleep-scans.ts:84",
+    "status": "broken",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > keeps byCreatedThenId at 0 when a row is compared with itself"
+  },
+  {
+    "id": "I-0430",
+    "key": "sort:src/store/sqlite/entries/entry-mentions.ts:ftsMentionRows#1",
+    "statement": "oldestFirst is a total order on the rows ftsMentionRows merges: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/entries/entry-mentions.ts:134",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order. The grid holds well-formed text. byBytes gives 0 for two different strings that differ only in a lone surrogate, but the store turns a lone surrogate into U+FFFD when it writes a row, so no row read from a store holds one; the same test file pins both facts.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/entries/entry-mentions.ts:ftsMentionRows#1"
+  },
+  {
+    "id": "I-0431",
+    "key": "sort:src/store/sqlite/entries/entry-reads.ts:readEntriesInIdOrder#1",
+    "statement": "byIdOrder is a total order on the entries readEntriesInIdOrder returns: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/entries/entry-reads.ts:112",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 27 rows (3 values on each of 3 keys) and every ordered selection of up to 6 chosen rows (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order. The grid holds well-formed text. byBytes gives 0 for two different strings that differ only in a lone surrogate, but the store turns a lone surrogate into U+FFFD when it writes a row, so no row read from a store holds one; the same test file pins both facts.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 27 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that tie on created, on content and on id",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/entries/entry-reads.ts:readEntriesInIdOrder#1"
+  },
+  {
+    "id": "I-0432",
+    "key": "sort:src/store/sqlite/graph/graph-reads.ts:listNeighborRelations#1",
+    "statement": "newestFirst is a total order on the relation rows listNeighborRelations merges: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/graph/graph-reads.ts:144",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/graph/graph-reads.ts:listNeighborRelations#1"
+  },
+  {
+    "id": "I-0433",
+    "key": "sort:src/store/sqlite/recall/candidates.ts:newestDrifted#1",
+    "statement": "newestFirst is a total order on the (stamp, id) positions newestDrifted ranks: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/recall/candidates.ts:157",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/candidates.ts:newestDrifted#1"
+  },
+  {
+    "id": "I-0434",
+    "key": "sort:src/store/sqlite/recall/candidates.ts:readByInstant#1",
+    "statement": "newestFirst is a total order on the (stamp, id) positions readByInstant ranks: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/recall/candidates.ts:174",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/candidates.ts:readByInstant#1"
+  },
+  {
+    "id": "I-0435",
+    "key": "sort:src/store/sqlite/recall/candidates.ts:listAmbientCandidates#1",
+    "statement": "oldestFirst is a total order on the entries listAmbientCandidates collects: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/recall/candidates.ts:302",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order. The grid holds well-formed text. byBytes gives 0 for two different strings that differ only in a lone surrogate, but the store turns a lone surrogate into U+FFFD when it writes a row, so no row read from a store holds one; the same test file pins both facts.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/candidates.ts:listAmbientCandidates#1"
+  },
+  {
+    "id": "I-0436",
+    "key": "sort:src/store/sqlite/review/conflicts.ts:rebuildConflictsWithJson#1",
+    "statement": "rebuildConflictsWithJson writes each row its refs in one order whatever order the set holds them, since the default sort orders distinct id strings by UTF-16 code units.",
+    "source": "sort",
+    "where": "src/store/sqlite/review/conflicts.ts:394",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0437",
+    "key": "type:assert:src/store/sqlite/connectors/dlq.ts:assertTable",
+    "statement": "assertTable throws for any table name other than slack_dlq and github_dlq.",
+    "source": "type",
+    "where": "src/store/sqlite/connectors/dlq.ts:15",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0438",
+    "key": "type:assert:src/store/sqlite/connectors/dlq.ts:assertColumns",
+    "statement": "assertColumns throws for any column name that is not lower-case letters and underscores.",
+    "source": "type",
+    "where": "src/store/sqlite/connectors/dlq.ts:19",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0439",
+    "key": "type:assert:src/store/sqlite/entries/entry-writes.ts:assertMayChange",
+    "statement": "assertMayChange gives a row of another tenant, a row out of the caller's reach and a missing row the same not-found refusal.",
+    "source": "type",
+    "where": "src/store/sqlite/entries/entry-writes.ts:596",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0440",
+    "key": "type:assert:src/store/sqlite/graph/graph-writes.ts:assertSourceObjectUsable",
+    "statement": "assertSourceObjectUsable throws when a given source object has an unsupported type, is missing for the tenant, or has a status other than active or superseded.",
+    "source": "type",
+    "where": "src/store/sqlite/graph/graph-writes.ts:125",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0441",
+    "key": "type:assert:src/store/sqlite/graph/graph-writes.ts:assertEntityType",
+    "statement": "assertEntityType throws for an entity type outside GRAPH_ENTITY_TYPES.",
+    "source": "type",
+    "where": "src/store/sqlite/graph/graph-writes.ts:197",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0442",
+    "key": "type:assert:src/store/sqlite/graph/graph-writes.ts:assertEndpointsInTenant",
+    "statement": "assertEndpointsInTenant throws when the from or to entity of a relation is missing or belongs to another tenant.",
+    "source": "type",
+    "where": "src/store/sqlite/graph/graph-writes.ts:257",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0443",
+    "key": "type:assert:src/store/sqlite/keys/keys.ts:assertGrantable",
+    "statement": "assertGrantable throws a conflict for an auth_grant on a key that is revoked.",
+    "source": "type",
+    "where": "src/store/sqlite/keys/keys.ts:41",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0444",
+    "key": "type:assert:src/store/sqlite/records/card-rows.ts:assertFilled",
+    "statement": "assertFilled throws when its text argument is blank.",
+    "source": "type",
+    "where": "src/store/sqlite/records/card-rows.ts:12",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0445",
+    "key": "type:assert:src/store/sqlite/records/card-runs.ts:assertRunId",
+    "statement": "assertRunId throws unless the run id is a positive safe integer.",
+    "source": "type",
+    "where": "src/store/sqlite/records/card-runs.ts:22",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0446",
+    "key": "type:assert:src/store/sqlite/records/card-runs.ts:assertCardOutcome",
+    "statement": "assertCardOutcome throws for an outcome that is none of the handoff outcomes.",
+    "source": "type",
+    "where": "src/store/sqlite/records/card-runs.ts:29",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0447",
+    "key": "type:assert:src/store/sqlite/records/cards.ts:assertCardCreate",
+    "statement": "assertCardCreate throws for a blank title and for a budget that is not a positive safe integer.",
+    "source": "type",
+    "where": "src/store/sqlite/records/cards.ts:45",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0448",
+    "key": "type:brand:src/store/sqlite/runtime/hippo-db-stores.ts:HIPPO_DB_MARK",
+    "statement": "No code outside hippo-db-stores.ts can name HIPPO_DB_MARK, so only asHippoDb marks a store as hippo.db.",
+    "source": "type",
+    "where": "src/store/sqlite/runtime/hippo-db-stores.ts:6",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0449",
+    "key": "type:assert:src/store/sqlite/sessions/goals.ts:assertParentInSession",
+    "statement": "assertParentInSession throws when a push names a parent goal that is missing or sits in another tenant or session.",
+    "source": "type",
+    "where": "src/store/sqlite/sessions/goals.ts:43",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0450",
+    "key": "type:assert:src/store/sqlite/sessions/task-snapshots.ts:assertKeyedOnSharedStore",
+    "statement": "assertKeyedOnSharedStore throws when a write has no continuity key and the store is shared.",
+    "source": "type",
+    "where": "src/store/sqlite/sessions/task-snapshots.ts:39",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0451",
+    "key": "trigger:memories_duplicate_hash_stale",
+    "statement": "Trigger memories_duplicate_hash_stale fires AFTER UPDATE OF content ON memories WHEN new.content IS NOT old.content AND old.duplicate_hash IS NOT NULL AND new.duplicate_hash IS old.duplicate_hash, and its body is: UPDATE memories SET duplicate_hash = NULL WHERE rowid = new.rowid",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0452",
+    "key": "trigger:memories_trigram_delete",
+    "statement": "Trigger memories_trigram_delete fires AFTER DELETE ON memories, and its body is: INSERT INTO memories_trigram(memories_trigram, rowid, content, tags_json) VALUES ('delete', old.rowid, old.content, old.tags_json)",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0453",
+    "key": "trigger:memories_trigram_insert",
+    "statement": "Trigger memories_trigram_insert fires AFTER INSERT ON memories, and its body is: INSERT INTO memories_trigram(rowid, content, tags_json) VALUES (new.rowid, new.content, new.tags_json)",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0454",
+    "key": "trigger:memories_trigram_update",
+    "statement": "Trigger memories_trigram_update fires AFTER UPDATE OF content, tags_json ON memories WHEN old.content IS NOT new.content OR old.tags_json IS NOT new.tags_json, and its body is: INSERT INTO memories_trigram(memories_trigram, rowid, content, tags_json) VALUES ('delete', old.rowid, old.content, old.tags_json); INSERT INTO memories_trigram(rowid, content, tags_json) VALUES (new.rowid, new.content, new.tags_json)",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0455",
+    "key": "trigger:trg_customer_notes_supersede_tenant_match_update",
+    "statement": "Trigger trg_customer_notes_supersede_tenant_match_update fires BEFORE UPDATE ON customer_notes WHEN NEW.superseded_by IS NOT NULL AND NEW.superseded_by IS NOT OLD.superseded_by, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM customer_notes WHERE id = NEW.superseded_by) THEN RAISE(ABORT, 'customer_notes.superseded_by must reference a customer_note in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0456",
+    "key": "trigger:trg_customer_notes_tenant_match_insert",
+    "statement": "Trigger trg_customer_notes_tenant_match_insert fires BEFORE INSERT ON customer_notes WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'customer_notes.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0457",
+    "key": "trigger:trg_customer_notes_tenant_match_update",
+    "statement": "Trigger trg_customer_notes_tenant_match_update fires BEFORE UPDATE ON customer_notes WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'customer_notes.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:customer_notes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0458",
+    "key": "trigger:trg_decisions_supersede_tenant_match_update",
+    "statement": "Trigger trg_decisions_supersede_tenant_match_update fires BEFORE UPDATE ON decisions WHEN NEW.superseded_by IS NOT NULL AND NEW.superseded_by IS NOT OLD.superseded_by, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM decisions WHERE id = NEW.superseded_by) THEN RAISE(ABORT, 'decisions.superseded_by must reference a decision in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0459",
+    "key": "trigger:trg_decisions_tenant_match_insert",
+    "statement": "Trigger trg_decisions_tenant_match_insert fires BEFORE INSERT ON decisions WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'decisions.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0460",
+    "key": "trigger:trg_decisions_tenant_match_update",
+    "statement": "Trigger trg_decisions_tenant_match_update fires BEFORE UPDATE ON decisions WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'decisions.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:decisions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0461",
+    "key": "trigger:trg_entities_consolidated_only_insert",
+    "statement": "Trigger trg_entities_consolidated_only_insert fires BEFORE INSERT ON entities, and its body is: SELECT CASE WHEN (NEW.source_object_type IS NULL AND NEW.source_object_id IS NOT NULL) OR (NEW.source_object_type IS NOT NULL AND NEW.source_object_id IS NULL) THEN RAISE(ABORT, 'source_object_type and source_object_id must be set together (all-or-none)') WHEN NEW.memory_id IS NULL AND NEW.source_object_id IS NULL THEN RAISE(ABORT, 'graph row needs a memory or a source object') WHEN NEW.memory_id IS NOT NULL AND NEW.source_kind != (SELECT kind FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'entities.source_kind must equal the referenced memory kind; the graph indexes consolidated state only (no raw)') WHEN NEW.memory_id IS NOT NULL AND NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'entities.tenant_id must match memories.tenant_id for the referenced memory') WHEN NEW.source_object_type ='decision' AND NOT EXISTS (SELECT 1 FROM decisions WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded decision in the same tenant') WHEN NEW.source_object_type ='policy' AND NOT EXISTS (SELECT 1 FROM policies WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded policy in the same tenant') WHEN NEW.source_object_type ='customer' AND NOT EXISTS (SELECT 1 FROM customer_notes WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded customer_note in the same tenant') WHEN NEW.source_object_type ='project' AND NOT EXISTS (SELECT 1 FROM project_briefs WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded project_brief in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0462",
+    "key": "trigger:trg_entities_consolidated_only_update",
+    "statement": "Trigger trg_entities_consolidated_only_update fires BEFORE UPDATE ON entities WHEN NEW.memory_id IS NOT OLD.memory_id OR NEW.source_kind IS NOT OLD.source_kind OR NEW.tenant_id IS NOT OLD.tenant_id OR NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id, and its body is: SELECT CASE WHEN (NEW.source_object_type IS NULL AND NEW.source_object_id IS NOT NULL) OR (NEW.source_object_type IS NOT NULL AND NEW.source_object_id IS NULL) THEN RAISE(ABORT, 'entities.source_object_type and source_object_id must be set together (all-or-none)') WHEN NEW.memory_id IS NOT NULL AND NEW.source_kind != (SELECT kind FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'entities.source_kind must equal the referenced memory kind; the graph indexes consolidated state only (no raw)') WHEN NEW.memory_id IS NOT NULL AND NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'entities.tenant_id must match memories.tenant_id for the referenced memory') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='decision' AND NOT EXISTS (SELECT 1 FROM decisions WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded decision in the same tenant') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='policy' AND NOT EXISTS (SELECT 1 FROM policies WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded policy in the same tenant') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='customer' AND NOT EXISTS (SELECT 1 FROM customer_notes WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded customer_note in the same tenant') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='project' AND NOT EXISTS (SELECT 1 FROM project_briefs WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'entities.source_object must reference an active/superseded project_brief in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0463",
+    "key": "trigger:trg_entities_no_tenant_move_when_referenced",
+    "statement": "Trigger trg_entities_no_tenant_move_when_referenced fires BEFORE UPDATE ON entities WHEN NEW.tenant_id IS NOT OLD.tenant_id AND EXISTS (SELECT 1 FROM relations WHERE from_entity_id = OLD.id OR to_entity_id = OLD.id), and its body is: SELECT RAISE(ABORT, 'cannot move an entity cross-tenant while a relation references it as an endpoint (E3.3 graph-on-consolidated guard); rebuild/remove the relations first')",
+    "source": "trigger",
+    "where": "hippo.db:entities",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0464",
+    "key": "trigger:trg_graph_queue_consolidated_only_insert",
+    "statement": "Trigger trg_graph_queue_consolidated_only_insert fires BEFORE INSERT ON graph_extraction_queue, and its body is: SELECT CASE WHEN NEW.kind != (SELECT kind FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'graph_extraction_queue.kind must equal the referenced memory kind; only consolidated memories are queued (no raw)') WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'graph_extraction_queue.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0465",
+    "key": "trigger:trg_graph_queue_consolidated_only_update",
+    "statement": "Trigger trg_graph_queue_consolidated_only_update fires BEFORE UPDATE ON graph_extraction_queue WHEN NEW.memory_id IS NOT OLD.memory_id OR NEW.kind IS NOT OLD.kind OR NEW.tenant_id IS NOT OLD.tenant_id, and its body is: SELECT CASE WHEN NEW.kind != (SELECT kind FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'graph_extraction_queue.kind must equal the referenced memory kind; only consolidated memories are queued (no raw)') WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'graph_extraction_queue.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:graph_extraction_queue",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0466",
+    "key": "trigger:trg_incidents_tenant_match_insert",
+    "statement": "Trigger trg_incidents_tenant_match_insert fires BEFORE INSERT ON incidents WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'incidents.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0467",
+    "key": "trigger:trg_incidents_tenant_match_update",
+    "statement": "Trigger trg_incidents_tenant_match_update fires BEFORE UPDATE ON incidents WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'incidents.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:incidents",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0468",
+    "key": "trigger:trg_memories_graph_referenced_guard",
+    "statement": "Trigger trg_memories_graph_referenced_guard fires BEFORE UPDATE ON memories WHEN (NEW.kind IS NOT OLD.kind OR NEW.tenant_id IS NOT OLD.tenant_id) AND ( EXISTS (SELECT 1 FROM entities WHERE memory_id = OLD.id) OR EXISTS (SELECT 1 FROM relations WHERE memory_id = OLD.id) OR EXISTS (SELECT 1 FROM graph_extraction_queue WHERE memory_id = OLD.id) ), and its body is: SELECT RAISE(ABORT, 'cannot change the kind or tenant of a memory while the graph references it (E3.3 graph-on-consolidated guard); a graph-referenced memory is immutable in kind/tenant - rebuild/remove the graph rows first, or rebuild them after supersession')",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0469",
+    "key": "trigger:trg_memories_kind_check_insert",
+    "statement": "Trigger trg_memories_kind_check_insert fires BEFORE INSERT ON memories WHEN NEW.kind IS NULL OR NEW.kind NOT IN ('raw','distilled','superseded','archived'), and its body is: SELECT RAISE(ABORT, 'invalid kind: must be raw|distilled|superseded|archived (not null)')",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0470",
+    "key": "trigger:trg_memories_kind_check_update",
+    "statement": "Trigger trg_memories_kind_check_update fires BEFORE UPDATE ON memories WHEN NEW.kind IS NULL OR NEW.kind NOT IN ('raw','distilled','superseded','archived'), and its body is: SELECT RAISE(ABORT, 'invalid kind: must be raw|distilled|superseded|archived (not null)')",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0471",
+    "key": "trigger:trg_memories_raw_append_only",
+    "statement": "Trigger trg_memories_raw_append_only fires BEFORE DELETE ON memories WHEN OLD.kind = 'raw', and its body is: SELECT RAISE(ABORT, 'raw is append-only')",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0472",
+    "key": "trigger:trg_memory_conflicts_status_check_insert",
+    "statement": "Trigger trg_memory_conflicts_status_check_insert fires BEFORE INSERT ON memory_conflicts WHEN NEW.status NOT IN ('open','resolved'), and its body is: SELECT RAISE(ABORT, 'invalid conflict status: must be open|resolved')",
+    "source": "trigger",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0473",
+    "key": "trigger:trg_memory_conflicts_status_check_update",
+    "statement": "Trigger trg_memory_conflicts_status_check_update fires BEFORE UPDATE OF status ON memory_conflicts WHEN NEW.status NOT IN ('open','resolved'), and its body is: SELECT RAISE(ABORT, 'invalid conflict status: must be open|resolved')",
+    "source": "trigger",
+    "where": "hippo.db:memory_conflicts",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0474",
+    "key": "trigger:trg_memory_vectors_delete",
+    "statement": "Trigger trg_memory_vectors_delete fires AFTER DELETE ON memories, and its body is: DELETE FROM memory_vectors WHERE memory_id = old.id",
+    "source": "trigger",
+    "where": "hippo.db:memories",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0475",
+    "key": "trigger:trg_policies_supersede_tenant_match_update",
+    "statement": "Trigger trg_policies_supersede_tenant_match_update fires BEFORE UPDATE ON policies WHEN NEW.superseded_by IS NOT NULL AND NEW.superseded_by IS NOT OLD.superseded_by, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM policies WHERE id = NEW.superseded_by) THEN RAISE(ABORT, 'policies.superseded_by must reference a policy in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0476",
+    "key": "trigger:trg_policies_tenant_match_insert",
+    "statement": "Trigger trg_policies_tenant_match_insert fires BEFORE INSERT ON policies WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'policies.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0477",
+    "key": "trigger:trg_policies_tenant_match_update",
+    "statement": "Trigger trg_policies_tenant_match_update fires BEFORE UPDATE ON policies WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'policies.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:policies",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0478",
+    "key": "trigger:trg_predictions_tenant_match_insert",
+    "statement": "Trigger trg_predictions_tenant_match_insert fires BEFORE INSERT ON predictions WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'predictions.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0479",
+    "key": "trigger:trg_predictions_tenant_match_update",
+    "statement": "Trigger trg_predictions_tenant_match_update fires BEFORE UPDATE ON predictions WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'predictions.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:predictions",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0480",
+    "key": "trigger:trg_processes_supersede_tenant_match_update",
+    "statement": "Trigger trg_processes_supersede_tenant_match_update fires BEFORE UPDATE ON processes WHEN NEW.superseded_by IS NOT NULL AND NEW.superseded_by IS NOT OLD.superseded_by, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM processes WHERE id = NEW.superseded_by) THEN RAISE(ABORT, 'processes.superseded_by must reference a process in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0481",
+    "key": "trigger:trg_processes_tenant_match_insert",
+    "statement": "Trigger trg_processes_tenant_match_insert fires BEFORE INSERT ON processes WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'processes.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0482",
+    "key": "trigger:trg_processes_tenant_match_update",
+    "statement": "Trigger trg_processes_tenant_match_update fires BEFORE UPDATE ON processes WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'processes.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:processes",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0483",
+    "key": "trigger:trg_project_briefs_supersede_tenant_match_update",
+    "statement": "Trigger trg_project_briefs_supersede_tenant_match_update fires BEFORE UPDATE ON project_briefs WHEN NEW.superseded_by IS NOT NULL AND NEW.superseded_by IS NOT OLD.superseded_by, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM project_briefs WHERE id = NEW.superseded_by) THEN RAISE(ABORT, 'project_briefs.superseded_by must reference a project_brief in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0484",
+    "key": "trigger:trg_project_briefs_tenant_match_insert",
+    "statement": "Trigger trg_project_briefs_tenant_match_insert fires BEFORE INSERT ON project_briefs WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'project_briefs.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0485",
+    "key": "trigger:trg_project_briefs_tenant_match_update",
+    "statement": "Trigger trg_project_briefs_tenant_match_update fires BEFORE UPDATE ON project_briefs WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'project_briefs.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:project_briefs",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0486",
+    "key": "trigger:trg_relations_consolidated_only_insert",
+    "statement": "Trigger trg_relations_consolidated_only_insert fires BEFORE INSERT ON relations, and its body is: SELECT CASE WHEN (NEW.source_object_type IS NULL AND NEW.source_object_id IS NOT NULL) OR (NEW.source_object_type IS NOT NULL AND NEW.source_object_id IS NULL) THEN RAISE(ABORT, 'source_object_type and source_object_id must be set together (all-or-none)') WHEN NEW.memory_id IS NULL AND NEW.source_object_id IS NULL THEN RAISE(ABORT, 'graph row needs a memory or a source object') WHEN NEW.memory_id IS NOT NULL AND NEW.source_kind != (SELECT kind FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'relations.source_kind must equal the referenced memory kind; the graph indexes consolidated state only (no raw)') WHEN NEW.memory_id IS NOT NULL AND NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'relations.tenant_id must match memories.tenant_id for the referenced memory') WHEN NEW.source_object_type ='decision' AND NOT EXISTS (SELECT 1 FROM decisions WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded decision in the same tenant') WHEN NEW.source_object_type ='policy' AND NOT EXISTS (SELECT 1 FROM policies WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded policy in the same tenant') WHEN NEW.source_object_type ='customer' AND NOT EXISTS (SELECT 1 FROM customer_notes WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded customer_note in the same tenant') WHEN NEW.source_object_type ='project' AND NOT EXISTS (SELECT 1 FROM project_briefs WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded project_brief in the same tenant') WHEN NEW.tenant_id != (SELECT tenant_id FROM entities WHERE id = NEW.from_entity_id) THEN RAISE(ABORT, 'relations.tenant_id must match the from_entity tenant (no cross-tenant edges)') WHEN NEW.tenant_id != (SELECT tenant_id FROM entities WHERE id = NEW.to_entity_id) THEN RAISE(ABORT, 'relations.tenant_id must match the to_entity tenant (no cross-tenant edges)') END",
+    "source": "trigger",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0487",
+    "key": "trigger:trg_relations_consolidated_only_update",
+    "statement": "Trigger trg_relations_consolidated_only_update fires BEFORE UPDATE ON relations WHEN NEW.memory_id IS NOT OLD.memory_id OR NEW.source_kind IS NOT OLD.source_kind OR NEW.tenant_id IS NOT OLD.tenant_id OR NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.from_entity_id IS NOT OLD.from_entity_id OR NEW.to_entity_id IS NOT OLD.to_entity_id, and its body is: SELECT CASE WHEN (NEW.source_object_type IS NULL AND NEW.source_object_id IS NOT NULL) OR (NEW.source_object_type IS NOT NULL AND NEW.source_object_id IS NULL) THEN RAISE(ABORT, 'relations.source_object_type and source_object_id must be set together (all-or-none)') WHEN NEW.memory_id IS NOT NULL AND NEW.source_kind != (SELECT kind FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'relations.source_kind must equal the referenced memory kind; the graph indexes consolidated state only (no raw)') WHEN NEW.memory_id IS NOT NULL AND NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'relations.tenant_id must match memories.tenant_id for the referenced memory') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='decision' AND NOT EXISTS (SELECT 1 FROM decisions WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded decision in the same tenant') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='policy' AND NOT EXISTS (SELECT 1 FROM policies WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded policy in the same tenant') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='customer' AND NOT EXISTS (SELECT 1 FROM customer_notes WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded customer_note in the same tenant') WHEN (NEW.source_object_type IS NOT OLD.source_object_type OR NEW.source_object_id IS NOT OLD.source_object_id OR NEW.tenant_id IS NOT OLD.tenant_id) AND NEW.source_object_type ='project' AND NOT EXISTS (SELECT 1 FROM project_briefs WHERE id = NEW.source_object_id AND tenant_id = NEW.tenant_id AND status IN ('active', 'superseded')) THEN RAISE(ABORT, 'relations.source_object must reference an active/superseded project_brief in the same tenant') WHEN NEW.tenant_id != (SELECT tenant_id FROM entities WHERE id = NEW.from_entity_id) THEN RAISE(ABORT, 'relations.tenant_id must match the from_entity tenant (no cross-tenant edges)') WHEN NEW.tenant_id != (SELECT tenant_id FROM entities WHERE id = NEW.to_entity_id) THEN RAISE(ABORT, 'relations.tenant_id must match the to_entity tenant (no cross-tenant edges)') END",
+    "source": "trigger",
+    "where": "hippo.db:relations",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0488",
+    "key": "trigger:trg_skills_supersede_tenant_match_update",
+    "statement": "Trigger trg_skills_supersede_tenant_match_update fires BEFORE UPDATE ON skills WHEN NEW.superseded_by IS NOT NULL AND NEW.superseded_by IS NOT OLD.superseded_by, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM skills WHERE id = NEW.superseded_by) THEN RAISE(ABORT, 'skills.superseded_by must reference a skill in the same tenant') END",
+    "source": "trigger",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0489",
+    "key": "trigger:trg_skills_tenant_match_insert",
+    "statement": "Trigger trg_skills_tenant_match_insert fires BEFORE INSERT ON skills WHEN NEW.memory_id IS NOT NULL, and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'skills.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0490",
+    "key": "trigger:trg_skills_tenant_match_update",
+    "statement": "Trigger trg_skills_tenant_match_update fires BEFORE UPDATE ON skills WHEN NEW.memory_id IS NOT NULL AND (NEW.memory_id IS NOT OLD.memory_id OR NEW.tenant_id IS NOT OLD.tenant_id), and its body is: SELECT CASE WHEN NEW.tenant_id != (SELECT tenant_id FROM memories WHERE id = NEW.memory_id) THEN RAISE(ABORT, 'skills.tenant_id must match memories.tenant_id for the referenced memory') END",
+    "source": "trigger",
+    "where": "hippo.db:skills",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0491",
+    "key": "trigger:trg_task_snapshots_status_check_insert",
+    "statement": "Trigger trg_task_snapshots_status_check_insert fires BEFORE INSERT ON task_snapshots WHEN NEW.status NOT IN ('active','superseded','cleared','done','session-ended'), and its body is: SELECT RAISE(ABORT, 'invalid task snapshot status: must be active|superseded|cleared|done|session-ended')",
+    "source": "trigger",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0492",
+    "key": "trigger:trg_task_snapshots_status_check_update",
+    "statement": "Trigger trg_task_snapshots_status_check_update fires BEFORE UPDATE OF status ON task_snapshots WHEN NEW.status NOT IN ('active','superseded','cleared','done','session-ended'), and its body is: SELECT RAISE(ABORT, 'invalid task snapshot status: must be active|superseded|cleared|done|session-ended')",
+    "source": "trigger",
+    "where": "hippo.db:task_snapshots",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0493",
+    "key": "schema:delivery_events:unique-index:idx_delivery_events_artifact_ref",
+    "statement": "delivery_events holds at most one row for each key (tenant_id, session_id, artifact_ref) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0494",
+    "key": "schema:delivery_events:unique-index:idx_delivery_events_confirms_event",
+    "statement": "delivery_events holds at most one row for each key (tenant_id, session_id, confirms_event_id) that has no NULL part, among the rows its index covers",
+    "source": "schema",
+    "where": "hippo.db:delivery_events",
+    "status": "open",
+    "why": "not linked"
+  }
+]

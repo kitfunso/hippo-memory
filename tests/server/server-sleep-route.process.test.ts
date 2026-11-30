@@ -187,7 +187,9 @@ describe('POST /v1/sleep', () => {
       const base = apiCtx(home, 'default', adminActor('test'));
       if (base.reach === undefined) throw new Error('apiCtx builds a reach');
 
-      const result = await createSleepQueue(home, true).sleep({ ...base, reach: { ...base.reach, shared: true } }, {});
+      const queue = createSleepQueue(home, true);
+      const result = await queue.sleep({ ...base, reach: { ...base.reach, shared: true } }, {});
+      await queue.settled();
 
       expect(result.shared).toBeUndefined();
       expect(loadAllEntries(globalHome, 'default')).toEqual([]);
