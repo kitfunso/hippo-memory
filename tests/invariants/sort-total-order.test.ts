@@ -24,6 +24,7 @@ type Keyed = { created: string; content: string; id: string };
 type Positioned = { at: { at: string; id: string } };
 type Relation = { created_at: string; id: number };
 type Stamped = { ts: string; id: number };
+type Picked = { top_ord: number };
 type Order<T> = (a: T, b: T) => number;
 type Tuple = readonly number[];
 
@@ -32,6 +33,7 @@ const keyed = ([c, k, i]: Tuple): Keyed => ({ created: CREATED[c!]!, content: CO
 const positioned = ([c, i]: Tuple): Positioned => ({ at: { at: CREATED[c!]!, id: IDS[i!]! } });
 const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: NUMBERS[i!]! });
 const stamped = ([t, i]: Tuple): Stamped => ({ ts: STAMPS[t!]!, id: NUMBERS[i!]! });
+const picked = ([o]: Tuple): Picked => ({ top_ord: NUMBERS[o!]! });
 const show = <T>(item: T): string => JSON.stringify(item);
 
 function distinctRows<T>(
@@ -54,9 +56,10 @@ const CANDIDATES = 'src/store/sqlite/recall/candidates.ts';
 const CONFORMANCE = 'src/entry/store-conformance.ts';
 const ENTRY_MENTIONS = 'src/store/sqlite/entries/entry-mentions.ts';
 const ENTRY_READS = 'src/store/sqlite/entries/entry-reads.ts';
+const SEARCH_ROWS = 'src/store/sqlite/recall/search-rows.ts';
 
 const SITES = new Map(
-  [ENTRY_MENTIONS, ENTRY_READS, SLEEP_SCANS, GRAPH_READS, CANDIDATES, CONFORMANCE]
+  [ENTRY_MENTIONS, ENTRY_READS, SLEEP_SCANS, GRAPH_READS, CANDIDATES, CONFORMANCE, SEARCH_ROWS]
     .flatMap(sortsIn)
     .map((site) => [site.key, site]),
 );
@@ -67,6 +70,7 @@ async function comparatorAt<T>(key: string, argument: string): Promise<Order<T>>
   return sourceExpression<Order<T>>({ file: site!.file, argument: site!.argument!, local: site!.local });
 }
 
+const ONE = [3];
 const TWO = [3, 3];
 const THREE = [3, 3, 3];
 
@@ -97,6 +101,8 @@ const CASES = {
     everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
   'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) =>
     everyRow(await comparatorAt<Dated>(key, 'byCreatedThenId'), dated, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1': async (key: string) =>
+    everyRow(await comparatorAt<Picked>(key, 'byPickOrder'), picked, ONE, product(ONE)),
 } satisfies Record<string, (key: string) => Promise<string[]>>;
 
 describe('every sort comparator in src/store and src/entry is a total order on its grid', () => {
