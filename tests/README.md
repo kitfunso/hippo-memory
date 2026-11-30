@@ -15,6 +15,10 @@ Run one file: `npx vitest run tests/store/memory-columns.test.ts`. Never run the
 
 The file name picks the project and its timeout: `*.test.ts` is `unit` (5 s), `*.process.test.ts` and `*.server.test.ts` start a child, the server or a worker (30 s, need `npm run build`), `*.slow.test.ts` gets 180 s. `scripts/checks/check-test-env.mjs` fails a name that does not match.
 
+## Shards
+
+`--shard=N/M` splits the files by the times in `tests/timings.json`, longest first (`tests/_time-shards.ts`); a file with no timing weighs the median. The `coverage` job in CI writes a fresh one as the `test-timings` artifact: `gh run download <run id> -n test-timings -D tests`. Rebuild it from any Vitest JSON report with `node scripts/ci/test-timings.mjs <report> tests/timings.json`.
+
 ## Make a store
 
 - `makeRoot(label)` in `tests/_helpers/make-root.ts` gives a migrated store root in a temp folder, removed after the file. `makeStore(label)` gives a project folder with `.hippo` inside. `openStoreAt(root)` opens it.
