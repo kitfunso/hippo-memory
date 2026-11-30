@@ -6,6 +6,7 @@ import { hippoHomeDir } from '../../host/agent-homes.js';
 import { toWire } from '../../base/memory/memory-wire.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import * as api from '../../api/index.js';
+import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
 import { pickWrites } from './memory-writes.js';
 import { cliApiContext } from './api-context.js';
@@ -25,17 +26,14 @@ import { plural } from '../../base/util/format.js';
 export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
 
-  const globalRoot = hippoHomeDir();
-  if (!isInitialized(globalRoot)) {
+  const ctx = cliApiContext(hippoRoot, tenantId);
+  if (!sharedStoreOf(ctx) && !isInitialized(hippoHomeDir())) {
     console.log('No global store found. Run `hippo init --global` first.');
     return;
   }
 
-  // v39: other-project rows are skipped by default; secrets always are.
   const includeCrossProject = boolFlag(flags, 'cross-project');
-  const count = await api.syncFromGlobal(cliApiContext(hippoRoot, tenantId), {
-    includeCrossProject,
-  });
+  const count = await api.syncFromGlobal(ctx, { includeCrossProject });
   const skipNote = includeCrossProject
     ? ''
     : ' (other-project rows skipped; use --cross-project to include them)';

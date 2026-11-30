@@ -7,12 +7,14 @@ import { adminActor, learn, MCP_LEARN } from '../../src/api/index.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { sharedStoreRefusal } from '../../src/surface/mcp/shared-gate.js';
+import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { processGit } from '../../src/infra/git-runner.js';
 
@@ -22,6 +24,7 @@ afterEach(() => {
 
 type ToolReply = { result?: { content: Array<{ text: string }>; isError?: boolean } };
 const OFF = ['hippo_learn', 'hippo_share', 'hippo_resolve', 'hippo_peers'];
+const STDIO_OFF = ['hippo_share', 'hippo_peers'];
 const OPEN = new Map<string, Record<string, JsonValue>>([['hippo_predict_baserate', { class_tag: 'gate-check' }]]);
 
 let tmp: string;
@@ -163,10 +166,45 @@ describe('the MCP tool gate on a shared store', () => {
     expect(loadAllEntries(store, 'default')).toEqual([]);
   });
 
-  it('leaves stdio alone: the stdio host is never gated on a shared store', async () => {
+  it('stdio hippo_share and hippo_peers on a shared store answer a tool error that says why and copy nothing', async () => {
+    initTestStore(path.join(tmp, 'global'));
+    const store = flaggedStore();
+    const row = createMemory('the nightly export job truncates unicode names, set the client encoding first', {
+      pinned: true,
+      tags: ['error', 'gotcha'],
+    });
+    writeEntry(store, row);
+    await cliStdioHost().runFrame(new AbortController().signal, async (contextFor) => {
+      const calls: ReadonlyArray<readonly [string, Record<string, JsonValue>]> = [
+        ['hippo_share', { id: row.id, force: true }],
+        ['hippo_peers', {}],
+      ];
+      for (const [name, args] of calls) {
+        const request = { jsonrpc: '2.0' as const, id: 1, method: 'tools/call', params: { name, arguments: args } };
+        const reply = await handleMcpRequest(request, contextFor(store, 'default'));
+        expect(reply?.error, name).toBeUndefined();
+        expect(reply, name).toMatchObject({
+          result: {
+            isError: true,
+            content: [{ text: expect.stringMatching(new RegExp(`^${name} is off on a shared store`)) }],
+          },
+        });
+      }
+    });
+    expect(loadAllEntries(path.join(tmp, 'global'), 'default')).toEqual([]);
+  });
+
+  it('gates only hippo_share and hippo_peers on stdio: every other tool runs on a shared store without a project', async () => {
     await cliStdioHost().runFrame(new AbortController().signal, async (contextFor) => {
       const ctx = contextFor(flaggedStore(), 'default');
-      for (const { name } of TOOLS) expect(sharedStoreRefusal(name, ctx), name).toBeUndefined();
+      for (const { name } of TOOLS) {
+        const refusal = sharedStoreRefusal(name, ctx);
+        if (STDIO_OFF.includes(name)) {
+          expect(refusal, name).toMatch(new RegExp(`^${name} is off on a shared store: it `));
+        } else {
+          expect(refusal, name).toBeUndefined();
+        }
+      }
     });
   });
 });
