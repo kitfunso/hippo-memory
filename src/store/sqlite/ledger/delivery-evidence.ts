@@ -33,6 +33,16 @@ const CANDIDATES_SQL = `
   ORDER BY c.event_id, c.memory_id
 `;
 
+function rowsOf<Row>(
+  handle: LedgerReadHandle,
+  sql: string,
+  tenantId: string,
+  sessionId: string,
+): Row[] {
+  // SAFETY: each caller's SQL selects, under its own name, every key of the Row it asks for.
+  return handle.prepare(sql).all(tenantId, sessionId) as Row[];
+}
+
 /**
  * What the ledger holds for one session: its events and the memories each delivered, read on one
  * snapshot and never written. A store without the ledger, or a session without rows, answers an
@@ -48,10 +58,8 @@ export function readDeliveryEvidence(
       const gaps: DeliveryGap[] = ['no-ledger-table'];
       return { ...assembleDeliveryEvidence(sessionId, [], []), gaps };
     }
-    const events = handle.prepare(EVENTS_SQL).all(tenantId, sessionId) as DeliveryEventRecord[];
-    const candidates = handle
-      .prepare(CANDIDATES_SQL)
-      .all(tenantId, sessionId) as DeliveryCandidateRecord[];
+    const events = rowsOf<DeliveryEventRecord>(handle, EVENTS_SQL, tenantId, sessionId);
+    const candidates = rowsOf<DeliveryCandidateRecord>(handle, CANDIDATES_SQL, tenantId, sessionId);
     return assembleDeliveryEvidence(sessionId, events, candidates);
   });
 }

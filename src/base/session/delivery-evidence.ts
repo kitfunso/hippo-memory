@@ -56,7 +56,6 @@ export interface DeliveryEvidence {
   gaps: DeliveryGap[];
 }
 
-// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
 /** One ledger event as the reader selects it. */
 export interface DeliveryEventRecord {
   id: number;
@@ -68,7 +67,6 @@ export interface DeliveryEventRecord {
   failureId: number | null;
 }
 
-// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
 /** One delivered candidate row as the reader selects it. */
 export interface DeliveryCandidateRecord {
   eventId: number;
