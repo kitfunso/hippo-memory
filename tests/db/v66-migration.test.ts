@@ -292,13 +292,22 @@ describe('goal order', () => {
     return activeGoalsWithPolicies(home, { tenantId: 'default', sessionId: session }).goals.map((g) => g.id);
   }
 
-  it('a new goal takes the next seq in the same INSERT', async () => {
+  it('a new goal takes the next seq of its own tenant and session in the same INSERT', async () => {
     const first = await pushGoal(home, { tenantId: 'default', sessionId: 's1', goalName: 'one' });
     const second = await pushGoal(home, { tenantId: 'default', sessionId: 's2', goalName: 'two' });
     withDb((db) => addGoalRow(db, { id: 'g-ten', seq: 10, session: 's3' }));
     const third = await pushGoal(home, { tenantId: 'default', sessionId: 's3', goalName: 'three' });
+    const fourth = await pushGoal(home, { tenantId: 'default', sessionId: 's1', goalName: 'four' });
+    const other = await pushGoal(home, { tenantId: 'acme', sessionId: 's3', goalName: 'five' });
     withDb((db) => {
-      expect(seqs(db)).toEqual({ [first.id]: 1, [second.id]: 2, 'g-ten': 10, [third.id]: 11 });
+      expect(seqs(db)).toEqual({
+        [first.id]: 1,
+        [second.id]: 1,
+        'g-ten': 10,
+        [third.id]: 11,
+        [fourth.id]: 2,
+        [other.id]: 1,
+      });
     });
   });
 

@@ -7,7 +7,7 @@ import { recordStatements, recordStatementsAsync } from '../_helpers/count-state
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
-import { writeEntriesTogether } from '../_helpers/root-forms.js';
+import { pushGoal, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { sqliteStore } from '../_helpers/test-session.js';
 
 const roots: string[] = [];
@@ -167,5 +167,27 @@ describe('capped drill read', () => {
         .sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : 1))
         .map((row) => row.id),
     );
+  });
+});
+
+describe('goal push', () => {
+  it('reads the top seq of its own tenant and session from the session index, with no table scan', async () => {
+    const root = makeRoot('v66-goal');
+    roots.push(root);
+    withDb(root, (db) => {
+      const insert = db.prepare(
+        `INSERT INTO goal_stack (id, session_id, tenant_id, goal_name, level, status, created_at, seq)
+         VALUES (?, ?, 'noise', 'n', 0, 'completed', '2026-01-01T00:00:00.000Z', ?)`,
+      );
+      for (let i = 0; i < 300; i++) insert.run(`noise-${i}`, `s${i % 30}`, i + 1);
+    });
+    const log = await recordStatementsAsync(() =>
+      pushGoal(root, { tenantId: 'acme', sessionId: 's1', goalName: 'one' }),
+    );
+    const plan = withDb(root, (db) => planOf(db, statementOf(log.statements, /INSERT INTO goal_stack/)));
+    expect(plan).toMatch(
+      /USING (COVERING )?INDEX idx_goal_stack_tenant_session_status \(tenant_id=\? AND session_id=\?\)/,
+    );
+    expect(plan).not.toMatch(/(SCAN|SEARCH) goal_stack(?! USING)/);
   });
 });

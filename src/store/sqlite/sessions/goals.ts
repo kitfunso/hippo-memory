@@ -100,7 +100,7 @@ const INSERT_GOAL_SQL = `
     (id, session_id, tenant_id, goal_name, level, parent_goal_id, status,
      success_condition, retrieval_policy_id, created_at, seq)
   VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?,
-          COALESCE((SELECT MAX(seq) FROM goal_stack), 0) + 1)
+          COALESCE((SELECT MAX(seq) FROM goal_stack WHERE tenant_id = ? AND session_id = ?), 0) + 1)
 `;
 
 const GOAL_ORDER = 'created_at ASC, seq ASC NULLS LAST, id ASC';
@@ -196,6 +196,8 @@ function pushGoal(
       opts.parentGoalId ?? null,
       opts.successCondition ?? null,
       createdAt,
+      opts.tenantId,
+      opts.sessionId,
     );
     if (policy) insertRetrievalPolicy(db, policy);
   });
