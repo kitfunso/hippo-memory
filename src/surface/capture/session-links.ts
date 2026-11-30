@@ -323,12 +323,15 @@ function pullRefs(text: string): string[] {
 /** The refs of the pull requests a Claude Code transcript's `gh pr create` calls made, in the order
  * first seen, each once. A Bash or PowerShell command splits into segments at `&&`, `||`, `;`, `|`,
  * a newline, `(`, a Bash backtick, and a `{` or `}` that starts a word, but never inside quotes,
- * after an escape or in a heredoc body. A segment is a `gh pr create` when it starts with those
- * words after any `NAME=value` words, `do`, `then`, `else`, `time`, `!` and, in PowerShell, a
- * `$name =` assignment; a segment with `--dry-run` or `--dry-run=true` creates nothing and does not
- * count. A call gives refs when its result succeeded and printed from one up to as many distinct
- * pull URLs as the call has `gh pr create` segments, or any number when its segment sits in a
- * `for`, `foreach`, `while` or `until` loop. A result that holds gh's line
+ * after an escape or in a heredoc body. A PowerShell here-string body and a comment (a `#` that
+ * starts a word, up to the line end) add nothing, and the text of a `$( )` inside double quotes is
+ * read as a command of its own, the way the shell reads each of them. A segment is a `gh pr create`
+ * when it starts with those words after any `NAME=value` words, `if`, `elif`, `do`, `then`, `else`,
+ * `time`, `!` and, in PowerShell, a `$name =` or `$name=` assignment; a segment with `--dry-run` or
+ * `--dry-run=true` creates nothing and does not count. A call gives refs when its result succeeded
+ * and printed from one up to as many distinct pull URLs as the call has `gh pr create` segments,
+ * or any number when such a segment comes after a `for`, `foreach`, `while` or `until` word. In
+ * Bash a `done` ends that loop; in PowerShell nothing does. A result that holds gh's line
  * `a pull request for branch ... already exists:` gives no ref. Each pull URL is read whole, and
  * its path must be `/owner/name/pull/N`, so a pull path in a query or fragment never counts; a URL
  * that only appears in prose or in the result of another command does not count either. A GHES
