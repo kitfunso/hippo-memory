@@ -27,8 +27,9 @@ export async function runPredictBaserateTool({
   const baserate = await predictionBaserate(api, classTag);
   if (baserate.nClosed === 0) {
     return (
-      `No closed predictions in class "${classTag}" yet. Create one via hippo_predict (or 'hippo predict ...' CLI) ` +
-      `and close it with hippo_predict_close once the actual outcome is known. ` +
+      `No closed predictions in class "${classTag}" yet. Create one with the CLI: hippo predict "<claim>" ` +
+      `--class ${classTag} --estimate N, and close it with hippo predict close <id> --state closed --actual N ` +
+      `once the actual outcome is known. ` +
       `Base rates need closed predictions with numeric actual_value to compute.`
     );
   }

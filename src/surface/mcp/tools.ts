@@ -28,7 +28,6 @@ const FRESH_TAIL_DESCRIPTION =
   `${DEFAULT_FRESH_TAIL_COUNT}). Use 0 or more; 0 keeps none.`;
 const MAX_BUDGET_TOKENS = 25 * DEFAULT_RECALL_BUDGET;
 
-/** The MCP tool hints a client reads from tools/list; every tool sets all four. */
 interface McpToolAnnotations {
   readonly readOnlyHint: boolean;
   readonly destructiveHint: boolean;
@@ -275,12 +274,6 @@ export const TOOLS: readonly McpToolDefinition[] = [
           description:
             'true saves it as an error memory: it gets the "error" tag and a half-life twice as long. ' +
             'Default false.',
-        },
-        pin: {
-          type: 'boolean',
-          description:
-            'Accepted but not applied by this tool: a memory saved here is never pinned. To pin one, use ' +
-            'the CLI: hippo remember --pin.',
         },
         tag: {
           type: 'string',
