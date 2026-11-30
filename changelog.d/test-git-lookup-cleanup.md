@@ -1,3 +1,3 @@
 ### Fixed
 
-- **`git-runner-lookup.process.test.ts` removes its temp folder with retries.** On a Windows runner the stub `git.exe` can still be held for a moment after it exits, and the plain `rmSync` failed the shard with EPERM. The cleanup now retries 5 times, 100 ms apart, as the other process tests do.
+- **Windows process tests that run a copied `node.exe` stub now remove it with retries.** A Windows runner can hold the stub for a moment after it exits, so a plain `rmSync` failed the shard with EPERM. `git-runner-lookup.process.test.ts` (the mid-test removal and the temp folder) and `planted-tool.process.test.ts` (the two folders whose stub runs) now retry 10 times with a growing wait from 100 ms, in recursive mode so Node applies the retries.
