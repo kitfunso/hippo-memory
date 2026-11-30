@@ -225,9 +225,12 @@ const FTS_TOP_ROWS_PER_LIMIT = 3;
 
 // SAFETY: queryFtsTopRows selects every key of this row.
 interface FtsTopRow extends MemoryRow {
-  top_rank: number;
+  pick_rank: number;
+  pick_updated: string;
   top_count: number;
-  top_worst: number;
+  top_worst: number | null;
+  top_kept: number;
+  top_last: number | null;
 }
 
 /** FTS5 bm25 matches; empty when none match or FTS5 cannot run the query. */
@@ -270,10 +273,9 @@ function listFtsTopRows(
   const key = ftsTopKey(p);
   if (ftsTopSkipped(db, key)) return null;
   const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
-  const rows = queryFtsTopRows(db, ftsQuery, p, topRows, limit);
-  const exact = exactTopRows(rows, topRows, limit);
-  noteFtsTop(db, key, exact === null && rows.length < limit);
-  return exact;
+  const found = exactTopRows(queryFtsTopRows(db, ftsQuery, p, topRows, limit), topRows, limit);
+  noteFtsTop(db, key, found === null);
+  return found;
 }
 
 function queryFtsTopRows(
@@ -289,26 +291,53 @@ function queryFtsTopRows(
       WITH top AS (
         SELECT id AS tid, rank AS r FROM memories_fts
         WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?
-      ), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top)
-      SELECT ${MEMORY_SEARCH_COLUMNS}, top.r AS top_rank, n.cnt AS top_count, n.rk AS top_worst
-      FROM top JOIN n JOIN memories m ON m.id = top.tid
-      WHERE 1=1${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
-      ORDER BY top.r, m.updated_at DESC, m.content ASC, m.id ASC
-      LIMIT ?
+      ), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
+      picked AS MATERIALIZED (
+        SELECT ${MEMORY_SEARCH_COLUMNS}, m.updated_at AS pick_updated, top.r AS pick_rank
+        FROM top CROSS JOIN memories m ON m.id = top.tid
+        WHERE 1=1${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+        ORDER BY top.r, m.updated_at DESC, m.content ASC, m.id ASC
+        LIMIT ?
+      ), kept AS (SELECT count(*) AS cnt, max(pick_rank) AS last_rank FROM picked)
+      SELECT picked.*, n.cnt AS top_count, n.rk AS top_worst, kept.cnt AS top_kept, kept.last_rank AS top_last
+      FROM n JOIN kept
+      LEFT JOIN picked ON (n.cnt < ? OR (kept.cnt = ? AND kept.last_rank < n.rk))
+      ORDER BY picked.pick_rank, picked.pick_updated DESC, picked.content ASC, picked.id ASC
     `,
-  ).all(ftsQuery, topRows, ...p.tenantParams, ...p.scopeParams, limit) as FtsTopRow[];
+  ).all(
+    ftsQuery,
+    topRows,
+    ...p.tenantParams,
+    ...p.scopeParams,
+    limit,
+    topRows,
+    limit,
+  ) as FtsTopRow[];
 }
 
 function exactTopRows(rows: FtsTopRow[], topRows: number, limit: number): MemoryRow[] | null {
-  const last = rows.at(-1);
-  if (last === undefined) return null;
-  const holdsEveryMatch = last.top_count < topRows;
-  const holdsEveryBetterRank = rows.length === limit && last.top_rank < last.top_worst;
-  return holdsEveryMatch || holdsEveryBetterRank ? rows.map(withoutTopColumns) : null;
+  const first = rows[0];
+  if (first === undefined) return null;
+  const holdsEveryMatch = first.top_count < topRows;
+  const holdsEveryBetterRank =
+    first.top_kept === limit &&
+    first.top_last !== null &&
+    first.top_worst !== null &&
+    first.top_last < first.top_worst;
+  if (!holdsEveryMatch && !holdsEveryBetterRank) return null;
+  return first.top_kept === 0 ? [] : rows.map(withoutTopColumns);
 }
 
 function withoutTopColumns(row: FtsTopRow): MemoryRow {
-  const { top_rank: _rank, top_count: _count, top_worst: _worst, ...memory } = row;
+  const {
+    pick_rank: _rank,
+    pick_updated: _updated,
+    top_count: _count,
+    top_worst: _worst,
+    top_kept: _kept,
+    top_last: _last,
+    ...memory
+  } = row;
   return memory;
 }
 

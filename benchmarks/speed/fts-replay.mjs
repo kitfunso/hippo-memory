@@ -14,21 +14,23 @@ const SYNTHETIC_PREDICATES = ` AND m.tenant_id = ? AND m.kind != 'archived' AND 
 const SYNTHETIC_TAIL = ', m.updated_at DESC, m.content ASC, m.id ASC';
 const TODAY_QUERY =
   /^SELECT (.+?) FROM memories m JOIN memories_fts f ON f\.id = m\.id WHERE memories_fts MATCH \?(.*?) ORDER BY bm25\(memories_fts\)(.*?) LIMIT \?$/;
-const TOP_ROWS_QUERY =
+const EARLIER_TOP_QUERY =
   /^WITH top AS \(SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH \?(?: AND rank MATCH 'bm25\(\)')? ORDER BY rank LIMIT \?\), n AS \(SELECT count\(\*\) AS cnt, max\(r\) AS rk FROM top\) SELECT (.+?), top\.r AS top_rank, n\.cnt AS top_count, n\.rk AS top_worst FROM top JOIN n JOIN memories m ON m\.id = top\.tid WHERE 1=1(.*?) ORDER BY top\.r(.*?) LIMIT \?$/;
-const ROUTES = ['today', 'top_rows', 'prefilter', 'adaptive'];
+const TOP_QUERY =
+  /^WITH top AS \(SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH \? AND rank MATCH 'bm25\(\)' ORDER BY rank LIMIT \?\), n AS \(SELECT count\(\*\) AS cnt, max\(r\) AS rk FROM top\), picked AS MATERIALIZED \(SELECT (.+?), m\.updated_at AS pick_updated, top\.r AS pick_rank FROM top CROSS JOIN memories m ON m\.id = top\.tid WHERE 1=1(.*?) ORDER BY top\.r(.*?) LIMIT \?\), kept AS .*$/;
+const ROUTES = ['today', 'top_rows', 'adaptive'];
 
 const USAGE = `usage: node benchmarks/speed/fts-replay.mjs [--synthetic] [(--source <hippo.db> | --store <copy.db>) <capture.jsonl>...]
   --source     copies the store read-only (VACUUM INTO) into a temp folder, replays on the copy, then deletes it
   --store      replays on a store copy you made yourself
   --synthetic  seeds a temp store of ${SYNTHETIC_ROWS} generated rows (no private text), needs \`npm run build\`, and replays three tenants:
                20 rows, 5% and 95% of the store
-A capture line is {sql, params}: the FTS candidate query a recall ran, in the shape of any release since the query was added.
-Prints one JSON line per case with the median, mean and p90 milliseconds of four routes:
+A capture line is {sql, params}: the FTS candidate query a recall ran, in the shape of master or of any version of the top-rows query.
+A top-rows query followed by the same query in today's shape is one recall that fell back, and counts once.
+Prints one JSON line per case with the median, mean and p90 milliseconds of three routes:
   today      the query that joins every match and sorts them all
   top_rows   ranks the FTS rows alone, joins the best ${TOP_ROWS_PER_LIMIT} x limit, and runs today's query when that cannot prove the answer
-  prefilter  top_rows with the filters applied inside the ranked FTS step
-  adaptive   top_rows that skips itself for a while after it fell back for too few admitted rows: the shipped route, read from dist
+  adaptive   top_rows that skips itself for a while after a full window could not prove the answer: the shipped route, read from dist
 Each case also prints adaptive_warm, the mean over ${WARM_QUERIES} queries on one handle, which spreads the cost of the first failed try.
 Needs \`npm run build\`.`;
 
@@ -44,16 +46,22 @@ function mean(values) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function snapshot(source) {
-  const dir = mkdtempSync(join(tmpdir(), 'hippo-fts-replay-'));
-  const copy = join(dir, 'hippo.db');
+async function withTempDir(prefix, work) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    return await work(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function snapshot(source, copy) {
   const origin = new DatabaseSync(source, { readOnly: true });
   try {
     origin.prepare('VACUUM INTO ?').run(copy);
   } finally {
     origin.close();
   }
-  return { dir, copy };
 }
 
 function timed(db, sql, params) {
@@ -69,15 +77,45 @@ function timed(db, sql, params) {
   return { ms: median(samples), rows };
 }
 
+function parsedQuery(form, parts, params) {
+  if (parts[2].includes('f.')) return null;
+  const [match, ...rest] = params;
+  const limit = rest.pop();
+  return { form, columns: parts[1], predicates: parts[2], tail: parts[3], match, rest, limit };
+}
+
 function parseCapture({ sql, params }) {
   const text = sql.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')').trim();
   const today = TODAY_QUERY.exec(text);
-  const top = today ? null : TOP_ROWS_QUERY.exec(text);
-  const parts = today ?? top;
-  if (!parts || parts[2].includes('f.')) return null;
-  const [match, ...rest] = top ? params.slice(0, 1).concat(params.slice(2)) : params;
-  const limit = rest.pop();
-  return { columns: parts[1], predicates: parts[2], tail: parts[3], match, rest, limit };
+  if (today) return parsedQuery('today', today, params);
+  const earlier = EARLIER_TOP_QUERY.exec(text);
+  if (earlier) return parsedQuery('top', earlier, [params[0], ...params.slice(2)]);
+  const top = TOP_QUERY.exec(text);
+  if (top) return parsedQuery('top', top, [params[0], ...params.slice(2, -2)]);
+  return null;
+}
+
+function isFallbackOf(top, query) {
+  return (
+    top !== null &&
+    top.form === 'top' &&
+    query.form === 'today' &&
+    top.match === query.match &&
+    top.predicates === query.predicates &&
+    top.limit === query.limit &&
+    JSON.stringify(top.rest) === JSON.stringify(query.rest)
+  );
+}
+
+function oneQueryPerRecall(captured) {
+  const recalls = [];
+  let previous = null;
+  for (const query of captured) {
+    const fallback = isFallbackOf(previous, query);
+    previous = fallback ? null : query;
+    if (!fallback) recalls.push(query);
+  }
+  return recalls;
 }
 
 function todaySql({ columns, predicates, tail }) {
@@ -90,26 +128,26 @@ function todaySql({ columns, predicates, tail }) {
 function topRowsSql({ columns, predicates, tail }) {
   return (
     `WITH top AS (SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?), ` +
-    `n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top) ` +
-    `SELECT ${columns}, top.r AS top_rank, n.cnt AS top_count, n.rk AS top_worst ` +
-    `FROM top JOIN n JOIN memories m ON m.id = top.tid WHERE 1=1${predicates} ORDER BY top.r${tail} LIMIT ?`
+    `n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top), ` +
+    `picked AS MATERIALIZED (SELECT ${columns}, m.updated_at AS pick_updated, top.r AS pick_rank ` +
+    `FROM top CROSS JOIN memories m ON m.id = top.tid WHERE 1=1${predicates} ORDER BY top.r${tail} LIMIT ?), ` +
+    `kept AS (SELECT count(*) AS cnt, max(pick_rank) AS last_rank FROM picked) ` +
+    `SELECT picked.*, n.cnt AS top_count, n.rk AS top_worst, kept.cnt AS top_kept, kept.last_rank AS top_last ` +
+    `FROM n JOIN kept LEFT JOIN picked ON (n.cnt < ? OR (kept.cnt = ? AND kept.last_rank < n.rk)) ` +
+    `ORDER BY picked.pick_rank, picked.pick_updated DESC, picked.content ASC, picked.id ASC`
   );
 }
 
-function prefilterSql({ columns, predicates, tail }) {
-  return (
-    `WITH top AS (SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ` +
-    `AND id IN (SELECT m.id FROM memories m WHERE 1=1${predicates}) ORDER BY rank LIMIT ?), ` +
-    `n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top) ` +
-    `SELECT ${columns}, top.r AS top_rank, n.cnt AS top_count, n.rk AS top_worst ` +
-    `FROM top JOIN n JOIN memories m ON m.id = top.tid ORDER BY top.r${tail} LIMIT ?`
-  );
-}
+const idsOf = (rows) => JSON.stringify(rows.map((row) => row.id));
 
-function topRowsAreExact(rows, topRows, limit) {
-  const last = rows.at(-1);
-  if (last === undefined) return false;
-  return last.top_count < topRows || (rows.length === limit && last.top_rank < last.top_worst);
+function topAnswer(rows, topRows, limit) {
+  const first = rows[0];
+  if (first === undefined) return { exact: false, ids: '[]' };
+  const holdsEveryMatch = first.top_count < topRows;
+  const holdsEveryBetterRank =
+    first.top_kept === limit && first.top_last !== null && first.top_worst !== null && first.top_last < first.top_worst;
+  const exact = holdsEveryMatch || holdsEveryBetterRank;
+  return { exact, ids: exact && first.top_kept > 0 ? idsOf(rows) : '[]' };
 }
 
 async function loadSkip() {
@@ -121,17 +159,15 @@ function measure(db, query) {
   const { match, rest, limit } = query;
   const topRows = TOP_ROWS_PER_LIMIT * limit;
   const today = timed(db, todaySql(query), [match, ...rest, limit]);
-  const top = timed(db, topRowsSql(query), [match, topRows, ...rest, limit]);
-  const pre = timed(db, prefilterSql(query), [match, ...rest, topRows, limit]);
-  const topExact = topRowsAreExact(top.rows, topRows, limit);
+  const top = timed(db, topRowsSql(query), [match, topRows, ...rest, limit, topRows, limit]);
+  const answer = topAnswer(top.rows, topRows, limit);
   return {
     key: JSON.stringify([query.predicates, rest]),
-    today,
-    top,
-    pre,
-    topExact,
-    preExact: topRowsAreExact(pre.rows, topRows, limit),
-    sparse: !topExact && top.rows.length < limit,
+    todayMs: today.ms,
+    todayIds: idsOf(today.rows),
+    topMs: top.ms,
+    topExact: answer.exact,
+    topIds: answer.ids,
   };
 }
 
@@ -139,29 +175,21 @@ function adaptiveRun(skip, measured, count) {
   const handle = {};
   return Array.from({ length: count }, (_, i) => {
     const m = measured[i % measured.length];
-    if (skip.skipped(handle, m.key)) return { ms: m.today.ms, rows: m.today.rows, fellBack: true };
-    skip.note(handle, m.key, m.sparse);
+    if (skip.skipped(handle, m.key)) return { ms: m.todayMs, ids: m.todayIds, fellBack: true };
+    skip.note(handle, m.key, !m.topExact);
     return m.topExact
-      ? { ms: m.top.ms, rows: m.top.rows, fellBack: false }
-      : { ms: m.top.ms + m.today.ms, rows: m.today.rows, fellBack: true };
+      ? { ms: m.topMs, ids: m.topIds, fellBack: false }
+      : { ms: m.topMs + m.todayMs, ids: m.todayIds, fellBack: true };
   });
 }
 
-const idsOf = (rows) => JSON.stringify(rows.map((row) => row.id));
-
 function routeResults(measured, adaptive) {
-  const exactOrToday = (m, exact, found) => (exact ? found.rows : m.today.rows);
   return {
-    today: measured.map((m) => ({ ms: m.today.ms, rows: m.today.rows, fellBack: false })),
+    today: measured.map((m) => ({ ms: m.todayMs, ids: m.todayIds, fellBack: false })),
     top_rows: measured.map((m) => ({
-      ms: m.topExact ? m.top.ms : m.top.ms + m.today.ms,
-      rows: exactOrToday(m, m.topExact, m.top),
+      ms: m.topExact ? m.topMs : m.topMs + m.todayMs,
+      ids: m.topExact ? m.topIds : m.todayIds,
       fellBack: !m.topExact,
-    })),
-    prefilter: measured.map((m) => ({
-      ms: m.preExact ? m.pre.ms : m.pre.ms + m.today.ms,
-      rows: exactOrToday(m, m.preExact, m.pre),
-      fellBack: !m.preExact,
     })),
     adaptive,
   };
@@ -171,7 +199,7 @@ function summarise(route, results, today) {
   const ms = results.map((result) => result.ms);
   const summary = { median_ms: +median(ms).toFixed(1), mean_ms: +mean(ms).toFixed(1), p90_ms: +p90(ms).toFixed(1) };
   if (route !== 'today') {
-    summary.same_order = `${results.filter((result, i) => idsOf(result.rows) === idsOf(today[i].rows)).length}/${results.length}`;
+    summary.same_order = `${results.filter((result, i) => result.ids === today[i].ids).length}/${results.length}`;
     summary.fallback = results.filter((result) => result.fellBack).length;
   }
   return summary;
@@ -193,11 +221,12 @@ function replayCase(db, skip, name, queries, storeRows) {
 }
 
 function capturedQueries(file) {
-  return readFileSync(file, 'utf8')
+  const captured = readFileSync(file, 'utf8')
     .trim()
     .split('\n')
     .map((line) => parseCapture(JSON.parse(line)))
     .filter((query) => query !== null);
+  return oneQueryPerRecall(captured);
 }
 
 function mulberry32(seed) {
@@ -228,12 +257,11 @@ function zipfWords(rng, vocabulary) {
   };
 }
 
-async function seedSynthetic(rows) {
+async function seedSynthetic(dir, rows) {
   const { DEFAULT_HALF_LIFE_DAYS } = await import('../../dist/base/memory/strength.js');
   const { createMemoryWire, initStore, upsertEntryRowWire } = await import('../../dist/entry/testing.js');
   const { openHippoDb, closeHippoDb } = await import('../../dist/db/index.js');
   const { MEMORY_SEARCH_COLUMNS } = await import('../../dist/store/sqlite/runtime/rows.js');
-  const dir = mkdtempSync(join(tmpdir(), 'hippo-fts-synthetic-'));
   initStore(dir);
   const rng = mulberry32(20261130);
   const word = zipfWords(rng, 300);
@@ -248,17 +276,20 @@ async function seedSynthetic(rows) {
     [owner[i], owner[j]] = [owner[j], owner[i]];
   }
   const db = openHippoDb(dir);
-  db.exec('BEGIN');
-  owner.forEach((tenant) => {
-    const text = ['common', ...Array.from({ length: 8 + Math.floor(rng() * 23) }, word)].join(' ');
-    upsertEntryRowWire(db, {
-      ...createMemoryWire(text, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
-      tenant_id: tenant,
+  try {
+    db.exec('BEGIN');
+    owner.forEach((tenant) => {
+      const text = ['common', ...Array.from({ length: 8 + Math.floor(rng() * 23) }, word)].join(' ');
+      upsertEntryRowWire(db, {
+        ...createMemoryWire(text, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+        tenant_id: tenant,
+      });
     });
-  });
-  db.exec('COMMIT');
-  closeHippoDb(db);
-  const cases = tenants.map(([tenant]) => ({
+    db.exec('COMMIT');
+  } finally {
+    closeHippoDb(db);
+  }
+  return tenants.map(([tenant]) => ({
     name: `synthetic ${tenant}`,
     queries: Array.from({ length: SYNTHETIC_QUERIES }, () => {
       const terms = new Set(['common']);
@@ -273,7 +304,6 @@ async function seedSynthetic(rows) {
       };
     }),
   }));
-  return { dir, path: join(dir, 'hippo.db'), cases };
 }
 
 async function openAndReplay(path, cases) {
@@ -287,6 +317,23 @@ async function openAndReplay(path, cases) {
   }
 }
 
+async function replayCaptures(mode, path, files) {
+  const cases = files.map((file) => ({ name: basename(file), queries: capturedQueries(file) }));
+  if (mode === '--store') return openAndReplay(path, cases);
+  return withTempDir('hippo-fts-replay-', async (dir) => {
+    const copy = join(dir, 'hippo.db');
+    snapshot(path, copy);
+    await openAndReplay(copy, cases);
+  });
+}
+
+function replaySynthetic() {
+  return withTempDir('hippo-fts-synthetic-', async (dir) => {
+    const cases = await seedSynthetic(dir, SYNTHETIC_ROWS);
+    await openAndReplay(join(dir, 'hippo.db'), cases);
+  });
+}
+
 async function main(argv) {
   const synthetic = argv.includes('--synthetic');
   const [mode, path, ...files] = argv.filter((arg) => arg !== '--synthetic');
@@ -295,25 +342,8 @@ async function main(argv) {
     console.error(USAGE);
     return 2;
   }
-  if (real) {
-    const copy = mode === '--source' ? snapshot(path) : { dir: null, copy: path };
-    try {
-      await openAndReplay(
-        copy.copy,
-        files.map((file) => ({ name: basename(file), queries: capturedQueries(file) })),
-      );
-    } finally {
-      if (copy.dir !== null) rmSync(copy.dir, { recursive: true, force: true });
-    }
-  }
-  if (synthetic) {
-    const store = await seedSynthetic(SYNTHETIC_ROWS);
-    try {
-      await openAndReplay(store.path, store.cases);
-    } finally {
-      rmSync(store.dir, { recursive: true, force: true });
-    }
-  }
+  if (real) await replayCaptures(mode, path, files);
+  if (synthetic) await replaySynthetic();
   return 0;
 }
 

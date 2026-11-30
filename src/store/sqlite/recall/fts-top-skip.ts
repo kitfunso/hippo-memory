@@ -18,12 +18,12 @@ export function ftsTopSkipped(db: DatabaseSyncLike, key: string): boolean {
   return true;
 }
 
-export function noteFtsTop(db: DatabaseSyncLike, key: string, sparse: boolean): void {
+export function noteFtsTop(db: DatabaseSyncLike, key: string, unproven: boolean): void {
   let byKey = skipsByHandle.get(db);
   if (byKey === undefined) skipsByHandle.set(db, (byKey = new Map()));
   const skip = byKey.get(key);
   byKey.delete(key);
-  if (!sparse) return;
+  if (!unproven) return;
   const length = skip?.next ?? FIRST_SKIP;
   byKey.set(key, { left: length, next: Math.min(length * 2, LONGEST_SKIP) });
   if (byKey.size > KEYS_PER_HANDLE) byKey.delete(byKey.keys().next().value!);

@@ -14,7 +14,7 @@ import { tokenize } from '../../src/base/util/tokenize.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { countMatching, recordStatements } from '../_helpers/count-statements.js';
+import { countMatching, peakRowsRead, recordStatements } from '../_helpers/count-statements.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -371,6 +371,7 @@ interface FtsRecall {
   readonly expected: string[];
   readonly fellBack: boolean;
   readonly triedTop: boolean;
+  readonly topRowsRead: number;
 }
 
 interface Retried {
@@ -386,7 +387,7 @@ function recallAgainstToday(
   tenant = 'default',
 ): FtsRecall {
   const options: RecallSearchEntriesOptions = { limit, tenantId: tenant, requestedScope: scope };
-  const { result, statements } = recordStatements(() => listRecallEntries(db, terms.join(' '), options));
+  const { result, statements, reads } = recordStatements(() => listRecallEntries(db, terms.join(' '), options));
   const expected = matchesInTodaysOrder(db, terms)
     .filter(admitted(tenant, scope))
     .slice(0, limit)
@@ -396,6 +397,7 @@ function recallAgainstToday(
     expected,
     fellBack: countMatching(statements, 'bm25(memories_fts)') > 0,
     triedTop: countMatching(statements, "rank MATCH 'bm25()'") > 0,
+    topRowsRead: peakRowsRead(reads, "rank MATCH 'bm25()'"),
   };
 }
 
@@ -423,6 +425,7 @@ describe('FTS candidates read the top rows first', () => {
     expect(run.ids).toEqual(run.expected);
     expect(run.ids).toHaveLength(5);
     expect(run.fellBack).toBe(false);
+    expect(run.topRowsRead).toBe(5);
   });
 
   it('fewer matches than the top rows hold: the top rows hold every match', () => {
@@ -442,6 +445,29 @@ describe('FTS candidates read the top rows first', () => {
     expect(run.ids).toEqual(run.expected);
     expect(run.ids).toHaveLength(5);
     expect(run.fellBack).toBe(true);
+  });
+
+  it('the top statement looks each ranked row up by id and builds no index', () => {
+    seedRows(db, [...byLength('alpha', 60), ...byLength('beta', 60, { tenant: 'other' })]);
+    const { statements } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
+    const top = statements.find((sql) => sql.includes("rank MATCH 'bm25()'"));
+    if (top === undefined) throw new Error('the top rows statement did not run');
+    // SAFETY: every row of EXPLAIN QUERY PLAN carries a detail column.
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${top}`).all() as Array<{ detail: string }>).map((row) => row.detail);
+    expect(plan.filter((detail) => detail.startsWith('SEARCH m '))).toEqual([
+      'SEARCH m USING INDEX sqlite_autoindex_memories_1 (id=?)',
+    ]);
+    expect(plan.filter((detail) => detail.includes('AUTOMATIC'))).toEqual([]);
+  });
+
+  it('a fallback costs the top statement one row, not the rows it would have kept', () => {
+    seedRows(
+      db,
+      Array.from({ length: 40 }, () => ({ content: 'alpha beta' })),
+    );
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.fellBack).toBe(true);
+    expect(run.topRowsRead).toBe(1);
   });
 
   it.each([
@@ -562,6 +588,31 @@ describe('FTS candidates read the top rows first', () => {
     const otherKey = recallAgainstToday(db, ['alpha'], 5, undefined, 'other');
     expect(otherKey.ids).toEqual(otherKey.expected);
     expect(otherKey.triedTop).toBe(true);
+  });
+
+  it('a keyword with no match is answered by the top rows and sends no later query to the full sort', () => {
+    seedRows(db, [...byLength('alpha', 120), { content: 'unrelated row' }]);
+    const miss = recallAgainstToday(db, ['zzzz'], 5);
+    expect(miss.triedTop).toBe(true);
+    expect(miss.fellBack).toBe(false);
+    expect(miss.expected).toEqual([]);
+    for (let i = 0; i < 20; i++) {
+      const next = recallAgainstToday(db, ['alpha'], 5);
+      expect(next.ids).toEqual(next.expected);
+      expect(next.ids).toHaveLength(5);
+      expect(next.triedTop).toBe(true);
+      expect(next.fellBack).toBe(false);
+    }
+  });
+
+  it('every match in another tenant and all of them in the top rows: no rows, no full sort, no skip', () => {
+    seedRows(db, [...byLength('alpha', 4, { tenant: 'other' }), ...byLength('beta', 4)]);
+    for (let i = 0; i < 20; i++) {
+      const run = recallAgainstToday(db, ['alpha'], 5);
+      expect(run.expected).toEqual([]);
+      expect(run.triedTop).toBe(true);
+      expect(run.fellBack).toBe(false);
+    }
   });
 
   it('a new handle on the same store starts without a skip', () => {
