@@ -5,21 +5,29 @@ import { spawnSync } from 'node:child_process';
 
 const DEFAULT_DEADLINE_MS = 120_000;
 
-function npmInvocation() {
+function npmCli() {
   const bin = path.dirname(process.execPath);
-  const cli = [
-    path.join(bin, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    path.join(bin, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-  ].find((candidate) => fs.existsSync(candidate));
-  return cli ? { file: process.execPath, prefix: [cli] } : { file: 'npm', prefix: [] };
+  const fromExecPath = process.env.npm_execpath
+    ? [path.join(path.dirname(process.env.npm_execpath), 'npm-cli.js')]
+    : [];
+  const beside = (dir) => [
+    path.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ];
+  const onPath = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).flatMap(beside);
+  const cli = [...fromExecPath, ...beside(bin), ...onPath].find((candidate) => fs.existsSync(candidate));
+  if (!cli) {
+    throw new Error('npm-cli.js not found from npm_execpath, beside node or on PATH; run through npm or install npm');
+  }
+  return cli;
 }
 
 export function runNpm(args, cwd, timeoutMs) {
-  const { file, prefix } = npmInvocation();
-  const run = spawnSync(file, [...prefix, ...args], {
+  const run = spawnSync(process.execPath, [npmCli(), ...args], {
     cwd,
     encoding: 'utf8',
     timeout: timeoutMs,
+    killSignal: 'SIGKILL',
     windowsHide: true,
   });
   const command = `npm ${args.join(' ')}`;
@@ -27,7 +35,9 @@ export function runNpm(args, cwd, timeoutMs) {
     throw new Error(`${command} did not finish in ${timeoutMs} ms and was killed`);
   }
   if (run.error) throw new Error(`${command} could not start: ${run.error.message}`);
-  if (run.status !== 0) throw new Error(`${command} exited with ${run.status}:\n${run.stderr}`);
+  if (run.status !== 0) {
+    throw new Error(`${command} exited with ${run.status}: ${run.stderr}`);
+  }
   return run.stdout.trim();
 }
 
