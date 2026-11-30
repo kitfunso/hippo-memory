@@ -57,7 +57,26 @@ export interface Attribution {
   reason: AttributionReason;
 }
 
-const ZONED_ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const ZONED_ISO_8601 =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+
+function isRealZonedTime(text: string): boolean {
+  const written = ZONED_ISO_8601.exec(text);
+  const instant = Date.parse(text);
+  if (written === null || !Number.isFinite(instant)) return false;
+  const sign = written[6] === '-' ? -1 : 1;
+  const offsetMinutes =
+    written[6] === undefined ? 0 : sign * (Number(written[7]) * 60 + Number(written[8]));
+  const wall = new Date(instant + offsetMinutes * 60_000);
+  const read = [
+    wall.getUTCFullYear(),
+    wall.getUTCMonth() + 1,
+    wall.getUTCDate(),
+    wall.getUTCHours(),
+    wall.getUTCMinutes(),
+  ];
+  return read.every((field, i) => field === Number(written[i + 1]));
+}
 
 const unknown = (reason: UnknownReason): Attribution => ({
   status: 'unknown',
@@ -77,13 +96,7 @@ function refusal(
   if (evidence.tenantId !== delivery.tenantId) return 'other-tenant';
   if (evidence.sessionId !== delivery.sessionId) return 'other-session';
   if (delivery.gaps.length > 0) return 'no-delivery-evidence';
-  if (
-    !ZONED_ISO_8601.test(evidence.observedAt) ||
-    !Number.isFinite(Date.parse(evidence.observedAt))
-  ) {
-    return 'observed-at-invalid';
-  }
-  return null;
+  return isRealZonedTime(evidence.observedAt) ? null : 'observed-at-invalid';
 }
 
 function unknownReason(
@@ -117,10 +130,12 @@ function deliveriesByMemory(delivery: DeliveryEvidence): Map<string, Delivered[]
  * Which of `label`'s memories `evidence` may credit, from what the session was delivered. The
  * outcome and the delivery evidence must name the same tenant and session. A memory is credited
  * only when the label names it, the session delivered it at or before `observedAt` (each id's
- * `deliveredAt`, not its turn's `ts`), and the host
- * confirmed that delivery; every other case stays unknown, and so does every case where the delivery
- * evidence names a gap. `observedAt` must be ISO 8601 with an explicit zone, so a time with no zone
- * is never read in the host's local zone.
+ * `deliveredAt`, not its turn's `ts`), and the host confirmed that delivery; every other case stays
+ * unknown, and so does every case where the delivery evidence names a gap. `observedAt` must be
+ * ISO 8601 with a `T` between the date and the time and a zone, `Z` or `+hh:mm`/`-hh:mm`, and it
+ * must name a real date and time. A space separator, a `+hhmm` offset, a lowercase `z`, a missing
+ * zone and a date that does not exist, such as `2026-02-30T00:00Z`, answer `observed-at-invalid`,
+ * so no time is read in the host's local zone.
  */
 export function attributeOutcome(
   evidence: OutcomeEvidence,

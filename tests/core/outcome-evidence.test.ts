@@ -224,6 +224,23 @@ describe('attributeOutcome', () => {
     }
   });
 
+  it('is unknown when the outcome time is written in a form that is refused', () => {
+    const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
+    for (const observedAt of ['2026-11-01 11:00Z', '2026-11-01T11:00+0100', '2026-11-01T11:00z']) {
+      const got = attributeOutcome(outcome({ observedAt }), delivered, label(['m1']));
+      expect(got).toMatchObject({ status: 'unknown', creditedIds: [], reason: 'observed-at-invalid' });
+    }
+  });
+
+  it('is unknown when the outcome time names a date or an hour that does not exist', () => {
+    const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
+    const invalid = ['2026-02-30T00:00Z', '2026-11-01T24:30Z', '2026-11-01T24:00Z', '2026-04-31T12:00:00+02:00'];
+    for (const observedAt of invalid) {
+      const got = attributeOutcome(outcome({ observedAt }), delivered, label(['m1']));
+      expect(got).toMatchObject({ status: 'unknown', creditedIds: [], reason: 'observed-at-invalid' });
+    }
+  });
+
   it('reads an outcome time with an offset or without seconds as the instant it names', () => {
     const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
     for (const observedAt of ['2026-10-01T02:02:00+02:00', '2026-10-01T00:02Z', '2026-10-01T00:02:00Z']) {
