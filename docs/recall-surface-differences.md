@@ -35,3 +35,4 @@ Both surfaces now check recall and context inputs with `parseRecallRequest` and 
 ## Shared store, MCP against HTTP
 
 - **D18 Project filter.** On a store whose `config.json` sets `"sharedStore": true`, MCP `hippo_recall` over HTTP shows only the rows of the repo named in `X-Hippo-Project`, plus user-global ones, and refuses a call that names no repo. HTTP `GET /v1/memories` takes no project, so it returns every repo's rows in the tenant. Backlog item E15 adds a project to the HTTP recall routes.
+- **D19 Granted scopes.** With no scope named, HTTP `GET /v1/memories` and MCP `hippo_recall` also admit each restricted scope a member or viewer key is granted (`recallGrantsOf`, one SQL arm in `scopeAdmitSql` and its twin in `passesScopeFilterForRecall`). An admin key and a key with no grants read as before, and a named scope stays exact. The CLI has no key. Context, assemble and the recall continuity block do not widen yet.
