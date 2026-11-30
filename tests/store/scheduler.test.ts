@@ -2,13 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import {
-  DAILY_TASK_NAME,
-  buildDailyRunnerCommand,
-  registerWorkspace,
-  runDailyMaintenance,
-  workspaceRegistryPath,
-} from '../../src/surface/cli/scheduler.js';
+import { DAILY_TASK_NAME, buildDailyRunnerCommand, runDailyMaintenance } from '../../src/surface/cli/scheduler.js';
+import { registerWorkspace, workspaceRegistryPath } from '../../src/host/workspace-registry.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 

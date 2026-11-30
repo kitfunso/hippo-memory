@@ -10,7 +10,7 @@ import { escapeRegex } from '../../src/base/util/escape.js';
 import { installCopilot } from '../../src/surface/hooks-install/copilot.js';
 import { installJsonHooks, resolveJsonHookPaths } from '../../src/surface/hooks-install/json-hooks.js';
 import { installOpencodePlugin } from '../../src/surface/hooks-install/opencode.js';
-import { registerWorkspace, workspaceRegistryPath } from '../../src/surface/cli/scheduler.js';
+import { registerWorkspace, workspaceRegistryPath } from '../../src/host/workspace-registry.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 const WINDOWS = process.platform === 'win32';

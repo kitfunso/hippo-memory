@@ -12,7 +12,7 @@ import {
   listRegisteredWorkspaces,
   normalizeWorkspace,
   workspaceRegistryPath,
-} from '../cli/scheduler.js';
+} from '../../host/workspace-registry.js';
 
 export interface HookTarget {
   readonly root: string;

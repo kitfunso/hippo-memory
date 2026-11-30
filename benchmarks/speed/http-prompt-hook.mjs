@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { authCreateHookKey } from '../../dist/api/index.js';
 import { cliApiContext } from '../../dist/surface/cli/api-context.js';
-import { registerWorkspace } from '../../dist/surface/cli/scheduler.js';
+import { registerWorkspace } from '../../dist/host/workspace-registry.js';
 
 const USAGE =
   'usage: node benchmarks/speed/http-prompt-hook.mjs <stores dir> [steady turns]\n' +
@@ -32,10 +32,11 @@ const SESSION_VARS = [
 
 function copies(storesDir) {
   const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-bench-'));
-  const home = join(work, 'home');
+  const globalDir = join(work, 'global');
+  const home = join(globalDir, '.hippo');
   const project = join(work, 'project');
   const user = join(work, 'user');
-  mkdirSync(home);
+  mkdirSync(home, { recursive: true });
   mkdirSync(join(project, '.hippo'), { recursive: true });
   mkdirSync(user);
   copyFileSync(join(storesDir, 'global', '.hippo', 'hippo.db'), join(home, 'hippo.db'));
@@ -49,8 +50,10 @@ function copies(storesDir) {
     APPDATA: join(user, 'AppData', 'Roaming'),
     HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
     HIPPO_SKIP_SCHEDULE: '1',
+    HIPPO_V1_RPS: '0',
+    HIPPO_CALLER_RPS: '0',
   };
-  return { work, home, project, env };
+  return { work, globalDir, home, project, env };
 }
 
 function contextText(stdout) {
@@ -78,8 +81,8 @@ function pythonHookText(run, body) {
 }
 
 function startServer(run) {
-  const child = spawn(process.execPath, [BIN, 'serve', '--global', '--port', '0'], {
-    cwd: run.work,
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', '0'], {
+    cwd: run.globalDir,
     env: run.env,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -100,11 +103,13 @@ function startServer(run) {
   return { child, url };
 }
 
-async function post(url, key, body) {
+const RECALL_OFF = { 'x-claude-hippo-recall': 'off' };
+
+async function post(url, key, body, extra = {}) {
   const started = performance.now();
   const res = await fetch(`${url}/v1/context/prompt`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...extra },
     body: JSON.stringify(body),
   });
   const text = await res.text();
@@ -120,7 +125,7 @@ function spread(samples) {
   return { n: sorted.length, median: Number(at(0.5).toFixed(1)), p90: Number(at(0.9).toFixed(1)) };
 }
 
-async function turns(url, key, run, sessionOf, count) {
+async function turns(url, key, run, sessionOf, count, extra = {}) {
   const samples = [];
   for (let i = 0; i < count; i++) {
     const body = {
@@ -129,7 +134,7 @@ async function turns(url, key, run, sessionOf, count) {
       prompt: `${PROMPT} (${i})`,
       hook_event_name: 'UserPromptSubmit',
     };
-    samples.push((await post(url, key, body)).ms);
+    samples.push((await post(url, key, body, extra)).ms);
   }
   return spread(samples);
 }
@@ -147,7 +152,9 @@ async function main() {
   const { plaintext: key } = await authCreateHookKey(ctx, { label: 'http-prompt-hook bench' });
   await ctx.store.close?.();
   const first = { session_id: 'bench-first', cwd: run.project, prompt: PROMPT, hook_event_name: 'UserPromptSubmit' };
+  const cliStarted = performance.now();
   const expected = pythonHookText(run, { ...first, session_id: 'bench-cli' });
+  const cliHookMs = performance.now() - cliStarted;
   const server = startServer(run);
   try {
     const url = await server.url;
@@ -166,17 +173,23 @@ async function main() {
       (i) => `bench-fresh-${i}`,
       Math.max(10, Math.floor(Number(steadyArg) / 3)),
     );
+    const recallOff = await turns(url, key, run, () => 'bench-recall-off', Number(steadyArg), RECALL_OFF);
     const result = {
       parity,
       contextChars: expected.length,
+      cliHookMs: Number(cliHookMs.toFixed(1)),
       firstTurnMs: Number(firstTurn.ms.toFixed(1)),
       steady,
       fresh,
+      recallOff,
     };
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } finally {
-    server.child.kill();
-    await new Promise((done) => server.child.once('exit', done));
+    if (server.child.exitCode === null && server.child.signalCode === null) {
+      const exited = new Promise((done) => server.child.once('exit', done));
+      server.child.kill();
+      await exited;
+    }
     rmSync(run.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }

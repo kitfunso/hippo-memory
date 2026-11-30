@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { adminActor, authCreate, authCreateHookKey } from '../../src/api/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { ServerHandle } from '../../src/server.js';
-import { registerWorkspace } from '../../src/surface/cli/scheduler.js';
+import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { routeLabel, V1_ROUTES } from '../../src/surface/server/route-table.js';
 import { apiCtx } from '../_helpers/api-ctx.js';

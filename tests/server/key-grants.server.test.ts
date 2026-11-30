@@ -5,6 +5,7 @@ import { createApiKey, grantScope, type CreateApiKeyOptions } from '../../src/st
 import type { KeyGrants, KeyGrantsCall, ServeOptions } from '../../src/server.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
@@ -243,6 +244,19 @@ describe('a keyGrants hook on an owned member key', () => {
     await start();
     expect((await recall(bare.plaintext)).status).toBe(403);
     expect((await recall(granted.plaintext)).status).toBe(200);
+  });
+
+  it('A8: never adds the prompt hook audience, so the key keeps its routes and the prompt route refuses it', async () => {
+    const m = mint();
+    await start({ keyGrants: hookOf(() => [S, HOOK_AUDIENCE]).keyGrants });
+    expect((await recall(m.plaintext)).status).toBe(200);
+    const prompt = await send('/v1/context/prompt', {
+      method: 'POST',
+      headers: { ...bearer(m.plaintext), ...JSON_BODY },
+      body: JSON.stringify({ cwd: root, prompt: 'deploy' }),
+    });
+    expect(prompt.status).toBe(403);
+    expect(prompt.body).toContain('takes only a prompt hook key');
   });
 });
 

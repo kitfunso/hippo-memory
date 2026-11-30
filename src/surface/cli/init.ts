@@ -24,7 +24,7 @@ import {
 } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
-import { registerWorkspace } from './scheduler.js';
+import { registerWorkspace } from '../../host/workspace-registry.js';
 import {
   type CliFlags,
   numberFlag,

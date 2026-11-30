@@ -5,7 +5,7 @@ import { adminActor, authCreateHookKey } from '../../src/api/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { blockHash, estimateTokens } from '../../src/base/util/token-text.js';
 import type { ServerHandle } from '../../src/server.js';
-import { registerWorkspace } from '../../src/surface/cli/scheduler.js';
+import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
