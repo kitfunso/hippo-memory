@@ -50,7 +50,6 @@ import {
   isHeaderString,
   closeIfBodyUnread,
   readWebhookBody,
-  sendJson,
   type WebhookRequest,
 } from '../../http/http-util.js';
 import { type JsonValue, tryParseJson } from '../../../base/util/json.js';
@@ -430,8 +429,10 @@ async function answerPush(
   payload: GitHubPushEvent,
   deliveryId: string,
 ): Promise<void> {
-  const { ingested } = await ingestPushLessons(ctx, payload, { site: d.site, deliveryId });
-  sendJson(d.res, 200, {
+  const { ingested } = await d.hold.first(() =>
+    ingestPushLessons(ctx, payload, { site: d.site, deliveryId }),
+  );
+  await d.hold.answer(d.res, 200, {
     ok: true,
     status: ingested > 0 ? 'ingested' : 'skipped',
     lessons: ingested,

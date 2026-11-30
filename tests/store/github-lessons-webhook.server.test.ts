@@ -8,8 +8,10 @@ import {
   type GitHubFetcher,
 } from '../../src/surface/connectors/github/octokit-client.js';
 import { githubCommitLessonRef } from '../../src/surface/connectors/github/ref.js';
+import { sqliteStore } from '../../src/store/sqlite/store.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
+import { breakWrites, holdCount, mendWrites } from '../_helpers/delivery-hold-triggers.js';
 import { SECRET, defaultHeaders, postWebhook } from '../_helpers/github-webhook-route.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 import { makeStore } from '../_helpers/make-root.js';
@@ -534,5 +536,51 @@ describe('push webhooks give revert lessons', () => {
     const [row] = rows('revert');
     expect(row.content).toContain(`Reason given: ${'a'.repeat(199)}\u{1F600}\n`);
     expect(row.content).not.toContain('\ufffd');
+  });
+});
+
+describe.each([
+  ['the SQLite store', false],
+  ['the same store with heldWrites removed', true],
+])('a push webhook on %s', (_name, withoutHeldWrites) => {
+  let root: string;
+  let handle: ServerHandle;
+  let delivery = 0;
+
+  beforeEach(async () => {
+    ({ root } = makeStore('gh-lessons-push-hold'));
+    vi.stubEnv('GITHUB_WEBHOOK_SECRET', SECRET);
+    const { heldWrites: _heldWrites, ...unheld } = sqliteStore(root);
+    const listen = { hippoRoot: root, host: '127.0.0.1', port: 0 };
+    handle = await serve(withoutHeldWrites ? { ...listen, store: unheld } : listen);
+  });
+  afterEach(async () => {
+    await handle.stop();
+    vi.unstubAllEnvs();
+  });
+
+  const body = pushBody([{ id: R, message: revertMsg('Add cache layer', S) }]);
+  const post = () => postWebhook(handle.port, body, defaultHeaders(body, 'push', `d-hold-${++delivery}`));
+  const lessons = () => loadAllEntries(root, TENANT).filter((e) => e.tags.includes('event:revert'));
+
+  it('answers a push whose lesson write fails with 500 and holds nothing, then stores its lessons when sent again', async () => {
+    breakWrites(root, 'github_event_log');
+    expect((await post()).status).toBe(500);
+    expect([lessons().length, holdCount(root, 'github:%')]).toEqual([0, 0]);
+
+    mendWrites(root, 'github_event_log');
+    const again = await post();
+    expect(again.status).toBe(200);
+    expect(await jsonAs<{ status: string; lessons: number }>(again)).toMatchObject({ status: 'ingested', lessons: 1 });
+    expect([lessons().length, holdCount(root, 'github:%')]).toEqual([1, 1]);
+  });
+
+  it('answers a push sent twice with 409 and stores its lessons once', async () => {
+    expect((await post()).status).toBe(200);
+    const again = await post();
+
+    expect(again.status).toBe(409);
+    expect(await jsonAs<{ error: string }>(again)).toEqual({ error: 'duplicate X-GitHub-Delivery' });
+    expect([lessons().length, holdCount(root, 'github:%')]).toEqual([1, 1]);
   });
 });

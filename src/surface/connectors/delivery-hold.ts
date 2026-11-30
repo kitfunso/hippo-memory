@@ -24,18 +24,20 @@ export class DeliveryHold {
     plain: () => Promise<T>,
   ): Promise<T> {
     const writes = this.#store.heldWrites;
-    if (writes === undefined) {
-      await this.#take();
-      try {
-        return await plain();
-      } catch (err) {
-        await this.#free();
-        throw err;
-      }
-    }
+    if (writes === undefined) return this.first(plain);
     const result = await held(writes, this.#claim);
     this.#taken = true;
     return result;
+  }
+
+  async first<T>(write: () => Promise<T>): Promise<T> {
+    await this.#take();
+    try {
+      return await write();
+    } catch (err) {
+      await this.#free();
+      throw err;
+    }
   }
 
   async answer<T>(res: ServerResponse, status: number, body: T): Promise<void> {
