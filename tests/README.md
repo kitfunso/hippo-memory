@@ -19,6 +19,16 @@ The file name picks the project and its timeout: `*.test.ts` is `unit` (5 s), `*
 
 `--shard=N/M` splits the files by the times in `tests/timings.json`, longest first (`tests/_time-shards.ts`, `scripts/ci/assign-shards.mjs`); a file with no timing weighs the median. A file's time is its environment setup, prepare, collect, setup and test time. The `coverage` job in CI merges the shard blobs with `scripts/ci/timings-reporter.mjs`, which writes `.vitest/timings.json`, and uploads it as the `test-timings` artifact. Refresh the committed file from a green run on a full suite: `gh run download <run id> -n test-timings -D tests`. Merge blobs from a CI run only in the CI checkout path (the reporter keys files by their path under the Vitest root). A run of part of the suite writes a partial file, so refresh from a full one. With `TIMINGS_SHARDS=<count>` set, the reporter also prints the shard totals and slowest over mean that the run's own files and times predict.
 
+## CI jobs by event
+
+A push to master, a release tag, the nightly schedule (`nightly.yml`) and a `rehearse-*` tag (`release-rehearsal.yml`) run every job of `ci.yml` and `token-eval.yml`. A called workflow sees the event of its caller, so `npm-publish.yml` needs no input to run them all.
+
+A PR runs less. It has no node-floor, no macOS or Windows suite, no Windows token-eval job and no Windows hermes job. It has one Windows lane instead: `windows-pr` runs the test files in `scripts/ci/windows-owners.json`, each with a one-word reason. A PR that touches the hook installer, the hook launcher or the hook scripts also runs `token-eval-hooks-windows.yml`.
+
+The micro-eval job runs on a PR only when the `paths` job says so: a changed lockfile, migration or `ci.yml`, a changed file in the micro-eval load trace (`node scripts/ci/micro-eval-trace.mjs` prints it), or a file added, removed or renamed in a traced folder. If `paths` cannot read the diff, the job runs.
+
+`node scripts/ci/job-graph.mjs [--event <event>] [--workflow <file>] [--json]` prints the jobs for each event. A `?` after a name marks a job that runs only if a condition holds that the file cannot decide. `tests/scripts/ci-job-graph.test.ts` pins the lists.
+
 ## Make a store
 
 - `makeRoot(label)` in `tests/_helpers/make-root.ts` gives a migrated store root in a temp folder, removed after the file. `makeStore(label)` gives a project folder with `.hippo` inside. `openStoreAt(root)` opens it.
