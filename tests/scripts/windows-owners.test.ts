@@ -29,6 +29,10 @@ describe('the Windows lane test list', () => {
     for (const kind of ['host', 'hooks', 'acl', 'junction', 'process', 'timing']) expect(kinds, kind).toContain(kind);
   });
 
+  it('lists the codex wrapper test, whose Windows-only cases cover the .cmd shim install and repair', () => {
+    expect(owners).toContainEqual({ file: 'tests/hooks/codex-wrapper.process.test.ts', reason: 'hooks' });
+  });
+
   it('lists the test whose Windows run broke its limit', () => {
     expect(owners).toContainEqual({ file: 'tests/store/summaries-batch-children.test.ts', reason: 'timing' });
   });

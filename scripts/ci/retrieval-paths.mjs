@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
-import { posix } from 'node:path';
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { microEvalTrace } from './micro-eval-trace.mjs';
 
@@ -21,38 +22,63 @@ export function parseNameStatus(text) {
   return changes;
 }
 
-function reasonsFor(change, trace) {
+function reasonsFor(change, trace, base) {
   const { status, path, from } = change;
+  const touched = [...new Set([path, from])];
   const reasons = [];
-  if (LOCKFILE.test(path)) reasons.push(`${path} is a lockfile`);
-  if (path.startsWith(MIGRATIONS)) reasons.push(`${path} is a migration`);
-  if (path === CI_YML) reasons.push(`${path} defines the job`);
+  for (const file of touched) {
+    if (LOCKFILE.test(file)) reasons.push(`${file} is a lockfile`);
+    if (file.startsWith(MIGRATIONS)) reasons.push(`${file} is a migration`);
+    if (file === CI_YML) reasons.push(`${file} defines the job`);
+  }
   if (trace.files.includes(path)) reasons.push(`${path} is in the micro-eval trace`);
+  if ((status === 'D' || status === 'R') && base.files.includes(from)) {
+    reasons.push(`${from} was in the micro-eval trace before this PR`);
+  }
   if (status !== 'M' && status !== 'T') {
-    for (const file of new Set([path, from])) {
-      if (trace.folders.includes(posix.dirname(file))) {
-        reasons.push(
-          `${file} is ${status === 'A' ? 'added' : status === 'D' ? 'deleted' : 'renamed or copied'} in a traced folder`,
-        );
+    const action = status === 'A' ? 'added' : status === 'D' ? 'deleted' : 'renamed or copied';
+    for (const file of touched) {
+      const folder = posix.dirname(file);
+      if (trace.folders.includes(folder) || base.folders.includes(folder)) {
+        reasons.push(`${file} is ${action} in a traced folder`);
       }
     }
   }
   return reasons;
 }
 
-export function retrievalReasons(changes, trace) {
-  return changes.flatMap((change) => reasonsFor(change, trace));
+export function retrievalReasons(changes, trace, base = trace) {
+  const untraced = (trace.untraced ?? []).map(
+    (command) => `micro-eval runs "${command}", which the trace cannot follow`,
+  );
+  return [...untraced, ...changes.flatMap((change) => reasonsFor(change, trace, base))];
+}
+
+function baseTrace() {
+  const dir = mkdtempSync(join(tmpdir(), 'micro-eval-base-'));
+  try {
+    execFileSync('git', ['worktree', 'add', '--detach', '--force', dir, 'HEAD^1'], { stdio: 'pipe' });
+    return microEvalTrace(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    execFileSync('git', ['worktree', 'prune']);
+  }
 }
 
 function decide(event) {
   if (event !== 'pull_request') return { retrieval: true, reasons: [`a ${event || 'non-PR'} event runs every job`] };
   try {
     const diff = execFileSync('git', ['diff', '--name-status', '-z', '-M', 'HEAD^1', 'HEAD'], { encoding: 'utf8' });
-    const reasons = retrievalReasons(parseNameStatus(diff), microEvalTrace());
+    const changes = parseNameStatus(diff);
+    const trace = microEvalTrace();
+    const removes = changes.some((change) => change.status === 'D' || change.status === 'R');
+    const reasons = retrievalReasons(changes, trace, removes ? baseTrace() : trace);
     return { retrieval: reasons.length > 0, reasons: reasons.length ? reasons : ['no changed file is in the trace'] };
   } catch (err) {
-    console.log(`::warning::paths: no usable diff, so micro-eval runs: ${err instanceof Error ? err.message : err}`);
-    return { retrieval: true, reasons: ['the diff failed'] };
+    console.log(
+      `::warning::paths: could not read the diff or a trace, so micro-eval runs: ${err instanceof Error ? err.message : err}`,
+    );
+    return { retrieval: true, reasons: ['the diff or a trace failed'] };
   }
 }
 

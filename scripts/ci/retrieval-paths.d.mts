@@ -3,9 +3,11 @@ export interface Change {
   path: string;
   from: string;
 }
+export interface Trace {
+  readonly files: readonly string[];
+  readonly folders: readonly string[];
+  readonly untraced?: readonly string[];
+}
 
 export function parseNameStatus(text: string): Change[];
-export function retrievalReasons(
-  changes: readonly Change[],
-  trace: { readonly files: readonly string[]; readonly folders: readonly string[] },
-): string[];
+export function retrievalReasons(changes: readonly Change[], trace: Trace, base?: Trace): string[];

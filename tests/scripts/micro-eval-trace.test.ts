@@ -9,7 +9,7 @@ const change = (status: string, path: string, from = path): Change => ({ status,
 
 describe('stepsOf', () => {
   it('reads the commands of the micro-eval job in ci.yml and no other job', () => {
-    const steps = stepsOf(readFileSync('.github/workflows/ci.yml', 'utf8'));
+    const steps = stepsOf(readFileSync('.github/workflows/ci.yml', 'utf8')).map(({ kind, files }) => ({ kind, files }));
     expect(steps).toEqual([
       { kind: 'vitest', files: ['tests/rerankers/cross-encoder.slow.test.ts'] },
       { kind: 'python', files: ['benchmarks/micro/run.py'] },
@@ -29,8 +29,43 @@ describe('stepsOf', () => {
       '      - run: npx vitest run --reporter=dot tests/a.test.ts',
       '  next:',
     ];
-    expect(stepsOf(text.join('\n'))).toEqual([{ kind: 'vitest', files: ['tests/a.test.ts'] }]);
+    expect(stepsOf(text.join('\n'))).toMatchObject([{ kind: 'vitest', files: ['tests/a.test.ts'] }]);
     expect(() => stepsOf('jobs:\n  other:\n')).toThrow('has no job named micro-eval');
+  });
+
+  it('reads each command of a run: | body, with continuations, env prefixes, && and CRLF line ends', () => {
+    const text = [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - run: |',
+      '          npm ci',
+      '          FOO=1 npx vitest run tests/a.test.ts \\',
+      '            tests/b.test.ts && python3 -u bench/run.py',
+      '          node scripts/y.mjs --flag',
+      '        name: after the body',
+      '      - run: npm run build',
+      '  next:',
+      '',
+    ].join('\r\n');
+    expect(stepsOf(text).map(({ kind, files }) => ({ kind, files }))).toEqual([
+      { kind: 'vitest', files: ['tests/a.test.ts', 'tests/b.test.ts'] },
+      { kind: 'python', files: ['bench/run.py'] },
+      { kind: 'node', files: ['scripts/y.mjs'] },
+    ]);
+  });
+
+  it('keeps a command it cannot read as an untraced step', () => {
+    const text = [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - run: |',
+      '          npm ci',
+      '          bash x.sh',
+      '',
+    ];
+    expect(stepsOf(text.join('\n'))).toMatchObject([{ kind: 'untraced', command: 'bash x.sh' }]);
   });
 });
 
@@ -86,6 +121,22 @@ describe('microEvalTrace on a small tree', () => {
       'vitest.config.ts',
     ]);
     expect(folders).toEqual(['bench', 'bench/fixtures', 'bin', 'src', 'src/infra', 'tests']);
+  });
+
+  it('reports a command it cannot trace, and a test file the checkout lacks', () => {
+    const ci = join(root, '.github/workflows/ci.yml');
+    const before = readFileSync(ci, 'utf8');
+    try {
+      writeFileSync(
+        ci,
+        `${before.split('  other:')[0]}      - run: bash scripts/more.sh\n      - run: npx vitest run tests/missing.test.ts\n`,
+      );
+      expect(microEvalTrace(root).untraced).toEqual(['bash scripts/more.sh', 'npx vitest run tests/missing.test.ts']);
+      expect(microEvalTrace(root).files).toContain('bench/run.py');
+    } finally {
+      writeFileSync(ci, before);
+    }
+    expect(microEvalTrace(root).untraced).toEqual([]);
   });
 });
 
@@ -181,8 +232,30 @@ describe('retrievalReasons', () => {
     expect(reasons(change('M', 'src/other.ts'))).toEqual([]);
   });
 
+  it('checks a deleted or renamed path against the trace of the base too', () => {
+    const base = { files: [...trace.files, 'bench/fixtures/f.json'], folders: [...trace.folders, 'bench/fixtures'] };
+    const against = (...changes: Change[]) => retrievalReasons(changes, trace, base);
+    expect(against(change('D', 'bench/fixtures/f.json'))).toEqual([
+      'bench/fixtures/f.json was in the micro-eval trace before this PR',
+      'bench/fixtures/f.json is deleted in a traced folder',
+    ]);
+    expect(against(change('R', 'docs/f.json', 'bench/fixtures/f.json'))).toEqual([
+      'bench/fixtures/f.json was in the micro-eval trace before this PR',
+      'bench/fixtures/f.json is renamed or copied in a traced folder',
+    ]);
+    expect(retrievalReasons([change('D', 'bench/fixtures/f.json')], trace)).toEqual([]);
+    expect(against(change('D', 'docs/old.md'))).toEqual([]);
+  });
+
+  it('fires with no change at all when the job runs a command the trace cannot follow', () => {
+    expect(retrievalReasons([], { ...trace, untraced: ['bash x.sh'] })).toEqual([
+      'micro-eval runs "bash x.sh", which the trace cannot follow',
+    ]);
+  });
+
   it('holds on this repo: a docs change skips the job and a CLI change runs it', () => {
     const real = microEvalTrace('.');
+    expect(real.untraced).toEqual([]);
     expect(retrievalReasons([change('M', 'docs/ARCHITECTURE.md'), change('A', 'docs/new.md')], real)).toEqual([]);
     expect(retrievalReasons([change('M', 'src/cli.ts')], real)).not.toEqual([]);
     expect(retrievalReasons([change('M', 'benchmarks/micro/fixtures/recall_basic.json')], real)).not.toEqual([]);

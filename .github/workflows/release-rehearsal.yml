@@ -48,4 +48,4 @@ jobs:
           JOBS_URL: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100
         run: |
           gh api --paginate "$JOBS_URL" --jq '.jobs[] | {name, conclusion} | tojson' > "$RUNNER_TEMP/jobs.jsonl"
-          node scripts/ci/job-graph.mjs --event tag --workflow release-rehearsal.yml --check-run "$RUNNER_TEMP/jobs.jsonl"
+          node scripts/ci/job-graph.mjs --workflow release-rehearsal.yml --check-run "$RUNNER_TEMP/jobs.jsonl"

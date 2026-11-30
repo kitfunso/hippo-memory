@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const SCRIPT = resolve('scripts/ci/retrieval-paths.mjs');
-const CI_YML = ['jobs:', '  micro-eval:', '    steps:', '      - run: npx vitest run tests/a.test.ts', ''].join('\n');
+const CI_STEPS = [
+  'jobs:',
+  '  micro-eval:',
+  '    steps:',
+  '      - run: npx vitest run tests/a.test.ts',
+  '      - run: python3 bench/run.py',
+];
+const CI_YML = [...CI_STEPS, ''].join('\n');
 
 describe('retrieval-paths on a merge commit', () => {
   let repo: string;
@@ -48,6 +55,9 @@ describe('retrieval-paths on a merge commit', () => {
     put('tests/a.test.ts', "import { x } from '../src/x.js';\n");
     put('src/x.ts', 'export const x = 1;\n');
     put('docs/a.md', 'a\n');
+    put('bin/hippo.js', 'export {};\n');
+    put('bench/run.py', 'print(1)\n');
+    put('bench/fixtures/f.json', '{}\n');
     git('add', '-A');
     git('commit', '-q', '-m', 'base');
     git('branch', '-f', 'base');
@@ -81,12 +91,26 @@ describe('retrieval-paths on a merge commit', () => {
     expect(run('pull_request').stdout).toContain('src/y.ts is added in a traced folder');
   });
 
+  it('runs it on a PR that deletes the whole folder of fixtures the script reads', () => {
+    merge('drops-fixtures', () => rmSync(join(repo, 'bench/fixtures'), { recursive: true }));
+    const { stdout, output } = run('pull_request');
+    expect(output).toBe('retrieval=true\n');
+    expect(stdout).toContain('bench/fixtures/f.json was in the micro-eval trace before this PR');
+  });
+
+  it('runs it when ci.yml gains a command the trace cannot follow', () => {
+    merge('untraced', () =>
+      put('.github/workflows/ci.yml', [...CI_STEPS, '      - run: bash tools/more.sh', ''].join('\n')),
+    );
+    expect(run('pull_request').stdout).toContain('micro-eval runs "bash tools/more.sh", which the trace cannot follow');
+  });
+
   it('runs it, with a warning, when the diff cannot be read', () => {
     const bare = mkdtempSync(join(tmpdir(), 'retrieval-paths-bare-'));
     try {
       const { stdout, output } = run('pull_request', bare);
       expect(output).toBe('retrieval=true\n');
-      expect(stdout).toContain('::warning::paths: no usable diff');
+      expect(stdout).toContain('::warning::paths: could not read the diff or a trace');
     } finally {
       rmSync(bare, { recursive: true, force: true });
     }

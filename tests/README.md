@@ -23,11 +23,13 @@ The file name picks the project and its timeout: `*.test.ts` is `unit` (5 s), `*
 
 A push to master, a release tag, the nightly schedule (`nightly.yml`) and a `rehearse-*` tag (`release-rehearsal.yml`) run every job of `ci.yml` and `token-eval.yml`. A called workflow sees the event of its caller, so `npm-publish.yml` needs no input to run them all.
 
-A PR runs less. It has no node-floor, no macOS or Windows suite, no Windows token-eval job and no Windows hermes job. It has one Windows lane instead: `windows-pr` runs the test files in `scripts/ci/windows-owners.json`, each with a one-word reason. A PR that touches the hook installer, the hook launcher or the hook scripts also runs `token-eval-hooks-windows.yml`.
+A PR runs less. It has no node-floor, no macOS or Windows suite, no Windows token-eval job and no Windows hermes job. It has one Windows lane instead: `windows-pr` runs the test files in `scripts/ci/windows-owners.json`, each with a one-word reason. A PR that touches the hook installer (`hooks-install`, `init.ts`), the hook launcher or the hook scripts also runs `token-eval-hooks-windows.yml`. That lane runs only the cases in `scripts/ci/hook-harness-cases.json` (a real `hippo init` plus import, and the check that init and hooks leave the operator home alone). The rest of the Windows harness runs in the full matrix.
 
-The micro-eval job runs on a PR only when the `paths` job says so: a changed lockfile, migration or `ci.yml`, a changed file in the micro-eval load trace (`node scripts/ci/micro-eval-trace.mjs` prints it), or a file added, removed or renamed in a traced folder. If `paths` cannot read the diff, the job runs.
+The micro-eval job runs on a PR only when the `paths` job says so: a changed lockfile, migration or `ci.yml`, a changed file in the micro-eval load trace (`node scripts/ci/micro-eval-trace.mjs` prints it), or a file added, removed or renamed in a traced folder. A file the PR deletes or renames counts when the trace of the base commit held it, because the PR checkout no longer has it. The trace reads every command of the job, also inside a `run: |` body. A command it cannot trace (`bash x.sh`, a missing test file) makes the job run. If `paths` cannot read the diff or a trace, the job runs.
 
 `node scripts/ci/job-graph.mjs [--event <event>] [--workflow <file>] [--json]` prints the jobs for each event. A `?` after a name marks a job that runs only if a condition holds that the file cannot decide. `tests/scripts/ci-job-graph.test.ts` pins the lists.
+
+`release-rehearsal.yml` ends with `node scripts/ci/job-graph.mjs --workflow release-rehearsal.yml --check-run <jobs.jsonl>`. It compares the jobs the API lists for the run with `scripts/ci/full-matrix.json`, a checked-in list of the 40 job names. It does not read the conditions of the workflow, so a Windows suite that a bad `if` skips fails the rehearsal. A test pins the list to the job graph of a tag. When a workflow gains or loses a job, change `full-matrix.json` in the same PR.
 
 ## Make a store
 

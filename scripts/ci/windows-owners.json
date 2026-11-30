@@ -48,6 +48,10 @@
     "reason": "hooks"
   },
   {
+    "file": "tests/hooks/codex-wrapper.process.test.ts",
+    "reason": "hooks"
+  },
+  {
     "file": "tests/hooks/session-end-spawn-error.process.test.ts",
     "reason": "process"
   },

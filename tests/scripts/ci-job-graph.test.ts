@@ -89,6 +89,27 @@ describe('jobGraph on this repo', () => {
   });
 });
 
+describe('scripts/ci/full-matrix.json', () => {
+  const contract: Record<string, string[]> = JSON.parse(readFileSync('scripts/ci/full-matrix.json', 'utf8'));
+  const rehearsal = contract['release-rehearsal.yml'] ?? [];
+
+  it('lists each job of a rehearsal tag as a literal, with the Windows suites and the Windows token-eval shards', () => {
+    expect(rehearsal).toEqual([...called('ci', FULL_CI), ...called('token-eval', FULL_TOKEN_EVAL), 'rehearse']);
+    expect(rehearsal).toHaveLength(40);
+    for (const name of SUITE) expect(rehearsal).toContain(`ci / ${name}`);
+    expect(rehearsal).toContain(`ci / ${WIN_HERMES}`);
+  });
+
+  it('has no duplicate and no conditional name', () => {
+    expect(new Set(rehearsal).size).toBe(rehearsal.length);
+    for (const name of rehearsal) expect(name, name).not.toMatch(/\?$/);
+  });
+
+  it('agrees with what the workflow files resolve for a tag, so a change to either side fails here', () => {
+    expect(jobGraph('.').tag['release-rehearsal.yml']).toEqual(rehearsal);
+  });
+});
+
 describe('every workflow file', () => {
   const files = readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f));
 

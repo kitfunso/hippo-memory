@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/surface/hooks-install/**'
       - 'src/surface/cli/hook.ts'
+      - 'src/surface/cli/init.ts'
       - 'src/surface/cli/hook-runtime.ts'
       - 'src/surface/cli/hooks/**'
       - 'src/entry/json-hooks.ts'
@@ -35,6 +36,5 @@ jobs:
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
-      - name: Vitest
-        shell: bash
-        run: npm run test:eval -- --project harness
+      - name: Hook cases of the harness
+        run: node scripts/ci/hook-harness.mjs

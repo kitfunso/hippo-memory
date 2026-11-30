@@ -231,37 +231,37 @@ function option(name) {
   return at < 0 ? null : (process.argv[at + 1] ?? '');
 }
 
-function main() {
-  const graph = jobGraph();
-  const event = option('event');
-  const workflow = option('workflow');
-  const rows = Object.entries(graph).flatMap(([scenario, byFile]) =>
-    Object.entries(byFile).flatMap(([file, names]) => names.map((job) => ({ event: scenario, workflow: file, job }))),
-  );
-  const shown = rows.filter((r) => (!event || r.event === event) && (!workflow || r.workflow === workflow));
-  const runFile = option('check-run');
-  if (runFile === null) {
-    console.log(
-      process.argv.includes('--json')
-        ? JSON.stringify(shown, null, 2)
-        : shown.map((r) => `${r.event}\t${r.workflow}\t${r.job}`).join('\n'),
-    );
-    return;
-  }
-  if (!event || !workflow) throw new Error('--check-run needs --event and --workflow');
+function checkRun(workflow, runFile) {
+  const contract = JSON.parse(readFileSync(new URL('./full-matrix.json', import.meta.url), 'utf8'));
+  const expected = contract[workflow];
+  if (!expected) throw new Error(`scripts/ci/full-matrix.json has no job list for ${workflow}`);
   const runJobs = readFileSync(runFile, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-  const expected = shown.map((r) => r.job).filter((job) => !job.endsWith('?'));
   const missing = missingJobs(expected, runJobs);
   if (missing.length) {
-    console.error(
-      `job-graph: ${missing.length} of ${expected.length} jobs of ${workflow} for ${event} did not run:\n${missing.join('\n')}`,
-    );
+    const list = missing.join('\n');
+    console.error(`job-graph: ${missing.length} of ${expected.length} jobs of ${workflow} did not run:\n${list}`);
     process.exit(1);
   }
-  console.log(`job-graph: all ${expected.length} jobs of ${workflow} for ${event} ran`);
+  console.log(`job-graph: all ${expected.length} jobs of ${workflow} ran`);
+}
+
+function main() {
+  const runFile = option('check-run');
+  if (runFile !== null) return checkRun(option('workflow') ?? '', runFile);
+  const event = option('event');
+  const workflow = option('workflow');
+  const rows = Object.entries(jobGraph()).flatMap(([scenario, byFile]) =>
+    Object.entries(byFile).flatMap(([file, names]) => names.map((job) => ({ event: scenario, workflow: file, job }))),
+  );
+  const shown = rows.filter((r) => (!event || r.event === event) && (!workflow || r.workflow === workflow));
+  console.log(
+    process.argv.includes('--json')
+      ? JSON.stringify(shown, null, 2)
+      : shown.map((r) => `${r.event}\t${r.workflow}\t${r.job}`).join('\n'),
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
