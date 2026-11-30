@@ -6,13 +6,16 @@ import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js
 import { listRecallEntries } from '../../src/store/sqlite/recall/search-rows.js';
 import { loadSearchEntries, writeEntry, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { createRequire } from 'node:module';
-import { closeHippoDb, openHippoDb, setMeta } from '../../src/db/index.js';
+import { closeHippoDb, openHippoDb, setMeta, type DatabaseSyncLike } from '../../src/db/index.js';
+import type { RecallSearchEntriesOptions } from '../../src/base/ports/store/sharing.js';
+import { ftsAnyPhrase } from '../../src/store/sqlite/recall/fts-phrase.js';
 import { LIKE_WINDOW_TERMS } from '../../src/store/rules/windows.js';
 import { tokenize } from '../../src/base/util/tokenize.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { recordStatements } from '../_helpers/count-statements.js';
+import { countMatching, recordStatements } from '../_helpers/count-statements.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 afterEach(() => {
@@ -310,4 +313,226 @@ describe('loadSearchEntries paths', () => {
     const results = loadSearchEntries(root, 'zzzznonexistenttokenxxxxxx qqqqqqq', 10, 'default');
     expect(results.length).toBe(10);
   });
+});
+
+interface SeededRow {
+  readonly content: string;
+  readonly tenant?: string;
+  readonly scope?: string | null;
+  readonly archived?: boolean;
+}
+
+interface MatchedRow {
+  id: string;
+  tenant_id: string;
+  scope: string | null;
+  kind: string;
+}
+
+function seedRows(db: DatabaseSyncLike, rows: readonly SeededRow[]): void {
+  db.exec('BEGIN');
+  for (const row of rows) {
+    const entry = createMemory(row.content, {
+      layer: Layer.Buffer,
+      confidence: 'observed',
+      kind: 'raw',
+      tenantId: row.tenant ?? 'default',
+      scope: row.scope ?? null,
+    });
+    writeEntryDbOnly(db, entry);
+    if (row.archived) db.prepare(`UPDATE memories SET kind = 'archived' WHERE id = ?`).run(entry.id);
+  }
+  db.exec('COMMIT');
+}
+
+function matchesInTodaysOrder(db: DatabaseSyncLike, terms: readonly string[]): MatchedRow[] {
+  // SAFETY: the SELECT names every key of MatchedRow.
+  return db
+    .prepare(
+      `SELECT m.id AS id, m.tenant_id AS tenant_id, m.scope AS scope, m.kind AS kind
+       FROM memories m JOIN memories_fts f ON f.id = m.id WHERE memories_fts MATCH ?
+       ORDER BY bm25(memories_fts), m.updated_at DESC, m.content ASC, m.id ASC`,
+    )
+    .all(ftsAnyPhrase(terms)) as MatchedRow[];
+}
+
+function admitted(tenant: string, scope: string | undefined): (row: MatchedRow) => boolean {
+  const inScope = (row: MatchedRow): boolean =>
+    scope === undefined
+      ? row.scope === null || (row.scope !== 'unknown:legacy' && !row.scope.includes(':private:'))
+      : row.scope === scope;
+  return (row) => row.tenant_id === tenant && row.kind !== 'archived' && inScope(row);
+}
+
+interface FtsRecall {
+  readonly ids: string[];
+  readonly expected: string[];
+  readonly fellBack: boolean;
+}
+
+function recallAgainstToday(
+  db: DatabaseSyncLike,
+  terms: readonly string[],
+  limit: number,
+  scope?: string,
+): FtsRecall {
+  const options: RecallSearchEntriesOptions = { limit, tenantId: 'default', requestedScope: scope };
+  const { result, statements } = recordStatements(() => listRecallEntries(db, terms.join(' '), options));
+  const expected = matchesInTodaysOrder(db, terms)
+    .filter(admitted('default', scope))
+    .slice(0, limit)
+    .map((row) => row.id);
+  return {
+    ids: result.map((e) => e.id),
+    expected,
+    fellBack: countMatching(statements, 'bm25(memories_fts)') > 0,
+  };
+}
+
+const padded = (word: string, pad: number): string => `${word} ${'pad '.repeat(pad)}`.trim();
+const byLength = (word: string, count: number, extra: Partial<SeededRow> = {}): SeededRow[] =>
+  Array.from({ length: count }, (_, i) => ({ content: padded(word, i + 1), ...extra }));
+const worseThan = (rows: readonly SeededRow[]): SeededRow[] =>
+  rows.map((r) => ({ ...r, content: `${r.content} ${'tail '.repeat(150)}`.trim() }));
+
+describe('FTS candidates read the top rows first', () => {
+  let root: string;
+  let db: DatabaseSyncLike;
+  beforeEach(() => {
+    root = makeRoot('fts-top');
+    db = openHippoDb(root);
+  });
+  afterEach(() => {
+    closeHippoDb(db);
+    removeDir(root);
+  });
+
+  it('many matches with the limit hit: the top rows answer alone, in the order of a full sort', () => {
+    seedRows(db, [...byLength('alpha', 120), { content: 'unrelated row' }]);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(false);
+  });
+
+  it('fewer matches than the top rows hold: the top rows hold every match', () => {
+    seedRows(db, [...byLength('alpha', 4), ...byLength('beta', 30)]);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(4);
+    expect(run.fellBack).toBe(false);
+  });
+
+  it('rows of equal bm25 at the boundary go to the full sort', () => {
+    seedRows(db, Array.from({ length: 40 }, () => ({ content: 'alpha beta' })));
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(true);
+  });
+
+  it.each([
+    [2, false],
+    [5, true],
+  ])('a tie only past the boundary: limit %i falls back %s', (limit, fellBack) => {
+    seedRows(db, [
+      ...Array.from({ length: 3 }, () => ({ content: 'alpha' })),
+      ...Array.from({ length: 40 }, () => ({ content: 'alpha pad pad pad pad' })),
+    ]);
+    const run = recallAgainstToday(db, ['alpha'], limit);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(limit);
+    expect(run.fellBack).toBe(fellBack);
+  });
+
+  it('most matches in another tenant: fewer than the limit pass, so the full sort answers', () => {
+    seedRows(db, [...byLength('alpha', 60, { tenant: 'other' }), ...worseThan(byLength('alpha', 5))]);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(true);
+  });
+
+  it('some of the top rows pass but fewer than the limit: the full sort answers', () => {
+    const rows = byLength('alpha', 60).map((r, i) => ({ ...r, tenant: i < 2 || i > 40 ? 'default' : 'other' }));
+    seedRows(db, rows);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(true);
+  });
+
+  it('half the matches in another tenant, the limit still filled from the top rows', () => {
+    const rows = byLength('alpha', 120).map((r, i) => ({ ...r, tenant: i % 2 === 0 ? 'default' : 'other' }));
+    seedRows(db, rows);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(false);
+  });
+
+  it('an alias scope that keeps few of the top rows goes to the full sort', () => {
+    seedRows(db, [
+      ...byLength('alpha', 60, { scope: 'proj:b' }),
+      ...worseThan(byLength('alpha', 5, { scope: 'proj:a' })),
+    ]);
+    const run = recallAgainstToday(db, ['alpha'], 5, 'proj:a');
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(true);
+  });
+
+  it('the default scope denial keeps the order of the full sort', () => {
+    seedRows(db, [
+      ...byLength('alpha', 30, { scope: 'unknown:legacy' }),
+      ...byLength('alpha', 30, { scope: 'slack:private:C1' }),
+      ...worseThan(byLength('alpha', 8)),
+    ]);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(true);
+  });
+
+  it('archived rows ranked first are left out and the full sort fills the limit', () => {
+    seedRows(db, [...byLength('alpha', 30, { archived: true }), ...worseThan(byLength('alpha', 6))]);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(true);
+  });
+});
+
+describe('FTS candidates: random stores, terms and limits', () => {
+  const VOCAB = ['alpha', 'beta', 'gamma', 'delta'];
+  const row = both(both(arr(pick(VOCAB), 1, 4), int(0, 1)), both(int(0, 2), int(0, 7)));
+  const store = both(arr(row, 0, 40), both(arr(pick(VOCAB), 1, 2), both(int(1, 4), int(0, 2))));
+  const scopeOf = (choice: number): string | undefined => (choice === 0 ? undefined : choice === 1 ? 'proj:a' : 'proj:b');
+
+  it('the answer is the first rows of the full sort, whichever path ran', async () => {
+    const paths = { top: 0, fullSort: 0 };
+    await forAll(20261130, 80, store, ([rows, [terms, [limit, scopeChoice]]]) => {
+      const root = makeRoot('fts-top-property');
+      const db = openHippoDb(root);
+      try {
+        seedRows(
+          db,
+          rows.map(([[words, tenant], [scope, archivedRoll]]) => ({
+            content: words.join(' '),
+            tenant: tenant === 0 ? 'default' : 'other',
+            scope: scope === 0 ? null : scopeOf(scope),
+            archived: archivedRoll === 0,
+          })),
+        );
+        const run = recallAgainstToday(db, [...new Set(terms)], limit, scopeOf(scopeChoice));
+        if (run.expected.length === 0) return;
+        paths[run.fellBack ? 'fullSort' : 'top']++;
+        expect(run.ids).toEqual(run.expected);
+      } finally {
+        closeHippoDb(db);
+      }
+    });
+    expect(paths.top).toBeGreaterThan(0);
+    expect(paths.fullSort).toBeGreaterThan(0);
+  }, 30_000);
 });
