@@ -109,6 +109,7 @@ export {
 } from './base/scope/role.js';
 export type { Role, RoleFromGroups, RoleGroups, RoleLevel } from './base/scope/role.js';
 export { admitProjectWrite } from './api/project-write-gate.js';
+export { assertGrantableScope } from './base/scope/recall-scope.js';
 export type { ProjectWriteCall, ProjectWriteGate } from './api/types.js';
 // ServeOptions takes a HippoStore; the rest of the store contract is on hippo-memory/store-kit.
 export type { HippoStore } from './base/ports/store-index.js';

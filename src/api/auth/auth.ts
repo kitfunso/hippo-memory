@@ -1,7 +1,7 @@
 // API key management: create, list, revoke, and grant or ungrant restricted scopes.
 
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../base/errors/api-errors.js';
-import { isRestrictedScope } from '../../base/scope/recall-scope.js';
+import { assertGrantableScope } from '../../base/scope/recall-scope.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
 import { DEFAULT_KEY_TTL_DAYS, mintApiKey } from '../../base/scope/api-key.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
@@ -369,20 +369,7 @@ async function changeGrant(
   if (ctx.actor.role !== 'admin') {
     throw new ForbiddenError('Only an admin key can change scope grants');
   }
-  if (op === 'auth_grant' && /^personal:/i.test(scope)) {
-    throw new BadRequestError(
-      `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
-    );
-  }
-  // Ungrant takes the text as stored, so a grant written before this rule can still be removed.
-  if (op === 'auth_grant' && scope !== scope.trim()) {
-    throw new BadRequestError('scope must not start or end with a space');
-  }
-  if (!isRestrictedScope(scope)) {
-    throw new BadRequestError(
-      `${scope} is not a restricted scope; it is already readable by default`,
-    );
-  }
+  assertGrantableScope(scope, op === 'auth_grant' ? 'grant' : 'ungrant');
   const change = { tenantId: ctx.tenantId, keyId, scope, op, actor: ctx.actor.subject };
   await ctx.store.keyWrites.changeApiKey('scope', change);
 
