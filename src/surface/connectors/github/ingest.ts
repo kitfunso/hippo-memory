@@ -6,6 +6,7 @@
 import type { ConnectorRememberOptions } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { rememberWithEventLog, type ConnectorContext, type IngestResult } from '../ingest.js';
+import type { DeliveryHold } from '../delivery-hold.js';
 import { githubArtifactRef, type GitHubItem } from './ref.js';
 import { computeIdempotencyKey } from './signature.js';
 import {
@@ -43,6 +44,7 @@ export interface IngestInput {
   ownsBareRefs?: boolean;
   /** GitHub user ids GITHUB_TRUSTED_USER_IDS vouches for: their items skip the author rule, never the check. */
   trustedUserIds?: ReadonlySet<number>;
+  hold?: DeliveryHold;
 }
 
 function transformEvent(
@@ -133,5 +135,6 @@ export async function ingestEvent(
     ctx,
     event,
     transformEvent(input.event, input.host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS),
+    input.hold,
   );
 }

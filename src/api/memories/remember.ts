@@ -4,6 +4,7 @@ import type {
   ConnectorEvent,
   ConnectorWrite,
   ConnectorWriteOutcome,
+  DeliveryClaim,
 } from '../../base/ports/store.js';
 import {
   createMemory,
@@ -74,6 +75,7 @@ export interface ConnectorRememberOptions extends RememberOptions {
   /** The connector event this write answers. The store logs it in the memory's own transaction;
    * an event logged before stores nothing and answers `duplicate`. */
   event?: ConnectorEvent;
+  claim?: DeliveryClaim;
   /** The connector's own rule holds the write for review whatever the check finds, as GitHub
    * does for an outside author. */
   hold?: { readonly reason: string };
@@ -359,6 +361,7 @@ export async function rememberUntrusted(
     actor: ctx.actor.subject,
     event: opts.event,
     quarantine: prepared.quarantine,
+    claim: opts.claim,
   });
   await autoSleepAfterWrite(ctx);
   return rememberResult(ctx, prepared, written);

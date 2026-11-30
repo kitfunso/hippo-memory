@@ -1,6 +1,7 @@
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { rememberWithEventLog, type ConnectorContext, type IngestResult } from '../ingest.js';
 import { messageToRememberOpts } from './transform.js';
+import type { DeliveryHold } from '../delivery-hold.js';
 import type { ChannelMeta } from './scope.js';
 import type { SlackMessageEvent } from './types.js';
 
@@ -10,6 +11,7 @@ export interface IngestInput {
   message: SlackMessageEvent;
   /** Slack event_id for the envelope (or for backfill, a synthesized stable id). */
   eventId: string;
+  hold?: DeliveryHold;
 }
 
 /** Ingests a Slack message as a kind='raw' memory once per event id (Slack redelivers within a
@@ -31,5 +33,5 @@ export async function ingestMessage(
     return { status: seen.memoryId === null ? 'skipped' : 'duplicate', memoryId: seen.memoryId };
   }
 
-  return rememberWithEventLog(ctx, event, messageToRememberOpts(input));
+  return rememberWithEventLog(ctx, event, messageToRememberOpts(input), input.hold);
 }

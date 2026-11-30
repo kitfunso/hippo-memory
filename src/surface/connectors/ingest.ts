@@ -6,6 +6,7 @@ import type { ConnectorEvent, OptionalGroup, StoreWith } from '../../base/ports/
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
+import { withHold, type DeliveryHold } from './delivery-hold.js';
 
 /** The groups every connector reaches: its event log, and the writes that commit with an event. */
 export const CONNECTOR_GROUPS = [
@@ -36,11 +37,13 @@ export async function rememberWithEventLog(
   ctx: ConnectorContext,
   event: ConnectorEvent,
   opts: ConnectorRememberOptions | null,
+  hold?: DeliveryHold,
 ): Promise<IngestResult> {
-  if (!opts) return markSkipped(ctx, event);
+  if (!opts) return markSkipped(ctx, event, hold);
   try {
-    // No actor fallback: every caller builds ctx with its connector subject.
-    const result = await rememberUntrusted(ctx, { ...opts, event });
+    const result = await withHold(hold, (claim) =>
+      rememberUntrusted(ctx, { ...opts, event, claim }),
+    );
     // Another worker logged this key between the pre-check and the write: its memory stands and
     // ours was not stored.
     if (result.duplicate) {
@@ -49,12 +52,16 @@ export async function rememberWithEventLog(
     return { status: 'ingested', memoryId: result.id };
   } catch (e) {
     // A tombstone refusal is permanent, so a DLQ retry would hit it forever.
-    if (e instanceof RejectedValueError) return markSkipped(ctx, event);
+    if (e instanceof RejectedValueError) return markSkipped(ctx, event, hold);
     throw e;
   }
 }
 
-async function markSkipped(ctx: ConnectorContext, event: ConnectorEvent): Promise<IngestResult> {
-  await ctx.store.connectorEvents.markEventSeen(event);
+async function markSkipped(
+  ctx: ConnectorContext,
+  event: ConnectorEvent,
+  hold: DeliveryHold | undefined,
+): Promise<IngestResult> {
+  await withHold(hold, (claim) => ctx.store.connectorEvents.markEventSeen(event, undefined, claim));
   return { status: 'skipped', memoryId: null };
 }

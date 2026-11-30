@@ -1,12 +1,14 @@
 import { rawArchiveForEvent } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import type { ConnectorContext } from '../ingest.js';
+import { withHold, type DeliveryHold } from '../delivery-hold.js';
 
 export interface DeletionInput {
   teamId: string;
   channelId: string;
   deletedTs: string;
   eventId: string;
+  hold?: DeliveryHold;
 }
 
 export type DeletionStatus = 'archived' | 'not_found' | 'duplicate';
@@ -34,10 +36,10 @@ export async function handleMessageDeleted(
   const memoryId = target.memoryId;
   if (!memoryId) {
     // No row to archive: the event is still marked seen, so a retry answers 'duplicate'.
-    await events.markEventSeen(event);
+    await withHold(input.hold, (claim) => events.markEventSeen(event, undefined, claim));
     return { status: 'not_found', memoryId: null };
   }
   const reason = `source_deleted:slack:${input.teamId}:${input.channelId}:${input.deletedTs}`;
-  await rawArchiveForEvent(ctx, memoryId, reason, event);
+  await withHold(input.hold, (claim) => rawArchiveForEvent(ctx, memoryId, reason, event, claim));
   return { status: 'archived', memoryId };
 }
