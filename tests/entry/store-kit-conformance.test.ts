@@ -11,7 +11,7 @@ runPackagedConformance();
 
 const FROZEN_AT = '2026-03-01T12:00:00.000Z';
 const AUDIT_GROUPS = ['store conformance: audit reads', 'store conformance: audit actor match'];
-const OTHER_GROUPS = ['store conformance: key writes'];
+const OTHER_GROUPS = ['store conformance: key writes', 'store conformance: held writes'];
 const TIED_STORES = [
   ['sqliteStore', (): HippoStore => sqliteStore(makeRoot('tied-conformance'))],
   ['the port-only store', (): HippoStore => portOnlyStore(makeRoot('tied-conformance'))],

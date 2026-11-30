@@ -1,7 +1,17 @@
 // The store-kit suite an add-on runs against its own HippoStore. It takes the test runner's
 // describe, it and expect, so the package imports no test framework.
 import { NotFoundError } from '../base/errors/api-errors.js';
+import { DeliveryHeldError } from '../base/errors/delivery-held.js';
+import { createMemory, type MemoryEntry } from '../base/memory/entry.js';
+import { DEFAULT_HALF_LIFE_DAYS } from '../base/memory/strength.js';
 import { hasGroup, type HippoStore } from '../base/ports/store-index.js';
+import type {
+  ConnectorDeadLetter,
+  ConnectorEvent,
+  ConnectorEvents,
+  DeliveryClaim,
+  HeldWrites,
+} from '../base/ports/store.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
 
 interface Expectation<T> {
@@ -306,8 +316,223 @@ function auditActorChecks(
   });
 }
 
+const CONNECTOR_ACTOR = 'connector:slack';
+const HELD_TENANT = 'conf-held';
+const OTHER_HELD_TENANT = 'conf-held-other';
+
+const heldMessage = (() => {
+  const refusal = new DeliveryHeldError('slack');
+  return `${refusal.name}: ${refusal.message}`;
+})();
+
+const slackEvent = (eventId: string): ConnectorEvent => ({ connector: 'slack', eventId });
+
+const deliveryHold = (key: string): DeliveryClaim => ({
+  connector: 'slack',
+  key,
+  nowMs: 0,
+  ttlMs: 1000,
+});
+
+const rawRow = (
+  content: string,
+  tenantId: string,
+  artifactRef: string | null = null,
+): MemoryEntry =>
+  createMemory(
+    content,
+    { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, kind: 'raw', tenantId, artifactRef },
+    new Date(AT),
+  );
+
+const rawArchiveOf = (id: string, event: ConnectorEvent) => ({
+  id,
+  tenantId: HELD_TENANT,
+  event,
+  actor: CONNECTOR_ACTOR,
+  ownScope: null,
+  role: 'admin' as const,
+  reason: 'source deleted',
+});
+
+const parkable: ConnectorDeadLetter = {
+  connector: 'slack',
+  tenantId: HELD_TENANT,
+  rawPayload: '{',
+  error: 'invalid JSON',
+  bucket: 'parse_error',
+  signature: null,
+};
+
+async function withHeldStore(
+  open: () => Promise<HippoStore> | HippoStore,
+  run: (held: HeldStore) => Promise<void>,
+) {
+  await withStore(open, async (store) => {
+    if (hasGroup(store, 'heldWrites') && hasGroup(store, 'connectorEvents')) {
+      await run({ held: store.heldWrites, events: store.connectorEvents, store });
+    }
+  });
+}
+
+const isFree = (events: ConnectorEvents, key: string) =>
+  events.claimDelivery({ ...deliveryHold(key), nowMs: 1 });
+
+const keptOf = async (store: HippoStore, ...rows: MemoryEntry[]) =>
+  (
+    await store.entriesByIds(
+      rows.map((row) => row.id),
+      HELD_TENANT,
+    )
+  )
+    .map((row) => row.id)
+    .join();
+
+type Expect = ConformanceRunner['expect'];
+
+interface HeldStore {
+  readonly held: HeldWrites;
+  readonly events: ConnectorEvents;
+  readonly store: HippoStore;
+}
+
+async function expectWriteHolds(expect: Expect, { held, events, store }: HeldStore): Promise<void> {
+  const first = rawRow('first held write', HELD_TENANT);
+  const second = rawRow('second held write', HELD_TENANT);
+  const written = await held.writeConnectorEntry(
+    { entry: first, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_w1') },
+    deliveryHold('sig-w'),
+  );
+  expect(JSON.stringify(written)).toBe('{"outcome":"written"}');
+  expect(await isFree(events, 'sig-w')).toBe(false);
+  const stopped = await failureOf(() =>
+    held.writeConnectorEntry(
+      { entry: second, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_w2') },
+      deliveryHold('sig-w'),
+    ),
+  );
+  expect(stopped).toBe(heldMessage);
+  expect(await keptOf(store, first, second)).toBe(first.id);
+}
+
+async function expectMarkHolds(expect: Expect, { held, events }: HeldStore): Promise<void> {
+  const marked = await held.markEventSeen(slackEvent('Ev_m1'), undefined, deliveryHold('sig-m'));
+  expect(JSON.stringify(marked)).toBe('{"duplicate":false,"archived":0}');
+  expect(await isFree(events, 'sig-m')).toBe(false);
+  const stopped = await failureOf(() =>
+    held.markEventSeen(slackEvent('Ev_m2'), undefined, deliveryHold('sig-m')),
+  );
+  expect(stopped).toBe(heldMessage);
+}
+
+async function expectParkHolds(expect: Expect, { held, events }: HeldStore): Promise<void> {
+  await held.parkDeadLetter(parkable, deliveryHold('sig-p'));
+  expect(await isFree(events, 'sig-p')).toBe(false);
+  const stopped = await failureOf(() => held.parkDeadLetter(parkable, deliveryHold('sig-p')));
+  expect(stopped).toBe(heldMessage);
+  const parked = await events.deadLetters('slack', HELD_TENANT, { limit: 10 });
+  expect(String(parked.length)).toBe('1');
+}
+
+async function expectArchiveHolds(
+  expect: Expect,
+  { held, events, store }: HeldStore,
+): Promise<void> {
+  const line = rawRow('raw slack line', HELD_TENANT, 'slack://T1/C1/1700.000001');
+  const other = rawRow('another raw slack line', HELD_TENANT, 'slack://T1/C1/1700.000002');
+  await store.entryWrites.writeEntry({ entry: line, actor: 'conformance' });
+  await store.entryWrites.writeEntry({ entry: other, actor: 'conformance' });
+  await held.archiveConnectorEntry(
+    rawArchiveOf(line.id, slackEvent('Ev_a1')),
+    deliveryHold('sig-a'),
+  );
+  expect(await isFree(events, 'sig-a')).toBe(false);
+  const stopped = await failureOf(() =>
+    held.archiveConnectorEntry(rawArchiveOf(other.id, slackEvent('Ev_a2')), deliveryHold('sig-a')),
+  );
+  expect(stopped).toBe(heldMessage);
+  expect(await keptOf(store, line, other)).toBe(other.id);
+}
+
+async function expectDuplicateHolds(
+  expect: Expect,
+  { held, events, store }: HeldStore,
+): Promise<void> {
+  const first = rawRow('first under the event', HELD_TENANT);
+  const again = rawRow('second under the same event', HELD_TENANT);
+  const third = rawRow('third under a new event', HELD_TENANT);
+  const written = await held.writeConnectorEntry(
+    { entry: first, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_d') },
+    deliveryHold('sig-d1'),
+  );
+  expect(JSON.stringify(written)).toBe('{"outcome":"written"}');
+  const duplicate = await held.writeConnectorEntry(
+    { entry: again, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_d') },
+    deliveryHold('sig-d2'),
+  );
+  expect(JSON.stringify(duplicate)).toBe(
+    JSON.stringify({ outcome: 'duplicate', memoryId: first.id }),
+  );
+  expect(await isFree(events, 'sig-d2')).toBe(false);
+  const stopped = await failureOf(() =>
+    held.writeConnectorEntry(
+      { entry: third, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_d3') },
+      deliveryHold('sig-d2'),
+    ),
+  );
+  expect(stopped).toBe(heldMessage);
+  expect(await keptOf(store, first, again, third)).toBe(first.id);
+}
+
+async function expectFailedWritesFree(
+  expect: Expect,
+  { held, events, store }: HeldStore,
+): Promise<void> {
+  const owned = rawRow('held by another tenant', OTHER_HELD_TENANT);
+  await store.entryWrites.writeEntry({ entry: owned, actor: 'conformance' });
+  const clash = { ...rawRow('under the id another tenant holds', HELD_TENANT), id: owned.id };
+  const refused = await failureOf(() =>
+    held.writeConnectorEntry(
+      { entry: clash, actor: CONNECTOR_ACTOR, event: slackEvent('Ev_c') },
+      deliveryHold('sig-c'),
+    ),
+  );
+  expect(refused?.startsWith('ConflictError: ')).toBe(true);
+  expect(await isFree(events, 'sig-c')).toBe(true);
+  const missing = await failureOf(() =>
+    held.archiveConnectorEntry(
+      rawArchiveOf('mem_missing', slackEvent('Ev_n')),
+      deliveryHold('sig-n'),
+    ),
+  );
+  expect(missing?.startsWith('NotFoundError: ')).toBe(true);
+  expect(await isFree(events, 'sig-n')).toBe(true);
+}
+
+function heldWriteChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: held writes', () => {
+    it('takes the hold in the write, and a held key stops each write with DeliveryHeldError', () =>
+      withHeldStore(open, async (parts) => {
+        await expectWriteHolds(expect, parts);
+        await expectMarkHolds(expect, parts);
+        await expectParkHolds(expect, parts);
+        await expectArchiveHolds(expect, parts);
+      }));
+
+    it('takes the hold on a write that answers duplicate, so a copy under the same key is held', () =>
+      withHeldStore(open, (parts) => expectDuplicateHolds(expect, parts)));
+
+    it('takes no hold when the write fails', () =>
+      withHeldStore(open, (parts) => expectFailedWritesFree(expect, parts)));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
- * empty store for each. */
+ * empty store for each. A store that sets `heldWrites` also passes the checks on its four held
+ * writes. */
 export function runStoreConformance(
   runner: ConformanceRunner,
   open: () => Promise<HippoStore> | HippoStore,
@@ -347,4 +572,5 @@ export function runStoreConformance(
 
   auditReadChecks(runner, open);
   auditActorChecks(runner, open);
+  heldWriteChecks(runner, open);
 }
