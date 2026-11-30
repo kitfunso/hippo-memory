@@ -1,17 +1,3 @@
-/**
- * B4 v1.12.6: parse-failure tenant attribution.
- *
- * Pre-v1.12.6 the JSON.parse-catch path in POST /v1/connectors/slack/events
- * wrote DLQ rows with `tenantId = HIPPO_TENANT` regardless of the
- * originating workspace. On a multi-workspace install (slack_workspaces
- * non-empty), a parse failure from workspace A would silently leak into
- * the deployment's tenant DLQ instead of workspace A's tenant DLQ.
- *
- * Fix: the parse-failure path now resolves tenant via the regex-extracted
- * teamIdFromRaw + the same slack_workspaces table the happy path uses.
- * Unknown / un-extractable team → null → '__unroutable__' sentinel.
- */
-
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { serve, type ServerHandle } from '../../src/server.js';
@@ -161,5 +147,71 @@ describe('POST /v1/connectors/slack/events parse-failure tenant attribution', ()
 
     // Empty slack_workspaces → resolveTenant returns HIPPO_TENANT.
     expect(await rowsByTenant('single-deployment')).toHaveLength(1);
+  });
+
+  function registerTeam(teamId: string, tenantId: string): void {
+    const db = openHippoDb(root);
+    try {
+      db.prepare(`INSERT INTO slack_workspaces (team_id, tenant_id, added_at) VALUES (?, ?, ?)`).run(
+        teamId,
+        tenantId,
+        new Date().toISOString(),
+      );
+    } finally {
+      closeHippoDb(db);
+    }
+  }
+
+  async function postNonEnvelope(teamId: string): Promise<void> {
+    const body = JSON.stringify({
+      token: 'x',
+      type: 'app_rate_limited',
+      team_id: teamId,
+      minute_rate_limited: 1518467820,
+      api_app_id: 'A1',
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    await fetch(`http://127.0.0.1:${handle.port}/v1/connectors/slack/events`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': ts,
+        'x-slack-signature': sign(ts, body),
+      },
+      body,
+    });
+  }
+
+  it('S1. a non-envelope body naming a registered team parks in that team tenant', async () => {
+    registerTeam('T_ACME', 'acme');
+    vi.stubEnv('HIPPO_TENANT', 'deployment-default');
+
+    await postNonEnvelope('T_ACME');
+
+    expect(await rowsByTenant('acme')).toMatchObject([{ error: 'not an event_callback envelope', teamId: 'T_ACME' }]);
+    expect(await rowsByTenant('deployment-default')).toEqual([]);
+  });
+
+  it('S2. a non-envelope body naming an unregistered team on a multi-workspace install parks unassigned', async () => {
+    registerTeam('T_ACME', 'acme');
+    vi.stubEnv('HIPPO_TENANT', 'deployment-default');
+
+    await postNonEnvelope('T_OTHER');
+
+    expect(await rowsByTenant('__unroutable__')).toHaveLength(1);
+    expect(await rowsByTenant('deployment-default')).toEqual([]);
+    expect(await rowsByTenant('acme')).toEqual([]);
+  });
+
+  it('S3. a non-envelope body naming an unregistered team parks in the host tenant when SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK is set', async () => {
+    registerTeam('T_ACME', 'acme');
+    vi.stubEnv('HIPPO_TENANT', 'deployment-default');
+    vi.stubEnv('SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK', 'true');
+
+    await postNonEnvelope('T_OTHER');
+
+    expect(await rowsByTenant('deployment-default')).toHaveLength(1);
+    expect(await rowsByTenant('__unroutable__')).toEqual([]);
+    expect(await rowsByTenant('acme')).toEqual([]);
   });
 });

@@ -38,7 +38,7 @@ import { NO_TRUSTED_USER_IDS } from './transform.js';
 import { handleCommentDeleted as handleGitHubCommentDeleted } from './deletion.js';
 import { parkInDlq } from '../dlq.js';
 import { githubDlq, type DlqBucket } from './dlq.js';
-import { routingOf, type DlqRouting } from './routing.js';
+import { routingOf, routingOfParsed, type DlqRouting } from './routing.js';
 import { resolveTenant } from '../tenant-route.js';
 import { computeDeletionKey as computeGitHubDeletionKey } from './signature.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
@@ -256,13 +256,9 @@ async function parkAndAck(
 
 let warnedEnterpriseUnset = false;
 
-/** Parks a delivery from a server the set GITHUB_ENTERPRISE_URL does not name, by its header or by
- * the repository URL its signed payload carries; true when it did. With the setting unset, a GHES
- * delivery gets through and one warning per process says its keys carry no host. */
 async function parkedForHost(d: SignedDelivery): Promise<boolean> {
   const sent = headerHost(d.enterpriseHost);
   if (d.site.host === undefined) {
-    // Nothing parks without a host, so no parse here; parseEnvelopeOrPark parses the body once.
     if (sent !== undefined && !warnedEnterpriseUnset) {
       warnedEnterpriseUnset = true;
       log.warn(
@@ -273,19 +269,13 @@ async function parkedForHost(d: SignedDelivery): Promise<boolean> {
     return false;
   }
   const parsed = tryParseJson(d.rawBody);
-  // A payload with no repository URL passes: the header it matched already names the server.
   const payloadSays = payloadHost(parsed);
   const error =
     hostMismatch(sent, d.site) ??
     (payloadSays === undefined ? null : payloadMismatch(sent, payloadSays, d.site));
   if (error === null) return false;
-  // A parked delivery still answers 200, so this line is how an operator sees intake stop.
   log.warn(`github webhook: parked delivery ${d.deliveryId ?? '-'} as host_mismatch: ${error}`);
-  const body = parsed !== undefined && isGitHubWebhookEnvelope(parsed) ? parsed : null;
-  const routing: DlqRouting =
-    body === null ? { installationId: null, repoFullName: null } : routingOf(body);
-  const tenantId = body === null ? envTenant() : await resolveGitHubTenant(d, routing);
-  await parkAndAck(d, { ...routing, tenantId, error, bucket: 'host_mismatch' });
+  await parkByPayload(d, parsed, { error, bucket: 'host_mismatch' });
   return true;
 }
 
@@ -340,34 +330,32 @@ function resolveGitHubTenant(d: SignedDelivery, routing: DlqRouting): Promise<st
   );
 }
 
-/** Answers ping and parks every unusable body; returns the envelope only when ingest should go
- * on. */
+function routingInText(rawBody: string): DlqRouting {
+  const installation = rawBody.match(/"installation"\s*:\s*\{[^}]*"id"\s*:\s*(\d+)/);
+  const repo = rawBody.match(/"full_name"\s*:\s*"([^"]+)"/);
+  return { installationId: installation?.[1] ?? null, repoFullName: repo?.[1] ?? null };
+}
+
+async function parkByPayload(
+  d: SignedDelivery,
+  parsed: JsonValue | undefined,
+  park: { error: string; bucket: DlqBucket },
+): Promise<void> {
+  const routing = routingOfParsed(parsed);
+  const tenantId = await resolveGitHubTenant(d, routing);
+  const columns = parsed === undefined ? routingInText(d.rawBody) : routing;
+  await parkAndAck(d, { ...columns, tenantId, ...park });
+}
+
 async function parseEnvelopeOrPark(d: SignedDelivery): Promise<SignedEnvelope | null> {
-  // Cheap regex extraction of installation_id / repo for DLQ rows that fail to JSON.parse - gives
-  // operators something to triage.
-  const installationFromRaw = (() => {
-    const m = d.rawBody.match(/"installation"\s*:\s*\{[^}]*"id"\s*:\s*(\d+)/);
-    return m ? m[1] : null;
-  })();
-  const repoFromRaw = (() => {
-    const m = d.rawBody.match(/"full_name"\s*:\s*"([^"]+)"/);
-    return m ? m[1] : null;
-  })();
+  const parsed = tryParseJson(d.rawBody);
   const parkRaw = async (error: string, bucket: DlqBucket): Promise<null> => {
-    await parkAndAck(d, {
-      tenantId: envTenant(),
-      error,
-      bucket,
-      installationId: installationFromRaw,
-      repoFullName: repoFromRaw,
-    });
+    await parkByPayload(d, parsed, { error, bucket });
     return null;
   };
 
-  // Body was signed but caller omitted the audit header. Park.
   if (d.deliveryId === null) return parkRaw('missing X-GitHub-Delivery header', 'parse_error');
 
-  // Ping fires once at hook creation. Don't ingest, don't DLQ - just pong.
   if (d.eventName === 'ping') {
     sendJson(d.res, 200, { pong: true });
     return null;
@@ -377,13 +365,12 @@ async function parseEnvelopeOrPark(d: SignedDelivery): Promise<SignedEnvelope | 
     return parkRaw(`unhandled event: ${d.eventName ?? '(missing X-GitHub-Event)'}`, 'unhandled');
   }
 
-  const body = tryParseJson(d.rawBody);
-  if (body === undefined) return parkRaw('invalid JSON', 'parse_error');
+  if (parsed === undefined) return parkRaw('invalid JSON', 'parse_error');
 
-  if (!isGitHubWebhookEnvelope(body)) {
+  if (!isGitHubWebhookEnvelope(parsed)) {
     return parkRaw('not a GitHub webhook envelope', 'parse_error');
   }
-  return body;
+  return parsed;
 }
 
 interface DispatchGitHubEventOptions {
