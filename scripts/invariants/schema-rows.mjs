@@ -36,8 +36,8 @@ function primaryKeyRows(db, table, columns) {
     .map((column) => column.name);
   if (names.length === 0) return [];
   const { wr } = db.prepare('SELECT wr FROM pragma_table_list WHERE name = ?').get(table);
-  const aliasesRowid = names.length === 1 && columns.get(names[0]).type.toUpperCase() === 'INTEGER';
-  const never = wr === 1 || aliasesRowid || neverNull(columns, names);
+  const indexed = db.prepare("SELECT 1 FROM pragma_index_list(?) WHERE origin = 'pk'").get(table) !== undefined;
+  const never = wr === 1 || !indexed || neverNull(columns, names);
   return [row(table, 'pk', names.join(','), oneRowEach(table, names, never))];
 }
 

@@ -3855,7 +3855,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/entry/store-conformance.ts:ownRowsOf#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/entry/store-conformance.ts:ownRowsOf#1"
   },
   {
     "id": "I-0429",
@@ -3864,7 +3864,7 @@
     "source": "sort",
     "where": "src/store/sqlite/consolidation/sleep-scans.ts:84",
     "status": "broken",
-    "proof": "tests/invariants/sort-total-order.test.ts > keeps byCreatedThenId at 0 when a row is compared with itself"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > keeps byCreatedThenId at 0 when a row is compared with itself"
   },
   {
     "id": "I-0430",
@@ -3879,7 +3879,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/store/sqlite/entries/entry-mentions.ts:ftsMentionRows#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/entries/entry-mentions.ts:ftsMentionRows#1"
   },
   {
     "id": "I-0431",
@@ -3894,7 +3894,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 27 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that tie on created, on content and on id",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/store/sqlite/entries/entry-reads.ts:readEntriesInIdOrder#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/entries/entry-reads.ts:readEntriesInIdOrder#1"
   },
   {
     "id": "I-0432",
@@ -3909,7 +3909,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/store/sqlite/graph/graph-reads.ts:listNeighborRelations#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/graph/graph-reads.ts:listNeighborRelations#1"
   },
   {
     "id": "I-0433",
@@ -3924,7 +3924,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/store/sqlite/recall/candidates.ts:newestDrifted#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/candidates.ts:newestDrifted#1"
   },
   {
     "id": "I-0434",
@@ -3939,7 +3939,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/store/sqlite/recall/candidates.ts:readByInstant#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/candidates.ts:readByInstant#1"
   },
   {
     "id": "I-0435",
@@ -3954,7 +3954,7 @@
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
-    "proof": "tests/invariants/sort-total-order.test.ts > sort:src/store/sqlite/recall/candidates.ts:listAmbientCandidates#1"
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/candidates.ts:listAmbientCandidates#1"
   },
   {
     "id": "I-0436",

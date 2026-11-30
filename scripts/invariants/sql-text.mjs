@@ -47,26 +47,57 @@ export function flatSql(sql) {
   return flat.trimEnd();
 }
 
-export function indexOfWord(sql, word) {
-  for (let i = skipTrivia(sql, 0); i < sql.length; i = skipTrivia(sql, i)) {
-    if (sql[i] in CLOSERS) {
-      i = skipQuoted(sql, i);
+function tokensOf(sql) {
+  const found = [];
+  for (let i = 0; i < sql.length;) {
+    if (sql[i] === ' ') {
+      i++;
       continue;
     }
-    let end = i;
-    while (end < sql.length && WORD.test(sql[end])) end++;
-    if (end > i && sql.slice(i, end).toUpperCase() === word) return i;
-    i = Math.max(end, i + 1);
+    const start = i;
+    if (sql[i] in CLOSERS) i = skipQuoted(sql, i);
+    else if (WORD.test(sql[i])) while (i < sql.length && WORD.test(sql[i])) i++;
+    else i++;
+    found.push({ text: sql.slice(start, i), upper: sql.slice(start, i).toUpperCase(), start, end: i });
   }
-  return -1;
+  return found;
+}
+
+function afterName(tokens, at) {
+  let i = at + 1;
+  while (tokens[i]?.text === '.') i += 2;
+  return i;
+}
+
+function headerOf(tokens) {
+  let i = tokens.findIndex((token) => token.upper === 'TRIGGER') + 1;
+  if (tokens[i]?.upper === 'IF') i += 3;
+  const nameEnd = afterName(tokens, i);
+  let depth = 0;
+  let seenOn = false;
+  for (i = nameEnd; i < tokens.length; i++) {
+    const { text, upper } = tokens[i];
+    if (upper === 'OF' && tokens[i - 1].upper === 'UPDATE') {
+      i++;
+      while (tokens[i + 1]?.text === ',') i += 2;
+    } else if (upper === 'ON' && depth === 0 && !seenOn) {
+      seenOn = true;
+      i = afterName(tokens, i + 1) - 1;
+    } else if (text === '(') depth++;
+    else if (text === ')') depth--;
+    else if (upper === 'BEGIN' && depth === 0 && seenOn && tokens[i - 1].text !== '.') {
+      return { headerStart: tokens[nameEnd - 1].end, opener: tokens[i] };
+    }
+  }
+  throw new Error('no BEGIN opens the body of this trigger: ' + tokens.map((token) => token.text).join(' '));
 }
 
 export function triggerStatement(name, sql) {
   const flat = flatSql(sql);
-  const begin = indexOfWord(flat, 'BEGIN');
-  const header = flat.slice(flat.indexOf(name) + name.length, begin).trim();
+  const { headerStart, opener } = headerOf(tokensOf(flat));
+  const header = flat.slice(headerStart, opener.start).trim();
   const body = flat
-    .slice(begin + 'BEGIN'.length)
+    .slice(opener.end)
     .replace(/;?\s*END\s*;?$/, '')
     .trim();
   return `Trigger ${name} fires ${header}, and its body is: ${body}`;

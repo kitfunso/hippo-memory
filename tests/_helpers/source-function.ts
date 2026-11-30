@@ -70,7 +70,18 @@ async function importedValue(file: string, { spec, imported }: Import): Promise<
   return imported === '*' ? loaded : new Map(Object.entries(loaded)).get(imported);
 }
 
-export async function sourceExpression<F>(file: string, expression: string): Promise<F> {
+export interface SortSite {
+  readonly file: string;
+  readonly argument: string;
+  readonly local: readonly string[];
+}
+
+export async function sourceExpression<F>({ file, argument: expression, local }: SortSite): Promise<F> {
+  if (local.length > 0) {
+    throw new Error(
+      `${file}: the sort call uses ${local.join(', ')}, declared in an enclosing function, which a test cannot rebuild from the module`,
+    );
+  }
   const text = readFileSync(join(ROOT, file), 'utf8');
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const asked = ts.createSourceFile('expression.ts', `const site = (${expression});`, ts.ScriptTarget.Latest, true);

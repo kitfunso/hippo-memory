@@ -32,7 +32,7 @@ function proofsMissingFrom(rows: readonly Row[], collected: readonly Collected[]
     const wanted = title.join(' > ');
     const found = collected.some((test) => {
       const path = test.file.replaceAll('\\', '/');
-      return path.endsWith(`/${file}`) && (test.name === wanted || test.name.endsWith(` > ${wanted}`));
+      return path.endsWith(`/${file}`) && test.name === wanted;
     });
     return found ? [] : [`${row.id} (${row.key ?? ''}): ${row.proof} is not a test Vitest collects and runs`];
   });
@@ -52,6 +52,10 @@ describe('every proof the catalogue names is a test Vitest collects and does not
     expect(proofsMissingFrom(rows, there)).toEqual([]);
     expect(proofsMissingFrom(rows, [])).toHaveLength(1);
     expect(proofsMissingFrom(rows, [{ name: 'group > other', file: 'C:/repo/tests/a.test.ts' }])).toHaveLength(1);
+    expect(proofsMissingFrom(rows, [{ name: 'outer > group > case', file: 'C:/repo/tests/a.test.ts' }])).toHaveLength(
+      1,
+    );
+    expect(proofsMissingFrom(rows, [{ name: 'case', file: 'C:/repo/tests/a.test.ts' }])).toHaveLength(1);
     expect(proofsMissingFrom(rows, [{ name: 'group > case', file: 'C:/repo/tests/b.test.ts' }])).toHaveLength(1);
   });
 });

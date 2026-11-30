@@ -46,4 +46,30 @@ describe('triggerStatement', () => {
   it('drops the closing END of the trigger and keeps the END of the CASE', () => {
     expect(statement.endsWith("'b blank') END")).toBe(true);
   });
+
+  it('keeps a column named begin out of the body split', () => {
+    const sql = 'CREATE TRIGGER t1 AFTER UPDATE OF begin, x ON t BEGIN UPDATE t SET x = 1; END';
+    expect(triggerStatement('t1', sql)).toBe(
+      'Trigger t1 fires AFTER UPDATE OF begin, x ON t, and its body is: UPDATE t SET x = 1',
+    );
+  });
+
+  it('keeps a table named begin and a begin in the WHEN clause out of the body split', () => {
+    const sql =
+      'CREATE TRIGGER t2 BEFORE INSERT ON begin WHEN new.begin > 0 AND EXISTS (SELECT 1 FROM u WHERE begin = 1) BEGIN SELECT 1; END';
+    expect(triggerStatement('t2', sql)).toBe(
+      'Trigger t2 fires BEFORE INSERT ON begin WHEN new.begin > 0 AND EXISTS (SELECT 1 FROM u WHERE begin = 1), and its body is: SELECT 1',
+    );
+  });
+
+  it('keeps a quoted begin and a trigger name that holds a keyword out of the split', () => {
+    const sql = 'CREATE TRIGGER "on begin" AFTER UPDATE OF "begin" ON "t" BEGIN SELECT 1; END';
+    expect(triggerStatement('on begin', sql)).toBe(
+      'Trigger on begin fires AFTER UPDATE OF "begin" ON "t", and its body is: SELECT 1',
+    );
+  });
+
+  it('throws when no BEGIN opens a body', () => {
+    expect(() => triggerStatement('t3', 'CREATE TRIGGER t3 AFTER INSERT ON t')).toThrow('no BEGIN');
+  });
 });

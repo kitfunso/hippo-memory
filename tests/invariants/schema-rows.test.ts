@@ -10,6 +10,8 @@ db.exec(`
   CREATE TABLE strict_pk (k TEXT PRIMARY KEY NOT NULL);
   CREATE TABLE no_rowid (k TEXT PRIMARY KEY) WITHOUT ROWID;
   CREATE TABLE alias (id INTEGER PRIMARY KEY, name TEXT);
+  CREATE TABLE desc_key (id INTEGER PRIMARY KEY DESC, name TEXT);
+  CREATE TABLE int_key (id INT PRIMARY KEY, name TEXT);
   CREATE TABLE uniq (x TEXT UNIQUE, y TEXT NOT NULL UNIQUE);
   CREATE TABLE parent (id INTEGER PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, UNIQUE (a, b));
   CREATE TABLE child (
@@ -34,6 +36,13 @@ describe('the schema lister states a key or a foreign key only as far as the sch
     expect(statements).toContain('strict_pk holds at most one row for each key (k)');
     expect(statements).toContain('no_rowid holds at most one row for each key (k)');
     expect(statements).toContain('alias holds at most one row for each key (id)');
+  });
+
+  it('keeps the limit for INTEGER PRIMARY KEY DESC and INT PRIMARY KEY, which SQLite does not make a rowid alias', () => {
+    expect(statements).toContain('desc_key holds at most one row for each key (id) that has no NULL part');
+    expect(statements).toContain('int_key holds at most one row for each key (id) that has no NULL part');
+    db.exec('INSERT INTO desc_key (id) VALUES (NULL); INSERT INTO desc_key (id) VALUES (NULL);');
+    expect(db.prepare('SELECT count(*) AS n FROM desc_key WHERE id IS NULL').get()).toEqual({ n: 2 });
   });
 
   it('applies the same limit to a UNIQUE column that can hold NULL', () => {
