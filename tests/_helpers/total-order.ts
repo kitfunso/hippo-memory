@@ -42,6 +42,12 @@ function selections<T>(items: readonly T[], visit: (picked: readonly T[]) => voi
   extend();
 }
 
+export function diagonalViolations<T>(compare: Compare<T>, grid: readonly T[], show: (item: T) => string): string[] {
+  return grid
+    .filter((row) => compare(row, row) !== 0)
+    .map((row) => `compare(${show(row)}, itself) = ${compare(row, row)}`);
+}
+
 function pairViolations<T>(compare: Compare<T>, grid: readonly T[], show: (item: T) => string): string[] {
   const found: string[] = [];
   for (const a of grid) {

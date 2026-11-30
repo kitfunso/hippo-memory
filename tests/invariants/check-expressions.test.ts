@@ -31,4 +31,12 @@ describe('checkExpressions reads each CHECK of a CREATE TABLE statement', () => 
   it('finds none in a table without a CHECK', () => {
     expect(checkExpressions('CREATE TABLE t (a INTEGER PRIMARY KEY, check_in TEXT)')).toEqual([]);
   });
+
+  it('collapses whitespace outside quoted text only, so two different strings stay different', () => {
+    const [one] = checkExpressions("CREATE TABLE t (x TEXT CHECK (x  =\n 'a b'))");
+    const [two] = checkExpressions("CREATE TABLE t (x TEXT CHECK (x = 'a  b'))");
+    expect(one).toBe("x = 'a b'");
+    expect(two).toBe("x = 'a  b'");
+    expect(one).not.toBe(two);
+  });
 });

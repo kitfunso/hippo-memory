@@ -9,18 +9,25 @@ const STATUSES = ['proved', 'bounded', 'open', 'broken'];
 const LISTED = ['schema', 'sort', 'type', 'trigger', 'doc'];
 const DEFAULT_CATALOGUE = join(ROOT, 'tests/invariants/catalogue.json');
 
+const pairOf = (row) => `${row.source}|${row.key}`;
+
 function compare(listed, catalogue) {
-  const keys = new Set(listed.map((row) => row.key));
-  const catalogued = new Set(catalogue.map((row) => row.key).filter((key) => key !== undefined));
+  const keyed = catalogue.filter((row) => row.key !== undefined);
+  const listedPairs = new Set(listed.map(pairOf));
+  const cataloguedPairs = new Set(keyed.map(pairOf));
   const seen = new Set();
   const duplicates = [];
-  for (const { key } of catalogue) {
-    if (key !== undefined && seen.has(key)) duplicates.push(key);
-    seen.add(key);
+  for (const row of keyed) {
+    if (seen.has(pairOf(row))) duplicates.push(row.key);
+    seen.add(pairOf(row));
   }
   return {
-    missing: listed.filter((row) => inScope(row) && !catalogued.has(row.key)),
-    stale: catalogue.filter((row) => LISTED.includes(row.source) && !keys.has(row.key)).map((row) => row.key),
+    missing: listed.filter((row) => inScope(row) && !cataloguedPairs.has(pairOf(row))),
+    stale: keyed.filter((row) => LISTED.includes(row.source) && !listedPairs.has(pairOf(row))).map((row) => row.key),
+    keyedWithoutLister: keyed.filter((row) => !LISTED.includes(row.source)).map((row) => `${row.id} (${row.source})`),
+    keylessWithLister: catalogue
+      .filter((row) => LISTED.includes(row.source) && row.key === undefined)
+      .map((row) => row.id),
     duplicates,
   };
 }
@@ -78,10 +85,12 @@ function addMissing(catalogue, missing, path) {
   return added.length;
 }
 
-function report({ missing, stale, duplicates }) {
+function report({ missing, stale, duplicates, keyedWithoutLister, keylessWithLister }) {
   for (const row of missing) console.error(`missing from the catalogue: ${row.key}`);
   for (const key of stale) console.error(`in the catalogue but no longer listed: ${key}`);
   for (const key of duplicates) console.error(`listed twice in the catalogue: ${key}`);
+  for (const id of keyedWithoutLister) console.error(`has a key, but its source has no lister: ${id}`);
+  for (const id of keylessWithLister) console.error(`has no key, but its source has a lister: ${id}`);
   console.error(
     'Fix: `npm run invariants -- --add` appends the missing rows as open; write each one a statement and a status.',
   );
@@ -99,7 +108,7 @@ async function main(args) {
   }
   const counts = countsBySource(listed, catalogue, found.missing);
   console.log(args.includes('--json') ? JSON.stringify({ counts, ...found }) : renderTable(counts));
-  const failed = found.missing.length + found.stale.length + found.duplicates.length > 0;
+  const failed = Object.values(found).some((problems) => problems.length > 0);
   if (!args.includes('--check')) return 0;
   if (failed) report(found);
   else console.log('Invariant catalogue OK: every listed row in scope is catalogued.');

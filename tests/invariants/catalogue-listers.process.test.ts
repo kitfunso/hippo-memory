@@ -68,6 +68,48 @@ describe('npm run invariants', () => {
     expect(done.stderr).toContain('in the catalogue but no longer listed: sort:src/nowhere.ts:gone#1');
   });
 
+  it('matches a row by source and key: the same key under another lister source is missing and stale', () => {
+    const path = copyOfCatalogue('moved.json', (rows) =>
+      rows.map((row) => (row.key === SORT_KEY ? { ...row, source: 'type' } : row)),
+    );
+    const done = run('--check', '--catalogue', path);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain(`missing from the catalogue: ${SORT_KEY}`);
+    expect(done.stderr).toContain(`in the catalogue but no longer listed: ${SORT_KEY}`);
+  });
+
+  it('rejects a key on a row whose source has no lister, and does not count it as the listed row', () => {
+    const path = copyOfCatalogue('unlisted.json', (rows) =>
+      rows.map((row) => (row.key === SORT_KEY ? { ...row, source: 'defect' } : row)),
+    );
+    const done = run('--check', '--catalogue', path);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('has a key, but its source has no lister');
+    expect(done.stderr).toContain(`missing from the catalogue: ${SORT_KEY}`);
+  });
+
+  it('rejects a key on a manual row', () => {
+    const manual = { id: 'I-9998', key: 'transition:made-up', source: 'transition', status: 'open' };
+    const path = copyOfCatalogue('manual.json', (rows) => [...rows, manual]);
+    const done = run('--check', '--catalogue', path);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('I-9998 (transition)');
+  });
+
+  it('rejects a row from a lister source that has no key', () => {
+    const path = copyOfCatalogue('keyless.json', (rows) =>
+      rows.map((row) => {
+        if (row.key !== SORT_KEY) return row;
+        const { key: _key, ...keyless } = row;
+        return keyless;
+      }),
+    );
+    const done = run('--check', '--catalogue', path);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('has no key, but its source has a lister');
+    expect(done.stderr).toContain(`missing from the catalogue: ${SORT_KEY}`);
+  });
+
   it('appends a missing row as open with --add, after which --check passes', () => {
     const path = copyOfCatalogue('add.json', (rows) => rows.filter((row) => row.key !== SORT_KEY));
     expect(run('--add', '--catalogue', path).stdout).toContain('added 1 rows');

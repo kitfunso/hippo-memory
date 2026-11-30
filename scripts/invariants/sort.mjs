@@ -24,7 +24,7 @@ function scopeOf(node) {
   return names.length === 0 ? '<module>' : names.join('>');
 }
 
-function sortsIn(file) {
+export function sortsIn(file) {
   const sf = parseTs(file);
   const perScope = new Map();
   const found = [];
@@ -43,6 +43,8 @@ function sortsIn(file) {
       source: 'sort',
       where: `${file}:${lineOf(sf, node)}`,
       text: `${node.expression.name.text}(${comparator})`,
+      file,
+      argument: arg?.getText(sf),
     });
   });
   return found;

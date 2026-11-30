@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { byBytes, byIdOrder, oldestFirst } from '../../src/store/rules/order.js';
-import { sourceFunction } from '../_helpers/source-function.js';
-import { orderViolations, product, SIX_OF_THREE_KEYS, SIX_OF_TWO_KEYS } from '../_helpers/total-order.js';
+import { sortsIn } from '../../scripts/invariants/sort.mjs';
+import { byBytes } from '../../src/store/rules/order.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { sourceExpression } from '../_helpers/source-function.js';
+import {
+  diagonalViolations,
+  orderViolations,
+  product,
+  SIX_OF_THREE_KEYS,
+  SIX_OF_TWO_KEYS,
+} from '../_helpers/total-order.js';
 
 const CREATED = ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.001Z', '2026-01-02T00:00:00.000Z'];
 const IDS = ['m1', 'm1x', 'm2'];
@@ -24,44 +34,88 @@ const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: N
 const stamped = ([t, i]: Tuple): Stamped => ({ ts: STAMPS[t!]!, id: NUMBERS[i!]! });
 const show = <T>(item: T): string => JSON.stringify(item);
 
-function twoKeys<T extends object>(compare: Order<T>, make: (tuple: Tuple) => T): string[] {
-  return orderViolations(compare, product([3, 3]).map(make), SIX_OF_TWO_KEYS.map(make), show);
+function distinctRows<T>(
+  compare: Order<T>,
+  make: (tuple: Tuple) => T,
+  sizes: number[],
+  six: readonly Tuple[],
+): string[] {
+  return orderViolations(compare, product(sizes).map(make), six.map(make), show);
 }
 
-function threeKeys<T extends object>(compare: Order<T>, make: (tuple: Tuple) => T): string[] {
-  return orderViolations(compare, product([3, 3, 3]).map(make), SIX_OF_THREE_KEYS.map(make), show);
+function everyRow<T>(compare: Order<T>, make: (tuple: Tuple) => T, sizes: number[], six: readonly Tuple[]): string[] {
+  const grid = product(sizes).map(make);
+  return [...diagonalViolations(compare, grid, show), ...orderViolations(compare, grid, six.map(make), show)];
 }
 
 const SLEEP_SCANS = 'src/store/sqlite/consolidation/sleep-scans.ts';
 const GRAPH_READS = 'src/store/sqlite/graph/graph-reads.ts';
 const CANDIDATES = 'src/store/sqlite/recall/candidates.ts';
 const CONFORMANCE = 'src/entry/store-conformance.ts';
+const ENTRY_MENTIONS = 'src/store/sqlite/entries/entry-mentions.ts';
+const ENTRY_READS = 'src/store/sqlite/entries/entry-reads.ts';
 
-function newestPosition(): Order<Positioned> {
-  const newestFirst = sourceFunction<Order<Positioned['at']>>(CANDIDATES, 'newestFirst');
-  return (a, b) => newestFirst(a.at, b.at);
+const SITES = new Map(
+  [ENTRY_MENTIONS, ENTRY_READS, SLEEP_SCANS, GRAPH_READS, CANDIDATES, CONFORMANCE]
+    .flatMap(sortsIn)
+    .map((site) => [site.key, site]),
+);
+
+async function comparatorAt<T>(key: string, argument: string): Promise<Order<T>> {
+  const site = SITES.get(key);
+  expect(site?.argument).toBe(argument);
+  return sourceExpression<Order<T>>(site!.file, site!.argument!);
 }
 
+const TWO = [3, 3];
+const THREE = [3, 3, 3];
+
 const CASES = {
-  'sort:src/store/sqlite/entries/entry-mentions.ts:ftsMentionRows#1': () => twoKeys(oldestFirst, dated),
-  'sort:src/store/sqlite/recall/candidates.ts:listAmbientCandidates#1': () => twoKeys(oldestFirst, dated),
-  'sort:src/store/sqlite/entries/entry-reads.ts:readEntriesInIdOrder#1': () => threeKeys(byIdOrder, keyed),
-  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': () =>
-    twoKeys(sourceFunction<Order<Dated>>(SLEEP_SCANS, 'byCreatedThenId'), dated),
-  'sort:src/store/sqlite/graph/graph-reads.ts:listNeighborRelations#1': () =>
-    twoKeys(sourceFunction<Order<Relation>>(GRAPH_READS, 'newestFirst'), relation),
-  'sort:src/store/sqlite/recall/candidates.ts:newestDrifted#1': () => twoKeys(newestPosition(), positioned),
-  'sort:src/store/sqlite/recall/candidates.ts:readByInstant#1': () => twoKeys(newestPosition(), positioned),
-  'sort:src/entry/store-conformance.ts:ownRowsOf#1': () =>
-    twoKeys(sourceFunction<Order<Stamped>>(CONFORMANCE, 'newestFirst'), stamped),
-} satisfies Record<string, () => string[]>;
+  'sort:src/store/sqlite/entries/entry-mentions.ts:ftsMentionRows#1': async (key: string) =>
+    everyRow(await comparatorAt<Dated>(key, 'oldestFirst'), dated, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/recall/candidates.ts:listAmbientCandidates#1': async (key: string) =>
+    everyRow(await comparatorAt<Dated>(key, 'oldestFirst'), dated, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/entries/entry-reads.ts:readEntriesInIdOrder#1': async (key: string) =>
+    everyRow(await comparatorAt<Keyed>(key, 'byIdOrder'), keyed, THREE, SIX_OF_THREE_KEYS),
+  'sort:src/store/sqlite/graph/graph-reads.ts:listNeighborRelations#1': async (key: string) =>
+    everyRow(await comparatorAt<Relation>(key, 'newestFirst'), relation, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/recall/candidates.ts:newestDrifted#1': async (key: string) =>
+    everyRow(
+      await comparatorAt<Positioned>(key, '(a, b) => newestFirst(a.at, b.at)'),
+      positioned,
+      TWO,
+      SIX_OF_TWO_KEYS,
+    ),
+  'sort:src/store/sqlite/recall/candidates.ts:readByInstant#1': async (key: string) =>
+    everyRow(
+      await comparatorAt<Positioned>(key, '(a, b) => newestFirst(a.at, b.at)'),
+      positioned,
+      TWO,
+      SIX_OF_TWO_KEYS,
+    ),
+  'sort:src/entry/store-conformance.ts:ownRowsOf#1': async (key: string) =>
+    everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
+} satisfies Record<string, (key: string) => Promise<string[]>>;
+
+const BY_CREATED_THEN_ID = 'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1';
 
 describe('every sort comparator in src/store and src/entry is a total order on its grid', () => {
   for (const [key, violations] of Object.entries(CASES)) {
-    it(key, () => {
-      expect(violations()).toEqual([]);
+    it(key, async () => {
+      expect(await violations(key)).toEqual([]);
     });
   }
+
+  it('byCreatedThenId orders rows with different ids as a total order', async () => {
+    const compare = await comparatorAt<Dated>(BY_CREATED_THEN_ID, 'byCreatedThenId');
+    expect(distinctRows(compare, dated, TWO, SIX_OF_TWO_KEYS)).toEqual([]);
+  });
+
+  it.fails('keeps byCreatedThenId at 0 when a row is compared with itself', async () => {
+    const compare = await comparatorAt<Dated>(BY_CREATED_THEN_ID, 'byCreatedThenId');
+    const steps = [{ created: CREATED[0]!, id: IDS[0]! }];
+    for (const row of steps) expect(compare(row, row)).toBe(0);
+  });
 });
 
 describe('the checker rejects a comparator that is not a total order', () => {
@@ -70,7 +124,7 @@ describe('the checker rejects a comparator that is not a total order', () => {
     a.id === b.id ? 0 : (IDS.indexOf(b.id) - IDS.indexOf(a.id) + 3) % 3 === 1 ? -1 : 1;
 
   it('when two different rows compare equal', () => {
-    expect(twoKeys(byCreatedOnly, dated).join('\n')).toContain('compare equal');
+    expect(distinctRows(byCreatedOnly, dated, TWO, SIX_OF_TWO_KEYS).join('\n')).toContain('compare equal');
   });
 
   it('when three rows form a cycle', () => {
@@ -80,7 +134,13 @@ describe('the checker rejects a comparator that is not a total order', () => {
 
   it('when it answers 1 both ways', () => {
     const always = (): number => 1;
-    expect(twoKeys(always, dated).join('\n')).toContain('reversed 1');
+    expect(everyRow(always, dated, TWO, SIX_OF_TWO_KEYS).join('\n')).toContain('reversed 1');
+  });
+
+  it('when a row does not compare 0 with itself', () => {
+    const grid = product(TWO).map(dated);
+    const never = (): number => -1;
+    expect(diagonalViolations(never, grid, show)).toHaveLength(grid.length);
   });
 });
 
@@ -89,9 +149,17 @@ describe('the bounds the catalogue states for these grids', () => {
     expect(byBytes('\ud800', '\udc00')).toBe(0);
   });
 
-  it('byCreatedThenId answers 1 both ways for two rows that share created and id, so the grid holds rows with different ids', () => {
-    const byCreatedThenId = sourceFunction<Order<Dated>>(SLEEP_SCANS, 'byCreatedThenId');
+  it('a store writes a lone surrogate as U+FFFD, so no row read from a store holds one', () => {
+    const root = makeRoot('lone-surrogate');
+    writeEntry(root, createMemory('a\ud800b'));
+    expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([
+      'a' + String.fromCharCode(0xfffd) + 'b',
+    ]);
+  });
+
+  it('byCreatedThenId answers 1 both ways for two rows that share created and id', async () => {
+    const compare = await comparatorAt<Dated>(BY_CREATED_THEN_ID, 'byCreatedThenId');
     const row = { created: CREATED[0]!, id: IDS[0]! };
-    expect([byCreatedThenId(row, { ...row }), byCreatedThenId({ ...row }, row)]).toEqual([1, 1]);
+    expect([compare(row, { ...row }), compare({ ...row }, row)]).toEqual([1, 1]);
   });
 });
