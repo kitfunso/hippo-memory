@@ -8,6 +8,9 @@ import { packageScriptsAt } from '../../src/domain/learn/churn-git.js';
 import { onHandle } from '../../src/store/sqlite/runtime/handles.js';
 import { makeStore, openStoreAt } from '../_helpers/make-root.js';
 import { processGit } from '../../src/infra/git-runner.js';
+import { arr, both, forAll, int, just, map, oneOf, pick, str } from '../_helpers/property.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
 
 let dir: string;
 beforeEach(() => {
@@ -19,17 +22,44 @@ afterEach(() => {
 
 describe('legacy index.json and stats.json shapes', () => {
   it.each(['null', '[]', '"text"', '7'])('opens a store whose index.json holds %s, twice', (body) => {
-    // A folder that is not a store yet: the open under test builds it from the legacy files.
     const { root } = makeStore('shapes', { init: false });
-    fs.mkdirSync(root, { recursive: true });
+    const legacy = createMemory('the build runs nightly');
+    fs.mkdirSync(path.join(root, 'episodic'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'episodic', `${legacy.id}.md`), serializeEntry(legacy), 'utf8');
     fs.writeFileSync(path.join(root, 'index.json'), body, 'utf8');
     fs.writeFileSync(path.join(root, 'stats.json'), body, 'utf8');
     // SAFETY: COUNT(*) always returns one row with the aliased integer column n.
     const memoryCount = (): number =>
       onHandle(root, (db) => (db.prepare('SELECT COUNT(*) AS n FROM memories').get() as { n: number }).n, openStoreAt);
-    expect(memoryCount()).toBe(0);
-    expect(memoryCount()).toBe(0);
+    expect(memoryCount()).toBe(1);
+    expect(memoryCount()).toBe(1);
     expect(fs.readFileSync(path.join(root, 'index.json'), 'utf8')).toBe(body);
+  });
+});
+
+const SCALARS = oneOf([just(null), int(-3, 3), str('ab1', 0, 3), pick([true, false])]);
+const LEGACY_KEYS = ['entries', 'last_retrieval_ids', 'last_trace_id', 'total_remembered', 'consolidation_runs'];
+const LEGACY_BODIES = map(
+  oneOf([SCALARS, arr(SCALARS, 0, 3), map(arr(both(pick(LEGACY_KEYS), SCALARS), 0, 3), Object.fromEntries)]),
+  (value) => JSON.stringify(value),
+);
+
+describe('legacy index.json and stats.json of any JSON shape', () => {
+  it('open a store that is not built yet, twice, with its one legacy memory and the files left as written', async () => {
+    let made = 0;
+    await forAll(0x0804, 15, both(LEGACY_BODIES, LEGACY_BODIES), ([index, stats]) => {
+      const { root } = makeStore(`shapes-${made++}`, { init: false });
+      const legacy = createMemory('the build runs nightly');
+      fs.mkdirSync(path.join(root, 'episodic'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'episodic', `${legacy.id}.md`), serializeEntry(legacy), 'utf8');
+      fs.writeFileSync(path.join(root, 'index.json'), index, 'utf8');
+      fs.writeFileSync(path.join(root, 'stats.json'), stats, 'utf8');
+      // SAFETY: COUNT(*) always returns one row with the aliased integer column n.
+      const count = (): { n: number } =>
+        onHandle(root, (db) => db.prepare('SELECT COUNT(*) AS n FROM memories').get() as { n: number }, openStoreAt);
+      expect([count(), count()]).toEqual([{ n: 1 }, { n: 1 }]);
+      expect(fs.readFileSync(path.join(root, 'index.json'), 'utf8')).toBe(index);
+    });
   });
 });
 

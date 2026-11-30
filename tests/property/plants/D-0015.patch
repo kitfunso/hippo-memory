@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/entries/delete-and-batch.ts b/src/store/sqlite/entries/delete-and-batch.ts
+index 15f85c6af..2f213496f 100644
+--- a/src/store/sqlite/entries/delete-and-batch.ts
++++ b/src/store/sqlite/entries/delete-and-batch.ts
+@@ -140,7 +140,6 @@ function deleteTargetRow(
+   const where = `id = ? AND tenant_id = ?${guard ? ` AND ${guard.sql}` : ''}`;
+   const params = [id, tenantId, ...(guard?.params ?? [])];
+   // The same WHERE in the same transaction: the graph rows go exactly when the memory does.
+-  deleteMemoryOnlyGraphRows(db, { sql: `SELECT id FROM memories WHERE ${where}`, params });
+   if (deleteMemoryRow(db, `DELETE FROM memories WHERE ${where}`, params) === 0) return null;
+   deleteFtsRow(db, id);
+   if (!opts?.suppressForgetAudit) {

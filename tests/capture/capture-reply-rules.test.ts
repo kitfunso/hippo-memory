@@ -19,6 +19,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { shareRoot } from '../_helpers/share-root.js';
+import { both, forAll, pick, str } from '../_helpers/property.js';
 
 const REQUEST = 'Add a retry with backoff to fetchJson in src/net.ts.';
 const REPLY =
@@ -60,6 +61,25 @@ describe('capture keeps what a person says in reply', () => {
     expect(rows().map((e) => [e.content, e.pinned, e.tags.includes(USER_RULE_TAG)])).toEqual([
       [expect.stringContaining('pnpm test:unit'), false, false],
     ]);
+  });
+
+  it('keeps any reply statement that names code with no rule word as an unpinned note', async () => {
+    let run = 0;
+    const verbs = ['Run', 'Check', 'Rename', 'Move', 'Rebuild'];
+    const tails = ['in the CI job', 'before the release', 'after the merge', 'on the staging box'];
+    await forAll(0x1165, 12, both(both(pick(verbs), str('abcxyz', 3, 6)), pick(tails)), async (input) => {
+      const [[verb, name], tail] = input;
+      const token = `${name}${run++}`;
+      await capture([user(REQUEST), done, user(`${verb} \`${token}\` ${tail}.`)]);
+      const kept = rows().filter((e) => e.content.includes(token));
+      expect(
+        kept.map((e) => ({
+          pinned: e.pinned,
+          rule: e.tags.includes(USER_RULE_TAG),
+          note: e.tags.includes(CAPTURED_NOTE_TAG),
+        })),
+      ).toEqual([{ pinned: false, rule: false, note: true }]);
+    });
   });
 
   it.each([
@@ -477,6 +497,33 @@ describe('capture keeps what a person says in reply', () => {
     await capture([done, user(PREF)], false);
     expect(live()).toEqual([['Use `pnpm` instead of `npm`', true, true]]);
     expect(await preview()).toEqual([expect.stringContaining('[skip]')]);
+  });
+
+  it('a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy', async () => {
+    let run = 0;
+    const flags = [false, true] as const;
+    await forAll(0x1156, 16, both(both(pick(flags), pick(flags)), pick(['project', 'billing'])), async (input) => {
+      const [[pinned, tagged], project] = input;
+      const rule = `Use \`pnpm${run++}\` instead of \`npm\``;
+      writeEntry(root, {
+        ...createMemory(rule, {
+          source: 'capture',
+          confidence: 'observed',
+          pinned,
+          tags: tagged ? [USER_RULE_TAG] : [],
+        }),
+        originProject: project,
+      });
+      await capture([done, user(`${rule}.`)], false);
+      const heldAs = (p: string, pin: boolean, tag: boolean, isLive: boolean) => `${p} ${pin} ${tag} ${isLive}`;
+      const replaced = project === 'project' && (!pinned || !tagged);
+      const expected = [heldAs(project, pinned, tagged, !replaced)];
+      if (replaced) expected.push(heldAs('project', true, true, true));
+      const held = rows()
+        .filter((e) => e.content === rule)
+        .map((e) => heldAs(e.originProject ?? '', e.pinned, e.tags.includes(USER_RULE_TAG), e.supersededBy === null));
+      expect({ count: held.length, rows: held.sort() }).toEqual({ count: expected.length, rows: expected.sort() });
+    });
   });
 
   it('a rule repeated in a later turn capture stays one row', async () => {

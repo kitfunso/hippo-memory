@@ -206,7 +206,7 @@ describe('a plant entry', () => {
   it('is refused when the ledger has no row for it, or the row names another test', () => {
     const orphan = { ...first, id: 'D-0900', patch: 'tests/property/plants/D-0900.patch' };
     expect(ledgerProblems(ROOT, ledger, [orphan]).join('\n')).toContain('no ledger row has this id');
-    const other = { ...first, owner: 'tests/property/defect-ledger.test.ts' };
+    const other = { ...first, owner: 'tests/property/defect-ledger.process.test.ts' };
     expect(ledgerProblems(ROOT, ledger, [other]).join('\n')).toContain('is not the owner');
   });
 

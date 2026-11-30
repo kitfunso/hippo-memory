@@ -23,6 +23,10 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
+import { objectsAt } from '../_helpers/objects-at.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { saveDecision } from '../../src/entry/testing.js';
 
 const { writeEntry } = sessionPerTest();
 
@@ -110,6 +114,31 @@ describe('hippo projects merge', () => {
     expect(JSON.parse(audit[0].metadata_json).restamped).toEqual(
       expect.arrayContaining([lesson.id, pinned.id, kept.id]),
     );
+  });
+
+  it('keeps live each copy that is pinned or backs an object, and sets every other copy aside, for any copies', async () => {
+    let run = 0;
+    open();
+    await forAll(0x1252, 8, arr(both(pick([false, true]), pick([false, true])), 1, 4), async (copies) => {
+      const tag = `r${run++}`;
+      const ids: string[] = [];
+      for (const [index, [pinned, backed]] of copies.entries()) {
+        const text = `${tag}c${index} the deploy script needs node 22 or newer`;
+        note(text, `repo-${tag}`);
+        const copy = note(text, `wt-${tag}`, { pinned });
+        ids.push(copy.id);
+        if (!backed) continue;
+        const decision = await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, T, {
+          decisionText: `${tag}c${index} ship on tuesdays`,
+        });
+        db.prepare('UPDATE decisions SET memory_id = ? WHERE id = ?').run(copy.id, decision.id);
+      }
+      await projectNameMerge(ctx(), { from: `wt-${tag}`, into: `repo-${tag}`, dryRun: false });
+      const rows = byId();
+      expect({ live: ids.map((id) => rows.has(id)) }).toEqual({
+        live: copies.map(([pinned, backed]) => pinned || backed),
+      });
+    });
   });
 
   it('refuses user-global and unknown as either side', async () => {

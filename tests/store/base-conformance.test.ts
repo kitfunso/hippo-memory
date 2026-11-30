@@ -19,6 +19,7 @@ import {
   valueAt,
 } from '../_helpers/store-conformance.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, int, map, pick } from '../_helpers/property.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
 const START = Date.parse('2026-03-01T12:00:00.000Z');
@@ -125,6 +126,28 @@ describe('HippoStore by-id read', () => {
       (s) => s.entriesByIds([...gap, id('cache'), id('pipeline')], TENANT_A).then((found) => found.map((e) => e.id)),
     ]);
     expect(outcomes[0]).toEqual({ value: [id('pipeline'), id('cache')] });
+  });
+
+  it('returns each tenant row a list of any length names, once, in the by-id order', async () => {
+    const named = ['pipeline', 'main', 'cache', 'team', 'old', 'raw1', 'b'] as const;
+    const placed = arr(both(pick(named), int(0, 3 * ID_CHUNK)), 0, 4);
+    const lists = map(both(int(0, 3 * ID_CHUNK), placed), ([gaps, names]) => {
+      const list = Array.from({ length: gaps }, (_, i) => `mem_gap_${i}`);
+      for (const [name, at] of names) list.splice(at, 0, name);
+      return list;
+    });
+    const { outcomes } = await conforms([
+      (s) =>
+        forAll(0x1035, 12, lists, async (list) => {
+          const found = await s.entriesByIds(
+            list.map((item) => rows[item]?.id ?? item),
+            TENANT_A,
+          );
+          const kept = named.filter((name) => list.includes(name) && rows[name]!.tenantId === TENANT_A);
+          expect(found.map((e) => e.id)).toEqual(kept.map(id));
+        }),
+    ]);
+    for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
   });
 });
 

@@ -1,0 +1,3 @@
+### Added
+
+- **The defect ledger now has a row for every past fix in `src/store` and `src/entry`, and 25 of them are proved.** Each of the 120 frozen fix commits in the area, and each CHANGELOG bullet that names store or entry behaviour, goes to a row: 25 proved, 3 noprop with the example test that covers them, 58 notabug with the reason, and 120 listed. Each proved row has a property case in the test file that owns the contract and a plant that brings the old fault back, and `npm run replay` shows the case fails on that plant and passes on the fix. The intake list gets a notabug row for #1356. The ledger test is now `tests/property/defect-ledger.process.test.ts`, because it starts git for each plant and so needs the 30 s budget of a test that starts a child process.

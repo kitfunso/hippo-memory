@@ -46,7 +46,7 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
    - `owner`: the test file of the row. `assertion`: the pinned test title.
    - `failure`: a stable piece of the message the pinned test fails with under the plant, such as `expected '' to be null`. Run the plant once and copy it from the report. The plant counts only when the pinned test fails with this text, so a failing `beforeEach` or a crash does not count. The replay refuses a plant whose `assertion` or `failure` is missing, not text or blank, before it runs anything.
    - `build`: `none` when vitest runs the owner from `src`; `dist` for a `.process` or `.server` owner, which runs `npm run build` first; `package` for an owner that needs `npm run build:all` and `npm pack`.
-3. `tests/property/defect-ledger.test.ts` checks that every plant agrees with its patch, its owner and its row.
+3. `tests/property/defect-ledger.process.test.ts` checks that every plant agrees with its patch, its owner and its row.
 
 ## Replay
 

@@ -3,6 +3,7 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { createApiKey, readApiKeyRecord } from '../../src/store/sqlite/keys/auth.js';
 import { DEFAULT_KEY_TTL_DAYS } from '../../src/base/scope/api-key.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { both, forAll, just, oneOf, pick } from '../_helpers/property.js';
 
 let home: string;
 beforeEach(() => {
@@ -28,6 +29,27 @@ describe('store createApiKey defaults', () => {
     try {
       const { keyId } = createApiKey(db, { tenantId: 'default', role: 'admin' });
       expect(readApiKeyRecord(db, keyId)!.role).toBe('admin');
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+});
+
+describe('a key the store mints from any options', () => {
+  it('is a member key unless asked for admin, and expires when asked or after the default days', async () => {
+    const roles = oneOf([just(undefined), pick(['admin', 'member'] as const)]);
+    const expiries = oneOf([just(undefined), pick(['2026-01-01T00:00:00.000Z', '2099-06-30T12:00:00.000Z'])]);
+    const db = openHippoDb(home);
+    try {
+      await forAll(0x0763, 20, both(roles, expiries), ([role, expiresAt]) => {
+        const { keyId } = createApiKey(db, { tenantId: 'default', role, expiresAt });
+        const rec = readApiKeyRecord(db, keyId);
+        const days = rec?.expiresAt ? Math.round((Date.parse(rec.expiresAt) - Date.now()) / 86_400_000) : null;
+        expect({ role: rec?.role, expiresAt: expiresAt ? rec?.expiresAt : days }).toEqual({
+          role: role ?? 'member',
+          expiresAt: expiresAt ?? DEFAULT_KEY_TTL_DAYS,
+        });
+      });
     } finally {
       closeHippoDb(db);
     }
