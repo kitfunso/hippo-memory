@@ -11,6 +11,8 @@ on:
       - 'src/entry/json-hooks.ts'
       - 'extensions/claude-code-plugin/hooks/**'
       - 'extensions/claude-code-plugin/scripts/**'
+      - 'scripts/ci/hook-harness.mjs'
+      - 'scripts/ci/hook-harness-cases.json'
       - '.github/workflows/token-eval-hooks-windows.yml'
 
 permissions:

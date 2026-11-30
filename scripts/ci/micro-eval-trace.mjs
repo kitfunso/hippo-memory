@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parse } from 'yaml';
 import { stripComments } from '../lib/source-text.mjs';
 
 const CI_YML = '.github/workflows/ci.yml';
@@ -13,25 +14,8 @@ const SOURCE = /\.(?:ts|mts|mjs|js)$/;
 const PATH_LITERAL = /(['"`])([\w@./-]{3,200})\1/g;
 const NAMES_A_FILE = /\/|\.(?:ts|mts|mjs|js|json|py)$/;
 const BUILT_TEST = /\.(?:process|server)\.test\.(?:ts|mjs)$/;
-const BLOCK_SCALAR = /^[|>][+-]?\d?\s*$/;
 const NO_TRACE_NEEDED = /^(?:npm ci|npm install\b.*|npm run build)$/;
 const ENV_ASSIGNMENT = /^[A-Za-z_]\w*=\S*$/;
-
-function runBodies(lines) {
-  const bodies = [];
-  lines.forEach((line, at) => {
-    const run = /^(\s*(?:- )?)run:\s*(.*)$/.exec(line);
-    if (!run) return;
-    if (!BLOCK_SCALAR.test(run[2])) return void bodies.push(run[2]);
-    const body = [];
-    for (let next = at + 1; next < lines.length; next++) {
-      if (lines[next].trim() && lines[next].search(/\S/) <= run[1].length) break;
-      body.push(lines[next]);
-    }
-    bodies.push(body.join('\n'));
-  });
-  return bodies;
-}
 
 function commandsOf(body) {
   return body
@@ -44,7 +28,11 @@ function commandsOf(body) {
 function stepOf(command) {
   const words = command.split(/\s+/);
   while (ENV_ASSIGNMENT.test(words[0])) words.shift();
-  const args = (from) => words.slice(from).filter((w) => !w.startsWith('-'));
+  const args = (from) =>
+    words
+      .slice(from)
+      .filter((w) => !w.startsWith('-'))
+      .map((w) => posix.normalize(w));
   if (words[0] === 'npx' && words[1] === 'vitest' && words[2] === 'run') {
     return { kind: 'vitest', files: args(3), command };
   }
@@ -54,12 +42,13 @@ function stepOf(command) {
 }
 
 export function stepsOf(ciText) {
-  const lines = ciText.split(/\r?\n/);
-  const start = lines.findIndex((l) => l === `  ${JOB}:`);
-  if (start < 0) throw new Error(`${CI_YML} has no job named ${JOB}`);
-  const end = lines.findIndex((l, i) => i > start && /^ {0,2}\S/.test(l));
-  const job = lines.slice(start + 1, end < 0 ? undefined : end);
-  return runBodies(job).flatMap(commandsOf).map(stepOf).filter(Boolean);
+  const job = parse(ciText)?.jobs?.[JOB];
+  if (!job) throw new Error(`${CI_YML} has no job named ${JOB}`);
+  const bodies = (job.steps ?? []).map((step) => step.run).filter((run) => run !== undefined);
+  return bodies
+    .flatMap((body) => commandsOf(String(body)))
+    .map(stepOf)
+    .filter(Boolean);
 }
 
 function resolveSpec(root, from, spec) {
@@ -91,7 +80,7 @@ function entriesOf(root, steps) {
   const isFile = (p) => existsSync(`${root}/${p}`) && statSync(`${root}/${p}`).isFile();
   for (const step of steps) {
     const files = step.files.filter(isFile);
-    if (step.kind === 'untraced' || files.length < step.files.length || (!files.length && step.kind !== 'node')) {
+    if (step.kind === 'untraced' || files.length < step.files.length || !files.length) {
       untraced.push(step.command);
     }
     for (const file of files) {

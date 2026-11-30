@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { parse } from 'yaml';
 import { microEvalTrace, stepsOf, type MicroEvalTrace } from '../../scripts/ci/micro-eval-trace.mjs';
 import { parseNameStatus, retrievalReasons, type Change } from '../../scripts/ci/retrieval-paths.mjs';
 
@@ -50,6 +51,26 @@ describe('stepsOf', () => {
     ].join('\r\n');
     expect(stepsOf(text).map(({ kind, files }) => ({ kind, files }))).toEqual([
       { kind: 'vitest', files: ['tests/a.test.ts', 'tests/b.test.ts'] },
+      { kind: 'python', files: ['bench/run.py'] },
+      { kind: 'node', files: ['scripts/y.mjs'] },
+    ]);
+  });
+
+  it('reads the run value from the YAML parser: a header comment, a folded scalar and a quoted string', () => {
+    const text = [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - run: | # retrieval check',
+      '          npx vitest run tests/a.test.ts',
+      '      - run: >-',
+      '          python3',
+      '          bench/run.py',
+      '      - run: "node scripts/y.mjs"',
+      '',
+    ];
+    expect(stepsOf(text.join('\n')).map(({ kind, files }) => ({ kind, files }))).toEqual([
+      { kind: 'vitest', files: ['tests/a.test.ts'] },
       { kind: 'python', files: ['bench/run.py'] },
       { kind: 'node', files: ['scripts/y.mjs'] },
     ]);
@@ -137,6 +158,51 @@ describe('microEvalTrace on a small tree', () => {
       writeFileSync(ci, before);
     }
     expect(microEvalTrace(root).untraced).toEqual([]);
+  });
+});
+
+describe('microEvalTrace for a step with an odd entry file', () => {
+  let root: string;
+  const traceOf = (...steps: string[]) => {
+    const lines = ['jobs:', '  micro-eval:', '    steps:', ...steps.map((s) => `      - run: ${s}`), ''];
+    writeFileSync(join(root, '.github/workflows/ci.yml'), lines.join('\n'));
+    return microEvalTrace(root);
+  };
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'micro-trace-odd-'));
+    mkdirSync(join(root, '.github/workflows'), { recursive: true });
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    writeFileSync(join(root, 'scripts/retrieval.mjs'), 'export {};\n');
+    writeFileSync(join(root, 'package.json'), '{}\n');
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('records a ./ or ../ entry path as the repo-relative path git diff reports', () => {
+    const trace = traceOf('node ./scripts/retrieval.mjs', 'node scripts/../scripts/retrieval.mjs');
+    expect(trace.untraced).toEqual([]);
+    expect(trace.files).toContain('scripts/retrieval.mjs');
+    expect(trace.files.filter((f) => f.includes('./'))).toEqual([]);
+    expect(retrievalReasons([change('M', 'scripts/retrieval.mjs')], trace)).toEqual([
+      'scripts/retrieval.mjs is in the micro-eval trace',
+    ]);
+  });
+
+  it('counts a node command with no entry file (node --test, node -e) as untraced', () => {
+    expect(traceOf('node --test').untraced).toEqual(['node --test']);
+    expect(traceOf('node -e "console.log(1)"').untraced).toEqual(['node -e "console.log(1)"']);
+    expect(traceOf('node scripts/retrieval.mjs').untraced).toEqual([]);
+  });
+});
+
+describe('the paths job in ci.yml', () => {
+  it('installs the packages the trace script imports before it runs that script', () => {
+    const job = parse(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.paths;
+    const runs: string[] = job.steps.map((step: { run?: string }) => step.run ?? '');
+    const install = runs.findIndex((run) => /^npm ci\b/.test(run));
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(install).toBeLessThan(runs.indexOf('node scripts/ci/retrieval-paths.mjs'));
   });
 });
 
