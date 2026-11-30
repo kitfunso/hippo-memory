@@ -2432,7 +2432,7 @@ The 2026-09-26 lexical `promptRecall` arm is on by default since 1.55.0 (Z11 exc
 
 Link feedback only to IDs confirmed delivered in the applicable turn/task, using Z10. A later pass does not credit every shown memory, and an unrelated failure does not blame them. Record ambiguous signals as unknown. Use evidence tied to the claim's prediction or prescribed action; log the rule, source and reversal. Preserve manual explicit-ID feedback. No default batch auto `--bad`, and no strengthening merely because a row appeared in context. Re-run SI0's validity checks before enabling automatic outcome writes.
 
-Z2b slice 1 [built, contract only, no outcome writes]: `attributeOutcome` in `hippo-memory/store-kit` credits an id only when a label names it, the session delivered it at or before the outcome, and the host confirmed that delivery. A missing label, an unknown signal or application, another tenant or session, or an unconfirmed delivery stays unknown.
+Z2b slice 1 [built, contract only, no outcome writes]: `attributeOutcome` in `hippo-memory/store-kit` credits an id only when a label names it, the session delivered it at or before the outcome, and the host confirmed that delivery. A missing label, an unknown signal or application, another tenant or session, delivery evidence that names a gap, or an unconfirmed delivery stays unknown.
 
 **Workflow adoption [planned].** Use CAE5's outcome/experience `build-eval` fixtures to expose false attribution and ambiguous signals. Only an optional semantic extractor/classifier is a later `hillclimb` surface; delivered-ID linking, unknown states and the evidence/promotion rules stay fixed.
 

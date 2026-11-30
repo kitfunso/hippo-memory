@@ -137,5 +137,6 @@ describe('hippo-memory/store-kit entry types', () => {
     expectTypeOf<DeliveryEvidence['tenantId']>().toEqualTypeOf<string>();
     expectTypeOf<OutcomeEvidence['tenantId']>().toEqualTypeOf<string>();
     expectTypeOf<'other-tenant'>().toMatchTypeOf<Attribution['reason']>();
+    expectTypeOf<'no-delivery-evidence'>().toMatchTypeOf<Attribution['reason']>();
   });
 });

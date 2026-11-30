@@ -161,6 +161,23 @@ describe('attributeOutcome', () => {
     });
   });
 
+  it('credits nothing and drops nothing when the delivery evidence names a gap', () => {
+    const ledgerOff: DeliveryEvidence = { ...deliveries(), gaps: ['no-ledger-rows'] };
+    expect(attributeOutcome(outcome(), ledgerOff, label(['m1']))).toEqual({
+      status: 'unknown',
+      creditedIds: [],
+      candidateIds: [],
+      dropped: [],
+      reason: 'no-delivery-evidence',
+    });
+    const noTable: DeliveryEvidence = { ...deliveries([T0, [id('m1', 'confirmed')]]), gaps: ['no-ledger-table'] };
+    expect(attributeOutcome(outcome(), noTable, label(['m1']))).toMatchObject({
+      creditedIds: [],
+      dropped: [],
+      reason: 'no-delivery-evidence',
+    });
+  });
+
   it('is unknown when the outcome time is not a time', () => {
     const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
     const got = attributeOutcome(outcome({ observedAt: 'yesterday' }), delivered, label(['m1']));

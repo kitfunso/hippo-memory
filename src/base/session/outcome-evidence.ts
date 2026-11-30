@@ -40,6 +40,7 @@ export type UnknownReason =
   | 'application-unknown'
   | 'other-tenant'
   | 'other-session'
+  | 'no-delivery-evidence'
   | 'observed-at-invalid'
   | 'delivery-unconfirmed'
   | 'not-delivered';
@@ -72,6 +73,7 @@ function refusal(
   if (label.application === 'unknown') return 'application-unknown';
   if (evidence.tenantId !== delivery.tenantId) return 'other-tenant';
   if (evidence.sessionId !== delivery.sessionId) return 'other-session';
+  if (delivery.gaps.length > 0) return 'no-delivery-evidence';
   if (!Number.isFinite(Date.parse(evidence.observedAt))) return 'observed-at-invalid';
   return null;
 }
@@ -98,7 +100,8 @@ function deliveriesByMemory(delivery: DeliveryEvidence): Map<string, Delivered[]
  * Which of `label`'s memories `evidence` may credit, from what the session was delivered. The
  * outcome and the delivery evidence must name the same tenant and session. A memory is credited
  * only when the label names it, the session delivered it at or before `observedAt`, and the host
- * confirmed that delivery; every other case stays unknown.
+ * confirmed that delivery; every other case stays unknown, and so does every case where the delivery
+ * evidence names a gap.
  */
 export function attributeOutcome(
   evidence: OutcomeEvidence,

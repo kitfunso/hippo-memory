@@ -231,6 +231,25 @@ describe('readDeliveryEvidence', () => {
     }
   });
 
+  it('gives attributeOutcome no delivery evidence for a session the ledger holds no row for', () => {
+    const verdict = attributeOutcome(
+      {
+        subjectRef: 'github://github.com/acme/app/pull/7',
+        tenantId: 'default',
+        sessionId: 'nobody',
+        signal: 'resolved-check',
+        source: 'ci',
+        rule: 'check-passed',
+        observedAt: '2099-01-01T00:00:00.000Z',
+        evidenceRef: null,
+        reverses: null,
+      },
+      readSession('nobody'),
+      { memoryIds: ['m1'], application: 'observed' },
+    );
+    expect(verdict).toMatchObject({ status: 'unknown', dropped: [], reason: 'no-delivery-evidence' });
+  });
+
   it('gives attributeOutcome nothing to credit while every id is only emitted', () => {
     write(event('s1', { candidates: [row('m1')] }));
     const verdict = attributeOutcome(
