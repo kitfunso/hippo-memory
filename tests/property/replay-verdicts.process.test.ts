@@ -312,7 +312,7 @@ describe('a replay verdict', () => {
       patch: MODE_ONLY,
       files: ['src/value.txt'],
       ownerTest: EXECUTABLE_OWNER_TEST,
-      failure: 'to be 0',
+      failure: 'to be +0',
     });
     const { status, report } = replay(root, '--json');
     const [result] = report.results;
