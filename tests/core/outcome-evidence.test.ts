@@ -184,6 +184,22 @@ describe('attributeOutcome', () => {
     expect(got).toMatchObject({ status: 'unknown', creditedIds: [], reason: 'observed-at-invalid' });
   });
 
+  it('is unknown when the outcome time names no zone, whatever the host zone is', () => {
+    const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
+    for (const observedAt of ['2026-11-01 11:00', '2026-11-01T11:00', '2026-11-01T11:00:00.000', '2026-11-01']) {
+      const got = attributeOutcome(outcome({ observedAt }), delivered, label(['m1']));
+      expect(got).toMatchObject({ status: 'unknown', creditedIds: [], reason: 'observed-at-invalid' });
+    }
+  });
+
+  it('reads an outcome time with an offset or without seconds as the instant it names', () => {
+    const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
+    for (const observedAt of ['2026-10-01T02:02:00+02:00', '2026-10-01T00:02Z', '2026-10-01T00:02:00Z']) {
+      const got = attributeOutcome(outcome({ observedAt }), delivered, label(['m1']));
+      expect(got).toMatchObject({ status: 'linked', creditedIds: ['m1'] });
+    }
+  });
+
   it('lists a repeated label id once', () => {
     const delivered = deliveries([T0, [id('m1', 'confirmed')]]);
     expect(attributeOutcome(outcome(), delivered, label(['m1', 'm1'])).creditedIds).toEqual(['m1']);

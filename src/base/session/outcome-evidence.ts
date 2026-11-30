@@ -56,6 +56,8 @@ export interface Attribution {
   reason: AttributionReason;
 }
 
+const ZONED_ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
 const unknown = (reason: UnknownReason): Attribution => ({
   status: 'unknown',
   creditedIds: [],
@@ -74,7 +76,12 @@ function refusal(
   if (evidence.tenantId !== delivery.tenantId) return 'other-tenant';
   if (evidence.sessionId !== delivery.sessionId) return 'other-session';
   if (delivery.gaps.length > 0) return 'no-delivery-evidence';
-  if (!Number.isFinite(Date.parse(evidence.observedAt))) return 'observed-at-invalid';
+  if (
+    !ZONED_ISO_8601.test(evidence.observedAt) ||
+    !Number.isFinite(Date.parse(evidence.observedAt))
+  ) {
+    return 'observed-at-invalid';
+  }
   return null;
 }
 
@@ -101,7 +108,8 @@ function deliveriesByMemory(delivery: DeliveryEvidence): Map<string, Delivered[]
  * outcome and the delivery evidence must name the same tenant and session. A memory is credited
  * only when the label names it, the session delivered it at or before `observedAt`, and the host
  * confirmed that delivery; every other case stays unknown, and so does every case where the delivery
- * evidence names a gap.
+ * evidence names a gap. `observedAt` must be ISO 8601 with an explicit zone, so a time with no zone
+ * is never read in the host's local zone.
  */
 export function attributeOutcome(
   evidence: OutcomeEvidence,

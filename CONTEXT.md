@@ -146,8 +146,9 @@ _Avoid_: delivery log, ledger dump
 One outcome a source system reports for a session's work: the subject, the signal (resolved check, failed check,
 explicit correction, revert, repeated error or unknown), the source and rule, when it was seen, and any outcome it
 reverses. It credits a memory only through `attributeOutcome`: a label names the memory, the session delivered it
-at or before the outcome, and the delivery is confirmed. The outcome and the delivery evidence must name the
-same tenant and session, and the delivery evidence must name no gap. Every other case is unknown.
+at or before the outcome (a time with no zone is not a time), and the delivery is confirmed. The outcome and
+the delivery evidence must name the same tenant and session, and the delivery evidence must name no gap.
+Every other case is unknown.
 _Avoid_: feedback, credit, result
 
 **Failure log**:
