@@ -50,12 +50,13 @@ import {
   isHeaderString,
   closeIfBodyUnread,
   readWebhookBody,
-  sendJson,
   type WebhookRequest,
 } from '../../http/http-util.js';
 import { type JsonValue, tryParseJson } from '../../../base/util/json.js';
 import type { ConnectorContext, WebhookPorts } from '../ingest.js';
-import { errorFields, log } from '../../../base/util/log.js';
+import { log } from '../../../base/util/log.js';
+import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
+import { DeliveryHold } from '../delivery-hold.js';
 
 /** GITHUB_WEBHOOK_SECRET_PREVIOUS while its rotation window is open, for the webhook and the DLQ
  * replay alike. */
@@ -124,16 +125,11 @@ async function readSignedBody(
   return rawBytes.toString('utf8');
 }
 
-/** GitHub webhook receiver: HMAC SHA-256 over the raw body, event type from the X-GitHub-Event header, tenant by
- *  installation.id then repository.full_name. ACKs 200 on signed envelopes (DLQ too); 401 only on a bad signature; 409
- *  on a replayed delivery id; 404 if GITHUB_WEBHOOK_SECRET is unset. No Bearer: route auth is webhook-signature. */
 export async function handleGitHubEventsWebhook(
   request: WebhookRequest,
   ports: WebhookPorts,
 ): Promise<void> {
   const { req, res, opts } = request;
-  // Secret and signature header before the body, so a caller with neither cannot make the server
-  // buffer one.
   const secret = envGitHubWebhookSecret();
   if (!secret) return refuseUnconfigured(request);
   const { sigStr, eventName, deliveryId, enterpriseHost } = readGitHubHeaders(req);
@@ -144,11 +140,6 @@ export async function handleGitHubEventsWebhook(
   }
   const rawBody = await readSignedBody(request, secret, sigStr);
 
-  // Signature OK from here on. Everything else is ACK-200; bad envelopes go to the DLQ and a human
-  // can replay later. The delivery id header is unsigned, so a captured body resent under a fresh
-  // id must still hit the same hold.
-  const replayKey = sigStr;
-  await claimOrRefuse(ports.store, replayKey);
   try {
     await routeSignedDelivery({
       hippoRoot: opts.hippoRoot,
@@ -160,11 +151,10 @@ export async function handleGitHubEventsWebhook(
       enterpriseHost,
       site: githubSiteFromEnv(),
       signature: sigStr,
+      hold: holdFor(ports.store, sigStr),
     });
   } catch (err) {
-    // A delivery that failed left nothing stored, so GitHub's redelivery of the same id must get
-    // through.
-    await freeHold(ports.store, replayKey);
+    if (err instanceof DeliveryHeldError) throw new HttpError(409, 'duplicate X-GitHub-Delivery');
     throw err;
   }
 }
@@ -201,21 +191,13 @@ function readGitHubHeaders(req: WebhookRequest['req']): GitHubHeaders {
 // store, and the sweep never reaches it.
 const REPLAY_HOLD_MS = 36_500 * DAY_MS;
 
-async function claimOrRefuse(store: WebhookPorts['store'], key: string): Promise<void> {
-  const claim = { connector: 'github', key, nowMs: Date.now(), ttlMs: REPLAY_HOLD_MS } as const;
-  if (!(await store.connectorEvents.claimDelivery(claim))) {
-    throw new HttpError(409, 'duplicate X-GitHub-Delivery');
-  }
-}
-
-async function freeHold(store: WebhookPorts['store'], key: string): Promise<void> {
-  await store.connectorEvents.releaseDelivery('github', key).catch((err) => {
-    log.warn(
-      'github webhook: could not free the replay hold of a failed delivery',
-      errorFields(err),
-    );
+const holdFor = (store: WebhookPorts['store'], key: string): DeliveryHold =>
+  new DeliveryHold(store, {
+    connector: 'github',
+    key,
+    nowMs: Date.now(),
+    ttlMs: REPLAY_HOLD_MS,
   });
-}
 
 const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
   'issues',
@@ -227,7 +209,6 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
 
 type SignedEnvelope = JsonValue & GitHubWebhookEnvelope;
 
-/** One signed request and where to answer it; every stage below parks into the DLQ through it. */
 interface SignedDelivery extends WebhookPorts {
   hippoRoot: string;
   res: ServerResponse;
@@ -237,6 +218,7 @@ interface SignedDelivery extends WebhookPorts {
   enterpriseHost: string | null;
   site: GitHubSite;
   signature: string;
+  hold: DeliveryHold;
 }
 
 async function parkAndAck(
@@ -254,8 +236,8 @@ async function parkAndAck(
     installationId: park.installationId,
     repoFullName: park.repoFullName,
   };
-  await parkInDlq(githubDlq, d.store, row);
-  sendJson(d.res, 200, { ok: true, status: 'dlq' });
+  await parkInDlq(githubDlq, d.store, row, d.hold);
+  await d.hold.answer(d.res, 200, { ok: true, status: 'dlq' });
 }
 
 let warnedEnterpriseUnset = false;
@@ -361,7 +343,7 @@ async function parseEnvelopeOrPark(d: SignedDelivery): Promise<SignedEnvelope | 
   if (d.deliveryId === null) return parkRaw('missing X-GitHub-Delivery header', 'parse_error');
 
   if (d.eventName === 'ping') {
-    sendJson(d.res, 200, { pong: true });
+    await d.hold.answer(d.res, 200, { pong: true });
     return null;
   }
 
@@ -385,6 +367,24 @@ interface DispatchGitHubEventOptions {
   readonly routing: DlqRouting;
 }
 
+async function answerCommentDeleted(
+  d: SignedDelivery,
+  ctx: ConnectorContext,
+  action: Extract<DeliveryAction, { kind: 'archive-comment' }>,
+  deliveryId: string,
+): Promise<void> {
+  const idempotencyKey = computeGitHubDeletionKey(action.artifactRef, action.updatedAt);
+  const r = await handleGitHubCommentDeleted(ctx, {
+    artifactRef: action.artifactRef,
+    idempotencyKey,
+    deliveryId,
+    eventName: action.eventName,
+    ownsBareRefs: d.site.ownsBareRefs,
+    deliveryHold: d.hold,
+  });
+  await d.hold.answer(d.res, 200, { ok: true, status: r.status, archivedCount: r.archivedCount });
+}
+
 async function dispatchGitHubEvent({
   d,
   ctx,
@@ -403,15 +403,7 @@ async function dispatchGitHubEvent({
       bucket: 'unhandled',
     });
   } else if (action.kind === 'archive-comment') {
-    const idempotencyKey = computeGitHubDeletionKey(action.artifactRef, action.updatedAt);
-    const r = await handleGitHubCommentDeleted(ctx, {
-      artifactRef: action.artifactRef,
-      idempotencyKey,
-      deliveryId,
-      eventName: action.eventName,
-      ownsBareRefs: d.site.ownsBareRefs,
-    });
-    sendJson(d.res, 200, { ok: true, status: r.status, archivedCount: r.archivedCount });
+    await answerCommentDeleted(d, ctx, action, deliveryId);
   } else if (action.kind === 'push-lessons') {
     await answerPush(d, ctx, action.payload, deliveryId);
   } else {
@@ -424,8 +416,9 @@ async function dispatchGitHubEvent({
       trustedUserIds: fromSite(d.site, headerHost(d.enterpriseHost), payloadHost(body))
         ? githubTrustedUserIds()
         : NO_TRUSTED_USER_IDS,
+      deliveryHold: d.hold,
     });
-    sendJson(d.res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
+    await d.hold.answer(d.res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
   }
   return true;
 }
@@ -436,8 +429,10 @@ async function answerPush(
   payload: GitHubPushEvent,
   deliveryId: string,
 ): Promise<void> {
-  const { ingested } = await ingestPushLessons(ctx, payload, { site: d.site, deliveryId });
-  sendJson(d.res, 200, {
+  const { ingested } = await d.hold.first(() =>
+    ingestPushLessons(ctx, payload, { site: d.site, deliveryId }),
+  );
+  await d.hold.answer(d.res, 200, {
     ok: true,
     status: ingested > 0 ? 'ingested' : 'skipped',
     lessons: ingested,

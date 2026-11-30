@@ -6,6 +6,7 @@
 import type { ConnectorRememberOptions } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { rememberWithEventLog, type ConnectorContext, type IngestResult } from '../ingest.js';
+import type { DeliveryHold } from '../delivery-hold.js';
 import { githubArtifactRef, type GitHubItem } from './ref.js';
 import { computeIdempotencyKey } from './signature.js';
 import {
@@ -31,18 +32,13 @@ export type IngestEvent =
   | { eventName: 'pull_request_review_comment'; payload: GitHubPullRequestReviewCommentEvent };
 
 export interface IngestInput {
-  /** The X-GitHub-Event header value + parsed body, discriminated. */
   event: IngestEvent;
-  /** The raw HTTP body, used for the idempotency key (replay-safe). */
   rawBody: string;
-  /** X-GitHub-Delivery header value, audit metadata only. */
   deliveryId: string;
-  /** GITHUB_ENTERPRISE_URL's host, which the ref, tags and scope carry; undefined on github.com. */
   host?: string;
-  /** The site's ownsBareRefs: only then is a seen github.com-form key a duplicate of a GHES event. */
   ownsBareRefs?: boolean;
-  /** GitHub user ids GITHUB_TRUSTED_USER_IDS vouches for: their items skip the author rule, never the check. */
   trustedUserIds?: ReadonlySet<number>;
+  deliveryHold?: DeliveryHold;
 }
 
 function transformEvent(
@@ -115,23 +111,19 @@ export async function ingestEvent(
     eventName: input.event.eventName,
   };
 
-  // Fast path: pre-check. Avoids running the transform / opening a write tx for the common
-  // already-seen case (GitHub auto-retries with the same body).
   const seen = await events.eventRecord(event);
   if (seen.seen) return { status: 'duplicate', memoryId: seen.memoryId };
 
-  // Only the operator can say the github.com-form keys were this server's; a bare ref proves nothing.
   if (input.host !== undefined && input.ownsBareRefs === true) {
     const legacyKey = computeIdempotencyKey(githubEventRef(input.event, undefined), updatedAt);
     const legacy = await events.eventRecord({ ...event, idempotencyKey: legacyKey });
     if (legacy.seen) return { status: 'duplicate', memoryId: legacy.memoryId };
   }
 
-  // An empty body is logged too, so a retry returns 'duplicate' instead of re-running the
-  // transform.
   return rememberWithEventLog(
     ctx,
     event,
     transformEvent(input.event, input.host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS),
+    input.deliveryHold,
   );
 }

@@ -93,6 +93,7 @@ const STORE_KIT_VALUES = [
   'canReadScope',
   'cjkIndexTerms',
   'decodeVector',
+  'DeliveryHeldError',
   'descendantAdmits',
   'diffGraph',
   'duplicateHash',

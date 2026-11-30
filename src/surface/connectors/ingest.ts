@@ -6,6 +6,7 @@ import type { ConnectorEvent, OptionalGroup, StoreWith } from '../../base/ports/
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
+import { withHold, type DeliveryHold } from './delivery-hold.js';
 
 /** The groups every connector reaches: its event log, and the writes that commit with an event. */
 export const CONNECTOR_GROUPS = [
@@ -13,7 +14,7 @@ export const CONNECTOR_GROUPS = [
   'connectorEvents',
 ] as const satisfies readonly OptionalGroup[];
 export type ConnectorGroup = (typeof CONNECTOR_GROUPS)[number];
-export type ConnectorStore = StoreWith<ConnectorGroup>;
+export type ConnectorStore = StoreWith<ConnectorGroup, 'heldWrites'>;
 export type ConnectorContext = ContextWith<ConnectorGroup>;
 
 /** What the server hands a connector's webhook: the store, its config and the outside services. */
@@ -30,31 +31,43 @@ export interface IngestResult {
   memoryId: string | null;
 }
 
-/** Stores `opts` once per event key; null `opts` (an empty body) and a tombstoned value are
- * logged with no memory, so a redelivery acks instead of retrying. */
 export async function rememberWithEventLog(
   ctx: ConnectorContext,
   event: ConnectorEvent,
   opts: ConnectorRememberOptions | null,
+  deliveryHold?: DeliveryHold,
 ): Promise<IngestResult> {
-  if (!opts) return markSkipped(ctx, event);
+  if (!opts) return markSkipped(ctx, event, deliveryHold);
   try {
-    // No actor fallback: every caller builds ctx with its connector subject.
-    const result = await rememberUntrusted(ctx, { ...opts, event });
-    // Another worker logged this key between the pre-check and the write: its memory stands and
-    // ours was not stored.
+    const result = await withHold(
+      deliveryHold,
+      (writes, claim) =>
+        rememberUntrusted(ctx, {
+          ...opts,
+          event,
+          write: (write) => writes.writeConnectorEntry(write, claim),
+        }),
+      () => rememberUntrusted(ctx, { ...opts, event }),
+    );
     if (result.duplicate) {
       return { status: 'skipped_duplicate', memoryId: result.duplicate.memoryId };
     }
     return { status: 'ingested', memoryId: result.id };
   } catch (e) {
-    // A tombstone refusal is permanent, so a DLQ retry would hit it forever.
-    if (e instanceof RejectedValueError) return markSkipped(ctx, event);
+    if (e instanceof RejectedValueError) return markSkipped(ctx, event, deliveryHold);
     throw e;
   }
 }
 
-async function markSkipped(ctx: ConnectorContext, event: ConnectorEvent): Promise<IngestResult> {
-  await ctx.store.connectorEvents.markEventSeen(event);
+async function markSkipped(
+  ctx: ConnectorContext,
+  event: ConnectorEvent,
+  deliveryHold: DeliveryHold | undefined,
+): Promise<IngestResult> {
+  await withHold(
+    deliveryHold,
+    (writes, claim) => writes.markEventSeen(event, undefined, claim),
+    () => ctx.store.connectorEvents.markEventSeen(event),
+  );
   return { status: 'skipped', memoryId: null };
 }

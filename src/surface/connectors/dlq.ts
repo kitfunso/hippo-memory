@@ -4,6 +4,7 @@
 import { DEFAULT_LIST_LIMIT } from '../../base/util/limits.js';
 import { DLQ_REDACTED_NOTE, redactPayload } from '../../base/util/secret-detect.js';
 import type { ConnectorStore } from './ingest.js';
+import { withHold, type DeliveryHold } from './delivery-hold.js';
 import type {
   ConnectorDeadLetter,
   DeadLetterConnector,
@@ -47,9 +48,9 @@ export async function parkInDlq<Own, Bucket extends string>(
   dlq: ConnectorDlq<DeadLetterConnector, Own, Bucket>,
   store: ConnectorStore,
   opts: ParkOptions<Bucket> & NoInfer<Own>,
+  hold?: DeliveryHold,
 ): Promise<number> {
   const rawPayload = redactPayload(opts.rawPayload);
-  // A redacted body can never match its signature, so the row keeps none and replay needs --force.
   const redacted = rawPayload !== opts.rawPayload;
   const letter = dlq.letter({
     ...opts,
@@ -59,7 +60,11 @@ export async function parkInDlq<Own, Bucket extends string>(
     bucket: opts.bucket ?? DEFAULT_BUCKET,
     signature: redacted ? null : (opts.signature ?? null),
   });
-  return store.connectorEvents.parkDeadLetter(letter);
+  return withHold(
+    hold,
+    (writes, claim) => writes.parkDeadLetter(letter, claim),
+    () => store.connectorEvents.parkDeadLetter(letter),
+  );
 }
 
 export function listDlq<C extends DeadLetterConnector>(

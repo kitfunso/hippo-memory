@@ -184,6 +184,7 @@ entry/store-kit.d.ts: ContextReads re-export
 entry/store-kit.d.ts: ContinuityBlock re-export
 entry/store-kit.d.ts: ContinuityKey re-export
 entry/store-kit.d.ts: CorrectionLink re-export
+entry/store-kit.d.ts: DeliveryHeldError re-export
 entry/store-kit.d.ts: DescendantAdmission re-export
 entry/store-kit.d.ts: Dormant re-export
 entry/store-kit.d.ts: DormantMemory re-export
