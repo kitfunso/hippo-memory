@@ -25,8 +25,8 @@ describe('scopeAdmitSql parity on a real store', () => {
   let root: string;
   let stored: Array<{ id: string; scope: string | null }>;
 
-  function admittedBySql(col: '' | 'm.', ownScope?: string, and = ''): string[] {
-    const { sql, params } = scopeAdmitSql(col, ownScope);
+  function admittedBySql(col: '' | 'm.', ownScope?: string, and = '', grants?: readonly string[]): string[] {
+    const { sql, params } = scopeAdmitSql(col, ownScope, grants);
     const db = openStore(root, storeFilesOf(root).opens);
     try {
       // SAFETY: the SELECT names only the id column.
@@ -69,6 +69,20 @@ describe('scopeAdmitSql parity on a real store', () => {
       .map((r) => r.id)
       .sort();
     expect(admittedBySql(col, ownScope)).toEqual(expected);
+  });
+
+  it.each([
+    ['', undefined, ['slack:private:C1']],
+    ['', undefined, ['slack:private:c1']],
+    ['m.', OWN_A, ['slack:private:C1', 'personal:private:b', 'team']],
+    ['m.', undefined, ['SLACK:PRIVATE:x']],
+    ['', undefined, ['unknown:legacy']],
+  ] as const)('col %j, ownScope %s, grants %j', (col, ownScope, grants) => {
+    const expected = stored
+      .filter((r) => passesScopeFilterForRecall(r.scope, undefined, ownScope, grants))
+      .map((r) => r.id)
+      .sort();
+    expect(admittedBySql(col, ownScope, '', grants)).toEqual(expected);
   });
 
   it('binds the owner, so LIKE wildcards in it match nothing extra', () => {
