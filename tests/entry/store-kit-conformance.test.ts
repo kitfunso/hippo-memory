@@ -1,5 +1,6 @@
 // The conformance suite hippo-memory/store-kit ships passes on hippo.db's store and on the smallest store.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ConnectorEvent } from '../../src/base/ports/store.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
 import { DeliveryHeldError, runStoreConformance } from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
@@ -62,6 +63,8 @@ describe('the audit groups with every row on one timestamp', () => {
 });
 
 const HELD_GROUP = 'store conformance: held writes';
+const WRITE_CHECK = 'takes the hold in the write, and a held key stops each write with DeliveryHeldError';
+const DUPLICATE_CHECK = 'takes the hold on a write that answers duplicate, so a copy under the same key is held';
 
 async function heldChecks(open: () => HippoStore): Promise<{ ran: number; failed: string[] }> {
   const checks: Array<[string, () => Promise<void>]> = [];
@@ -128,7 +131,87 @@ function plainHeldRefusals(store: SqliteStore): HippoStore {
   };
 }
 
-describe('the held write checks compare fields and the error class', () => {
+async function loggedBeforeRefusal<R>(
+  store: SqliteStore,
+  event: ConnectorEvent | undefined,
+  run: () => Promise<R>,
+): Promise<R> {
+  try {
+    return await run();
+  } catch (err) {
+    if (event && err instanceof DeliveryHeldError) await store.connectorEvents.markEventSeen(event);
+    throw err;
+  }
+}
+
+function loggingRefusedWrite(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  return {
+    ...store,
+    heldWrites: {
+      ...held,
+      writeConnectorEntry: (write, claim) =>
+        loggedBeforeRefusal(store, write.event, () => held.writeConnectorEntry(write, claim)),
+    },
+  };
+}
+
+function loggingRefusedArchive(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  return {
+    ...store,
+    heldWrites: {
+      ...held,
+      archiveConnectorEntry: (archive, claim) =>
+        loggedBeforeRefusal(store, archive.event, () => held.archiveConnectorEntry(archive, claim)),
+    },
+  };
+}
+
+function loggingRefusedMark(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  return {
+    ...store,
+    heldWrites: {
+      ...held,
+      markEventSeen: (event, deleted, claim) =>
+        loggedBeforeRefusal(store, event, () => held.markEventSeen(event, deleted, claim)),
+    },
+  };
+}
+
+function holdPerTenant(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  const firstTenant = new Map<string, string>();
+  return {
+    ...store,
+    heldWrites: {
+      ...held,
+      archiveConnectorEntry: (archive, claim) => {
+        const owner = firstTenant.get(claim.key) ?? archive.tenantId;
+        firstTenant.set(claim.key, owner);
+        const key = owner === archive.tenantId ? claim.key : `${archive.tenantId}:${claim.key}`;
+        return held.archiveConnectorEntry(archive, { ...claim, key });
+      },
+    },
+  };
+}
+
+function parkedIdZero(store: SqliteStore): HippoStore {
+  const held = store.heldWrites;
+  return {
+    ...store,
+    heldWrites: {
+      ...held,
+      parkDeadLetter: async (letter, claim) => {
+        await held.parkDeadLetter(letter, claim);
+        return 0;
+      },
+    },
+  };
+}
+
+describe('the held write checks compare fields, the error class, the event log, the tenant and the parked id', () => {
   const open = (wrap: (store: SqliteStore) => HippoStore) => (): HippoStore =>
     wrap(sqliteStore(makeRoot('held-conformance')));
 
@@ -146,6 +229,17 @@ describe('the held write checks compare fields and the error class', () => {
 
   it('fails a store whose held refusal is a plain Error named DeliveryHeldError', async () => {
     const { failed } = await heldChecks(open(plainHeldRefusals));
-    expect(failed).toHaveLength(2);
+    expect(failed).toEqual([WRITE_CHECK, DUPLICATE_CHECK]);
+  });
+
+  it.each([
+    ['logs the event of a refused write', loggingRefusedWrite, [WRITE_CHECK, DUPLICATE_CHECK]],
+    ['logs the event of a refused archive', loggingRefusedArchive, [WRITE_CHECK]],
+    ['logs the event of a refused markEventSeen', loggingRefusedMark, [WRITE_CHECK]],
+    ['holds an archive key within one tenant only', holdPerTenant, [WRITE_CHECK]],
+    ['answers 0 for the id of the parked row', parkedIdZero, [WRITE_CHECK]],
+  ] as const)('fails a store that %s', async (_name, wrap, expected) => {
+    const { failed } = await heldChecks(open(wrap));
+    expect(failed).toEqual(expected);
   });
 });
