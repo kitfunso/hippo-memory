@@ -454,9 +454,10 @@ describe('FTS candidates read the top rows first', () => {
     if (top === undefined) throw new Error('the top rows statement did not run');
     // SAFETY: every row of EXPLAIN QUERY PLAN carries a detail column.
     const plan = (db.prepare(`EXPLAIN QUERY PLAN ${top}`).all() as Array<{ detail: string }>).map((row) => row.detail);
-    expect(plan.filter((detail) => detail.startsWith('SEARCH m '))).toEqual([
-      'SEARCH m USING INDEX sqlite_autoindex_memories_1 (id=?)',
-    ]);
+    const lookups = plan
+      .filter((detail) => detail.startsWith('SEARCH m '))
+      .map((detail) => detail.replace(' LEFT-JOIN', ''));
+    expect([...new Set(lookups)]).toEqual(['SEARCH m USING INDEX sqlite_autoindex_memories_1 (id=?)']);
     expect(plan.filter((detail) => detail.includes('AUTOMATIC'))).toEqual([]);
   });
 
@@ -588,6 +589,46 @@ describe('FTS candidates read the top rows first', () => {
     const otherKey = recallAgainstToday(db, ['alpha'], 5, undefined, 'other');
     expect(otherKey.ids).toEqual(otherKey.expected);
     expect(otherKey.triedTop).toBe(true);
+  });
+
+  it('rows of equal bm25 and updated_at keep the order of the full sort by content at the cut', () => {
+    seedRows(db, [
+      ...['a', 'b', 'c', 'd'].map((tail) => ({ content: `alpha ${tail}` })),
+      ...worseThan(byLength('alpha', 40)),
+    ]);
+    db.exec(`UPDATE memories SET updated_at = '2026-01-01T00:00:00.000Z'`);
+    const run = recallAgainstToday(db, ['alpha'], 2);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(2);
+    expect(run.fellBack).toBe(false);
+  });
+
+  it('a tied query skips only itself: an unrelated query with the same filters still takes the top rows', () => {
+    seedRows(db, [...Array.from({ length: 40 }, () => ({ content: 'alpha beta' })), ...byLength('gamma', 120)]);
+    const tied = recallAgainstToday(db, ['alpha'], 5);
+    expect(tied.triedTop && tied.fellBack).toBe(true);
+    for (let i = 0; i < 10; i++) {
+      const again = recallAgainstToday(db, ['alpha'], 5);
+      expect(again.ids).toEqual(again.expected);
+      expect(again.triedTop).toBe(false);
+      const other = recallAgainstToday(db, ['gamma'], 5);
+      expect(other.ids).toEqual(other.expected);
+      expect(other.triedTop).toBe(true);
+      expect(other.fellBack).toBe(false);
+    }
+    const otherLimit = recallAgainstToday(db, ['alpha'], 3);
+    expect(otherLimit.triedTop).toBe(true);
+    expect(otherLimit.ids).toEqual(otherLimit.expected);
+  });
+
+  it('a back-off for too few admitted rows covers every query with the same filters', () => {
+    seedRows(db, [...hiddenTopRows(), ...byLength('beta', 60, { tenant: 'other' }), ...worseThan(byLength('beta', 3))]);
+    const first = recallAgainstToday(db, ['alpha'], 5);
+    expect(first.triedTop && first.fellBack).toBe(true);
+    const other = recallAgainstToday(db, ['beta'], 5);
+    expect(other.ids).toEqual(other.expected);
+    expect(other.triedTop).toBe(false);
+    expect(other.fellBack).toBe(true);
   });
 
   it('a keyword with no match is answered by the top rows and sends no later query to the full sort', () => {
