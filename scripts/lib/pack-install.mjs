@@ -1,33 +1,58 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 
-export function quote(value) {
-  return `"${String(value).replace(/"/g, '\\"')}"`;
+const DEFAULT_DEADLINE_MS = 120_000;
+
+function npmInvocation() {
+  const bin = path.dirname(process.execPath);
+  const cli = [
+    path.join(bin, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.join(bin, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ].find((candidate) => fs.existsSync(candidate));
+  return cli ? { file: process.execPath, prefix: [cli] } : { file: 'npm', prefix: [] };
 }
 
-export function runCommand(command, cwd) {
-  return execSync(command, {
+export function runNpm(args, cwd, timeoutMs) {
+  const { file, prefix } = npmInvocation();
+  const run = spawnSync(file, [...prefix, ...args], {
     cwd,
     encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe'],
-  }).trim();
+    timeout: timeoutMs,
+    windowsHide: true,
+  });
+  const command = `npm ${args.join(' ')}`;
+  if (run.error?.code === 'ETIMEDOUT') {
+    throw new Error(`${command} did not finish in ${timeoutMs} ms and was killed`);
+  }
+  if (run.error) throw new Error(`${command} could not start: ${run.error.message}`);
+  if (run.status !== 0) throw new Error(`${command} exited with ${run.status}:\n${run.stderr}`);
+  return run.stdout.trim();
 }
 
-export function packAndInstall(repoRoot, run = runCommand) {
+export function packAndInstall(repoRoot, { deadlineMs = DEFAULT_DEADLINE_MS, log = () => {} } = {}) {
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-pack-'));
   const installDir = path.join(scratchRoot, 'install');
   const cleanup = () => fs.rmSync(scratchRoot, { recursive: true, force: true });
+  const endsAt = Date.now() + deadlineMs;
+  const step = (args, cwd) => {
+    const left = endsAt - Date.now();
+    if (left <= 0) {
+      throw new Error(`pack and install did not finish in ${deadlineMs} ms; stopped before npm ${args[0]}`);
+    }
+    log(`npm ${args.join(' ')}`);
+    return runNpm(args, cwd, left);
+  };
   try {
     fs.mkdirSync(installDir, { recursive: true });
-    const packOutput = run(`npm pack --json --pack-destination ${quote(scratchRoot)}`, repoRoot);
+    fs.writeFileSync(path.join(installDir, 'package.json'), '{"name":"hippo-pack-install","private":true}\n');
+    const packOutput = step(['pack', '--json', '--ignore-scripts', '--pack-destination', scratchRoot], repoRoot);
     const tarballName = JSON.parse(packOutput)?.[0]?.filename;
     if (!tarballName) {
       throw new Error(`Could not parse npm pack output: ${packOutput}`);
     }
-    run('npm init -y', installDir);
-    run(`npm install --no-audit --no-fund ${quote(path.join(scratchRoot, tarballName))}`, installDir);
+    step(['install', '--no-audit', '--no-fund', '--ignore-scripts', path.join(scratchRoot, tarballName)], installDir);
     return { scratchRoot, installDir, cleanup };
   } catch (error) {
     cleanup();

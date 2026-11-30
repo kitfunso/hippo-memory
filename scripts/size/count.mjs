@@ -72,7 +72,7 @@ function git(repo, args, input) {
 }
 
 function* worktreeFiles(repo) {
-  for (const path of decode(git(repo, ['ls-files', '-z'])).split('\0')) {
+  for (const path of decode(git(repo, ['ls-files', '-z', '--deduplicate'])).split('\0')) {
     if (!CODE.has(extensionOf(path))) continue;
     try {
       yield { path, text: decode(readFileSync(`${repo}/${path}`)) };

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { packAndInstall } from '../../scripts/lib/pack-install.mjs';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
@@ -7,7 +7,8 @@ import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { runModuleScriptIn } from '../_helpers/run-module-script.js';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
-const PACK_MS = 120_000;
+const PACK_MS = 60_000;
+const EXPORTS_MS = PACK_MS + 40_000;
 
 const PACKED_EXPORTS = [
   "import { readFileSync } from 'node:fs';",
@@ -18,17 +19,6 @@ const PACKED_EXPORTS = [
 ].join('\n');
 
 const sorted = (names: readonly string[] | undefined): string[] => [...(names ?? [])].sort();
-
-let installDir = '';
-let cleanup = (): void => {};
-
-beforeAll(() => {
-  ({ installDir, cleanup } = packAndInstall(REPO_ROOT));
-}, PACK_MS);
-
-afterAll(() => {
-  cleanup();
-});
 
 describe('surface a caller can see', () => {
   it('pins each CLI verb with its aliases and the kind of each flag it reads', () => {
@@ -49,7 +39,16 @@ describe('surface a caller can see', () => {
     expect(TOOLS.map((tool) => [tool.name, tool.inputSchema])).toMatchSnapshot();
   });
 
-  it('pins the names each package.json exports entry loads from the packed tarball', () => {
-    expect(runModuleScriptIn<Record<string, string[]>>(installDir, PACKED_EXPORTS)).toMatchSnapshot();
-  });
+  it(
+    'pins the names each package.json exports entry loads from the packed tarball',
+    () => {
+      const pack = packAndInstall(REPO_ROOT, { deadlineMs: PACK_MS });
+      try {
+        expect(runModuleScriptIn<Record<string, string[]>>(pack.installDir, PACKED_EXPORTS)).toMatchSnapshot();
+      } finally {
+        pack.cleanup();
+      }
+    },
+    EXPORTS_MS,
+  );
 });

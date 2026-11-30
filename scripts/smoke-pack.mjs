@@ -1,22 +1,32 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { packAndInstall, quote, runCommand } from './lib/pack-install.mjs';
+import { packAndInstall } from './lib/pack-install.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function run(command, cwd) {
-  console.log(`> ${command}`);
-  return runCommand(command, cwd);
+function quote(value) {
+  return `"${String(value).replace(/"/g, '\\"')}"`;
 }
 
-run('npm run build', repoRoot);
+function run(command, cwd) {
+  console.log(`> ${command}`);
+  return execSync(command, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+}
 
-const pack = packAndInstall(repoRoot, run);
-const { installDir } = pack;
-const workspaceDir = path.join(pack.scratchRoot, 'workspace');
+let pack = null;
 
 try {
+  run('npm run build', repoRoot);
+
+  pack = packAndInstall(repoRoot, { log: (line) => console.log(`> ${line}`) });
+  const { installDir } = pack;
+  const workspaceDir = path.join(pack.scratchRoot, 'workspace');
   fs.mkdirSync(workspaceDir, { recursive: true });
 
   const hippoBin =
@@ -91,5 +101,5 @@ try {
 
   console.log('Pack smoke test passed.');
 } finally {
-  pack.cleanup();
+  pack?.cleanup();
 }
