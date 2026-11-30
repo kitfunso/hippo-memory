@@ -10,7 +10,7 @@ export interface IngestInput {
   channel: ChannelMeta;
   message: SlackMessageEvent;
   eventId: string;
-  hold?: DeliveryHold;
+  deliveryHold?: DeliveryHold;
 }
 
 export async function ingestMessage(
@@ -24,5 +24,5 @@ export async function ingestMessage(
     return { status: seen.memoryId === null ? 'skipped' : 'duplicate', memoryId: seen.memoryId };
   }
 
-  return rememberWithEventLog(ctx, event, messageToRememberOpts(input), input.hold);
+  return rememberWithEventLog(ctx, event, messageToRememberOpts(input), input.deliveryHold);
 }

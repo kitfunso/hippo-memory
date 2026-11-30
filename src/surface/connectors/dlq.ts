@@ -60,7 +60,11 @@ export async function parkInDlq<Own, Bucket extends string>(
     bucket: opts.bucket ?? DEFAULT_BUCKET,
     signature: redacted ? null : (opts.signature ?? null),
   });
-  return withHold(hold, (claim) => store.connectorEvents.parkDeadLetter(letter, claim));
+  return withHold(
+    hold,
+    (writes, claim) => writes.parkDeadLetter(letter, claim),
+    () => store.connectorEvents.parkDeadLetter(letter),
+  );
 }
 
 export function listDlq<C extends DeadLetterConnector>(

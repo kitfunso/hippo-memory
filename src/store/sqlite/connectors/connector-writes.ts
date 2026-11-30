@@ -30,7 +30,8 @@ class EventAlreadyLogged extends Error {}
 
 function writeWithCompanions(
   db: DatabaseSyncLike,
-  { entry, actor, event, quarantine, claim }: ConnectorWrite,
+  { entry, actor, event, quarantine }: ConnectorWrite,
+  claim: DeliveryClaim | undefined,
 ): void {
   writeInOwnTenant(db, entry, actor, (handle, memoryId) => {
     if (claim) holdOrRefuse(handle, claim);
@@ -51,24 +52,29 @@ function holdAlone(db: DatabaseSyncLike, claim: DeliveryClaim | undefined): void
   if (claim && !claimDelivery(db, claim)) throw new DeliveryHeldError(claim.connector);
 }
 
-function writeOnce(db: DatabaseSyncLike, write: ConnectorWrite): ConnectorWriteOutcome {
+function writeOnce(
+  db: DatabaseSyncLike,
+  write: ConnectorWrite,
+  claim: DeliveryClaim | undefined,
+): ConnectorWriteOutcome {
   try {
-    writeWithCompanions(db, write);
+    writeWithCompanions(db, write, claim);
     return { outcome: 'written' };
   } catch (err) {
     if (!(err instanceof EventAlreadyLogged) || !write.event) throw err;
-    holdAlone(db, write.claim);
+    holdAlone(db, claim);
     return { outcome: 'duplicate', memoryId: loggedMemory(db, write.event) };
   }
 }
 
-function archiveConnectorEntry(
+export function archiveConnectorEntry(
   db: DatabaseSyncLike,
   files: StoreFiles,
   archive: ConnectorArchive,
+  claim?: DeliveryClaim,
 ): string {
   return archiveRaw(db, files, archive, (handle, archivedId) => {
-    if (archive.claim) holdOrRefuse(handle, archive.claim);
+    if (claim) holdOrRefuse(handle, claim);
     logEvent(handle, archive.event, archivedId);
   });
 }
@@ -83,6 +89,18 @@ function supersedeHeld(db: DatabaseSyncLike, files: StoreFiles, write: HeldSuper
   writeEntryMirrors(files.hippoRoot, successor);
 }
 
+export function writeConnectorEntry(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  write: ConnectorWrite,
+  claim?: DeliveryClaim,
+): ConnectorWriteOutcome {
+  const entry = stampOriginProject(files, write.entry);
+  const result = writeOnce(db, { ...write, entry }, claim);
+  if (result.outcome === 'written') writeEntryMirrors(files.hippoRoot, entry);
+  return result;
+}
+
 /** Each call on its own handle; the mirror follows the commit, so a duplicate or a rolled-back
  * write leaves none. */
 export function sqliteConnectorWrites({ on, files }: Handles): ConnectorWrites {
@@ -90,17 +108,12 @@ export function sqliteConnectorWrites({ on, files }: Handles): ConnectorWrites {
     ...bound<Pick<ConnectorWrites, 'writeConnectorEntry'>>(
       on,
       {
-        writeConnectorEntry: (db, write) => {
-          const entry = stampOriginProject(files, write.entry);
-          const result = writeOnce(db, { ...write, entry });
-          if (result.outcome === 'written') writeEntryMirrors(files.hippoRoot, entry);
-          return result;
-        },
+        writeConnectorEntry: (db, write) => writeConnectorEntry(db, files, write),
       },
       openStore,
     ),
     ...bound<Pick<ConnectorWrites, 'archiveConnectorEntry' | 'supersedeHeld'>>(on, {
-      archiveConnectorEntry: (db, ...args) => archiveConnectorEntry(db, files, ...args),
+      archiveConnectorEntry: (db, archive) => archiveConnectorEntry(db, files, archive),
       supersedeHeld: (db, write) => supersedeHeld(db, files, write),
     }),
   };

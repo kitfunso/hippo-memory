@@ -106,7 +106,7 @@ async function readSignedSlackBody(
 const REPLAY_HOLD_MS = DAY_MS;
 
 const holdFor = (store: WebhookPorts['store'], key: string): DeliveryHold =>
-  new DeliveryHold(store.connectorEvents, {
+  new DeliveryHold(store, {
     connector: 'slack',
     key,
     nowMs: Date.now(),
@@ -265,7 +265,7 @@ async function dispatchSlackEvent(
         channelId: inner.channel,
         deletedTs: inner.deleted_ts,
         eventId: body.event_id,
-        hold: d.hold,
+        deliveryHold: d.hold,
       });
       await d.hold.answer(d.res, 200, { ok: true, status: r.status });
       return;
@@ -280,7 +280,7 @@ async function dispatchSlackEvent(
       },
       message: inner,
       eventId: body.event_id,
-      hold: d.hold,
+      deliveryHold: d.hold,
     });
     await d.hold.answer(d.res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
     return;

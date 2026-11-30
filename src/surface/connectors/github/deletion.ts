@@ -8,7 +8,7 @@ export interface DeletionInput {
   deliveryId: string;
   eventName: string;
   ownsBareRefs?: boolean;
-  hold?: DeliveryHold;
+  deliveryHold?: DeliveryHold;
 }
 
 export type DeletionStatus = 'archived' | 'archive_skipped_not_found' | 'duplicate';
@@ -31,8 +31,10 @@ export async function handleCommentDeleted(
     legacyArtifactRef: ownsBareRefs === true ? legacyGitHubRef(artifactRef) : undefined,
     reason: `source_deleted:github:${eventName}:${deliveryId}`,
   };
-  const done = await withHold(input.hold, (claim) =>
-    ctx.store.connectorEvents.markEventSeen(event, deletion, claim),
+  const done = await withHold(
+    input.deliveryHold,
+    (writes, claim) => writes.markEventSeen(event, deletion, claim),
+    () => ctx.store.connectorEvents.markEventSeen(event, deletion),
   );
   if (done.duplicate) return { status: 'duplicate', archivedCount: 0 };
   if (done.archived === 0) return { status: 'archive_skipped_not_found', archivedCount: 0 };

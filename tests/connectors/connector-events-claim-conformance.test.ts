@@ -23,6 +23,7 @@ import {
 import { writeEntry } from '../_helpers/root-forms.js';
 import { sqliteConnectorEventsSide, type LoggedEvent, type ParkedLetter } from '../_helpers/connector-sides.js';
 import { copyTree } from '../_helpers/copy-tree.js';
+import { breakWritesAndFreeing } from '../_helpers/delivery-hold-triggers.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 sessionPerTest();
@@ -32,7 +33,7 @@ const REF = 'slack://T1/C1/1700.000001';
 const HELD = { error: 'DeliveryHeldError: a slack delivery with this key is held already' };
 
 type Value = ConnectorWriteOutcome | { duplicate: boolean; archived: number } | boolean | number | string | unknown[];
-type Call = GroupCall<'connectorEvents', Value>;
+type Call = GroupCall<'heldWrites', Value>;
 
 interface Side {
   readonly outcomes: readonly Outcome<Value>[];
@@ -63,12 +64,13 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-async function conforms(calls: readonly Call[]): Promise<Side> {
+async function conforms(calls: readonly Call[], prepare?: (root: string) => void): Promise<Side> {
   const root = join(home, `copy-${String(++copies)}`);
   copyTree(fixture.dir, root);
+  prepare?.(root);
   const side = sqliteConnectorEventsSide(root);
   const outcomes: Outcome<Value>[] = [];
-  for (const call of calls) outcomes.push(await outcomeOf(() => call(side.store.connectorEvents, side.store)));
+  for (const call of calls) outcomes.push(await outcomeOf(() => call(side.store.heldWrites, side.store)));
   await side.store.close();
   return { outcomes, events: side.events(), letters: side.letters() };
 }
@@ -78,8 +80,8 @@ const slack = (eventId: string): ConnectorEvent => ({ connector: 'slack', eventI
 const held = (key: string): DeliveryClaim => ({ connector: 'slack', key, nowMs: 0, ttlMs: 1000 });
 const claim =
   (key: string): Call =>
-  (g) =>
-    g.claimDelivery({ ...held(key), nowMs: 1 });
+  (_g, store) =>
+    store.connectorEvents.claimDelivery({ ...held(key), nowMs: 1 });
 const mark =
   (event: ConnectorEvent, under: DeliveryClaim): Call =>
   (g) =>
@@ -90,30 +92,24 @@ const park =
     g.parkDeadLetter(letter, under);
 const writeUnder =
   (entry: MemoryEntry, event: ConnectorEvent, under: DeliveryClaim): Call =>
-  (_g, store) =>
-    store.connectorWrites.writeConnectorEntry({ entry, actor: ACTOR, event, claim: under });
+  (g) =>
+    g.writeConnectorEntry({ entry, actor: ACTOR, event }, under);
 const archiveUnder =
   (id: string, tenantId: string, event: ConnectorEvent, under: DeliveryClaim): Call =>
-  (_g, store) =>
-    store.connectorWrites.archiveConnectorEntry({
-      id,
-      tenantId,
-      event,
-      claim: under,
-      actor: ACTOR,
-      ownScope: null,
-      role: 'admin',
-      reason: 'source deleted',
-    });
+  (g) =>
+    g.archiveConnectorEntry(
+      { id, tenantId, event, actor: ACTOR, ownScope: null, role: 'admin', reason: 'source deleted' },
+      under,
+    );
 const readBack =
   (tenantId: string, ...ids: string[]): Call =>
   async (_g, store: FixtureStore) =>
     (await store.entriesByIds(ids, tenantId)).map((e) => ({ id: e.id, tenantId: e.tenantId, kind: e.kind }));
 
-describe('ConnectorEvents delivery holds taken by a write', () => {
+describe('HeldWrites delivery holds taken by a write', () => {
   const raw = (content: string): MemoryEntry => createMemory(content, { tenantId: TENANT_A, kind: 'raw' });
 
-  it('a write that carries a claim takes the hold in its own transaction, and a held key stops it with DeliveryHeldError', async () => {
+  it('a held write takes the hold in its own transaction, and a held key stops it with DeliveryHeldError', async () => {
     const letter = {
       connector: 'slack',
       tenantId: TENANT_A,
@@ -159,7 +155,28 @@ describe('ConnectorEvents delivery holds taken by a write', () => {
     expect(side.letters).toHaveLength(1);
   });
 
-  it('a claimed write that fails takes no hold', async () => {
+  it('a held write that answers duplicate takes the hold, so a copy under its key is held', async () => {
+    const first = raw('first under the event');
+    const again = raw('second under the same event');
+    const third = raw('third under a new event');
+    const side = await conforms([
+      writeUnder(first, slack('Ev_d'), held('sig-d1')),
+      writeUnder(again, slack('Ev_d'), held('sig-d2')),
+      claim('sig-d2'),
+      writeUnder(third, slack('Ev_d3'), held('sig-d2')),
+      readBack(TENANT_A, first.id, again.id, third.id),
+    ]);
+    expect(values(side)).toEqual([
+      { outcome: 'written' },
+      { outcome: 'duplicate', memoryId: first.id },
+      false,
+      HELD,
+      [{ id: first.id, tenantId: TENANT_A, kind: 'raw' }],
+    ]);
+    expect(side.events.map((e) => e.eventKey)).toEqual(['Ev_d']);
+  });
+
+  it('a held write that fails takes no hold', async () => {
     const side = await conforms([
       writeUnder({ ...raw('under the id another tenant holds'), id: messageB.id }, slack('Ev_c'), held('sig-c')),
       claim('sig-c'),
@@ -172,5 +189,29 @@ describe('ConnectorEvents delivery holds taken by a write', () => {
       { error: 'NotFoundError: memory not found: mem_missing' },
       true,
     ]);
+  });
+
+  it('a held markEventSeen that fails takes no hold', async () => {
+    const side = await conforms([mark(slack('Ev_f'), held('sig-f')), claim('sig-f')], (root) =>
+      breakWritesAndFreeing(root, 'slack_event_log'),
+    );
+    expect(values(side)).toEqual([{ error: expect.stringContaining('write failed') }, true]);
+    expect(side.events).toEqual([]);
+  });
+
+  it('a held parkDeadLetter that fails takes no hold', async () => {
+    const letter = {
+      connector: 'slack',
+      tenantId: TENANT_A,
+      rawPayload: '{',
+      error: 'invalid JSON',
+      bucket: 'parse_error',
+      signature: null,
+    } as const;
+    const side = await conforms([park(letter, held('sig-q')), claim('sig-q')], (root) =>
+      breakWritesAndFreeing(root, 'slack_dlq'),
+    );
+    expect(values(side)).toEqual([{ error: expect.stringContaining('write failed') }, true]);
+    expect(side.letters).toEqual([]);
   });
 });

@@ -47,7 +47,7 @@ function parkOnce(db: DatabaseSyncLike, letter: ConnectorDeadLetter): number {
     : GITHUB_DLQ.insert(db, letter);
 }
 
-function parkDeadLetter(
+export function parkDeadLetter(
   db: DatabaseSyncLike,
   letter: ConnectorDeadLetter,
   claim?: DeliveryClaim,
@@ -82,7 +82,7 @@ function saveCursor(
 
 const connectorBodies: Bodies<Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLetter'>> = {
   eventRecord,
-  markEventSeen,
+  markEventSeen: (db, event, deleted) => markEventSeen(db, event, deleted),
   claimDelivery,
   releaseDelivery,
   route,
@@ -98,8 +98,7 @@ const connectorBodies: Bodies<Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLet
 export function sqliteConnectorEvents(on: OnHandle): ConnectorEvents {
   return {
     ...bound(on, connectorBodies),
-    parkDeadLetter: (letter, claim) =>
-      answered(() => on((db) => parkDeadLetter(db, letter, claim))),
+    parkDeadLetter: (letter) => answered(() => on((db) => parkDeadLetter(db, letter))),
     // SAFETY: queueOf(connector) is the queue holding C's rows, so what it reads is DeadLetterRows[C].
     deadLetters: <C extends DeadLetterConnector>(
       connector: C,

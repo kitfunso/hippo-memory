@@ -8,7 +8,7 @@ export interface DeletionInput {
   channelId: string;
   deletedTs: string;
   eventId: string;
-  hold?: DeliveryHold;
+  deliveryHold?: DeliveryHold;
 }
 
 export type DeletionStatus = 'archived' | 'not_found' | 'duplicate';
@@ -31,10 +31,21 @@ export async function handleMessageDeleted(
   if (target.seen) return { status: 'duplicate', memoryId: null };
   const memoryId = target.memoryId;
   if (!memoryId) {
-    await withHold(input.hold, (claim) => events.markEventSeen(event, undefined, claim));
+    await withHold(
+      input.deliveryHold,
+      (writes, claim) => writes.markEventSeen(event, undefined, claim),
+      () => events.markEventSeen(event),
+    );
     return { status: 'not_found', memoryId: null };
   }
   const reason = `source_deleted:slack:${input.teamId}:${input.channelId}:${input.deletedTs}`;
-  await withHold(input.hold, (claim) => rawArchiveForEvent(ctx, memoryId, reason, event, claim));
+  await withHold(
+    input.deliveryHold,
+    (writes, claim) =>
+      rawArchiveForEvent(ctx, memoryId, reason, event, (archive) =>
+        writes.archiveConnectorEntry(archive, claim),
+      ),
+    () => rawArchiveForEvent(ctx, memoryId, reason, event),
+  );
   return { status: 'archived', memoryId };
 }

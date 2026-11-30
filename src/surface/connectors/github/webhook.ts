@@ -189,7 +189,7 @@ function readGitHubHeaders(req: WebhookRequest['req']): GitHubHeaders {
 const REPLAY_HOLD_MS = 36_500 * DAY_MS;
 
 const holdFor = (store: WebhookPorts['store'], key: string): DeliveryHold =>
-  new DeliveryHold(store.connectorEvents, {
+  new DeliveryHold(store, {
     connector: 'github',
     key,
     nowMs: Date.now(),
@@ -376,7 +376,7 @@ async function answerCommentDeleted(
     deliveryId,
     eventName: action.eventName,
     ownsBareRefs: d.site.ownsBareRefs,
-    hold: d.hold,
+    deliveryHold: d.hold,
   });
   await d.hold.answer(d.res, 200, { ok: true, status: r.status, archivedCount: r.archivedCount });
 }
@@ -410,7 +410,7 @@ async function dispatchGitHubEvent({
       trustedUserIds: fromSite(d.site, headerHost(d.enterpriseHost), payloadHost(body))
         ? githubTrustedUserIds()
         : NO_TRUSTED_USER_IDS,
-      hold: d.hold,
+      deliveryHold: d.hold,
     });
     await d.hold.answer(d.res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
   }

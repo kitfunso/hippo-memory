@@ -14,7 +14,7 @@ export const CONNECTOR_GROUPS = [
   'connectorEvents',
 ] as const satisfies readonly OptionalGroup[];
 export type ConnectorGroup = (typeof CONNECTOR_GROUPS)[number];
-export type ConnectorStore = StoreWith<ConnectorGroup>;
+export type ConnectorStore = StoreWith<ConnectorGroup, 'heldWrites'>;
 export type ConnectorContext = ContextWith<ConnectorGroup>;
 
 /** What the server hands a connector's webhook: the store, its config and the outside services. */
@@ -35,19 +35,26 @@ export async function rememberWithEventLog(
   ctx: ConnectorContext,
   event: ConnectorEvent,
   opts: ConnectorRememberOptions | null,
-  hold?: DeliveryHold,
+  deliveryHold?: DeliveryHold,
 ): Promise<IngestResult> {
-  if (!opts) return markSkipped(ctx, event, hold);
+  if (!opts) return markSkipped(ctx, event, deliveryHold);
   try {
-    const result = await withHold(hold, (claim) =>
-      rememberUntrusted(ctx, { ...opts, event, claim }),
+    const result = await withHold(
+      deliveryHold,
+      (writes, claim) =>
+        rememberUntrusted(ctx, {
+          ...opts,
+          event,
+          write: (write) => writes.writeConnectorEntry(write, claim),
+        }),
+      () => rememberUntrusted(ctx, { ...opts, event }),
     );
     if (result.duplicate) {
       return { status: 'skipped_duplicate', memoryId: result.duplicate.memoryId };
     }
     return { status: 'ingested', memoryId: result.id };
   } catch (e) {
-    if (e instanceof RejectedValueError) return markSkipped(ctx, event, hold);
+    if (e instanceof RejectedValueError) return markSkipped(ctx, event, deliveryHold);
     throw e;
   }
 }
@@ -55,8 +62,12 @@ export async function rememberWithEventLog(
 async function markSkipped(
   ctx: ConnectorContext,
   event: ConnectorEvent,
-  hold: DeliveryHold | undefined,
+  deliveryHold: DeliveryHold | undefined,
 ): Promise<IngestResult> {
-  await withHold(hold, (claim) => ctx.store.connectorEvents.markEventSeen(event, undefined, claim));
+  await withHold(
+    deliveryHold,
+    (writes, claim) => writes.markEventSeen(event, undefined, claim),
+    () => ctx.store.connectorEvents.markEventSeen(event),
+  );
   return { status: 'skipped', memoryId: null };
 }

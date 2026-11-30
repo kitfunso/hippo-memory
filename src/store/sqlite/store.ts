@@ -25,6 +25,7 @@ import { sqliteReports } from './reports/reports.js';
 import { sqliteSessions, listSessionEvents } from './sessions/sessions.js';
 import { sqliteConnectorEvents } from './connectors/connector-events.js';
 import { sqliteConnectorWrites } from './connectors/connector-writes.js';
+import { sqliteHeldWrites } from './connectors/held-writes.js';
 import { sqliteConsolidation } from './consolidation/consolidation.js';
 import { sqliteLearning } from './learning/learning.js';
 import { sqlitePromotion } from './sharing/promotion.js';
@@ -118,6 +119,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     graphReads: sqliteGraphReads(on),
     connectorWrites: sqliteConnectorWrites(handles),
     connectorEvents: sqliteConnectorEvents(on),
+    heldWrites: sqliteHeldWrites(handles),
     objects: sqliteObjects(handles),
     readiness: sqliteReadiness(files.hippoRoot, on),
     vectors: sqliteVectorReads(handles),

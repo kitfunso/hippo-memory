@@ -67,6 +67,7 @@ describe('hippo-memory/store-kit entry types', () => {
       | 'agentImport'
       | 'connectorWrites'
       | 'connectorEvents'
+      | 'heldWrites'
       | 'quarantine'
       | 'objects'
       | 'cards'

@@ -38,7 +38,7 @@ export interface IngestInput {
   host?: string;
   ownsBareRefs?: boolean;
   trustedUserIds?: ReadonlySet<number>;
-  hold?: DeliveryHold;
+  deliveryHold?: DeliveryHold;
 }
 
 function transformEvent(
@@ -124,6 +124,6 @@ export async function ingestEvent(
     ctx,
     event,
     transformEvent(input.event, input.host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS),
-    input.hold,
+    input.deliveryHold,
   );
 }

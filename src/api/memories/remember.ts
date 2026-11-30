@@ -4,7 +4,6 @@ import type {
   ConnectorEvent,
   ConnectorWrite,
   ConnectorWriteOutcome,
-  DeliveryClaim,
 } from '../../base/ports/store.js';
 import {
   createMemory,
@@ -72,7 +71,7 @@ export interface RememberOptions {
 
 export interface ConnectorRememberOptions extends RememberOptions {
   event?: ConnectorEvent;
-  claim?: DeliveryClaim;
+  write?: (write: ConnectorWrite) => Promise<ConnectorWriteOutcome>;
   hold?: { readonly reason: string };
 }
 
@@ -348,12 +347,13 @@ export async function rememberUntrusted(
   opts: ConnectorRememberOptions,
 ): Promise<RememberResult> {
   const prepared = prepareRemember(ctx, opts, { untrusted: true, holds: true });
-  const written = await ctx.store.connectorWrites.writeConnectorEntry({
+  const write =
+    opts.write ?? ((w: ConnectorWrite) => ctx.store.connectorWrites.writeConnectorEntry(w));
+  const written = await write({
     entry: prepared.entry,
     actor: ctx.actor.subject,
     event: opts.event,
     quarantine: prepared.quarantine,
-    claim: opts.claim,
   });
   await autoSleepAfterWrite(ctx);
   return rememberResult(ctx, prepared, written);
