@@ -23,7 +23,7 @@ interface Seeded {
   readonly originProject: string;
 }
 
-const ROWS: Readonly<Record<string, Seeded>> = {
+const ROWS = {
   team: { scope: null, originProject: '' },
   s: { scope: S, originProject: '' },
   t: { scope: T, originProject: '' },
@@ -32,7 +32,7 @@ const ROWS: Readonly<Record<string, Seeded>> = {
   sother: { scope: S, originProject: 'other' },
   sproj: { scope: S, originProject: 'proj' },
   sb: { scope: S, tenantId: 'b', originProject: '' },
-};
+} satisfies Record<string, Seeded>;
 
 let dir: string;
 let root: string;
