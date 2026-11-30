@@ -193,7 +193,7 @@ describe('goal push', () => {
 });
 
 const byCreatedThenId = (a: MemoryEntry, b: MemoryEntry): number =>
-  a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : 1;
+  a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 const idsOf = (rows: readonly MemoryEntry[]): string[] => rows.map((row) => row.id);
 

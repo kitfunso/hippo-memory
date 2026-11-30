@@ -3860,11 +3860,17 @@
   {
     "id": "I-0429",
     "key": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
-    "statement": "byCreatedThenId is a total order on the rows listDuplicateCandidates collects, so a row compares 0 with itself. It does not hold: compare({ created: '2026-01-01T00:00:00.000Z', id: 'm1' }, the same row) returns 1, and so does the call with the arguments swapped, because a tie on created and id takes the else arm of the id test.",
+    "statement": "byCreatedThenId is a total order on the rows listDuplicateCandidates collects: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",
     "where": "src/store/sqlite/consolidation/sleep-scans.ts:84",
-    "status": "broken",
-    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > keeps byCreatedThenId at 0 when a row is compared with itself"
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order. The grid holds well-formed text. byBytes gives 0 for two different strings that differ only in a lone surrogate, but the store turns a lone surrogate into U+FFFD when it writes a row, so no row read from a store holds one; the same test file pins both facts.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1"
   },
   {
     "id": "I-0430",
