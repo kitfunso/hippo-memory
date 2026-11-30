@@ -342,6 +342,39 @@ describe('seenBlockHashes', () => {
     expect(seenBlockHashes('')).toEqual([]);
   });
 
+  it('matches the ledger block hash for an image prompt whose saved text differs from the hook prompt', () => {
+    const BLOCK = '## Memory\n- a rule the agent was sent\n';
+    const rec = createDeliveryRecorder({
+      now: new Date('2026-11-30T00:00:00Z'),
+      // SAFETY: takeEvent builds the row from the payload and never calls the ledger.
+      ledger: {} as Ledger,
+      storeHash: 'aaaaaaaaaaaaaaaa',
+      writeStore: 'local',
+      tenantId: 'default',
+      stdinText: JSON.stringify({
+        session_id: 's1',
+        prompt: '[Image #1] what is in this screenshot',
+        hook_event_name: 'UserPromptSubmit',
+      }),
+    });
+    rec.delivered({ state: 'sent', emittedText: BLOCK });
+    const event = rec.takeEvent();
+    expect(event).not.toBeNull();
+
+    const pairs = seenBlockHashes(
+      jsonl(
+        prompt([
+          { type: 'text', text: 'what is in this screenshot' },
+          { type: 'image', source: {} },
+        ]),
+        attachment('UserPromptSubmit', [BLOCK]),
+      ),
+    );
+    expect(pairs).toEqual([{ promptHash: blockHash('what is in this screenshot'), blockHash: event!.emittedHash }]);
+    expect(pairs[0].promptHash).not.toBe(event!.promptHash);
+    expect(event!.emittedHash).not.toBeNull();
+  });
+
   it('matches the hashes the delivery ledger stores for the same prompt and block text', () => {
     const PROMPT = '  how should the rollback plan work?\nthen answer  ';
     const BLOCK = '## Memory\n- a rule the agent was sent\n';
