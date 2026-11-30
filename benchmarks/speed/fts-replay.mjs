@@ -14,6 +14,8 @@ const LONG_NOTES = 230;
 const LONG_NOTE_WORDS = 14_000;
 const SHORT_WINNERS = 100;
 const LONG_LOSERS = 400;
+const ADDED_TENANTS = ['long', 'mixed', 'shortlong'];
+const FIXED_CLOCK = '2026-01-01 00:00:00';
 const TIED_ROWS = 600;
 const UNRELATED_WORDS = 40;
 const UNRELATED_ROWS_PER_WORD = 100;
@@ -404,6 +406,9 @@ async function seedSynthetic(dir, rows) {
     seedAdded(db, (tenant, text) => insert(db, tenant, text), addedRng);
     const shortLongRng = mulberry32(20261202);
     seedShortLong(db, (tenant, text) => insert(db, tenant, text), shortLongRng);
+    db.prepare(
+      `UPDATE memories SET updated_at = datetime(?, '+' || rowid || ' seconds') WHERE tenant_id IN (${ADDED_TENANTS.map(() => '?').join(', ')})`,
+    ).run(FIXED_CLOCK, ...ADDED_TENANTS);
     const original = tenants.map(([tenant]) => ({
       name: `synthetic ${tenant}`,
       queries: Array.from({ length: SYNTHETIC_QUERIES }, () => {

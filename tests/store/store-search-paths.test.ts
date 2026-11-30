@@ -461,7 +461,7 @@ describe('FTS candidates read the top rows first', () => {
     expect(plan.filter((detail) => detail.includes('AUTOMATIC'))).toEqual([]);
   });
 
-  it('short rows ranked first and long rows past the limit: the top rows answer, and the long rows reach no sort', () => {
+  it('short rows ranked first and long rows past the limit: the top rows answer, and only the limit reaches the content sort', () => {
     const longTail = 'tail '.repeat(4000).trim();
     seedRows(db, [
       ...byLength('alpha', 5),
@@ -472,14 +472,18 @@ describe('FTS candidates read the top rows first', () => {
     expect(run.ids).toHaveLength(5);
     expect(run.fellBack).toBe(false);
     expect(run.topRowsRead).toBe(5);
-    const { statements } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
-    const top = statements.find((sql) => sql.includes("rank MATCH 'bm25()'"));
+    const { reads } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
+    const top = reads.find(({ sql }) => sql.includes("rank MATCH 'bm25()'"));
     if (top === undefined) throw new Error('the top rows statement did not run');
-    // SAFETY: every row of EXPLAIN QUERY PLAN carries a detail column.
-    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${top}`).all() as Array<{ detail: string }>).map((row) => row.detail);
-    expect(plan).toContain('MATERIALIZE edge');
-    const beforeContentSort = plan.slice(plan.indexOf('SCAN edge LEFT-JOIN'));
-    expect(beforeContentSort[1]).toBe('SEARCH m USING INDEX sqlite_autoindex_memories_1 (id=?)');
+    let sorted = 0;
+    db.function('content_sorted', {}, (text) => {
+      sorted += 1;
+      return text;
+    });
+    const counted = top.sql.replace(/m\.content ASC(?=, m\.id ASC\) AS pick_ord)/, 'content_sorted(m.content) ASC');
+    expect(counted).not.toBe(top.sql);
+    db.prepare(counted).all(...top.params);
+    expect(sorted).toBe(5);
   });
 
   it('a fallback costs the top statement one row, not the rows it would have kept', () => {
