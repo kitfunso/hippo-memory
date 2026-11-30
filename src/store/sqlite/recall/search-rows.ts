@@ -23,6 +23,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import { ftsAnyPhrase } from './fts-phrase.js';
+import { ftsTopSkipped, noteFtsTop } from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import type { OriginFilter } from '../../../base/ports/store/types.js';
@@ -222,7 +223,7 @@ function listAllCandidates(db: DatabaseSyncLike, p: SearchPredicates, limit: num
 
 const FTS_TOP_ROWS_PER_LIMIT = 3;
 
-// SAFETY: listFtsTopRows selects every key of this row.
+// SAFETY: queryFtsTopRows selects every key of this row.
 interface FtsTopRow extends MemoryRow {
   top_rank: number;
   top_count: number;
@@ -250,18 +251,44 @@ function listFtsCandidates(
   }
 }
 
+function ftsTopKey(p: SearchPredicates): string {
+  return JSON.stringify([
+    p.tenantPredicate,
+    p.tenantParams,
+    p.archivedClauseAlias,
+    p.aliasScope,
+    p.currentAlias,
+  ]);
+}
+
 function listFtsTopRows(
   db: DatabaseSyncLike,
   ftsQuery: string,
   p: SearchPredicates,
   limit: number,
 ): MemoryRow[] | null {
+  const key = ftsTopKey(p);
+  if (ftsTopSkipped(db, key)) return null;
   const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
-  const rows = cachedStatement(
+  const rows = queryFtsTopRows(db, ftsQuery, p, topRows, limit);
+  const exact = exactTopRows(rows, topRows, limit);
+  noteFtsTop(db, key, exact === null && rows.length < limit);
+  return exact;
+}
+
+function queryFtsTopRows(
+  db: DatabaseSyncLike,
+  ftsQuery: string,
+  p: SearchPredicates,
+  topRows: number,
+  limit: number,
+): FtsTopRow[] {
+  return cachedStatement(
     db,
     `
       WITH top AS (
-        SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH ? ORDER BY rank LIMIT ?
+        SELECT id AS tid, rank AS r FROM memories_fts
+        WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?
       ), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top)
       SELECT ${MEMORY_SEARCH_COLUMNS}, top.r AS top_rank, n.cnt AS top_count, n.rk AS top_worst
       FROM top JOIN n JOIN memories m ON m.id = top.tid
@@ -270,6 +297,9 @@ function listFtsTopRows(
       LIMIT ?
     `,
   ).all(ftsQuery, topRows, ...p.tenantParams, ...p.scopeParams, limit) as FtsTopRow[];
+}
+
+function exactTopRows(rows: FtsTopRow[], topRows: number, limit: number): MemoryRow[] | null {
   const last = rows.at(-1);
   if (last === undefined) return null;
   const holdsEveryMatch = last.top_count < topRows;

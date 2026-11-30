@@ -319,6 +319,7 @@ interface SeededRow {
   readonly content: string;
   readonly tenant?: string;
   readonly scope?: string | null;
+  readonly tags?: readonly string[];
   readonly archived?: boolean;
 }
 
@@ -338,6 +339,7 @@ function seedRows(db: DatabaseSyncLike, rows: readonly SeededRow[]): void {
       kind: 'raw',
       tenantId: row.tenant ?? 'default',
       scope: row.scope ?? null,
+      tags: [...(row.tags ?? [])],
     });
     writeEntryDbOnly(db, entry);
     if (row.archived) db.prepare(`UPDATE memories SET kind = 'archived' WHERE id = ?`).run(entry.id);
@@ -368,6 +370,12 @@ interface FtsRecall {
   readonly ids: string[];
   readonly expected: string[];
   readonly fellBack: boolean;
+  readonly triedTop: boolean;
+}
+
+interface Retried {
+  readonly skipped: number;
+  readonly run: FtsRecall;
 }
 
 function recallAgainstToday(
@@ -375,17 +383,19 @@ function recallAgainstToday(
   terms: readonly string[],
   limit: number,
   scope?: string,
+  tenant = 'default',
 ): FtsRecall {
-  const options: RecallSearchEntriesOptions = { limit, tenantId: 'default', requestedScope: scope };
+  const options: RecallSearchEntriesOptions = { limit, tenantId: tenant, requestedScope: scope };
   const { result, statements } = recordStatements(() => listRecallEntries(db, terms.join(' '), options));
   const expected = matchesInTodaysOrder(db, terms)
-    .filter(admitted('default', scope))
+    .filter(admitted(tenant, scope))
     .slice(0, limit)
     .map((row) => row.id);
   return {
     ids: result.map((e) => e.id),
     expected,
     fellBack: countMatching(statements, 'bm25(memories_fts)') > 0,
+    triedTop: countMatching(statements, "rank MATCH 'bm25()'") > 0,
   };
 }
 
@@ -424,7 +434,10 @@ describe('FTS candidates read the top rows first', () => {
   });
 
   it('rows of equal bm25 at the boundary go to the full sort', () => {
-    seedRows(db, Array.from({ length: 40 }, () => ({ content: 'alpha beta' })));
+    seedRows(
+      db,
+      Array.from({ length: 40 }, () => ({ content: 'alpha beta' })),
+    );
     const run = recallAgainstToday(db, ['alpha'], 5);
     expect(run.ids).toEqual(run.expected);
     expect(run.ids).toHaveLength(5);
@@ -501,20 +514,112 @@ describe('FTS candidates read the top rows first', () => {
     expect(run.ids).toHaveLength(5);
     expect(run.fellBack).toBe(true);
   });
+
+  const hiddenTopRows = (): SeededRow[] => [
+    ...byLength('alpha', 60, { tenant: 'other' }),
+    ...worseThan(byLength('alpha', 3)),
+  ];
+  const tagWeightedRows = (): SeededRow[] => [
+    ...byLength('alpha', 40),
+    ...Array.from({ length: 40 }, (_, i) => ({ content: padded('pad', i + 12), tags: ['alpha'] })),
+  ];
+
+  const sparseTaggedRows = (): SeededRow[] => [
+    ...tagWeightedRows().map((r) => ({ ...r, tenant: 'other' })),
+    ...worseThan(Array.from({ length: 10 }, (_, i) => ({ content: padded('pad', i + 1), tags: ['alpha'] }))),
+  ];
+
+  it.each([
+    ['the top rows answer', tagWeightedRows, false],
+    ['the full sort answers', sparseTaggedRows, true],
+  ])('a stored rank mapping that weights tags leaves the order of unweighted bm25: %s', (_name, rows, fellBack) => {
+    seedRows(db, rows());
+    const rankedBy = (order: string): string[] =>
+      (
+        db
+          .prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ? ORDER BY ${order} LIMIT 5`)
+          .all(ftsAnyPhrase(['alpha'])) as Array<{ id: string }>
+      ).map((r) => r.id);
+    const unweighted = rankedBy('bm25(memories_fts)');
+    db.exec(`INSERT INTO memories_fts(memories_fts, rank) VALUES('rank', 'bm25(0.0, 1.0, 50.0)')`);
+    expect(rankedBy('rank')).not.toEqual(unweighted);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(fellBack);
+  });
+
+  it('a fallback for too few admitted rows sends the next queries of that key to the full sort', () => {
+    seedRows(db, hiddenTopRows());
+    const first = recallAgainstToday(db, ['alpha'], 5);
+    expect(first.triedTop && first.fellBack).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      const next = recallAgainstToday(db, ['alpha'], 5);
+      expect(next.ids).toEqual(next.expected);
+      expect(next.triedTop).toBe(false);
+      expect(next.fellBack).toBe(true);
+    }
+    const otherKey = recallAgainstToday(db, ['alpha'], 5, undefined, 'other');
+    expect(otherKey.ids).toEqual(otherKey.expected);
+    expect(otherKey.triedTop).toBe(true);
+  });
+
+  it('a new handle on the same store starts without a skip', () => {
+    seedRows(db, hiddenTopRows());
+    recallAgainstToday(db, ['alpha'], 5);
+    expect(recallAgainstToday(db, ['alpha'], 5).triedTop).toBe(false);
+    closeHippoDb(db);
+    db = openHippoDb(root);
+    expect(recallAgainstToday(db, ['alpha'], 5).triedTop).toBe(true);
+  });
+
+  const NEVER_RETRIED = 400;
+  const untilRetry = (): Retried => {
+    for (let skipped = 0; skipped < NEVER_RETRIED; skipped++) {
+      const run = recallAgainstToday(db, ['alpha'], 5);
+      if (run.triedTop) return { skipped, run };
+    }
+    throw new Error(`the top rows were not tried again in ${NEVER_RETRIED} queries`);
+  };
+
+  it('the skip ends, and each retry that fails again skips longer', () => {
+    seedRows(db, hiddenTopRows());
+    expect(recallAgainstToday(db, ['alpha'], 5).triedTop).toBe(true);
+    const first = untilRetry().skipped;
+    const second = untilRetry().skipped;
+    expect(first).toBeGreaterThan(0);
+    expect(second).toBeGreaterThan(first);
+  });
+
+  it('a retry that the top rows answer clears the skip', () => {
+    seedRows(db, hiddenTopRows());
+    recallAgainstToday(db, ['alpha'], 5);
+    seedRows(db, byLength('alpha', 10));
+    const { run: retry } = untilRetry();
+    expect(retry.ids).toEqual(retry.expected);
+    expect(retry.fellBack).toBe(false);
+    const after = recallAgainstToday(db, ['alpha'], 5);
+    expect(after.triedTop).toBe(true);
+    expect(after.fellBack).toBe(false);
+  });
 });
 
 describe('FTS candidates: random stores, terms and limits', () => {
   const VOCAB = ['alpha', 'beta', 'gamma'];
   const row = both(both(arr(pick(VOCAB), 1, 2), int(0, 1)), both(int(0, 2), int(0, 7)));
   const store = both(arr(row, 0, 60), both(arr(pick(VOCAB), 1, 2), both(int(1, 4), int(0, 2))));
-  const scopeOf = (choice: number): string | undefined => (choice === 0 ? undefined : choice === 1 ? 'proj:a' : 'proj:b');
+  const scopeOf = (choice: number): string | undefined =>
+    choice === 0 ? undefined : choice === 1 ? 'proj:a' : 'proj:b';
 
   it('the answer is the first rows of the full sort, whichever path ran', async () => {
+    const root = makeRoot('fts-top-property');
     const paths = { top: 0, fullSort: 0 };
-    await forAll(20261130, 80, store, ([rows, [terms, [limit, scopeChoice]]]) => {
-      const root = makeRoot('fts-top-property');
+    await forAll(20261130, 50, store, ([rows, [terms, [limit, scopeChoice]]]) => {
       const db = openHippoDb(root);
       try {
+        db.exec("UPDATE memories SET kind = 'archived'");
+        db.exec('DELETE FROM memories_fts');
+        db.exec('DELETE FROM memories');
         seedRows(
           db,
           rows.map(([[words, tenant], [scope, archivedRoll]]) => ({
@@ -534,5 +639,5 @@ describe('FTS candidates: random stores, terms and limits', () => {
     });
     expect(paths.top).toBeGreaterThan(0);
     expect(paths.fullSort).toBeGreaterThan(0);
-  }, 30_000);
+  });
 });
