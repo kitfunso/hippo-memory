@@ -51,6 +51,16 @@ The test does not name the comparator it checks. It takes the argument of the so
 
 `byBytes` compares two different lone surrogates as equal. A store turns a lone surrogate into U+FFFD when it writes a row, so no row read from a store holds one; the same test file pins both facts, and the rows state the grid holds well-formed text.
 
+## Schema and trigger proofs
+
+Each schema and trigger row runs on two stores: one that `initStore` made on an empty folder, and one that holds only the frozen v1 schema in `tests/_helpers/schema-stores.ts` and that `initStore` then migrated. Both stores must list the key with the same text. Each case runs in a transaction that is rolled back, and `tests/_helpers/schema-fill.ts` writes the parent rows a case needs.
+
+`tests/invariants/schema-constraints.test.ts` has one test for each schema row, titled with its key. A NOT NULL row writes NULL and a value by insert and by update. A key row writes a second row whose key equals the first or differs in one part. A CHECK row writes each value of a pool built from the CHECK's own literals and reads the CHECK's value from a temp table, so the test knows which writes must fail. A foreign key row runs every sequence of one or two child and parent steps and reads `PRAGMA foreign_key_check` after each. The second suite in the file shows that each check fails on a connection that lacks the constraint, has foreign keys off or has `ignore_check_constraints` on.
+
+A foreign key holds only on a connection with foreign keys on. `node:sqlite` turns them on for every connection unless the code passes `enableForeignKeyConstraints: false`. `tests/_helpers/connection-census.ts` pins each `new DatabaseSync(` in `src` and fails on any text in `src` that turns a constraint off; `tests/invariants/schema-connections.test.ts` reads `foreign_keys` on the connections that write. A new connection site fails the census until it is added there.
+
+`tests/invariants/schema-triggers.test.ts` drives each trigger with `forAll` from a model of its rule in `tests/_helpers/trigger-*.ts`. A guard must refuse each write the model refuses, with the message the model names, and must raise every message in the trigger's text. A trigger that writes derived rows must leave the rows the model expects.
+
 ## A broken row
 
 Write a test in this shape with `it.fails`, so CI stays green while the defect stands, with the replayable case as `steps`, and name it in `proof`:
