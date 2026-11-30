@@ -8,6 +8,7 @@ export interface TableInfoHandle {
 
 export function tableColumns(db: TableInfoHandle, tableName: string): Set<string> {
   if (!/^[a-z_]+$/i.test(tableName)) throw new Error(`Invalid table name: ${tableName}`);
+  // SAFETY: PRAGMA table_info returns one row per column, each with its name in `name`.
   const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name?: string }>;
   return new Set(rows.flatMap((row) => (row.name === undefined ? [] : [row.name])));
 }
