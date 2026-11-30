@@ -52,6 +52,8 @@ const EVENT_COLUMNS = [
   'elapsed_ms',
   'tool_use_id',
   'failure_id',
+  'artifact_ref',
+  'confirms_event_id',
 ];
 const CANDIDATE_COLUMNS = [
   'event_id',
@@ -117,7 +119,7 @@ describe('delivery ledger schema v50', () => {
     });
   });
 
-  it('has two plain indexes and two partial unique indexes on events, and none on candidates', () => {
+  it('has two plain indexes and four partial unique indexes on events, and none on candidates', () => {
     withStore((db) => {
       const idx = names(
         db,
@@ -125,6 +127,8 @@ describe('delivery ledger schema v50', () => {
         'delivery_events',
       );
       expect(idx).toEqual([
+        'idx_delivery_events_artifact_ref',
+        'idx_delivery_events_confirms_event',
         'idx_delivery_events_session',
         'idx_delivery_events_tool_call',
         'idx_delivery_events_ts',
@@ -142,6 +146,15 @@ describe('delivery ledger schema v50', () => {
       };
       expect(call.sql).toMatch(/UNIQUE/);
       expect(call.sql).toMatch(/WHERE tool_use_id IS NOT NULL AND turn_seq IS NOT NULL/);
+      for (const [name, column] of [
+        ['idx_delivery_events_artifact_ref', 'artifact_ref'],
+        ['idx_delivery_events_confirms_event', 'confirms_event_id'],
+      ]) {
+        // SAFETY: one TEXT column `sql`.
+        const link = db.prepare(`SELECT sql FROM sqlite_master WHERE name = ?`).get(name) as { sql: string };
+        expect(link.sql).toMatch(/UNIQUE/);
+        expect(link.sql).toContain(`WHERE ${column} IS NOT NULL AND turn_seq IS NOT NULL`);
+      }
       expect(
         names(
           db,
