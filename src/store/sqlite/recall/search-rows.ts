@@ -294,12 +294,21 @@ function queryFtsTopRows(
         SELECT id AS tid, rank AS r FROM memories_fts
         WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?
       ), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
+      ranked AS MATERIALIZED (
+        SELECT top.tid AS ranked_id, top.r AS ranked_rank, m.updated_at AS ranked_updated
+        FROM top CROSS JOIN memories m ON m.id = top.tid
+        WHERE 1=1${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+      ), edge AS (
+        SELECT ranked_rank AS edge_rank, ranked_updated AS edge_updated FROM ranked
+        ORDER BY ranked_rank, ranked_updated DESC LIMIT 1 OFFSET ?
+      ),
       picked AS MATERIALIZED (
         SELECT pick_id, pick_rank, pick_ord FROM (
-          SELECT top.tid AS pick_id, top.r AS pick_rank,
-            row_number() OVER (ORDER BY top.r, m.updated_at DESC, m.content ASC, m.id ASC) AS pick_ord
-          FROM top CROSS JOIN memories m ON m.id = top.tid
-          WHERE 1=1${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+          SELECT ranked_id AS pick_id, ranked_rank AS pick_rank,
+            row_number() OVER (ORDER BY ranked_rank, ranked_updated DESC, m.content ASC, m.id ASC) AS pick_ord
+          FROM ranked LEFT JOIN edge CROSS JOIN memories m ON m.id = ranked_id
+          WHERE edge_rank IS NULL OR ranked_rank < edge_rank
+            OR (ranked_rank = edge_rank AND ranked_updated >= edge_updated)
         ) WHERE pick_ord <= ?
       ), kept AS (SELECT count(*) AS cnt, max(pick_rank) AS last_rank FROM picked)
       SELECT ${MEMORY_SEARCH_COLUMNS}, picked.pick_ord AS top_ord,
@@ -313,6 +322,7 @@ function queryFtsTopRows(
     topRows,
     ...p.tenantParams,
     ...p.scopeParams,
+    limit - 1,
     limit,
     topRows,
     limit,

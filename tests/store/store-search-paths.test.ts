@@ -461,6 +461,27 @@ describe('FTS candidates read the top rows first', () => {
     expect(plan.filter((detail) => detail.includes('AUTOMATIC'))).toEqual([]);
   });
 
+  it('short rows ranked first and long rows past the limit: the top rows answer, and the long rows reach no sort', () => {
+    const longTail = 'tail '.repeat(4000).trim();
+    seedRows(db, [
+      ...byLength('alpha', 5),
+      ...byLength('alpha', 40).map((row) => ({ content: `${row.content} ${longTail}` })),
+    ]);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
+    expect(run.fellBack).toBe(false);
+    expect(run.topRowsRead).toBe(5);
+    const { statements } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
+    const top = statements.find((sql) => sql.includes("rank MATCH 'bm25()'"));
+    if (top === undefined) throw new Error('the top rows statement did not run');
+    // SAFETY: every row of EXPLAIN QUERY PLAN carries a detail column.
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${top}`).all() as Array<{ detail: string }>).map((row) => row.detail);
+    expect(plan).toContain('MATERIALIZE edge');
+    const beforeContentSort = plan.slice(plan.indexOf('SCAN edge LEFT-JOIN'));
+    expect(beforeContentSort[1]).toBe('SEARCH m USING INDEX sqlite_autoindex_memories_1 (id=?)');
+  });
+
   it('a fallback costs the top statement one row, not the rows it would have kept', () => {
     seedRows(
       db,
@@ -600,6 +621,18 @@ describe('FTS candidates read the top rows first', () => {
     const run = recallAgainstToday(db, ['alpha'], 2);
     expect(run.ids).toEqual(run.expected);
     expect(run.ids).toHaveLength(2);
+    expect(run.fellBack).toBe(false);
+  });
+
+  it('rows of equal bm25 and different updated_at: the newest come first at the cut', () => {
+    seedRows(
+      db,
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((tail) => ({ content: `alpha ${tail}` })),
+    );
+    db.exec(`UPDATE memories SET updated_at = '2026-01-0' || instr('fbdeca', substr(content, -1)) || 'T00:00:00.000Z'`);
+    const run = recallAgainstToday(db, ['alpha'], 5);
+    expect(run.ids).toEqual(run.expected);
+    expect(run.ids).toHaveLength(5);
     expect(run.fellBack).toBe(false);
   });
 
