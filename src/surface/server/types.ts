@@ -1,4 +1,3 @@
-// Public option and handle types for serve(), plus the /v1 route shape.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Actor, Context, EntryContext, SleepOptions, SleepResult } from '../../api/index.js';
 import type { ContextWith, ProjectWriteGate } from '../../api/types.js';

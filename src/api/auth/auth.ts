@@ -1,5 +1,3 @@
-// API key management: create, list, revoke, and grant or ungrant restricted scopes.
-
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../base/errors/api-errors.js';
 import { assertGrantableScope } from '../../base/scope/recall-scope.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';

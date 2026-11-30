@@ -1,5 +1,3 @@
-// Bearer auth for the HTTP server: every request but the public ones sends a key, the CLI on this
-// machine included.
 import { envTenant } from '../../base/util/env.js';
 import type { IncomingMessage } from 'node:http';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
@@ -261,13 +259,11 @@ function chargeScryptRun(req: IncomingMessage, opts: AuthOptions): void {
   }
 }
 
-/** Shared by buildContextWithAuth and requireAuth so the two cannot drift. */
 async function resolveBearer(
   req: IncomingMessage,
   token: string,
   opts: AuthOptions,
 ): Promise<BearerIdentity> {
-  // First, so the local secret never reaches resolver plugin code.
   if (opts.localKey.matches(token)) {
     return {
       tenantId: envTenant(),
@@ -277,20 +273,15 @@ async function resolveBearer(
       localKey: true,
     };
   }
-  // Routing by shape keeps key plaintext out of plugin code and stops a resolver overriding a key's
-  // identity.
   if (opts.authResolver && !token.startsWith(API_KEY_PREFIX)) {
     const deadlineMs = deadlineMsOr(opts.authResolverTimeoutMs, DEFAULT_RESOLVER_DEADLINE_MS);
     let clean: ResolvedBearer;
     try {
       clean = await askResolver(opts.authResolver, token, deadlineMs);
     } catch (err) {
-      // A refused token spends the address's failed-auth budget like a wrong key; an outage (503)
-      // does not.
       if (err instanceof HttpError && err.status === 401) chargeScryptRun(req, opts);
       throw err;
     }
-    // A resolver vouches for a person, never names one.
     return { ...clean, viaAuthResolver: true, owner: clean.subject };
   }
   return resolveApiKey(req, token, opts);
@@ -317,8 +308,6 @@ async function resolveApiKey(
   const key = await opts.keyVerifier.verify(
     token,
     opts.store,
-    // The key's own bucket first, so a flood on one key id ends at its five tries and leaves the
-    // address's budget to the callers who share it.
     opts.keyVerifier.boundFor(address, () => chargeScryptRun(req, opts)),
     () => chargeScryptRun(req, opts),
   );

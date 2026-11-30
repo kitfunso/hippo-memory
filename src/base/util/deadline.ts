@@ -1,4 +1,3 @@
-// Node fires a longer setTimeout after 1 ms, so a huge deadline is clamped to its ceiling.
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** Thrown by withDeadline when the callback misses its deadline. */
