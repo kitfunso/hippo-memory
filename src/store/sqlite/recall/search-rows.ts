@@ -23,6 +23,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import { ftsAnyPhrase } from './fts-phrase.js';
+import { ftsTopOutcome, ftsTopSkipped, noteFtsTop, type FtsTopCounts } from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import type { OriginFilter } from '../../../base/ports/store/types.js';
@@ -220,6 +221,15 @@ function listAllCandidates(db: DatabaseSyncLike, p: SearchPredicates, limit: num
   return cachedStatement(db, sql).all(...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
 }
 
+const FTS_TOP_ROWS_PER_LIMIT = 3;
+
+// SAFETY: queryFtsTopRows selects every key of this row.
+interface FtsTopRow extends MemoryRow, FtsTopCounts {
+  top_ord: number | null;
+}
+
+const byPickOrder = (a: FtsTopRow, b: FtsTopRow): number => (a.top_ord ?? 0) - (b.top_ord ?? 0);
+
 /** FTS5 bm25 matches; empty when none match or FTS5 cannot run the query. */
 function listFtsCandidates(
   db: DatabaseSyncLike,
@@ -229,19 +239,7 @@ function listFtsCandidates(
 ): MemoryRow[] {
   try {
     const ftsQuery = ftsAnyPhrase(terms);
-    // memories_fts has no tenant_id column, so the joined memories row filters by tenant.
-    // idx_memories_tenant_created keeps that join cheap.
-    return cachedStatement(
-      db,
-      `
-        SELECT ${MEMORY_SEARCH_COLUMNS}
-        FROM memories m
-        JOIN memories_fts f ON f.id = m.id
-        WHERE memories_fts MATCH ?${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
-        ORDER BY bm25(memories_fts), m.updated_at DESC, m.content ASC, m.id ASC
-        LIMIT ?
-      `,
-    ).all(ftsQuery, ...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
+    return listFtsTopRows(db, ftsQuery, p, limit) ?? listFtsRankedRows(db, ftsQuery, p, limit);
   } catch (err) {
     // A query FTS5 cannot parse is expected input; anything else means the index itself is broken.
     const message = errorMessage(err);
@@ -251,6 +249,115 @@ function listFtsCandidates(
     }
     return [];
   }
+}
+
+function ftsTopKey(p: SearchPredicates): string {
+  return JSON.stringify([
+    p.tenantPredicate,
+    p.tenantParams,
+    p.archivedClauseAlias,
+    p.aliasScope,
+    p.currentAlias,
+  ]);
+}
+
+function listFtsTopRows(
+  db: DatabaseSyncLike,
+  ftsQuery: string,
+  p: SearchPredicates,
+  limit: number,
+): MemoryRow[] | null {
+  const filterKey = ftsTopKey(p);
+  const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
+  if (ftsTopSkipped(db, filterKey, tieKey)) return null;
+  const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
+  const rows = queryFtsTopRows(db, ftsQuery, p, topRows, limit);
+  const first = rows[0];
+  if (first === undefined) return null;
+  const outcome = ftsTopOutcome(first, topRows, limit);
+  noteFtsTop(db, filterKey, tieKey, outcome);
+  if (outcome !== 'exact') return null;
+  return first.top_kept === 0 ? [] : rows.sort(byPickOrder).map(withoutTopColumns);
+}
+
+function queryFtsTopRows(
+  db: DatabaseSyncLike,
+  ftsQuery: string,
+  p: SearchPredicates,
+  topRows: number,
+  limit: number,
+): FtsTopRow[] {
+  return cachedStatement(
+    db,
+    `
+      WITH top AS (
+        SELECT id AS tid, rank AS r FROM memories_fts
+        WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?
+      ), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
+      ranked AS MATERIALIZED (
+        SELECT top.tid AS ranked_id, top.r AS ranked_rank, m.updated_at AS ranked_updated
+        FROM top CROSS JOIN memories m ON m.id = top.tid
+        WHERE 1=1${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+      ), edge AS (
+        SELECT ranked_rank AS edge_rank, ranked_updated AS edge_updated FROM ranked
+        ORDER BY ranked_rank, ranked_updated DESC LIMIT 1 OFFSET ?
+      ),
+      picked AS MATERIALIZED (
+        SELECT pick_id, pick_rank, pick_ord FROM (
+          SELECT ranked_id AS pick_id, ranked_rank AS pick_rank,
+            row_number() OVER (ORDER BY ranked_rank, ranked_updated DESC, m.content ASC, m.id ASC) AS pick_ord
+          FROM ranked LEFT JOIN edge CROSS JOIN memories m ON m.id = ranked_id
+          WHERE edge_rank IS NULL OR ranked_rank < edge_rank
+            OR (ranked_rank = edge_rank AND ranked_updated >= edge_updated)
+        ) WHERE pick_ord <= ?
+      ), kept AS (SELECT count(*) AS cnt, max(pick_rank) AS last_rank FROM picked)
+      SELECT ${MEMORY_SEARCH_COLUMNS}, picked.pick_ord AS top_ord,
+        n.cnt AS top_count, n.rk AS top_worst, kept.cnt AS top_kept, kept.last_rank AS top_last
+      FROM n JOIN kept
+      LEFT JOIN picked ON (n.cnt < ? OR (kept.cnt = ? AND kept.last_rank < n.rk))
+      LEFT JOIN memories m ON m.id = picked.pick_id
+    `,
+  ).all(
+    ftsQuery,
+    topRows,
+    ...p.tenantParams,
+    ...p.scopeParams,
+    limit - 1,
+    limit,
+    topRows,
+    limit,
+  ) as FtsTopRow[];
+}
+
+function withoutTopColumns(row: FtsTopRow): MemoryRow {
+  const {
+    top_ord: _ord,
+    top_count: _count,
+    top_worst: _worst,
+    top_kept: _kept,
+    top_last: _last,
+    ...memory
+  } = row;
+  return memory;
+}
+
+function listFtsRankedRows(
+  db: DatabaseSyncLike,
+  ftsQuery: string,
+  p: SearchPredicates,
+  limit: number,
+): MemoryRow[] {
+  return cachedStatement(
+    db,
+    `
+        SELECT ${MEMORY_SEARCH_COLUMNS}
+        FROM memories m
+        JOIN memories_fts f ON f.id = m.id
+        WHERE memories_fts MATCH ?${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+        ORDER BY bm25(memories_fts), m.updated_at DESC, m.content ASC, m.id ASC
+        LIMIT ?
+      `,
+  ).all(ftsQuery, ...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
 }
 
 /** Substring matches in content or tags: the trigram index answers each term of 3 or more

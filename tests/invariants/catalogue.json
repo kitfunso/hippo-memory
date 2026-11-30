@@ -4492,5 +4492,20 @@
     "where": "hippo.db:delivery_events",
     "status": "open",
     "why": "not linked"
+  },
+  {
+    "id": "I-0495",
+    "key": "sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1",
+    "statement": "byPickOrder is a total order on the rows listFtsTopRows sorts: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/recall/search-rows.ts:280",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 3 rows (3 values on the one key top_ord) and every ordered selection of them (15 inputs)",
+    "boundWhy": "byPickOrder reads only top_ord. The sort runs only when the outcome is exact and at least one row was kept, so every row it sees comes from the picked join, where top_ord is a row_number(): an integer from 1 up, different on each row. Three distinct values give every pair and triple each pattern of less and greater. The check cannot show that the comparator reads the key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 3 grid rows with itself, every pair and triple of them, and all 15 ordered selections of them",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1"
   }
 ]
