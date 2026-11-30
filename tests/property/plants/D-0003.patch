@@ -1,0 +1,22 @@
+diff --git a/src/store/sqlite/entries/entry-row.ts b/src/store/sqlite/entries/entry-row.ts
+index 3a550c9e2..a576c2914 100644
+--- a/src/store/sqlite/entries/entry-row.ts
++++ b/src/store/sqlite/entries/entry-row.ts
+@@ -11,7 +11,6 @@ import {
+ } from '../../../db/index.js';
+ import { fallbackOrigin, type Host } from '../../../host/host.js';
+ import { originFromSource } from '../../../host/project-identity.js';
+-import { CrossTenantIdError } from '../../../base/errors/api-errors.js';
+ import { checkRejectionGuard } from '../review/rejection.js';
+ import { errorMessage, log, errorFields } from '../../../base/util/log.js';
+ import type { StoreFiles } from '../runtime/open.js';
+@@ -51,9 +50,6 @@ export function upsertMemoryRow(db: DatabaseSyncLike, entry: MemoryEntry): boole
+   const holder = db.prepare(`SELECT tenant_id FROM memories WHERE id = ?`).get(entry.id) as
+     | { tenant_id: string }
+     | undefined;
+-  if (holder !== undefined && holder.tenant_id !== (entry.tenantId ?? DEFAULT_TENANT_ID)) {
+-    throw new CrossTenantIdError(entry.id);
+-  }
+   raiseFloorForLeadIn(db, [entry]);
+   db.prepare(UPSERT_MEMORY_SQL).run(...memoryRowValues(entry));
+   return holder === undefined;

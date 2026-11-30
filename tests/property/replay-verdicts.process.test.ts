@@ -1,0 +1,337 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { formatJson, type DefectRow, type Ledger, type PlantEntry } from '../../scripts/defects/ledger.mjs';
+
+const ROOT = join(import.meta.dirname, '..', '..');
+const REPLAY = join(ROOT, 'scripts', 'defects', 'replay.mjs');
+const ASSERTION = 'reads the good value';
+const FAILURE = "to be 'good'";
+const OWNER_FILE = 'tests/property/fixture-owner.test.ts';
+
+const OWNER_TEST = `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', () => {
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
+const HOOK_OWNER_TEST = `import { readFileSync } from 'node:fs';
+import { beforeEach, expect, it } from 'vitest';
+
+const value = () => readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim();
+
+beforeEach(() => {
+  if (value() !== 'good') throw new Error('setup refused the value');
+});
+
+it('${ASSERTION}', () => {
+  expect(value()).toBe('good');
+});
+`;
+
+const OWNER_LINE = OWNER_TEST.split(/\r?\n/)[4] ?? '';
+
+const EDIT_OWNER = `diff --git a/${OWNER_FILE} b/${OWNER_FILE}
+--- a/${OWNER_FILE}
++++ b/${OWNER_FILE}
+@@ -5 +5 @@
+-${OWNER_LINE}
++${OWNER_LINE.replace("'good'", "'bad'")}
+`;
+
+const HIDDEN_TEST_EDIT = [
+  'diff --git a/src/value.txt b/src/value.txt',
+  '--- a/src/value.txt',
+  '+++ b/src/value.txt',
+  '@@ -1 +1 @@',
+  '-good',
+  '+bad',
+  String.raw`diff --git "a/tests/\303\274n\303\257.test.ts" "b/tests/\303\274n\303\257.test.ts"`,
+  String.raw`--- "a/tests/\303\274n\303\257.test.ts"`,
+  String.raw`+++ "b/tests/\303\274n\303\257.test.ts"`,
+  '@@ -1 +1 @@',
+  '-a',
+  '+b',
+  '',
+].join('\n');
+
+const MODE_ONLY = `diff --git a/src/value.txt b/src/value.txt
+old mode 100644
+new mode 100755
+`;
+
+const EXECUTABLE_OWNER_TEST = `import { statSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', () => {
+  expect(statSync(new URL('../../src/value.txt', import.meta.url)).mode & 0o111).toBe(0);
+});
+`;
+
+const SAME_VALUE = `diff --git a/src/value.txt b/src/value.txt
+--- a/src/value.txt
++++ b/src/value.txt
+@@ -1 +1 @@
+-good
++good
+`;
+
+const FLIP_VALUE = `diff --git a/src/value.txt b/src/value.txt
+--- a/src/value.txt
++++ b/src/value.txt
+@@ -1 +1 @@
+-good
++bad
+`;
+
+const NO_MATCH = `diff --git a/src/value.txt b/src/value.txt
+--- a/src/value.txt
++++ b/src/value.txt
+@@ -1 +1 @@
+-nothing like the file
++bad
+`;
+
+const TOUCH_OTHER = `diff --git a/src/other.txt b/src/other.txt
+--- a/src/other.txt
++++ b/src/other.txt
+@@ -1 +1 @@
+-a
++b
+`;
+
+const folders: string[] = [];
+
+afterEach(() => {
+  for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+interface Fixture {
+  readonly patch: string;
+  readonly files: string[];
+  readonly build?: PlantEntry['build'];
+  readonly scripts?: Record<string, string>;
+  readonly ownerTest?: string;
+  readonly inside?: string;
+  readonly failure?: string;
+  readonly rawEntry?: (entry: PlantEntry) => object;
+}
+
+function fixture({
+  patch,
+  files,
+  build = 'none',
+  scripts = {},
+  ownerTest = OWNER_TEST,
+  inside,
+  failure = FAILURE,
+  rawEntry = (entry) => entry,
+}: Fixture): string {
+  const root = mkdtempSync(join(inside ?? tmpdir(), 'replay-fixture-'));
+  folders.push(root);
+  const row: DefectRow = {
+    id: 'D-9001',
+    behaviour: 'the value is not good',
+    sources: ['abc1234'],
+    state: 'written',
+    test: OWNER_FILE,
+  };
+  const ledger: Ledger = { frozenAt: 'abc1234', rows: [row], intake: [] };
+  const entry: PlantEntry = {
+    id: 'D-9001',
+    patch: 'tests/property/plants/D-9001.patch',
+    files,
+    owner: row.state === 'written' ? row.test : '',
+    assertion: ASSERTION,
+    failure,
+    build,
+  };
+  const put = (file: string, text: string): void => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  put('package.json', JSON.stringify({ type: 'module', scripts }));
+  put('src/value.txt', 'good\n');
+  put('src/other.txt', 'a\n');
+  put(OWNER_FILE, ownerTest);
+  put('tests/property/defect-ledger.json', formatJson(ledger));
+  put('tests/property/plants/index.json', JSON.stringify([rawEntry(entry)]));
+  put('tests/property/plants/D-9001.patch', patch);
+  spawnSync('git', ['init', '--quiet'], { cwd: root });
+  return root;
+}
+
+interface Phase {
+  readonly result: string;
+  readonly kind?: string;
+  readonly detail: string;
+}
+
+interface Replayed {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly report: { results: Array<{ verdict: string; clean: Phase; plant: Phase | null; restore: Phase | null }> };
+}
+
+function replayWith(root: string, env: NodeJS.ProcessEnv, ...flags: string[]): Replayed {
+  const modules = join(ROOT, 'node_modules');
+  const done = spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', modules, ...flags, 'D-9001'], {
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  });
+  const stdout = done.stdout ?? '';
+  const report = flags.includes('--json') ? JSON.parse(stdout) : { results: [] };
+  return { status: done.status, stdout, report };
+}
+
+const replay = (root: string, ...flags: string[]): Replayed => replayWith(root, {}, ...flags);
+
+const ledgerText = (root: string): string => readFileSync(join(root, 'tests/property/defect-ledger.json'), 'utf8');
+
+describe('a replay verdict', () => {
+  it('reports a patch that does not apply as a patch error, never as FAIL, and leaves the ledger alone', () => {
+    const root = fixture({ patch: NO_MATCH, files: ['src/value.txt'] });
+    const before = ledgerText(root);
+    const done = replay(root, '--write');
+    expect(done.status).toBe(2);
+    const phaseLines = done.stdout.split('\n').filter((line) => /^(clean|plant|restore)\s/.test(line));
+    expect(phaseLines.map((line) => line.split(/\s{2,}/).at(-1))).toEqual(['PASS', 'PATCH ERROR']);
+    expect(done.stdout).toContain('setup error, not proved');
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('reports a failed build as a build error and runs no test on it', () => {
+    const root = fixture({
+      patch: FLIP_VALUE,
+      files: ['src/value.txt'],
+      build: 'dist',
+      scripts: { build: 'node -e "process.exit(3)"' },
+    });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean).toMatchObject({ result: 'SETUP', kind: 'build' });
+    expect(result?.plant).toBeNull();
+  });
+
+  it('proves a row when the plant fails the pinned test and the restore passes, and writes it', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(0);
+    expect(result?.verdict).toBe('proved');
+    expect(result?.clean.result).toBe('PASS');
+    expect(result?.plant?.result).toBe('FAIL');
+    expect(result?.restore?.result).toBe('PASS');
+    const row = JSON.parse(ledgerText(root)).rows[0];
+    expect(row).toMatchObject({ state: 'proved', plant: 'tests/property/plants/D-9001.patch' });
+  });
+
+  it('marks a row stuck when the plant leaves the pinned test green', () => {
+    const root = fixture({ patch: TOUCH_OTHER, files: ['src/other.txt'] });
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(1);
+    expect(result?.verdict).toBe('stuck');
+    expect(result?.plant?.result).toBe('PASS');
+    expect(result?.restore).toBeNull();
+    expect(JSON.parse(ledgerText(root)).rows[0]).toMatchObject({ state: 'stuck' });
+  });
+
+  it('does not count a pinned test whose beforeEach threw before its assertion ran as proof', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: HOOK_OWNER_TEST });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean.result).toBe('PASS');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
+    expect(result?.plant?.detail).toContain('setup refused the value');
+    expect(result?.restore).toBeNull();
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('refuses a patch that edits the owner test, so a plant cannot prove a row with no defect in the product', () => {
+    const root = fixture({ patch: EDIT_OWNER, files: [OWNER_FILE] });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('a plant may not change');
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('fails a patch that applies and changes no file', () => {
+    const root = fixture({ patch: SAME_VALUE, files: ['src/value.txt'] });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('changed no file');
+  });
+
+  it.each([
+    ['a blank', (entry: PlantEntry) => ({ ...entry, failure: '  ' })],
+    [
+      'a missing',
+      (entry: PlantEntry) => Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'failure')),
+    ],
+    ['a non-text', (entry: PlantEntry) => ({ ...entry, failure: 5 })],
+  ])('refuses %s failure pin before it replays, so no error can count as the defect', (_name, rawEntry) => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: HOOK_OWNER_TEST, rawEntry });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean.detail).toContain('failure must be text that is not blank');
+    expect(result?.plant).toBeNull();
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('reads every path git will apply, so a quoted test path hidden beside a listed file is refused', () => {
+    const root = fixture({ patch: HIDDEN_TEST_EDIT, files: ['src/value.txt'] });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('tests/ünï.test.ts');
+    expect(result?.plant?.detail).toContain('a plant may not change');
+  });
+
+  it.skipIf(process.platform === 'win32')('counts a patch that only changes a file mode as applied', () => {
+    const root = fixture({
+      patch: MODE_ONLY,
+      files: ['src/value.txt'],
+      ownerTest: EXECUTABLE_OWNER_TEST,
+      failure: 'to be +0',
+    });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(0);
+    expect(result?.verdict).toBe('proved');
+    expect(result?.plant?.result).toBe('FAIL');
+  });
+
+  it('still applies the plant when the temp folder sits inside another git checkout', () => {
+    const outer = mkdtempSync(join(tmpdir(), 'replay-outer-'));
+    folders.push(outer);
+    spawnSync('git', ['init', '--quiet'], { cwd: outer });
+    const scratch = join(outer, 'tmp');
+    mkdirSync(scratch);
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], inside: scratch });
+    const done = replayWith(root, { TMPDIR: scratch, TEMP: scratch, TMP: scratch }, '--json');
+    const [result] = done.report.results;
+    expect(done.status).toBe(0);
+    expect(result?.verdict).toBe('proved');
+    expect(result?.plant?.result).toBe('FAIL');
+  });
+});
