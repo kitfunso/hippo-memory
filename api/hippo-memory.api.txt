@@ -472,6 +472,8 @@ server.d.ts: GROUPS_CLAIM_TOO_LONG re-export
 server.d.ts: HippoStore re-export
 server.d.ts: HttpError re-export
 server.d.ts: JsonValue re-export
+server.d.ts: KeyGrants re-export
+server.d.ts: KeyGrantsCall re-export
 server.d.ts: KeyQuota re-export
 server.d.ts: KeyQuotaCall re-export
 server.d.ts: KeyQuotaRefusal re-export
@@ -494,6 +496,7 @@ server.d.ts: SessionCaptureResult re-export
 server.d.ts: VIEWER_REFUSAL re-export
 server.d.ts: WorkingState re-export
 server.d.ts: admitProjectWrite re-export
+server.d.ts: assertGrantableScope re-export
 server.d.ts: authCreate function
 server.d.ts: authCreateSelf function
 server.d.ts: authRevoke function

@@ -30,10 +30,9 @@ import {
 } from './context-plan.js';
 import { ambientAdmission, loadPools, userRuleReserve } from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
+import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
-/** Tokens a context block may use when the caller sets no budget; the hook command and the CLI
- * default match it. */
-export const DEFAULT_CONTEXT_BUDGET = 1500;
+export { DEFAULT_CONTEXT_BUDGET };
 
 /** Assembles a budget-bounded, tenant-scoped context bundle and keeps its ids as the client's
  * last shown list. */

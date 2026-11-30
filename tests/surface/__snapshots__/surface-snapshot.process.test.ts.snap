@@ -1954,6 +1954,7 @@ exports[`surface a caller can see > pins the names each package.json exports ent
     "NotFoundError",
     "VIEWER_REFUSAL",
     "admitProjectWrite",
+    "assertGrantableScope",
     "authCreate",
     "authCreateSelf",
     "authRevoke",

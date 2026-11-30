@@ -1,16 +1,15 @@
-// Bearer auth for the HTTP server: every request but the public ones sends a key, the CLI on this
-// machine included.
 import { envTenant } from '../../base/util/env.js';
 import type { IncomingMessage } from 'node:http';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
 import { LOCAL_KEY_SUBJECT } from './local-key.js';
-import { API_KEY_PREFIX } from '../../base/scope/api-key.js';
+import { API_KEY_PREFIX, type VerifiedApiKey } from '../../base/scope/api-key.js';
 import { type Actor, type Context, contextReach, ownerOrSubject } from '../../api/index.js';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { roleOrViewer } from '../../base/scope/role.js';
 import { isCrossSite, isHeaderString, LOOPBACK_HOST_HEADER } from '../http/http-util.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
 import { clientKeyOf, clientLimitKey } from './client-ip.js';
+import { askKeyGrants } from './key-grants.js';
 import { askKeyQuota } from './key-quota.js';
 import { noteAccess } from './request.js';
 import { LIMITER_MAX_KEYS } from './rate-limit.js';
@@ -18,7 +17,7 @@ import type { AuthResolver, ResolvedBearer, ResolvedServeOptions } from './types
 import { isJsonString } from '../../base/util/json.js';
 import { MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
-import { withDeadline } from '../../base/util/deadline.js';
+import { deadlineMsOr, withDeadline } from '../../base/util/deadline.js';
 
 /** Kept under its old name because src/server.ts publishes it. */
 export const isLoopback = isLoopbackAddress;
@@ -104,6 +103,8 @@ type AuthOptions = Pick<
   | 'localKey'
   | 'keyVerifier'
   | 'keyQuota'
+  | 'keyGrants'
+  | 'keyGrantsTimeoutMs'
 > &
   Partial<Pick<ResolvedServeOptions, 'failedAuthLimiter'>>;
 
@@ -258,13 +259,11 @@ function chargeScryptRun(req: IncomingMessage, opts: AuthOptions): void {
   }
 }
 
-/** Shared by buildContextWithAuth and requireAuth so the two cannot drift. */
 async function resolveBearer(
   req: IncomingMessage,
   token: string,
   opts: AuthOptions,
 ): Promise<BearerIdentity> {
-  // First, so the local secret never reaches resolver plugin code.
   if (opts.localKey.matches(token)) {
     return {
       tenantId: envTenant(),
@@ -274,25 +273,30 @@ async function resolveBearer(
       localKey: true,
     };
   }
-  // Routing by shape keeps key plaintext out of plugin code and stops a resolver overriding a key's
-  // identity.
   if (opts.authResolver && !token.startsWith(API_KEY_PREFIX)) {
-    const t = opts.authResolverTimeoutMs;
-    const deadlineMs =
-      t !== undefined && Number.isFinite(t) && t > 0 ? t : DEFAULT_RESOLVER_DEADLINE_MS;
+    const deadlineMs = deadlineMsOr(opts.authResolverTimeoutMs, DEFAULT_RESOLVER_DEADLINE_MS);
     let clean: ResolvedBearer;
     try {
       clean = await askResolver(opts.authResolver, token, deadlineMs);
     } catch (err) {
-      // A refused token spends the address's failed-auth budget like a wrong key; an outage (503)
-      // does not.
       if (err instanceof HttpError && err.status === 401) chargeScryptRun(req, opts);
       throw err;
     }
-    // A resolver vouches for a person, never names one.
     return { ...clean, viaAuthResolver: true, owner: clean.subject };
   }
   return resolveApiKey(req, token, opts);
+}
+
+async function keyScopes(key: VerifiedApiKey, opts: AuthOptions): Promise<readonly string[]> {
+  if (opts.keyGrants === undefined || key.role !== 'member' || !key.ownerSubject) {
+    return key.scopes;
+  }
+  const more = await askKeyGrants(
+    opts.keyGrants,
+    { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
+    opts.keyGrantsTimeoutMs,
+  );
+  return more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
 }
 
 async function resolveApiKey(
@@ -304,8 +308,6 @@ async function resolveApiKey(
   const key = await opts.keyVerifier.verify(
     token,
     opts.store,
-    // The key's own bucket first, so a flood on one key id ends at its five tries and leaves the
-    // address's budget to the callers who share it.
     opts.keyVerifier.boundFor(address, () => chargeScryptRun(req, opts)),
     () => chargeScryptRun(req, opts),
   );
@@ -314,7 +316,7 @@ async function resolveApiKey(
     tenantId: key.tenantId,
     subject: `api_key:${key.keyId}`,
     role: key.role,
-    scopes: key.scopes,
+    scopes: await keyScopes(key, opts),
   };
   if (key.ownerSubject) id.owner = key.ownerSubject;
   return id;

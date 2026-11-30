@@ -27,6 +27,7 @@ import {
   githubTrustedUserIds,
 } from '../connectors/github/webhook.js';
 import { isGitHubRepoFullName } from '../connectors/github/ref.js';
+import { printGitHubBackfillUsage } from './usage.js';
 import { payloadFromSite, payloadHost, type GitHubSite } from '../connectors/github/site.js';
 import {
   isGitHubIssueEvent,
@@ -69,29 +70,6 @@ function parsedToIngestEvent(parsed: JsonValue, eventName: string): IngestEvent 
     return { eventName: 'pull_request_review_comment', payload: parsed };
   }
   return null;
-}
-
-export function printGitHubBackfillUsage(): void {
-  console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]');
-  console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
-  console.log('  --since  Initial high-water-mark for first run (optional, ISO 8601)');
-  console.log('  --max    Cap items per stream (optional, integer)');
-  console.log('  --lessons  Also write revert and CODEOWNERS lessons from default-branch commits.');
-  console.log(
-    '           Window: --since on every run, else 30 days; the three streams use --since on their first run only.',
-  );
-  console.log('  Auth: GITHUB_TOKEN with repo read scope, or a GitHub App: GITHUB_APP_ID,');
-  console.log(
-    '  GITHUB_APP_PRIVATE_KEY_FILE (the path to its .pem) and GITHUB_APP_INSTALLATION_ID',
-  );
-  console.log('  (optional; else looked up for the repo). A fully set App wins over GITHUB_TOKEN.');
-  console.log(
-    '  Set GITHUB_ENTERPRISE_URL=https://<host> to backfill from GitHub Enterprise Server.',
-  );
-  console.log(
-    '  Also set GITHUB_ENTERPRISE_BARE_REFS_HOST=<host> only if the store took webhooks from that server\n' +
-      '  before you set the URL and never took github.com ones.',
-  );
 }
 
 /** `--max` as a whole positive count; undefined (no cap) when absent or not one. */
