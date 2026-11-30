@@ -1,3 +1,0 @@
-### Fixed
-
-- **`hippo slack backfill` reads each channel's privacy from Slack and honours `--since`.** The backfill asks `conversations.info` and files private channels, DMs and group DMs under `slack:private`, and public channels under `slack:public`. It exits 3 and imports nothing when `conversations.info` does not answer. `--since` is the lower bound on every page; the backfill starts at the later of `--since` and the saved cursor, and saves `--since` as the cursor when it is later. An unreadable, impossible or future `--since` exits 1. The token needs `channels:read` and `channels:history` (`groups:read` and `groups:history` for a private channel, `im:read` and `im:history` for a DM, `mpim:read` and `mpim:history` for a group DM).
