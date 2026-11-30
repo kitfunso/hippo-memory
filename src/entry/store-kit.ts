@@ -230,6 +230,30 @@ export type {
   LegacyStats,
 } from '../base/ports/store/reports.js';
 export type { TokenSummary, TokenUse } from '../base/ports/store/ledger.js';
+export { readDeliveryEvidence, type LedgerReadHandle } from '../surface/open-store.js';
+export {
+  assembleDeliveryEvidence,
+  type DeliveredId,
+  type DeliveryCandidateRecord,
+  type DeliveryConfirmation,
+  type DeliveryEventRecord,
+  type DeliveryEvidence,
+  type DeliveryGap,
+  type DeliveryToolFailure,
+  type DeliveryTurn,
+  type SessionLink,
+} from '../base/session/delivery-evidence.js';
+export {
+  attributeOutcome,
+  type Application,
+  type Attribution,
+  type AttributionReason,
+  type DroppedReason,
+  type Label,
+  type OutcomeEvidence,
+  type OutcomeSignal,
+  type UnknownReason,
+} from '../base/session/outcome-evidence.js';
 export type { AmbientTallies } from '../base/memory/ambient.js';
 export type { PhysicsParticle } from '../base/rank/physics.js';
 // An add-on ranks its own particles by physics with hippo.db's code, by passing its store and root

@@ -280,7 +280,7 @@ describe('published runtime exports', () => {
         PROTECTED_ROWS
         RECALL_DEFAULT_DENY_SCOPES RECALL_ONLY_TAGS RawAppendOnlyError RejectedValueError
         SCHEMA_FIT_WINDOW_ROWS SECRET_TAGS StoreBusyError
-        ambientRefusal assertWriteRight auditRowsRead
+        ambientRefusal assembleDeliveryEvidence assertWriteRight attributeOutcome auditRowsRead
         bufferToFloat32
         canReadScope cjkIndexTerms
         decodeVector descendantAdmits diffGraph duplicateHash
@@ -292,7 +292,7 @@ describe('published runtime exports', () => {
         normalizeValueForRejection
         ownScopeTouches
         partitionCjkTerms passesScopeFilterForRecall physicsSearch
-        rankVectorRows rarestFtsQuery readerMayChange readerReaches rejectionDigest repairKeeps replacesIndex requireGroup rowDigests runStoreConformance
+        rankVectorRows rarestFtsQuery readDeliveryEvidence readerMayChange readerReaches rejectionDigest repairKeeps replacesIndex requireGroup rowDigests runStoreConformance
         sortableStamp splitLikeTerms sqliteStore
         tallyAmbientEntries targetReader tombstoneDigest",
           "./testing": "ambientSecretAdmit ambientSecretAdmitWire

@@ -2,15 +2,26 @@
 
 import { typeOnly } from './_type-only.js';
 import { describe, it, expect, expectTypeOf } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
 import {
   RejectedValueError,
+  assembleDeliveryEvidence,
+  attributeOutcome,
   entryAfterOutcome,
   hasGroup,
   OPTIONAL_GROUPS,
+  readDeliveryEvidence,
   requireGroup,
   sqliteStore,
+  type Attribution,
+  type DeliveryCandidateRecord,
+  type DeliveryEventRecord,
+  type DeliveryEvidence,
   type HippoStore,
+  type Label,
+  type LedgerReadHandle,
   type MemoryEntry,
+  type OutcomeEvidence,
   type OptionalGroup,
   type StoreGroup,
   type StoreGroups,
@@ -101,5 +112,24 @@ describe('hippo-memory/store-kit entry types', () => {
     expectTypeOf<OutcomeRules['lossAversionRatio']>().toEqualTypeOf<DecayOptions['lossAversionRatio']>();
     expectTypeOf(entryAfterOutcome).returns.toEqualTypeOf<MemoryEntry>();
     expectTypeOf<InstanceType<typeof RejectedValueError>>().toMatchTypeOf<Error>();
+  });
+
+  it('a plain node:sqlite DatabaseSync is a LedgerReadHandle, and a handle that cannot say whether it is in a transaction is not', () => {
+    expectTypeOf<DatabaseSync>().toMatchTypeOf<LedgerReadHandle>();
+    expectTypeOf(readDeliveryEvidence).parameters.toEqualTypeOf<
+      [handle: LedgerReadHandle, tenantId: string, sessionId: string]
+    >();
+    expectTypeOf(readDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
+    const silent = { prepare: () => ({ all: () => [] }), exec: () => undefined };
+    // @ts-expect-error the handle must report isTransaction, since an unreported one skips the read snapshot
+    typeOnly(() => readDeliveryEvidence(silent, 'default', 's1'));
+  });
+
+  it('attributeOutcome takes the outcome, the delivery evidence and an optional label, and assembleDeliveryEvidence builds that evidence from rows', () => {
+    expectTypeOf(attributeOutcome).parameters.toEqualTypeOf<[OutcomeEvidence, DeliveryEvidence, Label?]>();
+    expectTypeOf(attributeOutcome).returns.toEqualTypeOf<Attribution>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(1).toEqualTypeOf<readonly DeliveryEventRecord[]>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(2).toEqualTypeOf<readonly DeliveryCandidateRecord[]>();
+    expectTypeOf(assembleDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
   });
 });
