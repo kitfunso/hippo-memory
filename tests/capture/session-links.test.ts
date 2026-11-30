@@ -4,6 +4,7 @@ import type { Ledger } from '../../src/base/ports/store.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { createdPullRefs, githubArtifactRef, seenBlockHashes } from '../../src/entry/session-text.js';
+import { parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
 
 const NOT_JSON = 'not json\n{"truncated":\n';
 
@@ -56,11 +57,67 @@ describe('createdPullRefs', () => {
     expect(refs).toEqual([githubArtifactRef('acme/api', { kind: 'pull', number: 7 }, 'ghe.example.com')]);
   });
 
-  it('keeps a GHES port', () => {
+  it('names a GHES host the way the connector does, lowercased and without its port', () => {
+    const site = parseGitHubEnterpriseUrl('https://ghe.example.com:8443');
+    const connectorRef = githubArtifactRef('o/r', { kind: 'pull', number: 7 }, site.host);
+    for (const url of [
+      'https://ghe.example.com:8443/o/r/pull/7',
+      'https://GHE.Example.com/o/r/pull/7',
+      'https://ghe.example.com:443/o/r/pull/7',
+    ]) {
+      const refs = createdPullRefs(jsonl(bashCall('t1', 'gh pr create'), toolResult('t1', url)));
+      expect(refs).toEqual([connectorRef]);
+    }
+    expect(connectorRef).toBe('github://ghe.example.com/o/r/pull/7');
+  });
+
+  it('gives the same ref for github.com with and without a port', () => {
     const refs = createdPullRefs(
-      jsonl(bashCall('t1', 'gh pr create'), toolResult('t1', 'http://ghe.local:8443/o/r/pull/3')),
+      jsonl(bashCall('t1', 'gh pr create'), toolResult('t1', 'https://github.com:443/acme/api/pull/42')),
     );
-    expect(refs).toEqual(['github://ghe.local:8443/o/r/pull/3']);
+    expect(refs).toEqual(['github://acme/api/pull/42']);
+  });
+
+  it('counts a call when one shell segment starts with gh pr create', () => {
+    for (const command of [
+      'cd /repo && gh pr create --fill',
+      'git push || true; gh pr create --fill',
+      'git push\n  gh pr create --fill',
+      'gh pr create --fill | tee out.txt',
+      '  gh   pr   create',
+    ]) {
+      const refs = createdPullRefs(
+        jsonl(bashCall('t1', command), toolResult('t1', 'https://github.com/acme/api/pull/42')),
+      );
+      expect(refs, command).toEqual(['github://acme/api/pull/42']);
+    }
+  });
+
+  it('gives nothing for a call that only names gh pr create', () => {
+    for (const command of [
+      'echo "run gh pr create"',
+      'echo gh pr create',
+      'git commit -m "docs: say gh pr create"',
+      'gh pr view 42 # gh pr create',
+      'gh pr created',
+    ]) {
+      const refs = createdPullRefs(
+        jsonl(bashCall('t1', command), toolResult('t1', 'https://github.com/acme/api/pull/42')),
+      );
+      expect(refs, command).toEqual([]);
+    }
+  });
+
+  it('gives nothing when the result holds two pull URLs', () => {
+    const refs = createdPullRefs(
+      jsonl(
+        bashCall('t1', 'gh pr create --fill && gh pr view 12'),
+        toolResult('t1', 'https://github.com/acme/api/pull/42\nhttps://github.com/acme/api/pull/12'),
+        bashCall('t2', 'gh pr create --fill'),
+        toolResult('t2', 'https://github.com/acme/api/pull/42\nhttps://github.com/acme/web/pull/42'),
+      ),
+    );
+    expect(refs).toEqual([]);
   });
 
   it('gives nothing for a pull URL that only appears in text', () => {

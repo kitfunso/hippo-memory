@@ -5,10 +5,12 @@ import {
   type JsonObject,
   type JsonValue,
 } from '../../base/util/json.js';
+import { tryParseUrl } from '../../base/util/net.js';
 import { blockHash } from '../../base/util/token-text.js';
 import { githubArtifactRef, isGitHubRepoFullName } from '../connectors/github/ref.js';
 
-const GH_PR_CREATE = /(?:^|[\s;&|(`])gh\s+pr\s+create(?=[\s;&|)`]|$)/;
+const GH_PR_CREATE = /^gh\s+pr\s+create(?:\s|$)/;
+const SHELL_SEGMENT_BREAK = /&&|\|\||[;|\r\n]/;
 const PULL_URL = /https?:\/\/([^\s/@]+)\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/g;
 
 /** A prompt hash and the hash of one UserPromptSubmit block the host showed under it. */
@@ -42,25 +44,36 @@ function resultText(content: JsonValue | undefined): string {
   return content.map((b) => (isJsonObject(b) && isJsonString(b.text) ? b.text : '')).join('\n');
 }
 
+function runsPrCreate(command: string): boolean {
+  return command.split(SHELL_SEGMENT_BREAK).some((segment) => GH_PR_CREATE.test(segment.trim()));
+}
+
 function pullRefs(text: string): string[] {
-  const refs: string[] = [];
+  const refs = new Set<string>();
   for (const m of text.matchAll(PULL_URL)) {
-    const host = m[1].toLowerCase();
+    const host = tryParseUrl(`https://${m[1]}`)?.hostname;
     const repo = `${m[2]}/${m[3]}`;
     const number = Number(m[4]);
-    if (/[.:]/.test(host) && isGitHubRepoFullName(repo) && Number.isSafeInteger(number)) {
-      refs.push(
+    if (
+      host !== undefined &&
+      /[.:]/.test(host) &&
+      isGitHubRepoFullName(repo) &&
+      Number.isSafeInteger(number)
+    ) {
+      refs.add(
         githubArtifactRef(repo, { kind: 'pull', number }, host === 'github.com' ? undefined : host),
       );
     }
   }
-  return refs;
+  return [...refs];
 }
 
 /** The refs of the pull requests a Claude Code transcript's `gh pr create` calls made, in the order
- * first seen, each once. A call counts when its Bash result succeeded and printed a pull URL; a URL
- * that only appears in prose, or in the result of another command, does not. A GHES host stays in
- * the ref. */
+ * first seen, each once. A call counts when a shell segment of its Bash command starts with
+ * `gh pr create` (the command split on `&&`, `||`, `;`, `|` and newlines), its result succeeded and
+ * printed exactly one distinct pull URL; a URL that only appears in prose, in the result of another
+ * command or beside a second pull URL does not count. A GHES host stays in the ref as its host name,
+ * lowercased and without a port, the way the GitHub connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
   const createCalls = new Set<string>();
   const refs = new Set<string>();
@@ -72,7 +85,7 @@ export function createdPullRefs(jsonl: string): string[] {
         isJsonString(block.id) &&
         isJsonObject(input) &&
         isJsonString(input.command) &&
-        GH_PR_CREATE.test(input.command)
+        runsPrCreate(input.command)
       ) {
         createCalls.add(block.id);
       }
@@ -82,7 +95,8 @@ export function createdPullRefs(jsonl: string): string[] {
       createCalls.has(block.tool_use_id) &&
       block.is_error !== true
     ) {
-      for (const ref of pullRefs(resultText(block.content))) refs.add(ref);
+      const found = pullRefs(resultText(block.content));
+      if (found.length === 1) refs.add(found[0]);
     }
   }
   return [...refs];
