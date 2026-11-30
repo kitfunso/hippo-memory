@@ -42,16 +42,11 @@ export function warnSlackPreviousSecretOpen(): void {
   );
 }
 
-/** Slack Events API webhook: HMAC over the raw body with SLACK_SIGNING_SECRET, no Bearer (its
- * route row declares webhook-signature); malformed payloads go to slack_dlq, ACK 200. 404 (not
- * 503) when the secret is unset, so a probe cannot tell a gated-off route from a missing one. */
 export async function handleSlackEventsWebhook(
   request: WebhookRequest,
   ports: WebhookPorts,
 ): Promise<void> {
   const { res, opts } = request;
-  // Secret and well-formed headers before the body, so a caller with neither cannot make the server
-  // buffer one.
   const secret = envSlackSigningSecret();
   if (!secret) {
     closeIfBodyUnread(request);
@@ -118,8 +113,6 @@ const holdFor = (store: WebhookPorts['store'], key: string): DeliveryHold =>
     ttlMs: REPLAY_HOLD_MS,
   });
 
-/** Routes a verified request once: the signature covers the timestamp and the body, so a repeat
- * is the same request. */
 async function routeUnlessReplayed(d: SignedSlackRequest): Promise<void> {
   try {
     await routeSignedSlackPayload(d);
@@ -129,7 +122,6 @@ async function routeUnlessReplayed(d: SignedSlackRequest): Promise<void> {
   }
 }
 
-/** One signed request and where to answer it; every stage below parks into the DLQ through it. */
 interface SignedSlackRequest extends WebhookPorts {
   hippoRoot: string;
   res: ServerResponse;
@@ -163,7 +155,6 @@ function teamIdInRawBody(rawBody: string): string | null {
   return m ? m[1] : null;
 }
 
-/** Answers Slack's URL-verification handshake; false when the payload is anything else. */
 async function answerUrlVerification(
   d: SignedSlackRequest,
   body: JsonValue | undefined,
@@ -281,8 +272,6 @@ async function dispatchSlackEvent(
     }
     const r = await ingestMessage(ctx, {
       teamId: body.team_id,
-      // Channel privacy is not on the inner event, so channel_type is the proxy:
-      // 'group'|'im'|'mpim' private, 'channel' public, unknown private.
       channel: {
         id: inner.channel,
         is_private: inner.channel_type !== 'channel',

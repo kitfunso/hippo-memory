@@ -39,8 +39,6 @@ export interface WireError {
   readonly cause: WireError | undefined;
 }
 
-// Every class the server maps by, at or below the store layer. Abstract ApiError is absent: only
-// its four subclasses are thrown.
 const CLASSES = [
   Error,
   TypeError,

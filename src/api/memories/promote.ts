@@ -310,8 +310,6 @@ export async function rawArchive(
   };
 }
 
-/** rawArchive for a connector's delete: the store logs `event` in the archive's own transaction,
- * so a redelivery finds it logged. */
 export async function rawArchiveForEvent(
   ctx: ContextWith<'connectorWrites'>,
   id: string,

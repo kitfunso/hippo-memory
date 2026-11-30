@@ -24,7 +24,6 @@ function takeHold(db: DatabaseSyncLike, { connector, key, nowMs, ttlMs }: Delive
   return Number(taken.changes ?? 0) !== 0;
 }
 
-/** True when the key was free and is held now; false when a hold on it has not run out. */
 export function claimDelivery(db: DatabaseSyncLike, claim: DeliveryClaim): boolean {
   return withWriteScope(db, 'claim_delivery', () => takeHold(db, claim));
 }

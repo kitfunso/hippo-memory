@@ -122,16 +122,11 @@ async function readSignedBody(
   return rawBytes.toString('utf8');
 }
 
-/** GitHub webhook receiver: HMAC SHA-256 over the raw body, event type from the X-GitHub-Event header, tenant by
- *  installation.id then repository.full_name. ACKs 200 on signed envelopes (DLQ too); 401 only on a bad signature; 409
- *  on a replayed delivery id; 404 if GITHUB_WEBHOOK_SECRET is unset. No Bearer: route auth is webhook-signature. */
 export async function handleGitHubEventsWebhook(
   request: WebhookRequest,
   ports: WebhookPorts,
 ): Promise<void> {
   const { req, res, opts } = request;
-  // Secret and signature header before the body, so a caller with neither cannot make the server
-  // buffer one.
   const secret = envGitHubWebhookSecret();
   if (!secret) return refuseUnconfigured(request);
   const { sigStr, eventName, deliveryId, enterpriseHost } = readGitHubHeaders(req);
@@ -142,9 +137,6 @@ export async function handleGitHubEventsWebhook(
   }
   const rawBody = await readSignedBody(request, secret, sigStr);
 
-  // Signature OK from here on. Everything else is ACK-200; bad envelopes go to the DLQ and a human
-  // can replay later. The delivery id header is unsigned, so a captured body resent under a fresh
-  // id must still hit the same hold.
   try {
     await routeSignedDelivery({
       hippoRoot: opts.hippoRoot,
@@ -213,7 +205,6 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
 
 type SignedEnvelope = JsonValue & GitHubWebhookEnvelope;
 
-/** One signed request and where to answer it; every stage below parks into the DLQ through it. */
 interface SignedDelivery extends WebhookPorts {
   hippoRoot: string;
   res: ServerResponse;
@@ -390,7 +381,6 @@ async function answerCommentDeleted(
   await d.hold.answer(d.res, 200, { ok: true, status: r.status, archivedCount: r.archivedCount });
 }
 
-/** Ingests, archives or parks by event header; false when no guard matched the body. */
 async function dispatchGitHubEvent({
   d,
   ctx,
@@ -402,8 +392,6 @@ async function dispatchGitHubEvent({
   if (action === null) return false;
 
   if (action.kind === 'manual-review') {
-    // issues.deleted (admin-initiated) is logged, not archived: archiving could lose the memory if
-    // the issue moves between accounts.
     await parkAndAck(d, {
       ...routing,
       tenantId: ctx.tenantId,
@@ -419,7 +407,6 @@ async function dispatchGitHubEvent({
       deliveryId,
       host: d.site.host,
       ownsBareRefs: d.site.ownsBareRefs,
-      // GitHub user ids are unique per server: the list holds only for items from the configured one.
       trustedUserIds: fromSite(d.site, headerHost(d.enterpriseHost), payloadHost(body))
         ? githubTrustedUserIds()
         : NO_TRUSTED_USER_IDS,

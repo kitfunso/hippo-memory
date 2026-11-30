@@ -51,7 +51,6 @@ export async function parkInDlq<Own, Bucket extends string>(
   hold?: DeliveryHold,
 ): Promise<number> {
   const rawPayload = redactPayload(opts.rawPayload);
-  // A redacted body can never match its signature, so the row keeps none and replay needs --force.
   const redacted = rawPayload !== opts.rawPayload;
   const letter = dlq.letter({
     ...opts,

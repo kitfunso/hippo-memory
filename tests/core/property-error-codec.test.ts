@@ -12,7 +12,6 @@ import { decodeError, encodeError } from '../../src/store/sqlite/runtime/error-c
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { arr, both, forAll, int, map, pick, str, type Gen } from '../_helpers/property.js';
 
-// One way to throw each class the codec lists; HttpError twice, with and without its optional field.
 const MAKERS: readonly ((text: string) => Error)[] = [
   (m) => new Error(m),
   (m) => new TypeError(m),

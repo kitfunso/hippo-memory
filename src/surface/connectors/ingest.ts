@@ -31,8 +31,6 @@ export interface IngestResult {
   memoryId: string | null;
 }
 
-/** Stores `opts` once per event key; null `opts` (an empty body) and a tombstoned value are
- * logged with no memory, so a redelivery acks instead of retrying. */
 export async function rememberWithEventLog(
   ctx: ConnectorContext,
   event: ConnectorEvent,
@@ -44,14 +42,11 @@ export async function rememberWithEventLog(
     const result = await withHold(hold, (claim) =>
       rememberUntrusted(ctx, { ...opts, event, claim }),
     );
-    // Another worker logged this key between the pre-check and the write: its memory stands and
-    // ours was not stored.
     if (result.duplicate) {
       return { status: 'skipped_duplicate', memoryId: result.duplicate.memoryId };
     }
     return { status: 'ingested', memoryId: result.id };
   } catch (e) {
-    // A tombstone refusal is permanent, so a DLQ retry would hit it forever.
     if (e instanceof RejectedValueError) return markSkipped(ctx, event, hold);
     throw e;
   }

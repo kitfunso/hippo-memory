@@ -100,8 +100,7 @@ export function sqliteConnectorEvents(on: OnHandle): ConnectorEvents {
     ...bound(on, connectorBodies),
     parkDeadLetter: (letter, claim) =>
       answered(() => on((db) => parkDeadLetter(db, letter, claim))),
-    // SAFETY: queueOf(connector) is the queue holding C's rows, so what it reads is
-    // DeadLetterRows[C].
+    // SAFETY: queueOf(connector) is the queue holding C's rows, so what it reads is DeadLetterRows[C].
     deadLetters: <C extends DeadLetterConnector>(
       connector: C,
       tenantId: string,

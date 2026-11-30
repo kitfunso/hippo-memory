@@ -58,13 +58,10 @@ function writeOnce(db: DatabaseSyncLike, write: ConnectorWrite): ConnectorWriteO
   } catch (err) {
     if (!(err instanceof EventAlreadyLogged) || !write.event) throw err;
     holdAlone(db, write.claim);
-    // The scope has unwound, so this reads the winner's committed row.
     return { outcome: 'duplicate', memoryId: loggedMemory(db, write.event) };
   }
 }
 
-/** archiveRaw with the event logged in its write; the log write's answer is unread: a key logged
- * before keeps its row and the archive stands. */
 function archiveConnectorEntry(
   db: DatabaseSyncLike,
   files: StoreFiles,

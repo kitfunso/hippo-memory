@@ -80,7 +80,6 @@ function markOnce(
   ) as Array<{ id: string }>;
   const ids = rows.map((r) => r.id);
   if (ids.length === 0) {
-    // Still logged, so a retry of the same delete answers 'duplicate'.
     logEvent(db, event, null);
     return { duplicate: false, archived: 0 };
   }
@@ -91,8 +90,6 @@ function markOnce(
   return { duplicate: false, archived: ids.length };
 }
 
-/** With `deleted`, every raw row of the tenant's artifact is archived and the log row names the
- * first; a failed archive rolls back the batch and the log row. */
 export function markEventSeen(
   db: DatabaseSyncLike,
   event: ConnectorEvent,
