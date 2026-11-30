@@ -125,8 +125,6 @@ export function withWriteScope<T>(
   }
 }
 
-/** Runs the reads in `fn` against one snapshot, so two statements cannot straddle another
- * process's write. */
 export function withReadSnapshot<T>(
   db: Pick<DatabaseSyncLike, 'exec' | 'isTransaction'>,
   fn: () => T,
