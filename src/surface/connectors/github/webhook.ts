@@ -18,6 +18,8 @@ import {
   isGitHubIssueCommentEvent,
   isGitHubPullRequestEvent,
   isGitHubPullRequestReviewCommentEvent,
+  isGitHubPushEvent,
+  type GitHubPushEvent,
   type GitHubWebhookEnvelope,
 } from './types.js';
 import {
@@ -36,6 +38,7 @@ import {
 } from './site.js';
 import { NO_TRUSTED_USER_IDS } from './transform.js';
 import { handleCommentDeleted as handleGitHubCommentDeleted } from './deletion.js';
+import { ingestPushLessons } from './lessons.js';
 import { parkInDlq } from '../dlq.js';
 import { githubDlq, type DlqBucket } from './dlq.js';
 import { routingOf, routingOfParsed, type DlqRouting } from './routing.js';
@@ -219,6 +222,7 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
   'issue_comment',
   'pull_request',
   'pull_request_review_comment',
+  'push',
 ]);
 
 type SignedEnvelope = JsonValue & GitHubWebhookEnvelope;
@@ -381,7 +385,6 @@ interface DispatchGitHubEventOptions {
   readonly routing: DlqRouting;
 }
 
-/** Ingests, archives or parks by event header; false when no guard matched the body. */
 async function dispatchGitHubEvent({
   d,
   ctx,
@@ -393,8 +396,6 @@ async function dispatchGitHubEvent({
   if (action === null) return false;
 
   if (action.kind === 'manual-review') {
-    // issues.deleted (admin-initiated) is logged, not archived: archiving could lose the memory if
-    // the issue moves between accounts.
     await parkAndAck(d, {
       ...routing,
       tenantId: ctx.tenantId,
@@ -402,8 +403,6 @@ async function dispatchGitHubEvent({
       bucket: 'unhandled',
     });
   } else if (action.kind === 'archive-comment') {
-    // The "deleted:" key namespace keeps this from colliding with the ingest key for the same
-    // artifact; a shared key would make hasSeenKey skip the archive.
     const idempotencyKey = computeGitHubDeletionKey(action.artifactRef, action.updatedAt);
     const r = await handleGitHubCommentDeleted(ctx, {
       artifactRef: action.artifactRef,
@@ -413,6 +412,8 @@ async function dispatchGitHubEvent({
       ownsBareRefs: d.site.ownsBareRefs,
     });
     sendJson(d.res, 200, { ok: true, status: r.status, archivedCount: r.archivedCount });
+  } else if (action.kind === 'push-lessons') {
+    await answerPush(d, ctx, action.payload, deliveryId);
   } else {
     const r = await ingestGitHubEvent(ctx, {
       event: action.event,
@@ -420,7 +421,6 @@ async function dispatchGitHubEvent({
       deliveryId,
       host: d.site.host,
       ownsBareRefs: d.site.ownsBareRefs,
-      // GitHub user ids are unique per server: the list holds only for items from the configured one.
       trustedUserIds: fromSite(d.site, headerHost(d.enterpriseHost), payloadHost(body))
         ? githubTrustedUserIds()
         : NO_TRUSTED_USER_IDS,
@@ -430,14 +430,38 @@ async function dispatchGitHubEvent({
   return true;
 }
 
-/** What a signed delivery asks for once its body has matched its event header. */
+async function answerPush(
+  d: SignedDelivery,
+  ctx: ConnectorContext,
+  payload: GitHubPushEvent,
+  deliveryId: string,
+): Promise<void> {
+  const { ingested } = await ingestPushLessons(ctx, payload, { site: d.site, deliveryId });
+  sendJson(d.res, 200, {
+    ok: true,
+    status: ingested > 0 ? 'ingested' : 'skipped',
+    lessons: ingested,
+  });
+}
+
 type DeliveryAction =
   | { kind: 'ingest'; event: GitHubIngestEvent }
+  | { kind: 'push-lessons'; payload: GitHubPushEvent }
   | { kind: 'archive-comment'; eventName: string; artifactRef: string; updatedAt: string | null }
   | { kind: 'manual-review' };
 
-// Dispatch by event header. Type guards cross-check the body shape against the header so a payload
-// of one event type cannot satisfy another's guard.
+function commentDeletedAction(
+  event: Extract<GitHubIngestEvent, { eventName: 'issue_comment' | 'pull_request_review_comment' }>,
+  host: string | undefined,
+): DeliveryAction {
+  return {
+    kind: 'archive-comment',
+    eventName: event.eventName,
+    artifactRef: githubEventRef(event, host),
+    updatedAt: event.payload.comment.updated_at ?? null,
+  };
+}
+
 function deliveryAction(
   eventName: string | null,
   body: SignedEnvelope,
@@ -450,13 +474,7 @@ function deliveryAction(
 
   if (eventName === 'issue_comment' && isGitHubIssueCommentEvent(body, 'issue_comment')) {
     if (body.action === 'deleted') {
-      const artifactRef = githubEventRef({ eventName: 'issue_comment', payload: body }, host);
-      return {
-        kind: 'archive-comment',
-        eventName,
-        artifactRef,
-        updatedAt: body.comment.updated_at ?? null,
-      };
+      return commentDeletedAction({ eventName: 'issue_comment', payload: body }, host);
     }
     return { kind: 'ingest', event: { eventName: 'issue_comment', payload: body } };
   }
@@ -470,19 +488,16 @@ function deliveryAction(
     isGitHubPullRequestReviewCommentEvent(body, 'pull_request_review_comment')
   ) {
     if (body.action === 'deleted') {
-      const artifactRef = githubEventRef(
+      return commentDeletedAction(
         { eventName: 'pull_request_review_comment', payload: body },
         host,
       );
-      // Same "deleted:" key namespace as the issue_comment branch above.
-      return {
-        kind: 'archive-comment',
-        eventName,
-        artifactRef,
-        updatedAt: body.comment.updated_at ?? null,
-      };
     }
     return { kind: 'ingest', event: { eventName: 'pull_request_review_comment', payload: body } };
+  }
+
+  if (eventName === 'push' && isGitHubPushEvent(body, 'push')) {
+    return { kind: 'push-lessons', payload: body };
   }
   return null;
 }

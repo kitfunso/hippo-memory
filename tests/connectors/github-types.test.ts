@@ -5,6 +5,7 @@ import {
   isGitHubIssueCommentEvent,
   isGitHubPullRequestEvent,
   isGitHubPullRequestReviewCommentEvent,
+  isGitHubPushEvent,
   type GitHubIssueEvent,
   type GitHubIssueCommentEvent,
   type GitHubPullRequestEvent,
@@ -193,5 +194,36 @@ describe('isGitHubPullRequestReviewCommentEvent', () => {
   it('rejects when pull_request.number is missing', () => {
     const bad = { ...fixture, pull_request: {} };
     expect(isGitHubPullRequestReviewCommentEvent(bad, 'pull_request_review_comment')).toBe(false);
+  });
+});
+
+describe('github push event', () => {
+  const push = {
+    ref: 'refs/heads/main',
+    after: 'a'.repeat(40),
+    deleted: false,
+    repository: { ...repo, default_branch: 'main', html_url: 'https://github.com/octo/hello' },
+    commits: [],
+  };
+
+  it('accepts a push with the field types the shape names', () => {
+    expect(isGitHubPushEvent(push, 'push')).toBe(true);
+  });
+
+  it('accepts a push with no after, deleted or html_url', () => {
+    const bare = { ref: push.ref, repository: { ...repo, default_branch: 'main' }, commits: [] };
+    expect(isGitHubPushEvent(bare, 'push')).toBe(true);
+  });
+
+  it.each([
+    ['after is not text', { ...push, after: 5 }],
+    ['deleted is not a boolean', { ...push, deleted: 'yes' }],
+    ['html_url is not text', { ...push, repository: { ...push.repository, html_url: 5 } }],
+  ])('rejects a push whose %s', (_name, bad) => {
+    expect(isGitHubPushEvent(bad, 'push')).toBe(false);
+  });
+
+  it('rejects with the wrong X-GitHub-Event header', () => {
+    expect(isGitHubPushEvent(push, 'issues')).toBe(false);
   });
 });

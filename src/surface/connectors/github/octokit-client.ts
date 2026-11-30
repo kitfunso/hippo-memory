@@ -5,7 +5,7 @@
 
 import { parseRateLimit, type RateLimitInfo } from './ratelimit.js';
 import { fetchWithRetry } from '../../../infra/http-retry.js';
-import type { JsonValue } from '../../../base/util/json.js';
+import { isJsonObject, type JsonValue } from '../../../base/util/json.js';
 import { readCappedJson, readCappedText } from '../../../base/util/capped-json.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { tryParseUrl } from '../../../base/util/net.js';
@@ -174,6 +174,38 @@ function checkedNext(raw: string | null, token: string, named: string): string |
   return href;
 }
 
+function scrubFor(token: string): Scrub {
+  if (!isGitHubTokenText(token)) {
+    throw new Error("the GitHub token must use only letters, digits, '_', '.' and '-'");
+  }
+  return tokenScrub(token);
+}
+
+async function githubRequest(
+  url: string,
+  token: string,
+  redirect: RequestRedirect,
+  scrub: Scrub,
+  named: string,
+): Promise<Response> {
+  return fetchWithRetry(
+    url,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect,
+    },
+    { timeoutMs: GITHUB_TIMEOUT_MS },
+  ).catch((err) => {
+    throw new Error(`GitHub request to ${named} failed: ${scrub(errorMessage(err))}`, {
+      cause: safeCause(err, scrub),
+    });
+  });
+}
+
 // SHORTCUT: the scrubs inside fetchPage repeat the exit scrub in realGitHubFetcher as defence in depth.
 async function fetchPage(
   url: string,
@@ -182,21 +214,7 @@ async function fetchPage(
   listUrl: string,
 ): Promise<GitHubBackfillPage> {
   const named = hostAndPath(listUrl);
-  const res = await fetchWithRetry(
-    url,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    },
-    { timeoutMs: GITHUB_TIMEOUT_MS },
-  ).catch((err) => {
-    throw new Error(`GitHub request to ${named} failed: ${scrub(errorMessage(err))}`, {
-      cause: safeCause(err, scrub),
-    });
-  });
+  const res = await githubRequest(url, token, 'follow', scrub, named);
   const finalOrigin = res.url ? tryParseUrl(res.url)?.origin : undefined;
   if (finalOrigin !== undefined && finalOrigin !== new URL(url).origin) {
     throw new Error(`GitHub request to ${named} was redirected to ${finalOrigin}`);
@@ -214,12 +232,92 @@ async function fetchPage(
 }
 
 export const realGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl }) => {
-  if (!isGitHubTokenText(token)) {
-    throw new Error("the GitHub token must use only letters, digits, '_', '.' and '-'");
-  }
-  const scrub = tokenScrub(token);
+  const scrub = scrubFor(token);
   try {
     return await fetchPage(url, token, scrub, listUrl ?? url);
+  } catch (err) {
+    throw scrubFailure(err, scrub);
+  }
+};
+
+const REDIRECT_REFUSED =
+  'the redirect was refused; if the repository was renamed, pass its new name to --repo';
+const NEEDS_CONTENTS_READ =
+  "the token needs Contents read on this repository, or GitHub's secondary rate limit refused " +
+  'the request; check the token, then retry later';
+
+function strictStatusError(status: number, named: string): GitHubFetchError {
+  let text = 'the request failed';
+  if (status >= 300 && status < 400) text = REDIRECT_REFUSED;
+  else if (status === 403 || status === 404) text = NEEDS_CONTENTS_READ;
+  return new GitHubFetchError(status, text, named);
+}
+
+async function strictReply(
+  url: string,
+  token: string,
+  scrub: Scrub,
+  named: string,
+): Promise<{ res: Response | null; rateLimit: RateLimitInfo }> {
+  const res = await githubRequest(url, token, 'manual', scrub, named);
+  const rateLimit = parseRateLimit(headersToRecord(res.headers), res.status);
+  if (res.status === 200) return { res, rateLimit };
+  await res.body?.cancel().catch((err) => {
+    log.debug(`github: could not cancel the ${res.status} reply body`, errorFields(err, scrub));
+  });
+  if (rateLimit.reason !== 'none') return { res: null, rateLimit };
+  throw strictStatusError(res.status, named);
+}
+
+async function readStrictJson(res: Response, named: string, scrub: Scrub): Promise<JsonValue> {
+  try {
+    return await readCappedJson(res, GITHUB_MAX_REPLY_BYTES);
+  } catch (err) {
+    throw new GitHubFetchError(res.status, scrub(errorMessage(err)), named);
+  }
+}
+
+export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl }) => {
+  const scrub = scrubFor(token);
+  const named = hostAndPath(listUrl ?? url);
+  try {
+    const { res, rateLimit } = await strictReply(url, token, scrub, named);
+    if (res === null) return { items: [], next: null, rateLimit };
+    const body = await readStrictJson(res, named, scrub);
+    if (!Array.isArray(body)) {
+      throw new GitHubFetchError(res.status, 'the reply is not a JSON array', named);
+    }
+    const next = checkedNext(parseNextLink(res.headers.get('link') ?? ''), token, named);
+    return { items: body, next, rateLimit };
+  } catch (err) {
+    throw scrubFailure(err, scrub);
+  }
+};
+
+export interface GitHubCommitReply {
+  readonly commit: Record<string, JsonValue> | null;
+  readonly next: string | null;
+  readonly rateLimit: RateLimitInfo;
+}
+
+export type GitHubCommitFetcher = (args: {
+  url: string;
+  token: string;
+  listUrl?: string;
+}) => Promise<GitHubCommitReply>;
+
+export const realGitHubCommitFetcher: GitHubCommitFetcher = async ({ url, token, listUrl }) => {
+  const scrub = scrubFor(token);
+  const named = hostAndPath(listUrl ?? url);
+  try {
+    const { res, rateLimit } = await strictReply(url, token, scrub, named);
+    if (res === null) return { commit: null, next: null, rateLimit };
+    const body = await readStrictJson(res, named, scrub);
+    if (!isJsonObject(body)) {
+      throw new GitHubFetchError(res.status, 'the reply is not a JSON object', named);
+    }
+    const next = checkedNext(parseNextLink(res.headers.get('link') ?? ''), token, named);
+    return { commit: body, next, rateLimit };
   } catch (err) {
     throw scrubFailure(err, scrub);
   }
