@@ -23,6 +23,8 @@ Every arm runs with its own copy of the start state (HIPPO_HOME and cwd), and ge
 One JSON line per arm and command: {"arm","bin","command","writes","runs","median_ms","p90_ms","min_ms","max_ms",
 "exit_codes"}.`;
 
+class BenchError extends Error {}
+
 function fail(message) {
   process.stderr.write(`${message}\n`);
   process.exit(2);
@@ -34,7 +36,8 @@ function parseOptions(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--') {
-      opts.cmds.push(argv.slice(i + 1));
+      const rest = argv.slice(i + 1);
+      if (rest.length > 0) opts.cmds.push(rest);
       break;
     }
     if (arg === '--help') {
@@ -68,8 +71,8 @@ function parseArm(spec) {
 }
 
 function resolveInstalledBin() {
-  const finder = process.platform === 'win32' ? 'where' : 'which';
-  const found = spawnSync(finder, ['hippo'], { encoding: 'utf8' });
+  const [finder, finderArgs] = process.platform === 'win32' ? ['where.exe', ['$PATH:hippo']] : ['which', ['hippo']];
+  const found = spawnSync(finder, finderArgs, { encoding: 'utf8' });
   const shim = found.status === 0 ? found.stdout.split(/\r?\n/).find(Boolean) : undefined;
   if (shim === undefined) fail('--arm installed: no hippo on PATH');
   const linked = realpathSync(shim);
@@ -84,7 +87,7 @@ async function snapshotStore(sourceDb, destFile) {
     source = new DatabaseSync(sourceDb, { readOnly: true });
     source.exec(`VACUUM INTO '${destFile.replaceAll("'", "''")}'`);
   } catch (err) {
-    fail(
+    throw new BenchError(
       `cannot snapshot ${sourceDb}: ${err.message}. ` +
         'If a writer holds the store, retry when it is idle or snapshot a copy.',
     );
@@ -93,12 +96,12 @@ async function snapshotStore(sourceDb, destFile) {
   }
 }
 
-function armState(root, label) {
-  return { home: path.join(root, 'arms', label, 'home'), cwd: path.join(root, 'arms', label, 'cwd') };
+function armState(root, arm) {
+  return { home: path.join(root, 'arms', arm.dir, 'home'), cwd: path.join(root, 'arms', arm.dir, 'cwd') };
 }
 
-function restore(root, label) {
-  const state = armState(root, label);
+function restore(root, arm) {
+  const state = armState(root, arm);
   for (const [name, dir] of [
     ['home', state.home],
     ['cwd', state.cwd],
@@ -139,12 +142,12 @@ function summarize(arm, args, opts, ms, codes) {
 }
 
 function measureCommand(args, arms, opts, root) {
-  const states = new Map(arms.map((arm) => [arm.label, restore(root, arm.label)]));
+  const states = new Map(arms.map((arm) => [arm.label, restore(root, arm)]));
   const samples = new Map(arms.map((arm) => [arm.label, { ms: [], codes: new Set() }]));
   for (const arm of arms) timeOnce(arm, args, states.get(arm.label));
   for (let i = 0; i < opts.runs; i++) {
     for (const arm of arms) {
-      const state = opts.writes ? restore(root, arm.label) : states.get(arm.label);
+      const state = opts.writes ? restore(root, arm) : states.get(arm.label);
       const { ms, status } = timeOnce(arm, args, state);
       samples.get(arm.label).ms.push(ms);
       samples.get(arm.label).codes.add(status);
@@ -155,7 +158,8 @@ function measureCommand(args, arms, opts, root) {
 
 async function main() {
   const opts = parseOptions(process.argv.slice(2));
-  const arms = opts.floor ? [...opts.arms, { label: FLOOR, bin: null }] : opts.arms;
+  const listed = opts.floor ? [...opts.arms, { label: FLOOR, bin: null }] : opts.arms;
+  const arms = listed.map((arm, i) => ({ ...arm, dir: `arm-${i}` }));
   const root = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
     for (const name of ['home', 'cwd']) mkdirSync(path.join(root, 'template', name), { recursive: true });
@@ -163,6 +167,10 @@ async function main() {
     for (const args of opts.cmds) {
       for (const line of measureCommand(args, arms, opts, root)) process.stdout.write(`${JSON.stringify(line)}\n`);
     }
+  } catch (err) {
+    if (!(err instanceof BenchError)) throw err;
+    process.stderr.write(`${err.message}\n`);
+    process.exitCode = 2;
   } finally {
     if (!opts.keep) rmSync(root, { recursive: true, force: true });
   }

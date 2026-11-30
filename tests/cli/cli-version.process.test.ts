@@ -16,14 +16,14 @@ describe('hippo --version', () => {
   });
 
   it.each(['--version', '-v'])('%s keeps the warning for an on/off variable set to an unknown spelling', (flag) => {
-    const run = hippoRun([flag], { env: { ...process.env, HIPPO_READ_ONLY: 'yes' } });
+    const run = hippoRun([flag], { env: { ...process.env, HIPPO_LOG: 'warn', HIPPO_READ_ONLY: 'yes' } });
     expect(run.status).toBe(0);
     expect(run.stdout.trim()).toBe(pkg.version);
     expect(run.stderr).toContain('HIPPO_READ_ONLY="yes" is not 1, true, on, 0, false or off');
   });
 
   it.each(['--version', '-v'])('%s prints no warning when every on/off variable is valid', (flag) => {
-    const run = hippoRun([flag], { env: { ...process.env, HIPPO_READ_ONLY: 'on' } });
+    const run = hippoRun([flag], { env: { ...process.env, HIPPO_LOG: 'warn', HIPPO_READ_ONLY: 'on' } });
     expect(run.status).toBe(0);
     expect(run.stdout.trim()).toBe(pkg.version);
     expect(run.stderr).toBe('');

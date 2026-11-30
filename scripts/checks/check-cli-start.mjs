@@ -27,14 +27,16 @@ registerHooks({
 process.on('exit', () => writeFileSync(process.env.HIPPO_LOAD_LOG, JSON.stringify(urls)));
 `;
 
+function probeEnv(logFile) {
+  const inherited = Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('HIPPO_'));
+  return { ...Object.fromEntries(inherited), HIPPO_LOAD_LOG: logFile, HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+}
+
 function distModulesLoaded(args, logFile) {
   const result = spawnSync(
     process.execPath,
     ['--import', `data:text/javascript,${encodeURIComponent(LOAD_RECORDER)}`, BIN, ...args],
-    {
-      encoding: 'utf8',
-      env: { ...process.env, HIPPO_LOAD_LOG: logFile, HIPPO_SKIP_AUTO_INTEGRATIONS: '1' },
-    },
+    { encoding: 'utf8', env: probeEnv(logFile) },
   );
   if (result.status !== 0) {
     throw new Error(`hippo ${args.join(' ')} exited ${result.status}: ${result.stderr.trim()}`);
