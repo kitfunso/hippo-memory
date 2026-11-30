@@ -2,7 +2,7 @@ import { HttpError } from '../../base/errors/http-errors.js';
 import { deadlineMsOr, withDeadline } from '../../base/util/deadline.js';
 import { type JsonValue, isJsonString } from '../../base/util/json.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
-import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorFields, log } from '../../base/util/log.js';
 import type { KeyGrants, KeyGrantsCall } from './types.js';
 
 const MAX_KEY_GRANTS = 1024;
@@ -13,7 +13,7 @@ const BAD_ANSWER = `key grants hook answered something other than a list of at m
 function grantsOf(answer: JsonValue | undefined): readonly string[] | null {
   if (!Array.isArray(answer)) return null;
   const length = answer.length;
-  if (length > MAX_KEY_GRANTS) return null;
+  if (!Number.isInteger(length) || length < 0 || length > MAX_KEY_GRANTS) return null;
   const kept: string[] = [];
   for (let i = 0; i < length; i++) {
     const entry = answer[i];
@@ -25,9 +25,9 @@ function grantsOf(answer: JsonValue | undefined): readonly string[] | null {
 
 function logFailure<E>(headline: string, thrown: E): void {
   try {
-    log.error(`${headline}: ${errorMessage(thrown)}`, errorFields(thrown));
+    log.error(headline, errorFields(thrown));
   } catch {
-    log.error(`${headline} (the error cannot be printed)`, errorClassFields(thrown));
+    log.error(headline);
   }
 }
 
