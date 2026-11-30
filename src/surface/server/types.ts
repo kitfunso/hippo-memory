@@ -121,9 +121,9 @@ export interface KeyGrantsCall {
  * Restricted scopes to add to an owned member API key, asked on every request and every stream
  * heartbeat; the answer joins the key's stored grants and is never kept. Never asked for an admin
  * key, a key with no owner, the local key, or a caller an authResolver answered. A throw, a
- * rejection, a miss of the deadline, an answer that is not an array, more than 1024 entries or an
- * entry over 256 characters is a 503, `key grants unavailable`, since a silent miss would hide rows
- * a caller may read. Keep it cache-backed.
+ * rejection, a miss of the deadline, an answer that is not an array, more than 1024 entries, an
+ * entry that is not a string or an entry over 256 characters is a 503, `key grants unavailable`,
+ * since a silent miss would hide rows a caller may read. Keep it cache-backed.
  */
 export type KeyGrants = (
   call: KeyGrantsCall,

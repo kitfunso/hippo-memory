@@ -19,7 +19,7 @@ D2. `ServeOptions.keyGrants(call, signal)` is asked inside `resolveApiKey`.
 - Rejected: asking the hook for resolver callers too. One caller would then have two sources of scopes.
 
 D3. A hook failure is a 503, `key grants unavailable`.
-- This covers a throw, a rejection, a miss of the deadline (`keyGrantsTimeoutMs`, default 5000 ms), an answer that is not an array, more than 1024 entries, and an entry over `MAX_ID_LEN`. These bounds match the ones `sanitiseResolved` applies to resolver scopes.
+- This covers a throw, a rejection, a miss of the deadline (`keyGrantsTimeoutMs`, default 5000 ms), an answer that is not an array, more than 1024 entries, an entry that is not a string, and an entry over `MAX_ID_LEN`. These bounds match the ones `sanitiseResolved` applies to resolver scopes.
 - An answer is read inside a guard, since a hostile object can throw when core reads it.
 - Rejected: fail open, as `keyQuota` does. A quota guards load. Grants guard access, and a silent miss returns wrong recall results. A 503 also reads as `unavailable`, not `revoked`, on a stream heartbeat.
 
