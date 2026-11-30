@@ -451,6 +451,7 @@ describe('POST /v1/connectors/github/events', () => {
     const again = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14e-b'));
     expect((await jsonAs<{ status: string }>(again)).status).toBe('ingested');
     expect(rows()).toHaveLength(1);
+    expect(holdCount(root, `github:${sign(body)}`)).toBe(1);
   });
 
   it('14f. a ping holds its signature, so the same ping body under a new delivery id is refused with 409', async () => {
@@ -499,6 +500,7 @@ describe('POST /v1/connectors/github/events', () => {
     const again = await postWebhook(handle.port, deleted, defaultHeaders(deleted, 'issue_comment', 'd-14h-c'));
     expect(await again.json()).toEqual({ ok: true, status: 'archived', archivedCount: 1 });
     expect(comments()).toHaveLength(0);
+    expect(holdCount(root, `github:${sign(deleted)}`)).toBe(1);
   });
 
   it('14c. a bad signature never claims a delivery id, so the signed delivery under that id still lands', async () => {

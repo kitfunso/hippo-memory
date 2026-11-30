@@ -34,8 +34,11 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
+const signatureOf = (ts: string, body: string): string =>
+  `v0=${createHmac('sha256', SECRET).update(`v0:${ts}:${body}`).digest('hex')}`;
+
 async function post(ts: string, body: string = BODY): Promise<Reply> {
-  const signature = `v0=${createHmac('sha256', SECRET).update(`v0:${ts}:${body}`).digest('hex')}`;
+  const signature = signatureOf(ts, body);
   const res = await fetch(`${handle.url}/v1/connectors/slack/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-slack-request-timestamp': ts, 'x-slack-signature': signature },
@@ -43,6 +46,9 @@ async function post(ts: string, body: string = BODY): Promise<Reply> {
   });
   return { status: res.status, body: await res.json() };
 }
+
+const envelope = (eventId: string, event: JsonValue): string =>
+  JSON.stringify({ type: 'event_callback', team_id: 'T1', event_id: eventId, event_time: 1_700_000_000, event });
 
 describe('POST /v1/connectors/slack/events replay', () => {
   it('answers a second copy of a signed request as a duplicate and parks nothing more', async () => {
@@ -96,8 +102,6 @@ describe('POST /v1/connectors/slack/events replay', () => {
   });
 
   it('holds nothing when the archive of a deleted message fails, so the retry archives it', async () => {
-    const envelope = (eventId: string, event: JsonValue): string =>
-      JSON.stringify({ type: 'event_callback', team_id: 'T1', event_id: eventId, event_time: 1_700_000_000, event });
     const message = envelope('Ev_m', {
       type: 'message',
       channel: 'C1',
@@ -126,6 +130,36 @@ describe('POST /v1/connectors/slack/events replay', () => {
     mendWritesAndFreeing(root, 'slack_event_log');
     expect(await post(ts, deletion)).toEqual({ status: 200, body: { ok: true, status: 'archived' } });
     expect(rawRows()).toHaveLength(0);
+    expect(holdCount(root, `slack:${signatureOf(ts, deletion)}`)).toBe(1);
+  });
+
+  it('holds the key of a delivery whose message has no text, logged with no memory', async () => {
+    const empty = envelope('Ev_e', {
+      type: 'message',
+      channel: 'C1',
+      channel_type: 'channel',
+      user: 'U1',
+      text: '',
+      ts: '1700000000.000200',
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect((await post(ts, empty)).body).toMatchObject({ ok: true, status: 'skipped' });
+    expect(holdCount(root, `slack:${signatureOf(ts, empty)}`)).toBe(1);
+    expect(await post(ts, empty)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
+  });
+
+  it('holds the key of a deletion whose message was never stored', async () => {
+    const deletion = envelope('Ev_n', {
+      type: 'message',
+      subtype: 'message_deleted',
+      channel: 'C1',
+      deleted_ts: '1700000000.000300',
+      ts: '1700000500.000300',
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    expect((await post(ts, deletion)).body).toMatchObject({ ok: true, status: 'not_found' });
+    expect(holdCount(root, `slack:${signatureOf(ts, deletion)}`)).toBe(1);
+    expect(await post(ts, deletion)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
   });
 
   it('holds a delivery that writes nothing, so a url_verification posted twice is answered once', async () => {
