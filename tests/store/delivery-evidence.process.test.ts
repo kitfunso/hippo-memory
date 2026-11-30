@@ -471,6 +471,22 @@ describe('assembleDeliveryEvidence', () => {
     expect(bothConfirmed.turns[0]?.ids.map((i) => [i.confirmation, i.deliveredAt])).toEqual([['confirmed', numbered]]);
   });
 
+  it('keeps the source store of the row that confirmed an id emitted earlier from another store', () => {
+    const rows: DeliveryEventRecord[] = [
+      { ...events[0]!, id: 1 },
+      { ...events[1]!, id: 2, duplicateOf: 1 },
+    ];
+    const got = assembleDeliveryEvidence(
+      { tenantId: 'default', sessionId: 's1' },
+      rows,
+      [{ ...candidate(1, 'a', 'emitted'), sourceStore: 'global' }, candidate(2, 'a', 'emitted')],
+      [2],
+    );
+    expect(got.turns[0]?.ids).toEqual([
+      { memoryId: 'a', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed', deliveredAt: T2 },
+    ]);
+  });
+
   it('takes the failure id of a tool failure from its first duplicate that holds one', () => {
     const failure = (id: number, o: Partial<DeliveryEventRecord> = {}): DeliveryEventRecord => ({
       ...events[0]!,
