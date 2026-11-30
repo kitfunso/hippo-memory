@@ -119,3 +119,39 @@ describe('a store with no heldWrites frees the hold of a failed write, so the re
     expect([slackRows().length, holdCount(root, 'slack:%')]).toEqual([1, 1]);
   });
 });
+
+describe('a store with no heldWrites keeps the hold of a delivery whose value was refused', () => {
+  const refuse = (value: string) =>
+    sqliteStore(root).rejections.apply({
+      tenantId: 'default',
+      actor: 'tester',
+      reason: 'wrong',
+      ownScope: null,
+      value,
+    });
+
+  it('answers a Slack message carrying a refused value with 200 skipped, holds its key and answers its copy duplicate', async () => {
+    await refuse('outage at noon');
+    expect(await postSlack()).toMatchObject({ status: 200, body: { ok: true, status: 'skipped' } });
+    expect([slackRows().length, rowCount(root, 'slack_event_log'), holdCount(root, 'slack:%')]).toEqual([0, 1, 1]);
+    expect(await postSlack()).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
+    expect([rowCount(root, 'slack_event_log'), holdCount(root, 'slack:%')]).toEqual([1, 1]);
+  });
+
+  it('answers a GitHub issue carrying a refused value with 200, holds its key and answers its copy 409', async () => {
+    await refuse('Bug broken');
+    const body = issueBody({ number: 62 });
+    const first = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-nh-e'));
+    expect({ status: first.status, body: await first.json() }).toMatchObject({
+      status: 200,
+      body: { ok: true, status: 'skipped' },
+    });
+    expect([rowCount(root, 'github_event_log'), holdCount(root, 'github:%')]).toEqual([1, 1]);
+    const again = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-nh-f'));
+    expect({ status: again.status, body: await again.json() }).toEqual({
+      status: 409,
+      body: { error: 'duplicate X-GitHub-Delivery' },
+    });
+    expect([rowCount(root, 'github_event_log'), holdCount(root, 'github:%')]).toEqual([1, 1]);
+  });
+});

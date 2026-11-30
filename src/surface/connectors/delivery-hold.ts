@@ -53,9 +53,12 @@ export class DeliveryHold {
 
   async #free(): Promise<void> {
     const { connector, key } = this.#claim;
-    await this.#store.connectorEvents.releaseDelivery(connector, key).catch((err) => {
+    try {
+      await this.#store.connectorEvents.releaseDelivery(connector, key);
+      this.#taken = false;
+    } catch (err) {
       log.warn(`${connector} webhook: could not free the hold of a failed write`, errorFields(err));
-    });
+    }
   }
 }
 
