@@ -45,6 +45,9 @@ describe('light subpath import closures', () => {
         'surface/capture/failure-reading.ts',
         'surface/capture/handoff-evidence.ts',
         'base/util/compaction-items.ts',
+        'surface/capture/session-links.ts',
+        'surface/connectors/github/ref.ts',
+        'base/util/token-text.ts',
       ]),
     );
     expect(closure.filter((f) => HEAVY.test(f))).toEqual([]);

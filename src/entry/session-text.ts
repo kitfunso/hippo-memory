@@ -16,6 +16,12 @@ export {
 } from '../surface/capture/failure-reading.js';
 export { collectHandoffEvidence } from '../surface/capture/handoff-evidence.js';
 export {
+  createdPullRefs,
+  seenBlockHashes,
+  type SeenBlock,
+} from '../surface/capture/session-links.js';
+export { githubArtifactRef } from '../surface/connectors/github/ref.js';
+export {
   compactSummaryBody,
   parseCompactionItems,
   COMPACTION_ITEM_MAX_CHARS,

@@ -266,11 +266,12 @@ describe('published runtime exports', () => {
         saveCompactionItemsForCaller serve sessionEndHandoffForCaller",
           "./session-text": "COMPACTION_ITEM_MAX_CHARS COMPACTION_ITEM_ROW_CAP
         WORKING_STATE_CAPS
-        collectHandoffEvidence collectSessionTurns compactSummaryBody
+        collectHandoffEvidence collectSessionTurns compactSummaryBody createdPullRefs
         failureReport
+        githubArtifactRef
         lessonFromFailure
         parseCompactionItems
-        scrubForSharing sessionTail
+        scrubForSharing seenBlockHashes sessionTail
         transcriptWorkingState",
           "./store-kit": "ALL_TENANTS
         EMBEDDING_MODEL_META_KEY

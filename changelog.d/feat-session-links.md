@@ -1,0 +1,3 @@
+### Added
+
+- **`hippo-memory/session-text` reads the pull requests a session opened and the context blocks the host showed it.** `createdPullRefs(jsonl)` gives the `github://` ref of each pull request a Claude Code transcript's successful `gh pr create` call printed, each once, with a GHES host kept in the ref. `seenBlockHashes(jsonl)` gives one `{ promptHash, blockHash }` pair for each UserPromptSubmit context attachment, in transcript order, hashed the way the delivery ledger hashes the prompt and the block. Both read the transcript text only and need no store. The subpath also exports `githubArtifactRef`.
