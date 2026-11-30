@@ -18,7 +18,7 @@ import {
 } from './lessons.js';
 import type { GitHubCommitFetcher, GitHubFetcher, GitHubTokenSource } from './octokit-client.js';
 import { githubCommitLessonRef } from './ref.js';
-import { GITHUB_COM, type GitHubSite } from './site.js';
+import { GITHUB_COM, githubWebOrigin, type GitHubSite } from './site.js';
 
 export interface LessonBackfillOptions {
   readonly repoFullName: string;
@@ -76,6 +76,7 @@ function lessonCommit(run: LessonRun, item: CommitItem): LessonCommit {
     sha: item.sha,
     authorLogin: item.authorLogin,
     site: run.site,
+    web: githubWebOrigin(run.site),
   };
 }
 
@@ -83,6 +84,7 @@ async function writeLesson(run: LessonRun, item: CommitItem, lesson: LessonOpts)
   const result = await ingestLesson(run.ctx, lesson, {
     deliveryId: `backfill:${run.ctx.tenantId}:${item.sha}`,
     eventName: 'commit',
+    site: run.site,
   });
   return result.status === 'ingested';
 }

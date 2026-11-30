@@ -44,9 +44,16 @@ const revertMsg = (title: string, sha: string, extra = ''): string =>
 const startingWith = (content: string, prefix: string): string[] =>
   content.split(BREAKS).filter((line) => line.startsWith(prefix));
 
-function repository(fullName = 'acme/repo') {
+function repository(fullName = 'acme/repo', htmlUrl?: string) {
   const [owner, name] = fullName.split('/');
-  return { full_name: fullName, private: false, owner: { login: owner }, name, default_branch: 'trunk' };
+  return {
+    full_name: fullName,
+    private: false,
+    owner: { login: owner },
+    name,
+    default_branch: 'trunk',
+    html_url: htmlUrl,
+  };
 }
 
 function pushBody(
@@ -55,12 +62,13 @@ function pushBody(
   deleted = false,
   fullName?: string,
   after = commits.at(-1)?.id,
+  htmlUrl?: string,
 ): string {
   return JSON.stringify({
     ref,
     deleted,
     after,
-    repository: repository(fullName),
+    repository: repository(fullName, htmlUrl),
     commits: commits.map((c) => ({
       id: c.id,
       message: c.message,
@@ -90,8 +98,14 @@ describe('push webhooks give revert lessons', () => {
   async function deliver(event: string, body: string): Promise<Response> {
     return postWebhook(handle.port, body, defaultHeaders(body, event, `d-${++delivery}`));
   }
-  const push = (commits: PushCommit[], ref?: string, deleted?: boolean, fullName?: string, after?: string) =>
-    deliver('push', pushBody(commits, ref, deleted, fullName, after));
+  const push = (
+    commits: PushCommit[],
+    ref?: string,
+    deleted?: boolean,
+    fullName?: string,
+    after?: string,
+    htmlUrl?: string,
+  ) => deliver('push', pushBody(commits, ref, deleted, fullName, after, htmlUrl));
   const rows = (event: string) => loadAllEntries(root, TENANT).filter((e) => e.tags.includes(`event:${event}`));
   const refOf = (sha: string, lesson: 'revert' | 'codeowners' = 'revert') =>
     githubCommitLessonRef('acme/repo', sha, lesson, undefined);
@@ -348,6 +362,23 @@ describe('push webhooks give revert lessons', () => {
       ).toEqual([refOf(R), refOf(M)].sort());
     });
 
+    it('a head that names its own reverted sha is kept beside a sha revert of another change', async () => {
+      await push([shaRevert, { id: M, message: `Revert "Use v2 parser" (#14)\n\nThis reverts commit ${S2}.` }]);
+      expect(
+        rows('revert')
+          .map((e) => e.artifactRef)
+          .sort(),
+      ).toEqual([refOf(R), refOf(M)].sort());
+    });
+
+    it('a head that repeats a subject-only revert of the same title gives one row', async () => {
+      await push([
+        { id: R, message: 'Revert "Add cache layer"' },
+        { id: M, message: 'Revert "Add cache layer" (#13)\n\nReverts acme/repo#12' },
+      ]);
+      expect(rows('revert').map((e) => e.artifactRef)).toEqual([refOf(R)]);
+    });
+
     it('a push that holds only the title merge keeps it', async () => {
       await push([{ id: M, message: 'Revert "Add cache layer" (#13)' }]);
       expect(rows('revert').map((e) => e.artifactRef)).toEqual([refOf(M)]);
@@ -363,7 +394,7 @@ describe('push webhooks give revert lessons', () => {
       expect(rows('revert').map((e) => e.artifactRef)).toEqual([refOf(R)]);
     });
 
-    it('two originals that only look alike once joined with a colon stay two groups', async () => {
+    it('two originals with different pull requests stay two groups', async () => {
       await push([
         { id: R, message: 'Revert "X:1" (#30)\n\nReverts acme/repo#2' },
         { id: R2, message: 'Revert "X" (#31)\n\nReverts acme/repo#12' },
@@ -376,7 +407,7 @@ describe('push webhooks give revert lessons', () => {
     });
   });
 
-  it('a nested revert subject near the 1 MiB body cap is answered within the 5 s test limit', async () => {
+  it('a nested revert subject near the 1 MiB body cap is answered in under 1 s', async () => {
     const wrappers = 90_000;
     const subject = `${'Revert "'.repeat(wrappers)}X${'"'.repeat(wrappers)}`;
     const nested = { id: R, message: revertMsg(subject, S) };
@@ -386,10 +417,51 @@ describe('push webhooks give revert lessons', () => {
     const first = await postWebhook(handle.port, body, defaultHeaders(body, 'push', 'd-nested-1'));
     expect(first.status).toBe(200);
     const again = pushBody([nested, { id: P, message: 'Bump the version' }]);
+    const startMs = performance.now();
     const res = await postWebhook(handle.port, again, defaultHeaders(again, 'push', 'd-nested-2'));
+    const elapsedMs = performance.now() - startMs;
 
     expect(res.status).toBe(200);
+    expect(elapsedMs).toBeLessThan(1000);
   }, 5_000);
+
+  describe('the links of a push lesson follow the server that sent it', () => {
+    const lesson = (htmlUrl: string | undefined) =>
+      push([{ id: R, message: revertMsg('Add cache layer', S) }], undefined, undefined, undefined, undefined, htmlUrl);
+
+    it('a push from a GHES host links to that host when GITHUB_ENTERPRISE_URL is unset', async () => {
+      await lesson('https://ghe.example.com/acme/repo');
+
+      const [row] = rows('revert');
+      expect(startingWith(row.content, 'Revert:')).toEqual([`Revert: https://ghe.example.com/acme/repo/commit/${R}`]);
+      expect(startingWith(row.content, 'Original:')).toEqual([
+        `Original: https://ghe.example.com/acme/repo/commit/${S}`,
+      ]);
+      expect(row.artifactRef).toBe(refOf(R));
+    });
+
+    it('the repository name matches in any case', async () => {
+      await lesson('https://ghe.example.com/Acme/Repo');
+
+      expect(startingWith(rows('revert')[0].content, 'Revert:')).toEqual([
+        `Revert: https://ghe.example.com/acme/repo/commit/${R}`,
+      ]);
+    });
+
+    it.each([
+      ['whose path is another repository', 'https://ghe.example.com/other/thing'],
+      ['with a path below the repository', 'https://ghe.example.com/acme/repo/tree/trunk'],
+      ['that is not https', 'http://ghe.example.com/acme/repo'],
+      ['that is not a URL', 'not a url'],
+      ['that is absent', undefined],
+    ])('an html_url %s gives github.com links', async (_name, htmlUrl) => {
+      await lesson(htmlUrl);
+
+      const [row] = rows('revert');
+      expect(startingWith(row.content, 'Revert:')).toEqual([`Revert: https://github.com/acme/repo/commit/${R}`]);
+      expect(startingWith(row.content, 'Original:')).toEqual([`Original: https://github.com/acme/repo/commit/${S}`]);
+    });
+  });
 
   it('a push then a backfill of a repository typed in another case give one row', async () => {
     await push([{ id: R, message: revertMsg('Add cache layer', S) }], undefined, undefined, 'Acme/Repo');

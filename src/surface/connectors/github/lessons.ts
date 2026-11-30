@@ -1,7 +1,8 @@
 import type { RememberOptions } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
-import { vetSecrets } from '../../../base/util/secret-detect.js';
+import { tryParseUrl } from '../../../base/util/net.js';
+import { maskEmails, vetSecrets } from '../../../base/util/secret-detect.js';
 import { rememberWithEventLog, type ConnectorContext, type IngestResult } from '../ingest.js';
 import { githubCommitLessonRef, githubRepoKey } from './ref.js';
 import { scopeFromRepository } from './scope.js';
@@ -17,7 +18,7 @@ const REVERT_SUBJECT = /^(Revert|Reapply) "(.+)"(?: \(#\d+\))?$/;
 const REVERTS_COMMIT =
   /^This reverts commit ([0-9a-f]{7,40})(?:\.|, reversing(?: changes made to [0-9a-f]{7,40}\.)?)$/;
 const REVERTS_REFERENCE = /^This reverts commit ([0-9a-f]{7,40}) \((.+), (\d{4}-\d{2}-\d{2})\)\.?$/;
-const REVERTS_PULL = /^Reverts ([^\s#]+)#(\d+)$/;
+const REVERTS_PULL = /^Reverts ([^\s#]+)#([1-9]\d{0,9})$/;
 const SQUASH_BULLET = /^[*-] /;
 const NOT_A_REASON = [
   /^This reverts commit /,
@@ -28,7 +29,8 @@ const NOT_A_REASON = [
   SQUASH_BULLET,
 ];
 const LINE_BREAK = /\r\n|[\n\r\u0085\u2028\u2029]/;
-const CONTROL_TEXT = /[\p{Cc}\u0085\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu;
+const CONTROL_TEXT =
+  /[\p{Cc}\u0085\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/gu;
 const MAX_SUBJECT_CODE_POINTS = 1000;
 const MAX_REVERT_WRAPPERS = 10;
 const MAX_TEXT_CHARS = 200;
@@ -111,10 +113,7 @@ export interface CodeownersEntry {
   readonly patch: string | null;
 }
 
-export function codeownersPatch(
-  files: JsonValue | undefined,
-  path: string,
-): CodeownersEntry | null {
+function codeownersPatch(files: JsonValue | undefined, path: string): CodeownersEntry | null {
   if (!Array.isArray(files)) return null;
   for (const f of files) {
     if (!isJsonObject(f)) continue;
@@ -138,7 +137,7 @@ function codeownersLineChanges(patch: string): OwnerLineChanges {
   const added: string[] = [];
   const removed: string[] = [];
   for (const raw of patch.split(/\r?\n/)) {
-    if (raw.startsWith('+++') || raw.startsWith('---') || raw.startsWith('\\')) continue;
+    if (raw.startsWith('\\')) continue;
     const line = raw.slice(1).trim();
     if (line === '' || line.startsWith('#')) continue;
     if (raw.startsWith('+')) added.push(line);
@@ -152,6 +151,7 @@ export interface LessonCommit {
   readonly sha: string;
   readonly authorLogin: string | null;
   readonly site: GitHubSite;
+  readonly web: string;
 }
 
 export type LessonOpts = RememberOptions & { artifactRef: string };
@@ -168,7 +168,8 @@ function cutCodePoints(text: string, max: number): string {
 }
 
 function oneLine(text: string): string {
-  return cutCodePoints(vetSecrets(text.replace(CONTROL_TEXT, ' ')).content, MAX_TEXT_CHARS);
+  const vetted = vetSecrets(text.replace(CONTROL_TEXT, ' ')).content;
+  return cutCodePoints(maskEmails(vetted), MAX_TEXT_CHARS);
 }
 
 function lessonOpts(
@@ -194,7 +195,7 @@ function lessonOpts(
 }
 
 export function revertLessonOpts(commit: LessonCommit, parts: RevertParts): LessonOpts {
-  const web = githubWebOrigin(commit.site);
+  const { web } = commit;
   const full = commit.repository.full_name;
   const again = parts.action === 'reapplied';
   const lines = [
@@ -257,7 +258,7 @@ function fileLines({ path, entry }: CodeownersFile): string[] {
 }
 
 export function codeownersLessonOpts(commit: LessonCommit, change: CodeownersChange): LessonOpts {
-  const web = githubWebOrigin(commit.site);
+  const { web } = commit;
   const full = commit.repository.full_name;
   const lines = [`CODEOWNERS changed on the default branch of ${full}: ${oneLine(change.subject)}`];
   for (const file of change.files) lines.push(...fileLines(file));
@@ -279,14 +280,31 @@ export async function lessonSeen(ctx: ConnectorContext, ref: string): Promise<bo
   return seen.seen;
 }
 
+function bareLessonRef(ref: string, site: GitHubSite): string | null {
+  const hostPrefix = `github://${site.host}/`;
+  if (!site.ownsBareRefs || !ref.startsWith(hostPrefix)) return null;
+  return `github://${ref.slice(hostPrefix.length)}`;
+}
+
 export async function ingestLesson(
   ctx: ConnectorContext,
   opts: LessonOpts,
-  source: { readonly deliveryId: string; readonly eventName: string },
+  source: {
+    readonly deliveryId: string;
+    readonly eventName: string;
+    readonly site: GitHubSite;
+  },
 ): Promise<IngestResult> {
   const event = lessonEvent(opts.artifactRef, source.deliveryId, source.eventName);
   const seen = await ctx.store.connectorEvents.eventRecord(event);
   if (seen.seen) return { status: 'duplicate', memoryId: seen.memoryId };
+  const bareRef = bareLessonRef(opts.artifactRef, source.site);
+  if (bareRef !== null) {
+    const legacy = await ctx.store.connectorEvents.eventRecord(
+      lessonEvent(bareRef, source.deliveryId, source.eventName),
+    );
+    if (legacy.seen) return { status: 'duplicate', memoryId: legacy.memoryId };
+  }
   return rememberWithEventLog(ctx, event, opts);
 }
 
@@ -301,7 +319,6 @@ const PR_SUFFIX = / \(#\d+\)$/;
 
 interface PushHead {
   readonly head: string | undefined;
-  readonly commitCount: number;
 }
 
 function pushReverts(commits: readonly JsonValue[], repoFullName: string): PushRevert[] {
@@ -325,13 +342,22 @@ function pushReverts(commits: readonly JsonValue[], repoFullName: string): PushR
 const plainFirst = (group: readonly PushRevert[]): PushRevert =>
   group.find((r) => !PR_SUFFIX.test(r.subject)) ?? group[0];
 
+function sameRevert(o: PushRevert, r: PushRevert): boolean {
+  const { action, original, revertsPull } = o.parts;
+  const other = r.parts.revertsPull;
+  return (
+    action === r.parts.action &&
+    original === r.parts.original &&
+    (revertsPull === null || other === null || revertsPull === other)
+  );
+}
+
 function isTitleMerge(r: PushRevert, push: PushHead, reverts: readonly PushRevert[]): boolean {
   return (
     r.sha === push.head &&
-    push.commitCount > 1 &&
     PR_SUFFIX.test(r.subject) &&
     r.parts.revertsSha === null &&
-    reverts.some((o) => o.parts.revertsSha !== null)
+    reverts.some((o) => o !== r && (o.parts.revertsSha !== null || sameRevert(o, r)))
   );
 }
 
@@ -351,6 +377,13 @@ function onePerRevert(reverts: readonly PushRevert[], push: PushHead): PushRever
   return reverts.filter((r) => kept.has(r));
 }
 
+function pushWebOrigin(repository: GitHubPushEvent['repository'], site: GitHubSite): string {
+  const url = repository.html_url === undefined ? undefined : tryParseUrl(repository.html_url);
+  const own = `/${repository.full_name.toLowerCase()}`;
+  if (url?.protocol === 'https:' && url.pathname.toLowerCase() === own) return url.origin;
+  return githubWebOrigin(site);
+}
+
 export async function ingestPushLessons(
   ctx: ConnectorContext,
   evt: GitHubPushEvent,
@@ -360,7 +393,8 @@ export async function ingestPushLessons(
   if (evt.deleted === true || evt.ref !== `refs/heads/${evt.repository.default_branch}`) {
     return { ingested: 0, memoryIds };
   }
-  const push = { head: evt.after, commitCount: evt.commits.length };
+  const push = { head: evt.after };
+  const web = pushWebOrigin(evt.repository, source.site);
   const reverts = pushReverts(evt.commits, evt.repository.full_name);
   for (const r of onePerRevert(reverts, push)) {
     const commit: LessonCommit = {
@@ -368,10 +402,12 @@ export async function ingestPushLessons(
       sha: r.sha,
       authorLogin: r.authorLogin,
       site: source.site,
+      web,
     };
     const result = await ingestLesson(ctx, revertLessonOpts(commit, r.parts), {
       deliveryId: source.deliveryId,
       eventName: 'push',
+      site: source.site,
     });
     if (result.status === 'ingested' && result.memoryId !== null) memoryIds.push(result.memoryId);
   }

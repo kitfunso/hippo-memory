@@ -9,6 +9,7 @@ import {
   isJsonString,
   isJsonNumber,
   isJsonObject,
+  isJsonBoolean,
 } from '../../../base/util/json.js';
 
 /**
@@ -91,7 +92,7 @@ export interface GitHubPushEvent extends GitHubWebhookEnvelope {
   ref: string;
   deleted?: boolean;
   after?: string;
-  repository: GitHubRepository & { default_branch: string };
+  repository: GitHubRepository & { default_branch: string; html_url?: string };
   commits: JsonValue[];
 }
 
@@ -194,8 +195,11 @@ export function isGitHubPushEvent(
   if (evtHeader !== 'push') return false;
   if (!isObjectOrArray(x)) return false;
   if (!isJsonString(x.ref)) return false;
+  if (x.after !== undefined && !isJsonString(x.after)) return false;
+  if (x.deleted !== undefined && !isJsonBoolean(x.deleted)) return false;
   const repo = x.repository;
   if (!isObjectOrArray(repo)) return false;
   if (!isJsonString(repo.full_name) || !isJsonString(repo.default_branch)) return false;
+  if (repo.html_url !== undefined && !isJsonString(repo.html_url)) return false;
   return Array.isArray(x.commits);
 }

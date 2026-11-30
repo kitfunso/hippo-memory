@@ -12,7 +12,7 @@ import {
   type GitHubFetcher,
 } from '../../src/surface/connectors/github/octokit-client.js';
 import { githubCommitLessonRef } from '../../src/surface/connectors/github/ref.js';
-import { parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
+import { parseGitHubEnterpriseUrl, type GitHubSite } from '../../src/surface/connectors/github/site.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { startFakeGitHub, type FakeCommits, type FakeGitHub } from '../_helpers/fake-github-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -367,6 +367,28 @@ describe('backfillLessons with injected fetchers', () => {
     items,
     next,
     rateLimit: NONE,
+  });
+
+  it('an Enterprise lesson stored under the bare ref is not written again when the bare refs host is set', async () => {
+    const listFetcher: GitHubFetcher = ({ url }) => Promise.resolve(page(url.includes('path=') ? [] : [revertR]));
+    const run = (site?: GitHubSite) =>
+      backfillLessons(ctx(), {
+        repoFullName: REPO,
+        listFetcher,
+        commitFetcher: () => Promise.resolve({ commit: {}, next: null, rateLimit: NONE }),
+        tokenSource: staticTokenSource('tok'),
+        sinceIso: SINCE,
+        site,
+      });
+    const revertRows = () => loadAllEntries(root, TENANT).filter((e) => e.tags.includes('event:revert'));
+
+    expect((await run()).reverts).toBe(1);
+    const mapped = parseGitHubEnterpriseUrl('https://ghes.example.com', 'ghes.example.com');
+    expect((await run(mapped)).reverts).toBe(0);
+    expect(revertRows()).toHaveLength(1);
+
+    expect((await run(parseGitHubEnterpriseUrl('https://ghes.example.com'))).reverts).toBe(1);
+    expect(revertRows()).toHaveLength(2);
   });
 
   it('j. a rate-limited commit call pauses once, then writes the lesson', async () => {

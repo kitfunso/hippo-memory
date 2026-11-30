@@ -3,7 +3,6 @@ import type { JsonValue } from '../../src/base/util/json.js';
 import {
   codeownersFiles,
   codeownersLessonOpts,
-  codeownersPatch,
   parseRevertMessage,
   revertLessonOpts,
   type LessonCommit,
@@ -20,6 +19,7 @@ const COMMIT: LessonCommit = {
   sha: SHA,
   authorLogin: 'alice',
   site: GITHUB_COM,
+  web: 'https://github.com',
 };
 
 const BUTTON_REVERT =
@@ -98,6 +98,14 @@ describe('parseRevertMessage', () => {
   it('an ordinary message is not a revert', () => {
     expect(parse('feat: add a thing')).toBeNull();
   });
+
+  it('a subject is read to its first 1,000 code points', () => {
+    const subject = `Revert "${'x'.repeat(1200)}"`;
+
+    expect(parse(subject)).toBeNull();
+    const parts = parse(`${subject}\n\nThis reverts commit ${ORIGINAL_SHA}.`);
+    expect([...(parts?.original ?? '')]).toHaveLength(1000);
+  });
 });
 
 describe('a revert of a revert is a reapply', () => {
@@ -132,13 +140,16 @@ describe('a revert of a revert is a reapply', () => {
 describe('a nested subject is bounded', () => {
   const nested = (wrappers: number) => `${'Revert "'.repeat(wrappers)}X${'"'.repeat(wrappers)}`;
 
-  it('a 1,044,001-character subject parses within the 5 s test limit', () => {
+  it('a 1,044,001-character subject parses in under 100 ms', () => {
     const message = `${nested(116_000)}\n\nThis reverts commit ${ORIGINAL_SHA}.`;
     expect(message.length).toBeGreaterThan(1_044_000);
 
+    const startMs = performance.now();
     const parts = parse(message);
+    const elapsedMs = performance.now() - startMs;
 
     expect(parts?.revertsSha).toBe(ORIGINAL_SHA);
+    expect(elapsedMs).toBeLessThan(100);
   });
 
   it('peels ten wrappers and keeps the rest in the title', () => {
@@ -189,6 +200,14 @@ describe('the revert line follows the forms git writes', () => {
 
   it('a pull number followed by letters links no pull request', () => {
     expect(parse('Revert "X" (#13)\n\nReverts acme/repo#12abc')?.revertsPull).toBeNull();
+  });
+
+  it.each(['0', '99999999999999999999999', '012'])('the pull number %s links no pull request', (number) => {
+    expect(parse(`Revert "X" (#13)\n\nReverts acme/repo#${number}`)?.revertsPull).toBeNull();
+  });
+
+  it.each(['1', '9999999999'])('the pull number %s is kept', (number) => {
+    expect(parse(`Revert "X" (#13)\n\nReverts acme/repo#${number}`)?.revertsPull).toBe(Number(number));
   });
 
   it.each(['* a bullet', '- a bullet'])('a "%s" body line is not the reason', (bullet) => {
@@ -271,6 +290,47 @@ describe('outside text in a lesson stays on its own line', () => {
   });
 
   it.each([
+    ['U+061C', '\u061C'],
+    ['U+200B', '\u200B'],
+    ['U+200E', '\u200E'],
+    ['U+200F', '\u200F'],
+    ['U+2060', '\u2060'],
+    ['U+2064', '\u2064'],
+    ['U+FEFF', '\uFEFF'],
+  ])('%s becomes a space', (_name, mark) => {
+    expect(withParts({ reason: `a${mark}b` })).toContain('Reason given: a b');
+  });
+
+  it('U+200D stays, so an emoji sequence stays whole', () => {
+    expect(withParts({ reason: 'a\u200Db' })).toContain('Reason given: a\u200Db');
+  });
+
+  it('an email address in a reason is stored as [email]', () => {
+    const content = withParts({ reason: 'Ask alice@example.com before you reapply it' });
+    expect(content).toContain('Reason given: Ask [email] before you reapply it');
+    expect(content).not.toContain('alice@example.com');
+  });
+
+  it('an email address in an owner line is stored as [email]', () => {
+    const entry = { filename: 'CODEOWNERS', previousFilename: null, patch: '+docs/ alice@example.com' };
+    const { content } = codeownersLessonOpts(COMMIT, {
+      subject: 'Move owners',
+      files: [{ path: 'CODEOWNERS', entry }],
+    });
+    expect(content).toContain('+ docs/ [email]');
+    expect(content).not.toContain('alice@example.com');
+  });
+
+  it('every link starts at the web origin the commit carries', () => {
+    const web = 'https://ghe.example.com';
+    const { content } = revertLessonOpts({ ...COMMIT, web }, REVERT_PARTS);
+    expect(startingWith(content, 'Revert:')).toEqual([`Revert: ${web}/acme/repo/commit/${SHA}`]);
+    expect(startingWith(content, 'Original:')).toEqual([`Original: ${web}/acme/repo/commit/${ORIGINAL_SHA}`]);
+    const owners = codeownersLessonOpts({ ...COMMIT, web }, { subject: 'Move owners', files: [] });
+    expect(startingWith(owners.content, 'Commit:')).toEqual([`Commit: ${web}/acme/repo/commit/${SHA}`]);
+  });
+
+  it.each([
     ['reason', (text: string) => withParts({ reason: text })],
     ['original', (text: string) => withParts({ original: text })],
     [
@@ -337,6 +397,12 @@ describe('CODEOWNERS lessons', () => {
     expect(content).not.toContain('Owner lines added');
   });
 
+  it('keeps an added rule that starts with + and a removed rule that starts with -', () => {
+    const { content } = codeownersLessonOpts(COMMIT, change('@@ -1 +1 @@\n---x @a\n+++assets @acme/web'));
+    expect(content).toContain('Owner lines added:\n+ ++assets @acme/web');
+    expect(content).toContain('Owner lines removed:\n- --x @a');
+  });
+
   it('says none for an empty side', () => {
     const { content } = codeownersLessonOpts(COMMIT, change('@@ -0,0 +1 @@\n+/docs/ @bob'));
     expect(content).toContain('Owner lines removed: none');
@@ -353,18 +419,16 @@ describe('CODEOWNERS lessons', () => {
       { filename: 'README.md' },
       { filename: 'docs/CODEOWNERS', previous_filename: '.github/CODEOWNERS', patch: PATCH },
     ];
-    const entry = codeownersPatch(files, '.github/CODEOWNERS');
-    expect(entry).toMatchObject({ filename: 'docs/CODEOWNERS', patch: PATCH });
-    expect(codeownersPatch(files, 'CODEOWNERS')).toBeNull();
-    const { content } = codeownersLessonOpts(COMMIT, {
-      subject: 'Move it',
-      files: [{ path: 'docs/CODEOWNERS', entry }],
-    });
+    const found = codeownersFiles(files);
+    expect(found).toHaveLength(1);
+    expect(found[0].entry).toMatchObject({ filename: 'docs/CODEOWNERS', patch: PATCH });
+    expect(codeownersFiles([{ filename: 'README.md' }])).toEqual([]);
+    const { content } = codeownersLessonOpts(COMMIT, { subject: 'Move it', files: found });
     expect(content).toContain('Renamed from .github/CODEOWNERS.');
   });
 
   it('a patch that is not text gives a null patch', () => {
-    expect(codeownersPatch([{ filename: 'CODEOWNERS', patch: 5 }], 'CODEOWNERS')?.patch).toBeNull();
+    expect(codeownersFiles([{ filename: 'CODEOWNERS', patch: 5 }])[0]?.entry?.patch).toBeNull();
   });
 
   it('one commit that changes two CODEOWNERS files gives one lesson with the lines of both files', () => {
