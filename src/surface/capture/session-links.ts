@@ -13,7 +13,9 @@ const SEPARATOR = /^(?:&&|\|\||\r\n|[;|\r\n(])/;
 const HEREDOC = /<<(-?)[ \t]*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|\\?([^\s;&|()<>'"]+))/y;
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const POWERSHELL_VARIABLE = /^\$[A-Za-z_][\w:]*$/;
-const LEADING_WORDS = new Set(['do', 'then', 'else', 'time', '!']);
+const POWERSHELL_ASSIGNMENT = /^\$[A-Za-z_][\w:]*=/;
+const HERE_STRING_START = /@(['"])[ \t]*\r?\n/y;
+const LEADING_WORDS = new Set(['if', 'elif', 'do', 'then', 'else', 'time', '!']);
 const LOOP_WORDS = new Set(['for', 'foreach', 'while', 'until']);
 const PR_ALREADY_EXISTS = /a pull request for branch .+ already exists:/;
 const URL_CANDIDATE = /https?:\/\/\S+/g;
@@ -22,6 +24,12 @@ const PULL_PATH = /^\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/;
 interface Heredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
+}
+
+interface Frame {
+  quote: string | undefined;
+  depth: number;
+  readonly heredocs: Heredoc[];
 }
 
 /** A prompt hash and the hash of one UserPromptSubmit block the host showed under it. */
@@ -59,6 +67,7 @@ class Segments {
   readonly done: string[][] = [];
   private words: string[] = [];
   private word: string | undefined;
+  private readonly outer: Array<{ words: string[]; word: string | undefined }> = [];
 
   get atWordStart(): boolean {
     return this.word === undefined;
@@ -78,7 +87,25 @@ class Segments {
     this.done.push(this.words);
     this.words = [];
   }
+
+  enter(): void {
+    this.outer.push({ words: this.words, word: this.word });
+    this.words = [];
+    this.word = undefined;
+  }
+
+  leave(): void {
+    this.endSegment();
+    const outer = this.outer.pop();
+    if (outer === undefined) return;
+    this.words = outer.words;
+    this.word = outer.word;
+  }
 }
+
+const newFrame = (): Frame => ({ quote: undefined, depth: 0, heredocs: [] });
+
+const topFrame = (frames: readonly Frame[]): Frame => frames[frames.length - 1];
 
 function readEscape(command: string, at: number, out: Segments): number {
   const next = command.slice(at + 1, at + 3);
@@ -100,6 +127,26 @@ function heredocBodiesEnd(command: string, from: number, heredocs: readonly Here
     }
   }
   return at;
+}
+
+function hereStringEnd(command: string, at: number): number | undefined {
+  HERE_STRING_START.lastIndex = at;
+  const start = HERE_STRING_START.exec(command);
+  if (start === null) return undefined;
+  const closing = `${start[1]}@`;
+  let line = at + start[0].length;
+  while (line < command.length) {
+    if (command.startsWith(closing, line)) return line + closing.length;
+    const newline = command.indexOf('\n', line);
+    if (newline === -1) break;
+    line = newline + 1;
+  }
+  return command.length;
+}
+
+function commentEnd(command: string, at: number): number {
+  const end = command.slice(at).search(/[\r\n]/);
+  return end === -1 ? command.length : at + end;
 }
 
 function readUnquoted(command: string, at: number, out: Segments, heredocs: Heredoc[]): number {
@@ -134,52 +181,95 @@ function readUnquoted(command: string, at: number, out: Segments, heredocs: Here
   return at;
 }
 
+function readDouble(command: string, at: number, frames: Frame[], out: Segments): number {
+  if (command[at] === '"') {
+    topFrame(frames).quote = undefined;
+  } else if (command.startsWith('$(', at)) {
+    out.enter();
+    frames.push(newFrame());
+    return at + 1;
+  } else {
+    out.add(command[at]);
+  }
+  return at;
+}
+
+function readCode(
+  command: string,
+  at: number,
+  shell: string,
+  frames: Frame[],
+  out: Segments,
+): number {
+  const frame = topFrame(frames);
+  const c = command[at];
+  if (c === "'" || c === '"') {
+    frame.quote = c;
+    out.add('');
+    return at;
+  }
+  if (c === ')' && frames.length > 1 && frame.depth === 0) {
+    out.leave();
+    frames.pop();
+    return at;
+  }
+  if (c === '#' && out.atWordStart) return commentEnd(command, at) - 1;
+  const hereEnd = shell === 'PowerShell' && c === '@' ? hereStringEnd(command, at) : undefined;
+  if (hereEnd !== undefined) {
+    out.add('');
+    return hereEnd - 1;
+  }
+  if (c === '(') frame.depth += 1;
+  else if (c === ')') frame.depth -= 1;
+  return readUnquoted(command, at, out, frame.heredocs);
+}
+
 function shellSegments(command: string, shell: string): string[][] {
   const escape = shell === 'PowerShell' ? '`' : '\\';
   const out = new Segments();
-  const heredocs: Heredoc[] = [];
-  let quote: string | undefined;
+  const frames = [newFrame()];
   for (let at = 0; at < command.length; at++) {
+    const frame = topFrame(frames);
     const c = command[at];
-    if (quote === "'") {
-      if (c === "'") quote = undefined;
+    if (frame.quote === "'") {
+      if (c === "'") frame.quote = undefined;
       else out.add(c);
     } else if (c === escape) {
       at = readEscape(command, at, out);
-    } else if (quote === '"') {
-      if (c === '"') quote = undefined;
-      else out.add(c);
-    } else if (c === "'" || c === '"') {
-      quote = c;
-      out.add('');
+    } else if (frame.quote === '"') {
+      at = readDouble(command, at, frames, out);
     } else {
-      at = readUnquoted(command, at, out, heredocs);
+      at = readCode(command, at, shell, frames, out);
     }
+  }
+  while (frames.length > 1) {
+    frames.pop();
+    out.leave();
   }
   out.endSegment();
   return out.done;
 }
 
-function commandStart(words: readonly string[], shell: string): number {
-  let at = 0;
-  while (at < words.length) {
-    const word = words[at];
-    if (ENV_ASSIGNMENT.test(word) || LEADING_WORDS.has(word)) {
-      at += 1;
-    } else if (shell === 'PowerShell' && POWERSHELL_VARIABLE.test(word) && words[at + 1] === '=') {
-      at += 2;
-    } else {
-      break;
-    }
+function commandWords(words: readonly string[], shell: string): readonly string[] {
+  const word = words[0] ?? '';
+  if (ENV_ASSIGNMENT.test(word) || LEADING_WORDS.has(word)) {
+    return commandWords(words.slice(1), shell);
   }
-  return at;
+  if (shell !== 'PowerShell') return words;
+  if (POWERSHELL_VARIABLE.test(word) && words[1] === '=') {
+    return commandWords(words.slice(2), shell);
+  }
+  const glued = POWERSHELL_ASSIGNMENT.exec(word);
+  if (glued === null) return words;
+  const value = word.slice(glued[0].length);
+  return commandWords(value === '' ? words.slice(1) : [value, ...words.slice(1)], shell);
 }
 
-function isPrCreate(words: readonly string[], at: number): boolean {
+function isPrCreate(words: readonly string[]): boolean {
   return (
-    words[at] === 'gh' &&
-    words[at + 1] === 'pr' &&
-    words[at + 2] === 'create' &&
+    words[0] === 'gh' &&
+    words[1] === 'pr' &&
+    words[2] === 'create' &&
     !words.includes('--dry-run') &&
     !words.includes('--dry-run=true')
   );
@@ -189,13 +279,13 @@ function createLimit(command: string, shell: string): number {
   let creates = 0;
   let loops = 0;
   for (const words of shellSegments(command, shell)) {
-    const at = commandStart(words, shell);
-    const head = (words[at] ?? '').toLowerCase();
+    const command = commandWords(words, shell);
+    const head = (command[0] ?? '').toLowerCase();
     if (LOOP_WORDS.has(head)) {
       loops += 1;
     } else if (head === 'done') {
       loops = Math.max(0, loops - 1);
-    } else if (isPrCreate(words, at)) {
+    } else if (isPrCreate(command)) {
       if (loops > 0) return Number.POSITIVE_INFINITY;
       creates += 1;
     }

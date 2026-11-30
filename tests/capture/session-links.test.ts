@@ -252,6 +252,92 @@ describe('createdPullRefs', () => {
     expect(refsOf(command, `${PULL_42}\nhttps://github.com/acme/web/pull/9`)).toEqual([]);
   });
 
+  it('reads a command inside double quotes the way the shell reads it', () => {
+    const two = `${PULL_42}\nhttps://github.com/acme/web/pull/9`;
+    const heredoc = ["gh pr create --title t --body \"$(cat <<'EOF'", 'Say "hi.', 'EOF', ')"'].join('\n');
+    expect(refsOf(`${heredoc} && echo done`, PULL_42)).toEqual([REF_42]);
+    const withCreateLine = [
+      "gh pr create --title t --body \"$(cat <<'EOF'",
+      'Say "hi.',
+      'gh pr create --fill',
+      'EOF',
+      ')"',
+    ].join('\n');
+    expect(refsOf(withCreateLine, two)).toEqual([]);
+    expect(refsOf(withCreateLine, PULL_42)).toEqual([REF_42]);
+    expect(refsOf('body="$(printf \'%s\' "it\'s")"; gh pr create --body "$body"', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('gh pr create --body "$(echo $(date) | tr a b)" --fill', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('x="$(gh pr create --fill)"', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('$u = "$(gh pr create --fill)"', PULL_42, 'PowerShell')).toEqual([REF_42]);
+    expect(refsOf('gh pr create --body "$(cat f)" --dry-run', PULL_42)).toEqual([]);
+    expect(refsOf('echo "\\$(gh pr create --fill)"', PULL_42)).toEqual([]);
+  });
+
+  it('reads a PowerShell here-string body as text and goes on after its closing line', () => {
+    const lines = ["$body = @'", "It's ready.", "'@", 'gh pr create --title t --body $body'];
+    for (const eol of ['\n', '\r\n']) {
+      expect(refsOf(lines.join(eol), PULL_42, 'PowerShell'), JSON.stringify(eol)).toEqual([REF_42]);
+    }
+    for (const command of [
+      "$body = @'\nIt's ready.\n'@; gh pr create --title t --body $body",
+      '$b=@"\nSay "hi" to it\'s.\n"@\ngh pr create --body $b',
+      "$b = @'  \nnote\n'@\ngh pr create --body $b",
+      "$b = @'\n'@\ngh pr create --body $b",
+      "Write-Output @'x'@; gh pr create --fill",
+    ]) {
+      expect(refsOf(command, PULL_42, 'PowerShell'), command).toEqual([REF_42]);
+    }
+  });
+
+  it('never counts a create that sits inside a PowerShell here-string', () => {
+    const two = `${PULL_42}\nhttps://github.com/acme/web/pull/9`;
+    expect(refsOf("$b = @'\ngh pr create --fill\n'@\necho $b", PULL_42, 'PowerShell')).toEqual([]);
+    expect(refsOf("$b = @'\ngh pr create --fill\n'@\ngh pr create --body $b", two, 'PowerShell')).toEqual([]);
+    expect(refsOf("$b = @'\ngh pr create --fill", PULL_42, 'PowerShell')).toEqual([]);
+    const apostrophes = "$b = @'\nit's\ngh pr create --fill\nthat's\n'@\ngh pr create --body $b";
+    expect(refsOf(apostrophes, two, 'PowerShell')).toEqual([]);
+    expect(refsOf(apostrophes, PULL_42, 'PowerShell')).toEqual([REF_42]);
+  });
+
+  it('has no here-strings in Bash', () => {
+    expect(refsOf("echo @'\nIt's ready.\n'@\ngh pr create --fill", PULL_42, 'Bash')).toEqual([]);
+  });
+
+  it('reads a comment to the end of the line and a # inside a word as text', () => {
+    for (const name of ['Bash', 'PowerShell']) {
+      expect(refsOf("# don't forget\ngh pr create --fill", PULL_42, name), name).toEqual([REF_42]);
+      expect(refsOf("# don't forget\r\ngh pr create --fill", PULL_42, name), name).toEqual([REF_42]);
+      expect(refsOf('echo a#b && gh pr create --fill', PULL_42, name), name).toEqual([REF_42]);
+      expect(refsOf("gh pr create --fill # it's done\necho ok", PULL_42, name), name).toEqual([REF_42]);
+      expect(refsOf('gh pr create --fill # --dry-run', PULL_42, name), name).toEqual([REF_42]);
+      expect(refsOf('# note; gh pr create --fill', PULL_42, name), name).toEqual([]);
+      expect(refsOf('gh pr create --title a#b --dry-run', PULL_42, name), name).toEqual([]);
+    }
+  });
+
+  it('skips if and elif before gh pr create', () => {
+    for (const command of [
+      'if gh pr create --fill; then echo ok; fi',
+      'if false; then echo no; elif gh pr create --fill; then echo ok; fi',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([REF_42]);
+    }
+    expect(refsOf('if echo gh pr create; then echo ok; fi', PULL_42)).toEqual([]);
+  });
+
+  it('reads a glued PowerShell assignment as the assignment and the next word', () => {
+    for (const command of [
+      '$u=gh pr create --fill',
+      '$script:u=gh pr create --fill',
+      '$u= gh pr create --fill',
+      '$a=$b=gh pr create --fill',
+    ]) {
+      expect(refsOf(command, PULL_42, 'PowerShell'), command).toEqual([REF_42]);
+    }
+    expect(refsOf('$u=echo gh pr create', PULL_42, 'PowerShell')).toEqual([]);
+    expect(refsOf('$u=gh pr create --fill', PULL_42, 'Bash')).toEqual([]);
+  });
+
   it('gives nothing for gh pr create with --dry-run', () => {
     for (const command of [
       'gh pr create --dry-run',
