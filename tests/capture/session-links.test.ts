@@ -37,6 +37,12 @@ const attachment = (hookEvent: string, content: JsonValue, type = 'hook_addition
   attachment: { type, hookEvent, content },
 });
 
+const PULL_42 = 'https://github.com/acme/api/pull/42';
+const REF_42 = 'github://acme/api/pull/42';
+
+const refsOf = (command: string, result: string, name = 'Bash'): string[] =>
+  createdPullRefs(jsonl(bashCall('t1', command, name), toolResult('t1', result)));
+
 describe('createdPullRefs', () => {
   it('gives the ref of the pull a successful gh pr create printed', () => {
     const refs = createdPullRefs(
@@ -120,6 +126,169 @@ describe('createdPullRefs', () => {
     expect(refs).toEqual(['github://acme/api/pull/42']);
   });
 
+  it('splits the command only at separators outside quotes and escapes', () => {
+    const none: ReadonlyArray<readonly [string, string]> = [
+      ["Write-Output 'text; gh pr create --fill; https://github.com/acme/api/pull/42'", 'PowerShell'],
+      ['echo "a; gh pr create --fill"', 'Bash'],
+      ["echo 'a && gh pr create --fill'", 'Bash'],
+      ['echo "a\ngh pr create --fill"', 'Bash'],
+      ['echo a\\; gh pr create --fill', 'Bash'],
+      ['echo "a \\" ; gh pr create --fill"', 'Bash'],
+      ['Write-Output a`; gh pr create --fill', 'PowerShell'],
+      ['Write-Output "a`" ; gh pr create --fill"', 'PowerShell'],
+    ];
+    for (const [command, name] of none) {
+      expect(refsOf(command, PULL_42, name), command).toEqual([]);
+    }
+    const counted: ReadonlyArray<readonly [string, string]> = [
+      ['cd repo && gh pr create --fill', 'Bash'],
+      ["echo 'a;b' && gh pr create --fill", 'Bash'],
+      ['echo "a\\"b"; gh pr create --fill', 'Bash'],
+      ["Write-Output 'it''s'; gh pr create --fill", 'PowerShell'],
+      ['Write-Output "a;b"; gh pr create --fill', 'PowerShell'],
+      ['gh pr \\\ncreate --fill', 'Bash'],
+      ['gh pr `\r\ncreate --fill', 'PowerShell'],
+      ['cd C:\\repo\\; gh pr create --fill', 'PowerShell'],
+    ];
+    for (const [command, name] of counted) {
+      expect(refsOf(command, PULL_42, name), command).toEqual([REF_42]);
+    }
+  });
+
+  it('skips NAME=value words before gh pr create', () => {
+    for (const command of [
+      'GH_REPO=acme/api gh pr create --fill',
+      'GH_REPO="acme/api" GH_HOST=github.com gh pr create',
+      "NOTE='two words' gh pr create",
+      'cd /repo && _X1=1 gh pr create --fill',
+      'GH_REPO=acme/api \\\n  gh pr create --fill',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([REF_42]);
+    }
+    for (const command of [
+      'echo gh pr create',
+      'GH_REPO=acme/api echo gh pr create',
+      'GH_REPO=acme/api',
+      '1X=a gh pr create --fill',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([]);
+    }
+  });
+
+  it('skips do, then, else, time, ! and a PowerShell assignment before gh pr create', () => {
+    for (const command of [
+      'if true; then gh pr create --fill; fi',
+      'if false; then echo no; else gh pr create --fill; fi',
+      'for b in a; do gh pr create --head $b --fill; done',
+      'time gh pr create --fill',
+      '! gh pr create --fill',
+      'time GH_REPO=acme/api gh pr create --fill',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([REF_42]);
+    }
+    expect(refsOf('$pr = gh pr create --fill', PULL_42, 'PowerShell')).toEqual([REF_42]);
+    expect(refsOf('$script:pr = gh pr create --fill', PULL_42, 'PowerShell')).toEqual([REF_42]);
+    expect(refsOf('$pr = echo gh pr create', PULL_42, 'PowerShell')).toEqual([]);
+    expect(refsOf('$pr = gh pr create --fill', PULL_42, 'Bash')).toEqual([]);
+    expect(refsOf('echo do gh pr create --fill', PULL_42)).toEqual([]);
+  });
+
+  it('starts a segment after (, {, $( and a Bash backtick', () => {
+    const counted: ReadonlyArray<readonly [string, string]> = [
+      ['out=$(gh pr create --fill)', 'Bash'],
+      ['(cd x && gh pr create --fill)', 'Bash'],
+      ['{ cd x; gh pr create --fill; }', 'Bash'],
+      ['out=`gh pr create --fill`', 'Bash'],
+      ['echo $(date) && out=$(GH_REPO=acme/api gh pr create --fill)', 'Bash'],
+      ['echo ${HOME}; { gh pr create --fill; }', 'Bash'],
+      ['if ($?) { gh pr create --fill }', 'PowerShell'],
+      ['if ($ok) {gh pr create --fill}', 'PowerShell'],
+      ['$url = $(gh pr create --fill)', 'PowerShell'],
+      ['$url = (gh pr create --fill)', 'PowerShell'],
+    ];
+    for (const [command, name] of counted) {
+      expect(refsOf(command, PULL_42, name), command).toEqual([REF_42]);
+    }
+    const none: ReadonlyArray<readonly [string, string]> = [
+      ['echo $(date) gh pr create --fill', 'Bash'],
+      ['echo ${X} gh pr create --fill', 'Bash'],
+      ['out=$(gh pr create --dry-run)', 'Bash'],
+      ['Write-Output `(gh pr create --fill`)', 'PowerShell'],
+    ];
+    for (const [command, name] of none) {
+      expect(refsOf(command, PULL_42, name), command).toEqual([]);
+    }
+  });
+
+  it('skips heredoc bodies', () => {
+    for (const command of [
+      'gh pr comment 42 --body-file - <<EOF\ngh pr create --fill\nEOF',
+      "gh pr comment 42 --body-file - <<'EOF'\nnote\ngh pr create --fill\nEOF\n",
+      'cat <<-EOF\n\tgh pr create --fill\n\tEOF',
+      'cat <<"END" | tee f\ngh pr create --fill\nEND',
+      'cat <<EOF\ngh pr create --fill',
+      'cat <<EOF\nEOF2\ngh pr create --fill\nEOF',
+      'cat <<A <<B\ngh pr create --fill\nA\ngh pr create --fill\nB',
+      'cat <<EOF\r\ngh pr create --fill\r\nEOF',
+      'cat <<EOF\n\tgh pr create --fill\n\tEOF',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([]);
+    }
+    for (const command of [
+      'cat <<EOF > notes.md\ntext\nEOF\ngh pr create --fill',
+      'cat <<EOF\r\ntext\r\nEOF\r\ngh pr create --fill',
+      'cat <<<EOF\ngh pr create --fill',
+      "cat <<'A' <<B\none\nA\ntwo\nB\ngh pr create --fill",
+      'gh pr create --fill <<EOF\nbody\nEOF',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([REF_42]);
+    }
+  });
+
+  it('gives nothing for gh pr create with --dry-run', () => {
+    for (const command of [
+      'gh pr create --dry-run',
+      'gh pr create --fill --dry-run=true',
+      'cd /repo && gh pr create --dry-run --fill && gh pr view 12',
+    ]) {
+      expect(refsOf(command, PULL_42), command).toEqual([]);
+    }
+    const body = 'https://github.com/acme/api/pull/42\nhttps://github.com/acme/api/pull/12';
+    expect(refsOf('gh pr create --dry-run --body x', body)).toEqual([]);
+    expect(refsOf('gh pr create --body "try --dry-run first"', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('gh pr create --dry-run=false', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('gh pr create --dry-run && gh pr create --fill', PULL_42)).toEqual([REF_42]);
+  });
+
+  it('accepts from one up to as many distinct pull URLs as the call has create segments', () => {
+    const two = `${PULL_42}\nhttps://github.com/acme/web/pull/9`;
+    const three = `${two}\nhttps://github.com/acme/web/pull/10`;
+    const refs = ['github://acme/api/pull/42', 'github://acme/web/pull/9'];
+    expect(refsOf('gh pr create --fill && gh pr create --head x', two)).toEqual(refs);
+    expect(refsOf('gh pr create --fill; GH_REPO=acme/web gh pr create', two)).toEqual(refs);
+    expect(refsOf('gh pr create --fill && gh pr create --head x', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('gh pr create --fill && gh pr create --head x', three)).toEqual([]);
+    expect(refsOf('gh pr create --fill && gh pr view 12', two)).toEqual([]);
+    expect(refsOf('gh pr create --fill && gh pr create --dry-run', two)).toEqual([]);
+  });
+
+  it('lets a gh pr create inside a loop print any number of pull URLs', () => {
+    const two = `${PULL_42}\nhttps://github.com/acme/web/pull/9`;
+    const refs = ['github://acme/api/pull/42', 'github://acme/web/pull/9'];
+    for (const command of [
+      'for b in a b; do url=$(gh pr create --head $b --fill); echo $url; done',
+      'for b in a b; do gh pr create --head $b --fill; done',
+      'while read b; do gh pr create --head $b --fill; done < branches.txt',
+      'until false; do gh pr create --fill; done',
+      'cd repo && for b in a b; do\n  gh pr create --head $b --fill\ndone',
+    ]) {
+      expect(refsOf(command, two), command).toEqual(refs);
+    }
+    expect(refsOf("foreach ($b in 'a','b') { gh pr create --head $b --fill }", two, 'PowerShell')).toEqual(refs);
+    expect(refsOf('for b in a b; do echo $b; done; gh pr create --fill', two)).toEqual([]);
+    expect(refsOf('for b in a b; do echo $b; done', two)).toEqual([]);
+  });
+
   it('gives nothing when gh says the pull request already exists', () => {
     const refs = createdPullRefs(
       jsonl(
@@ -132,6 +301,33 @@ describe('createdPullRefs', () => {
       ),
     );
     expect(refs).toEqual([]);
+  });
+
+  it('drops a result for the gh already exists line and not for other already exists text', () => {
+    const diagnostic = 'a pull request for branch "x" into branch "main" already exists:';
+    expect(
+      refsOf("echo 'cache already exists:' && gh pr create --fill", `cache already exists: /tmp/x\n${PULL_42}`),
+    ).toEqual([REF_42]);
+    expect(refsOf('gh pr create --fill', `${diagnostic}\n${PULL_42}`)).toEqual([]);
+    expect(refsOf('gh pr create --fill', `note\n${diagnostic}\n${PULL_42}`)).toEqual([]);
+  });
+
+  it('reads each pull URL whole and matches its path', () => {
+    const query = 'https://github.com?next=/acme/api/pull/41';
+    expect(refsOf('gh pr create --fill', `${query}\n${PULL_42}`)).toEqual([REF_42]);
+    expect(refsOf('gh pr create --fill', query)).toEqual([]);
+    expect(refsOf('gh pr create --fill', 'https://github.com/acme/api/issues/3#/acme/api/pull/41')).toEqual([]);
+    expect(refsOf('gh pr create --fill', 'https://github.com/acme/api?x=/acme/api/pull/41')).toEqual([]);
+    expect(refsOf('gh pr create --fill', 'https://user@github.com/acme/api/pull/42')).toEqual([]);
+    for (const url of [
+      `${PULL_42}?diff=split#files`,
+      `${PULL_42}/files`,
+      `see ${PULL_42}.`,
+      `<${PULL_42}>`,
+      `{"url":"${PULL_42}"}`,
+    ]) {
+      expect(refsOf('gh pr create --fill', url), url).toEqual([REF_42]);
+    }
   });
 
   it('gives nothing when the result holds two pull URLs', () => {

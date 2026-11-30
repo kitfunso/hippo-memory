@@ -9,10 +9,20 @@ import { tryParseUrl } from '../../base/util/net.js';
 import { blockHash } from '../../base/util/token-text.js';
 import { githubArtifactRef, isGitHubRepoFullName } from '../connectors/github/ref.js';
 
-const GH_PR_CREATE = /^gh\s+pr\s+create(?:\s|$)/;
-const SHELL_SEGMENT_BREAK = /&&|\|\||[;|\r\n]/;
-const PR_ALREADY_EXISTS = 'already exists:';
-const PULL_URL = /https?:\/\/([^\s/@]+)\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/g;
+const SEPARATOR = /^(?:&&|\|\||\r\n|[;|\r\n(])/;
+const HEREDOC = /<<(-?)[ \t]*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|\\?([^\s;&|()<>'"]+))/y;
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const POWERSHELL_VARIABLE = /^\$[A-Za-z_][\w:]*$/;
+const LEADING_WORDS = new Set(['do', 'then', 'else', 'time', '!']);
+const LOOP_WORDS = new Set(['for', 'foreach', 'while', 'until']);
+const PR_ALREADY_EXISTS = /a pull request for branch .+ already exists:/;
+const URL_CANDIDATE = /https?:\/\/\S+/g;
+const PULL_PATH = /^\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/;
+
+interface Heredoc {
+  readonly delimiter: string;
+  readonly stripTabs: boolean;
+}
 
 /** A prompt hash and the hash of one UserPromptSubmit block the host showed under it. */
 export interface SeenBlock {
@@ -45,24 +55,175 @@ function resultText(content: JsonValue | undefined): string {
   return content.map((b) => (isJsonObject(b) && isJsonString(b.text) ? b.text : '')).join('\n');
 }
 
-function runsPrCreate(command: string): boolean {
-  return command.split(SHELL_SEGMENT_BREAK).some((segment) => GH_PR_CREATE.test(segment.trim()));
+class Segments {
+  readonly done: string[][] = [];
+  private words: string[] = [];
+  private word: string | undefined;
+
+  get atWordStart(): boolean {
+    return this.word === undefined;
+  }
+
+  add(text: string): void {
+    this.word = (this.word ?? '') + text;
+  }
+
+  endWord(): void {
+    if (this.word !== undefined) this.words.push(this.word);
+    this.word = undefined;
+  }
+
+  endSegment(): void {
+    this.endWord();
+    this.done.push(this.words);
+    this.words = [];
+  }
+}
+
+function readEscape(command: string, at: number, out: Segments): number {
+  const next = command.slice(at + 1, at + 3);
+  if (next.startsWith('\n')) return at + 1;
+  if (next === '\r\n') return at + 2;
+  out.add(next.charAt(0));
+  return at + 1;
+}
+
+function heredocBodiesEnd(command: string, from: number, heredocs: readonly Heredoc[]): number {
+  let at = from;
+  for (const { delimiter, stripTabs } of heredocs) {
+    while (at < command.length) {
+      const newline = command.indexOf('\n', at);
+      const lineEnd = newline === -1 ? command.length : newline;
+      const line = command.slice(at, lineEnd).replace(/\r$/, '');
+      at = newline === -1 ? command.length : newline + 1;
+      if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) break;
+    }
+  }
+  return at;
+}
+
+function readUnquoted(command: string, at: number, out: Segments, heredocs: Heredoc[]): number {
+  const c = command[at];
+  if (command.startsWith('<<<', at)) {
+    out.add('<<<');
+    return at + 2;
+  }
+  HEREDOC.lastIndex = at;
+  const heredoc = command.startsWith('<<', at) ? HEREDOC.exec(command) : null;
+  if (heredoc !== null) {
+    out.endWord();
+    heredocs.push({
+      delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4],
+      stripTabs: heredoc[1] === '-',
+    });
+    return at + heredoc[0].length - 1;
+  }
+  const separator = SEPARATOR.exec(command.slice(at, at + 2));
+  if (separator !== null) {
+    out.endSegment();
+    const end = at + separator[0].length;
+    if (!separator[0].endsWith('\n') || heredocs.length === 0) return end - 1;
+    const bodiesEnd = heredocBodiesEnd(command, end, heredocs);
+    heredocs.length = 0;
+    return bodiesEnd - 1;
+  }
+  if (c === ')') out.endWord();
+  else if (c === '`' || ((c === '{' || c === '}') && out.atWordStart)) out.endSegment();
+  else if (/\s/.test(c)) out.endWord();
+  else out.add(c);
+  return at;
+}
+
+function shellSegments(command: string, shell: string): string[][] {
+  const escape = shell === 'PowerShell' ? '`' : '\\';
+  const out = new Segments();
+  const heredocs: Heredoc[] = [];
+  let quote: string | undefined;
+  for (let at = 0; at < command.length; at++) {
+    const c = command[at];
+    if (quote === "'") {
+      if (c === "'") quote = undefined;
+      else out.add(c);
+    } else if (c === escape) {
+      at = readEscape(command, at, out);
+    } else if (quote === '"') {
+      if (c === '"') quote = undefined;
+      else out.add(c);
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      out.add('');
+    } else {
+      at = readUnquoted(command, at, out, heredocs);
+    }
+  }
+  out.endSegment();
+  return out.done;
+}
+
+function commandStart(words: readonly string[], shell: string): number {
+  let at = 0;
+  while (at < words.length) {
+    const word = words[at];
+    if (ENV_ASSIGNMENT.test(word) || LEADING_WORDS.has(word)) {
+      at += 1;
+    } else if (shell === 'PowerShell' && POWERSHELL_VARIABLE.test(word) && words[at + 1] === '=') {
+      at += 2;
+    } else {
+      break;
+    }
+  }
+  return at;
+}
+
+function isPrCreate(words: readonly string[], at: number): boolean {
+  return (
+    words[at] === 'gh' &&
+    words[at + 1] === 'pr' &&
+    words[at + 2] === 'create' &&
+    !words.includes('--dry-run') &&
+    !words.includes('--dry-run=true')
+  );
+}
+
+function createLimit(command: string, shell: string): number {
+  let creates = 0;
+  let loops = 0;
+  for (const words of shellSegments(command, shell)) {
+    const at = commandStart(words, shell);
+    const head = (words[at] ?? '').toLowerCase();
+    if (LOOP_WORDS.has(head)) {
+      loops += 1;
+    } else if (head === 'done') {
+      loops = Math.max(0, loops - 1);
+    } else if (isPrCreate(words, at)) {
+      if (loops > 0) return Number.POSITIVE_INFINITY;
+      creates += 1;
+    }
+  }
+  return creates;
 }
 
 function pullRefs(text: string): string[] {
   const refs = new Set<string>();
-  for (const m of text.matchAll(PULL_URL)) {
-    const host = tryParseUrl(`https://${m[1]}`)?.hostname;
-    const repo = `${m[2]}/${m[3]}`;
-    const number = Number(m[4]);
+  for (const [candidate] of text.matchAll(URL_CANDIDATE)) {
+    const url = tryParseUrl(candidate);
+    const path = url === undefined ? null : PULL_PATH.exec(url.pathname);
+    if (url === undefined || path === null) continue;
+    const repo = `${path[1]}/${path[2]}`;
+    const number = Number(path[3]);
     if (
-      host !== undefined &&
-      /[.:]/.test(host) &&
+      url.username === '' &&
+      url.password === '' &&
+      /[.:]/.test(url.hostname) &&
       isGitHubRepoFullName(repo) &&
       Number.isSafeInteger(number)
     ) {
       refs.add(
-        githubArtifactRef(repo, { kind: 'pull', number }, host === 'github.com' ? undefined : host),
+        githubArtifactRef(
+          repo,
+          { kind: 'pull', number },
+          url.hostname === 'github.com' ? undefined : url.hostname,
+        ),
       );
     }
   }
@@ -77,7 +238,7 @@ function pullRefs(text: string): string[] {
  * GHES host stays in the ref as its host name, lowercased and without a port, the way the GitHub
  * connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
-  const createCalls = new Set<string>();
+  const createLimits = new Map<string, number>();
   const refs = new Set<string>();
   for (const block of contentBlocks(jsonl)) {
     if (block.type === 'tool_use') {
@@ -86,20 +247,22 @@ export function createdPullRefs(jsonl: string): string[] {
         (block.name === 'Bash' || block.name === 'PowerShell') &&
         isJsonString(block.id) &&
         isJsonObject(input) &&
-        isJsonString(input.command) &&
-        runsPrCreate(input.command)
+        isJsonString(input.command)
       ) {
-        createCalls.add(block.id);
+        const limit = createLimit(input.command, block.name);
+        if (limit > 0) createLimits.set(block.id, limit);
       }
     } else if (
       block.type === 'tool_result' &&
       isJsonString(block.tool_use_id) &&
-      createCalls.has(block.tool_use_id) &&
+      createLimits.has(block.tool_use_id) &&
       block.is_error !== true
     ) {
       const text = resultText(block.content);
-      const found = text.includes(PR_ALREADY_EXISTS) ? [] : pullRefs(text);
-      if (found.length === 1) refs.add(found[0]);
+      const found = PR_ALREADY_EXISTS.test(text) ? [] : pullRefs(text);
+      if (found.length > 0 && found.length <= (createLimits.get(block.tool_use_id) ?? 0)) {
+        for (const ref of found) refs.add(ref);
+      }
     }
   }
   return [...refs];
