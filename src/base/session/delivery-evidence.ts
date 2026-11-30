@@ -99,14 +99,17 @@ function keepId(
   confirmed: boolean,
 ): void {
   const held = ids.get(c.memoryId);
+  const confirmedHere = c.outcome === 'emitted' && confirmed;
   if (held === undefined || (held.outcome === 'reused' && c.outcome === 'emitted')) {
     ids.set(c.memoryId, {
       memoryId: c.memoryId,
       outcome: c.outcome,
       sourceStore: c.sourceStore,
-      confirmation: c.outcome === 'emitted' && confirmed ? 'confirmed' : 'emitted',
+      confirmation: confirmedHere ? 'confirmed' : 'emitted',
       deliveredAt,
     });
+  } else if (confirmedHere && held.outcome === 'emitted') {
+    ids.set(c.memoryId, { ...held, confirmation: 'confirmed' });
   }
 }
 
@@ -123,7 +126,7 @@ function idsByTurn(
     const turn = turnOf.get(e.id);
     if (turn === undefined) continue;
     const ids = idsOf.get(turn) ?? new Map<string, DeliveredId>();
-    for (const c of byEvent.get(e.id) ?? []) keepId(ids, c, e.ts, confirmed.has(turn));
+    for (const c of byEvent.get(e.id) ?? []) keepId(ids, c, e.ts, confirmed.has(e.id));
     idsOf.set(turn, ids);
   }
   return idsOf;
@@ -133,9 +136,9 @@ function idsByTurn(
  * The evidence for one tenant's session from its ledger rows. `events` come in `(ts, id)` order. A
  * row with `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id
  * emitted on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`,
- * and each id appears once per turn, with the `ts` of the row it was kept from as `deliveredAt`. A
- * confirmed turn confirms the ids emitted on it or on its duplicates; a reused id is never
- * confirmed.
+ * and each id appears once per turn, with the `ts` of the row it was kept from as `deliveredAt`.
+ * `confirms` are ledger event ids: an id is confirmed only when a row whose own candidate emitted
+ * it, the numbered row or a duplicate, is in `confirms`; a reused id is never confirmed.
  */
 export function assembleDeliveryEvidence(
   session: { tenantId: string; sessionId: string },

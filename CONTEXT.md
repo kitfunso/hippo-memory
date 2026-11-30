@@ -138,7 +138,7 @@ _Avoid_: delivery status, outcome (an outcome is one of the label's signals)
 **Delivery evidence**:
 What the delivery ledger says one tenant's session was delivered: its turns in time order with the memory ids each
 emitted or reused (a duplicate fire of a turn adds its ids to that turn, and each id carries the time of the row it was kept from), its tool failures, the sub-agent events it leaves out, and the gaps it cannot fill (no rows,
-no table). An id is `emitted` on the ledger's word alone and `confirmed` only when the host's own record agrees.
+no table). An id is `emitted` on the ledger's word alone and `confirmed` only when the host's own record agrees with a row that emitted it.
 Read only; `readDeliveryEvidence` returns it.
 _Avoid_: delivery log, ledger dump
 

@@ -338,7 +338,7 @@ describe('assembleDeliveryEvidence', () => {
         candidate(2, 'extra', 'reused'),
         candidate(3, 'next', 'emitted'),
       ],
-      [1],
+      [2],
     );
     expect(got.turns.map((t) => t.eventId)).toEqual([1, 3]);
     expect(got.turns[0]?.ids).toEqual([
@@ -347,6 +347,49 @@ describe('assembleDeliveryEvidence', () => {
     ]);
     expect(got.turns[1]?.ids.map((i) => i.confirmation)).toEqual(['emitted']);
     expect(got.gaps).toEqual([]);
+  });
+
+  it('does not let a confirm on the numbered row confirm an id only a duplicate emitted', () => {
+    const rows: DeliveryEventRecord[] = [
+      { ...events[0]!, id: 1 },
+      { ...events[1]!, id: 2, duplicateOf: 1 },
+    ];
+    const got = assembleDeliveryEvidence(
+      { tenantId: 'default', sessionId: 's1' },
+      rows,
+      [candidate(1, 'own', 'emitted'), candidate(2, 'dup-only', 'emitted')],
+      [1],
+    );
+    expect(got.turns[0]?.ids.map((i) => [i.memoryId, i.confirmation])).toEqual([
+      ['own', 'confirmed'],
+      ['dup-only', 'emitted'],
+    ]);
+  });
+
+  it('confirms through a duplicate row only the ids that row emitted', () => {
+    const rows: DeliveryEventRecord[] = [
+      { ...events[0]!, id: 1 },
+      { ...events[1]!, id: 2, duplicateOf: 1 },
+    ];
+    const got = assembleDeliveryEvidence(
+      { tenantId: 'default', sessionId: 's1' },
+      rows,
+      [
+        candidate(1, 'own', 'emitted'),
+        candidate(1, 'again', 'emitted'),
+        candidate(1, 'both', 'emitted'),
+        candidate(2, 'dup-only', 'emitted'),
+        candidate(2, 'again', 'reused'),
+        candidate(2, 'both', 'emitted'),
+      ],
+      [2],
+    );
+    expect(got.turns[0]?.ids.map((i) => [i.memoryId, i.confirmation, i.deliveredAt])).toEqual([
+      ['own', 'emitted', T1],
+      ['again', 'emitted', T1],
+      ['both', 'confirmed', T1],
+      ['dup-only', 'confirmed', T2],
+    ]);
   });
 
   it('stamps each id with the ts of the row it was kept from', () => {
