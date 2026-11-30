@@ -160,6 +160,7 @@ export {
   authRevoke,
   authUngrant,
 } from './auth/auth.js';
+export { authCreateHookKey, type AuthCreateHookKeyOptions } from './auth/hook-key.js';
 export type {
   AuthCreateOptions,
   AuthCreateResult,

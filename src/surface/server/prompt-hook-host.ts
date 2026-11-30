@@ -1,0 +1,10 @@
+import type { Host } from '../../host/host.js';
+import type { RequestLimits } from '../../base/util/request-scope.js';
+import type { RecallPause } from '../../api/claude-hook.js';
+import type { HookStores } from '../open-store.js';
+
+export interface PromptHookHost {
+  readonly storesAt: (root: string, limits?: RequestLimits) => HookStores;
+  readonly host: Host;
+  readonly recall: RecallPause;
+}

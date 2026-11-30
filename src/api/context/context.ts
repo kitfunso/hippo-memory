@@ -28,8 +28,21 @@ import {
   promptRecallRequest,
   openBlockBudget,
 } from './context-plan.js';
-import { ambientAdmission, loadPools, userRuleReserve } from './context-pools.js';
-import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
+import {
+  ambientAdmission,
+  loadPools,
+  userRuleReserve,
+  type ContextAdmission,
+} from './context-pools.js';
+import {
+  type RawTaskState,
+  type TaskSections,
+  loadRawTaskState,
+  payTaskSections,
+  pointerModes,
+} from './context-task-state.js';
+import type { SessionHandoff } from '../../base/session/handoff.js';
+import type { AmbientRecallRequest } from '../../base/ports/store/context-reads.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
 export { DEFAULT_CONTEXT_BUDGET };
@@ -45,20 +58,97 @@ export async function contextGet(ctx: Context, opts: ContextOptions): Promise<Co
   return result;
 }
 
-/** contextGet without the shown list, for the prompt hook, whose block is no answer an outcome
- * should land on; mutates `last_retrieval_ids` and emits a 'recall' audit row for non-pinned,
- * non-'*' queries. Returns an empty result when there are no memories, snapshot, handoff or
- * recent events. */
 export async function assembleContext(ctx: Context, opts: ContextOptions): Promise<ContextResult> {
   const budget = opts.budget ?? DEFAULT_CONTEXT_BUDGET;
   assertScopeRequestAllowed(ctx.actor, opts.exactScope);
   if (budget <= 0) return { entries: [], tokens: 0 };
 
   const plan = planContext(ctx, opts, sourceOf(ctx.store));
-  const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
-  const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
+  const left = openBlockBudget(plan, opts, budget);
+  const sections = payTaskSections(opts, plan, left, await loadRawTaskState(ctx, opts, plan));
+  const admission = ambientAdmission(opts, plan, handoffOf(sections));
   const recallRequest = promptRecallRequest(opts, plan);
   const pools = await loadPools(ctx, { plan, admission, recallRequest, left: sections.left });
+  return pickContext(ctx, { opts, plan, sections, admission, pools });
+}
+
+export interface HookSelections {
+  readonly pins: ContextResult;
+  readonly recall: ContextResult;
+}
+
+export async function assembleHookContext(
+  ctx: Context,
+  pinsOpts: ContextOptions,
+  recallOpts: ContextOptions,
+): Promise<HookSelections> {
+  const budget = pinsOpts.budget ?? DEFAULT_CONTEXT_BUDGET;
+  const source = sourceOf(ctx.store);
+  const pins = hookPicking(ctx, pinsOpts, source, budget);
+  const recall = hookPicking(ctx, recallOpts, source, budget);
+  const raw = await loadRawTaskState(ctx, recallOpts, recall.plan);
+  const pinsSide = paidPicking(pins, raw);
+  const recallSide = paidPicking(recall, raw);
+  const recallRequest = promptRecallRequest(recallOpts, recall.plan);
+  const pinsPools = await loadPools(ctx, poolRead(pinsSide, recallRequest));
+  const sameRule =
+    pinsSide.admission.rule.handoffSessionId === recallSide.admission.rule.handoffSessionId;
+  const recallPools = sameRule
+    ? pinsPools
+    : await loadPools(ctx, poolRead(recallSide, recallRequest));
+  return {
+    pins: await pickContext(ctx, { ...pinsSide, pools: pinsPools }),
+    recall: await pickContext(ctx, { ...recallSide, pools: recallPools }),
+  };
+}
+
+interface HookPicking {
+  readonly opts: ContextOptions;
+  readonly plan: ContextPlan;
+  readonly left: number;
+}
+
+function hookPicking(
+  ctx: Context,
+  opts: ContextOptions,
+  source: ReturnType<typeof sourceOf>,
+  budget: number,
+): HookPicking {
+  assertScopeRequestAllowed(ctx.actor, opts.exactScope);
+  const plan = planContext(ctx, opts, source);
+  return { opts, plan, left: openBlockBudget(plan, opts, budget) };
+}
+
+function paidPicking(
+  { opts, plan, left }: HookPicking,
+  raw: RawTaskState,
+): Omit<Picking, 'pools'> & { readonly left: number } {
+  const sections = payTaskSections(opts, plan, left, raw);
+  const admission = ambientAdmission(opts, plan, handoffOf(sections));
+  return { opts, plan, sections, admission, left: sections.left };
+}
+
+function poolRead(
+  { plan, admission, left }: Omit<Picking, 'pools'> & { readonly left: number },
+  recallRequest: AmbientRecallRequest | undefined,
+): Parameters<typeof loadPools>[1] {
+  return { plan, admission, recallRequest, left };
+}
+
+function handoffOf(sections: TaskSections): SessionHandoff | null {
+  return sections.shownHandoff ?? sections.omittedHandoff;
+}
+
+interface Picking {
+  readonly opts: ContextOptions;
+  readonly plan: ContextPlan;
+  readonly sections: TaskSections;
+  readonly admission: ContextAdmission;
+  readonly pools: AmbientPools;
+}
+
+async function pickContext(ctx: Context, picking: Picking): Promise<ContextResult> {
+  const { opts, plan, sections, admission, pools } = picking;
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
   if (nothingToInject(plan, pools, noSections)) return { entries: [], tokens: 0 };

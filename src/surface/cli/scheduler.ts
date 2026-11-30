@@ -5,6 +5,7 @@ import { writeFileAtomic } from '../../host/atomic-write.js';
 import { isJsonObject, isJsonString, parseJson } from '../../base/util/json.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { realpathOrResolve } from '../../host/real-path.js';
 
 export const DAILY_TASK_NAME = 'hippo-daily-runner';
 
@@ -24,8 +25,8 @@ export function workspaceRegistryPath(globalRoot: string): string {
   return path.join(globalRoot, 'workspaces.json');
 }
 
-function normalizeWorkspace(projectDir: string): string {
-  return path.resolve(projectDir).replace(/\\/g, '/');
+export function normalizeWorkspace(projectDir: string): string {
+  return realpathOrResolve(projectDir).replace(/\\/g, '/');
 }
 
 function loadWorkspaceRegistry(globalRoot: string): WorkspaceRegistry {

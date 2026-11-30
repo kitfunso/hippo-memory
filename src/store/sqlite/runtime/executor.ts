@@ -33,6 +33,7 @@ const WORKER_ENTRY = fileURLToPath(
 const WORKER_GONE =
   'the store worker stopped before it answered; a write it was running may or may not be saved';
 const EXECUTOR_CLOSED = 'the store is closed';
+const READ_ONLY_POOL = "the store's read-only workers run no write";
 const QUEUE_FULL = 'the store worker has a full queue, so the call was refused before it ran';
 const EXPIRED_WAITING =
   "the call was still waiting for a store worker at its request's deadline, so it never ran";
@@ -80,6 +81,7 @@ export interface ExecutorOptions extends StoreRules {
   /** The server's runtime: a store it checkpoints in the background gets each thread's
    * connection the larger limit. */
   readonly runtime?: StoreRuntime | undefined;
+  readonly readOnly?: boolean;
 }
 
 export interface SqliteExecutor {
@@ -174,6 +176,7 @@ class WorkerPool implements SqliteExecutor {
   readonly #vectorGraphMaxVectors: number | undefined;
   readonly #rules: StoreRules;
   readonly #runtime: StoreRuntime | undefined;
+  readonly #readOnly: boolean;
   #nextId = 1;
   #closed = false;
   // 'done' once the writer has run the store's open-time setup, which a reader's connection could
@@ -189,6 +192,8 @@ class WorkerPool implements SqliteExecutor {
     this.#vectorGraphMaxVectors = opts.vectorGraphMaxVectors;
     this.#rules = { strength: opts.strength, fakeNowMs: opts.fakeNowMs };
     this.#runtime = opts.runtime;
+    this.#readOnly = opts.readOnly === true;
+    if (this.#readOnly) this.#setup = 'done';
   }
 
   call<T>(
@@ -199,6 +204,10 @@ class WorkerPool implements SqliteExecutor {
     return new Promise<T>((resolve, reject) => {
       if (this.#closed) {
         reject(new StoreBusyError(EXECUTOR_CLOSED));
+        return;
+      }
+      if (this.#readOnly && mode === 'write') {
+        reject(new Error(READ_ONLY_POOL));
         return;
       }
       const settle = (reply: Reply): void => {
@@ -425,6 +434,7 @@ class WorkerPool implements SqliteExecutor {
       mode: lane.mode,
       busyWaitMs: this.#busyWaitMs,
       rules: this.#rules,
+      ...(this.#readOnly && { readOnly: true }),
       ...(shared && { commitFlag: shared }),
       ...(lane.pinned && {
         pinned: true,

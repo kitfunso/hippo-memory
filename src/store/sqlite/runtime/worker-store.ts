@@ -14,7 +14,7 @@ import type {
 import { createSqliteExecutor, type ExecutorOptions, type SqliteExecutor } from './executor.js';
 import { sqliteStore, sqliteStoreOn } from '../store.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
-import type { StoreRuntime } from '../../../db/store-runtime.js';
+import { StoreRuntime } from '../../../db/store-runtime.js';
 import { type VectorPack, vectorViewsOf } from './vector-pack.js';
 import {
   type OpPlaces,
@@ -212,8 +212,7 @@ export function storeForRequest<S extends HippoStore>(store: S, limits: RequestL
   return markOffLoop(bound as S);
 }
 
-/** The operator's global stores a server opens beside its own, closed with it. */
-interface GlobalStores {
+export interface GlobalStores {
   readonly open: (root: string) => HippoStore & StoreGroups;
   readonly close: () => Promise<void>;
 }
@@ -247,5 +246,19 @@ export function globalStoresFor(
       opened.clear();
       await Promise.all(closing.map((store) => store.close()));
     },
+  };
+}
+
+export function readerStoresFor(
+  served: HippoStore,
+  executorOpts: ExecutorOptions = {},
+): GlobalStores {
+  if (runsOffLoop(served)) return globalStoresFor(served, { ...executorOpts, readOnly: true });
+  const runtime = new StoreRuntime({ readOnly: true });
+  const { strength, lossAversionRatio, fakeNowMs } = executorOpts;
+  const rules = { runtime, strength, lossAversionRatio, fakeNowMs, busyWaitMs: SERVER_DB_WAIT_MS };
+  return {
+    open: (root) => sqliteStore(root, rules),
+    close: async () => runtime.closeNow(),
   };
 }

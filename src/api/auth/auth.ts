@@ -103,7 +103,7 @@ function mintExpiry({ ttlDays, noExpiry }: AuthCreateOptions, now: Date): string
   return new Date(now.getTime() + days * DAY_MS).toISOString();
 }
 
-function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMint> {
+export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMint> {
   if (ctx.actor.role !== 'admin') {
     throw new ForbiddenError('Only an admin key can create API keys');
   }
@@ -122,7 +122,7 @@ function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMin
   };
 }
 
-function createResult({ key }: KeyMint, plaintext: string): AuthCreateResult {
+export function createResult({ key }: KeyMint, plaintext: string): AuthCreateResult {
   return {
     keyId: key.keyId,
     plaintext,

@@ -27,6 +27,7 @@ export interface KeyMint {
   readonly key: NewApiKey;
   readonly actor: string;
   readonly metadata: Readonly<Record<string, JsonValue>>;
+  readonly scopes?: readonly string[];
 }
 
 export interface SelfKeyMint extends KeyMint {

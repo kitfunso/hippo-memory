@@ -55,6 +55,7 @@ function createAuditOf({ key, actor, metadata }: KeyMint): AppendAuditOptions {
 function createKey(db: DatabaseSyncLike, mint: KeyMint): void {
   withWriteScope(db, 'create_api_key', () => {
     insertApiKey(db, mint.key);
+    for (const scope of mint.scopes ?? []) grantScope(db, mint.key.keyId, scope);
     appendAuditEvents(db, [createAuditOf(mint)]);
   });
 }

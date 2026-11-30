@@ -29,6 +29,7 @@ export {
   sqliteStore as defaultStore,
   tenantOfApiKey,
   withSharedStoreHandles,
+  type HookStores,
   type RequestStores as StoreSession,
   type ResolveOptions,
   type ServerRuntimeOptions,

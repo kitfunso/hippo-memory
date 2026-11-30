@@ -30,6 +30,7 @@ import { isLocalCaller } from './auth.js';
 import { assertClientIpHeaderPinned, enforceRateLimit } from './client-ip.js';
 import { createSleepQueue } from './sleep-offload.js';
 import { createCallerState, newRowsOn, type CallerState } from '../../api/callers.js';
+import { recallPause } from '../../api/claude-hook.js';
 import {
   DEFAULT_SHUTDOWN_DRAIN_MS,
   DETACHED_SETTLE_MS,
@@ -428,6 +429,11 @@ function servedOptsFor(
     detached: runtime.detached,
     sleeps,
     counts,
+    promptHook: {
+      storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
+      host: runtime.host,
+      recall: recallPause(),
+    },
   };
 }
 
@@ -476,6 +482,10 @@ function servedFor(
     callers: served.callersFor(storeFor),
     ledgerStore: served.ledgerStore && storeFor(served.ledgerStore),
     signal: limits.signal,
+    promptHook: {
+      ...served.promptHook,
+      storesAt: (root, given = limits) => runtime.hookStores(root, given, session),
+    },
   };
 }
 

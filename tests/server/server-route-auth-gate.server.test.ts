@@ -8,7 +8,15 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { ADMIN_LEVEL, READ_POSTS, V1_ROWS, VIEWER_WRITES, viewerWriteRows } from '../_helpers/v1-route-rows.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
-const KNOWN_AUTH: ReadonlySet<string> = new Set(['viewer', 'editor', 'admin', 'host-admin-local', 'webhook-signature']);
+const KNOWN_AUTH: ReadonlySet<string> = new Set([
+  'viewer',
+  'editor',
+  'admin',
+  'host-admin-local',
+  'prompt-hook-key',
+  'webhook-signature',
+]);
+const PROMPT_HOOK = 'POST /v1/context/prompt';
 const WEBHOOKS = ['POST /v1/connectors/slack/events', 'POST /v1/connectors/github/events'];
 
 // What a request with no credential gets today, route by route; a new route fails the coverage check until it is listed.
@@ -24,6 +32,7 @@ const NO_CREDENTIAL = {
   'DELETE /v1/memories/:id': 401,
   'POST /v1/outcome': 401,
   'GET /v1/context': 401,
+  'POST /v1/context/prompt': 401,
   'POST /v1/vectors/nearest': 401,
   'POST /v1/sleep': 401,
   'POST /v1/auth/keys': 401,
@@ -109,11 +118,13 @@ describe('the /v1 route levels', () => {
   it('gives each row the level its method and kind call for', () => {
     const expected = (key: string, method: string): string =>
       ADMIN_LEVEL.get(key) ??
-      (WEBHOOKS.includes(key)
-        ? 'webhook-signature'
-        : method === 'GET' || READ_POSTS.has(key) || VIEWER_WRITES.has(key)
-          ? 'viewer'
-          : 'editor');
+      (key === PROMPT_HOOK
+        ? 'prompt-hook-key'
+        : WEBHOOKS.includes(key)
+          ? 'webhook-signature'
+          : method === 'GET' || READ_POSTS.has(key) || VIEWER_WRITES.has(key)
+            ? 'viewer'
+            : 'editor');
     const wrong = V1_ROWS.filter(({ key, route }) => route.auth !== expected(key, route.method)).map(
       ({ key, route }) => `${key} is ${route.auth}, wanted ${expected(key, route.method)}`,
     );

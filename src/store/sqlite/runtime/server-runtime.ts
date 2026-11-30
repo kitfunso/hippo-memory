@@ -3,13 +3,20 @@
 // the holder.
 import { createHost, type Host } from '../../../host/host.js';
 import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
+import type { StoreGroups } from '../../../base/ports/store-index.js';
 import { createSqliteExecutor, type ExecutorOptions } from './executor.js';
 import { workerCounts } from './executor-counts.js';
 import { isHippoDbStore } from './hippo-db-stores.js';
 import { createStoreHolder, type StoreHolder } from './held-connection.js';
 import { inSqliteSession, sqliteReach } from '../store.js';
 import { runSqliteRequest } from './request-scope.js';
-import { globalStoresFor, storeForRequest, workerSqliteStore } from './worker-store.js';
+import {
+  globalStoresFor,
+  readerStoresFor,
+  storeForRequest,
+  workerSqliteStore,
+} from './worker-store.js';
+import { storeKey } from '../../../db/store-runtime.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import type { RequestStores } from '../../../db/index.js';
 import type { RequestLimits } from '../../../base/util/request-scope.js';
@@ -20,6 +27,11 @@ export interface ServerRuntimeOptions extends ExecutorOptions {
   readonly store?: HippoStore | undefined;
   /** The server root's Host, which every request's reach probes through. */
   readonly host?: Host | undefined;
+}
+
+export interface HookStores {
+  readonly reader: HippoStore & StoreGroups;
+  readonly writer: HippoStore & StoreGroups;
 }
 
 /** The served store and what a listener calls around each response; close() ends it all, the
@@ -40,6 +52,7 @@ export interface SqliteServerRuntime extends Omit<StoreHolder, 'release'> {
   ) => S;
   /** What a request's store call reaches, probed per request (`shared` is the transport's flag). */
   readonly reachOf: (shared: boolean, limits: RequestLimits, session?: RequestStores) => StoreReach;
+  readonly hookStores: (root: string, limits: RequestLimits, session?: RequestStores) => HookStores;
   /** Runs one request on a session of the server's runtime, so its in-process opens reuse the
    * runtime's idle handles. */
   readonly runRequest: <T>(run: (session: RequestStores) => Promise<T>) => Promise<T>;
@@ -75,6 +88,21 @@ async function settleDetached(runtime: StoreRuntime, withinMs: number): Promise<
   log.warn(line, { left });
 }
 
+interface ServedStore {
+  readonly store: HippoStore;
+  readonly own?: HippoStore & StoreGroups;
+}
+
+function servedStore(
+  hippoRoot: string,
+  given: HippoStore | undefined,
+  rules: ExecutorOptions,
+): ServedStore {
+  if (given !== undefined) return { store: given };
+  const own = workerSqliteStore(hippoRoot, createSqliteExecutor(hippoRoot, rules), rules);
+  return { store: own, own };
+}
+
 /** hippo.db under `hippoRoot` as a server runs it: `opts.store` when given, else a worker store
  * on `opts`' executor. */
 export function sqliteServerRuntime(
@@ -86,9 +114,11 @@ export function sqliteServerRuntime(
   // share its checkpoint state, and a CLI root's runtime ends with its command.
   const runtime = new StoreRuntime();
   const rules = { ...executorOpts, runtime };
-  const store =
-    given ?? workerSqliteStore(hippoRoot, createSqliteExecutor(hippoRoot, rules), rules);
+  const { store, own } = servedStore(hippoRoot, given, rules);
   const globalStores = globalStoresFor(store, rules);
+  const readers = readerStoresFor(store, rules);
+  const writerAt = (root: string): HippoStore & StoreGroups =>
+    own !== undefined && storeKey(root) === storeKey(hippoRoot) ? own : globalStores.open(root);
   const holder = createStoreHolder(hippoRoot, store, runtime);
   return {
     store,
@@ -103,6 +133,10 @@ export function sqliteServerRuntime(
         openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
         host,
       }),
+    hookStores: (root, limits, session) => ({
+      reader: storeForRequest(readers.open(root), limits),
+      writer: boundToRequest(writerAt(root), limits, session),
+    }),
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,
     detached: runtime,
@@ -114,6 +148,7 @@ export function sqliteServerRuntime(
       // SQLite's last.
       if (given === undefined) await store.close();
       await globalStores.close();
+      await readers.close();
       runtime.closeNow();
       await holder.release();
     },

@@ -42,6 +42,7 @@ const AUTHED_ROUTES: ReadonlyArray<{
   { method: 'DELETE', pattern: '/v1/memories/:id' },
   { method: 'POST', pattern: '/v1/outcome', body: '{"good":true}' },
   { method: 'GET', pattern: '/v1/context' },
+  { method: 'POST', pattern: '/v1/context/prompt', body: '{"cwd":"x"}' },
   {
     method: 'POST',
     pattern: '/v1/vectors/nearest',
