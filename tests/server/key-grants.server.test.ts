@@ -148,6 +148,19 @@ const stderrText = (): string =>
     .mock.calls.map(([chunk]) => String(chunk))
     .join('');
 
+function keyGrantsLogHeadlines(): string[] {
+  return stderrText()
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line): { msg: string } => JSON.parse(line))
+    .map((line) => line.msg)
+    .filter((msg) => msg.startsWith('key grants hook'));
+}
+
+function lengthOf(length: number | { valueOf(): number }): string[] {
+  return new Proxy([S], { get: (_target, prop) => (prop === 'length' ? length : S) });
+}
+
 interface Hook {
   readonly keyGrants: KeyGrants;
   readonly seen: Seen[];
@@ -250,6 +263,9 @@ describe('a keyGrants hook that cannot answer', () => {
     ['answers an entry over the length cap', () => [S, tooLong]],
     ['answers a number among the entries', () => [S, 42]],
     ['answers a null entry', () => [null]],
+    ['answers a length that is an object', () => lengthOf({ valueOf: () => 1 })],
+    ['answers a length of 1.5', () => lengthOf(1.5)],
+    ['answers a negative length', () => lengthOf(-1)],
   ];
 
   it.each(bad)('A5: %s, so the request is a 503', async (_name, answer) => {
@@ -261,33 +277,56 @@ describe('a keyGrants hook that cannot answer', () => {
     expect((await mcpRecall(m.plaintext)).failed).toBe(true);
   });
 
-  it('A5: an error that cannot be printed is still a logged 503, never a 500', async () => {
+  it('A5: a rejection with no text is still a logged 503, never a 500', async () => {
     const m = mint();
     const noText = Object.create(null);
     await start({ keyGrants: hookOf(() => Promise.reject(noText)).keyGrants });
     const reply = await recall(m.plaintext);
     expect(reply.status).toBe(503);
     expect(JSON.parse(reply.body)).toEqual(UNAVAILABLE);
-    expect(stderrText()).toContain('key grants hook failed (the error cannot be printed)');
+    expect(stderrText()).toContain('key grants hook failed');
   });
 
-  it('A5: an unreadable answer whose error cannot be printed is a logged 503', async () => {
+  it('A5: a string thrown while the answer is read stays out of the log headline', async () => {
+    vi.stubEnv('HIPPO_LOG_FORMAT', 'json');
     const m = mint();
-    const noStack = Object.defineProperty(new Error('no stack'), 'stack', {
+    const unreadable = Object.defineProperty([S], 0, {
       get() {
-        throw new Error('stack unreadable');
-      },
-    });
-    const unreadable = new Proxy([S], {
-      get() {
-        throw noStack;
+        throw 'MARKER-7f3a';
       },
     });
     await start({ keyGrants: hookOf(() => unreadable).keyGrants });
     const reply = await recall(m.plaintext);
     expect(reply.status).toBe(503);
     expect(JSON.parse(reply.body)).toEqual(UNAVAILABLE);
-    expect(stderrText()).toContain('(the error cannot be printed)');
+    const headlines = keyGrantsLogHeadlines();
+    expect(headlines).toHaveLength(1);
+    expect(headlines.join('\n')).not.toContain('MARKER-7f3a');
+  });
+
+  it('A5: an error that cannot be read at all is a 503 with one log line', async () => {
+    vi.stubEnv('HIPPO_LOG_FORMAT', 'json');
+    const m = mint();
+    const hostile = new Error('hostile');
+    for (const key of ['message', 'code', 'constructor']) {
+      Object.defineProperty(hostile, key, {
+        get() {
+          throw new Error(`${key} unreadable`);
+        },
+      });
+    }
+    const unreadable = Object.defineProperty([S], 0, {
+      get() {
+        throw hostile;
+      },
+    });
+    await start({ keyGrants: hookOf(() => unreadable).keyGrants });
+    const reply = await recall(m.plaintext);
+    expect(reply.status).toBe(503);
+    expect(JSON.parse(reply.body)).toEqual(UNAVAILABLE);
+    const headlines = keyGrantsLogHeadlines();
+    expect(headlines).toHaveLength(1);
+    expect(headlines[0]).toContain('answered something other than a list');
   });
 
   it('A5: a hook that never settles is a 503 at keyGrantsTimeoutMs, with its signal aborted', async () => {
