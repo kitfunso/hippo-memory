@@ -86,3 +86,7 @@ export async function withDeadline<T>(
   if (!abort.signal.aborted) abort.abort(late);
   throw late;
 }
+
+export function deadlineMsOr(set: number | undefined, fallback: number): number {
+  return set !== undefined && Number.isFinite(set) && set > 0 ? set : fallback;
+}

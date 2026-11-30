@@ -18,7 +18,7 @@ import type { AuthResolver, ResolvedBearer, ResolvedServeOptions } from './types
 import { isJsonString } from '../../base/util/json.js';
 import { MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
-import { withDeadline } from '../../base/util/deadline.js';
+import { deadlineMsOr, withDeadline } from '../../base/util/deadline.js';
 
 /** Kept under its old name because src/server.ts publishes it. */
 export const isLoopback = isLoopbackAddress;
@@ -277,9 +277,7 @@ async function resolveBearer(
   // Routing by shape keeps key plaintext out of plugin code and stops a resolver overriding a key's
   // identity.
   if (opts.authResolver && !token.startsWith(API_KEY_PREFIX)) {
-    const t = opts.authResolverTimeoutMs;
-    const deadlineMs =
-      t !== undefined && Number.isFinite(t) && t > 0 ? t : DEFAULT_RESOLVER_DEADLINE_MS;
+    const deadlineMs = deadlineMsOr(opts.authResolverTimeoutMs, DEFAULT_RESOLVER_DEADLINE_MS);
     let clean: ResolvedBearer;
     try {
       clean = await askResolver(opts.authResolver, token, deadlineMs);
