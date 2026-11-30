@@ -8,7 +8,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { realGitHubFetcher } from '../../src/surface/connectors/github/octokit-client.js';
+import {
+  noRedirectGitHubFetcher,
+  realGitHubCommitFetcher,
+  realGitHubFetcher,
+} from '../../src/surface/connectors/github/octokit-client.js';
 import { chainText, tokenWindows } from '../_helpers/github-token-leak.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -18,6 +22,7 @@ const { privateKey: APP_KEY } = generateKeyPairSync('rsa', { modulusLength: 2048
 const PAT = 'ghp_LINKECHOCANARYABCDEFGHIJKLMNOPQRSTUVWX';
 const MINTED = 'ghs_LINKMINTEDCANARYABCDEFGHIJKLMNOPQRSTUV';
 const ISSUES_PATH = '/api/v3/repos/acme/demo/issues';
+const COMMITS_PATH = '/api/v3/repos/acme/demo/commits';
 const REFUSAL = 'returned a next-page link that carries the token';
 
 type Page2 = (res: ServerResponse) => void;
@@ -36,7 +41,11 @@ interface LinkServer {
   close(): Promise<void>;
 }
 
-async function serveLinks(next: (origin: string) => string, page2: Page2): Promise<LinkServer> {
+async function serveLinks(
+  next: (origin: string) => string,
+  page2: Page2,
+  options: { readonly body?: string; readonly linkOnly?: string } = {},
+): Promise<LinkServer> {
   const page2Requests: string[] = [];
   const bearers: string[] = [];
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -50,10 +59,12 @@ async function serveLinks(next: (origin: string) => string, page2: Page2): Promi
     } else if (path.includes('/echo/')) {
       page2Requests.push(path);
       page2(res);
+    } else if (options.linkOnly !== undefined && !path.endsWith(options.linkOnly)) {
+      res.writeHead(200).end('[]');
     } else {
       // SAFETY: a server listening on TCP has an AddressInfo.
       const { port } = server.address() as AddressInfo;
-      res.writeHead(200, { link: `<${next(`http://127.0.0.1:${port}`)}>; rel="next"` }).end('[]');
+      res.writeHead(200, { link: `<${next(`http://127.0.0.1:${port}`)}>; rel="next"` }).end(options.body ?? '[]');
     }
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -95,6 +106,14 @@ const FETCHER_LINKS: ReadonlyArray<readonly [string, LinkFor]> = [
   ...EXTRA_LINKS,
 ];
 
+type PageFetcher = (args: { url: string; token: string; listUrl?: string }) => Promise<unknown>;
+
+const FETCHERS: ReadonlyArray<readonly [string, PageFetcher, string]> = [
+  ['realGitHubFetcher', realGitHubFetcher, '[]'],
+  ['noRedirectGitHubFetcher', noRedirectGitHubFetcher, '[]'],
+  ['realGitHubCommitFetcher', realGitHubCommitFetcher, '{}'],
+];
+
 async function failureOf(run: Promise<unknown>): Promise<Error> {
   try {
     await run;
@@ -124,6 +143,7 @@ describe('a Link next URL that echoes the token', () => {
   async function backfill(
     auth: 'pat' | 'app',
     url: string,
+    ...flags: string[]
   ): Promise<{ stdout: string; stderr: string; status: number }> {
     const { base, root } = makeStore('gh-link-echo');
     const env: NodeJS.ProcessEnv = { ...process.env, HIPPO_HOME: root, HIPPO_LOG: 'debug', GITHUB_ENTERPRISE_URL: url };
@@ -135,7 +155,7 @@ describe('a Link next URL that echoes the token', () => {
       Object.assign(env, { GITHUB_APP_ID: '123', GITHUB_APP_PRIVATE_KEY_FILE: pem });
       delete env.GITHUB_TOKEN;
     }
-    const r = await runCliAs(['github', 'backfill', '--repo', 'acme/demo'], { cwd: base, env });
+    const r = await runCliAs(['github', 'backfill', '--repo', 'acme/demo', ...flags], { cwd: base, env });
     return { stdout: r.stdout, stderr: r.stderr, status: r.status };
   }
 
@@ -161,18 +181,45 @@ describe('a Link next URL that echoes the token', () => {
     for (const jwt of jwts) expect(leaked(shown, jwt)).toEqual([]);
   });
 
-  it.each(FETCHER_LINKS)(
-    'names only the request host and path in the fetcher error for an %s echo',
-    async (_where, link) => {
-      server = await serveLinks(link(PAT), PAGE2[0]![1]);
-      const url = `${server.url}${ISSUES_PATH}?page=1`;
+  describe.each(FETCHERS)('%s', (_name, fetcher, body) => {
+    it.each(FETCHER_LINKS)(
+      'names only the request host and path in the fetcher error for an %s echo',
+      async (_where, link) => {
+        server = await serveLinks(link(PAT), PAGE2[0]![1], { body });
+        const url = `${server.url}${ISSUES_PATH}?page=1`;
 
-      const err = await failureOf(realGitHubFetcher({ url, token: PAT }));
+        const err = await failureOf(fetcher({ url, token: PAT }));
 
-      expect(err.message).toBe(`GitHub request to ${server.url}${ISSUES_PATH} ${REFUSAL}`);
-      expect(leaked(chainText(err), PAT)).toEqual([]);
-    },
-  );
+        expect(err.message).toBe(`GitHub request to ${server.url}${ISSUES_PATH} ${REFUSAL}`);
+        expect(server.page2Requests).toEqual([]);
+        expect(leaked(chainText(err), PAT)).toEqual([]);
+      },
+    );
+
+    it('names the first page, not the current one, when a later page fails', async () => {
+      server = await serveLinks(samePath('clean'), PAGE2[0]![1], { body });
+      const url = `${server.url}${ISSUES_PATH}/echo/clean/x?page=2`;
+
+      const err = await failureOf(fetcher({ url, token: PAT, listUrl: `${server.url}${ISSUES_PATH}?page=1` }));
+
+      expect(err.message).toContain(`GitHub 404 on ${server.url}${ISSUES_PATH}:`);
+      expect(err.message).not.toContain('/echo/');
+    });
+  });
+
+  it('refuses a commit list link with the token on a --lessons backfill', async () => {
+    const link = (origin: string) => `${origin}${COMMITS_PATH}/echo/${PAT}/x?page=2`;
+    server = await serveLinks(link, PAGE2[0]![1], { linkOnly: '/commits' });
+
+    const r = await backfill('pat', server.url, '--lessons');
+    const shown = `${r.stdout}\n${r.stderr}`;
+
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('backfill failed:');
+    expect(r.stderr).toContain(`GitHub request to ${server.url}${COMMITS_PATH} ${REFUSAL}`);
+    expect(server.page2Requests).toEqual([]);
+    expect(leaked(shown, PAT)).toEqual([]);
+  });
 
   it('names the first page, not the next link, when a later page fails', async () => {
     server = await serveLinks(samePath('clean'), PAGE2[0]![1]);

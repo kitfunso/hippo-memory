@@ -107,14 +107,15 @@ async function revertsOnPage(run: LessonRun, items: readonly JsonValue[]): Promi
 }
 
 async function revertPass(run: LessonRun): Promise<{ written: number; pages: number }> {
-  let url: string | null = commitsUrl(run, '');
-  const origin = new URL(url).origin;
+  const listUrl = commitsUrl(run, '');
+  let url: string | null = listUrl;
+  const origin = new URL(listUrl).origin;
   let written = 0;
   let pages = 0;
   while (url !== null && pages < MAX_REVERT_PAGES) {
     const pageUrl: string = url;
     const page = await fetchPastRateLimit(
-      (token) => run.opts.listFetcher({ url: pageUrl, token }),
+      (token) => run.opts.listFetcher({ url: pageUrl, token, listUrl }),
       run,
     );
     pages++;
@@ -130,14 +131,15 @@ async function revertPass(run: LessonRun): Promise<{ written: number; pages: num
 }
 
 async function commitFiles(run: LessonRun, item: CommitItem): Promise<JsonValue[]> {
-  let url: string | null = `${run.site.apiBase}/repos/${run.opts.repoFullName}/commits/${item.sha}`;
-  const origin = new URL(url).origin;
+  const listUrl = `${run.site.apiBase}/repos/${run.opts.repoFullName}/commits/${item.sha}`;
+  let url: string | null = listUrl;
+  const origin = new URL(listUrl).origin;
   const files: JsonValue[] = [];
   let pages = 0;
   while (url !== null && pages < MAX_FILE_PAGES) {
     const pageUrl: string = url;
     const reply = await fetchPastRateLimit(
-      (token) => run.opts.commitFetcher({ url: pageUrl, token }),
+      (token) => run.opts.commitFetcher({ url: pageUrl, token, listUrl }),
       run,
     );
     if (reply.commit === null) throw new Error(`GitHub sent no commit object for ${item.sha}`);

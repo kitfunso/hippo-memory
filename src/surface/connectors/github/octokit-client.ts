@@ -246,45 +246,52 @@ const NEEDS_CONTENTS_READ =
   "the token needs Contents read on this repository, or GitHub's secondary rate limit refused " +
   'the request; check the token, then retry later';
 
-function strictStatusError(status: number, url: string): GitHubFetchError {
+function strictStatusError(status: number, named: string): GitHubFetchError {
   let text = 'the request failed';
   if (status >= 300 && status < 400) text = REDIRECT_REFUSED;
   else if (status === 403 || status === 404) text = NEEDS_CONTENTS_READ;
-  return new GitHubFetchError(status, text, hostAndPath(url));
+  return new GitHubFetchError(status, text, named);
 }
 
 async function strictReply(
   url: string,
   token: string,
   scrub: Scrub,
+  named: string,
 ): Promise<{ res: Response | null; rateLimit: RateLimitInfo }> {
-  const res = await githubRequest(url, token, 'manual', scrub, hostAndPath(url));
+  const res = await githubRequest(url, token, 'manual', scrub, named);
   const rateLimit = parseRateLimit(headersToRecord(res.headers), res.status);
   if (res.status === 200) return { res, rateLimit };
   await res.body?.cancel().catch((err) => {
     log.debug(`github: could not cancel the ${res.status} reply body`, errorFields(err, scrub));
   });
   if (rateLimit.reason !== 'none') return { res: null, rateLimit };
-  throw strictStatusError(res.status, url);
+  throw strictStatusError(res.status, named);
 }
 
-async function readStrictJson(res: Response, url: string, scrub: Scrub): Promise<JsonValue> {
+async function readStrictJson(res: Response, named: string, scrub: Scrub): Promise<JsonValue> {
   try {
     return await readCappedJson(res, GITHUB_MAX_REPLY_BYTES);
   } catch (err) {
-    throw new GitHubFetchError(res.status, scrub(errorMessage(err)), hostAndPath(url));
+    throw new GitHubFetchError(res.status, scrub(errorMessage(err)), named);
   }
 }
 
-export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token }) => {
+export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl }) => {
   const scrub = scrubFor(token);
-  const { res, rateLimit } = await strictReply(url, token, scrub);
-  if (res === null) return { items: [], next: null, rateLimit };
-  const body = await readStrictJson(res, url, scrub);
-  if (!Array.isArray(body)) {
-    throw new GitHubFetchError(res.status, 'the reply is not a JSON array', hostAndPath(url));
+  const named = hostAndPath(listUrl ?? url);
+  try {
+    const { res, rateLimit } = await strictReply(url, token, scrub, named);
+    if (res === null) return { items: [], next: null, rateLimit };
+    const body = await readStrictJson(res, named, scrub);
+    if (!Array.isArray(body)) {
+      throw new GitHubFetchError(res.status, 'the reply is not a JSON array', named);
+    }
+    const next = checkedNext(parseNextLink(res.headers.get('link') ?? ''), token, named);
+    return { items: body, next, rateLimit };
+  } catch (err) {
+    throw scrubFailure(err, scrub);
   }
-  return { items: body, next: parseNextLink(res.headers.get('link') ?? ''), rateLimit };
 };
 
 export interface GitHubCommitReply {
@@ -296,15 +303,22 @@ export interface GitHubCommitReply {
 export type GitHubCommitFetcher = (args: {
   url: string;
   token: string;
+  listUrl?: string;
 }) => Promise<GitHubCommitReply>;
 
-export const realGitHubCommitFetcher: GitHubCommitFetcher = async ({ url, token }) => {
+export const realGitHubCommitFetcher: GitHubCommitFetcher = async ({ url, token, listUrl }) => {
   const scrub = scrubFor(token);
-  const { res, rateLimit } = await strictReply(url, token, scrub);
-  if (res === null) return { commit: null, next: null, rateLimit };
-  const body = await readStrictJson(res, url, scrub);
-  if (!isJsonObject(body)) {
-    throw new GitHubFetchError(res.status, 'the reply is not a JSON object', hostAndPath(url));
+  const named = hostAndPath(listUrl ?? url);
+  try {
+    const { res, rateLimit } = await strictReply(url, token, scrub, named);
+    if (res === null) return { commit: null, next: null, rateLimit };
+    const body = await readStrictJson(res, named, scrub);
+    if (!isJsonObject(body)) {
+      throw new GitHubFetchError(res.status, 'the reply is not a JSON object', named);
+    }
+    const next = checkedNext(parseNextLink(res.headers.get('link') ?? ''), token, named);
+    return { commit: body, next, rateLimit };
+  } catch (err) {
+    throw scrubFailure(err, scrub);
   }
-  return { commit: body, next: parseNextLink(res.headers.get('link') ?? ''), rateLimit };
 };
