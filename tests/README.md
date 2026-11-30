@@ -17,7 +17,7 @@ The file name picks the project and its timeout: `*.test.ts` is `unit` (5 s), `*
 
 ## Shards
 
-`--shard=N/M` splits the files by the times in `tests/timings.json`, longest first (`tests/_time-shards.ts`); a file with no timing weighs the median. The `coverage` job in CI writes a fresh one as the `test-timings` artifact: `gh run download <run id> -n test-timings -D tests`. Rebuild it from any Vitest JSON report with `node scripts/ci/test-timings.mjs <report> tests/timings.json`.
+`--shard=N/M` splits the files by the times in `tests/timings.json`, longest first (`tests/_time-shards.ts`, `scripts/ci/assign-shards.mjs`); a file with no timing weighs the median. A file's time is its environment setup, prepare, collect, setup and test time. The `coverage` job in CI merges the shard blobs with `scripts/ci/timings-reporter.mjs`, which writes `.vitest/timings.json`, and uploads it as the `test-timings` artifact. Refresh the committed file from a green run on a full suite: `gh run download <run id> -n test-timings -D tests`. Merge blobs from a CI run only in the CI checkout path (the reporter keys files by their path under the Vitest root). A run of part of the suite writes a partial file, so refresh from a full one; `scripts/ci/check-shards.mjs` prints the predicted skew of the committed file.
 
 ## Make a store
 

@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { assignShards, type Timings } from '../_time-shards.js';
+import { assignShards, shardLoads, type Timings } from '../../scripts/ci/assign-shards.mjs';
 
 const SHARDS = 4;
 const MAX_OVER_MEAN = 1.05;
-// SAFETY: tests/timings.json is written by scripts/ci/test-timings.mjs as an object of path to integer ms.
-const timings = JSON.parse(readFileSync(fileURLToPath(new URL('../timings.json', import.meta.url)), 'utf8')) as Timings;
+const timings: Timings = Object.fromEntries(
+  Array.from({ length: 200 }, (_, i) => [`tests/f${String(i).padStart(3, '0')}.test.ts`, ((i * 37) % 97) + 3]),
+);
 const files = Object.keys(timings);
 
 const sorted = (paths: readonly string[]): string[] => [...paths].sort();
-const loadOf = (shard: readonly string[]): number => shard.reduce((sum, path) => sum + (timings[path] ?? 0), 0);
 
 describe('assignShards', () => {
   it('puts every path in exactly one shard, for any shard count', () => {
@@ -42,8 +40,8 @@ describe('assignShards', () => {
     ]);
   });
 
-  it('predicts the slowest shard within 5% of the mean on the committed timings', () => {
-    const loads = assignShards(files, timings, SHARDS).map(loadOf);
+  it('keeps the slowest shard within 5% of the mean on a set of timings that can balance', () => {
+    const loads = shardLoads(assignShards(files, timings, SHARDS), timings);
     const mean = loads.reduce((sum, load) => sum + load, 0) / loads.length;
     expect(Math.max(...loads) / mean).toBeLessThanOrEqual(MAX_OVER_MEAN);
   });

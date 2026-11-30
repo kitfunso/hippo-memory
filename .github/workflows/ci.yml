@@ -200,9 +200,7 @@ jobs:
       - name: Every shard reported, and how evenly they ran
         run: node scripts/ci/check-shards.mjs 4
       - name: Merged coverage gate
-        run: npx vitest --merge-reports --coverage --reporter=default --reporter=json --outputFile.json=.vitest/merged-report.json
-      - name: Write test timings
-        run: node scripts/ci/test-timings.mjs .vitest/merged-report.json tests/timings.json
+        run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
       - name: Upload coverage summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -212,12 +210,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Upload test timings
-        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-timings
-          path: tests/timings.json
-          if-no-files-found: warn
+          path: .vitest/timings.json
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 14
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so

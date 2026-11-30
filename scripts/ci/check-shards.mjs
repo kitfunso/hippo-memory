@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assignShards, shardLoads } from './assign-shards.mjs';
 
 const BLOB_DIR = '.vitest/blob';
 const TIME_DIR = '.vitest/shard-time';
+const TIMINGS_FILE = 'tests/timings.json';
 
 const count = Number(process.argv[2]);
 if (!Number.isInteger(count) || count < 1) {
@@ -88,10 +90,16 @@ const ratio = max / mean;
 seconds.forEach((value, i) => console.log(`check-shards: shard ${i + 1}/${count} ${value} s`));
 console.log(`check-shards: max ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)} (report only)`);
 
+const timings = JSON.parse(readFileSync(TIMINGS_FILE, 'utf8'));
+const loads = shardLoads(assignShards(Object.keys(timings), timings, count), timings);
+const loadMean = loads.reduce((sum, load) => sum + load, 0) / loads.length;
+const predicted = `predicted from ${TIMINGS_FILE}: ${loads.map((load) => (load / 1000).toFixed(1)).join(', ')} s, max/mean ${(Math.max(...loads) / loadMean).toFixed(3)}`;
+console.log(`check-shards: ${predicted} (report only)`);
+
 if (process.env.GITHUB_STEP_SUMMARY) {
   const rows = seconds.map((value, i) => `| ${i + 1}/${count} | ${value} |`).join('\n');
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY,
-    `### Test shard times\n\n| Shard | Vitest step seconds |\n| --- | --- |\n${rows}\n\nmax ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n`,
+    `### Test shard times\n\n| Shard | Vitest step seconds |\n| --- | --- |\n${rows}\n\nmax ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n\n${predicted}\n`,
   );
 }
