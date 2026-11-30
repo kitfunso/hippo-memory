@@ -201,6 +201,8 @@ jobs:
         run: node scripts/ci/check-shards.mjs 4
       - name: Merged coverage gate
         run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
+        env:
+          TIMINGS_SHARDS: '4'
       - name: Upload coverage summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

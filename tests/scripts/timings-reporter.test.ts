@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { moduleKey, moduleMs, timingsOf, type TimedModule } from '../../scripts/ci/timings-reporter.mjs';
+import {
+  moduleKey,
+  moduleMs,
+  predictionLine,
+  timingsOf,
+  type TimedModule,
+} from '../../scripts/ci/timings-reporter.mjs';
 
 const timed = (moduleId: string, duration: number): TimedModule => ({
   moduleId,
@@ -38,5 +44,18 @@ describe('timings reporter', () => {
       ['tests/a.test.ts', 3],
       ['tests/b.test.ts', 7],
     ]);
+  });
+
+  it('predicts the shard totals from the files of the run it is given', () => {
+    const timings = {
+      'tests/a.test.ts': 4000,
+      'tests/b.test.ts': 3000,
+      'tests/c.test.ts': 2000,
+      'tests/d.test.ts': 1000,
+    };
+    expect(predictionLine(timings, 2)).toBe('predicted for 2 shards: 5.0, 5.0 s, max/mean 1.000');
+    expect(predictionLine({ 'tests/a.test.ts': 4000, 'tests/b.test.ts': 1000 }, 2)).toBe(
+      'predicted for 2 shards: 4.0, 1.0 s, max/mean 1.600',
+    );
   });
 });

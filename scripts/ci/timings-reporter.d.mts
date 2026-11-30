@@ -14,6 +14,7 @@ export interface TimedModule {
 export function moduleKey(root: string, moduleId: string): string;
 export function moduleMs(diagnostic: ModuleDiagnostic): number;
 export function timingsOf(root: string, modules: readonly TimedModule[]): Record<string, number>;
+export function predictionLine(timings: Record<string, number>, count: number): string;
 
 export default class TimingsReporter {
   onInit(vitest: { config: { root: string } }): void;
