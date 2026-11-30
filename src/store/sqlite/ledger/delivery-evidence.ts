@@ -1,0 +1,57 @@
+import { withReadSnapshot } from '../../../db/index.js';
+import {
+  assembleDeliveryEvidence,
+  type DeliveryCandidateRecord,
+  type DeliveryEventRecord,
+  type DeliveryEvidence,
+  type DeliveryGap,
+} from '../../../base/session/delivery-evidence.js';
+
+/** What `readDeliveryEvidence` reads through: a node:sqlite `DatabaseSync` fits. */
+export interface LedgerReadHandle {
+  prepare(sql: string): { all(...params: unknown[]): unknown[] };
+  exec(sql: string): void;
+  readonly isTransaction: boolean;
+}
+
+const LEDGER_TABLE_SQL = `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'delivery_events'`;
+
+const EVENTS_SQL = `
+  SELECT id, ts, event_type AS eventType, block_state AS blockState, session_state AS sessionState,
+    tool_use_id AS toolUseId, failure_id AS failureId
+  FROM delivery_events
+  WHERE tenant_id = ? AND session_id = ? AND duplicate_of IS NULL
+  ORDER BY ts, id
+`;
+
+const CANDIDATES_SQL = `
+  SELECT c.event_id AS eventId, c.memory_id AS memoryId, c.source_store AS sourceStore,
+    c.outcome AS outcome
+  FROM delivery_candidates c JOIN delivery_events e ON e.id = c.event_id
+  WHERE e.tenant_id = ? AND e.session_id = ? AND e.duplicate_of IS NULL
+    AND c.outcome IN ('emitted', 'reused')
+  ORDER BY c.event_id, c.memory_id
+`;
+
+/**
+ * What the ledger holds for one session: its events and the memories each delivered, read on one
+ * snapshot and never written. A store without the ledger, or a session without rows, answers an
+ * empty evidence that names the gap.
+ */
+export function readDeliveryEvidence(
+  handle: LedgerReadHandle,
+  tenantId: string,
+  sessionId: string,
+): DeliveryEvidence {
+  return withReadSnapshot(handle, () => {
+    if (handle.prepare(LEDGER_TABLE_SQL).all().length === 0) {
+      const gaps: DeliveryGap[] = ['no-ledger-table'];
+      return { ...assembleDeliveryEvidence(sessionId, [], []), gaps };
+    }
+    const events = handle.prepare(EVENTS_SQL).all(tenantId, sessionId) as DeliveryEventRecord[];
+    const candidates = handle
+      .prepare(CANDIDATES_SQL)
+      .all(tenantId, sessionId) as DeliveryCandidateRecord[];
+    return assembleDeliveryEvidence(sessionId, events, candidates);
+  });
+}
