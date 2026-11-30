@@ -17,7 +17,9 @@ const POWERSHELL_ASSIGNMENT = /^\$[A-Za-z_][\w:]*=/;
 const HERE_STRING_START = /@(['"])[ \t]*\r?\n/y;
 const LEADING_WORDS = new Set(['if', 'elif', 'do', 'then', 'else', 'time', '!']);
 const LOOP_WORDS = new Set(['for', 'foreach', 'while', 'until']);
-const PR_ALREADY_EXISTS = /a pull request for branch .+ already exists:/;
+const PR_EXISTS_PREFIX = 'a pull request for branch ';
+const PR_EXISTS_SUFFIX = ' already exists:';
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const URL_CANDIDATE = /https?:\/\/\S+/g;
 const PULL_PATH = /^\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/;
 
@@ -251,18 +253,32 @@ function shellSegments(command: string, shell: string): string[][] {
 }
 
 function commandWords(words: readonly string[], shell: string): readonly string[] {
-  const word = words[0] ?? '';
-  if (ENV_ASSIGNMENT.test(word) || LEADING_WORDS.has(word)) {
-    return commandWords(words.slice(1), shell);
+  const powershell = shell === 'PowerShell';
+  let at = 0;
+  let pending: string | undefined;
+  for (;;) {
+    const word = pending ?? words[at] ?? '';
+    if (ENV_ASSIGNMENT.test(word) || LEADING_WORDS.has(word)) {
+      pending = undefined;
+      at += 1;
+    } else if (!powershell) {
+      break;
+    } else if (POWERSHELL_VARIABLE.test(word) && words[at + 1] === '=') {
+      pending = undefined;
+      at += 2;
+    } else {
+      const glued = POWERSHELL_ASSIGNMENT.exec(word);
+      if (glued === null) break;
+      const value = word.slice(glued[0].length);
+      if (value === '') {
+        pending = undefined;
+        at += 1;
+      } else {
+        pending = value;
+      }
+    }
   }
-  if (shell !== 'PowerShell') return words;
-  if (POWERSHELL_VARIABLE.test(word) && words[1] === '=') {
-    return commandWords(words.slice(2), shell);
-  }
-  const glued = POWERSHELL_ASSIGNMENT.exec(word);
-  if (glued === null) return words;
-  const value = word.slice(glued[0].length);
-  return commandWords(value === '' ? words.slice(1) : [value, ...words.slice(1)], shell);
+  return pending === undefined ? words.slice(at) : [pending, ...words.slice(at + 1)];
 }
 
 function isPrCreate(words: readonly string[]): boolean {
@@ -283,7 +299,7 @@ function createLimit(command: string, shell: string): number {
     const head = (command[0] ?? '').toLowerCase();
     if (LOOP_WORDS.has(head)) {
       loops += 1;
-    } else if (head === 'done') {
+    } else if (head === 'done' && shell !== 'PowerShell') {
       loops = Math.max(0, loops - 1);
     } else if (isPrCreate(command)) {
       if (loops > 0) return Number.POSITIVE_INFINITY;
@@ -291,6 +307,19 @@ function createLimit(command: string, shell: string): number {
     }
   }
   return creates;
+}
+
+function reportsExistingPull(text: string): boolean {
+  for (const line of text.split(LINE_BREAK)) {
+    const prefix = line.indexOf(PR_EXISTS_PREFIX);
+    if (
+      prefix !== -1 &&
+      line.indexOf(PR_EXISTS_SUFFIX, prefix + PR_EXISTS_PREFIX.length + 1) !== -1
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function pullRefs(text: string): string[] {
@@ -359,7 +388,7 @@ export function createdPullRefs(jsonl: string): string[] {
       block.is_error !== true
     ) {
       const text = resultText(block.content);
-      const found = PR_ALREADY_EXISTS.test(text) ? [] : pullRefs(text);
+      const found = reportsExistingPull(text) ? [] : pullRefs(text);
       if (found.length > 0 && found.length <= (createLimits.get(block.tool_use_id) ?? 0)) {
         for (const ref of found) refs.add(ref);
       }

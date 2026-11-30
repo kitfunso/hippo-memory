@@ -382,6 +382,30 @@ describe('createdPullRefs', () => {
     expect(refsOf('for b in a b; do echo $b; done', two)).toEqual([]);
   });
 
+  it('ends a loop at done in Bash and never in PowerShell', () => {
+    const two = `${PULL_42}\nhttps://github.com/acme/web/pull/9`;
+    const refs = ['github://acme/api/pull/42', 'github://acme/web/pull/9'];
+    expect(refsOf('for b in a b; do echo $b; done; gh pr create --fill', two)).toEqual([]);
+    expect(refsOf('for b in a b; do echo $b; done; gh pr create --fill', PULL_42)).toEqual([REF_42]);
+    expect(refsOf('for b in a b; do gh pr create --head $b --fill; done; gh pr create --fill', two)).toEqual(refs);
+    const powershell = "foreach ($b in 'a','b') { echo $b }; done; gh pr create --fill";
+    expect(refsOf(powershell, two, 'PowerShell')).toEqual(refs);
+    expect(refsOf(powershell, PULL_42, 'PowerShell')).toEqual([REF_42]);
+    expect(refsOf('foreach ($b in $x) { gh pr create --fill }; done; gh pr create --fill', two, 'PowerShell')).toEqual(
+      refs,
+    );
+  });
+
+  it('reads a segment of 20000 NAME=value words and then gh pr create', () => {
+    const assignments = 'A=x '.repeat(20_000);
+    expect(refsOf(`${assignments}gh pr create --fill`, PULL_42)).toEqual([REF_42]);
+    expect(refsOf(`${assignments}gh pr create --fill`, PULL_42, 'PowerShell')).toEqual([REF_42]);
+    expect(refsOf(`${assignments}echo gh pr create`, PULL_42)).toEqual([]);
+    const variables = '$a = '.repeat(20_000);
+    expect(refsOf(`${variables}gh pr create --fill`, PULL_42, 'PowerShell')).toEqual([REF_42]);
+    expect(refsOf(`${'$a=$b='.repeat(2_000)}gh pr create --fill`, PULL_42, 'PowerShell')).toEqual([REF_42]);
+  });
+
   it('gives nothing when gh says the pull request already exists', () => {
     const refs = createdPullRefs(
       jsonl(
@@ -403,6 +427,25 @@ describe('createdPullRefs', () => {
     ).toEqual([REF_42]);
     expect(refsOf('gh pr create --fill', `${diagnostic}\n${PULL_42}`)).toEqual([]);
     expect(refsOf('gh pr create --fill', `note\n${diagnostic}\n${PULL_42}`)).toEqual([]);
+  });
+
+  it('reads the gh already exists line in one pass, whatever the line holds', () => {
+    const prefix = 'a pull request for branch ';
+    const suffix = ' already exists:';
+    const started = performance.now();
+    expect(refsOf('gh pr create --fill', `${prefix.repeat(20_000)}\n${PULL_42}`)).toEqual([REF_42]);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    const real = 'a pull request for branch "x" into branch "main" already exists:';
+    expect(refsOf('gh pr create --fill', `${real}\n${PULL_42}`)).toEqual([]);
+    expect(refsOf('gh pr create --fill', `${prefix.repeat(20_000)}x${suffix}\n${PULL_42}`)).toEqual([]);
+    for (const eol of ['\n', '\r', '\r\n', ' ', ' ']) {
+      const split = `${prefix}"x"${eol}${suffix} yes${eol}${PULL_42}`;
+      expect(refsOf('gh pr create --fill', split), JSON.stringify(eol)).toEqual([REF_42]);
+      const joined = `${prefix}"x"${suffix}${eol}${PULL_42}`;
+      expect(refsOf('gh pr create --fill', joined), JSON.stringify(eol)).toEqual([]);
+    }
+    expect(refsOf('gh pr create --fill', `${prefix}${suffix}\n${PULL_42}`)).toEqual([REF_42]);
+    expect(refsOf('gh pr create --fill', `${prefix}x${suffix}\n${PULL_42}`)).toEqual([]);
   });
 
   it('reads each pull URL whole and matches its path', () => {
