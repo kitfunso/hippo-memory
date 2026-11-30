@@ -17,6 +17,7 @@ import {
   type CaptureContext,
   type HippoStore,
   type JsonValue,
+  type KeyGrants,
   type Role,
   type RoleFromGroups,
   type RoleGroups,
@@ -47,6 +48,7 @@ describe('hippo-memory/server entry types', () => {
     expectTypeOf<ServeOptions['host']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<ServeOptions['store']>().toEqualTypeOf<HippoStore | undefined>();
     expectTypeOf<ServeOptions['autoSleep']>().toEqualTypeOf<false | undefined>();
+    expectTypeOf<ServeOptions['keyGrants']>().toEqualTypeOf<KeyGrants | undefined>();
   });
 
   it('ServerHandle exposes the port, url and an async stop', () => {

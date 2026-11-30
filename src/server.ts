@@ -90,6 +90,8 @@ export type {
   AddonCall,
   AddonRoute,
   AuthResolver,
+  KeyGrants,
+  KeyGrantsCall,
   KeyQuota,
   KeyQuotaCall,
   KeyQuotaRefusal,

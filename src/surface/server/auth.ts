@@ -4,13 +4,14 @@ import { envTenant } from '../../base/util/env.js';
 import type { IncomingMessage } from 'node:http';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
 import { LOCAL_KEY_SUBJECT } from './local-key.js';
-import { API_KEY_PREFIX } from '../../base/scope/api-key.js';
+import { API_KEY_PREFIX, type VerifiedApiKey } from '../../base/scope/api-key.js';
 import { type Actor, type Context, contextReach, ownerOrSubject } from '../../api/index.js';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { roleOrViewer } from '../../base/scope/role.js';
 import { isCrossSite, isHeaderString, LOOPBACK_HOST_HEADER } from '../http/http-util.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
 import { clientKeyOf, clientLimitKey } from './client-ip.js';
+import { askKeyGrants } from './key-grants.js';
 import { askKeyQuota } from './key-quota.js';
 import { noteAccess } from './request.js';
 import { LIMITER_MAX_KEYS } from './rate-limit.js';
@@ -104,6 +105,8 @@ type AuthOptions = Pick<
   | 'localKey'
   | 'keyVerifier'
   | 'keyQuota'
+  | 'keyGrants'
+  | 'keyGrantsTimeoutMs'
 > &
   Partial<Pick<ResolvedServeOptions, 'failedAuthLimiter'>>;
 
@@ -293,6 +296,18 @@ async function resolveBearer(
   return resolveApiKey(req, token, opts);
 }
 
+async function keyScopes(key: VerifiedApiKey, opts: AuthOptions): Promise<readonly string[]> {
+  if (opts.keyGrants === undefined || key.role !== 'member' || !key.ownerSubject) {
+    return key.scopes;
+  }
+  const more = await askKeyGrants(
+    opts.keyGrants,
+    { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
+    opts.keyGrantsTimeoutMs,
+  );
+  return more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
+}
+
 async function resolveApiKey(
   req: IncomingMessage,
   token: string,
@@ -312,7 +327,7 @@ async function resolveApiKey(
     tenantId: key.tenantId,
     subject: `api_key:${key.keyId}`,
     role: key.role,
-    scopes: key.scopes,
+    scopes: await keyScopes(key, opts),
   };
   if (key.ownerSubject) id.owner = key.ownerSubject;
   return id;
