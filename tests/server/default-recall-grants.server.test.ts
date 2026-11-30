@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
-import { serve, type ServerHandle } from '../../src/server.js';
+import type { ServerHandle } from '../../src/server.js';
 import * as api from '../../src/api/index.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { serve } from '../_helpers/store-switch.js';
 
 const S = 'slack:private:C1';
 const T = 'slack:private:C2';
@@ -69,7 +70,11 @@ async function openStore(label: string): Promise<Store> {
   const recall = async (key: Key, args: Record<string, string>): Promise<string> => {
     const res = await fetch(`${handle.url}/mcp`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key.plaintext}` },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${key.plaintext}`,
+        'x-hippo-project': 'p',
+      },
       body: JSON.stringify({
         jsonrpc: '2.0',
         id: 1,

@@ -19,6 +19,11 @@ const SCOPES: ReadonlyArray<string | null> = [
   OWN_A,
   'personal:private:b',
   'Personal:private:a',
+  'team:private:x_y',
+  'team:private:xzy',
+  'team:private:p%q',
+  'team:private:pZZq',
+  ' team:private:x_y',
 ];
 
 describe('scopeAdmitSql parity on a real store', () => {
@@ -77,6 +82,7 @@ describe('scopeAdmitSql parity on a real store', () => {
     ['m.', OWN_A, ['slack:private:C1', 'personal:private:b', 'team']],
     ['m.', undefined, ['SLACK:PRIVATE:x']],
     ['', undefined, ['unknown:legacy']],
+    ['', undefined, ['team:private:x_y', 'team:private:p%q']],
   ] as const)('col %j, ownScope %s, grants %j', (col, ownScope, grants) => {
     const expected = stored
       .filter((r) => passesScopeFilterForRecall(r.scope, undefined, ownScope, grants))
