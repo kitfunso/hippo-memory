@@ -11,6 +11,7 @@ import { createStoreHolder, type StoreHolder } from './held-connection.js';
 import { inSqliteSession, sqliteReach } from '../store.js';
 import { runSqliteRequest } from './request-scope.js';
 import {
+  type GlobalStores,
   globalStoresFor,
   readerStoresFor,
   storeForRequest,
@@ -31,6 +32,7 @@ export interface ServerRuntimeOptions extends ExecutorOptions {
 
 export interface HookStores {
   readonly reader: HippoStore & StoreGroups;
+  readonly sealedReader: HippoStore & StoreGroups;
   readonly writer: HippoStore & StoreGroups;
 }
 
@@ -103,6 +105,24 @@ function servedStore(
   return { store: own, own };
 }
 
+interface HookPools {
+  readonly readers: GlobalStores;
+  readonly sealedReaders: GlobalStores;
+  readonly writerAt: (root: string) => HippoStore & StoreGroups;
+}
+
+function hookStoresOf({
+  readers,
+  sealedReaders,
+  writerAt,
+}: HookPools): SqliteServerRuntime['hookStores'] {
+  return (root, limits, session) => ({
+    reader: storeForRequest(readers.open(root), limits),
+    sealedReader: storeForRequest(sealedReaders.open(root), limits),
+    writer: boundToRequest(writerAt(root), limits, session),
+  });
+}
+
 /** hippo.db under `hippoRoot` as a server runs it: `opts.store` when given, else a worker store
  * on `opts`' executor. */
 export function sqliteServerRuntime(
@@ -117,6 +137,7 @@ export function sqliteServerRuntime(
   const { store, own } = servedStore(hippoRoot, given, rules);
   const globalStores = globalStoresFor(store, rules);
   const readers = readerStoresFor(store, rules);
+  const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
   const writerAt = (root: string): HippoStore & StoreGroups =>
     own !== undefined && storeKey(root) === storeKey(hippoRoot) ? own : globalStores.open(root);
   const holder = createStoreHolder(hippoRoot, store, runtime);
@@ -133,10 +154,7 @@ export function sqliteServerRuntime(
         openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
         host,
       }),
-    hookStores: (root, limits, session) => ({
-      reader: storeForRequest(readers.open(root), limits),
-      writer: boundToRequest(writerAt(root), limits, session),
-    }),
+    hookStores: hookStoresOf({ readers, sealedReaders, writerAt }),
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,
     detached: runtime,
@@ -149,6 +167,7 @@ export function sqliteServerRuntime(
       if (given === undefined) await store.close();
       await globalStores.close();
       await readers.close();
+      await sealedReaders.close();
       runtime.closeNow();
       await holder.release();
     },

@@ -5,7 +5,7 @@ export type KeyAudience = 'api' | 'prompt-hook';
 
 const HOOK_KEY_ONLY = 'this key opens only POST /v1/context/prompt';
 const HOOK_ROUTE_ONLY =
-  'POST /v1/context/prompt takes only a prompt hook key, minted with authCreateHookKey';
+  'POST /v1/context/prompt takes only a prompt hook key; mint one with `hippo auth create --hook`';
 
 export function assertKeyAudience(id: AudienceIdentity, audience: KeyAudience): void {
   if (isHookAudienceKey(id) === (audience === 'prompt-hook')) return;

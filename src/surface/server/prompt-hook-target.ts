@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HttpError } from '../../base/errors/http-errors.js';
+import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import {
   findHippoStoreDir,
@@ -44,18 +45,20 @@ function listedFolders(globalRoot: string): ReadonlySet<string> {
   return folders;
 }
 
-function assertListed(storeDir: string, globalRoot: string): void {
-  const folder = normalizeWorkspace(path.dirname(storeDir));
-  if (listedFolders(globalRoot).has(folder)) return;
-  throw new HttpError(409, `${realpathOrResolve(path.dirname(storeDir))} ${UNLISTED_STORE}`);
+function listedStore(storeDir: string, globalRoot: string): string {
+  const real = realpathOrResolve(storeDir);
+  const folder = path.dirname(real);
+  const listed =
+    path.basename(real) === HIPPO_DIR && listedFolders(globalRoot).has(normalizeWorkspace(folder));
+  if (listed) return real;
+  throw new HttpError(409, `${folder} ${UNLISTED_STORE}`);
 }
 
 export function hookTarget(cwd: string): HookTarget | null {
   const globalRoot = hippoHomeDir();
   const found = findHippoStoreDir(cwd);
   if (found !== null && isInitialized(found) && !isGlobalStoreRoot(found)) {
-    assertListed(found, globalRoot);
-    return { root: found, globalRoot };
+    return { root: listedStore(found, globalRoot), globalRoot };
   }
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

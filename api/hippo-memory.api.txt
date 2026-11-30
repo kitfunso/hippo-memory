@@ -448,6 +448,7 @@ index.d.ts: transferScore re-export
 server.d.ts: Actor re-export
 server.d.ts: AddonCall re-export
 server.d.ts: AddonRoute re-export
+server.d.ts: AuthCreateHookKeyOptions re-export
 server.d.ts: AuthCreateOptions re-export
 server.d.ts: AuthCreateResult re-export
 server.d.ts: AuthCreateSelfOptions re-export
@@ -502,6 +503,7 @@ server.d.ts: WorkingState re-export
 server.d.ts: admitProjectWrite re-export
 server.d.ts: assertGrantableScope re-export
 server.d.ts: authCreate function
+server.d.ts: authCreateHookKey function
 server.d.ts: authCreateSelf function
 server.d.ts: authRevoke function
 server.d.ts: bindSessionOwner re-export

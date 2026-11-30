@@ -1,5 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ConflictError } from '../base/errors/api-errors.js';
 import { cleanupArchivedMirrors } from './raw-archive-mirror-cleanup.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { DatabaseSync, type DatabaseSyncLike } from './sqlite.js';
@@ -175,11 +177,39 @@ function walReadOnlyStore(hippoRoot: string, busyWaitMs: number): OpenedDb | nul
 }
 
 const READ_WRITE_GATE = 'read-only-via-read-write';
+const SEALED_BEHIND =
+  'has a schema older than this hippo, and a read-only request does not migrate it; run any hippo command there once';
+const snapshots = new WeakSet<DatabaseSyncLike>();
+
+export function isSnapshotHandle(db: DatabaseSyncLike): boolean {
+  return snapshots.has(db);
+}
+
+function sealedStore({ hippoRoot }: StoreAt, busyWaitMs: number): OpenedDb {
+  const file = getHippoDbPath(hippoRoot);
+  if (!fs.existsSync(file)) return emptyReadOnlyStore(busyWaitMs);
+  const hasWal = fs.existsSync(`${file}-wal`);
+  const db = new DatabaseSync(hasWal ? file : `${pathToFileURL(file).href}?immutable=1`, {
+    readOnly: true,
+  });
+  try {
+    db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
+    db.exec('PRAGMA foreign_keys = ON');
+    const facts = currentStoreFacts(db);
+    if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
+    if (!hasWal) snapshots.add(db);
+    return closeGate(db, facts);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
 
 // A missing store reads as empty and one mid-WAL without a checkpoint at close. The first open picks
 // for the runtime, since its read-write connection makes the WAL a later open would find.
 function readOnlyStore(at: StoreAt, busyWaitMs: number): OpenedDb | null {
   const { hippoRoot, runtime } = at;
+  if (runtime?.sealed) return sealedStore(at, busyWaitMs);
   if (!fs.existsSync(getHippoDbPath(hippoRoot))) return emptyReadOnlyStore(busyWaitMs);
   if (runtime?.hasRun(storeKey(hippoRoot), READ_WRITE_GATE)) return null;
   const opened = walReadOnlyStore(hippoRoot, busyWaitMs);

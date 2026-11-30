@@ -79,12 +79,12 @@ const rowCall = (token: string, key: string): Promise<Response> => {
 };
 
 const ADMIN_ROWS = V1_ROWS.filter(({ key }) => ADMIN_LEVEL.has(key));
-const isWebhook = (auth: string): boolean => auth === 'webhook-signature';
-// Built from the method rule, so a row set to the wrong level shows up here as well as in the levels check.
+const OWN_CREDENTIAL = new Set(['webhook-signature', 'prompt-hook-key']);
+const PROMPT_HOOK_ROWS = V1_ROWS.filter(({ route }) => route.auth === 'prompt-hook-key');
 const EDITOR_ROWS = V1_ROWS.filter(
   ({ key, route }) =>
     !ADMIN_LEVEL.has(key) &&
-    !isWebhook(route.auth) &&
+    !OWN_CREDENTIAL.has(route.auth) &&
     route.method !== 'GET' &&
     !READ_POSTS.has(key) &&
     !VIEWER_WRITES.has(key),
@@ -162,6 +162,15 @@ describe('an editor and an admin', () => {
     expect((await call('ext.editor', 'POST', '/v1/memories', { content: 'an editor note' })).status).toBe(200);
     expect((await call('ext.editor', 'POST', '/v1/x-admin')).status).toBe(403);
     expect((await call('ext.editor', 'POST', '/v1/x-write')).status).toBe(200);
+  });
+
+  it('refuses every role on the prompt hook row, which takes only a prompt hook key', async () => {
+    expect(PROMPT_HOOK_ROWS.map(({ key }) => key)).toEqual(['POST /v1/context/prompt']);
+    for (const token of ['ext.viewer', 'ext.editor', 'ext.admin']) {
+      const { status, text } = await statusAndText(await rowCall(token, 'POST /v1/context/prompt'));
+      expect({ token, status }).toEqual({ token, status: 403 });
+      expect(text).toContain('takes only a prompt hook key');
+    }
   });
 
   it('lets an admin reach an admin add-on route', async () => {

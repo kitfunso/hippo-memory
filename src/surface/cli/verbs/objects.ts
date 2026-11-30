@@ -293,7 +293,7 @@ export const OBJECT_VERBS = {
   auth: verb(() => import('../auth.js'), 'handleAuth', {
     scoped: true,
     flags: {
-      switches: ['all', 'global', 'json', 'no-expiry'],
+      switches: ['all', 'global', 'hook', 'json', 'no-expiry'],
       values: ['label', 'role', 'tenant'],
       numbers: ['ttl-days'],
     },
@@ -305,6 +305,7 @@ export const OBJECT_VERBS = {
       --role <r>           admin | member (default: member; member blocked from /v1/sleep)
       --ttl-days <n>       Days until the key expires (default: ${DEFAULT_KEY_TTL_DAYS}, at most ${MAX_TTL_DAYS})
       --no-expiry          Mint a key that never expires
+      --hook               Mint a prompt hook key: it opens only POST /v1/context/prompt
       --tenant <id>        Override tenant (defaults to HIPPO_TENANT)
       --json               Output as JSON
       --global             Operate on the global store

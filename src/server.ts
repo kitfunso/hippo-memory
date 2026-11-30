@@ -1,6 +1,8 @@
 import {
   type Actor,
   authCreate as authCreateIn,
+  authCreateHookKey as authCreateHookKeyIn,
+  type AuthCreateHookKeyOptions,
   type AuthCreateOptions,
   type AuthCreateResult,
   authCreateSelf as authCreateSelfIn,
@@ -22,6 +24,15 @@ import {
 /** Mints a key stamped by the caller's clock, else the host's. */
 export function authCreate(ctx: Context, opts: AuthCreateOptions): Promise<AuthCreateResult> {
   return authCreateIn(withEntryInfra(ctx), opts);
+}
+
+/** Mints a member key that opens only POST /v1/context/prompt, for an admin caller, stamped by the
+ * caller's clock, else the host's. */
+export function authCreateHookKey(
+  ctx: Context,
+  opts: AuthCreateHookKeyOptions,
+): Promise<AuthCreateResult> {
+  return authCreateHookKeyIn(withEntryInfra(ctx), opts);
 }
 
 /** Mints the signed-in caller's own key, stamped by the caller's clock, else the host's. */
@@ -77,6 +88,7 @@ export {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  type AuthCreateHookKeyOptions,
   type AuthCreateSelfOptions,
   type AuthCreateSelfResult,
   type AuthRevokeResult,

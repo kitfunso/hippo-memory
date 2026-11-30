@@ -240,7 +240,9 @@ export async function claudeHookText(
   const recallCut = recalled ? recalled.recallBlock.indexOf(RECALL_HEADING) : -1;
   const recallBlock =
     recalled && recallCut >= 0 ? recalled.recallBlock.slice(recallCut).trim() : '';
-  const recallCount = recallBlock ? (recalled?.recallItems.length ?? 0) : 0;
+  const recallItems = recallBlock ? (recalled?.recallItems ?? []) : [];
+  if (recallItems.length > 0) view.rec?.recalled(recallItems);
+  const recallCount = recallItems.length;
   return (await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount })).text;
 }
 

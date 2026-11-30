@@ -33,12 +33,14 @@ export function storeKey(hippoRoot: string): string {
 export interface StoreRuntimeOptions {
   /** Every connection opened under the runtime refuses writes once its schema is settled. */
   readonly readOnly?: boolean;
+  readonly sealed?: boolean;
 }
 
 export class StoreRuntime {
   /** Mirror and stats writes held back to at most one per interval per root. */
   readonly held = new HeldWrites();
   readonly readOnly: boolean;
+  readonly sealed: boolean;
   readonly #settled = new Map<string, Set<string>>();
   readonly #open = new Set<OpenSession>();
   readonly #idle = new Map<string, DatabaseSyncLike[]>();
@@ -47,7 +49,8 @@ export class StoreRuntime {
   readonly #detached = new DetachedSet();
 
   constructor(opts: StoreRuntimeOptions = {}) {
-    this.readOnly = opts.readOnly === true;
+    this.sealed = opts.sealed === true;
+    this.readOnly = opts.readOnly === true || this.sealed;
   }
 
   /** Whether `step` has run to its end on the store at `key`. */

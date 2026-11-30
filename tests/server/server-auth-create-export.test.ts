@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { authCreate, type Context } from '../../src/server.js';
+import { authCreate, authCreateHookKey, ForbiddenError, type Context } from '../../src/server.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
 import { sqliteStore, StoreBusyError, type HippoStore } from '../../src/entry/store-kit.js';
 import { validateApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -8,7 +9,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 
 // hippo-enterprise's `key create --store` mints through this subpath export.
-describe('hippo-memory/server exports authCreate', () => {
+describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
   it('mints a key into the named store for the given tenant and role', async () => {
     const root = makeRoot('server-auth-create', { init: false });
     const ctx: Context = {
@@ -26,6 +27,29 @@ describe('hippo-memory/server exports authCreate', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('mints a prompt hook key for an admin caller and refuses a member caller', async () => {
+    const root = makeRoot('server-auth-hook-key', { init: false });
+    const ctx = (role: 'admin' | 'member'): Context => ({
+      store: sqliteStore(root),
+      config: loadConfig(root),
+      tenantId: 'acme',
+      actor: { subject: 'addon:install', role },
+    });
+    const minted = await authCreateHookKey(ctx('admin'), { label: 'prompt-hook' });
+    const db = openHippoDb(root);
+    try {
+      expect(validateApiKey(db, minted.plaintext)).toMatchObject({
+        valid: true,
+        tenantId: 'acme',
+        role: 'member',
+        scopes: [HOOK_AUDIENCE],
+      });
+    } finally {
+      closeHippoDb(db);
+    }
+    await expect(authCreateHookKey(ctx('member'), { label: 'not-mine' })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('builds a sqlite store for no folder without opening a database, which is how the add-on probes for keyWrites', () => {

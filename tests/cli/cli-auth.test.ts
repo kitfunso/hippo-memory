@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
@@ -49,5 +50,22 @@ describe('hippo auth CLI', () => {
     await hippo('auth', 'revoke', keyId, '--global');
     expect(await hippo('auth', 'list', '--global')).not.toContain(keyId);
     expect(await hippo('auth', 'list', '--all', '--global')).toContain(keyId);
+  });
+
+  it('create --hook mints a member key with only the prompt hook audience, and refuses --role beside it', async () => {
+    await hippo('init', '--global');
+    const created = await run('auth', 'create', '--hook', '--label', 'prompt-hook', '--global', '--json');
+    expect(created.status, created.stderr).toBe(0);
+    expect(created.stderr).not.toContain('no --role given');
+    const minted: { keyId: string; role: string; opens: string } = JSON.parse(created.stdout);
+    expect(minted).toMatchObject({ role: 'member', opens: 'POST /v1/context/prompt' });
+    const items: Array<{ keyId: string; scopes: string[] }> = JSON.parse(
+      await hippo('auth', 'list', '--global', '--json'),
+    );
+    expect(items.find((i) => i.keyId === minted.keyId)?.scopes).toEqual([HOOK_AUDIENCE]);
+    expect(await hippo('auth', 'create', '--hook', '--global')).toContain('opens:     POST /v1/context/prompt only');
+    const both = await run('auth', 'create', '--hook', '--role', 'admin', '--global');
+    expect(both.status).not.toBe(0);
+    expect(both.stderr).toContain('--hook mints a member key that opens only the prompt hook route; drop --role');
   });
 });

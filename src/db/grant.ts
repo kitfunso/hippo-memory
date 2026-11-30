@@ -64,6 +64,7 @@ export class DbGrant {
   /** An existing store, unchanged: no mkdir, WAL switch, migration or mirror cleanup. */
   openReadOnly(hippoRoot: string): DatabaseSyncLike {
     DbGrant.#allow(this, hippoRoot);
+    if (this.#runtime?.sealed) return connectWithFacts({ hippoRoot, runtime: this.#runtime }).db;
     return openHippoDbReadOnly(hippoRoot);
   }
 

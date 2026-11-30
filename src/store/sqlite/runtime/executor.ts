@@ -82,6 +82,7 @@ export interface ExecutorOptions extends StoreRules {
    * connection the larger limit. */
   readonly runtime?: StoreRuntime | undefined;
   readonly readOnly?: boolean;
+  readonly sealed?: boolean;
 }
 
 export interface SqliteExecutor {
@@ -177,6 +178,7 @@ class WorkerPool implements SqliteExecutor {
   readonly #rules: StoreRules;
   readonly #runtime: StoreRuntime | undefined;
   readonly #readOnly: boolean;
+  readonly #sealed: boolean;
   #nextId = 1;
   #closed = false;
   // 'done' once the writer has run the store's open-time setup, which a reader's connection could
@@ -192,7 +194,8 @@ class WorkerPool implements SqliteExecutor {
     this.#vectorGraphMaxVectors = opts.vectorGraphMaxVectors;
     this.#rules = { strength: opts.strength, fakeNowMs: opts.fakeNowMs };
     this.#runtime = opts.runtime;
-    this.#readOnly = opts.readOnly === true;
+    this.#sealed = opts.sealed === true;
+    this.#readOnly = opts.readOnly === true || this.#sealed;
     if (this.#readOnly) this.#setup = 'done';
   }
 
@@ -435,6 +438,7 @@ class WorkerPool implements SqliteExecutor {
       busyWaitMs: this.#busyWaitMs,
       rules: this.#rules,
       ...(this.#readOnly && { readOnly: true }),
+      ...(this.#sealed && { sealed: true }),
       ...(shared && { commitFlag: shared }),
       ...(lane.pinned && {
         pinned: true,

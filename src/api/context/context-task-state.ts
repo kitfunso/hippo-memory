@@ -30,7 +30,7 @@ export interface TaskSections {
   left: number;
 }
 
-export interface RawTaskState {
+interface RawTaskState {
   readonly snapshot: TaskSnapshot | null;
   readonly handoff: SessionHandoff | null;
   readonly events: readonly SessionEvent[];
@@ -38,7 +38,9 @@ export interface RawTaskState {
 
 const NO_TASK_STATE: RawTaskState = { snapshot: null, handoff: null, events: [] };
 
-export async function loadRawTaskState(
+// Keyed on the RAW snapshot: a scope-hidden active session must not fall through to another
+// session's ambient handoff.
+async function loadRawTaskState(
   ctx: Context,
   opts: ContextOptions,
   plan: ContextPlan,
@@ -73,17 +75,20 @@ export async function loadRawTaskState(
   return { snapshot, handoff: handoff ?? null, events: [] };
 }
 
-export function payTaskSections(
+// Sections print ahead of the memories, so they are paid first; one that does not fit is dropped,
+// as an oversize entry is.
+export async function loadTaskSections(
+  ctx: Context,
   opts: ContextOptions,
   plan: ContextPlan,
   startLeft: number,
-  raw: RawTaskState,
-): TaskSections {
+): Promise<TaskSections> {
   const { exactScope, ownScope, cost } = plan;
   const { pays, left } = tokenPurse(startLeft);
   // The same envelope rule ambientAdmitEntry applies to memory rows.
   const admits = (r: { scope?: string | null }): boolean =>
     passesScopeFilterForRecall(r.scope ?? null, exactScope, ownScope);
+  const raw = await loadRawTaskState(ctx, opts, plan);
   const activeSnapshot = raw.snapshot && admits(raw.snapshot) ? raw.snapshot : null;
   const eligibleHandoff = raw.handoff && admits(raw.handoff) ? raw.handoff : null;
   const { sessionHandoff, omittedHandoff } = splitHandoff(opts, eligibleHandoff);

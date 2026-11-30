@@ -14,6 +14,7 @@ import type {
 import { createSqliteExecutor, type ExecutorOptions, type SqliteExecutor } from './executor.js';
 import { sqliteStore, sqliteStoreOn } from '../store.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
+import type { Ledger } from '../../../base/ports/store/ledger.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import { type VectorPack, vectorViewsOf } from './vector-pack.js';
 import {
@@ -109,6 +110,24 @@ function storedOnWorkers(sender: Sender): VectorReads['stored'] {
   return stored;
 }
 
+function pilotArmOnWorkers(sender: Sender): Ledger['pilotArm'] {
+  const booking = WORKER_OPS.ledger.pilotArm;
+  const pilotArm: Ledger['pilotArm'] = (tenantId, sessionId, rateBp, opts) =>
+    send(
+      sender,
+      'ledger.pilotArm',
+      [tenantId, sessionId, rateBp, opts],
+      opts.write ? booking : 'read',
+    );
+  const rebind: Rebindable[typeof REBIND] = (limits) => pilotArmOnWorkers({ ...sender, limits });
+  Object.defineProperty(pilotArm, REBIND, { value: rebind });
+  return pilotArm;
+}
+
+function withPilotArm<G extends Pick<StoreGroups, 'ledger'>>(sender: Sender, groups: G): G {
+  return { ...groups, ledger: { ...groups.ledger, pilotArm: pilotArmOnWorkers(sender) } };
+}
+
 function vectorGroups(sender: Sender, inProcess: VectorReads): Pick<StoreGroups, 'vectors'> {
   return {
     vectors: {
@@ -173,7 +192,7 @@ export function workerSqliteStore(
     ...inProcess,
     ...onWorkers<WorkerBase>(sender, 'base', WORKER_OPS.base, inProcess),
     ...vectorGroups(sender, inProcess.vectors),
-    ...plainGroups(sender, inProcess),
+    ...withPilotArm(sender, plainGroups(sender, inProcess)),
     readiness: probing(
       hippoRoot,
       onWorkers(sender, 'readiness', WORKER_OPS.readiness, inProcess.readiness),
@@ -254,7 +273,7 @@ export function readerStoresFor(
   executorOpts: ExecutorOptions = {},
 ): GlobalStores {
   if (runsOffLoop(served)) return globalStoresFor(served, { ...executorOpts, readOnly: true });
-  const runtime = new StoreRuntime({ readOnly: true });
+  const runtime = new StoreRuntime({ readOnly: true, sealed: executorOpts.sealed });
   const { strength, lossAversionRatio, fakeNowMs } = executorOpts;
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, busyWaitMs: SERVER_DB_WAIT_MS };
   return {

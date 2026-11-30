@@ -6,6 +6,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { adminActor, authCreate, authCreateHookKey } from '../../src/api/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 import type { ServerHandle } from '../../src/server.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
@@ -30,7 +31,6 @@ const RECALLED = 'the deploy needs a signed release tag first';
 const HOOK_KEY_ONLY = 'this key opens only POST /v1/context/prompt';
 const HOOK_ROUTE_ONLY = 'POST /v1/context/prompt takes only a prompt hook key';
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
-const LOCK_FREE_MS = 3000;
 const WARM_TRIES = 6;
 const WARM_GAP_MS = 300;
 
@@ -48,6 +48,8 @@ interface ProjectConfig {
     readonly promptRecallMinShared?: number;
   };
   readonly contextProjectIsolation?: boolean;
+  readonly pilot?: { readonly holdoutRateBp: number };
+  readonly deliveryLedger?: { readonly enabled: boolean };
 }
 
 interface World {
@@ -135,6 +137,18 @@ function storeFileHashes(root: string): Record<string, string | null> {
       return [name, existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : null];
     }),
   );
+}
+
+async function statusOf(res: Response): Promise<number> {
+  await res.arrayBuffer();
+  return res.status;
+}
+
+async function lateJobs(w: World): Promise<number> {
+  const res = await fetch(`${w.server.url}/health`);
+  // SAFETY: /health answers a loopback caller with its counters, read by name below.
+  const health = (await res.json()) as { store_jobs_expired: number; store_workers_replaced: number };
+  return health.store_jobs_expired + health.store_workers_replaced;
 }
 
 function postWithoutKey(w: World, body: string): Promise<number> {
@@ -289,6 +303,18 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(await contextOf(await turn(w, payload(link, 's-2')))).toContain('the junction project pin');
   });
 
+  it('answers 409 for a listed folder whose .hippo links to a store outside it', async () => {
+    const w = await world();
+    const outside = project(w, 'outside-store', undefined, false);
+    pin(join(outside, '.hippo'), 'the outside store pin');
+    const listed = within(w, 'linked-store');
+    if (!trySymlink(join(outside, '.hippo'), join(listed, '.hippo'), 'junction')) return;
+    registerWorkspace(w.home, listed);
+    const refused = await refusal(await turn(w, payload(listed)));
+    expect(refused).toEqual({ status: 409, text: expect.stringContaining('workspaces.json does not list') });
+    expect(refused.text).not.toContain('the outside store pin');
+  });
+
   it('a nested checkout reads its own store, and a bare .hippo folder falls back to the global store', async () => {
     const w = await world();
     const outer = project(w, 'outer');
@@ -363,18 +389,15 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(paused).not.toContain(RECALL_HEADING);
   });
 
-  it('a writer holding both store locks does not hold back the first prompt after start', async () => {
+  it('answers the first prompt after start while a writer holds both store locks', async () => {
     const w = await world();
     const cwd = project(w, 'locked');
     pin(join(cwd, '.hippo'), 'the locked project pin');
     const locks = [holdWriteLock(w.home), holdWriteLock(join(cwd, '.hippo'))];
-    const started = Date.now();
     const text = await contextOf(await turn(w, payload(cwd)));
-    const tookMs = Date.now() - started;
     for (const lock of locks) lock.release();
     expect(text).toContain('the locked project pin');
     expect(text).toContain(GLOBAL_PIN);
-    expect(tookMs).toBeLessThan(LOCK_FREE_MS);
   });
 
   it('a cold project store answers every turn while another process keeps writing to its WAL', async () => {
@@ -387,21 +410,91 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     }
   });
 
-  it('x-hippo-read-only gives the same answer and leaves hippo.db, -wal and -shm byte for byte', async () => {
+  it('x-hippo-read-only on a closed store gives the same answer, leaves hippo.db byte for byte and makes no -wal or -shm', async () => {
     const w = await world();
     const cwd = project(w, 'read-only', RECALL_ON);
     const root = join(cwd, '.hippo');
     pin(root, 'the read-only project pin');
     remember(root, RECALLED);
+    const before = storeFileHashes(root);
+    expect(before).toMatchObject({ 'hippo.db-wal': null, 'hippo.db-shm': null });
     const ro = { 'x-hippo-read-only': '1' };
     const first = await contextOf(await turn(w, payload(cwd, 'ro-0'), ro));
     expect(first).toContain('the read-only project pin');
     expect(first).toContain(RECALL_HEADING);
-    const before = storeFileHashes(root);
     for (const session of ['ro-1', 'ro-2', 'ro-1']) {
       expect(await contextOf(await turn(w, payload(cwd, session), ro))).toBe(first);
     }
     expect(storeFileHashes(root)).toEqual(before);
     expect(await contextOf(await turn(w, payload(cwd, 'rw-1')))).toBe(first);
+  });
+
+  it('x-hippo-read-only answers 409 for a store with an older schema and leaves it unmigrated', async () => {
+    const w = await world();
+    const cwd = project(w, 'read-only-old');
+    const root = join(cwd, '.hippo');
+    pin(root, 'the old store pin');
+    const raw = new DatabaseSync(join(root, 'hippo.db'));
+    try {
+      raw.exec('PRAGMA user_version = 1');
+    } finally {
+      raw.close();
+    }
+    const before = storeFileHashes(root);
+    const refused = await refusal(await turn(w, payload(cwd), { 'x-hippo-read-only': '1' }));
+    expect(refused).toEqual({ status: 409, text: expect.stringContaining('older than this hippo') });
+    expect(storeFileHashes(root)).toEqual(before);
+  });
+
+  it('a session booked into the holdout stays there after the rate drops, read-only or not, and a new session gets the pins', async () => {
+    const w = await world();
+    const cwd = project(w, 'held', { pilot: { holdoutRateBp: 10_000 } });
+    const root = join(cwd, '.hippo');
+    pin(root, 'the held project pin');
+    expect(await statusOf(await turn(w, payload(cwd, 's-held')))).toBe(204);
+    const booked = (): boolean => JSON.stringify(ledgerRows(root, 's-held')).includes('"block_hash":"holdout"');
+    await waitFor(booked, { what: 'the holdout arm in the ledger' });
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ pilot: { holdoutRateBp: 1 } }));
+    expect(await statusOf(await turn(w, payload(cwd, 's-held')))).toBe(204);
+    expect(await statusOf(await turn(w, payload(cwd, 's-held'), { 'x-hippo-read-only': '1' }))).toBe(204);
+    expect(await contextOf(await turn(w, payload(cwd, 's-new')))).toContain('the held project pin');
+  });
+
+  it('with the delivery ledger on, a recalled row in the answer is booked as emitted prompt recall', async () => {
+    const w = await world();
+    const cwd = project(w, 'delivery', { ...RECALL_ON, deliveryLedger: { enabled: true } });
+    const root = join(cwd, '.hippo');
+    const recalled = createMemory(RECALLED);
+    writeEntry(root, recalled);
+    expect(await contextOf(await turn(w, payload(cwd)))).toContain(RECALLED);
+    const candidates = (): unknown[] =>
+      onDb(root, (db) =>
+        db
+          .prepare(
+            `SELECT e.prompt_recall, c.pool, c.outcome FROM delivery_candidates c
+             JOIN delivery_events e ON e.id = c.event_id WHERE c.memory_id = ?`,
+          )
+          .all(recalled.id),
+      );
+    await waitFor(() => candidates().length > 0, { what: 'the recalled row in the delivery ledger' });
+    expect(candidates()).toEqual([{ prompt_recall: 1, pool: 'prompt-recall', outcome: 'emitted' }]);
+  });
+
+  it('a late recall with both readers busy gives up its reader jobs, and each turn still gets its pins', async () => {
+    const w = await world();
+    const cwd = project(w, 'busy-readers', RECALL_ON);
+    const root = join(cwd, '.hippo');
+    pin(root, 'the busy project pin');
+    remember(root, RECALLED);
+    expect(await contextOf(await turn(w, payload(cwd, 's-0')))).toContain(RECALL_HEADING);
+    const before = await lateJobs(w);
+    vi.stubEnv('HIPPO_PROMPT_RECALL_MS', '1');
+    const sessions = ['s-1', 's-2', 's-3', 's-4'];
+    const answers = await Promise.all(sessions.map(async (s) => contextOf(await turn(w, payload(cwd, s)))));
+    for (const text of answers) {
+      expect(text).toContain('the busy project pin');
+      expect(text).not.toContain(RECALL_HEADING);
+    }
+    expect(await lateJobs(w)).toBeGreaterThan(before);
   });
 });

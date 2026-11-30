@@ -1,18 +1,14 @@
 import type { Context } from './types.js';
 import { strengthOf } from './types.js';
 import type { ContextOptions, ContextResult } from './context/context-types.js';
-import {
-  assembleContext,
-  assembleHookContext,
-  DEFAULT_CONTEXT_BUDGET,
-  type HookSelections,
-} from './context/context.js';
+import { assembleContext, DEFAULT_CONTEXT_BUDGET } from './context/context.js';
 import { contextCost } from './context/context-render.js';
 import { flushDeliveryRecorder, ledgerReachOf, startDeliveryRecorder } from './ledger-db.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
-import { DeadlineError, withDeadline } from '../base/util/deadline.js';
+import { withDeadline } from '../base/util/deadline.js';
+import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
 
@@ -39,6 +35,7 @@ export interface ClaudeHookRecall {
   readonly on: boolean;
   readonly budgetMs: number;
   readonly pause: RecallPause;
+  readonly within: (limits: RequestLimits) => Context;
 }
 
 export interface ClaudeHookTurn {
@@ -83,9 +80,10 @@ async function hookText(
     ctx.config.pinnedInject.promptRecall === true &&
     (session.prompt ?? '').trim() !== '' &&
     !turn.recall.pause.paused(Date.now());
-  const picked = recallOn
-    ? await withRecall(ctx, turn.recall, pinsOpts, options(session.prompt))
-    : { pins: await assembleContext(ctx, pinsOpts), recall: undefined };
+  const [pins, recall] = await Promise.all([
+    assembleContext(ctx, pinsOpts),
+    recallOn ? recallWithin(turn.recall, options(session.prompt)) : undefined,
+  ]);
   const view: ContextView = {
     config: ctx.config,
     tenantId: ctx.tenantId,
@@ -95,29 +93,28 @@ async function hookText(
     pinnedOnly: true,
     framing: HOOK_FRAMING,
     rec,
-    result: picked.pins,
+    result: pins,
     reach,
     now,
     strength: strengthOf(ctx),
     skipUnchanged: turn.dedupe ? undefined : false,
   };
-  return claudeHookText(view, picked.recall);
+  return claudeHookText(view, recall);
 }
 
-async function withRecall(
-  ctx: Context,
+async function recallWithin(
   recall: ClaudeHookRecall,
-  pinsOpts: ContextOptions,
   recallOpts: ContextOptions,
-): Promise<HookSelections | { pins: ContextResult; recall: undefined }> {
+): Promise<ContextResult | undefined> {
+  const deadline = new RequestDeadline(Date.now() + recall.budgetMs);
   try {
-    return await withDeadline(recall.budgetMs, () =>
-      assembleHookContext(ctx, pinsOpts, recallOpts),
+    return await withDeadline(recall.budgetMs, (signal) =>
+      assembleContext(recall.within({ deadline, signal }), recallOpts),
     );
   } catch (err) {
-    if (!(err instanceof DeadlineError)) throw err;
+    if (Date.now() < deadline.at) throw err;
     recall.pause.late(Date.now());
-    return { pins: await assembleContext(ctx, pinsOpts), recall: undefined };
+    return undefined;
   }
 }
 

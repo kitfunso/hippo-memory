@@ -80,6 +80,7 @@ export interface WorkerInit {
    * holds. */
   readonly pinned?: boolean;
   readonly readOnly?: boolean;
+  readonly sealed?: boolean;
   /** Stored vectors a store holds before the pinned reader builds its graph;
    * VECTOR_GRAPH_THRESHOLD when omitted. */
   readonly vectorGraphThreshold?: number | undefined;

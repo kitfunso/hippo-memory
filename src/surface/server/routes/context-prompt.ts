@@ -4,6 +4,7 @@ import { claudeHookTurn, PROMPT_RECALL_MS } from '../../../api/claude-hook.js';
 import type { HippoConfig } from '../../../base/config/config.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
 import type { HippoStore } from '../../../base/ports/store.js';
+import type { StoreGroups } from '../../../base/ports/store-index.js';
 import {
   activeScopeOf,
   envBodyTimeoutMs,
@@ -11,7 +12,7 @@ import {
   flagSpelling,
 } from '../../../base/util/env.js';
 import { isJsonString } from '../../../base/util/json.js';
-import { RequestDeadline } from '../../../base/util/request-scope.js';
+import { RequestDeadline, type RequestLimits } from '../../../base/util/request-scope.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import { bodyDeadlineMs, isHeaderString, readBody, sendJson } from '../../http/http-util.js';
 import { defaultReach } from '../../open-store.js';
@@ -77,11 +78,16 @@ export async function promptHookCaller(
   return buildContextWithAuth(req, { ...opts, store: keyReader(opts) }, 'prompt-hook');
 }
 
+interface HookScope {
+  readonly caller: Context;
+  readonly opts: ResolvedServeOptions;
+  readonly target: HookTarget;
+  readonly headers: HookHeaders;
+}
+
 function hookContext(
-  caller: Context,
-  opts: ResolvedServeOptions,
-  target: HookTarget,
-  headers: HookHeaders,
+  { caller, opts, target, headers }: HookScope,
+  limits?: RequestLimits,
 ): Context {
   const { promptHook } = opts;
   const configAt = (root: string): HippoConfig => {
@@ -90,25 +96,29 @@ function hookContext(
     const activeScope = headers.scope ?? undefined;
     return { ...config, runtime: { ...config.runtime, readOnly, activeScope } };
   };
-  const stores = promptHook.storesAt(target.root);
   const config = configAt(target.root);
   const readOnly = config.runtime?.readOnly === true;
-  const books = readOnly ? stores.reader : stores.writer;
+  const readerAt = (root: string): HippoStore & StoreGroups => {
+    const stores = promptHook.storesAt(root, limits);
+    return readOnly ? stores.sealedReader : stores.reader;
+  };
+  const reader = readerAt(target.root);
+  const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
   const ledger = {
-    ledger: budgetedLedger(books.ledger, opts.detached, readOnly),
-    folderFiles: stores.reader.folderFiles,
+    ledger: budgetedLedger({ books: books.ledger, reads: reader.ledger }, opts.detached, readOnly),
+    folderFiles: reader.folderFiles,
     config,
   };
   const reach = defaultReach({
     hippoRoot: target.root,
-    store: stores.reader,
-    openGlobal: (root) => promptHook.storesAt(root).reader,
+    store: reader,
+    openGlobal: readerAt,
     host: promptHook.host,
   });
   const embedderFor = caller.infra.embedderFor;
   return {
     ...caller,
-    store: stores.reader,
+    store: reader,
     config,
     reach: contextReach(reach, configAt, embedderFor, ledger),
   };
@@ -126,7 +136,8 @@ async function hookTurnText(
   }
   const target = hookTarget(cwd);
   if (target === null) return '';
-  return claudeHookTurn(hookContext(ctx, opts, target, headers), {
+  const scope: HookScope = { caller: ctx, opts, target, headers };
+  return claudeHookTurn(hookContext(scope), {
     stdinText,
     project: ctx.infra.machine.projectIdentity(cwd),
     scope: headers.scope,
@@ -134,6 +145,7 @@ async function hookTurnText(
       on: !headers.recallOff,
       budgetMs: envPromptRecallMs() ?? PROMPT_RECALL_MS,
       pause: opts.promptHook.recall,
+      within: (limits) => hookContext(scope, limits),
     },
     dedupe: !headers.dedupeOff,
   });

@@ -1,5 +1,5 @@
 import type { Ledger } from '../../base/ports/store/ledger.js';
-import { hashArm } from '../../base/session/pilot-arm.js';
+import { hashArm, type PilotArm } from '../../base/session/pilot-arm.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
@@ -24,21 +24,39 @@ function within<T>(
   return Promise.race([settled, late]).finally(() => clearTimeout(timer));
 }
 
-export function budgetedLedger(ledger: Ledger, detached: DetachedWork, readOnly: boolean): Ledger {
+export interface HookLedgers {
+  readonly books: Ledger;
+  readonly reads: Ledger;
+}
+
+async function storedOrHashArm(
+  reads: Ledger,
+  args: Parameters<Ledger['pilotArm']>,
+): Promise<PilotArm> {
+  const [tenantId, sessionId, rateBp, opts] = args;
+  try {
+    return await reads.pilotArm(tenantId, sessionId, rateBp, { ...opts, write: false });
+  } catch (err) {
+    log.warn(`prompt hook ledger arm read failed: ${errorMessage(err)}`, errorFields(err));
+    return hashArm(sessionId, rateBp);
+  }
+}
+
+export function budgetedLedger(
+  { books, reads }: HookLedgers,
+  detached: DetachedWork,
+  readOnly: boolean,
+): Ledger {
   return {
-    recordTurn: (turn) => within(ledger.recordTurn(turn), undefined, 'write', detached),
+    recordTurn: (turn) => within(books.recordTurn(turn), undefined, 'write', detached),
     lastSent: (tenantId, sessionId, surface) =>
-      within(ledger.lastSent(tenantId, sessionId, surface), null, 'read', detached),
-    pilotArm: async (tenantId, sessionId, rateBp, opts) =>
-      readOnly
-        ? hashArm(sessionId, rateBp)
-        : within(
-            ledger.pilotArm(tenantId, sessionId, rateBp, opts),
-            hashArm(sessionId, rateBp),
-            'arm',
-            detached,
-          ),
+      within(books.lastSent(tenantId, sessionId, surface), null, 'read', detached),
+    pilotArm: async (...args) => {
+      const stored = await storedOrHashArm(reads, args);
+      if (readOnly || !args[3].write) return stored;
+      return within(books.pilotArm(...args), stored, 'arm', detached);
+    },
     replaceRereads: (tenantId, sessionId, calls) =>
-      ledger.replaceRereads(tenantId, sessionId, calls),
+      books.replaceRereads(tenantId, sessionId, calls),
   };
 }
