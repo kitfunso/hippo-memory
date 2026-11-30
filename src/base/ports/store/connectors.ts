@@ -19,8 +19,8 @@ export interface ConnectorEvents {
    * out. A hold outlives a restart and covers every process on the store. Use it for a delivery that
    * writes nothing, and for one that writes when the store sets no `heldWrites`. */
   claimDelivery(claim: DeliveryClaim): Promise<boolean>;
-  /** Frees a hold whose delivery failed, so the sender's retry gets through.
-   * @deprecated Core no longer calls it; it goes in the next major. */
+  /** Frees a hold whose delivery failed, so the sender's retry gets through. Core calls it for a
+   * store that sets no `heldWrites`. */
   releaseDelivery(connector: ConnectorEvent['connector'], key: string): Promise<void>;
   /** The tenant the connector's routing rows name for the query, else how many rows a match
    * could have come from. */

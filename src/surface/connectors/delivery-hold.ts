@@ -1,10 +1,11 @@
 import type { ServerResponse } from 'node:http';
 import { DeliveryHeldError } from '../../base/errors/delivery-held.js';
 import type { ConnectorEvents, DeliveryClaim, HeldWrites } from '../../base/ports/store.js';
+import { errorFields, log } from '../../base/util/log.js';
 import { sendJson } from '../http/http-util.js';
 
 export interface HoldStore {
-  readonly connectorEvents: Pick<ConnectorEvents, 'claimDelivery'>;
+  readonly connectorEvents: Pick<ConnectorEvents, 'claimDelivery' | 'releaseDelivery'>;
   readonly heldWrites?: HeldWrites | undefined;
 }
 
@@ -25,7 +26,12 @@ export class DeliveryHold {
     const writes = this.#store.heldWrites;
     if (writes === undefined) {
       await this.#take();
-      return plain();
+      try {
+        return await plain();
+      } catch (err) {
+        await this.#free();
+        throw err;
+      }
     }
     const result = await held(writes, this.#claim);
     this.#taken = true;
@@ -43,6 +49,13 @@ export class DeliveryHold {
       throw new DeliveryHeldError(this.#claim.connector);
     }
     this.#taken = true;
+  }
+
+  async #free(): Promise<void> {
+    const { connector, key } = this.#claim;
+    await this.#store.connectorEvents.releaseDelivery(connector, key).catch((err) => {
+      log.warn(`${connector} webhook: could not free the hold of a failed write`, errorFields(err));
+    });
   }
 }
 

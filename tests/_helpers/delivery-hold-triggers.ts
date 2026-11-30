@@ -24,6 +24,16 @@ export function mendWritesAndFreeing(root: string, table: string): void {
   onRoot(root, (db) => db.exec(`DROP TRIGGER fail_${table}; DROP TRIGGER hold_stuck;`));
 }
 
+export function breakWrites(root: string, table: string): void {
+  onRoot(root, (db) =>
+    db.exec(`CREATE TRIGGER fail_${table} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'write failed'); END;`),
+  );
+}
+
+export function mendWrites(root: string, table: string): void {
+  onRoot(root, (db) => db.exec(`DROP TRIGGER fail_${table};`));
+}
+
 export function holdCount(root: string, keyLike: string): number {
   return onRoot(
     root,
