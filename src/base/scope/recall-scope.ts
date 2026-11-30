@@ -166,8 +166,8 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
 /**
  * Throws BadRequestError for a scope no key can be granted or ungranted: a scope over 256
  * characters, a personal scope and a padded one on `'grant'` only (an ungrant takes the text as
- * stored, so an older grant can still be removed), and any scope that is not restricted on both. The check `POST
- * /v1/auth/keys/:id/grants` runs, for an add-on that grants scopes of its own.
+ * stored, so an older grant can still be removed), and any scope that is not restricted on both.
+ * The check `POST /v1/auth/keys/:id/grants` runs, for an add-on that grants scopes of its own.
  */
 export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): void {
   if (op === 'grant' && scope.length > MAX_ID_LEN) {

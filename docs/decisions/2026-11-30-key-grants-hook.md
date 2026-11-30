@@ -25,6 +25,7 @@ D3. A hook failure is a 503, `key grants unavailable`.
 
 D7. `assertGrantableScope(scope, op)` is exported from `hippo-memory/server`.
 - `changeGrant` uses it, so `POST /v1/auth/keys/:id/grants` and an add-on that grants scopes refuse the same scopes with the same text. A scope over `MAX_ID_LEN` (256 characters), a personal scope and a padded scope are refused on grant only, and a scope that is not restricted on both.
+- `hippo auth grant` refuses a scope over 256 characters too, as the route already did. A longer grant already stored still reads and can still be ungranted.
 - Rejected: copy the rule into the add-on. The two copies would drift.
 
 D8. One deadline helper, `deadlineMsOr(set, fallback)` in `src/base/util/deadline.ts`.
