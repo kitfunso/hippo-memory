@@ -4,4 +4,4 @@
 
 ### Changed
 
-- **Store port:** `writeConnectorEntry`, `archiveConnectorEntry`, `markEventSeen` and `parkDeadLetter` take an optional `claim`. An add-on store must honour it: take the hold in the write's own transaction, and reject a held key with `DeliveryHeldError` (store-kit). `releaseDelivery` is deprecated: core no longer calls it, and it goes in the next major.
+- **Store port:** a new optional group `heldWrites` holds the four connector writes (`writeConnectorEntry`, `archiveConnectorEntry`, `markEventSeen` and `parkDeadLetter`) with a required `claim`. A store sets it when each write takes the claim's hold in the write's own transaction and rejects a held key with `DeliveryHeldError` (store-kit); `runStoreConformance` checks it. The four plain methods keep their signatures. A store without `heldWrites` keeps working: a delivery takes its hold with `claimDelivery` before it writes. `releaseDelivery` is deprecated: core no longer calls it, and it goes in the next major.
