@@ -208,6 +208,29 @@ describe('readDeliveryEvidence', () => {
     expect(got.toolFailures).toEqual([{ eventId: failure, ts: expect.any(String), failureId: 12, toolUseId: 'tu-1' }]);
   });
 
+  it('reads a store from before the tool call columns and lists no tool failure', () => {
+    const turn = write(event('s1', { candidates: [row('m1')] }));
+    const db = openLedger();
+    try {
+      db.exec('DROP INDEX idx_delivery_events_tool_call');
+      db.exec('ALTER TABLE delivery_events DROP COLUMN tool_use_id');
+      db.exec('ALTER TABLE delivery_events DROP COLUMN failure_id');
+      const names = db
+        .prepare('PRAGMA table_info(delivery_events)')
+        .all()
+        .map((c) => c.name);
+      expect(names).not.toContain('tool_use_id');
+      expect(names).not.toContain('failure_id');
+      const got = readDeliveryEvidence(db, 'default', 's1');
+      expect(got.turns.map((t) => t.eventId)).toEqual([turn]);
+      expect(got.turns[0]?.ids.map((i) => i.memoryId)).toEqual(['m1']);
+      expect(got.toolFailures).toEqual([]);
+      expect(got.gaps).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('gives attributeOutcome nothing to credit while every id is only emitted', () => {
     write(event('s1', { candidates: [row('m1')] }));
     const verdict = attributeOutcome(
