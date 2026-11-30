@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 function stubGit(name: string): string {
@@ -43,7 +43,7 @@ describe('processGit lookup', () => {
     const second = stubGit('second');
     vi.stubEnv('PATH', [join(root, 'first'), join(root, 'second')].join(delimiter));
     expect(stubName()).toBe(first.toLowerCase());
-    rmSync(first);
+    rmSync(first, { recursive: true, maxRetries: 10, retryDelay: 100 });
     expect(stubName()).toBe('error ENOENT');
     expect(stubName()).toBe(second.toLowerCase());
   });

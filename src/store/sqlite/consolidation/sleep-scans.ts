@@ -97,7 +97,7 @@ function rowsWithHashes(db: DatabaseSyncLike, hashes: readonly number[]): Memory
 }
 
 const byCreatedThenId = (a: MemoryRow, b: MemoryRow): number =>
-  a.created === b.created ? (a.id < b.id ? -1 : 1) : a.created < b.created ? -1 : 1;
+  a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /** Each (tenant, scope, origin) of a current distilled row, in the order its first row appears
  * by created then id. */
