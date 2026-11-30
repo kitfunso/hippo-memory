@@ -18,9 +18,9 @@ const LEDGER_TABLE_SQL = `SELECT name FROM sqlite_master WHERE type = 'table' AN
 
 const EVENTS_SQL = `
   SELECT id, ts, event_type AS eventType, block_state AS blockState, session_state AS sessionState,
-    tool_use_id AS toolUseId, failure_id AS failureId
+    duplicate_of AS duplicateOf, tool_use_id AS toolUseId, failure_id AS failureId
   FROM delivery_events
-  WHERE tenant_id = ? AND session_id = ? AND duplicate_of IS NULL
+  WHERE tenant_id = ? AND session_id = ?
   ORDER BY ts, id
 `;
 
@@ -28,7 +28,7 @@ const CANDIDATES_SQL = `
   SELECT c.event_id AS eventId, c.memory_id AS memoryId, c.source_store AS sourceStore,
     c.outcome AS outcome
   FROM delivery_candidates c JOIN delivery_events e ON e.id = c.event_id
-  WHERE e.tenant_id = ? AND e.session_id = ? AND e.duplicate_of IS NULL
+  WHERE e.tenant_id = ? AND e.session_id = ?
     AND c.outcome IN ('emitted', 'reused')
   ORDER BY c.event_id, c.memory_id
 `;

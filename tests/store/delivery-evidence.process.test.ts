@@ -70,6 +70,51 @@ describe('readDeliveryEvidence', () => {
     expect(readSession('s1').turns.map((t) => t.eventId)).toEqual([first]);
   });
 
+  it('reads a numbered row that reused an id and its duplicate that emitted it as one turn that emitted it', () => {
+    const base = Date.parse('2026-10-01T00:00:00.000Z');
+    const promptHash = 'bbbbbbbbbbbbbbbb';
+    const numbered = write(
+      event('s1', {
+        promptHash,
+        ts: new Date(base).toISOString(),
+        blockState: 'reused',
+        candidates: [row('m1', { outcome: 'reused' })],
+      }),
+    );
+    write(event('s1', { promptHash, ts: new Date(base + 500).toISOString(), candidates: [row('m1')] }));
+    const got = readSession('s1');
+    expect(got.turns.map((t) => t.eventId)).toEqual([numbered]);
+    expect(got.turns[0]?.ids).toEqual([
+      { memoryId: 'm1', outcome: 'emitted', sourceStore: 'local', confirmation: 'emitted' },
+    ]);
+  });
+
+  it('lists each id once per turn: emitted on the row or any duplicate, else reused', () => {
+    const base = Date.parse('2026-10-01T00:00:00.000Z');
+    const promptHash = 'cccccccccccccccc';
+    write(
+      event('s1', {
+        promptHash,
+        ts: new Date(base).toISOString(),
+        candidates: [row('m-a'), row('m-b', { outcome: 'reused' })],
+      }),
+    );
+    write(
+      event('s1', {
+        promptHash,
+        ts: new Date(base + 500).toISOString(),
+        candidates: [row('m-a', { outcome: 'reused' }), row('m-b', { outcome: 'reused' }), row('m-c')],
+      }),
+    );
+    const got = readSession('s1');
+    expect(got.turns).toHaveLength(1);
+    expect(got.turns[0]?.ids.map((i) => [i.memoryId, i.outcome])).toEqual([
+      ['m-a', 'emitted'],
+      ['m-b', 'reused'],
+      ['m-c', 'emitted'],
+    ]);
+  });
+
   it('keeps sub-agent rows out of the turns and counts them', () => {
     const main = write(event('s1', { candidates: [row('main-memory')] }));
     write(event('s1', { sessionState: 'subagent', candidates: [row('sub-memory')] }));
@@ -188,6 +233,7 @@ describe('assembleDeliveryEvidence', () => {
     eventType: 'prompt-submit',
     blockState: 'sent',
     sessionState: 'payload',
+    duplicateOf: null,
     toolUseId: null,
     failureId: null,
   }));
@@ -210,6 +256,43 @@ describe('assembleDeliveryEvidence', () => {
       { memoryId: 'again', outcome: 'reused', sourceStore: 'local', confirmation: 'emitted' },
     ]);
     expect(got.turns[1]?.ids.map((i) => i.confirmation)).toEqual(['emitted']);
+  });
+
+  it('folds a duplicate row into its numbered turn and never makes it a turn', () => {
+    const rows: DeliveryEventRecord[] = [
+      { ...events[0]!, id: 1, blockState: 'reused' },
+      { ...events[1]!, id: 2, duplicateOf: 1 },
+      { ...events[1]!, id: 3 },
+    ];
+    const got = assembleDeliveryEvidence(
+      's1',
+      rows,
+      [
+        candidate(1, 'shared', 'reused'),
+        candidate(2, 'shared', 'emitted'),
+        candidate(2, 'extra', 'reused'),
+        candidate(3, 'next', 'emitted'),
+      ],
+      [1],
+    );
+    expect(got.turns.map((t) => t.eventId)).toEqual([1, 3]);
+    expect(got.turns[0]?.ids).toEqual([
+      { memoryId: 'shared', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed' },
+      { memoryId: 'extra', outcome: 'reused', sourceStore: 'local', confirmation: 'emitted' },
+    ]);
+    expect(got.turns[1]?.ids.map((i) => i.confirmation)).toEqual(['emitted']);
+    expect(got.gaps).toEqual([]);
+  });
+
+  it('leaves out the candidates of a duplicate whose original is not a turn', () => {
+    const rows: DeliveryEventRecord[] = [
+      { ...events[0]!, id: 1, sessionState: 'subagent' },
+      { ...events[1]!, id: 2, duplicateOf: 1 },
+      { ...events[1]!, id: 3, duplicateOf: 99 },
+    ];
+    const got = assembleDeliveryEvidence('s1', rows, [candidate(2, 'm1', 'emitted'), candidate(3, 'm2', 'emitted')]);
+    expect(got.turns).toEqual([]);
+    expect(got.subagentEvents).toBe(1);
   });
 
   it('carries the links it is given and lists none by default', () => {

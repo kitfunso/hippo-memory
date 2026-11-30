@@ -63,6 +63,7 @@ export interface DeliveryEventRecord {
   eventType: DeliveryEventType;
   blockState: DeliveryBlockState;
   sessionState: DeliverySessionState;
+  duplicateOf: number | null;
   toolUseId: string | null;
   failureId: number | null;
 }
@@ -76,8 +77,11 @@ export interface DeliveryCandidateRecord {
 }
 
 /**
- * The evidence for `sessionId` from its ledger rows. `events` come in `(ts, id)` order and hold no
- * duplicate rows. A confirmed event confirms the ids it emitted; an id it reused stays emitted.
+ * The evidence for `sessionId` from its ledger rows. `events` come in `(ts, id)` order. A row with
+ * `duplicateOf` joins the numbered turn it points at and is never a turn of its own: an id emitted
+ * on the turn or on any of its duplicates is `emitted`, an id only reused stays `reused`, and each
+ * id appears once per turn. A confirmed turn confirms the ids emitted on it or on its duplicates;
+ * a reused id is never confirmed.
  */
 export function assembleDeliveryEvidence(
   sessionId: string,
@@ -87,21 +91,35 @@ export function assembleDeliveryEvidence(
   links: readonly SessionLink[] = [],
 ): DeliveryEvidence {
   const confirmed = new Set(confirms);
-  const idsOf = new Map<number, DeliveredId[]>();
+  const isTurnRow = (e: DeliveryEventRecord) =>
+    e.sessionState !== 'subagent' && e.eventType !== 'tool-failure';
+  const turnOf = new Map<number, number>();
+  for (const e of events) if (e.duplicateOf === null && isTurnRow(e)) turnOf.set(e.id, e.id);
+  for (const e of events) {
+    if (e.duplicateOf !== null && isTurnRow(e) && turnOf.get(e.duplicateOf) === e.duplicateOf) {
+      turnOf.set(e.id, e.duplicateOf);
+    }
+  }
+  const idsOf = new Map<number, Map<string, DeliveredId>>();
   for (const c of candidates) {
-    const ids = idsOf.get(c.eventId) ?? [];
-    ids.push({
-      memoryId: c.memoryId,
-      outcome: c.outcome,
-      sourceStore: c.sourceStore,
-      confirmation: c.outcome === 'emitted' && confirmed.has(c.eventId) ? 'confirmed' : 'emitted',
-    });
-    idsOf.set(c.eventId, ids);
+    const turn = turnOf.get(c.eventId);
+    if (turn === undefined) continue;
+    const ids = idsOf.get(turn) ?? new Map<string, DeliveredId>();
+    if (ids.get(c.memoryId)?.outcome !== 'emitted') {
+      ids.set(c.memoryId, {
+        memoryId: c.memoryId,
+        outcome: c.outcome,
+        sourceStore: c.sourceStore,
+        confirmation: c.outcome === 'emitted' && confirmed.has(turn) ? 'confirmed' : 'emitted',
+      });
+    }
+    idsOf.set(turn, ids);
   }
   const turns: DeliveryTurn[] = [];
   const toolFailures: DeliveryToolFailure[] = [];
   let subagentEvents = 0;
   for (const e of events) {
+    if (e.duplicateOf !== null) continue;
     if (e.sessionState === 'subagent') {
       subagentEvents += 1;
     } else if (e.eventType === 'tool-failure') {
@@ -113,7 +131,13 @@ export function assembleDeliveryEvidence(
       });
     } else {
       const { id: eventId, ts, eventType, blockState } = e;
-      turns.push({ eventId, ts, eventType, blockState, ids: idsOf.get(eventId) ?? [] });
+      turns.push({
+        eventId,
+        ts,
+        eventType,
+        blockState,
+        ids: [...(idsOf.get(eventId)?.values() ?? [])],
+      });
     }
   }
   return {
@@ -122,6 +146,6 @@ export function assembleDeliveryEvidence(
     toolFailures,
     links: [...links],
     subagentEvents,
-    gaps: events.length === 0 ? ['no-ledger-rows'] : [],
+    gaps: events.every((e) => e.duplicateOf !== null) ? ['no-ledger-rows'] : [],
   };
 }
