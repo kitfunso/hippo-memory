@@ -33,7 +33,6 @@ function importClosure(entry: string): string[] {
 describe('light subpath import closures', () => {
   it('hippo-memory/session-text reaches no store, db, server, api or index module', () => {
     const closure = importClosure('entry/session-text.ts');
-    // The walk follows re-exports, so every module the entry names is in it.
     expect(closure).toEqual(
       expect.arrayContaining([
         'surface/capture/transcript.ts',
