@@ -13,6 +13,7 @@ import {
   realGitHubCommitFetcher,
   realGitHubFetcher,
 } from '../../src/surface/connectors/github/octokit-client.js';
+import type { RateLimitInfo } from '../../src/surface/connectors/github/ratelimit.js';
 import { chainText, tokenWindows } from '../_helpers/github-token-leak.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -106,7 +107,11 @@ const FETCHER_LINKS: ReadonlyArray<readonly [string, LinkFor]> = [
   ...EXTRA_LINKS,
 ];
 
-type PageFetcher = (args: { url: string; token: string; listUrl?: string }) => Promise<unknown>;
+type PageFetcher = (args: {
+  url: string;
+  token: string;
+  listUrl?: string;
+}) => Promise<{ readonly rateLimit: RateLimitInfo }>;
 
 const FETCHERS: ReadonlyArray<readonly [string, PageFetcher, string]> = [
   ['realGitHubFetcher', realGitHubFetcher, '[]'],
