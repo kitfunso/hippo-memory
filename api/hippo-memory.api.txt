@@ -160,7 +160,10 @@ entry/store-kit.d.ts: ApiKeyListItem re-export
 entry/store-kit.d.ts: ApiKeyListRow re-export
 entry/store-kit.d.ts: ApiKeyRecord re-export
 entry/store-kit.d.ts: AppendAuditOptions re-export
+entry/store-kit.d.ts: Application re-export
 entry/store-kit.d.ts: AppliedRejection re-export
+entry/store-kit.d.ts: Attribution re-export
+entry/store-kit.d.ts: AttributionReason re-export
 entry/store-kit.d.ts: AuditEvent re-export
 entry/store-kit.d.ts: CallerItems re-export
 entry/store-kit.d.ts: CallerItemsSaved re-export
@@ -188,13 +191,22 @@ entry/store-kit.d.ts: ContextReads re-export
 entry/store-kit.d.ts: ContinuityBlock re-export
 entry/store-kit.d.ts: ContinuityKey re-export
 entry/store-kit.d.ts: CorrectionLink re-export
+entry/store-kit.d.ts: DeliveredId re-export
+entry/store-kit.d.ts: DeliveryCandidateRecord re-export
+entry/store-kit.d.ts: DeliveryConfirmation re-export
+entry/store-kit.d.ts: DeliveryEventRecord re-export
+entry/store-kit.d.ts: DeliveryEvidence re-export
+entry/store-kit.d.ts: DeliveryGap re-export
 entry/store-kit.d.ts: DeliveryHeldError re-export
+entry/store-kit.d.ts: DeliveryToolFailure re-export
+entry/store-kit.d.ts: DeliveryTurn re-export
 entry/store-kit.d.ts: DescendantAdmission re-export
 entry/store-kit.d.ts: Dormant re-export
 entry/store-kit.d.ts: DormantMemory re-export
 entry/store-kit.d.ts: DormantRestoreOutcome re-export
 entry/store-kit.d.ts: DormantRestoreRequest re-export
 entry/store-kit.d.ts: DormantSnapshot re-export
+entry/store-kit.d.ts: DroppedReason re-export
 entry/store-kit.d.ts: EMBEDDING_MODEL_META_KEY re-export
 entry/store-kit.d.ts: EmbeddingIndexState re-export
 entry/store-kit.d.ts: EntryCursor re-export
@@ -224,8 +236,10 @@ entry/store-kit.d.ts: KeyWrites re-export
 entry/store-kit.d.ts: KeysetPosition re-export
 entry/store-kit.d.ts: LIKE_WINDOW_ROWS re-export
 entry/store-kit.d.ts: LIKE_WINDOW_TERMS re-export
+entry/store-kit.d.ts: Label re-export
 entry/store-kit.d.ts: LastRecall re-export
 entry/store-kit.d.ts: LastRecallWrites re-export
+entry/store-kit.d.ts: LedgerReadHandle re-export
 entry/store-kit.d.ts: LegacyStats re-export
 entry/store-kit.d.ts: LiftedRejection re-export
 entry/store-kit.d.ts: ListApiKeysOptions re-export
@@ -238,6 +252,8 @@ entry/store-kit.d.ts: OPTIONAL_GROUPS re-export
 entry/store-kit.d.ts: OTHER_STORE_MARKER re-export
 entry/store-kit.d.ts: OptionalGroup re-export
 entry/store-kit.d.ts: OriginFilter re-export
+entry/store-kit.d.ts: OutcomeEvidence re-export
+entry/store-kit.d.ts: OutcomeSignal re-export
 entry/store-kit.d.ts: OutcomeWrite re-export
 entry/store-kit.d.ts: PROTECTED_ROWS re-export
 entry/store-kit.d.ts: PageRequest re-export
@@ -274,6 +290,7 @@ entry/store-kit.d.ts: SessionEndHandoffRequest re-export
 entry/store-kit.d.ts: SessionEvent re-export
 entry/store-kit.d.ts: SessionEventInput re-export
 entry/store-kit.d.ts: SessionHandoff re-export
+entry/store-kit.d.ts: SessionLink re-export
 entry/store-kit.d.ts: Sessions re-export
 entry/store-kit.d.ts: SnapshotInput re-export
 entry/store-kit.d.ts: StatusCounts re-export
@@ -290,6 +307,7 @@ entry/store-kit.d.ts: TaskSnapshot re-export
 entry/store-kit.d.ts: TenantId re-export
 entry/store-kit.d.ts: TokenSummary re-export
 entry/store-kit.d.ts: TokenUse re-export
+entry/store-kit.d.ts: UnknownReason re-export
 entry/store-kit.d.ts: VectorBackfillQuery re-export
 entry/store-kit.d.ts: VectorCandidateSpec re-export
 entry/store-kit.d.ts: VectorMatch re-export
@@ -304,7 +322,9 @@ entry/store-kit.d.ts: WorkingMemoryItem re-export
 entry/store-kit.d.ts: WorkingMemoryPush re-export
 entry/store-kit.d.ts: WrittenRow re-export
 entry/store-kit.d.ts: ambientRefusal re-export
+entry/store-kit.d.ts: assembleDeliveryEvidence re-export
 entry/store-kit.d.ts: assertWriteRight re-export
+entry/store-kit.d.ts: attributeOutcome re-export
 entry/store-kit.d.ts: auditRowsRead re-export
 entry/store-kit.d.ts: bufferToFloat32 re-export
 entry/store-kit.d.ts: canReadScope re-export
@@ -332,6 +352,7 @@ entry/store-kit.d.ts: passesScopeFilterForRecall re-export
 entry/store-kit.d.ts: physicsSearch re-export
 entry/store-kit.d.ts: rankVectorRows re-export
 entry/store-kit.d.ts: rarestFtsQuery re-export
+entry/store-kit.d.ts: readDeliveryEvidence re-export
 entry/store-kit.d.ts: readerMayChange re-export
 entry/store-kit.d.ts: readerReaches re-export
 entry/store-kit.d.ts: rejectionDigest re-export

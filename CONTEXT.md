@@ -135,6 +135,23 @@ unknown, applied but wrong, or applied with a supporting outcome. A case the evi
 decide is `indeterminate`, with a reason. Application comes only from a label, never from delivery.
 _Avoid_: delivery status, outcome (an outcome is one of the label's signals)
 
+**Delivery evidence**:
+What the delivery ledger says one tenant's session was delivered: its turns in time order with the memory ids each
+emitted or reused (a duplicate fire of a turn adds its ids to that turn, and each id carries the time of the earliest row that confirmed it, else of the earliest row that emitted it, else of the earliest row that reused it), its tool failures, the sub-agent events it leaves out, and the gaps it cannot fill (no rows,
+no table). An id is `emitted` on the ledger's word alone and `confirmed` only when the host's own record agrees with a row that emitted it.
+Read only; `readDeliveryEvidence` returns it.
+_Avoid_: delivery log, ledger dump
+
+**Outcome evidence**:
+One outcome a source system reports for a session's work: the subject, the signal (resolved check, failed check,
+explicit correction, revert, repeated error or unknown), the source and rule, when it was seen, and any outcome it
+reverses. It credits a memory only through `attributeOutcome`: a label names the memory, the session delivered it
+at or before the outcome (the outcome time needs a `T` between the date and the time and a zone of `Z` or
+`+hh:mm`/`-hh:mm`, and must name a real date and time), and the delivery is confirmed. The outcome and
+the delivery evidence must name the same tenant and session, and the delivery evidence must name no gap.
+Every other case is unknown.
+_Avoid_: feedback, credit, result
+
 **Failure log**:
 Every failed tool call the capture-error hook sees, stored as a memory or not: outcome, session,
 tool, the routine rule that skipped it, and hashes of the error, never its text. Kept 90 days.
