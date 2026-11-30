@@ -21,8 +21,9 @@ function addLedgerLinks(db: DatabaseSyncLike): void {
 
 function addGoalSeq(db: DatabaseSyncLike): void {
   if (!tableExists(db, 'goal_stack')) return;
-  if (!tableHasColumn(db, 'goal_stack', 'seq'))
+  if (!tableHasColumn(db, 'goal_stack', 'seq')) {
     db.exec('ALTER TABLE goal_stack ADD COLUMN seq INTEGER');
+  }
   db.exec('UPDATE goal_stack SET seq = rowid WHERE seq IS NULL');
 }
 
