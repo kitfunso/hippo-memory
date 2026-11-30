@@ -320,7 +320,7 @@ const CONNECTOR_ACTOR = 'connector:slack';
 const HELD_TENANT = 'conf-held';
 const OTHER_HELD_TENANT = 'conf-held-other';
 
-async function refusedAsHeld(run: () => Promise<unknown>): Promise<boolean> {
+async function refusedAsHeld<R>(run: () => Promise<R>): Promise<boolean> {
   try {
     await run();
   } catch (err) {
