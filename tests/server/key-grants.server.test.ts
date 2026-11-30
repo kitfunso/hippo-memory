@@ -189,12 +189,12 @@ describe('a keyGrants hook on an owned member key', () => {
     await start({
       keyGrants,
       authResolver: (token) =>
-        token === 'sso-token' ? { tenantId: 'default', subject: 'sso-user', role: 'member' } : null,
+        token === 'resolver-token' ? { tenantId: 'default', subject: 'resolver-user', role: 'member' } : null,
     });
     expect((await recall(admin.plaintext)).status).toBe(200);
     expect((await recall(ownerless.plaintext)).status).toBe(403);
     expect((await recall(localKey())).status).toBe(403);
-    expect((await recall('sso-token')).status).toBe(403);
+    expect((await recall('resolver-token')).status).toBe(403);
     expect(seen).toHaveLength(0);
   });
 
