@@ -43,6 +43,7 @@ export type UnknownReason =
   | 'no-delivery-evidence'
   | 'observed-at-invalid'
   | 'delivery-unconfirmed'
+  | 'delivered-after-outcome'
   | 'not-delivered';
 
 export type AttributionReason = UnknownReason | 'confirmed-delivery';
@@ -83,6 +84,16 @@ function refusal(
     return 'observed-at-invalid';
   }
   return null;
+}
+
+function unknownReason(
+  candidateIds: readonly string[],
+  dropped: Attribution['dropped'],
+): UnknownReason {
+  if (candidateIds.length > 0) return 'delivery-unconfirmed';
+  return dropped.every((d) => d.reason === 'delivered-after-outcome')
+    ? 'delivered-after-outcome'
+    : 'not-delivered';
 }
 
 interface Delivered {
@@ -138,6 +149,5 @@ export function attributeOutcome(
   if (creditedIds.length > 0) {
     return { status: 'linked', creditedIds, candidateIds, dropped, reason: 'confirmed-delivery' };
   }
-  const reason = candidateIds.length > 0 ? 'delivery-unconfirmed' : 'not-delivered';
-  return { ...unknown(reason), candidateIds, dropped };
+  return { ...unknown(unknownReason(candidateIds, dropped)), candidateIds, dropped };
 }

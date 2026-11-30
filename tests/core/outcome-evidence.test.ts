@@ -112,6 +112,27 @@ describe('attributeOutcome', () => {
     expect(exact.creditedIds).toEqual(['late']);
   });
 
+  it('names delivered-after-outcome when every label id was delivered only after the outcome', () => {
+    const delivered = deliveries([T3, [id('a', 'confirmed'), id('b', 'confirmed')]]);
+    expect(attributeOutcome(outcome({ observedAt: T2 }), delivered, label(['a', 'b']))).toEqual({
+      status: 'unknown',
+      creditedIds: [],
+      candidateIds: [],
+      dropped: [
+        { memoryId: 'a', reason: 'delivered-after-outcome' },
+        { memoryId: 'b', reason: 'delivered-after-outcome' },
+      ],
+      reason: 'delivered-after-outcome',
+    });
+  });
+
+  it('names not-delivered when a dropped label id was never delivered at all', () => {
+    const delivered = deliveries([T3, [id('late', 'confirmed')]]);
+    const got = attributeOutcome(outcome({ observedAt: T2 }), delivered, label(['late', 'ghost']));
+    expect(got.reason).toBe('not-delivered');
+    expect(got.dropped.map((d) => d.reason)).toEqual(['delivered-after-outcome', 'not-delivered']);
+  });
+
   it('credits an id whose earliest delivery was emitted only when a later one before the outcome was confirmed', () => {
     const delivered = deliveries(
       [T0, [id('m1', 'emitted')]],
