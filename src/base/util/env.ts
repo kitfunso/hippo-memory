@@ -354,7 +354,7 @@ export const envSlackSigningSecret = text('SLACK_SIGNING_SECRET');
 export const envSlackSigningSecretPrevious = text('SLACK_SIGNING_SECRET_PREVIOUS');
 export const envSlackSigningSecretPreviousUntil = text('SLACK_SIGNING_SECRET_PREVIOUS_UNTIL');
 export const envSlackAllowUnknownTeamFallback = bool('SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK');
-export const envGitHubToken = text('GITHUB_TOKEN');
+export const envGitHubToken = trimmedText('GITHUB_TOKEN');
 export const envGitHubWebhookSecret = text('GITHUB_WEBHOOK_SECRET');
 export const envGitHubWebhookSecretPrevious = text('GITHUB_WEBHOOK_SECRET_PREVIOUS');
 export const envGitHubWebhookSecretPreviousUntil = text('GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL');
@@ -365,3 +365,6 @@ export const envGitHubAllowUnknownInstallationFallback = bool(
 );
 export const envGitHubEnterpriseUrl = trimmedText('GITHUB_ENTERPRISE_URL');
 export const envGitHubEnterpriseBareRefsHost = trimmedText('GITHUB_ENTERPRISE_BARE_REFS_HOST');
+export const envGitHubAppId = trimmedText('GITHUB_APP_ID');
+export const envGitHubAppPrivateKeyFile = trimmedText('GITHUB_APP_PRIVATE_KEY_FILE');
+export const envGitHubAppInstallationId = trimmedText('GITHUB_APP_INSTALLATION_ID');

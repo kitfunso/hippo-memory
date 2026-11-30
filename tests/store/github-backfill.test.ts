@@ -17,6 +17,7 @@ import { backfillRepo } from '../../src/surface/connectors/github/backfill.js';
 import {
   GitHubFetchError,
   realGitHubFetcher,
+  staticTokenSource,
   type GitHubFetcher,
   type GitHubBackfillPage,
 } from '../../src/surface/connectors/github/octokit-client.js';
@@ -225,7 +226,7 @@ describe('backfillRepo', () => {
     const r = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher,
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
 
     expect(r.ingested.issues).toBe(3);
@@ -269,17 +270,14 @@ describe('backfillRepo', () => {
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(buildPlan()),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
     const r2 = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(buildPlan()),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
 
-    // Second run sees zero new memories — every event already in
-    // github_event_log returns 'duplicate' from ingestEvent and is NOT
-    // counted in `ingested`.
     expect(r2.ingested.issues).toBe(0);
     expect(r2.ingested.issueComments).toBe(0);
     expect(r2.ingested.prReviewComments).toBe(0);
@@ -294,9 +292,9 @@ describe('backfillRepo', () => {
         {
           items: [
             issueItem(1, '2026-05-01T10:00:00Z'),
-            issueItem(2, '2026-05-02T10:00:00Z', /* isPr */ true),
+            issueItem(2, '2026-05-02T10:00:00Z', true),
             issueItem(3, '2026-05-03T10:00:00Z'),
-            issueItem(4, '2026-05-04T10:00:00Z', /* isPr */ true),
+            issueItem(4, '2026-05-04T10:00:00Z', true),
             issueItem(5, '2026-05-05T10:00:00Z'),
           ],
           next: null,
@@ -309,12 +307,11 @@ describe('backfillRepo', () => {
     const r = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher,
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
 
     expect(r.ingested.issues).toBe(3);
     const entries = loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:github'));
-    // Only the 3 non-PR items should have produced memories.
     expect(entries).toHaveLength(3);
     const refs = entries.map((e) => e.artifactRef).sort();
     expect(refs).toEqual([`github://${REPO}/issue/1`, `github://${REPO}/issue/3`, `github://${REPO}/issue/5`]);
@@ -323,7 +320,6 @@ describe('backfillRepo', () => {
   it('4. rate-limit pause: sleeps and retries the same URL', async () => {
     let pageCallCount = 0;
     const fetcher: GitHubFetcher = async ({ url }) => {
-      // Only the issues stream uses rate-limit theatrics; the others go empty.
       if (!url.includes('/issues') || url.includes('/issues/comments')) {
         return emptyPage();
       }
@@ -346,7 +342,7 @@ describe('backfillRepo', () => {
     const r = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher,
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       sleepMs: async (ms) => {
         sleeps.push(ms);
       },
@@ -361,15 +357,11 @@ describe('backfillRepo', () => {
   it('5. crash mid-stream-2 leaves stream-2 HWM unchanged but stream-1 advances', async () => {
     const fetcher: GitHubFetcher = async ({ url }) => {
       if (url.includes('/issues/comments')) {
-        // Mid-stream-2 server error. Throws BEFORE returning. The drain
-        // loop propagates this; stream 2 never reaches the writeOneHwm
-        // call, so its HWM stays NULL while stream 1's is committed.
         throw new GitHubFetchError(500, 'boom', url);
       }
       if (url.includes('/pulls/comments')) {
         return emptyPage();
       }
-      // Issues stream
       return {
         items: [issueItem(1, '2026-05-01T10:00:00Z')],
         next: null,
@@ -381,16 +373,13 @@ describe('backfillRepo', () => {
       backfillRepo(ctx(root), {
         repoFullName: REPO,
         fetcher,
-        token: 't',
+        tokenSource: staticTokenSource('t'),
       }),
     ).rejects.toThrow(GitHubFetchError);
 
     const row = readCursorRow(root);
-    // Stream 1 fully drained -> HWM advanced.
     expect(row?.issues_hwm).toBe('2026-05-01T10:00:00Z');
-    // Stream 2 errored -> HWM never written.
     expect(row?.issue_comments_hwm).toBeNull();
-    // Stream 3 never reached.
     expect(row?.pr_review_comments_hwm).toBeNull();
   });
 
@@ -407,7 +396,7 @@ describe('backfillRepo', () => {
     const r = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher,
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       maxPerStream: 5,
     });
 
@@ -417,7 +406,6 @@ describe('backfillRepo', () => {
   });
 
   it('7. resume: existing HWM appears as ?since= in the issues URL', async () => {
-    // Seed an existing HWM.
     const seed = openHippoDb(root);
     try {
       seed
@@ -436,7 +424,7 @@ describe('backfillRepo', () => {
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher,
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
 
     const issuesCall = capture.calls.find((c) => c.url.includes('/issues?') && !c.url.includes('/issues/comments'));
@@ -449,7 +437,7 @@ describe('backfillRepo', () => {
     const r = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher,
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
 
     expect(r.ingested.issues).toBe(0);
@@ -457,8 +445,6 @@ describe('backfillRepo', () => {
     expect(r.ingested.prReviewComments).toBe(0);
 
     const row = readCursorRow(root);
-    // No row at all (or all-null). Either is acceptable since nothing was
-    // written; the HWMs stay effectively null.
     if (row) {
       expect(row.issues_hwm).toBeNull();
       expect(row.issue_comments_hwm).toBeNull();
@@ -479,7 +465,7 @@ describe('backfillRepo', () => {
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(plan, capture),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       site: GHES_SITE,
     });
 
@@ -502,13 +488,13 @@ describe('backfillRepo', () => {
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(onePage('2026-05-01T10:00:00Z')),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       site: GHES_SITE,
     });
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(onePage('2026-06-01T10:00:00Z')),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
     });
 
     expect(readCursorRows(root)).toEqual([
@@ -525,7 +511,7 @@ describe('backfillRepo', () => {
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher({}, capture),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       site: GHES_SITE,
     });
     const issuesCall = capture.calls.find((c) => c.url.includes('/issues?') && !c.url.includes('/issues/comments'));
@@ -537,7 +523,11 @@ describe('backfillRepo', () => {
       issues: [{ items: [issueItem(1, '2026-05-01T10:00:00Z')], next: null, rateLimit: NO_RATE }],
     });
     const capture: CallCapture = { calls: [] };
-    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher: makeFakeFetcher(plan(), capture), token: 't' });
+    await backfillRepo(ctx(root), {
+      repoFullName: REPO,
+      fetcher: makeFakeFetcher(plan(), capture),
+      tokenSource: staticTokenSource('t'),
+    });
     for (const { url } of capture.calls) {
       expect(url.startsWith('https://api.github.com/repos/acme/demo/')).toBe(true);
     }
@@ -546,7 +536,7 @@ describe('backfillRepo', () => {
     await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(plan()),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       sinceIso: '2026-01-01T00:00:00Z',
     });
     expect(loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:github'))).toHaveLength(1);
@@ -568,7 +558,7 @@ describe('backfillRepo', () => {
       backfillRepo(ctx(root), {
         repoFullName: REPO,
         fetcher: makeFakeFetcher(plan, capture),
-        token: 't',
+        tokenSource: staticTokenSource('t'),
         site: GHES_SITE,
       }),
     ).rejects.toThrow(/leaves https:\/\/ghes\.example\.com for https:\/\/evil\.example\.net/);
@@ -592,7 +582,7 @@ describe('backfillRepo', () => {
     const failure = await backfillRepo(ctx(root), {
       repoFullName: REPO,
       fetcher: makeFakeFetcher(plan, capture),
-      token: 't',
+      tokenSource: staticTokenSource('t'),
       site: GHES_SITE,
     }).then(
       () => null,
@@ -614,7 +604,11 @@ describe('backfillRepo', () => {
       const plan = (): FakePlan => ({
         issues: [{ items: [issueItem(1, '2026-05-01T10:00:00Z')], next: null, rateLimit: NO_RATE }],
       });
-      await backfillRepo(ctx(root), { repoFullName: REPO, fetcher: makeFakeFetcher(plan()), token: 't' });
+      await backfillRepo(ctx(root), {
+        repoFullName: REPO,
+        fetcher: makeFakeFetcher(plan()),
+        tokenSource: staticTokenSource('t'),
+      });
       const sources = () => loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:github'));
       expect(sources().map((e) => e.artifactRef)).toEqual(['github://acme/demo/issue/1']);
 
@@ -623,7 +617,7 @@ describe('backfillRepo', () => {
       const r = await backfillRepo(ctx(root), {
         repoFullName: REPO,
         fetcher: makeFakeFetcher(plan()),
-        token: 't',
+        tokenSource: staticTokenSource('t'),
         site: githubSiteFromEnv(),
       });
 
@@ -653,7 +647,7 @@ describe('backfillRepo', () => {
       const failure = await backfillRepo(ctx(root), {
         repoFullName: REPO,
         fetcher: realGitHubFetcher,
-        token: 't',
+        tokenSource: staticTokenSource('t'),
         site: GHES_SITE,
       }).then(
         () => null,
@@ -688,7 +682,7 @@ describe('backfillRepo', () => {
       const r = await backfillRepo(ctx(root), {
         repoFullName: REPO,
         fetcher: realGitHubFetcher,
-        token: 't',
+        tokenSource: staticTokenSource('t'),
         site: GHES_SITE,
       });
 
@@ -710,7 +704,7 @@ describe('backfillRepo', () => {
       ],
     });
 
-    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher, token: 't' });
+    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher, tokenSource: staticTokenSource('t') });
 
     const entries = loadAllEntries(root, 'default');
     const scopeOf = (suffix: string) => entries.find((e) => e.artifactRef?.endsWith(suffix))?.scope;
@@ -723,7 +717,12 @@ describe('backfillRepo', () => {
       issues: [{ items: [issueItem(3, '2026-05-03T10:00:00Z', false, 'NONE')], next: null, rateLimit: NO_RATE }],
     });
 
-    await backfillRepo(ctx(root), { repoFullName: REPO, fetcher, token: 't', site: GHES_SITE });
+    await backfillRepo(ctx(root), {
+      repoFullName: REPO,
+      fetcher,
+      tokenSource: staticTokenSource('t'),
+      site: GHES_SITE,
+    });
 
     const row = loadAllEntries(root, 'default').find((e) => e.tags.includes('source:github'));
     expect(row?.artifactRef).toBe('github://ghes.example.com/acme/demo/issue/3');

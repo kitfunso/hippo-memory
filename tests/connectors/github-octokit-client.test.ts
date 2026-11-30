@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   GitHubFetchError,
+  isGitHubTokenText,
   parseNextLink,
   realGitHubFetcher,
+  scrubFailure,
+  tokenScrub,
 } from '../../src/surface/connectors/github/octokit-client.js';
+import { failureFor } from '../_helpers/github-token-leak.js';
 import { paddedJsonResponse } from '../_helpers/padded-response.js';
 
 describe('parseNextLink', () => {
@@ -143,6 +147,18 @@ describe('realGitHubFetcher: a 200 reply that is not a list', () => {
     expect(err.cause).toBeInstanceOf(Error);
   });
 
+  it('keeps the reason a reply stopped in mid-body', async () => {
+    const stopped = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('[{"id":'));
+        controller.error(new Error('socket hang up'));
+      },
+    });
+    const err = await failure(new Response(stopped, { status: 200 }));
+
+    expect(err.cause).toMatchObject({ message: 'socket hang up' });
+  });
+
   it('throws on a null body', async () => {
     expectNamesTheReply(await failure(new Response('null', { status: 200 })), /not a JSON array/);
   });
@@ -182,5 +198,82 @@ describe('realGitHubFetcher: a 200 reply that is not a list', () => {
     );
     expect(err?.status).toBe(500);
     expect(err?.bodyExcerpt).toBe('x'.repeat(256));
+  });
+});
+
+describe('isGitHubTokenText', () => {
+  it('accepts the characters GitHub tokens use', () => {
+    expect(isGitHubTokenText('ghp_AZaz09')).toBe(true);
+    expect(isGitHubTokenText('ghs_1.2-3_4')).toBe(true);
+  });
+
+  it.each(['a+b', 'a/b', 'a%b', 'a"b', 'a b', 'a\nb', 'a=b', 'a\\b', 'a&b', 'a<b', 'a~b', ''])(
+    'refuses %j',
+    (token) => {
+      expect(isGitHubTokenText(token)).toBe(false);
+    },
+  );
+});
+
+describe('realGitHubFetcher with a token that has a character GitHub tokens do not use', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('throws a fixed text that never echoes the token, and sends no request', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const err = await realGitHubFetcher({
+      url: 'https://api.github.com/repos/a/b/issues',
+      token: 'ghp_FETCHERCANARY+x',
+    }).then(
+      () => null,
+      (e: Error) => e,
+    );
+
+    expect(err?.message).toBe("the GitHub token must use only letters, digits, '_', '.' and '-'");
+    expect(err?.message).not.toContain('FETCHERCANARY');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('the token echoed in a GitHub error body', () => {
+  const TOKEN = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ab';
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const excerptFor = async (body: string, token: string): Promise<string> =>
+    (await failureFor(body, 400, token)).message.replace(/^GitHub 400 on \S+: /, '');
+
+  it('is replaced, each run of echoed text with one [token]', async () => {
+    expect(await excerptFor(`sent ${TOKEN}, again ${TOKEN.slice(10, 30)}.`, TOKEN)).toBe(
+      'sent [token], again [token].',
+    );
+  });
+
+  it('lets a fragment under 8 characters pass, as the property allows', async () => {
+    expect(await excerptFor(`got ${TOKEN.slice(0, 7)} only`, TOKEN)).toBe(`got ${TOKEN.slice(0, 7)} only`);
+  });
+
+  it('leaves the text as given for a token under 8 characters', async () => {
+    expect(await excerptFor('t is a token', 't')).toBe('t is a token');
+  });
+
+  it.each(['aa[token]aa', 'a]bcdefghij', 'abcdefgh[ijklmno'])(
+    'is refused for the token %s, since a window could form from the marker',
+    (token) => {
+      expect(() => tokenScrub(token)('aa[token]')).toThrow('a token to redact must not hold [ or ]');
+    },
+  );
+});
+
+describe('scrubFailure', () => {
+  const TOKEN = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ab';
+
+  it('scrubs an error whose message has only a getter and does not throw', () => {
+    const err = new Error('unused');
+    Object.defineProperty(err, 'message', { get: () => `refused ${TOKEN}` });
+
+    const out = scrubFailure(err, tokenScrub(TOKEN));
+
+    expect(out.message).toBe('refused [token]');
   });
 });

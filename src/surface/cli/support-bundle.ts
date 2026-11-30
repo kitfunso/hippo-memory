@@ -42,8 +42,6 @@ const TAIL_MAX_LINE_CHARS = 2000;
 // precedes it may be key body.
 const ORPHAN_KEY_END_RE = /^[\s\S]*-----END [A-Z ]*PRIVATE KEY-----/;
 
-// The other env vars hippo reads outside the HIPPO_ prefix (src/infra/embedding-provider.ts,
-// surface/connectors/*).
 const OTHER_ENV_NAMES: readonly string[] = [
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
@@ -57,6 +55,9 @@ const OTHER_ENV_NAMES: readonly string[] = [
   'GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK',
   'GITHUB_ENTERPRISE_URL',
   'GITHUB_ENTERPRISE_BARE_REFS_HOST',
+  'GITHUB_APP_ID',
+  'GITHUB_APP_PRIVATE_KEY_FILE',
+  'GITHUB_APP_INSTALLATION_ID',
   'GITHUB_TRUSTED_USER_IDS',
   'SLACK_BOT_TOKEN',
   'SLACK_TEAM_ID',
