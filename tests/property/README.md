@@ -1,0 +1,74 @@
+# Property tests and the defect ledger
+
+Each past defect gets a property test that fails when the fix is taken out. The ledger lists the defects. A replay proves each row: it plants the defect again and expects the test to fail.
+
+| File                 | What it holds                                                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defect-ledger.json` | `rows`: the defects found by the frozen searches at 43b8f694f, ids `D-0001` and up. `intake`: fixes merged after that commit, ids `DI-0001` and up. |
+| `plants/<id>.patch`  | The patch that puts one defect back.                                                                                                                |
+| `plants/index.json`  | For each plant: its patch, the files it touches, its owner test, the pinned test title and the build it needs.                                      |
+| `*.test.ts`          | The property tests. Each is the owner of one row.                                                                                                   |
+
+## The count of defects
+
+`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--offline` to skip the GitHub issues, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security.
+
+## The states of a row
+
+A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.mjs`).
+
+| From    | To                     | When                                                                                      |
+| ------- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| listed  | notabug, written, gone | The fix changed no behaviour, a test is written, or evidence shows the behaviour is gone. |
+| written | red, stuck             | The plant makes the test fail, or the test stays green.                                   |
+| stuck   | written, noprop        | The test is rewritten, or no property can say it.                                         |
+| red     | proved                 | The plant is removed and the test passes.                                                 |
+
+`proved`, `noprop`, `gone` and `notabug` are final. A `noprop` or `gone` row never counts toward property coverage. A `noprop` row names the example test that covers it and the reason.
+
+## Add a row
+
+1. Append a row to `rows` (or `intake`) with state `listed`, the wrong behaviour in one sentence, and its sources: commits, CHANGELOG bullets, fragments, issues. A commit with several fixes gives one row for each behaviour.
+2. If the fix changed no behaviour, set `"state": "notabug"` and a `reason`. If the behaviour no longer exists, set `"state": "gone"` and `evidence`: a test or a trace, never a deleted file.
+
+## Add a test
+
+1. Write `tests/property/<behaviour>.test.ts`. Name it for the behaviour, not the ticket. Use `forAll()` from `tests/_helpers/property.ts` and a real store from `makeRoot`. A test that starts a child process ends in `.process.test.ts`, as in `AGENTS.md`.
+2. Give the pinned test a title that no other test in the file has. The replay finds it by title.
+3. Check by hand that it fails with the fix taken out. Set the row to `written` with `"test": "tests/property/<behaviour>.test.ts"`.
+
+## Add a plant
+
+1. Take the fix out of the source, in the smallest change that brings the old behaviour back. Run `git diff -- <files> > tests/property/plants/<id>.patch`, then restore the files with `git checkout -- <files>`.
+2. Add an entry to `plants/index.json`:
+   - `id`, `patch` (`tests/property/plants/<id>.patch`) and `files` (the files the patch touches, as its `diff --git` lines list them).
+   - `owner`: the test file of the row. `assertion`: the pinned test title.
+   - `build`: `none` when vitest runs the owner from `src`; `dist` for a `.process` or `.server` owner, which runs `npm run build` first; `package` for an owner that needs `npm run build:all` and `npm pack`.
+3. `tests/property/defect-ledger.test.ts` checks that every plant agrees with its patch, its owner and its row.
+
+## Replay
+
+```bash
+npm run replay -- D-0001 D-0002
+npm run replay -- --write D-0001
+npm run replay -- --json D-0001
+```
+
+With no id, the replay runs every row that holds a plant. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. Pass `--root <dir>` for another tree and `--node-modules <dir>` for another install.
+
+| Phase   | What happens                                                               | Expected                 |
+| ------- | -------------------------------------------------------------------------- | ------------------------ |
+| clean   | Build once for the whole run if a plant needs it, then run the owner test. | PASS                     |
+| plant   | Copy the files again, apply the patch, build, run the owner test.          | FAIL on the pinned title |
+| restore | Run the owner test again on the clean build.                               | PASS                     |
+| ledger  | The verdict.                                                               | proved                   |
+
+A patch that does not apply, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. It prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A plant that leaves the pinned test green is `stuck`.
+
+Exit code: 0 when every row is proved, 1 when a row is stuck or not proved, 2 on a setup error.
+
+`--write` moves each row along the edges above: written to red to proved, written to stuck, and stuck back through written to proved. It leaves the file alone when no edge leads there: a proved row never goes to stuck. It writes the file in the layout `oxfmt` keeps, so a replay leaves no formatting diff.
+
+## A stuck row
+
+Never weaken the plant to make the test fail. Rewrite the test so it fails with the plant (`stuck` to `written`), or record `noprop` with the example test that covers the behaviour and the reason no property can say it.

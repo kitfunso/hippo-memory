@@ -1,0 +1,26 @@
+[
+  {
+    "id": "D-0001",
+    "patch": "tests/property/plants/D-0001.patch",
+    "files": ["src/store/sqlite/sessions/sessions.ts"],
+    "owner": "tests/property/working-memory-eviction.test.ts",
+    "assertion": "keeps the highest importance and the newest of equal importance at any clock tie",
+    "build": "none"
+  },
+  {
+    "id": "D-0002",
+    "patch": "tests/property/plants/D-0002.patch",
+    "files": ["src/store/sqlite/entries/entry-row.ts"],
+    "owner": "tests/property/blank-superseded-link.test.ts",
+    "assertion": "is none for an empty link, the text itself for any other, and a memory is live exactly when it is none",
+    "build": "none"
+  },
+  {
+    "id": "D-0003",
+    "patch": "tests/property/plants/D-0003.patch",
+    "files": ["src/store/sqlite/entries/entry-row.ts"],
+    "owner": "tests/property/cross-tenant-id.test.ts",
+    "assertion": "is refused and leaves the holder row as it was, for any two tenants",
+    "build": "none"
+  }
+]

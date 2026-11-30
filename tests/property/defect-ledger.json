@@ -1,0 +1,59 @@
+{
+  "frozenAt": "43b8f694f",
+  "rows": [
+    {
+      "id": "D-0001",
+      "behaviour": "Working memory past its cap evicts the newest of equal entries when they share one created_at, so the push it should keep is dropped.",
+      "sources": ["043bf9627", "#996", "CHANGELOG: Working memory now evicts the oldest of equal entries."],
+      "state": "proved",
+      "test": "tests/property/working-memory-eviction.test.ts",
+      "plant": "tests/property/plants/D-0001.patch"
+    },
+    {
+      "id": "D-0002",
+      "behaviour": "A memory written with an empty superseded_by is stored with that blank link, so recall hides it as superseded.",
+      "sources": [
+        "d043848f2",
+        "#1186",
+        "CHANGELOG: A blank `superseded_by` link now reads as live again, and storage keeps one spelling of \"no successor\"."
+      ],
+      "state": "proved",
+      "test": "tests/property/blank-superseded-link.test.ts",
+      "plant": "tests/property/plants/D-0002.patch"
+    },
+    {
+      "id": "D-0003",
+      "behaviour": "A batch, share, sync or plain write that carries an id another tenant holds takes that tenant's row.",
+      "sources": [
+        "ccf7a6a5d",
+        "#1025",
+        "CHANGELOG: Every hippo.db write now refuses an id another tenant holds, so a batch, share, sync or plain write can no longer take that tenant's row."
+      ],
+      "state": "proved",
+      "test": "tests/property/cross-tenant-id.test.ts",
+      "plant": "tests/property/plants/D-0003.patch"
+    }
+  ],
+  "intake": [
+    {
+      "id": "DI-0001",
+      "behaviour": "A Slack or GitHub delivery whose write fails keeps its delivery hold, so every redelivery of that body answers 409 and the event is lost.",
+      "sources": [
+        "e2547e267",
+        "#1347",
+        "changelog.d/fix-delivery-hold-in-write.md: A Slack or GitHub delivery whose write fails holds nothing."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "DI-0002",
+      "behaviour": "A GitHub push whose lesson write fails keeps its delivery hold, so GitHub's redelivery of that push stores no lessons.",
+      "sources": [
+        "e2547e267",
+        "#1347",
+        "changelog.d/fix-delivery-hold-in-write.md: A GitHub push whose lesson write fails holds nothing."
+      ],
+      "state": "listed"
+    }
+  ]
+}
