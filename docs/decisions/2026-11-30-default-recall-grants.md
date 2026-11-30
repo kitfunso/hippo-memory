@@ -14,8 +14,8 @@ from the granted scope and none from an ungranted one.
 - The named-scope check is `assertScopeRequestAllowed`. Drill-down by id already admits grants.
 - Recall filters in SQL before the LIMIT and again in JS. A granted row that SQL denies never
   reaches the JS filter, so the two halves must widen together.
-- Rows stay inside the caller's tenant. MCP also stays inside the caller's project; HTTP
-  `GET /v1/memories` takes no project (D18).
+- Rows stay inside the caller's tenant. On a shared store, MCP also stays inside the caller's
+  project, plus user-global rows; HTTP `GET /v1/memories` takes no project (D18).
 - Core has no cap on the grants stored for a key, so the list can be any length.
 - The scope boost reads tags, not the envelope scope column, so no boost follows a grant.
 
