@@ -11,6 +11,7 @@ import { githubArtifactRef, isGitHubRepoFullName } from '../connectors/github/re
 
 const GH_PR_CREATE = /^gh\s+pr\s+create(?:\s|$)/;
 const SHELL_SEGMENT_BREAK = /&&|\|\||[;|\r\n]/;
+const PR_ALREADY_EXISTS = 'already exists:';
 const PULL_URL = /https?:\/\/([^\s/@]+)\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/g;
 
 /** A prompt hash and the hash of one UserPromptSubmit block the host showed under it. */
@@ -69,11 +70,12 @@ function pullRefs(text: string): string[] {
 }
 
 /** The refs of the pull requests a Claude Code transcript's `gh pr create` calls made, in the order
- * first seen, each once. A call counts when a shell segment of its Bash command starts with
- * `gh pr create` (the command split on `&&`, `||`, `;`, `|` and newlines), its result succeeded and
- * printed exactly one distinct pull URL; a URL that only appears in prose, in the result of another
- * command or beside a second pull URL does not count. A GHES host stays in the ref as its host name,
- * lowercased and without a port, the way the GitHub connector names it. */
+ * first seen, each once. A call counts when a shell segment of its Bash or PowerShell command
+ * starts with `gh pr create` (the command split on `&&`, `||`, `;`, `|` and newlines), its result
+ * succeeded and printed exactly one distinct pull URL; a URL that only appears in prose, in the
+ * result of another command, beside a second pull URL or after `already exists:` does not count. A
+ * GHES host stays in the ref as its host name, lowercased and without a port, the way the GitHub
+ * connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
   const createCalls = new Set<string>();
   const refs = new Set<string>();
@@ -81,7 +83,7 @@ export function createdPullRefs(jsonl: string): string[] {
     if (block.type === 'tool_use') {
       const input = block.input;
       if (
-        block.name === 'Bash' &&
+        (block.name === 'Bash' || block.name === 'PowerShell') &&
         isJsonString(block.id) &&
         isJsonObject(input) &&
         isJsonString(input.command) &&
@@ -95,7 +97,8 @@ export function createdPullRefs(jsonl: string): string[] {
       createCalls.has(block.tool_use_id) &&
       block.is_error !== true
     ) {
-      const found = pullRefs(resultText(block.content));
+      const text = resultText(block.content);
+      const found = text.includes(PR_ALREADY_EXISTS) ? [] : pullRefs(text);
       if (found.length === 1) refs.add(found[0]);
     }
   }

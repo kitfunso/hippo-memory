@@ -108,6 +108,32 @@ describe('createdPullRefs', () => {
     }
   });
 
+  it('counts a PowerShell call the same way', () => {
+    const refs = createdPullRefs(
+      jsonl(
+        bashCall('t1', 'gh pr create --fill', 'PowerShell'),
+        toolResult('t1', 'https://github.com/acme/api/pull/42'),
+        bashCall('t2', 'echo "run gh pr create"', 'PowerShell'),
+        toolResult('t2', 'https://github.com/acme/api/pull/43'),
+      ),
+    );
+    expect(refs).toEqual(['github://acme/api/pull/42']);
+  });
+
+  it('gives nothing when gh says the pull request already exists', () => {
+    const refs = createdPullRefs(
+      jsonl(
+        bashCall('t1', 'gh pr create --fill'),
+        toolResult(
+          't1',
+          'a pull request for branch "x" into branch "main" already exists:\nhttps://github.com/acme/api/pull/42',
+          false,
+        ),
+      ),
+    );
+    expect(refs).toEqual([]);
+  });
+
   it('gives nothing when the result holds two pull URLs', () => {
     const refs = createdPullRefs(
       jsonl(
