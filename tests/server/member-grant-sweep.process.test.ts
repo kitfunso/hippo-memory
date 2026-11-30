@@ -213,6 +213,7 @@ const READ_CELLS = { O: 'R', M: 'R', N: '403', A: 'R' } satisfies Cells;
 const WRITE_CELLS = { O: '200', M: '403', N: '404', A: '200' } satisfies Cells;
 const DRILL_CELLS = { O: 'S child only', M: 'S child only', N: '404', A: '404' } satisfies Cells;
 const HIDDEN_CELLS = { O: 'R', M: 'R', N: 'hidden', A: 'R' } satisfies Cells;
+const GRANT_CELLS = { O: 'R', M: 'R', N: 'hidden', A: 'hidden' } satisfies Cells;
 
 const TABLE: readonly SurfaceRow[] = [
   {
@@ -229,6 +230,21 @@ const TABLE: readonly SurfaceRow[] = [
     covers: ['hippo_recall'],
     expected: READ_CELLS,
     run: async (who) => textCell(await mcpCall(who, 'hippo_recall', { query: 'sweepquartz', scope: S }), 'sweepquartz'),
+  },
+  {
+    name: 'recall with no scope named, over HTTP',
+    covers: ['GET /v1/memories'],
+    expected: GRANT_CELLS,
+    run: async (who) => {
+      const reply = await http(who, 'GET', '/v1/memories?q=sweepquartz');
+      return readCell(reply, (json) => (json.results ?? []).some((x) => x.id === ids.r));
+    },
+  },
+  {
+    name: 'hippo_recall with no scope named',
+    covers: ['hippo_recall'],
+    expected: GRANT_CELLS,
+    run: async (who) => textCell(await mcpCall(who, 'hippo_recall', { query: 'sweepquartz' }), 'sweepquartz'),
   },
   {
     name: 'drill into the summary, over HTTP',
