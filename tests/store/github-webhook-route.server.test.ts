@@ -297,14 +297,14 @@ describe('POST /v1/connectors/github/events', () => {
     }
   }
 
-  async function replayCountsOneFailure(id: number): Promise<void> {
+  async function replayCountsOneFailure(id: number, tenant = 'default'): Promise<void> {
     const ingested: string[] = [];
     const ingestHook = async (): Promise<{ memoryId: string }> => {
       ingested.push('ran');
       return { memoryId: 'm1' };
     };
 
-    const result = await replayGithubDlqEntry(apiCtx(root), id, { ingestHook });
+    const result = await replayGithubDlqEntry(apiCtx(root, tenant), id, { ingestHook });
 
     expect(result).toMatchObject({ ok: false, status: 'unhandled', retryCount: 1 });
     expect(ingested).toEqual([]);
@@ -326,7 +326,7 @@ describe('POST /v1/connectors/github/events', () => {
     const id = await parkedAsNotAnEnvelope({ installation: { id: {} } }, 'd-13b');
 
     expect(githubRefs()).toEqual([]);
-    await replayCountsOneFailure(id);
+    await replayCountsOneFailure(id, 'tenant-a');
   });
 
   it('13c. a repository name that is not a string parks as parse_error on a store with no routes, stores no github://true/ ref, and a replay counts one failure', async () => {
