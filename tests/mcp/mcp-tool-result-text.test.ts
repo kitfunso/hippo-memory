@@ -185,7 +185,7 @@ describe('MCP tool reply text', () => {
       `"No class_tag provided. Usage: pass class_tag matching a class used in past predictions (e.g. "migration-effort")."`,
     );
     expect(await call('hippo_predict_baserate', { class_tag: 'migration-effort' })).toMatchInlineSnapshot(
-      `"No closed predictions in class "migration-effort" yet. Create one via hippo_predict (or 'hippo predict ...' CLI) and close it with hippo_predict_close once the actual outcome is known. Base rates need closed predictions with numeric actual_value to compute."`,
+      `"No closed predictions in class "migration-effort" yet. Create one with the CLI: hippo predict "<claim>" --class migration-effort --estimate N, and close it with hippo predict close <id> --state closed --actual N once the actual outcome is known. Base rates need closed predictions with numeric actual_value to compute."`,
     );
   });
 

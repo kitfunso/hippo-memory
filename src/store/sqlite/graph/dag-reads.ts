@@ -153,8 +153,6 @@ function countedLevel(
   };
 }
 
-// Every parent before the one the page ends in is read whole in one statement; that last one is
-// read under a LIMIT.
 function firstRows(
   db: DatabaseSyncLike,
   walk: PagedWalk,
@@ -167,32 +165,40 @@ function firstRows(
     if (left <= 0) break;
     const n = at.perParent.get(parentId) ?? 0;
     if (n >= left) {
-      return [
-        ...childrenInOrder(db, walk, whole, -1),
-        ...childrenInOrder(db, walk, [parentId], left),
-      ];
+      return [...childrenInOrder(db, walk, whole), ...firstChildren(db, walk, parentId, left)];
     }
     whole.push(parentId);
     left -= n;
   }
-  return childrenInOrder(db, walk, whole, -1);
+  return childrenInOrder(db, walk, whole);
 }
 
-/** Children parent by parent, each parent's by created then id; a negative `limit` reads them
- * all. */
+function firstChildren(
+  db: DatabaseSyncLike,
+  walk: PagedWalk,
+  parentId: string,
+  limit: number,
+): MemoryEntry[] {
+  const rows = cachedStatement(
+    db,
+    `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories WHERE tenant_id = ? AND dag_parent_id = ? AND ` +
+      `id <> ? ORDER BY created ASC, id ASC LIMIT ?`,
+  ).all(walk.tenantId, parentId, walk.summary.id, limit) as MemoryRow[];
+  return rows.map(rowToEntry);
+}
+
 function childrenInOrder(
   db: DatabaseSyncLike,
   walk: PagedWalk,
   parents: readonly string[],
-  limit: number,
 ): MemoryEntry[] {
   const byParent = new Map<string, MemoryEntry[]>();
   for (const chunk of chunked([...parents])) {
     const rows = cachedStatement(
       db,
       `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories WHERE dag_parent_id IN (SELECT value FROM json_each(?)) AND ` +
-        `${TENANT_IS} AND id <> ? ORDER BY created ASC, id ASC LIMIT ?`,
-    ).all(JSON.stringify(chunk), walk.tenantId, walk.summary.id, limit) as MemoryRow[];
+        `${TENANT_IS} AND id <> ? ORDER BY created ASC, id ASC`,
+    ).all(JSON.stringify(chunk), walk.tenantId, walk.summary.id) as MemoryRow[];
     for (const row of rows) {
       const bucket = byParent.get(row.dag_parent_id ?? '');
       if (bucket) bucket.push(rowToEntry(row));
