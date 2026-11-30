@@ -121,10 +121,10 @@ function hookText(content: JsonValue | undefined): string {
 /** One pair for each UserPromptSubmit `hook_additional_context` attachment of a Claude Code
  * transcript, in transcript order: the hash of the prompt it fired under and the hash of its text.
  * `blockHash` is the ledger's `emitted_hash`. `promptHash` is the hash of the prompt text the
- * transcript saved; it equals the ledger's `prompt_hash` for a text prompt. An image or attachment
- * prompt can differ from the prompt the hook received, and then the `blockHash` values, in order,
- * are the match. Attachments of any other hook event, and any before the first prompt, are left
- * out. */
+ * transcript saved; it equals the ledger's `prompt_hash` for a text prompt. An image, attachment
+ * or slash-command prompt can differ from the prompt the hook received (the transcript saves the
+ * `<command-message>` text for a slash command), and then the `blockHash` values, in order, are the
+ * match. Attachments of any other hook event, and any before the first prompt, are left out. */
 export function seenBlockHashes(jsonl: string): SeenBlock[] {
   const seen: SeenBlock[] = [];
   let prompt: string | null = null;
