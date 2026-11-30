@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../src/base/errors/api-errors.js';
 import { RawAppendOnlyError } from '../../src/base/errors/raw-append-only.js';
+import { DeliveryHeldError } from '../../src/base/errors/delivery-held.js';
 import { IncompatibleBinaryError, OtherStoreFolderError, SqliteBlockedError } from '../../src/db/index.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import { BodyTimeoutError, BodyTooLargeError, HttpError } from '../../src/base/errors/http-errors.js';
@@ -43,6 +44,7 @@ const MAKERS: readonly ((text: string) => Error)[] = [
   (m) => new StoreBusyError(m),
   (m) => new IncompatibleBinaryError(m),
   (m) => Object.assign(new RawAppendOnlyError(new Error(m)), { cause: undefined }),
+  (m) => new DeliveryHeldError(m),
 ];
 
 // The codec keeps this many causes under an error and cuts the rest.

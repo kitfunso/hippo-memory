@@ -7,6 +7,7 @@ import {
   NotFoundError,
 } from '../../../base/errors/api-errors.js';
 import { RawAppendOnlyError } from '../../../base/errors/raw-append-only.js';
+import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import {
   IncompatibleBinaryError,
   OtherStoreFolderError,
@@ -58,6 +59,7 @@ const CLASSES = [
   RejectedValueError,
   ScopeForbiddenError,
   RawAppendOnlyError,
+  DeliveryHeldError,
   SqliteBlockedError,
   StoreNotPortedError,
   OtherStoreFolderError,
