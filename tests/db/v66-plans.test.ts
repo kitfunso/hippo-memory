@@ -109,6 +109,9 @@ function seededDag(): string {
     ...noise,
     ...children('sum_many', 200, BASE + 1_000_000),
     ...children('sum_few', 6, BASE + 2_000_000),
+    ...['sum_many', 'sum_few'].map((parent) =>
+      entry(`other-${parent}`, BASE - 5_000, { dagLevel: 1, dagParentId: parent, tenantId: 'other' }),
+    ),
   ]);
   return root;
 }
