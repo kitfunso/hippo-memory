@@ -429,11 +429,19 @@ function servedOptsFor(
     detached: runtime.detached,
     sleeps,
     counts,
-    promptHook: {
-      storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
-      host: runtime.host,
-      recall: recallPause(),
-    },
+    promptHook: promptHookOf(opts, runtime),
+  };
+}
+
+function promptHookOf(
+  opts: ServeOptions,
+  runtime: ServerRuntime,
+): ResolvedServeOptions['promptHook'] {
+  return {
+    storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
+    host: runtime.host,
+    builtInAuth: runtime.onHippoDb && opts.store === undefined,
+    recall: recallPause(),
   };
 }
 

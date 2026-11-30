@@ -7,6 +7,7 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { recordStatements } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
+import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 
 // hippo-enterprise's `key create --store` mints through this subpath export.
 describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
@@ -50,6 +51,21 @@ describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
       closeHippoDb(db);
     }
     await expect(authCreateHookKey(ctx('member'), { label: 'not-mine' })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('refuses a prompt hook key before it writes when the store cannot keep the audience with the key', async () => {
+    const root = makeRoot('server-auth-hook-key-unported', { init: false });
+    const sqlite = sqliteStore(root);
+    const { changeApiKey, listApiKeys } = sqlite.keyWrites;
+    const ctx: Context = {
+      store: { ...sqlite, keyWrites: { changeApiKey, listApiKeys } },
+      config: loadConfig(root),
+      tenantId: 'acme',
+      actor: { subject: 'addon:install', role: 'admin', hostAdmin: true },
+    };
+    await expect(authCreateHookKey(ctx, { label: 'prompt-hook' })).rejects.toBeInstanceOf(StoreNotPortedError);
+    expect(await listApiKeys({ tenantId: 'acme', active: false })).toEqual([]);
+    await expect(authCreate(ctx, { label: 'plain', role: 'member' })).resolves.toMatchObject({ role: 'member' });
   });
 
   it('builds a sqlite store for no folder without opening a database, which is how the add-on probes for keyWrites', () => {

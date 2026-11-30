@@ -164,6 +164,7 @@ entry/store-kit.d.ts: Application re-export
 entry/store-kit.d.ts: AppliedRejection re-export
 entry/store-kit.d.ts: Attribution re-export
 entry/store-kit.d.ts: AttributionReason re-export
+entry/store-kit.d.ts: AudienceKeyMint re-export
 entry/store-kit.d.ts: AuditEvent re-export
 entry/store-kit.d.ts: CallerItems re-export
 entry/store-kit.d.ts: CallerItemsSaved re-export

@@ -236,6 +236,7 @@ export async function claudeHookText(
   const cut = pins.staticBlock.indexOf(PROJECT_MEMORY_HEADING);
   const staticBlock = cut > 0 ? pins.staticBlock.slice(cut) : pins.staticBlock;
   const staticCount = (cut > 0 ? 0 : pins.userRules.length) + pins.staticItems.length;
+  if (cut > 0 && pins.userRules.length > 0) view.rec?.unsent(pins.userRules.map((e) => e.id));
   const recalled = recall && renderBlocks({ ...view, result: recall });
   const recallCut = recalled ? recalled.recallBlock.indexOf(RECALL_HEADING) : -1;
   const recallBlock =

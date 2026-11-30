@@ -1,6 +1,5 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { ConflictError } from '../base/errors/api-errors.js';
 import { cleanupArchivedMirrors } from './raw-archive-mirror-cleanup.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
@@ -15,6 +14,7 @@ import {
 } from './migrate.js';
 import { autoCheckpointPages } from './wal-checkpointer.js';
 import { storeKey, type StoreRuntime } from './store-runtime.js';
+import type { SealedCopies } from './sealed-copy.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
 import { ensureKeyGitignored } from '../host/key-gitignore.js';
 
@@ -185,19 +185,27 @@ export function isSnapshotHandle(db: DatabaseSyncLike): boolean {
   return snapshots.has(db);
 }
 
-function sealedStore({ hippoRoot }: StoreAt, busyWaitMs: number): OpenedDb {
+function foldCopy(file: string): void {
+  const db = new DatabaseSync(file);
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    db.exec('PRAGMA journal_mode = DELETE');
+  } finally {
+    db.close();
+  }
+}
+
+function sealedStore(hippoRoot: string, copies: SealedCopies, busyWaitMs: number): OpenedDb {
   const file = getHippoDbPath(hippoRoot);
   if (!fs.existsSync(file)) return emptyReadOnlyStore(busyWaitMs);
-  const hasWal = fs.existsSync(`${file}-wal`);
-  const db = new DatabaseSync(hasWal ? file : `${pathToFileURL(file).href}?immutable=1`, {
-    readOnly: true,
-  });
+  const source = copies.sourceFor(file, foldCopy);
+  const db = new DatabaseSync(source.file, { readOnly: true });
   try {
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
     const facts = currentStoreFacts(db);
     if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
-    if (!hasWal) snapshots.add(db);
+    if (source.copy) snapshots.add(db);
     return closeGate(db, facts);
   } catch (error) {
     db.close();
@@ -209,7 +217,7 @@ function sealedStore({ hippoRoot }: StoreAt, busyWaitMs: number): OpenedDb {
 // for the runtime, since its read-write connection makes the WAL a later open would find.
 function readOnlyStore(at: StoreAt, busyWaitMs: number): OpenedDb | null {
   const { hippoRoot, runtime } = at;
-  if (runtime?.sealed) return sealedStore(at, busyWaitMs);
+  if (runtime?.sealed) return sealedStore(hippoRoot, runtime.sealedCopies, busyWaitMs);
   if (!fs.existsSync(getHippoDbPath(hippoRoot))) return emptyReadOnlyStore(busyWaitMs);
   if (runtime?.hasRun(storeKey(hippoRoot), READ_WRITE_GATE)) return null;
   const opened = walReadOnlyStore(hippoRoot, busyWaitMs);

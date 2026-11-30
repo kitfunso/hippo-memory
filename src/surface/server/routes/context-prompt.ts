@@ -64,7 +64,7 @@ function hookHeaders(req: IncomingMessage): HookHeaders {
 }
 
 function keyReader(opts: ResolvedServeOptions): HippoStore {
-  if (!opts.onHippoDb) return opts.store;
+  if (!opts.promptHook.builtInAuth) return opts.store;
   const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
   return opts.promptHook.storesAt(opts.hippoRoot, { deadline, signal: opts.signal }).reader;
 }
@@ -134,12 +134,16 @@ async function hookTurnText(
   if (!isJsonString(cwd) || cwd.trim() === '') {
     throw new HttpError(400, 'the hook payload names no cwd');
   }
-  const target = hookTarget(cwd);
+  const target = hookTarget(cwd, opts.hippoRoot);
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
-  return claudeHookTurn(hookContext(scope), {
+  const hook = hookContext(scope);
+  if (hook.config.runtime?.readOnly === true) {
+    await opts.promptHook.storesAt(target.root).sealedReader.readiness.ping();
+  }
+  return claudeHookTurn(hook, {
     stdinText,
-    project: ctx.infra.machine.projectIdentity(cwd),
+    project: ctx.infra.machine.projectIdentity(cwd, target.root),
     scope: headers.scope,
     recall: {
       on: !headers.recallOff,

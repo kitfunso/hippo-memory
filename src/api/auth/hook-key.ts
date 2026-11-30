@@ -1,4 +1,5 @@
 import { HOOK_AUDIENCE } from '../../base/scope/hook-audience.js';
+import { StoreNotPortedError } from '../../base/util/store-blocked.js';
 import type { Context } from '../types.js';
 import {
   adminKeyMint,
@@ -13,9 +14,13 @@ export async function authCreateHookKey(
   ctx: Context,
   opts: AuthCreateHookKeyOptions,
 ): Promise<AuthCreateResult> {
+  const { keyWrites } = ctx.store;
+  if (keyWrites.createAudienceKey === undefined) {
+    throw new StoreNotPortedError(ctx.store.kind, 'keyWrites.createAudienceKey');
+  }
   const { plaintext, mint } = adminKeyMint(ctx, { ...opts, role: 'member' });
   const scopes = [HOOK_AUDIENCE];
   const audienceMint = { ...mint, scopes, metadata: { ...mint.metadata, scopes } };
-  await ctx.store.keyWrites.changeApiKey('create', audienceMint);
+  await keyWrites.createAudienceKey(audienceMint);
   return createResult(audienceMint, plaintext);
 }

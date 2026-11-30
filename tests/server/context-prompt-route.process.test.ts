@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { adminActor, authCreate, authCreateHookKey } from '../../src/api/index.js';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
-import { DatabaseSync } from '../../src/db/sqlite.js';
+import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
+import { sqliteStore, type HippoStore } from '../../src/entry/store-kit.js';
 import type { ServerHandle } from '../../src/server.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
@@ -71,8 +72,8 @@ function within(w: World, label: string): string {
   return mkdtempSync(join(w.base, `${label}-`));
 }
 
-async function mintKey(home: string, hook: boolean): Promise<string> {
-  const ctx = apiCtx(home, 'default', adminActor('test'));
+async function mintKey(home: string, hook: boolean, tenant = 'default'): Promise<string> {
+  const ctx = apiCtx(home, tenant, adminActor('test'));
   try {
     const minted = hook
       ? await authCreateHookKey(ctx, { label: 'prompt-hook' })
@@ -83,13 +84,13 @@ async function mintKey(home: string, hook: boolean): Promise<string> {
   }
 }
 
-async function world(): Promise<World> {
+async function world(storeAt?: (home: string) => HippoStore): Promise<World> {
   const base = makeRoot('prompt-hook', { init: false });
   const home = makeRoot('prompt-hook-home');
   vi.stubEnv('HIPPO_HOME', home);
   pin(home, GLOBAL_PIN);
   const hookKey = await mintKey(home, true);
-  return { base, home, hookKey, server: await start(home) };
+  return { base, home, hookKey, server: await start(home, storeAt?.(home)) };
 }
 
 function project(w: World, label: string, config?: ProjectConfig, listed = true): string {
@@ -137,6 +138,42 @@ function storeFileHashes(root: string): Record<string, string | null> {
       return [name, existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : null];
     }),
   );
+}
+
+function ageSchema(root: string): void {
+  const raw = new DatabaseSync(join(root, 'hippo.db'));
+  try {
+    raw.exec('PRAGMA user_version = 1');
+  } finally {
+    raw.close();
+  }
+}
+
+function heldOpen(file: string): DatabaseSyncLike {
+  const holder = new DatabaseSync(file);
+  holder.prepare('SELECT count(*) FROM sqlite_master').get();
+  return holder;
+}
+
+function walWithoutShm(root: string, content: string): void {
+  const file = join(root, 'hippo.db');
+  const holder = heldOpen(file);
+  let wal: Buffer;
+  try {
+    pin(root, content);
+    wal = readFileSync(`${file}-wal`);
+  } finally {
+    holder.close();
+  }
+  writeFileSync(`${file}-wal`, wal);
+}
+
+function walAndShm(root: string, content: string): void {
+  const holder = heldOpen(join(root, 'hippo.db'));
+  cleanups.push(() => {
+    if (holder.isOpen !== false) holder.close();
+  });
+  pin(root, content);
 }
 
 async function statusOf(res: Response): Promise<number> {
@@ -434,16 +471,89 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const cwd = project(w, 'read-only-old');
     const root = join(cwd, '.hippo');
     pin(root, 'the old store pin');
-    const raw = new DatabaseSync(join(root, 'hippo.db'));
-    try {
-      raw.exec('PRAGMA user_version = 1');
-    } finally {
-      raw.close();
-    }
+    ageSchema(root);
     const before = storeFileHashes(root);
     const refused = await refusal(await turn(w, payload(cwd), { 'x-hippo-read-only': '1' }));
     expect(refused).toEqual({ status: 409, text: expect.stringContaining('older than this hippo') });
     expect(storeFileHashes(root)).toEqual(before);
+  });
+
+  it('x-hippo-read-only leaves the store folder with the same files with no -wal, a -wal alone, or both', async () => {
+    const w = await world();
+    const states = [
+      ['closed', (root: string, content: string) => pin(root, content)],
+      ['wal-alone', walWithoutShm],
+      ['wal-and-shm', walAndShm],
+    ] as const;
+    for (const [label, lay] of states) {
+      const cwd = project(w, `read-only-${label}`);
+      const root = join(cwd, '.hippo');
+      lay(root, `the ${label} pin`);
+      const before = readdirSync(root).sort();
+      const text = await contextOf(await turn(w, payload(cwd, `ro-${label}`), { 'x-hippo-read-only': '1' }));
+      expect(text, label).toContain(`the ${label} pin`);
+      expect(readdirSync(root).sort(), label).toEqual(before);
+    }
+  });
+
+  it('x-hippo-read-only answers 409 for an older schema before the holdout can answer 204', async () => {
+    const w = await world();
+    const cwd = project(w, 'read-only-old-held', { pilot: { holdoutRateBp: 10_000 } });
+    const root = join(cwd, '.hippo');
+    pin(root, 'the old held pin');
+    ageSchema(root);
+    const refused = await refusal(await turn(w, payload(cwd), { 'x-hippo-read-only': '1' }));
+    expect(refused).toEqual({ status: 409, text: expect.stringContaining('older than this hippo') });
+  });
+
+  it('a session id another tenant booked into the holdout does not hold this tenant out', async () => {
+    const w = await world();
+    const cwd = project(w, 'tenants', { pilot: { holdoutRateBp: 10_000 } });
+    const root = join(cwd, '.hippo');
+    pin(root, 'the acme project pin', { tenantId: 'acme' });
+    expect(await statusOf(await turn(w, payload(cwd, 's-shared')))).toBe(204);
+    const booked = (): boolean => JSON.stringify(ledgerRows(root, 's-shared')).includes('"block_hash":"holdout"');
+    await waitFor(booked, { what: 'the default tenant holdout in the ledger' });
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ pilot: { holdoutRateBp: 1 } }));
+    const acme = await mintKey(w.home, true, 'acme');
+    const text = await contextOf(await turn(w, payload(cwd, 's-shared'), { 'x-hippo-tenant': 'acme' }, acme));
+    expect(text).toContain('the acme project pin');
+  });
+
+  it('a server on a project store answers its own folder and refuses another listed folder with 403', async () => {
+    const w = await world();
+    const own = project(w, 'served');
+    const other = project(w, 'not-served');
+    const ownRoot = join(own, '.hippo');
+    pin(ownRoot, 'the served project pin');
+    pin(join(other, '.hippo'), 'the other project pin');
+    const served = { ...w, server: await start(ownRoot), hookKey: await mintKey(ownRoot, true) };
+    expect(await contextOf(await turn(served, payload(own)))).toContain('the served project pin');
+    const refused = await refusal(await turn(served, payload(other, 's-2')));
+    expect(refused).toEqual({ status: 403, text: expect.stringContaining('only a server on the global store') });
+    expect(refused.text).not.toContain('the other project pin');
+  });
+
+  it('a store with its own key lookup keeps it for the hook key', async () => {
+    const w = await world((home) => ({ ...sqliteStore(home), findApiKey: async () => null }));
+    const refused = await refusal(await turn(w, payload(within(w, 'custom-auth'))));
+    expect(refused.status, refused.text).toBe(401);
+  });
+
+  it('a folder that gets its own store after a first turn reads as its own project from then on', async () => {
+    const w = await world();
+    const folder = within(w, 'late-init');
+    const cwd = join(folder, 'src');
+    mkdirSync(cwd);
+    expect(await statusOf(await turn(w, payload(cwd, 's-1')))).toBe(200);
+    const root = join(folder, '.hippo');
+    initTestStore(root);
+    registerWorkspace(w.home, folder);
+    pin(root, 'the late project pin');
+    pin(root, 'the late pin from another project', { originProject: 'elsewhere' });
+    const text = await contextOf(await turn(w, payload(cwd, 's-2')));
+    expect(text).toContain('the late project pin');
+    expect(text).not.toContain('the late pin from another project');
   });
 
   it('a session booked into the holdout stays there after the rate drops, read-only or not, and a new session gets the pins', async () => {
@@ -478,6 +588,31 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
       );
     await waitFor(() => candidates().length > 0, { what: 'the recalled row in the delivery ledger' });
     expect(candidates()).toEqual([{ prompt_recall: 1, pool: 'prompt-recall', outcome: 'emitted' }]);
+  });
+
+  it('with the delivery ledger on, a user rule the hook block leaves out is not booked as emitted', async () => {
+    const w = await world();
+    const cwd = project(w, 'delivery-rule', { deliveryLedger: { enabled: true } });
+    const root = join(cwd, '.hippo');
+    const ruleFields: Partial<MemoryEntry> = {
+      pinned: true,
+      source: 'capture',
+      confidence: 'observed',
+      tags: [USER_RULE_TAG],
+      scope: null,
+    };
+    const rule = { ...createMemory('the user rule the hook block leaves out'), ...ruleFields };
+    const kept = { ...createMemory('the delivered project pin'), pinned: true };
+    writeEntry(root, rule);
+    writeEntry(root, kept);
+    const text = await contextOf(await turn(w, payload(cwd)));
+    expect(text).toContain('the delivered project pin');
+    expect(text).not.toContain('the user rule the hook block leaves out');
+    const outcomes = (id: string): unknown[] =>
+      onDb(root, (db) => db.prepare('SELECT outcome FROM delivery_candidates WHERE memory_id = ?').all(id));
+    await waitFor(() => outcomes(kept.id).length > 0, { what: 'the delivered pin in the delivery ledger' });
+    expect(outcomes(kept.id)).toEqual([{ outcome: 'emitted' }]);
+    expect(outcomes(rule.id)).not.toContainEqual({ outcome: 'emitted' });
   });
 
   it('a late recall with both readers busy gives up its reader jobs, and each turn still gets its pins', async () => {

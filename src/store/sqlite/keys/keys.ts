@@ -10,6 +10,7 @@ import {
 } from './auth.js';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type {
+  AudienceKeyMint,
   KeyCalls,
   KeyChangeArgs,
   KeyMint,
@@ -55,7 +56,14 @@ function createAuditOf({ key, actor, metadata }: KeyMint): AppendAuditOptions {
 function createKey(db: DatabaseSyncLike, mint: KeyMint): void {
   withWriteScope(db, 'create_api_key', () => {
     insertApiKey(db, mint.key);
-    for (const scope of mint.scopes ?? []) grantScope(db, mint.key.keyId, scope);
+    appendAuditEvents(db, [createAuditOf(mint)]);
+  });
+}
+
+function createAudienceKey(db: DatabaseSyncLike, mint: AudienceKeyMint): void {
+  withWriteScope(db, 'create_audience_api_key', () => {
+    insertApiKey(db, mint.key);
+    for (const scope of mint.scopes) grantScope(db, mint.key.keyId, scope);
     appendAuditEvents(db, [createAuditOf(mint)]);
   });
 }
@@ -132,6 +140,9 @@ const keyWritesBodies: Bodies<KeyCalls> = {
 };
 
 export function sqliteKeyWrites(on: OnHandle): KeyWrites {
-  // SAFETY: changeKey answers each change with the value the port's overload for it names.
-  return bound(on, keyWritesBodies) as KeyWrites;
+  return {
+    // SAFETY: changeKey answers each change with the value the port's overload for it names.
+    ...(bound(on, keyWritesBodies) as KeyWrites),
+    ...bound<Pick<KeyWrites, 'createAudienceKey'>>(on, { createAudienceKey }),
+  };
 }

@@ -54,11 +54,26 @@ function listedStore(storeDir: string, globalRoot: string): string {
   throw new HttpError(409, `${folder} ${UNLISTED_STORE}`);
 }
 
-export function hookTarget(cwd: string): HookTarget | null {
+const OTHER_FOLDER =
+  'only a server on the global store answers a prompt from another folder; this server serves';
+
+function sameFolder(a: string, b: string): boolean {
+  return normalizeWorkspace(realpathOrResolve(a)) === normalizeWorkspace(realpathOrResolve(b));
+}
+
+function servedProject(project: string | null, servedRoot: string, globalRoot: string): HookTarget {
+  if (project !== null && sameFolder(project, servedRoot)) {
+    return { root: realpathOrResolve(servedRoot), globalRoot };
+  }
+  throw new HttpError(403, `${OTHER_FOLDER} ${servedRoot}`);
+}
+
+export function hookTarget(cwd: string, servedRoot: string): HookTarget | null {
   const globalRoot = hippoHomeDir();
   const found = findHippoStoreDir(cwd);
-  if (found !== null && isInitialized(found) && !isGlobalStoreRoot(found)) {
-    return { root: listedStore(found, globalRoot), globalRoot };
-  }
+  const project =
+    found !== null && isInitialized(found) && !isGlobalStoreRoot(found) ? found : null;
+  if (!isGlobalStoreRoot(servedRoot)) return servedProject(project, servedRoot, globalRoot);
+  if (project !== null) return { root: listedStore(project, globalRoot), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

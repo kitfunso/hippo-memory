@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { HeldWrites } from './held-writes.js';
+import { SealedCopies } from './sealed-copy.js';
 import { DetachedSet } from '../base/util/detached-set.js';
 
 /** The lifetime counter increments a store write adds. */
@@ -41,6 +42,8 @@ export class StoreRuntime {
   readonly held = new HeldWrites();
   readonly readOnly: boolean;
   readonly sealed: boolean;
+  /** The private store copies a sealed runtime reads; empty on any other. */
+  readonly sealedCopies = new SealedCopies();
   readonly #settled = new Map<string, Set<string>>();
   readonly #open = new Set<OpenSession>();
   readonly #idle = new Map<string, DatabaseSyncLike[]>();
@@ -160,6 +163,7 @@ export class StoreRuntime {
       this.#settled.clear();
       this.#background.clear();
       this.#stats.clear();
+      this.sealedCopies.clear();
     }
   }
 }

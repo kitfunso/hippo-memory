@@ -190,6 +190,15 @@ export function addRecalled(state: RecorderState, items: readonly DeliverySelect
   if (state.facts !== null) state.facts = { ...state.facts, promptRecall: true };
 }
 
+export function dropUnsent(state: RecorderState, ids: readonly string[]): void {
+  for (const id of ids) {
+    if (!state.picked.delete(id)) continue;
+    rejectId(state, id, { stage: 'final', reason: 'duplicate', score: null, tokens: null });
+  }
+  let rank = 0;
+  for (const [id, pick] of state.picked) state.picked.set(id, { ...pick, rank: ++rank });
+}
+
 export function newRecorderState(): RecorderState {
   return {
     candidates: new Map(),

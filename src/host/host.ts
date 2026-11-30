@@ -10,7 +10,7 @@ import { hippoHomeDir } from './agent-homes.js';
 export interface Host {
   /** The project `dir` belongs to; each path is walked once while the global remote rule stays
    * as it was. */
-  readonly projectIdentity: (dir: string) => ProjectIdentity;
+  readonly projectIdentity: (dir: string, storeDir?: string) => ProjectIdentity;
   /** The store's config marks it shared; once true, true for this host, so a broken edit cannot
    * turn it off. */
   readonly isSharedStore: (hippoRoot: string) => boolean;
@@ -30,13 +30,14 @@ export function createHost(): Host {
     { readonly identity: ProjectIdentity; readonly remote: boolean | null }
   >();
   return {
-    projectIdentity: (dir) => {
+    projectIdentity: (dir, storeDir) => {
       const start = path.resolve(dir);
-      const kept = walks.get(start);
+      const key = storeDir === undefined ? start : `${start}\0${path.resolve(storeDir)}`;
+      const kept = walks.get(key);
       if (kept && (kept.remote === null || kept.remote === remoteOn())) return kept.identity;
       const { identity, rooted } = walkIdentity(start, undefined, remoteOn);
       if (walks.size >= IDENTITY_CACHE_MAX) walks.delete(walks.keys().next().value!);
-      walks.set(start, { identity, remote: rooted ? remoteOn() : null });
+      walks.set(key, { identity, remote: rooted ? remoteOn() : null });
       return identity;
     },
     isSharedStore: sharedStoreCheck(),

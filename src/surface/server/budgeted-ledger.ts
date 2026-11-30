@@ -1,5 +1,5 @@
 import type { Ledger } from '../../base/ports/store/ledger.js';
-import { hashArm, type PilotArm } from '../../base/session/pilot-arm.js';
+import type { PilotArm } from '../../base/session/pilot-arm.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
@@ -29,17 +29,16 @@ export interface HookLedgers {
   readonly reads: Ledger;
 }
 
-async function storedOrHashArm(
+const UNREAD_ARM: PilotArm = 'holdout';
+
+function storedArm(
   reads: Ledger,
   args: Parameters<Ledger['pilotArm']>,
+  detached: DetachedWork,
 ): Promise<PilotArm> {
   const [tenantId, sessionId, rateBp, opts] = args;
-  try {
-    return await reads.pilotArm(tenantId, sessionId, rateBp, { ...opts, write: false });
-  } catch (err) {
-    log.warn(`prompt hook ledger arm read failed: ${errorMessage(err)}`, errorFields(err));
-    return hashArm(sessionId, rateBp);
-  }
+  const read = reads.pilotArm(tenantId, sessionId, rateBp, { ...opts, write: false });
+  return within(read, UNREAD_ARM, 'arm read', detached);
 }
 
 export function budgetedLedger(
@@ -52,7 +51,7 @@ export function budgetedLedger(
     lastSent: (tenantId, sessionId, surface) =>
       within(books.lastSent(tenantId, sessionId, surface), null, 'read', detached),
     pilotArm: async (...args) => {
-      const stored = await storedOrHashArm(reads, args);
+      const stored = await storedArm(reads, args, detached);
       if (readOnly || !args[3].write) return stored;
       return within(books.pilotArm(...args), stored, 'arm', detached);
     },

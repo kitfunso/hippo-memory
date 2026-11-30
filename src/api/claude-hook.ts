@@ -8,6 +8,7 @@ import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
 import { withDeadline } from '../base/util/deadline.js';
+import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
@@ -66,7 +67,10 @@ async function hookText(
 ): Promise<string> {
   const reach = ledgerReachOf(ctx);
   const write = session.payloadSessionId !== undefined;
-  const arm = await sessionPilotArm(ctx.tenantId, session.currentSessionId, write, { reach });
+  const arm = await sessionPilotArm(ctx.tenantId, session.currentSessionId, write, {
+    reach,
+    ownTenantOnly: true,
+  });
   if (arm === 'holdout') {
     rec?.disabled();
     return '';
@@ -112,7 +116,13 @@ async function recallWithin(
       assembleContext(recall.within({ deadline, signal }), recallOpts),
     );
   } catch (err) {
-    if (Date.now() < deadline.at) throw err;
+    if (Date.now() < deadline.at) {
+      log.warn(
+        `prompt recall failed, so the turn sends the pins alone: ${errorMessage(err)}`,
+        errorFields(err),
+      );
+      return undefined;
+    }
     recall.pause.late(Date.now());
     return undefined;
   }

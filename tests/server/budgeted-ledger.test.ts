@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import type { Ledger } from '../../src/base/ports/store/ledger.js';
+import { hashArm } from '../../src/base/session/pilot-arm.js';
+import { StoreRuntime } from '../../src/db/store-runtime.js';
+import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
+import { makeRoot } from '../_helpers/make-root.js';
+
+const HELD = 's-held';
+
+function stalled(ledger: Ledger): Ledger {
+  return { ...ledger, pilotArm: () => new Promise(() => undefined) };
+}
+
+describe('budgetedLedger pilotArm', () => {
+  it('keeps a stored holdout when the writer is late, where the hash would send the session context', async () => {
+    const store = sqliteStore(makeRoot('budgeted-arm'));
+    try {
+      expect(await store.ledger.pilotArm('default', HELD, 10_000, { write: true })).toBe('holdout');
+      expect(hashArm(HELD, 1)).toBe('hippo');
+      const ledger = budgetedLedger({ books: stalled(store.ledger), reads: store.ledger }, new StoreRuntime(), false);
+      expect(await ledger.pilotArm('default', HELD, 1, { write: true })).toBe('holdout');
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('skips context when the stored arm read is late, read-only or not', async () => {
+    const store = sqliteStore(makeRoot('budgeted-arm-late'));
+    try {
+      expect(hashArm('s-new', 1)).toBe('hippo');
+      for (const readOnly of [true, false]) {
+        const both = { books: stalled(store.ledger), reads: stalled(store.ledger) };
+        const ledger = budgetedLedger(both, new StoreRuntime(), readOnly);
+        expect(await ledger.pilotArm('default', 's-new', 1, { write: !readOnly })).toBe('holdout');
+      }
+    } finally {
+      await store.close();
+    }
+  });
+});
