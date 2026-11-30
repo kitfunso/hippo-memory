@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   FINAL_STATES,
   LEDGER_FILE,
@@ -11,7 +12,9 @@ import {
   formatJson,
   isReplayable,
   ledgerProblems,
+  patchFiles,
   pathTo,
+  protectedFiles,
   readLedger,
   readPlants,
   rowProblems,
@@ -40,12 +43,19 @@ const PLANT: PlantEntry = {
   files: ['src/a.ts'],
   owner: 'tests/property/a.test.ts',
   assertion: 'holds',
+  failure: 'to be',
   build: 'none',
 };
 
 const BASE = { id: 'D-0042', behaviour: 'a wrong thing happens', sources: ['abc1234'] };
 const TEST = PLANT.owner;
 const PLANTED = PLANT.patch;
+
+const folders: string[] = [];
+
+afterEach(() => {
+  for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 const WRITTEN: DefectRow = { ...BASE, state: 'written', test: TEST };
 const STUCK: DefectRow = { ...BASE, state: 'stuck', test: TEST, plant: PLANTED };
@@ -188,5 +198,70 @@ describe('a plant entry', () => {
   it('is refused when its owner has no test with the pinned title', () => {
     const entry = { ...first, assertion: 'a title nobody wrote' };
     expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('has no test titled');
+  });
+
+  it('is refused when it pins no failure message, so any failure of the pinned test would count', () => {
+    const entry = { ...first, failure: ' ' };
+    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('failure is empty');
+  });
+
+  it('is refused when its patch changes a test helper, though the entry lists that file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'plant-fixture-'));
+    folders.push(root);
+    const helper = 'tests/_helpers/property.ts';
+    const patch = [
+      `diff --git a/${helper} b/${helper}`,
+      `--- a/${helper}`,
+      `+++ b/${helper}`,
+      '@@ -1 +1 @@',
+      '-a',
+      '+b',
+      '',
+    ].join('\n');
+    const put = (file: string, text: string): void => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text);
+    };
+    put(first.patch, patch);
+    put(first.owner, `it('${first.assertion}', () => {});`);
+    put(helper, 'a\n');
+    const entry = { ...first, files: [helper] };
+    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+      `the patch changes ${helper}, which a plant may not`,
+    );
+  });
+});
+
+describe('the files a plant may not change', () => {
+  it('are the tests, the test configs and the test scripts, and no source file', () => {
+    const files = [
+      'src/store/sqlite/sessions/sessions.ts',
+      'tests/store/working-memory-buffer.test.ts',
+      'tests/_helpers/property.ts',
+      'vitest.config.ts',
+      'vitest.eval.config.ts',
+      'scripts/lib/test-classes.mjs',
+      'scripts/lib/other.mjs',
+    ];
+    expect(protectedFiles(files)).toEqual([
+      'tests/store/working-memory-buffer.test.ts',
+      'tests/_helpers/property.ts',
+      'vitest.config.ts',
+      'vitest.eval.config.ts',
+      'scripts/lib/test-classes.mjs',
+    ]);
+  });
+
+  it('are found in a patch by every path it names, so a rename into tests/ is seen', () => {
+    const patch = [
+      'diff --git a/src/a.ts b/tests/b.test.ts',
+      'similarity index 90%',
+      'rename from src/a.ts',
+      'rename to tests/b.test.ts',
+      '--- a/src/a.ts',
+      '+++ b/tests/b.test.ts',
+      '',
+    ].join('\n');
+    expect(protectedFiles(patchFiles(patch))).toEqual(['tests/b.test.ts']);
   });
 });

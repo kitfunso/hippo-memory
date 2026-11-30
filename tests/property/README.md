@@ -2,16 +2,17 @@
 
 Each past defect gets a property test that fails when the fix is taken out. The ledger lists the defects. A replay proves each row: it plants the defect again and expects the test to fail.
 
-| File                 | What it holds                                                                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defect-ledger.json` | `rows`: the defects found by the frozen searches at 43b8f694f, ids `D-0001` and up. `intake`: fixes merged after that commit, ids `DI-0001` and up. |
-| `plants/<id>.patch`  | The patch that puts one defect back.                                                                                                                |
-| `plants/index.json`  | For each plant: its patch, the files it touches, its owner test, the pinned test title and the build it needs.                                      |
-| `*.test.ts`          | The property tests. Each is the owner of one row.                                                                                                   |
+| File                 | What it holds                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defect-ledger.json` | `rows`: the defects found by the frozen searches at 43b8f694f, ids `D-0001` and up. `intake`: fixes merged after that commit, ids `DI-0001` and up.   |
+| `plants/<id>.patch`  | The patch that puts one defect back.                                                                                                                  |
+| `plants/index.json`  | For each plant: its patch, the files it touches, its owner test, the pinned test title, the failure the pinned test must show and the build it needs. |
+| `frozen-issues.json` | In `scripts/defects/`: the numbers of the issues that existed at 43b8f694f.                                                                           |
+| owner test files     | The tests a row names. A property case lives in the file that owns its contract, in `tests/<area>/`.                                                  |
 
 ## The count of defects
 
-`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--offline` to skip the GitHub issues, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security.
+`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. The 14 come from `scripts/defects/frozen-issues.json`, a list of issue numbers checked in at that commit, so the count does not move when someone opens an issue. `--live` adds a second count from GitHub on its own line, `live GitHub issues now (not frozen)`; it needs `gh` and is never part of the frozen count. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security.
 
 ## The states of a row
 
@@ -33,16 +34,17 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 
 ## Add a test
 
-1. Write `tests/property/<behaviour>.test.ts`. Name it for the behaviour, not the ticket. Use `forAll()` from `tests/_helpers/property.ts` and a real store from `makeRoot`. A test that starts a child process ends in `.process.test.ts`, as in `AGENTS.md`.
+1. Find the file that owns the contract and add the case there: use the owner file; make a new file only for a contract no file owns. Use `forAll()` from `tests/_helpers/property.ts` and a real store from `makeRoot`. A test that starts a child process ends in `.process.test.ts`, as in `AGENTS.md`.
 2. Give the pinned test a title that no other test in the file has. The replay finds it by title.
-3. Check by hand that it fails with the fix taken out. Set the row to `written` with `"test": "tests/property/<behaviour>.test.ts"`.
+3. Check by hand that it fails with the fix taken out. Set the row to `written` with `"test"` set to the owner file.
 
 ## Add a plant
 
-1. Take the fix out of the source, in the smallest change that brings the old behaviour back. Run `git diff -- <files> > tests/property/plants/<id>.patch`, then restore the files with `git checkout -- <files>`.
+1. Make the patch in a disposable worktree, never in your own tree: `git worktree add --detach ../plant-<id>`, take the fix out of the source there in the smallest change that brings the old behaviour back, run `git -C ../plant-<id> diff -- <files> > tests/property/plants/<id>.patch`, then `git worktree remove --force ../plant-<id>`. A patch may change source files only. It may not change the owner test, a test setup file, `vitest*.config.*`, `scripts/lib/test-*` or anything under `tests/`, and the replay refuses one that does.
 2. Add an entry to `plants/index.json`:
    - `id`, `patch` (`tests/property/plants/<id>.patch`) and `files` (the files the patch touches, as its `diff --git` lines list them).
    - `owner`: the test file of the row. `assertion`: the pinned test title.
+   - `failure`: a stable piece of the message the pinned test fails with under the plant, such as `expected '' to be null`. Run the plant once and copy it from the report. The plant counts only when the pinned test fails with this text, so a failing `beforeEach` or a crash does not count.
    - `build`: `none` when vitest runs the owner from `src`; `dist` for a `.process` or `.server` owner, which runs `npm run build` first; `package` for an owner that needs `npm run build:all` and `npm pack`.
 3. `tests/property/defect-ledger.test.ts` checks that every plant agrees with its patch, its owner and its row.
 
@@ -54,16 +56,16 @@ npm run replay -- --write D-0001
 npm run replay -- --json D-0001
 ```
 
-With no id, the replay runs every row that holds a plant. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. Pass `--root <dir>` for another tree and `--node-modules <dir>` for another install.
+With no id, the replay runs every row that holds a plant. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. The plant copy gets its own git root, so `git apply` works when the temp directory sits inside another checkout, and a patch that changes no file is an error. Pass `--root <dir>` for another tree and `--node-modules <dir>` for another install.
 
-| Phase   | What happens                                                               | Expected                 |
-| ------- | -------------------------------------------------------------------------- | ------------------------ |
-| clean   | Build once for the whole run if a plant needs it, then run the owner test. | PASS                     |
-| plant   | Copy the files again, apply the patch, build, run the owner test.          | FAIL on the pinned title |
-| restore | Run the owner test again on the clean build.                               | PASS                     |
-| ledger  | The verdict.                                                               | proved                   |
+| Phase   | What happens                                                               | Expected            |
+| ------- | -------------------------------------------------------------------------- | ------------------- |
+| clean   | Build once for the whole run if a plant needs it, then run the owner test. | PASS                |
+| plant   | Copy the files again, apply the patch, build, run the owner test.          | FAIL with `failure` |
+| restore | Run the owner test again on the clean build.                               | PASS                |
+| ledger  | The verdict.                                                               | proved              |
 
-A patch that does not apply, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. It prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A plant that leaves the pinned test green is `stuck`.
+A patch that does not apply, changes no file or changes a protected file, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. It prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A pinned test that fails without the `failure` text prints as `OTHER FAILURE` with the first line of its message, and never counts either. A plant that leaves the pinned test green is `stuck`.
 
 Exit code: 0 when every row is proved, 1 when a row is stuck or not proved, 2 on a setup error.
 

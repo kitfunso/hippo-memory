@@ -8,6 +8,8 @@ import { formatJson, type DefectRow, type Ledger, type PlantEntry } from '../../
 const ROOT = join(import.meta.dirname, '..', '..');
 const REPLAY = join(ROOT, 'scripts', 'defects', 'replay.mjs');
 const ASSERTION = 'reads the good value';
+const FAILURE = "to be 'good'";
+const OWNER_FILE = 'tests/property/fixture-owner.test.ts';
 
 const OWNER_TEST = `import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -15,6 +17,38 @@ import { expect, it } from 'vitest';
 it('${ASSERTION}', () => {
   expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
 });
+`;
+
+const HOOK_OWNER_TEST = `import { readFileSync } from 'node:fs';
+import { beforeEach, expect, it } from 'vitest';
+
+const value = () => readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim();
+
+beforeEach(() => {
+  if (value() !== 'good') throw new Error('setup refused the value');
+});
+
+it('${ASSERTION}', () => {
+  expect(value()).toBe('good');
+});
+`;
+
+const OWNER_LINE = OWNER_TEST.split(/\r?\n/)[4] ?? '';
+
+const EDIT_OWNER = `diff --git a/${OWNER_FILE} b/${OWNER_FILE}
+--- a/${OWNER_FILE}
++++ b/${OWNER_FILE}
+@@ -5 +5 @@
+-${OWNER_LINE}
++${OWNER_LINE.replace("'good'", "'bad'")}
+`;
+
+const SAME_VALUE = `diff --git a/src/value.txt b/src/value.txt
+--- a/src/value.txt
++++ b/src/value.txt
+@@ -1 +1 @@
+-good
++good
 `;
 
 const FLIP_VALUE = `diff --git a/src/value.txt b/src/value.txt
@@ -52,17 +86,19 @@ interface Fixture {
   readonly files: string[];
   readonly build?: PlantEntry['build'];
   readonly scripts?: Record<string, string>;
+  readonly ownerTest?: string;
+  readonly inside?: string;
 }
 
-function fixture({ patch, files, build = 'none', scripts = {} }: Fixture): string {
-  const root = mkdtempSync(join(tmpdir(), 'replay-fixture-'));
+function fixture({ patch, files, build = 'none', scripts = {}, ownerTest = OWNER_TEST, inside }: Fixture): string {
+  const root = mkdtempSync(join(inside ?? tmpdir(), 'replay-fixture-'));
   folders.push(root);
   const row: DefectRow = {
     id: 'D-9001',
     behaviour: 'the value is not good',
     sources: ['abc1234'],
     state: 'written',
-    test: 'tests/property/fixture-owner.test.ts',
+    test: OWNER_FILE,
   };
   const ledger: Ledger = { frozenAt: 'abc1234', rows: [row], intake: [] };
   const entry: PlantEntry = {
@@ -71,6 +107,7 @@ function fixture({ patch, files, build = 'none', scripts = {} }: Fixture): strin
     files,
     owner: row.state === 'written' ? row.test : '',
     assertion: ASSERTION,
+    failure: FAILURE,
     build,
   };
   const put = (file: string, text: string): void => {
@@ -80,7 +117,7 @@ function fixture({ patch, files, build = 'none', scripts = {} }: Fixture): strin
   put('package.json', JSON.stringify({ type: 'module', scripts }));
   put('src/value.txt', 'good\n');
   put('src/other.txt', 'a\n');
-  put('tests/property/fixture-owner.test.ts', OWNER_TEST);
+  put(OWNER_FILE, ownerTest);
   put('tests/property/defect-ledger.json', formatJson(ledger));
   put('tests/property/plants/index.json', formatJson([entry]));
   put('tests/property/plants/D-9001.patch', patch);
@@ -100,15 +137,18 @@ interface Replayed {
   readonly report: { results: Array<{ verdict: string; clean: Phase; plant: Phase | null; restore: Phase | null }> };
 }
 
-function replay(root: string, ...flags: string[]): Replayed {
+function replayWith(root: string, env: NodeJS.ProcessEnv, ...flags: string[]): Replayed {
   const modules = join(ROOT, 'node_modules');
   const done = spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', modules, ...flags, 'D-9001'], {
     encoding: 'utf8',
+    env: { ...process.env, ...env },
   });
   const stdout = done.stdout ?? '';
   const report = flags.includes('--json') ? JSON.parse(stdout) : { results: [] };
   return { status: done.status, stdout, report };
 }
+
+const replay = (root: string, ...flags: string[]): Replayed => replayWith(root, {}, ...flags);
 
 const ledgerText = (root: string): string => readFileSync(join(root, 'tests/property/defect-ledger.json'), 'utf8');
 
@@ -161,5 +201,54 @@ describe('a replay verdict', () => {
     expect(result?.plant?.result).toBe('PASS');
     expect(result?.restore).toBeNull();
     expect(JSON.parse(ledgerText(root)).rows[0]).toMatchObject({ state: 'stuck' });
+  });
+
+  it('does not count a pinned test whose beforeEach threw before its assertion ran as proof', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: HOOK_OWNER_TEST });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean.result).toBe('PASS');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
+    expect(result?.plant?.detail).toContain('setup refused the value');
+    expect(result?.restore).toBeNull();
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('refuses a patch that edits the owner test, so a plant cannot prove a row with no defect in the product', () => {
+    const root = fixture({ patch: EDIT_OWNER, files: [OWNER_FILE] });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('a plant may not change');
+    expect(ledgerText(root)).toBe(before);
+  });
+
+  it('fails a patch that applies and changes no file', () => {
+    const root = fixture({ patch: SAME_VALUE, files: ['src/value.txt'] });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('changed no file');
+  });
+
+  it('still applies the plant when the temp folder sits inside another git checkout', () => {
+    const outer = mkdtempSync(join(tmpdir(), 'replay-outer-'));
+    folders.push(outer);
+    spawnSync('git', ['init', '--quiet'], { cwd: outer });
+    const scratch = join(outer, 'tmp');
+    mkdirSync(scratch);
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], inside: scratch });
+    const done = replayWith(root, { TMPDIR: scratch, TEMP: scratch, TMP: scratch }, '--json');
+    const [result] = done.report.results;
+    expect(done.status).toBe(0);
+    expect(result?.verdict).toBe('proved');
+    expect(result?.plant?.result).toBe('FAIL');
   });
 });

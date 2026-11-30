@@ -97,9 +97,19 @@ export function rowProblems(row) {
 }
 
 export function patchFiles(patchText) {
-  const files = [];
-  for (const match of patchText.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)) files.push(match[2]);
-  return files.sort();
+  const files = new Set();
+  for (const match of patchText.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)) {
+    files.add(match[1]);
+    files.add(match[2]);
+  }
+  for (const match of patchText.matchAll(/^(?:---|\+\+\+) [ab]\/([^\t\r\n]+)/gm)) files.add(match[1]);
+  return [...files].sort();
+}
+
+const PROTECTED_PATHS = [/^tests\//, /^vitest(\.[\w-]+)?\.config\./, /^scripts\/lib\/test-/];
+
+export function protectedFiles(files) {
+  return files.filter((file) => PROTECTED_PATHS.some((pattern) => pattern.test(file)));
 }
 
 export function ownerClass(file) {
@@ -122,6 +132,7 @@ function plantProblems(root, entry, rowOf) {
     problems.push(`${where}: a ${ownerClass(entry.owner)} owner runs dist, so build cannot be none`);
   }
   if (!isText(entry.assertion)) problems.push(`${where}: assertion is empty`);
+  if (!isText(entry.failure)) problems.push(`${where}: failure is empty`);
   for (const file of [entry.patch, entry.owner]) {
     if (!existsSync(join(root, file))) problems.push(`${where}: ${file} does not exist`);
   }
@@ -132,6 +143,9 @@ function plantProblems(root, entry, rowOf) {
   }
   if (existsSync(join(root, entry.patch))) {
     const touched = patchFiles(readFileSync(join(root, entry.patch), 'utf8'));
+    for (const file of protectedFiles(touched)) {
+      problems.push(`${where}: the patch changes ${file}, which a plant may not`);
+    }
     if (JSON.stringify(touched) !== JSON.stringify([...entry.files].sort())) {
       problems.push(
         `${where}: files ${JSON.stringify(entry.files)} differ from the patch, which touches ${JSON.stringify(touched)}`,

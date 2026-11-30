@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
@@ -14,7 +15,17 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { advance, isReplayable, LEDGER_FILE, PLANTS_FILE, readLedger, readPlants, writeLedger } from './ledger.mjs';
+import {
+  advance,
+  isReplayable,
+  LEDGER_FILE,
+  patchFiles,
+  PLANTS_FILE,
+  protectedFiles,
+  readLedger,
+  readPlants,
+  writeLedger,
+} from './ledger.mjs';
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
@@ -88,11 +99,39 @@ function build(dest, kind) {
   return { ok: true, detail: '' };
 }
 
-function applyPatch(dest, patchFile) {
+function digests(dest, files) {
+  return files.map((file) => {
+    const path = join(dest, file);
+    if (!existsSync(path)) return 'missing';
+    return createHash('sha1').update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n')).digest('hex');
+  });
+}
+
+function vetPatch(patchText, plant) {
+  const touched = patchFiles(patchText);
+  const refused = [...protectedFiles(touched), ...touched.filter((file) => file === plant.owner)];
+  if (refused.length > 0) {
+    return `patch changes ${[...new Set(refused)].join(', ')}; a plant may not change the owner test, its setup files or tests/_helpers`;
+  }
+  if (JSON.stringify(touched) !== JSON.stringify([...plant.files].sort())) {
+    return `patch touches ${touched.join(', ') || 'no file'}, but ${PLANTS_FILE} lists ${plant.files.join(', ')}`;
+  }
+  return null;
+}
+
+function applyPatch(dest, patchFile, plant) {
+  const refused = vetPatch(readFileSync(patchFile, 'utf8'), plant);
+  if (refused) return { ok: false, detail: refused };
+  const init = run('git', ['init', '--quiet'], dest);
+  if (!init.ok) return { ok: false, detail: `git init failed: ${init.tail}` };
+  const files = plant.files;
+  const before = digests(dest, files);
   const check = run('git', ['apply', '--check', patchFile], dest);
   if (!check.ok) return { ok: false, detail: `git apply --check failed: ${check.tail}` };
   const applied = run('git', ['apply', patchFile], dest);
-  return applied.ok ? { ok: true, detail: '' } : { ok: false, detail: `git apply failed: ${applied.tail}` };
+  if (!applied.ok) return { ok: false, detail: `git apply failed: ${applied.tail}` };
+  const changed = digests(dest, files).some((digest, index) => digest !== before[index]);
+  return changed ? { ok: true, detail: '' } : { ok: false, detail: 'git apply ran but changed no file' };
 }
 
 function setup(kind, detail) {
@@ -115,6 +154,13 @@ function readReport(file) {
   }
 }
 
+function judgePlantFailure(failed, plant) {
+  const messages = failed.failureMessages ?? [];
+  if (messages.join('\n').includes(plant.failure)) return { result: 'FAIL', detail: counterexampleOf(messages) };
+  const first = (messages[0] ?? 'no message').split('\n')[0];
+  return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${first}`);
+}
+
 function judge(report, plant, phase) {
   const file = report.testResults?.find((entry) => entry.name.replaceAll('\\', '/').endsWith(plant.owner));
   if (!file) return setup('setup', `vitest reported no result for ${plant.owner}`);
@@ -128,6 +174,7 @@ function judge(report, plant, phase) {
   }
   const checked = phase === 'plant' ? pinned : tests;
   const failed = checked.find((test) => test.status === 'failed');
+  if (failed && phase === 'plant') return judgePlantFailure(failed, plant);
   if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.failureMessages) };
   const skipped = checked.find((test) => test.status !== 'passed');
   return skipped
@@ -147,7 +194,7 @@ function runOwner(dest, plant, phase) {
 function runPlantPhase(root, ctx, plant) {
   const dest = snapshot(root, ctx.modules);
   try {
-    const patched = applyPatch(dest, join(root, plant.patch));
+    const patched = applyPatch(dest, join(root, plant.patch), plant);
     if (!patched.ok) return setup('patch', patched.detail);
     const built = build(dest, plant.build);
     if (!built.ok) return setup('build', built.detail);
@@ -252,7 +299,12 @@ function replay(root, ids, opts = {}) {
 }
 
 const LEDGER_WORD = { proved: 'proved', stuck: 'stuck', fail: 'not proved', setup: 'setup error, not proved' };
-const KIND_WORD = { patch: 'PATCH ERROR', build: 'BUILD ERROR', setup: 'SETUP ERROR' };
+const KIND_WORD = {
+  patch: 'PATCH ERROR',
+  build: 'BUILD ERROR',
+  setup: 'SETUP ERROR',
+  unpinned: 'OTHER FAILURE',
+};
 
 function word(phase) {
   return phase.result === 'SETUP' ? KIND_WORD[phase.kind] : phase.result;
@@ -316,9 +368,9 @@ function main() {
     for (const result of done.results) console.log(formatResult(result));
     for (const note of Object.values(done.notes)) console.log(`         ${note}`);
     if (done.written) console.log(`wrote ${LEDGER_FILE}`);
-    console.log('patch, build and setup errors report apart from FAIL');
+    console.log('patch, build, setup errors and failures that are not the pinned one report apart from FAIL');
   }
-  process.exit(done.results.length === 0 ? 2 : exitCodeOf(done.results));
+  process.exitCode = done.results.length === 0 ? 2 : exitCodeOf(done.results);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -326,6 +378,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     main();
   } catch (err) {
     console.error(`replay failed: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(2);
+    process.exitCode = 2;
   }
 }

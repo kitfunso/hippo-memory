@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const FROZEN_COMMIT = '43b8f694f';
+export const ISSUE_SNAPSHOT = 'scripts/defects/frozen-issues.json';
+const ISSUE_REPO = 'kitfunso/hippo-memory';
 
 export const SHIPPED_PATHS = [
   'src',
@@ -52,16 +56,19 @@ function fixCommits(root, commit) {
   return hashes.split('\n').filter(Boolean).length;
 }
 
-function issueCount(root) {
-  const out = execFileSync('gh', ['issue', 'list', '--state', 'all', '--limit', '5000', '--json', 'number'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+function liveIssueCount(root) {
+  const args = ['issue', 'list', '--repo', ISSUE_REPO, '--state', 'all', '--limit', '5000', '--json', 'number'];
+  const out = execFileSync('gh', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return JSON.parse(out).length;
 }
 
-export function discover(root, { commit = FROZEN_COMMIT, offline = false } = {}) {
+function frozenIssueCount(root, commit) {
+  const snapshot = JSON.parse(readFileSync(join(root, ISSUE_SNAPSHOT), 'utf8'));
+  const same = snapshot.commit.startsWith(commit) || commit.startsWith(snapshot.commit);
+  return same ? snapshot.ids.length : null;
+}
+
+export function discover(root, { commit = FROZEN_COMMIT, live = false } = {}) {
   const changelog = git(root, ['show', `${commit}:CHANGELOG.md`]);
   return {
     commit,
@@ -69,7 +76,8 @@ export function discover(root, { commit = FROZEN_COMMIT, offline = false } = {})
     security: bulletsUnder(changelog, ['Security']),
     fragments: fragmentBullets(root, commit),
     commits: fixCommits(root, commit),
-    issues: offline ? null : issueCount(root),
+    issues: frozenIssueCount(root, commit),
+    liveIssues: live ? liveIssueCount(root) : null,
   };
 }
 
@@ -78,22 +86,25 @@ const ROWS = [
   ['security', 'CHANGELOG bullets under Security'],
   ['fragments', 'changelog.d bullets under Fixed or Security'],
   ['commits', 'commits matching the fix words on shipped paths'],
-  ['issues', 'GitHub issues, open and closed'],
+  ['issues', 'GitHub issues at the frozen commit (checked-in snapshot)'],
 ];
 
 export function formatCounts(counts) {
   const lines = [`frozen searches at ${counts.commit}`];
   for (const [key, label] of ROWS) lines.push(`${String(counts[key] ?? 'skipped').padStart(6)}  ${label}`);
+  if (counts.liveIssues !== null) {
+    lines.push(`${String(counts.liveIssues).padStart(6)}  live GitHub issues now (not frozen)`);
+  }
   return lines.join('\n');
 }
 
 function parseArgs(argv) {
-  const opts = { json: false, offline: false, commit: FROZEN_COMMIT };
+  const opts = { json: false, live: false, commit: FROZEN_COMMIT };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') opts.json = true;
-    else if (argv[i] === '--offline') opts.offline = true;
+    else if (argv[i] === '--live') opts.live = true;
     else if (argv[i] === '--commit' && argv[i + 1]) opts.commit = argv[++i];
-    else throw new Error(`unknown argument ${argv[i]}; use --json, --offline or --commit <sha>`);
+    else throw new Error(`unknown argument ${argv[i]}; use --json, --live or --commit <sha>`);
   }
   return opts;
 }
@@ -105,6 +116,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(opts.json ? JSON.stringify(counts) : formatCounts(counts));
   } catch (err) {
     console.error(`discover failed: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(2);
+    process.exitCode = 2;
   }
 }

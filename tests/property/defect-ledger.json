@@ -6,7 +6,7 @@
       "behaviour": "Working memory past its cap evicts the newest of equal entries when they share one created_at, so the push it should keep is dropped.",
       "sources": ["043bf9627", "#996", "CHANGELOG: Working memory now evicts the oldest of equal entries."],
       "state": "proved",
-      "test": "tests/property/working-memory-eviction.test.ts",
+      "test": "tests/store/working-memory-buffer.test.ts",
       "plant": "tests/property/plants/D-0001.patch"
     },
     {
@@ -18,7 +18,7 @@
         "CHANGELOG: A blank `superseded_by` link now reads as live again, and storage keeps one spelling of \"no successor\"."
       ],
       "state": "proved",
-      "test": "tests/property/blank-superseded-link.test.ts",
+      "test": "tests/store/blank-link-stored-as-null.test.ts",
       "plant": "tests/property/plants/D-0002.patch"
     },
     {
@@ -30,7 +30,7 @@
         "CHANGELOG: Every hippo.db write now refuses an id another tenant holds, so a batch, share, sync or plain write can no longer take that tenant's row."
       ],
       "state": "proved",
-      "test": "tests/property/cross-tenant-id.test.ts",
+      "test": "tests/store/entry-writes-cross-tenant.test.ts",
       "plant": "tests/property/plants/D-0003.patch"
     }
   ],

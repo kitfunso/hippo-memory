@@ -34,6 +34,7 @@ export interface PlantEntry {
   files: string[];
   owner: string;
   assertion: string;
+  failure: string;
   build: PlantBuild;
 }
 
@@ -61,6 +62,7 @@ export function advance(
 ): { row: DefectRow; path: DefectState[] } | null;
 export function rowProblems(row: RawRow): string[];
 export function patchFiles(patchText: string): string[];
+export function protectedFiles(files: string[]): string[];
 export function ownerClass(file: string): 'unit' | 'process' | 'server';
 export function ledgerProblems(root: string, ledger: Ledger, plants: PlantEntry[]): string[];
 export function readLedger(root: string): Ledger;
