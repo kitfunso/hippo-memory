@@ -60,7 +60,7 @@ function boostBase(opts: RecallOptions, plan: RecallPlan, reads: RecallReads): B
 }
 
 export function rankBands(opts: RecallOptions, plan: RecallPlan, reads: RecallReads): RankedBands {
-  const { limit, personalScope } = plan;
+  const { limit, personalScope, grants } = plan;
   const boosted = boostBase(opts, plan, reads);
   let baseScored = boosted.baseScored;
   let substituted = substituteOverflow(opts, {
@@ -68,6 +68,7 @@ export function rankBands(opts: RecallOptions, plan: RecallPlan, reads: RecallRe
     parents: reads.parents,
     limit,
     personalScope,
+    grants,
   });
   let heldDropped = 0;
   if (!opts.filter?.keepHeldCopies) {
@@ -87,6 +88,7 @@ export function rankBands(opts: RecallOptions, plan: RecallPlan, reads: RecallRe
             ? []
             : [...baseSlice, ...substituted.map((s) => s.entry)],
           personalScope,
+          grants,
         })
       : [];
   return {
@@ -110,30 +112,27 @@ function withoutHeldCopies(base: ScoredEntry[], summaries: SummaryDecoration[]) 
   };
 }
 
-// When the overflow holds 2+ children of one level-2 summary, that summary stands in for them,
-// capped at 30% of `limit`. Each one is tenant-scoped and re-checked against the scope filter;
-// drillDown recovers the children.
 interface SubstituteOverflowOptions {
   readonly overflowByParent: Map<string, MemoryEntry[]>;
   readonly parents: MemoryEntry[];
   readonly limit: number;
   readonly personalScope: string | undefined;
+  readonly grants?: readonly string[];
 }
 
 function substituteOverflow(
   opts: RecallOptions,
   options: SubstituteOverflowOptions,
 ): SummaryDecoration[] {
-  const { overflowByParent, parents, limit, personalScope } = options;
+  const { overflowByParent, parents, limit, personalScope, grants } = options;
   const eligibleParents = eligibleSummaryParents(
     parents,
     opts.filter?.scope,
     personalScope,
     opts.filter?.project,
+    grants,
   );
   const maxSub = Math.max(1, Math.ceil(limit * SUMMARY_SUB_FRACTION));
-  // Most overflowed children first; compareEntryIdentity only breaks a tie, which used to fall to
-  // scan order.
   eligibleParents.sort((a, b) => {
     const ac = overflowByParent.get(a.id)?.length ?? 0;
     const bc = overflowByParent.get(b.id)?.length ?? 0;
@@ -209,22 +208,20 @@ function summaryItem(s: SummaryDecoration, opts: RecallOptions): RecallResultIte
   return item;
 }
 
-// The last N raw rows, so "what did I just see" always covers the recent window. A recent row
-// already in the BM25 band is only tagged isFreshTail; new ones are prepended, so every recent row
-// appears exactly once.
 interface FreshTailBandOptions {
   readonly recent: MemoryEntry[];
   readonly baseRanked: RecallResultItem[];
   readonly summaryRanked: RecallResultItem[];
   readonly shownEntries: MemoryEntry[];
   readonly personalScope: string | undefined;
+  readonly grants?: readonly string[];
 }
 
 function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): RecallResultItem[] {
-  const { recent, baseRanked, summaryRanked, shownEntries, personalScope } = options;
+  const { recent, baseRanked, summaryRanked, shownEntries, personalScope, grants } = options;
   const recentScoped = recent.filter(
     (m) =>
-      passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope) &&
+      passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope, grants) &&
       inCallerProject(m, opts),
   );
   const recentIdSet = new Set(recentScoped.map((m) => m.id));
