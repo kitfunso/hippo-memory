@@ -53,6 +53,7 @@
     "lint": "oxlint",
     "fmt": "oxfmt src tests scripts bin",
     "fmt:check": "oxfmt --check src tests scripts bin",
+    "invariants": "node scripts/invariants/index.mjs",
     "replay": "node scripts/defects/replay.mjs",
     "sbom": "node scripts/sbom.mjs",
     "size": "node scripts/size/count.mjs",

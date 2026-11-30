@@ -1586,42 +1586,42 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "budget": {
-          "description": "Max tokens to return (default: config.defaultBudget, 4000; max 100000)",
+          "description": "Token limit for the returned text (default: config.defaultBudget, 4000; max 100000). 0 uses the default.",
           "maximum": 100000,
           "minimum": 0,
           "type": "number",
         },
         "fresh_tail_count": {
-          "description": "When > 0, surface the last N kind=raw rows tagged isFreshTail=true regardless of query match. Useful for "what did I just see" continuity. Capped at 200.",
+          "description": "How many of the newest kind=raw rows to add, tagged isFreshTail=true, even when they do not match the query. Capped at 200. Default 0 (off). Useful for "what did I just see".",
           "type": "number",
         },
         "fresh_tail_session_id": {
-          "description": "Restrict the fresh-tail window to a specific session. Without this, fresh-tail is tenant-wide.",
+          "description": "Limit the fresh tail to one session. Without it the fresh tail covers every session of the tenant. Required with fresh_tail_count > 0 when the server sets HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL=1.",
           "type": "string",
         },
         "include_continuity": {
-          "description": "Append continuity context (active snapshot + handoff + last 5 session events) below the memory results. Useful at session boot.",
+          "description": "true adds a "## Continuity" section after the memories: the active task snapshot, the latest matching session handoff and the last 5 session events. Default false. Use it at session start.",
           "type": "boolean",
         },
         "query": {
-          "description": "What to search for in memory (natural language)",
+          "description": "What to look for, in plain words (for example "deploy rollback error"). Required and not empty.",
           "type": "string",
         },
         "scope": {
-          "description": "Restrict results and continuity to memories/rows matching this scope exactly. When omitted, default-deny applies to ANY <source>:private:* (slack, github, ...) and unknown-legacy rows.",
+          "description": "Exact scope label to search, applied to memories and continuity rows. Default: none, which hides every <source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name a private scope here to read it.",
           "type": "string",
         },
         "scorer_window": {
-          "description": "How many of the top-ranked memories the fresh-tail and summarize-overflow appendix is worked out against. The main list ranks the whole tenant store, so scorer_window does not narrow it. Default 200. Rejected as RecallContractError code=invalid_scorer_window if 0/negative/non-finite/non-numeric.",
+          "description": "Positive integer, at most 1000: how many top-ranked memories the fresh-tail and summary rows are worked out against. The main list ranks the whole store, so this does not narrow it. Default 200. Any other value is rejected as RecallContractError code=invalid_scorer_window.",
           "type": "number",
         },
         "session_id": {
-          "description": "Optional session id. When set AND (tenant, session) has active goals, applies the dlPFC goal-stack boost to the ranked memories before formatting. Mirrors fresh_tail_session_id shape (256-char cap).",
+          "description": "Optional session id, at most 256 characters. When this session has active goals, memories that match those goals rank higher.",
           "maxLength": 256,
           "type": "string",
         },
         "summarize_overflow": {
-          "description": "When true (default), entries that overflow the limit and share a level-2 parent summary cause that summary to be appended in their place. Set false for strict-limit behaviour.",
+          "description": "true (default): memories cut by the limit that share a level-2 parent summary are replaced by that summary, which you can open with hippo_drill. false: keep the strict limit.",
           "type": "boolean",
         },
       },
@@ -1636,25 +1636,25 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "budget": {
-          "description": "Token budget for the assembled context (default 4000; max 100000). Eviction kicks in over budget.",
+          "description": "Token limit for the whole window (default 4000; max 100000). 0 uses the default. Items are evicted when the window is over it.",
           "maximum": 100000,
           "minimum": 0,
           "type": "number",
         },
         "fresh_tail_count": {
-          "description": "Recent raw rows always kept verbatim (default 10). These are never evicted.",
+          "description": "How many of the newest raw rows to keep word for word and never evict (default 10). Use 0 or more; 0 keeps none.",
           "type": "number",
         },
         "scope": {
-          "description": "Restrict to memories whose scope matches exactly. When omitted, default-deny applies to ANY <source>:private:* scope and unknown:legacy rows. Pass an explicit scope to assemble a private session with consent.",
+          "description": "Exact scope label to read. Default: none, which hides every <source>:private:* scope and unknown:legacy rows. Pass a private scope to assemble a private session, if your key allows it.",
           "type": "string",
         },
         "session_id": {
-          "description": "Session identifier. Returns clean empty result if no kind=raw rows match.",
+          "description": "Id of the session to rebuild. Required. Only kind=raw rows that carry this session id are used.",
           "type": "string",
         },
         "summarize_older": {
-          "description": "When true (default), older raws sharing a level-2 parent summary get substituted. Set false to keep every older raw as-is.",
+          "description": "true (default): older rows that share a level-2 parent summary are replaced by that summary. false: keep every older raw row as it is.",
           "type": "boolean",
         },
       },
@@ -1669,25 +1669,25 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "budget": {
-          "description": "Max total token cost (~ chars/4) of returned children (max 100000). Truncates chronologically.",
+          "description": "Token limit for the returned children, measured on the printed lines (max 100000). Children are kept in creation order until the next one would not fit. Default: no token limit, so only limit applies. 0 means unset.",
           "maximum": 100000,
           "minimum": 0,
           "type": "number",
         },
         "depth": {
-          "description": "Walk N levels down (default 1 = direct children only). Higher values include children of children. Token budget remains GLOBAL across levels. Hard cap 10.",
+          "description": "How many levels to walk down (default 1, direct children only; max 10). Higher values also return the children of children. limit and budget cover all levels together.",
           "maximum": 10,
           "minimum": 1,
           "type": "integer",
         },
         "limit": {
-          "description": "Max children to return (default 50; max 1000).",
+          "description": "Most children to return, counted over all levels (default 50; max 1000). 0 uses the default.",
           "maximum": 1000,
           "minimum": 0,
           "type": "number",
         },
         "summary_id": {
-          "description": "ID of the level-2 (or higher) summary to drill into. Must be a summary, not a leaf — leaves are not drillable.",
+          "description": "Id of the summary to open, taken from a [summary] line of hippo_recall or hippo_assemble. Required. It must be a summary of level 2 or higher; a leaf memory id is not drillable.",
           "type": "string",
         },
       },
@@ -1702,7 +1702,7 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "error": {
-          "description": "Mark as error memory (doubles half-life)",
+          "description": "true saves it as an error memory: it gets the "error" tag and a half-life twice as long. Default false.",
           "type": "boolean",
         },
         "lead_in": {
@@ -1710,19 +1710,15 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
           "type": "string",
         },
         "personal": {
-          "description": "Store it as your own private memory: only you can recall it, in every project. Needs a key you minted or a sign-in.",
-          "type": "boolean",
-        },
-        "pin": {
-          "description": "Pin memory (never decays)",
+          "description": "true stores it as your own private memory: only you can recall it, in every project. Needs a key you minted or a sign-in. Default false.",
           "type": "boolean",
         },
         "tag": {
-          "description": "Optional tag for categorization",
+          "description": "One extra tag, at most 256 characters (for example "deploy"). Send one tag, not a list. Default: none.",
           "type": "string",
         },
         "text": {
-          "description": "The memory to store (1-2 sentences, specific and concrete)",
+          "description": "The memory to store. Required. One or two specific, concrete sentences work best; at most 1048576 characters.",
           "type": "string",
         },
       },
@@ -1737,7 +1733,7 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "good": {
-          "description": "true = memories helped, false = memories were irrelevant",
+          "description": "Required. true: the memories helped. false: they were irrelevant or did not help.",
           "type": "boolean",
         },
       },
@@ -1752,13 +1748,13 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "budget": {
-          "description": "Max tokens (default: config.defaultContextBudget, 3000; max 100000)",
+          "description": "Token limit for the whole text, sections included (default: config.defaultContextBudget, 3000; max 100000). 0 returns nothing.",
           "maximum": 100000,
           "minimum": 0,
           "type": "number",
         },
         "scope": {
-          "description": "Restrict memories, snapshot, handoff and trail to this scope exactly. When omitted, default-deny applies to ANY <source>:private:* (slack, github, ...) and unknown-legacy rows.",
+          "description": "Exact scope label to read for memories, snapshot, handoff and trail. Default: none, which hides every <source>:private:* scope (slack, github, ...) and unknown-legacy rows.",
           "type": "string",
         },
       },
@@ -1777,7 +1773,7 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "days": {
-          "description": "Days to scan back (default: 7)",
+          "description": "How many days of commit history to scan (default: 7). 0 uses the default.",
           "type": "number",
         },
       },
@@ -1796,23 +1792,23 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "conflict_id": {
-          "description": "The conflict ID to resolve",
+          "description": "Numeric id of the open conflict: the number after "conflict_" in hippo_conflicts. Required.",
           "type": "number",
         },
         "forget": {
-          "description": "Delete the loser instead of weakening (default: false)",
+          "description": "true deletes the loser instead of weakening it. Use it when the loser is wrong. Default false.",
           "type": "boolean",
         },
         "keep": {
-          "description": "ID of the memory to keep",
+          "description": "Id of the memory to keep: one of the two memory ids on that conflict line of hippo_conflicts. Required.",
           "type": "string",
         },
         "reason": {
-          "description": "Reason recorded on the tombstone when rejectLoser is set (default: a conflict-context string)",
+          "description": "Why you settle it this way, at most 4096 characters. It is stored on the tombstone when rejectLoser is true. Default: a text that names the conflict and the kept memory.",
           "type": "string",
         },
         "rejectLoser": {
-          "description": "Tombstone the loser's value too, so it refuses re-ingestion (implies removal; default: false)",
+          "description": "true deletes the loser and its same-text copies and tombstones the text, so it is refused if saved again. Wins over forget. Not allowed for a personal memory. Default false.",
           "type": "boolean",
         },
       },
@@ -1828,11 +1824,11 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "force": {
-          "description": "Share even if transfer score is low",
+          "description": "true copies the memory even when its transfer score is below 0.3. It does not lift the refusal for secrets, quarantined rows or personal memories. Default false.",
           "type": "boolean",
         },
         "id": {
-          "description": "Memory ID to share",
+          "description": "Id of the memory to copy, for example the id in "Remembered [id]" from hippo_remember. Required.",
           "type": "string",
         },
       },
@@ -1854,7 +1850,7 @@ exports[`surface a caller can see > pins each MCP tool with its input schema 1`]
     {
       "properties": {
         "class_tag": {
-          "description": "Cohort label, e.g. "migration-effort", "rollout-risk", "deadline-week". Must match the class_tag used when the predictions were created via hippo_predict (or \`hippo predict ...\`).",
+          "description": "Label of the prediction class, for example "migration-effort", "rollout-risk" or "deadline-week". Required. It must match the class given when the predictions were recorded (hippo predict ... --class <c>). At most 256 characters.",
           "type": "string",
         },
       },
