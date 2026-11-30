@@ -232,7 +232,13 @@ describe('scope grants over HTTP', () => {
     } finally {
       closeHippoDb(db);
     }
-    expect((await read()).status).toBe(200);
+    writeEntry(home, {
+      ...createMemory(PRIVATE_TEXT, { layer: Layer.Episodic }),
+      scope: overlong,
+    });
+    const granted = await read();
+    expect(granted.status).toBe(200);
+    expect(await granted.text()).toContain('payroll');
 
     cli('ungrant');
     expect((await read()).status).toBe(403);
