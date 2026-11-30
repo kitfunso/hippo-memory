@@ -131,14 +131,13 @@ jobs:
         if: always()
         run: node scripts/checks/check-expiring-keys-floor.mjs
 
-  # The suite is about 9 minutes of test time summed over three shards, which run in parallel.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -149,9 +148,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # Floors are zeroed per shard: each sees a third of the suite, and the coverage job applies them to the merge.
       - name: Vitest
-        run: npx vitest run --shard=${{ matrix.shard }}/3 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0
+        run: |
+          started=$SECONDS
+          status=0
+          npx vitest run --shard=${{ matrix.shard }}/4 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 || status=$?
+          mkdir -p .vitest/shard-time
+          echo "{\"shard\":${{ matrix.shard }},\"seconds\":$((SECONDS - started))}" > .vitest/shard-time/shard-${{ matrix.shard }}.json
+          exit $status
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
       - name: Upload blob report
@@ -159,6 +163,14 @@ jobs:
         with:
           name: blob-${{ matrix.shard }}
           path: .vitest/blob/*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload shard time
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-time-${{ matrix.shard }}
+          path: .vitest/shard-time/shard-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -180,8 +192,17 @@ jobs:
           pattern: blob-*
           path: .vitest/blob
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: shard-time-*
+          path: .vitest/shard-time
+          merge-multiple: true
+      - name: Every shard reported, and how evenly they ran
+        run: node scripts/ci/check-shards.mjs 4
       - name: Merged coverage gate
-        run: npx vitest --merge-reports --coverage
+        run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
+        env:
+          TIMINGS_SHARDS: '4'
       - name: Upload coverage summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -189,6 +210,14 @@ jobs:
           name: coverage-summary
           path: coverage/coverage-summary.json
           if-no-files-found: warn
+          retention-days: 14
+      - name: Upload test timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-timings
+          path: .vitest/timings.json
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 14
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so
