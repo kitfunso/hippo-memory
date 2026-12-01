@@ -124,7 +124,7 @@ export function updateOf(db: DatabaseSyncLike, table: string, row: Row, set: Row
     ...set.values(),
     ...where.values,
   ]);
-  return { error, landed: error === null && oneRowChanged(db) && present(db, table, row, set) };
+  return { error, landed: error === null && oneRowChanged(db) && present(db, table, new Map([...row, ...set]), set) };
 }
 
 export function deleteOf(db: DatabaseSyncLike, table: string, row: Row): Write {
