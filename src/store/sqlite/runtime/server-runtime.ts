@@ -136,9 +136,15 @@ function hookStoresOf({
   writerAt,
 }: HookPools): SqliteServerRuntime['hookStores'] {
   return (root, limits, session) => ({
-    reader: storeForRequest(readers.open(root), limits),
-    sealedReader: storeForRequest(sealedReaders.open(root), limits),
-    writer: boundToRequest(writerAt(root), limits, session),
+    get reader() {
+      return storeForRequest(readers.open(root), limits);
+    },
+    get sealedReader() {
+      return storeForRequest(sealedReaders.open(root), limits);
+    },
+    get writer() {
+      return boundToRequest(writerAt(root), limits, session);
+    },
   });
 }
 
