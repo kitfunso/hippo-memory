@@ -16,6 +16,7 @@ import {
   type ContinuityStamp,
 } from '../../../base/ports/store/types.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 
@@ -131,6 +132,8 @@ export function saveActiveTaskSnapshot(
   return loaded;
 }
 
+const READ_SUCCEEDED = 'the read succeeded';
+
 export function readActiveTaskSnapshot(
   db: DatabaseSyncLike,
   { hippoRoot }: StoreFiles,
@@ -151,11 +154,23 @@ export function readActiveTaskSnapshot(
   ).get(tenantId, ...(owned?.params ?? [])) as TaskSnapshotRow | undefined;
 
   if (!row) {
-    if (!key) removeActiveTaskMirror(hippoRoot, tenantId);
+    if (!key) {
+      writeBestEffort(
+        'active-task.md',
+        () => removeActiveTaskMirror(hippoRoot, tenantId),
+        READ_SUCCEEDED,
+      );
+    }
     return null;
   }
 
   const loaded = rowToTaskSnapshot(row);
-  if (!key) writeActiveTaskMirror(hippoRoot, tenantId, loaded);
+  if (!key) {
+    writeBestEffort(
+      'active-task.md',
+      () => writeActiveTaskMirror(hippoRoot, tenantId, loaded),
+      READ_SUCCEEDED,
+    );
+  }
   return loaded;
 }

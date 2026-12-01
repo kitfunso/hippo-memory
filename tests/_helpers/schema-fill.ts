@@ -1,3 +1,4 @@
+import { indexKeyOf, tableColumns } from '../../scripts/invariants/schema-rows.mjs';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import type { SqlParam } from './schema-stores.js';
 
@@ -21,6 +22,7 @@ export interface Link {
 export interface TableLayout {
   readonly name: string;
   readonly columns: readonly Column[];
+  readonly generated: ReadonlySet<string>;
   readonly links: readonly Link[];
   readonly key: readonly string[];
   readonly rowidAlias: string | undefined;
@@ -60,6 +62,7 @@ interface ColumnInfo {
   notnull: number;
   pk: number;
   dflt_value: string | null;
+  hidden: number;
 }
 
 interface LinkInfo {
@@ -71,11 +74,7 @@ interface LinkInfo {
   on_update: string;
 }
 
-function columnsOf(db: DatabaseSyncLike, table: string): Column[] {
-  // SAFETY: the SELECT names every field of ColumnInfo.
-  const rows = db
-    .prepare('SELECT name, type, "notnull", pk, dflt_value FROM pragma_table_xinfo(?) WHERE hidden = 0 ORDER BY cid')
-    .all(table) as ColumnInfo[];
+function columnsOf(rows: readonly ColumnInfo[]): Column[] {
   return rows.map((row) => ({
     name: row.name,
     type: row.type.toUpperCase(),
@@ -85,14 +84,21 @@ function columnsOf(db: DatabaseSyncLike, table: string): Column[] {
   }));
 }
 
-function uniqueColumnsOf(db: DatabaseSyncLike, table: string): Set<string> {
+const QUOTED = /'((?:[^']|'')*)'/g;
+
+export function columnsNamed(columns: readonly string[], ...exprs: readonly string[]): string[] {
+  const named = new Set(exprs.flatMap((expr) => expr.replace(QUOTED, '').match(/[A-Za-z_]\w*/g) ?? []));
+  return columns.filter((column) => named.has(column));
+}
+
+function uniqueColumnsOf(db: DatabaseSyncLike, table: string, columns: readonly string[]): Set<string> {
   // SAFETY: the SELECT names one TEXT column, name.
-  const rows = db
-    .prepare(
-      'SELECT x.name FROM pragma_index_list(?) l, pragma_index_xinfo(l.name) x WHERE l."unique" = 1 AND x.key = 1',
-    )
-    .all(table) as { name: string | null }[];
-  return new Set(rows.flatMap((row) => (row.name === null ? [] : [row.name])));
+  const indexes = db.prepare(`SELECT name FROM pragma_index_list(?, 'main') WHERE "unique" = 1`).all(table) as {
+    name: string;
+  }[];
+  // SAFETY: indexKeyOf returns each key part as a column name or the text of its expression.
+  const parts = indexes.flatMap(({ name }) => (indexKeyOf(db, name) as { parts: string[] }).parts);
+  return new Set(columnsNamed(columns, ...parts));
 }
 
 const layouts = new WeakMap<DatabaseSyncLike, Map<string, TableLayout>>();
@@ -102,25 +108,36 @@ export function layoutOf(db: DatabaseSyncLike, table: string): TableLayout {
   layouts.set(db, cache);
   const known = cache.get(table);
   if (known) return known;
-  const columns = columnsOf(db, table);
+  // SAFETY: tableColumns selects every field of ColumnInfo.
+  const all = tableColumns(db, table) as ColumnInfo[];
+  const columns = columnsOf(all.filter((column) => column.hidden === 0));
   const key = columns
     .filter((column) => column.pk > 0)
     .sort((a, b) => a.pk - b.pk)
     .map((column) => column.name);
   // SAFETY: the SELECT names one INTEGER column, wr.
-  const { wr } = db.prepare('SELECT wr FROM pragma_table_list WHERE name = ?').get(table) as { wr: number };
+  const { wr } = db.prepare("SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ?").get(table) as {
+    wr: number;
+  };
   const single = key.length === 1 ? columns.find((column) => column.name === key[0]) : undefined;
   // SAFETY: the SELECT names every field of LinkInfo.
   const links = db
-    .prepare('SELECT id, "table", "from", "to", on_delete, on_update FROM pragma_foreign_key_list(?) ORDER BY id')
+    .prepare(
+      `SELECT id, "table", "from", "to", on_delete, on_update FROM pragma_foreign_key_list(?, 'main') ORDER BY id`,
+    )
     .all(table) as LinkInfo[];
   const layout: TableLayout = {
     name: table,
     columns,
+    generated: new Set(all.filter((column) => column.hidden !== 0).map((column) => column.name)),
     key,
     rowidAlias: wr === 0 && single?.type === 'INTEGER' ? single.name : undefined,
     withoutRowid: wr === 1,
-    uniqueColumns: uniqueColumnsOf(db, table),
+    uniqueColumns: uniqueColumnsOf(
+      db,
+      table,
+      columns.map((column) => column.name),
+    ),
     links: links.map((link) => ({
       id: link.id,
       from: link.from,
@@ -153,7 +170,7 @@ export function valueOf(layout: TableLayout, column: Column, n: number): SqlPara
 
 export function insertSql(layout: TableLayout): string {
   const names = layout.columns.map((column) => `"${column.name}"`).join(', ');
-  return `INSERT INTO "${layout.name}" (${names}) VALUES (${layout.columns.map(() => '?').join(', ')})`;
+  return `INSERT INTO main."${layout.name}" (${names}) VALUES (${layout.columns.map(() => '?').join(', ')})`;
 }
 
 export interface KeyFilter {
@@ -174,7 +191,7 @@ export function present(db: DatabaseSyncLike, table: string, key: Row, values: R
   const named = [...values.keys()].map((name) => ` AND "${name}" IS ?`).join('');
   // SAFETY: the SELECT names one count column, n.
   const found = db
-    .prepare(`SELECT count(*) AS n FROM "${table}" WHERE ${where.sql}${named}`)
+    .prepare(`SELECT count(*) AS n FROM main."${table}" WHERE ${where.sql}${named}`)
     .get(...where.values, ...values.values()) as { n: number };
   return found.n === 1;
 }
