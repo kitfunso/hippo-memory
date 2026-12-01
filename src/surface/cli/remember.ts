@@ -32,7 +32,7 @@ import {
   stringListFlag,
 } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // `requested` is what the caller typed; `all` adds path and scope tags from this process's cwd and
 // env.

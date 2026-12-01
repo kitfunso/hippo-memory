@@ -11,7 +11,7 @@ import {
 } from '../flag-values.js';
 import { captureTarget } from '../hook-runtime.js';
 import { fail } from '../exit.js';
-import { cliGlobalRoot } from '../cli-runtime.js';
+import { cliGlobalRoot } from '../cli-global.js';
 
 export async function handleCapture({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const { captureSource, captureFile, transcriptPath } = captureSourceFlags(flags);

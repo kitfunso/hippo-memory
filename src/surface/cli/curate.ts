@@ -23,7 +23,7 @@ import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 function outcomeIds(flags: CliFlags): string[] {
   if (flagValueless(flags, 'id')) fail('--id requires a value');

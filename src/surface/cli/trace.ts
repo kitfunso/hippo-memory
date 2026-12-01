@@ -20,7 +20,7 @@ import {
 } from './flag-values.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const PARENT_PREVIEW_CHARS = 70;
 

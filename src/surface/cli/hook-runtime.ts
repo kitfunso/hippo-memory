@@ -40,7 +40,7 @@ import {
 } from '../../base/util/log.js';
 import { type CliFlags, stringFlag } from './flag-values.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /**
  * Detached worker (internal `__session-end-worker`): counts re-reads, runs sleep, then capture; one

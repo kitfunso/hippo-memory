@@ -47,7 +47,7 @@ import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
 import { installLocalEmbedder } from './embedder-install.js';
 import { loadConfig } from '../../host/config-file.js';
 import { plural } from '../../base/util/format.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // An unreadable or vanished folder is expected while scanning; any other failure is worth a line.
 const QUIET_SCAN_ERRORS: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR']);

@@ -27,7 +27,7 @@ import { escapeRegex } from '../../base/util/escape.js';
 import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { TAIL_MAX_LINES } from '../../base/util/limits.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 export interface SupportBundleOptions extends DoctorOptions {
   readonly cwd: string;

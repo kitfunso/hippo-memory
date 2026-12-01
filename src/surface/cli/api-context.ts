@@ -31,7 +31,8 @@ import {
   type StoreOptions,
   type StoreSession,
 } from '../open-store.js';
-import { cliGlobalRoot, cliRuntime } from './cli-runtime.js';
+import { cliRuntime } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { hostOnRealPath, hostsByGlobal, type Host } from '../../host/host.js';
 import { currentMachine } from '../../infra/machine.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';

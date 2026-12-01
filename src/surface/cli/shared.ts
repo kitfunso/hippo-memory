@@ -8,7 +8,7 @@ import { learn, CLI_LEARN } from '../../api/index.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
 import { fail } from './exit.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 export function requireInit(hippoRoot: string): void {
   if (isInitialized(hippoRoot)) return;

@@ -17,7 +17,7 @@ import { type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import { repairQualityOnce } from './quality-repair-once.js';
 import { plural } from '../../base/util/format.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // Three times the 10 minutes POST /v1/sleep allows a consolidation, so a slow real sleep fits and a
 // hung child cannot stall every later workspace.

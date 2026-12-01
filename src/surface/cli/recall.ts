@@ -30,7 +30,7 @@ import {
   type RankedRecall,
 } from './recall-block.js';
 import { parseRecallFlags, type ParsedRecallFlags } from './recall-flags.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** Runs `hippo recall`: the flags name the ranking core and this verb's presenter,
  * `retrieveWithCliCore` ranks and records, then the block prints. */

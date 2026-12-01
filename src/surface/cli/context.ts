@@ -51,7 +51,7 @@ import {
   inPilotHoldout,
 } from './hook-runtime.js';
 import { hookContextSession, type ContextSession } from '../../base/session/hook-session.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 type PrintContextOptions = Omit<RenderContextOptions, 'rec'>;
 

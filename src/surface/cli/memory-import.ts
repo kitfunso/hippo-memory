@@ -41,7 +41,7 @@ import {
 } from './flag-values.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const MAX_ENTRIES_SHOWN = 10;
 

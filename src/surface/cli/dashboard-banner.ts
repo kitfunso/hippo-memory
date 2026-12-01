@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { printError } from './output.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const DASHBOARD_URL_FILE = 'dashboard.url';
 

@@ -18,7 +18,7 @@ import {
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
 import { homeTarget } from './home-targets.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 function setupDetectedTools(
   tools: ReturnType<typeof detectInstalledTools>,

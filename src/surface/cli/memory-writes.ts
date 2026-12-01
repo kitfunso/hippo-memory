@@ -17,7 +17,7 @@ import * as client from './client.js';
 import { type CliContext, cliApiContext, cliInfra } from './api-context.js';
 import { fail } from './exit.js';
 import { requireInit, workingFolder } from './shared.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** One `hippo remember`, every flag parsed and checked. */
 export interface RememberRequest {

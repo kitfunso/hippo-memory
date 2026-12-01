@@ -21,7 +21,7 @@ import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { AUDIT_OPS } from '../../base/records/audit-ops.js';
 import type { AuditEvent } from '../../base/ports/store/types.js';
 import type { AuditOp } from '../../base/records/audit-ops.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // Audit log subcommands (`hippo audit list`)
 

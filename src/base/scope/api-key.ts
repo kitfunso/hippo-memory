@@ -1,7 +1,6 @@
 // An API key: its shape, its scrypt cost, the mint and the checks a stored row passes, so only a
 // hash of the plaintext ever reaches a store.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BadRequestError } from '../errors/api-errors.js';
 
 /** Every minted API key starts with this, so the server can route a bearer token by shape. */
 export const API_KEY_PREFIX = 'hk_';
@@ -177,15 +176,6 @@ export const HOOK_AUDIENCE = 'route:context-prompt';
 
 /** The one audience a key can be minted for: the prompt hook route. */
 export type HookAudience = typeof HOOK_AUDIENCE;
-
-/** Refuses any audience list but the prompt hook's, so a mint meant to open one route cannot make
- * an ordinary key. */
-export function assertHookAudience(scopes: readonly string[]): void {
-  if (scopes.length === 1 && scopes[0] === HOOK_AUDIENCE) return;
-  throw new BadRequestError(
-    `an audience key opens only ${HOOK_AUDIENCE}, so its scopes must be exactly that, not ${JSON.stringify(scopes)}`,
-  );
-}
 
 const API_KEY_SUBJECT = 'api_key:';
 

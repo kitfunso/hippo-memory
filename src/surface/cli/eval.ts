@@ -45,7 +45,7 @@ import {
 } from '../../base/util/json.js';
 import { CliExit, fail } from './exit.js';
 import { DEFAULT_BOOTSTRAP_CASES } from './flag-defaults.js';
-import { cliGlobalRoot } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const HIT_TOP_K = 10;
 const MAX_FAILING_SHOWN = 10;
