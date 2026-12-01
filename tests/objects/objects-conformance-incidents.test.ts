@@ -1,6 +1,6 @@
 // The incident kind answers: open, resolve, close and links.
 import { describe, expect, it } from 'vitest';
-import { TENANT_A, TENANT_B } from '../_helpers/store-conformance.js';
+import { TENANT_B } from '../_helpers/store-conformance.js';
 import {
   T1,
   T2,
@@ -9,7 +9,6 @@ import {
   conforms,
   close,
   byId,
-  list,
   ids,
   mirrorViews,
   added,
@@ -33,49 +32,6 @@ import {
 useObjectsConformance();
 
 describe('Objects, the incident kind', () => {
-  it('opens each row under the next id with its mirror, the open row ahead of the remember row, and reads it only inside its tenant', async () => {
-    const { openings, calls } = seededIncidents();
-    const side = await conforms([
-      list('incident', { limit: 10 }),
-      ...calls,
-      byId('incident', 2),
-      byId('incident', 4),
-      byId('incident', 4, TENANT_B),
-      byId('incident', 9),
-      mirrorViews(openings.map(mirrorIdOf), TENANT_A),
-      mirrorViews(openings.map(mirrorIdOf), TENANT_B),
-    ]);
-    const [o1, o2, o3, o4, o5, o6] = openings;
-    expect(side.outcomes).toEqual([
-      { value: [] },
-      { value: incidentOf(1, o1) },
-      { value: incidentOf(2, o2) },
-      { value: incidentOf(3, o3) },
-      { value: incidentOf(4, o4) },
-      { value: incidentOf(5, o5) },
-      { value: incidentOf(6, o6) },
-      { value: incidentOf(2, o2, DRAINED) },
-      { value: incidentOf(1, o1, { status: 'closed', closedAt: T4 }) },
-      { value: incidentOf(2, o2, DRAINED) },
-      { value: null },
-      { value: incidentOf(4, o4) },
-      { value: null },
-      { value: [o1, o2, o3, o5, o6].map(incidentMirror) },
-      { value: [incidentMirror(o4)] },
-    ]);
-    expect(added(side)).toEqual([
-      ...opened(0, 1, o1),
-      ...opened(2, 2, o2),
-      ...opened(4, 3, o3),
-      ...opened(6, 4, o4),
-      ...opened(8, 5, o5),
-      ...opened(10, 6, o6),
-      auditRow(12, T4, 'incident_resolve', '2', { incident_id: 2 }),
-      auditRow(13, T4, 'incident_close', '1', { incident_id: 1 }),
-    ]);
-    expect(added(side)[0].metadata).toEqual({ incident_id: 1, has_context: true, linked_memory_count: 0 });
-  });
-
   it('reads the rows by status, newest first and under, at and over the cap, inside the tenant, and ignores a filter', async () => {
     const side = await conforms([
       ...seededIncidents().calls,
@@ -147,37 +103,6 @@ describe('Objects, the incident kind', () => {
     ]);
     expect(added(side)[14].metadata).toEqual({ incident_id: 7, has_context: false, linked_memory_count: 0 });
     expect(added(side)[16].metadata).toEqual({ incident_id: 8, has_context: true, linked_memory_count: 3 });
-  });
-
-  it('refuses an open that links an id that is no memory of the tenant, naming the first one in the order given, and keeps no mirror, row, audit row or id', async () => {
-    const { openings, calls } = seededIncidents();
-    const [ours, , , foreign] = openings.map(mirrorIdOf);
-    const refused = [
-      opening(7, { at: T5, links: ['mem_never_written'] }),
-      opening(8, { at: T5, links: [ours, foreign] }),
-      opening(9, { at: T5, links: ['mem_gone_b', foreign, 'mem_gone_a'] }),
-      opening(10, { at: T5, tenantId: TENANT_B, links: [foreign, ours] }),
-    ];
-    const next = opening(11, { at: T5, links: [ours] });
-    const side = await conforms([
-      ...calls,
-      ...refused.map(openIncident),
-      mirrorViews(refused.map(mirrorIdOf)),
-      ids('incident', { limit: 10 }),
-      ids('incident', { limit: 10 }, TENANT_B),
-      openIncident(next),
-    ]);
-    expect(side.outcomes.slice(SEED_CALLS)).toEqual([
-      { value: { refused: 'unlinked', memoryId: 'mem_never_written' } },
-      { value: { refused: 'unlinked', memoryId: foreign } },
-      { value: { refused: 'unlinked', memoryId: 'mem_gone_b' } },
-      { value: { refused: 'unlinked', memoryId: ours } },
-      { value: [] },
-      { value: [6, 5, 3, 2, 1] },
-      { value: [4] },
-      { value: incidentOf(7, next) },
-    ]);
-    expect(added(side).slice(SEED_AUDIT_ROWS)).toEqual(opened(14, 7, next));
   });
 
   it('resolve moves an open row to resolved once with one resolve row; a resolved, a closed, a missing and a foreign row are refused and stay as they were', async () => {

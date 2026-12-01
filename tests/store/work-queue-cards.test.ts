@@ -116,25 +116,6 @@ describe('a v42 store migrates to v43 with the four tables present, empty', () =
 });
 
 describe('createCard initial status', () => {
-  it('no deps -> ready', async () => {
-    const card = await createCard(root, 'default', { title: 'No deps' });
-    expect(card.status).toBe('ready');
-  });
-
-  it('one backlog-status dep -> backlog', async () => {
-    const parent = await createCard(root, 'default', { title: 'Parent' });
-    expect(parent.status).toBe('ready');
-    // Force the parent to a non-done status so the child's pre-check sees a not-done parent.
-    const db = openHippoDb(root);
-    try {
-      db.prepare(`UPDATE cards SET status = 'backlog' WHERE id = ?`).run(parent.id);
-    } finally {
-      closeHippoDb(db);
-    }
-    const child = await createCard(root, 'default', { title: 'Child', dependsOn: [parent.id] });
-    expect(child.status).toBe('backlog');
-  });
-
   it('dep on an already-done parent -> ready', async () => {
     const parent = await createCard(root, 'default', { title: 'Done parent' });
     const db = openHippoDb(root);
@@ -213,32 +194,28 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
 });
 
 describe('claim/block/review/complete throw on an unknown card id, keep null for the wrong state', () => {
-  it('claimCard throws for a nonexistent id and for a card read under another tenant', async () => {
-    const card = await createCard(root, 'default', { title: 'x' });
-    await expect(claimCard(root, 'default', 'nope', 'r1')).rejects.toThrow('unknown card id: nope');
-    await expect(claimCard(root, 'tenant2', card.id, 'r1')).rejects.toThrow(`unknown card id: ${card.id}`);
-  });
+  const claimed = async (id: string): Promise<void> => {
+    await claimCard(root, 'default', id, 'r1');
+  };
+  const inReview = async (id: string): Promise<void> => {
+    await claimed(id);
+    await reviewCard(root, 'default', id);
+  };
 
-  it('blockCard throws for a nonexistent id and for a card read under another tenant', async () => {
+  it.each([
+    { name: 'claimCard', prepare: undefined, move: (tenant: string, id: string) => claimCard(root, tenant, id, 'r1') },
+    { name: 'blockCard', prepare: claimed, move: (tenant: string, id: string) => blockCard(root, tenant, id, 'why') },
+    { name: 'reviewCard', prepare: claimed, move: (tenant: string, id: string) => reviewCard(root, tenant, id) },
+    {
+      name: 'completeCard',
+      prepare: inReview,
+      move: (tenant: string, id: string) => completeCard(root, tenant, id, 'success'),
+    },
+  ])('$name throws for a nonexistent id and for a card read under another tenant', async ({ prepare, move }) => {
     const card = await createCard(root, 'default', { title: 'x' });
-    await claimCard(root, 'default', card.id, 'r1');
-    await expect(blockCard(root, 'default', 'nope', 'why')).rejects.toThrow('unknown card id: nope');
-    await expect(blockCard(root, 'tenant2', card.id, 'why')).rejects.toThrow(`unknown card id: ${card.id}`);
-  });
-
-  it('reviewCard throws for a nonexistent id and for a card read under another tenant', async () => {
-    const card = await createCard(root, 'default', { title: 'x' });
-    await claimCard(root, 'default', card.id, 'r1');
-    await expect(reviewCard(root, 'default', 'nope')).rejects.toThrow('unknown card id: nope');
-    await expect(reviewCard(root, 'tenant2', card.id)).rejects.toThrow(`unknown card id: ${card.id}`);
-  });
-
-  it('completeCard throws for a nonexistent id and for a card read under another tenant', async () => {
-    const card = await createCard(root, 'default', { title: 'x' });
-    await claimCard(root, 'default', card.id, 'r1');
-    await reviewCard(root, 'default', card.id);
-    await expect(completeCard(root, 'default', 'nope', 'success')).rejects.toThrow('unknown card id: nope');
-    await expect(completeCard(root, 'tenant2', card.id, 'success')).rejects.toThrow(`unknown card id: ${card.id}`);
+    await prepare?.(card.id);
+    await expect(move('default', 'nope')).rejects.toThrow('unknown card id: nope');
+    await expect(move('tenant2', card.id)).rejects.toThrow(`unknown card id: ${card.id}`);
   });
 
   it('a card that exists but is in the wrong state still returns null, not throws', async () => {

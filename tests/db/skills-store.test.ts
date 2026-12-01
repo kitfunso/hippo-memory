@@ -1,15 +1,3 @@
-/**
- * E2 skill first-class object (executable/exportable) - store-layer tests.
- * Docs: docs/plans/2026-05-30-e2-skill-object.md
- *
- * Covers what only skills have; the shared lifecycle rules run per kind in typed-object-store.test.ts.
- * 1. the skill save creates memory + skills row (+ skill_create audit), v1, trigger null when omitted
- * 2. the skill save with trigger; memory content has name + when + instructions
- * 3. status filters
- * 4. validation: missing name/instructions; name single-line (newline rejected); caps
- * 5. EXPORT: active-only, name-ASC, trigger omitted when null, '##' in instructions verbatim, empty -> ''
- */
-
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { closeObject, listObjects } from '../../src/domain/objects/lifecycle.js';
 import { CLI_ACTOR } from '../../src/base/scope/actor.js';
@@ -77,22 +65,6 @@ describe('skills store (executable/exportable first-class object)', () => {
       );
       expect(rows.length).toBe(1);
       expect(parseJson<{ has_trigger: boolean }>(rows[0]!.metadata_json).has_trigger).toBe(false);
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-
-  it('saveSkill with trigger; memory content has when + instructions', async () => {
-    const s = await cliSave(home, 'default', SKILL, {
-      skillName: 'Lint',
-      instructions: 'run eslint',
-      trigger: 'before push',
-    });
-    expect(s.trigger).toBe('before push');
-    const db = openHippoDb(home);
-    try {
-      const memRow = getRow<{ content: string }>(db, `SELECT content FROM memories WHERE id = ?`, s.memoryId!);
-      expect(memRow.content).toContain('When: before push');
     } finally {
       closeHippoDb(db);
     }

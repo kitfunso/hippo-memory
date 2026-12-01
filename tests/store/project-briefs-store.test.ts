@@ -1,19 +1,3 @@
-/**
- * E2 project_brief first-class object (repo-scoped / auto-refreshes) - store tests.
- * Docs: docs/plans/2026-05-30-e2-project-brief-object.md
- *
- * Covers what only briefs have; the shared lifecycle rules run per kind in typed-object-store.test.ts.
- * 1. saveProjectBrief creates memory + project_briefs row (+ project_brief_create audit), v1
- * 2. status + repo filters; loadActiveBriefForRepo
- * 3. validation: missing repo/summary; repo single-line (newline rejected); caps
- * 4. assembleBriefFromReceipts: tenant-isolated path:<repo> match, excludes own
- *     brief mirror (source='project_brief'), deterministic created DESC, headline
- *     truncation, LIKE-escape on %/_, prefix-collision (hip != hippo), markdown
- *     headline verbatim, zero-receipts digest
- * 5. refreshBrief: v1-create when none, supersede on 2nd, change_summary +
- *     refreshed metadata, dry-run assemble does NOT write
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -84,49 +68,6 @@ describe('project_briefs store (repo-scoped / auto-refreshes first-class object)
   let home: string;
   beforeEach(() => {
     home = makeRoot('project-briefs');
-  });
-
-  it('saveProjectBrief creates memory + row + project_brief_create audit; v1', async () => {
-    const b = await saveProjectBrief(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      repo: 'hippo',
-      summary: 'agent-memory lib',
-    });
-    // The first row in a fresh store's AUTOINCREMENT table.
-    expect(b.id).toBe(1);
-    expect(b.memoryId).not.toBeNull();
-    expect(b.repo).toBe('hippo');
-    expect(b.summary).toBe('agent-memory lib');
-    expect(b.version).toBe(1);
-    expect(b.status).toBe('active');
-    expect(b.changeSummary).toBeNull();
-    const db = openHippoDb(home);
-    try {
-      // SAFETY: the query selects content/source/tags_json from memories, whose
-      // schema types those columns TEXT/TEXT/TEXT (tags_json JSON-encoded).
-      const memRow = db.prepare(`SELECT content, source, tags_json FROM memories WHERE id = ?`).get(b.memoryId!) as {
-        content: string;
-        source: string;
-        tags_json: string;
-      };
-      expect(memRow.content).toContain('hippo');
-      expect(memRow.content).toContain('agent-memory lib');
-      expect(memRow.source).toBe('project_brief');
-      // SAFETY: memories.tags_json is always a JSON-encoded string array, written by
-      // writeEntry/saveProjectBrief in this codebase.
-      expect(JSON.parse(memRow.tags_json) as string[]).toContain('project_brief');
-      // SAFETY: the query selects only metadata_json (TEXT) from audit_log.
-      const rows = db
-        .prepare(`SELECT metadata_json FROM audit_log WHERE op='project_brief_create' AND target_id=?`)
-        .all(String(b.id)) as Array<{ metadata_json: string }>;
-      expect(rows.length).toBe(1);
-      // SAFETY: project_brief_create audit metadata is always the flat object built
-      // at that op's appendAuditEvent call site with these two fields.
-      const meta = JSON.parse(rows[0].metadata_json) as { repo: string; refreshed: boolean };
-      expect(meta.repo).toBe('hippo');
-      expect(meta.refreshed).toBe(false);
-    } finally {
-      closeHippoDb(db);
-    }
   });
 
   it('status + repo filters; loadActiveBriefForRepo', async () => {

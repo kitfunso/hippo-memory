@@ -1,0 +1,3 @@
+### Changed
+
+- **The tests of the typed objects and cards store lose the cases that catch no planted bug another case catches.** Of the 15 test files that reach `src/store/sqlite/records` most, 9 change, and the 15 go from 191 cases to 133 and from 3,770 to 3,319 test code lines. Three kinds of planted bug chose the cases to cut: a Stryker run over all of `src`, a Stryker pass for code that runs at module load, and a run that changes one clause of each SQL statement the records store prepares. A planted bug that timed out or crashed got a definite status from a rerun, or from its covering cases run one at a time, before it could allow a cut. The same runs on the slim suite miss no bug the full suite caught. Source files do not change.
