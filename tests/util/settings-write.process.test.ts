@@ -189,24 +189,6 @@ describe('a rename the platform refuses (a bind-mounted file, a mount point)', (
     expect(fs.readFileSync(file, 'utf8')).toBe('{"theme":"dark"}');
     expect(fs.readdirSync(path.dirname(file))).toEqual(['settings.json']);
   });
-});
-
-describe.skipIf(ROOT)('a read-only settings.json', () => {
-  it('is refused at once, as the in-place write was, not replaced by a rename or retried', () => {
-    const file = seed();
-    fs.chmodSync(file, 0o444);
-    // A retry pauses between renames, so no pause means no retry, however slow the runner.
-    const pause = vi.spyOn(Atomics, 'wait');
-    try {
-      expect(() => installJsonHooks('claude-code')).toThrow(/EACCES|EPERM/);
-      expect(pause).not.toHaveBeenCalled();
-    } finally {
-      pause.mockRestore();
-    }
-
-    expect(fs.readFileSync(file, 'utf8')).toBe('{"theme":"dark"}');
-    expect(fs.readdirSync(path.dirname(file))).toEqual(['settings.json']);
-  });
 
   it('removes the temp file when writing it fails, and writes the settings in place instead', () => {
     const file = seed();
@@ -238,6 +220,24 @@ describe.skipIf(ROOT)('a read-only settings.json', () => {
     expect(created.length).toBeGreaterThan(0);
     expect(created.filter((tmp) => fs.existsSync(tmp))).toEqual([]);
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.SessionEnd).toHaveLength(1);
+  });
+});
+
+describe.skipIf(ROOT)('a read-only settings.json', () => {
+  it('is refused at once, as the in-place write was, not replaced by a rename or retried', () => {
+    const file = seed();
+    fs.chmodSync(file, 0o444);
+    // A retry pauses between renames, so no pause means no retry, however slow the runner.
+    const pause = vi.spyOn(Atomics, 'wait');
+    try {
+      expect(() => installJsonHooks('claude-code')).toThrow(/EACCES|EPERM/);
+      expect(pause).not.toHaveBeenCalled();
+    } finally {
+      pause.mockRestore();
+    }
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('{"theme":"dark"}');
+    expect(fs.readdirSync(path.dirname(file))).toEqual(['settings.json']);
   });
 });
 

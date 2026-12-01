@@ -93,6 +93,19 @@ describe('runSessionWorker', () => {
     expect(left()).toEqual([]);
   });
 
+  it.runIf(process.platform !== 'win32')(
+    'takes the queued request of a session id whose lock name is at the 255-byte limit, whatever the pid',
+    async () => {
+      const longId = 'a'.repeat(255 - '.lock.db'.length);
+      const { runs, work } = recorder();
+      const { lines, gaveUp } = giveUps();
+      await runSessionWorker(longId, 'turn', work, gaveUp);
+      expect(runs).toEqual(['turn']);
+      expect(lines).toEqual([]);
+      expect(fs.readdirSync(sessions).filter((name) => name.includes('.queued'))).toEqual([]);
+    },
+  );
+
   it('queues the request for a live holder and returns without running it; a full close outranks a queued turn', async () => {
     const holder = await holdInChild(file('.lock.db'));
     try {
@@ -449,8 +462,10 @@ describe('pruning the sessions folder', () => {
   it('removes an old cursor, an old cursor temp file and a day-old text lock', () => {
     age('a.cursor.json', 31);
     age('a.cursor.json.123.tmp', 31);
+    age('a.cursor.json.123.0.1.tmp', 31);
+    age(`0a1b2c3d${'b'.repeat(200)}.cursor.json.1.0.1.tmp`, 31);
     age('a.lock', 2);
-    expect(pruneSessionFiles(Date.now())).toBe(3);
+    expect(pruneSessionFiles(Date.now())).toBe(5);
     expect(left()).toEqual([]);
   });
 

@@ -73,10 +73,7 @@ export function writeActiveTaskMirror(
 }
 
 export function removeActiveTaskMirror(hippoRoot: string, tenantId: string): void {
-  const filePath = activeTaskMirrorPath(hippoRoot, tenantId);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-  }
+  fs.rmSync(activeTaskMirrorPath(hippoRoot, tenantId), { force: true });
 }
 
 export function writeRecentSessionMirror(
@@ -86,9 +83,7 @@ export function writeRecentSessionMirror(
 ): void {
   const filePath = recentSessionMirrorPath(hippoRoot, tenantId);
   if (events.length === 0) {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    fs.rmSync(filePath, { force: true });
     return;
   }
 

@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeSecretFile } from '../../src/host/atomic-write.js';
+import { tempNameFor } from '../../src/host/temp-name.js';
 
 let dir: string;
 let file: string;
@@ -32,6 +33,16 @@ describe('writeSecretFile', () => {
     expect(() => writeSecretFile(file, 'secret\n', refuse)).toThrow('icacls refused');
 
     expect(fs.readFileSync(file, 'utf8')).toBe('old');
+    expect(fs.readdirSync(dir)).toEqual(['server.key']);
+  });
+
+  it('replaces a stale temp file that a dead process left under the same name', () => {
+    const stale = tempNameFor(file).replace(/\.(\d+)\.tmp$/, (_, count) => `.${Number(count) + 1}.tmp`);
+    fs.writeFileSync(stale, 'stale');
+
+    writeSecretFile(file, 'secret\n', () => {});
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('secret\n');
     expect(fs.readdirSync(dir)).toEqual(['server.key']);
   });
 

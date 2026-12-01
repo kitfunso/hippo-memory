@@ -1,5 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  utimesSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
@@ -311,6 +320,18 @@ describe('server-detect', () => {
       expect(info.pid).toBe(process.pid);
       expect(removePidfileIfOwned(home, { pid: process.pid, startedAt })).toBe(true);
       expect(existsSync(pidfile)).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('writePidfile leaves no temp file behind when its rename is refused', () => {
+    const home = makeRoot();
+    try {
+      mkdirSync(join(home, 'server.pid'));
+      const startedAt = '2026-05-21T12:00:00.000Z';
+      expect(() => writePidfile(home, { port: 6789, url: 'http://127.0.0.1:6789', startedAt })).toThrow();
+      expect(readdirSync(home)).toEqual(['server.pid']);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

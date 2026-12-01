@@ -66,6 +66,13 @@ describe('tempNameFor', () => {
     expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
     expect(name).toMatch(/\.cursor\.json(\.\d+){3}\.tmp$/);
   });
+
+  it('counts the 255-byte bound in bytes, so a name of multibyte characters stays within it', () => {
+    const target = path.join(dir, `${'\u00e9'.repeat(125)}.json`);
+    const name = path.basename(tempNameFor(target));
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+    expect(name).toMatch(/\.json(\.\d+){3}\.tmp$/);
+  });
 });
 
 describe('writeFileAtomic through the rename path', () => {

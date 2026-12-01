@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeRoot } from '../_helpers/make-root.js';
-import { saveActiveTaskSnapshot } from '../_helpers/root-forms.js';
+import { closeTaskSnapshotsForSession, saveActiveTaskSnapshot } from '../_helpers/root-forms.js';
 
 const DIST = path.resolve(import.meta.dirname, '..', '..', 'dist');
 const dist = (file: string): string => pathToFileURL(path.join(DIST, file)).href;
@@ -19,31 +19,59 @@ const { workerData } = require('node:worker_threads');
 `;
 
 const READER = `
+const fs = require('node:fs');
 const { workerData } = require('node:worker_threads');
+function restoreMirror(file) {
+  try {
+    fs.writeFileSync(file, 'stale');
+  } catch (err) {
+    if (err.code !== 'EPERM') throw err;
+  }
+}
 (async () => {
   const handles = await import(workerData.handles);
   const snapshots = await import(workerData.snapshots);
   const files = handles.storeFilesOf(workerData.root);
   const db = handles.openStore(workerData.root, files.opens);
-  for (let i = 0; i < workerData.rounds; i++) snapshots.readActiveTaskSnapshot(db, files, 'default');
+  for (let i = 0; i < workerData.rounds; i++) {
+    if (workerData.restore) restoreMirror(workerData.restore);
+    snapshots.readActiveTaskSnapshot(db, files, 'default');
+  }
 })();
 `;
 
-function runThreads(source: string, data: readonly object[]): Promise<PromiseSettledResult<void>[]> {
-  return Promise.allSettled(
+interface ThreadRun {
+  readonly failures: string[];
+  readonly stderr: string;
+}
+
+async function runThreads(source: string, data: readonly object[]): Promise<ThreadRun> {
+  let stderr = '';
+  const results = await Promise.allSettled(
     data.map(
       (workerData) =>
         new Promise<void>((resolve, reject) => {
-          const worker = new Worker(source, { eval: true, workerData });
+          const worker = new Worker(source, { eval: true, workerData, stderr: true });
+          worker.stderr.on('data', (chunk: Buffer) => {
+            stderr += chunk.toString();
+          });
           worker.once('error', reject);
           worker.once('exit', () => resolve());
         }),
     ),
   );
+  const failures = results.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []));
+  return { failures, stderr };
 }
 
-const reasons = (results: PromiseSettledResult<void>[]): string[] =>
-  results.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []));
+const readerThreads = (root: string, restore: string | null, rounds: number): object[] =>
+  [0, 1, 2].map((index) => ({
+    handles: dist('store/sqlite/runtime/handles.js'),
+    snapshots: dist('store/sqlite/sessions/task-snapshots.js'),
+    root,
+    rounds,
+    restore: index === 0 ? restore : null,
+  }));
 
 let dir: string;
 beforeEach(() => {
@@ -56,32 +84,46 @@ describe('replacing a file from several worker threads of one process', () => {
     const file = path.join(dir, 'target.txt');
     fs.writeFileSync(file, 'start');
 
-    const results = await runThreads(
+    const run = await runThreads(
       REPLACER,
       ['a', 'b', 'c', 'd'].map((name) => ({ atomicWrite: dist('host/atomic-write.js'), file, name, rounds: 150 })),
     );
 
-    expect(reasons(results)).toEqual([]);
+    expect(run.failures).toEqual([]);
+    expect(run.stderr).toBe('');
     expect(fs.readFileSync(file, 'utf8')).toMatch(/^[a-d]:149$/);
     expect(fs.readdirSync(dir)).toEqual(['target.txt']);
   });
 
-  it('reads the active task on two reader threads at once without an error', async () => {
+  it('reads the active task on three reader threads at once without an error', async () => {
     const root = makeRoot('temp-names-readers');
     saveActiveTaskSnapshot(root, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
     fs.rmSync(path.join(root, 'buffer', 'active-task.md'), { force: true });
 
-    const results = await runThreads(
-      READER,
-      [1, 2, 3].map(() => ({
-        handles: dist('store/sqlite/runtime/handles.js'),
-        snapshots: dist('store/sqlite/sessions/task-snapshots.js'),
-        root,
-        rounds: 100,
-      })),
-    );
+    const run = await runThreads(READER, readerThreads(root, null, 100));
 
-    expect(reasons(results)).toEqual([]);
+    expect(run.failures).toEqual([]);
+    expect(run.stderr).not.toContain('not refreshed');
     expect(fs.readdirSync(path.join(root, 'buffer')).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('removes the mirror of an ended session on three reader threads at once without an error or a missing-file warning', async () => {
+    const root = makeRoot('temp-names-ended');
+    const mirror = path.join(root, 'buffer', 'active-task.md');
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'ship',
+      summary: 'moved',
+      nextStep: 'gates',
+      source: 'test',
+      sessionId: 'sess-ended',
+    });
+    await closeTaskSnapshotsForSession(root, 'default', 'sess-ended');
+    expect(fs.existsSync(mirror)).toBe(true);
+
+    const run = await runThreads(READER, readerThreads(root, mirror, 300));
+
+    expect(run.failures).toEqual([]);
+    expect(run.stderr).not.toMatch(/not refreshed \(ENOENT/);
+    expect(fs.existsSync(mirror)).toBe(false);
   });
 });
