@@ -54,7 +54,8 @@ Without one, every line counts as its own recall.
 Prints one JSON line per case with the median, mean and p90 milliseconds of three routes:
   today      the query that joins every match and sorts them all
   top_rows   ranks the FTS rows alone, joins the best ${TOP_ROWS_PER_LIMIT} x limit, and runs today's query when that cannot prove the answer
-  adaptive   top_rows that skips itself for a while after it could not prove the answer: the shipped route, read from dist
+  adaptive   top_rows that skips itself for a while after it could not prove the answer, and skips itself when few of
+             the newest matches pass the filters: the shipped route, read from dist
 Each case also prints adaptive_warm, the mean over ${WARM_QUERIES} queries on one handle, which spreads the cost of the first failed try.
 In the case of new tied queries each warm query gets a key of its own, so no skip answers it.
 Needs \`npm run build\`.`;
@@ -105,6 +106,17 @@ function timedPair(db, queries) {
     }
   }
   return runs.map((run) => ({ ms: median(run.samples), rows: run.rows }));
+}
+
+function timedCall(call) {
+  let result = call();
+  const samples = [];
+  for (let i = 0; i < RUNS; i++) {
+    const start = performance.now();
+    result = call();
+    samples.push(performance.now() - start);
+  }
+  return { ms: median(samples), result };
 }
 
 function parsedQuery(form, parts, params, recall) {
@@ -188,8 +200,15 @@ function topAnswer(policy, rows, topRows, limit) {
 }
 
 async function loadPolicy() {
-  const { ftsTopOutcome, ftsTopSkipped, noteFtsTop } = await import('../../dist/store/sqlite/recall/fts-top-skip.js');
-  return { outcomeOf: ftsTopOutcome, skipped: ftsTopSkipped, note: noteFtsTop };
+  const policy = await import('../../dist/store/sqlite/recall/fts-top-skip.js');
+  return {
+    outcomeOf: policy.ftsTopOutcome,
+    skipped: policy.ftsTopSkipped,
+    note: policy.noteFtsTop,
+    sparse: policy.fewNewestMatchesVisible,
+    dense: policy.ftsTopDense,
+    noteDense: policy.noteFtsTopDense,
+  };
 }
 
 function measure(db, policy, query) {
@@ -200,9 +219,13 @@ function measure(db, policy, query) {
     { sql: topRowsSql(query), params: [match, topRows, ...rest, limit - 1, limit, topRows, limit] },
   ]);
   const answer = topAnswer(policy, top.rows, topRows, limit);
+  const sample = timedCall(() => policy.sparse(db, match, { sql: query.predicates, params: rest }));
   const filterKey = JSON.stringify([query.predicates, rest]);
   return {
     filterKey,
+    sampleMs: sample.ms,
+    sparse: sample.result,
+    fullWindow: (top.rows[0]?.top_count ?? 0) >= topRows,
     tieKey: JSON.stringify([match, limit, filterKey]),
     todayMs: today.ms,
     todayIds: idsOf(today.rows),
@@ -220,10 +243,17 @@ function adaptiveRun(policy, measured, count, freshTies = false) {
     if (policy.skipped(handle, m.filterKey, tieKey)) {
       return { ms: m.todayMs, ids: m.todayIds, fellBack: true };
     }
+    const sampled = !policy.dense(handle, m.filterKey);
+    const sampleMs = sampled ? m.sampleMs : 0;
+    if (sampled && m.sparse) {
+      policy.note(handle, m.filterKey, tieKey, 'filtered');
+      return { ms: sampleMs + m.todayMs, ids: m.todayIds, fellBack: true };
+    }
     policy.note(handle, m.filterKey, tieKey, m.outcome);
+    policy.noteDense(handle, m.filterKey, m.outcome !== 'filtered' && m.fullWindow);
     return m.outcome === 'exact'
-      ? { ms: m.topMs, ids: m.topIds, fellBack: false }
-      : { ms: m.topMs + m.todayMs, ids: m.todayIds, fellBack: true };
+      ? { ms: sampleMs + m.topMs, ids: m.topIds, fellBack: false }
+      : { ms: sampleMs + m.topMs + m.todayMs, ids: m.todayIds, fellBack: true };
   });
 }
 

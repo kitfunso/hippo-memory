@@ -23,7 +23,16 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import { ftsAnyPhrase } from './fts-phrase.js';
-import { ftsTopOutcome, ftsTopSkipped, noteFtsTop, type FtsTopCounts } from './fts-top-skip.js';
+import {
+  FTS_TOP_ROWS_PER_LIMIT,
+  fewNewestMatchesVisible,
+  ftsTopDense,
+  ftsTopOutcome,
+  ftsTopSkipped,
+  noteFtsTop,
+  noteFtsTopDense,
+  type FtsTopCounts,
+} from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import type { OriginFilter } from '../../../base/ports/store/types.js';
@@ -221,8 +230,6 @@ function listAllCandidates(db: DatabaseSyncLike, p: SearchPredicates, limit: num
   return cachedStatement(db, sql).all(...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
 }
 
-const FTS_TOP_ROWS_PER_LIMIT = 3;
-
 // SAFETY: queryFtsTopRows selects every key of this row.
 interface FtsTopRow extends MemoryRow, FtsTopCounts {
   top_ord: number | null;
@@ -270,12 +277,21 @@ function listFtsTopRows(
   const filterKey = ftsTopKey(p);
   const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
   if (ftsTopSkipped(db, filterKey, tieKey)) return null;
+  const admitted = {
+    sql: `${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}`,
+    params: [...p.tenantParams, ...p.scopeParams],
+  };
+  if (!ftsTopDense(db, filterKey) && fewNewestMatchesVisible(db, ftsQuery, admitted)) {
+    noteFtsTop(db, filterKey, tieKey, 'filtered');
+    return null;
+  }
   const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
   const rows = queryFtsTopRows(db, ftsQuery, p, topRows, limit);
   const first = rows[0];
   if (first === undefined) return null;
   const outcome = ftsTopOutcome(first, topRows, limit);
   noteFtsTop(db, filterKey, tieKey, outcome);
+  noteFtsTopDense(db, filterKey, outcome !== 'filtered' && first.top_count >= topRows);
   if (outcome !== 'exact') return null;
   return first.top_kept === 0 ? [] : rows.sort(byPickOrder).map(withoutTopColumns);
 }
