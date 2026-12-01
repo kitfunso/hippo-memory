@@ -100,7 +100,15 @@ export function rowProblems(row) {
 
 const ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
 const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
-const CHANGE_LINES = ['old mode ', 'new mode ', 'new file mode ', 'deleted file mode ', 'rename from ', 'copy from '];
+const CHANGE_LINES = [
+  'old mode ',
+  'new mode ',
+  'new file mode ',
+  'deleted file mode ',
+  'rename from ',
+  'copy from ',
+  'GIT binary patch',
+];
 const NAME_LINES = [
   ['diff --git ', null],
   ['--- ', 1],
@@ -207,7 +215,9 @@ export function patchFiles(patchFile) {
   if (named.length === 0) throw new Error(`${where}: it names no file`);
   const bare = named.find((entry) => !entry.changes);
   if (bare) {
-    throw new Error(`${where}: it names ${bare.names[0]} but holds no hunk and no mode, rename or copy line for it`);
+    throw new Error(
+      `${where}: it names ${bare.names[0]} but holds no hunk, no binary patch and no mode, rename or copy line for it`,
+    );
   }
   return [...new Set(named.flatMap((entry) => entry.names))].sort();
 }

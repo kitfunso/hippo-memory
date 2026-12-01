@@ -1,16 +1,14 @@
 import { appendFileSync } from 'node:fs';
-import { TestRunner } from 'vitest';
 
-export async function __replayWrap(log, row, body) {
-  const test = TestRunner.getCurrentTest();
-  const note = (entry) => appendFileSync(log, `${JSON.stringify({ row, id: test?.id ?? null, ...entry })}\n`);
+export async function __replayWrap(log, row, context, body) {
+  const note = (entry) => appendFileSync(log, `${JSON.stringify({ row, id: context?.task?.id ?? null, ...entry })}\n`);
   note({ event: 'start' });
   try {
     const value = await body();
     note({ event: 'returned' });
     return value;
   } catch (error) {
-    const aborted = test?.context?.signal?.aborted ?? null;
+    const aborted = context?.signal?.aborted ?? null;
     note({ event: 'threw', message: String(error?.message ?? error), aborted });
     throw error;
   }

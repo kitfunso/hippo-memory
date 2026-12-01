@@ -119,6 +119,8 @@ const PATCH_HEADERS = {
   deleted:
     'diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n',
   spaced: 'diff --git a/src/a b.ts b/src/a b.ts\n--- a/src/a b.ts\n+++ b/src/a b.ts\n@@ -1 +1 @@\n-a\n+b\n',
+  binary:
+    'diff --git a/src/blob.bin b/src/blob.bin\nindex fefd55b153c480b27a5b9242b72f4c145cb7a4c8..c04c8556521040357236754a6b28739c6557e044 100644\nGIT binary patch\nliteral 7\nOcmZQzWJ*d*Q3L=3s{u>^\n\nliteral 7\nOcmZQzWJ=G^PXPb~LIJG+\n\n',
 };
 
 const WRITTEN: DefectRow = { ...BASE, state: 'written', test: TEST };
@@ -335,7 +337,7 @@ describe('a plant entry', () => {
     });
     const entry = { ...first, files: ['src/value.txt'] };
     expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
-      'it names src/value.txt but holds no hunk and no mode, rename or copy line for it',
+      'it names src/value.txt but holds no hunk, no binary patch and no mode, rename or copy line for it',
     );
   });
 });
@@ -404,6 +406,7 @@ describe('the files a plant may not change', () => {
     expect(patchFiles(join(root, 'quoted.patch'))).toEqual(['src/value.txt', 'tests/ünï.test.ts']);
     expect(patchFiles(join(root, 'quotedRaw.patch'))).toEqual(['src/\u{1F600} x.txt']);
     expect(patchFiles(join(root, 'headerLines.patch'))).toEqual(['src/q.sql']);
+    expect(patchFiles(join(root, 'binary.patch'))).toEqual(['src/blob.bin']);
     expect(protectedFiles(patchFiles(join(root, 'copy.patch')))).toEqual(['package.json']);
   });
 });

@@ -138,6 +138,46 @@ it('${ASSERTION}', ({ value }) => {
 });
 `;
 
+const SIDE_BY_SIDE = `import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+describe.concurrent('side by side', () => {
+  it('${ASSERTION}', async () => {
+    await pause(100);
+    expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+  });
+
+  it('starts after it and ends before it', async () => {
+    await pause(20);
+  });
+});
+`;
+
+const NAMES_ITS_CONTEXT = `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', (ctx) => {
+  expect(ctx.task.name).toBe('${ASSERTION}');
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
+const TAKES_A_FIXTURE = `import { readFileSync } from 'node:fs';
+import { expect, it as base } from 'vitest';
+
+const it = base.extend({
+  value: async ({}, use) => {
+    await use(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim());
+  },
+});
+
+it('${ASSERTION}', ({ value }) => {
+  expect(value).toBe('good');
+});
+`;
+
 const HANGS_UNDER_PLANT = `import { readFileSync } from 'node:fs';
 import { it } from 'vitest';
 
@@ -296,6 +336,17 @@ describe('a replay verdict', () => {
     expect(result?.verdict).toBe('unproven');
     expect(result?.plant?.result).toBe('SETUP');
     expect(result?.plant?.detail).toContain('afterEach');
+  });
+
+  it.each([
+    ['runs beside another test at the same time', SIDE_BY_SIDE],
+    ['names its context', NAMES_ITS_CONTEXT],
+    ['takes a fixture', TAKES_A_FIXTURE],
+  ])('proves a row whose pinned test %s, since the body log reads the id from its own context', (_how, ownerTest) => {
+    const { status, report } = replay(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }), '--json');
+    expect(report.results[0]?.reason ?? null).toBeNull();
+    expect(report.results[0]?.verdict).toBe('proved');
+    expect(status).toBe(0);
   });
 
   it('proves a row when the pinned text comes from a helper the body of the pinned test calls', () => {
