@@ -1,21 +1,3 @@
-/**
- * E2 incident first-class object — store-layer tests.
- * Docs: docs/plans/2026-05-29-e2-incident-object.md
- *
- * Covers what only incidents have; the rules every kind shares run per kind in typed-object-store.test.ts.
- * 1. saveIncident creates both the memory mirror and the incidents row
- * 2. saveIncident without context: bare memory content, has_context false
- * 3. resolveIncident flips open -> resolved + emits incident_resolve audit
- * 4. resolve CAS: re-resolving an already-resolved row throws not-open
- * 5. resolveIncident requires non-empty resolution text
- * 6. close flips open -> closed + emits incident_close audit
- * 7. close also works from resolved (resolved -> closed)
- * 8. close guard: not-found vs already-closed
- * 9. ON DELETE SET NULL: forget the memory, incident survives
- * 10. list status filter; status 'open' excludes non-open
- * 11. linked_memory_ids round-trip + cross-tenant/nonexistent rejection (mandatory)
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -23,8 +5,7 @@ import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/i
 import { openIncident, resolveOpenIncident, INCIDENT } from '../../src/domain/objects/incidents.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { deleteEntry } from '../_helpers/root-forms.js';
-import { closeObject, objectById, listObjects } from '../../src/domain/objects/lifecycle.js';
+import { closeObject, listObjects, objectById } from '../../src/domain/objects/lifecycle.js';
 import { CLI_ACTOR } from '../../src/base/scope/actor.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
@@ -128,64 +109,6 @@ describe('incidents store (first-class object)', () => {
     }
   });
 
-  it('saveIncident without context: bare memory content, has_context false', async () => {
-    const inc = await openIncident(objectsAt(home), {
-      baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
-      tenantId: 'default',
-      opts: { incidentText: 'cron job silently failed' },
-      by: { actor: 'cli', now: evalNow() },
-    });
-    expect(inc.context).toBeNull();
-    const db = openHippoDb(home);
-    try {
-      const memRow = queryOne<{ content: string }>(db, `SELECT content FROM memories WHERE id = ?`, inc.memoryId!);
-      expect(memRow!.content).toBe('cron job silently failed');
-      const rows = queryAll<{ metadata_json: string }>(
-        db,
-        `SELECT metadata_json FROM audit_log WHERE op = 'incident_open' AND target_id = ?`,
-        String(inc.id),
-      );
-      // SAFETY: metadata_json is this test's own audit row, written by
-      // saveIncident's incident_open audit call with this exact shape.
-      expect((JSON.parse(rows[0].metadata_json) as { has_context: boolean }).has_context).toBe(false);
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-
-  it('resolveIncident flips open -> resolved + emits incident_resolve audit', async () => {
-    const inc = await openIncident(objectsAt(home), {
-      baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
-      tenantId: 'default',
-      opts: { incidentText: 'API 500s' },
-      by: { actor: 'cli', now: evalNow() },
-    });
-    const resolved = await resolveOpenIncident(objectsAt(home), {
-      tenantId: 'default',
-      id: inc.id,
-      resolutionText: 'restarted the worker pool',
-      by: {
-        actor: 'cli',
-        now: evalNow(),
-      },
-    });
-    expect(resolved.status).toBe('resolved');
-    expect(resolved.resolutionText).toBe('restarted the worker pool');
-    expect(resolved.resolvedAt).not.toBeNull();
-
-    const db = openHippoDb(home);
-    try {
-      const rows = queryAll<{ metadata_json: string }>(
-        db,
-        `SELECT metadata_json FROM audit_log WHERE op = 'incident_resolve' AND target_id = ?`,
-        String(inc.id),
-      );
-      expect(rows.length).toBe(1);
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-
   it('resolve CAS: re-resolving an already-resolved incident throws not-open', async () => {
     const inc = await openIncident(objectsAt(home), {
       baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
@@ -240,35 +163,6 @@ describe('incidents store (first-class object)', () => {
     expect((await objectById(objectsAt(home), INCIDENT, 'default', inc.id))!.status).toBe('open');
   });
 
-  it('closeIncident flips open -> closed + emits incident_close audit', async () => {
-    const inc = await openIncident(objectsAt(home), {
-      baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
-      tenantId: 'default',
-      opts: { incidentText: 'close from open' },
-      by: { actor: 'cli', now: evalNow() },
-    });
-    const closed = await closeObject(objectsAt(home), INCIDENT, {
-      tenantId: 'default',
-      id: inc.id,
-      actor: CLI_ACTOR,
-      now: evalNow(),
-    });
-    expect(closed.status).toBe('closed');
-    expect(closed.closedAt).not.toBeNull();
-
-    const db = openHippoDb(home);
-    try {
-      const rows = queryAll<{ metadata_json: string }>(
-        db,
-        `SELECT metadata_json FROM audit_log WHERE op = 'incident_close' AND target_id = ?`,
-        String(inc.id),
-      );
-      expect(rows.length).toBe(1);
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-
   it('closeIncident works from resolved (resolved -> closed)', async () => {
     const inc = await openIncident(objectsAt(home), {
       baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
@@ -292,7 +186,6 @@ describe('incidents store (first-class object)', () => {
       now: evalNow(),
     });
     expect(closed.status).toBe('closed');
-    // resolution data is preserved through the close.
     expect(closed.resolutionText).toBe('fixed root cause');
     expect(closed.closedAt).not.toBeNull();
   });
@@ -312,24 +205,6 @@ describe('incidents store (first-class object)', () => {
     await expect(
       closeObject(objectsAt(home), INCIDENT, { tenantId: 'default', id: inc.id, actor: CLI_ACTOR, now: evalNow() }),
     ).rejects.toThrow(/already closed/);
-  });
-
-  it('ON DELETE SET NULL: forgetting the memory orphans the incident', async () => {
-    const inc = await openIncident(objectsAt(home), {
-      baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
-      tenantId: 'default',
-      opts: { incidentText: 'survives memory decay' },
-      by: { actor: 'cli', now: evalNow() },
-    });
-    expect(inc.memoryId).not.toBeNull();
-    deleteEntry(home, inc.memoryId!);
-    const reloaded = await objectById(objectsAt(home), INCIDENT, 'default', inc.id);
-    expect(reloaded).not.toBeNull();
-    expect(reloaded!.memoryId).toBeNull();
-    expect(reloaded!.status).toBe('open');
-    expect(reloaded!.incidentText).toBe('survives memory decay');
-    const open = await listObjects(objectsAt(home), INCIDENT, 'default', { status: 'open' });
-    expect(open.some((x) => x.id === inc.id)).toBe(true);
   });
 
   it('loadIncidents status filter; status open excludes non-open', async () => {

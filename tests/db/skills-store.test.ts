@@ -1,17 +1,5 @@
-/**
- * E2 skill first-class object (executable/exportable) - store-layer tests.
- * Docs: docs/plans/2026-05-30-e2-skill-object.md
- *
- * Covers what only skills have; the shared lifecycle rules run per kind in typed-object-store.test.ts.
- * 1. the skill save creates memory + skills row (+ skill_create audit), v1, trigger null when omitted
- * 2. the skill save with trigger; memory content has name + when + instructions
- * 3. status filters
- * 4. validation: missing name/instructions; name single-line (newline rejected); caps
- * 5. EXPORT: active-only, name-ASC, trigger omitted when null, '##' in instructions verbatim, empty -> ''
- */
-
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { closeObject, listObjects } from '../../src/domain/objects/lifecycle.js';
+import { closeObject } from '../../src/domain/objects/lifecycle.js';
 import { CLI_ACTOR } from '../../src/base/scope/actor.js';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { SKILL, skillsMarkdown } from '../../src/domain/objects/skills.js';
@@ -80,50 +68,6 @@ describe('skills store (executable/exportable first-class object)', () => {
     } finally {
       closeHippoDb(db);
     }
-  });
-
-  it('saveSkill with trigger; memory content has when + instructions', async () => {
-    const s = await cliSave(home, 'default', SKILL, {
-      skillName: 'Lint',
-      instructions: 'run eslint',
-      trigger: 'before push',
-    });
-    expect(s.trigger).toBe('before push');
-    const db = openHippoDb(home);
-    try {
-      const memRow = getRow<{ content: string }>(db, `SELECT content FROM memories WHERE id = ?`, s.memoryId!);
-      expect(memRow.content).toContain('When: before push');
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-
-  it('status filters; status active', async () => {
-    const a = await cliSave(home, 'default', SKILL, {
-      skillName: 'a',
-      instructions: 'x',
-    });
-    const b = await cliSave(home, 'default', SKILL, {
-      skillName: 'b',
-      instructions: 'x',
-    });
-    const c = await cliSave(home, 'default', SKILL, {
-      skillName: 'c',
-      instructions: 'x',
-    });
-    await cliSave(home, 'default', SKILL, {
-      skillName: 'b',
-      instructions: 'x2',
-      supersedesSkillId: b.id,
-    });
-    await closeObject(objectsAt(home), SKILL, { tenantId: 'default', id: c.id, actor: CLI_ACTOR, now: evalNow() });
-    const active = await listObjects(objectsAt(home), SKILL, 'default', { status: 'active' });
-    expect(active.some((x) => x.id === a.id)).toBe(true);
-    expect(active.some((x) => x.id === b.id)).toBe(false);
-    expect((await listObjects(objectsAt(home), SKILL, 'default', { status: 'closed' })).map((x) => x.id)).toEqual([
-      c.id,
-    ]);
-    expect((await listObjects(objectsAt(home), SKILL, 'default', {})).length).toBe(4);
   });
 
   it('validation: missing name/instructions; single-line name; caps', async () => {

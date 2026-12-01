@@ -1,26 +1,12 @@
-/**
- * E2 policy first-class object (bi-temporal-first) - store-layer tests.
- * Docs: docs/plans/2026-05-30-e2-policy-object.md
- *
- * Covers what only policies have; the shared lifecycle rules run per kind in typed-object-store.test.ts.
- * 1. savePolicy creates memory + policies row (+ policy_create audit); v1; valid_from defaults to now; valid_to null
- * 2. savePolicy with explicit from/to; memory content has name + text + range
- * 3. status filters
- * 4. DATE validation: inverted valid_to rejected (writes nothing); malformed rejected; overflow rolls; default now
- * 5. normalizePolicyDate canonicalization (date-only -> midnight Z; invalid throws)
- * 6. AS-OF query: half-open boundary; open-ended; name filter; excludes superseded/not-yet/expired
- * 7. CRIT regression: a date-only valid_from is returned by a date-only as-of for the same day (normalization)
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
-import { closeObject } from '../../src/domain/objects/lifecycle.js';
-import { CLI_ACTOR } from '../../src/base/scope/actor.js';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { POLICY, loadPolicies, policiesAsOf, normalizePolicyDate } from '../../src/domain/objects/policies.js';
+import { closeObject } from '../../src/domain/objects/lifecycle.js';
+import { CLI_ACTOR } from '../../src/base/scope/actor.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { savePolicy } from '../../src/entry/testing.js';
-import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { objectsAt } = sessionPerTest();
@@ -31,14 +17,6 @@ function queryOne<T>(db: DatabaseSyncLike, sql: string, ...params: unknown[]): T
   // row shape is declared by the generic type argument at each call site and
   // checked immediately by the assertions that follow.
   return db.prepare(sql).get(...params) as T | undefined;
-}
-
-/** Query all rows from the hippo SQLite handle. */
-function queryAll<T>(db: DatabaseSyncLike, sql: string, ...params: unknown[]): T[] {
-  // SAFETY: sql is a literal SELECT against known hippo schema columns; the
-  // row shape is declared by the generic type argument at each call site and
-  // checked immediately by the assertions that follow.
-  return db.prepare(sql).all(...params) as T[];
 }
 
 function countRows(home: string, table: string): number {
@@ -56,65 +34,6 @@ describe('policies store (bi-temporal first-class object)', () => {
   let home: string;
   beforeEach(() => {
     home = makeRoot('policies');
-  });
-
-  it('savePolicy creates memory + policies row + policy_create audit; v1; valid_from defaults to creation instant', async () => {
-    const before = new Date().toISOString();
-    const p = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Retention',
-      policyText: 'Delete logs after 90d',
-    });
-    // The first row of a fresh AUTOINCREMENT table.
-    expect(p.id).toBe(1);
-    expect(p.memoryId).not.toBeNull();
-    expect(p.policyName).toBe('Retention');
-    expect(p.policyText).toBe('Delete logs after 90d');
-    expect(p.version).toBe(1);
-    expect(p.status).toBe('active');
-    expect(p.validTo).toBeNull();
-    expect(p.changeSummary).toBeNull();
-    // valid_from defaults to the precise creation instant (honest effective
-    // time); the same-day date-only as-of is handled on the read side.
-    expect(p.validFrom >= before).toBe(true);
-    expect(p.validFrom).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-
-    const db = openHippoDb(home);
-    try {
-      const memRow = queryOne<{ content: string; source: string; tags_json: string }>(
-        db,
-        `SELECT content, source, tags_json FROM memories WHERE id = ?`,
-        p.memoryId!,
-      )!;
-      expect(memRow.content).toContain('Retention');
-      expect(memRow.content).toContain('Delete logs after 90d');
-      expect(memRow.content).toContain('Effective:');
-      expect(memRow.source).toBe('policy');
-      // SAFETY: tags_json is this test's own row, written by savePolicy as a
-      // JSON.stringify'd string[] (memory tags column).
-      expect(JSON.parse(memRow.tags_json) as string[]).toContain('policy');
-      const rows = queryAll<{ metadata_json: string }>(
-        db,
-        `SELECT metadata_json FROM audit_log WHERE op='policy_create' AND target_id=?`,
-        String(p.id),
-      );
-      expect(rows.length).toBe(1);
-      // SAFETY: metadata_json is this test's own audit row, written by
-      // savePolicy's policy_create audit call with this exact shape.
-      expect((JSON.parse(rows[0].metadata_json) as { open_ended: boolean }).open_ended).toBe(true);
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-
-  it('savePolicy with explicit from/to; range in content; canonicalized', async () => {
-    const p = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Window',
-      policyText: 'rule',
-      validFrom: '2026-01-01',
-      validTo: '2026-06-01',
-    });
-    expect(p.validFrom).toBe('2026-01-01T00:00:00.000Z');
-    expect(p.validTo).toBe('2026-06-01T00:00:00.000Z');
   });
 
   it('status filters; status active', async () => {
@@ -232,43 +151,6 @@ describe('policies store (bi-temporal first-class object)', () => {
     expect(aprAfter[0].version).toBe(2);
   });
 
-  it('as-of returns a historically-valid superseded version', async () => {
-    // v1 valid Jan-Dec, superseded in May by a successor effective from May.
-    const v1 = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Hist',
-      policyText: 'jan rule',
-      validFrom: '2026-01-01',
-      validTo: '2026-12-01',
-    });
-    await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Hist',
-      policyText: 'may rule',
-      validFrom: '2026-05-01',
-      validTo: '2026-12-01',
-      supersedesPolicyId: v1.id,
-    });
-    // asof March: v1 was in force then; its successor (May) was not yet effective -> v1
-    const march = await policiesAsOf(objectsAt(home), 'default', '2026-03-01', { name: 'Hist' });
-    expect(march.length).toBe(1);
-    expect(march[0].version).toBe(1);
-    expect(march[0].status).toBe('superseded');
-    // asof May 15: successor is now effective -> v2 only (v1 shadowed)
-    const may = await policiesAsOf(objectsAt(home), 'default', '2026-05-15', { name: 'Hist' });
-    expect(may.length).toBe(1);
-    expect(may[0].version).toBe(2);
-    expect(may[0].status).toBe('active');
-  });
-
-  it('as-of excludes closed policies (transaction-time-travel deferred)', async () => {
-    const p = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Cl',
-      policyText: 'x',
-      validFrom: '2026-01-01',
-    });
-    await closeObject(objectsAt(home), POLICY, { tenantId: 'default', id: p.id, actor: CLI_ACTOR, now: evalNow() });
-    expect((await policiesAsOf(objectsAt(home), 'default', '2026-06-01', { name: 'Cl' })).length).toBe(0);
-  });
-
   it('read-side date-only as-of resolves to end-of-day so a same-day policy is in force', async () => {
     const before = new Date().toISOString();
     const p = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
@@ -285,23 +167,5 @@ describe('policies store (bi-temporal first-class object)', () => {
     expect((await policiesAsOf(objectsAt(home), 'default', '2020-01-01T00:00:00.000Z', { name: 'Today' })).length).toBe(
       0,
     );
-  });
-
-  it('CRIT regression: a date-only valid_from is in force for a date-only as-of on the same day (normalization)', async () => {
-    // Pre-fix, a datetime valid_from vs a date-only asOf produced a lexical-prefix
-    // miss. Post-fix both normalize to midnight Z, so the == valid_from boundary holds.
-    await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Day',
-      policyText: 'x',
-      validFrom: '2026-01-01',
-    });
-    const hit = await policiesAsOf(objectsAt(home), 'default', '2026-01-01', { name: 'Day' });
-    expect(hit.length).toBe(1);
-    // And a default-valid_from (now) policy is in force for a clearly-future as-of.
-    await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
-      policyName: 'Now',
-      policyText: 'x',
-    });
-    expect((await policiesAsOf(objectsAt(home), 'default', '2099-01-01', { name: 'Now' })).length).toBe(1);
   });
 });

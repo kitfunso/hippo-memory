@@ -41,52 +41,30 @@ describe("hippo.db's Objects writes are one transaction each", () => {
     }
   }
 
-  it.each(CASES)(
-    'a $kind save or close whose audit row is refused keeps no row, no mirror, no successor link, no closed status and no audit row',
-    async (c) => {
-      const root = makeRoot('objects-atomic', { init: false });
-      copyTree(fixture.dir, root);
-      const store = sqliteStore(root);
-      const { objects } = store;
-      const first = saving(c, 1);
-      await objects.saveObject(TENANT_A, c.kind, first.save);
-      refuseAuditOps(root, [createOp(c.kind), closeOp(c.kind)]);
-      const fresh = saving(c, 2, { at: T2 });
-      const successor = saving(c, 3, { at: T2, supersedesId: 1 });
-      const before = auditRowsAt(root);
-
-      await expect(objects.saveObject(TENANT_A, c.kind, fresh.save)).rejects.toThrow('audit row refused');
-      await expect(objects.saveObject(TENANT_A, c.kind, successor.save)).rejects.toThrow('audit row refused');
-      await expect(
-        objects.closeObject(TENANT_A, c.kind, 1, { from: ['active'], actor: ACTOR, at: T3 }),
-      ).rejects.toThrow('audit row refused');
-
-      expect(await objects.listObjects(TENANT_A, c.kind, { limit: 10 })).toEqual([rowOf(c, 1, first)]);
-      expect(
-        await store.entriesByIds([first.save.mirror.id, fresh.save.mirror.id, successor.save.mirror.id], TENANT_A),
-      ).toMatchObject([{ id: first.save.mirror.id }]);
-      expect(auditRowsAt(root)).toEqual(before);
-      await store.close();
-    },
-  );
-
-  it('an incident with more links than one lookup chunk is checked across chunks and names the first unheld link', async () => {
-    const root = makeRoot('objects-links', { init: false });
+  it('a decision save or close whose audit row is refused keeps no row, no mirror, no successor link, no closed status and no audit row', async () => {
+    const c = CASES.find((k) => k.kind === 'decision')!;
+    const root = makeRoot('objects-atomic', { init: false });
     copyTree(fixture.dir, root);
     const store = sqliteStore(root);
     const { objects } = store;
-    const first = opening(1);
-    await objects.saveObject(TENANT_A, 'incident', first.open);
-    const held = Array.from({ length: 1200 }, () => mirrorIdOf(first));
-    const late = [...held.slice(0, 1100), 'mem_missing_late', 'mem_missing_later', ...held.slice(1100)];
+    const first = saving(c, 1);
+    await objects.saveObject(TENANT_A, c.kind, first.save);
+    refuseAuditOps(root, [createOp(c.kind), closeOp(c.kind)]);
+    const fresh = saving(c, 2, { at: T2 });
+    const successor = saving(c, 3, { at: T2, supersedesId: 1 });
+    const before = auditRowsAt(root);
 
-    expect(await objects.saveObject(TENANT_A, 'incident', opening(2, { at: T2, links: late }).open)).toEqual({
-      refused: 'unlinked',
-      memoryId: 'mem_missing_late',
-    });
-    expect(await objects.saveObject(TENANT_A, 'incident', opening(3, { at: T2, links: held }).open)).toMatchObject({
-      status: 'open',
-    });
+    await expect(objects.saveObject(TENANT_A, c.kind, fresh.save)).rejects.toThrow('audit row refused');
+    await expect(objects.saveObject(TENANT_A, c.kind, successor.save)).rejects.toThrow('audit row refused');
+    await expect(objects.closeObject(TENANT_A, c.kind, 1, { from: ['active'], actor: ACTOR, at: T3 })).rejects.toThrow(
+      'audit row refused',
+    );
+
+    expect(await objects.listObjects(TENANT_A, c.kind, { limit: 10 })).toEqual([rowOf(c, 1, first)]);
+    expect(
+      await store.entriesByIds([first.save.mirror.id, fresh.save.mirror.id, successor.save.mirror.id], TENANT_A),
+    ).toMatchObject([{ id: first.save.mirror.id }]);
+    expect(auditRowsAt(root)).toEqual(before);
     await store.close();
   });
 

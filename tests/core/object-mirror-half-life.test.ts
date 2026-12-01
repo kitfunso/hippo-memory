@@ -7,7 +7,6 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { openIncident } from '../../src/domain/objects/incidents.js';
 import { calculateStrength } from '../../src/entry/memory.js';
 import { deriveHalfLife, type MemoryEntry } from '../../src/base/memory/entry.js';
-import { LEGACY_TYPED_HALF_LIFE } from '../../src/base/memory/strength.js';
 import { PROCESS } from '../../src/domain/objects/processes.js';
 import { SKILL } from '../../src/domain/objects/skills.js';
 import { duplicateHash } from '../../src/base/util/same-text.js';
@@ -147,7 +146,6 @@ const SHARED = {
   origin_project: '',
 } as const;
 
-/** What differs from row to row, in source order; `flat` is the half-life before the typed migration and `onDefault` the one after. */
 const OWN = [
   {
     source: 'customer_note',
@@ -155,7 +153,6 @@ const OWN = [
     emotional_valence: 'neutral',
     content: 'initech\n\nprefers email',
     flat: 90,
-    onDefault: 365,
   },
   {
     source: 'decision',
@@ -163,7 +160,6 @@ const OWN = [
     emotional_valence: 'neutral',
     content: 'ship on fridays\n\nContext: release train',
     flat: 90,
-    onDefault: 365,
   },
   {
     source: 'incident',
@@ -171,7 +167,6 @@ const OWN = [
     emotional_valence: 'negative',
     content: 'checkout latency\n\nContext: eu-west',
     flat: 180,
-    onDefault: 730,
   },
   {
     source: 'policy',
@@ -179,7 +174,6 @@ const OWN = [
     emotional_valence: 'neutral',
     content: 'retention\n\nkeep ninety days\n\nEffective: 2026-01-01T00:00:00.000Z onward',
     flat: 90,
-    onDefault: 365,
   },
   {
     source: 'process',
@@ -187,7 +181,6 @@ const OWN = [
     emotional_valence: 'neutral',
     content: 'deploy\n\n1. build\n2. ship\n\nDescription: weekly',
     flat: 90,
-    onDefault: 365,
   },
   {
     source: 'project_brief',
@@ -195,7 +188,6 @@ const OWN = [
     emotional_valence: 'neutral',
     content: 'acme/web\n\nstorefront',
     flat: 90,
-    onDefault: 365,
   },
   {
     source: 'skill',
@@ -203,16 +195,14 @@ const OWN = [
     emotional_valence: 'neutral',
     content: 'triage\n\nWhen: on page\n\nread the log first',
     flat: 90,
-    onDefault: 365,
   },
 ] as const;
 
-// v61's duplicate_hash postdates that commit; it is listed as the hash of the row's own text, so the writer's value is checked.
-function rowsBeforeTheGroup(migrated: boolean): Record<string, Column>[] {
-  return OWN.map(({ flat, onDefault, ...own }) => ({
+function rowsBeforeTheGroup(): Record<string, Column>[] {
+  return OWN.map(({ flat, ...own }) => ({
     ...SHARED,
     ...own,
-    half_life_days: migrated ? onDefault : flat,
+    half_life_days: flat,
     duplicate_hash: duplicateHash(own.content),
   }));
 }
@@ -252,20 +242,19 @@ function storedMirror(root: string, save: TickedSave): MemoryEntry {
   return stored;
 }
 
-describe.each([
-  { flag: 'unset', migrated: false },
-  { flag: 'set', migrated: true },
-])('a typed object saved with the typed half-life flag $flag', ({ migrated }) => {
+describe('a typed object saved with the typed half-life flag unset', () => {
   it("stores each kind's mirror column for column as the commit before the store group did", async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: FROZEN });
-    const root = storeWith(migrated);
+    const root = storeWith(false);
     await saveOneOfEach(root);
-    expect(mirrorRows(root)).toEqual(rowsBeforeTheGroup(migrated));
+    expect(mirrorRows(root)).toEqual(rowsBeforeTheGroup());
   });
+});
 
+describe('a typed object saved with the typed half-life flag set', () => {
   it("under a clock that ticks, stores the strength the decay function gives the stored row at one of the save's own clock reads", async () => {
-    const root = storeWith(migrated);
-    const base = migrated ? loadConfig(root).defaultHalfLifeDays : LEGACY_TYPED_HALF_LIFE;
+    const root = storeWith(true);
+    const base = loadConfig(root).defaultHalfLifeDays;
     const ticks = stubTickingClock();
     const saves = [
       await ticked(ticks, () =>

@@ -83,30 +83,26 @@ async function seedFamily(children: number): Promise<Family> {
   return { parent, promotable, others: await Promise.all(otherIds.map(card)) };
 }
 
-// Each case writes a family of up to 100 cards and their dependency rows to a real store, one statement at a time.
 describe('completeCard child promotion', () => {
-  it.each([1, 10, 100])(
-    'promotes the unblocked backlog children of a parent with %i children, in card_deps order',
-    async (children) => {
-      const family = await seedFamily(children);
-      const result = await store.cards.complete(TENANT, family.parent, 'success');
+  it('promotes the unblocked backlog children of a parent with 10 children, in card_deps order', async () => {
+    const family = await seedFamily(10);
+    const result = await store.cards.complete(TENANT, family.parent, 'success');
 
-      const deps = (await cardDetailOf(root, TENANT, family.parent))?.deps;
-      const inDepsOrder = (deps?.children ?? []).filter((id) => family.promotable.has(id));
-      expect(result?.promotedChildren).toEqual(inDepsOrder);
-      expect(result?.promotedChildren).toHaveLength(family.promotable.size);
-      expect(result?.card.status).toBe('done');
-      for (const id of family.promotable) {
-        expect(await card(id)).toMatchObject({
-          status: 'ready',
-          leaseUntil: null,
-          heartbeatAt: null,
-          assigneeRuntime: null,
-        });
-      }
-      expect(await Promise.all(family.others.map((before) => card(before.id)))).toEqual(family.others);
-    },
-  );
+    const deps = (await cardDetailOf(root, TENANT, family.parent))?.deps;
+    const inDepsOrder = (deps?.children ?? []).filter((id) => family.promotable.has(id));
+    expect(result?.promotedChildren).toEqual(inDepsOrder);
+    expect(result?.promotedChildren).toHaveLength(family.promotable.size);
+    expect(result?.card.status).toBe('done');
+    for (const id of family.promotable) {
+      expect(await card(id)).toMatchObject({
+        status: 'ready',
+        leaseUntil: null,
+        heartbeatAt: null,
+        assigneeRuntime: null,
+      });
+    }
+    expect(await Promise.all(family.others.map((before) => card(before.id)))).toEqual(family.others);
+  });
 
   it('promotes nothing when the parent is shelved', async () => {
     const family = await seedFamily(10);
