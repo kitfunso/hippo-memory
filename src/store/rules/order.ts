@@ -72,21 +72,3 @@ export const REJECTED_ORDER: readonly OrderKey<{
   { ...textKey('rejected_at', (r) => r.rejectedAt), desc: true },
   textKey('digest', (r) => r.digest),
 ];
-
-/** A list walked by (key, id) descending, as keysetAfter pages it in SQL; an id is a text or an
- * integer column. */
-export type DescendingKeyset<R> =
-  | { readonly key: (row: R) => string; readonly textId: (row: R) => string }
-  | { readonly key: (row: R) => string; readonly intId: (row: R) => number };
-
-/** How `row`'s id compares with `id`, as the id column compares. */
-const idOrder = <R>(walk: DescendingKeyset<R>, row: R, id: string | number): number =>
-  'intId' in walk ? walk.intId(row) - Number(id) : byBytes(walk.textId(row), String(id));
-
-const idOf = <R>(walk: DescendingKeyset<R>, row: R): string | number =>
-  'intId' in walk ? walk.intId(row) : walk.textId(row);
-
-/** The comparator of a (key, id) descending walk. */
-export function newestFirst<R>(walk: DescendingKeyset<R>): (a: R, b: R) => number {
-  return (a, b) => byBytes(walk.key(b), walk.key(a)) || idOrder(walk, b, idOf(walk, a));
-}

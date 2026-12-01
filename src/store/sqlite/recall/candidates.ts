@@ -8,7 +8,6 @@ import {
   schemaFitFrom,
 } from '../../../base/memory/entry.js';
 import {
-  FALLBACK_HALF_LIFE_DAYS,
   PRODUCTION_STRENGTH,
   calculateStrength,
   confidenceFacets,
@@ -53,6 +52,7 @@ import type {
 import type { SourceTally } from '../../../base/ports/store/sharing.js';
 import type { StatusCounts, StrengthTallies } from '../../../base/ports/store/reports.js';
 import { SCHEMA_FIT_WINDOW_ROWS } from '../../rules/windows.js';
+import { FACT_COLUMNS, factInputs, type FactRow } from '../reports/dashboard-functions.js';
 
 // The status tally: each row scored by calculateStrength and confidenceFacets, summed in the order
 // given so the average rounds the same on every run.
@@ -583,52 +583,8 @@ export function strengthTallies(
   };
 }
 
-type StatusColumn =
-  | 'layer'
-  | 'confidence'
-  | 'pinned'
-  | 'created'
-  | 'last_retrieved'
-  | 'half_life_days'
-  | 'retrieval_count'
-  | 'emotional_valence'
-  | 'outcome_positive'
-  | 'outcome_negative';
-// SAFETY: every read cast to this row selects STATUS_ROW_COLUMNS; scripts/checks/check-row-casts.mjs
-// proves it. The store writes `layer` only from the Layer enum.
-type StatusRow = Omit<Pick<MemoryRow, StatusColumn>, 'layer'> & { layer: Layer };
-// What calculateStrength and confidenceFacets read, plus the layer: no text and no JSON column.
-const STATUS_ROW_COLUMNS: readonly StatusColumn[] = [
-  'layer',
-  'confidence',
-  'pinned',
-  'created',
-  'last_retrieved',
-  'half_life_days',
-  'retrieval_count',
-  'emotional_valence',
-  'outcome_positive',
-  'outcome_negative',
-];
-
-// Scored in JavaScript, not with strengthSql: SQLite reads fewer date shapes than Date does, so its
-// counts would differ. rowToEntry's defaults for these columns, so a row scores as its loaded entry
-// would.
-function* statusInputs(rows: Iterable<StatusRow>): Iterable<StatusInputs> {
-  for (const row of rows) {
-    yield {
-      layer: row.layer,
-      pinned: Boolean(row.pinned),
-      confidence: row.confidence ?? 'observed',
-      created: row.created,
-      lastRetrieved: row.last_retrieved,
-      halfLifeDays: Number(row.half_life_days ?? FALLBACK_HALF_LIFE_DAYS),
-      retrievalCount: Number(row.retrieval_count ?? 0),
-      emotionalValence: row.emotional_valence ?? 'neutral',
-      outcomePositive: Number(row.outcome_positive ?? 0),
-      outcomeNegative: Number(row.outcome_negative ?? 0),
-    };
-  }
+function* statusInputs(rows: Iterable<FactRow>): Iterable<StatusInputs> {
+  for (const row of rows) yield factInputs(row);
 }
 
 /**
@@ -647,8 +603,8 @@ export function statusCounts(
     // the same.
     const rows = cachedStatement(
       db,
-      `SELECT ${STATUS_ROW_COLUMNS.join(', ')} FROM memories ORDER BY created ASC, id ASC`,
-    ).iterate() as Iterable<StatusRow>;
+      `SELECT ${FACT_COLUMNS} FROM memories ORDER BY created ASC, id ASC`,
+    ).iterate() as Iterable<FactRow>;
     const tallies = tallyStatus(statusInputs(rows), now, atRiskBelow, rules);
     // SAFETY: scalar subqueries with no FROM always answer one row.
     const counts = cachedStatement(

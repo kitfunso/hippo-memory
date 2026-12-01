@@ -13,7 +13,8 @@ import { oncePerStore, type StoreAt } from '../../../db/connect.js';
 import { grantFor } from '../runtime/grant.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
-import { deferMirrorWrite, mirrorBestEffort, writeMarkdownMirrors } from './mirrors.js';
+import { deferMirrorWrite, writeMarkdownMirrors } from './mirrors.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 
 const DUE = 'mirror_due:';
@@ -53,7 +54,7 @@ export function deferDueMirrors(at: StoreAt): void {
 export function recoverDueMirrors(at: StoreAt, db: DatabaseSyncLike, due?: boolean): void {
   oncePerStore(at, 'due-mirrors', () => {
     if (due ?? dueMarks(db, DUE).length > 0) {
-      mirrorBestEffort('markdown mirrors', () => rewriteDueMirrorsIn(at));
+      writeBestEffort('markdown mirrors', () => rewriteDueMirrorsIn(at));
     }
   });
 }

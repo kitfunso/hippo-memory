@@ -1,6 +1,3 @@
-// The rows that may hold one of a batch of texts word for word, spacing aside, one query per chunk:
-// the index's phrase hits for the texts it can name, else the tenant's rows, each kept only by
-// mayHoldCopy's SQL twin.
 import { chunked } from '../../../base/util/chunked.js';
 import { DEFAULT_TENANT_ID, type TenantId } from '../../../base/util/tenant.js';
 import { isFtsAvailable, isFtsInSync, type DatabaseSyncLike } from '../../../db/index.js';
@@ -42,7 +39,6 @@ function holdingPhrase(text: string): string | null {
   return opening === null ? null : `content : ${ftsPhrase(opening)}`;
 }
 
-// mayHoldCopy over `memories` columns; binds the JSON list of bare texts twice.
 const MAY_HOLD_COPY_SQL =
   `(${bareTextSql(IDENTITY_TEXT_SQL)} IN (SELECT value FROM json_each(?)) OR (source = 'consolidation' AND ` +
   `EXISTS (SELECT 1 FROM json_each(?) WHERE instr(${bareTextSql('content')}, value) > 0)))`;

@@ -32,11 +32,11 @@ import {
   updateMemoryRows,
 } from './entry-row.js';
 import {
-  mirrorBestEffort,
   writeMarkdownMirror,
   purgeMirrorBestEffort,
   removeEntryMirrors,
 } from '../folder-files/mirrors.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import { deferDueMirrors, markMirrorsDue } from '../folder-files/due-mirrors.js';
 import type { Handles, StoreFiles, StoreModel } from '../runtime/open.js';
 import { bindHandleClock } from '../runtime/handle-clock.js';
@@ -247,7 +247,7 @@ function rememberAuditMetadata(entry: MemoryEntry) {
 
 /** Markdown mirror path, invoked AFTER commit (a rolled-back tx must leave no orphan markdown). */
 export function writeEntryMirrors(hippoRoot: string, entry: MemoryEntry): void {
-  mirrorBestEffort(`${entry.id}.md`, () => writeMarkdownMirror(hippoRoot, entry));
+  writeBestEffort(`${entry.id}.md`, () => writeMarkdownMirror(hippoRoot, entry));
 }
 
 /** No ids, or a run that ablates the recall boost: nothing to strengthen, so no handle opens and
