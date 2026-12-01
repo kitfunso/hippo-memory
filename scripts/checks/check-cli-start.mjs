@@ -11,93 +11,95 @@ const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()
 const VERB_ROW = pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verb-row.js')).href;
 const VERB_LOADED_EXIT = 64;
 
+const SHARED_CORE_CEILING = 388;
+
 const CEILINGS = [
   { args: ['--version'], ceiling: 4 },
   { args: ['--help'], ceiling: 40 },
 ];
 
 const VERB_CEILINGS = {
-  init: 647,
-  remember: 604,
-  supersede: 604,
-  recall: 640,
-  explain: 602,
-  trace: 603,
-  refine: 604,
-  eval: 606,
-  context: 641,
-  sleep: 631,
-  'daily-runner': 627,
-  dedup: 604,
-  status: 658,
-  audit: 602,
-  github: 623,
-  slack: 613,
-  provenance: 658,
-  dag: 600,
-  drill: 600,
-  assemble: 600,
-  'correction-latency': 658,
-  outcome: 601,
-  conflicts: 603,
-  resolve: 603,
-  reject: 600,
-  rejections: 600,
-  unreject: 600,
-  dormant: 600,
-  projects: 600,
-  quarantine: 600,
-  'capture-error': 636,
-  doctor: 658,
-  'support-bundle': 658,
-  tokens: 658,
-  failures: 658,
-  snapshot: 603,
-  session: 603,
-  handoff: 603,
-  card: 601,
-  current: 603,
-  forget: 601,
-  inspect: 658,
-  embed: 604,
-  watch: 603,
-  learn: 603,
-  promote: 603,
-  share: 603,
-  peers: 603,
-  sync: 603,
-  import: 624,
-  export: 603,
-  capture: 639,
-  setup: 640,
-  'last-sleep': 641,
-  'session-rules': 642,
-  'session-end': 665,
-  '__session-end-worker': 654,
-  'pre-compact': 632,
-  'compact-resume': 635,
-  'post-compact': 633,
-  'note-written': 633,
-  '__note-import-worker': 631,
-  'codex-run': 658,
-  '__codex-session-end-worker': 645,
-  hook: 416,
-  predict: 601,
-  decide: 607,
-  incident: 607,
-  process: 607,
-  policy: 607,
-  skill: 607,
-  brief: 607,
-  note: 606,
-  graph: 605,
-  invalidate: 601,
-  wm: 603,
-  dashboard: 602,
-  mcp: 602,
-  serve: 602,
-  goal: 611,
-  auth: 600,
+  init: 259,
+  remember: 216,
+  supersede: 216,
+  recall: 252,
+  explain: 214,
+  trace: 215,
+  refine: 216,
+  eval: 218,
+  context: 253,
+  sleep: 243,
+  'daily-runner': 239,
+  dedup: 216,
+  status: 270,
+  audit: 214,
+  github: 235,
+  slack: 225,
+  provenance: 270,
+  dag: 212,
+  drill: 212,
+  assemble: 212,
+  'correction-latency': 270,
+  outcome: 213,
+  conflicts: 215,
+  resolve: 215,
+  reject: 212,
+  rejections: 212,
+  unreject: 212,
+  dormant: 212,
+  projects: 212,
+  quarantine: 212,
+  'capture-error': 248,
+  doctor: 270,
+  'support-bundle': 270,
+  tokens: 270,
+  failures: 270,
+  snapshot: 215,
+  session: 215,
+  handoff: 215,
+  card: 213,
+  current: 215,
+  forget: 213,
+  inspect: 270,
+  embed: 216,
+  watch: 215,
+  learn: 215,
+  promote: 215,
+  share: 215,
+  peers: 215,
+  sync: 215,
+  import: 236,
+  export: 215,
+  capture: 251,
+  setup: 252,
+  'last-sleep': 253,
+  'session-rules': 254,
+  'session-end': 277,
+  '__session-end-worker': 266,
+  'pre-compact': 244,
+  'compact-resume': 247,
+  'post-compact': 245,
+  'note-written': 245,
+  '__note-import-worker': 243,
+  'codex-run': 270,
+  '__codex-session-end-worker': 257,
+  hook: 28,
+  predict: 213,
+  decide: 219,
+  incident: 219,
+  process: 219,
+  policy: 219,
+  skill: 219,
+  brief: 219,
+  note: 218,
+  graph: 217,
+  invalidate: 213,
+  wm: 215,
+  dashboard: 214,
+  mcp: 214,
+  serve: 214,
+  goal: 223,
+  auth: 212,
 };
 
 const LOAD_RECORDER = `
@@ -186,18 +188,63 @@ async function verbProbes(scratch) {
   mkdirSync(home);
   mkdirSync(cwd);
   const sandbox = { HIPPO_HOME: home, HIPPO_LOAD_STOP_AT: VERB_ROW, HOME: home, USERPROFILE: home };
-  return verbs.map((verb) => ({ args: [verb], ceiling: VERB_CEILINGS[verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
+  return verbs.map((verb) => ({ args: [verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
 }
 
-function report({ args, ceiling }, loaded) {
+export function measureStartPath(loadsByVerb, coreCeiling, verbCeilings) {
+  const loadSets = Object.values(loadsByVerb).map((loaded) => new Set(loaded));
+  const core = [...(loadSets[0] ?? [])].filter((url) => loadSets.every((loaded) => loaded.has(url)));
+  const inCore = new Set(core);
+  const coreBelowCeiling = Math.max(0, coreCeiling - core.length);
+  const verbs = Object.entries(loadsByVerb).map(([verb, loaded]) => {
+    const extra = loaded.filter((url) => !inCore.has(url));
+    const count = extra.length - coreBelowCeiling;
+    const ceiling = verbCeilings[verb];
+    return { verb, extra, count, ceiling, over: count > ceiling };
+  });
+  return { core, coreOver: core.length > coreCeiling, verbs };
+}
+
+function listModules(urls) {
+  for (const url of urls) console.log(`  ${url.slice(DIST_PREFIX.length - 'dist/'.length)}`);
+}
+
+function reportFlag({ args, ceiling }, loaded) {
   const verdict = loaded.length > ceiling ? 'FAIL' : 'ok';
   console.log(
     `check-cli-start: ${verdict} hippo ${args.join(' ')} loads ${loaded.length} dist modules (ceiling ${ceiling})`,
   );
   if (loaded.length <= ceiling) return false;
-  for (const url of loaded) console.log(`  ${url.slice(DIST_PREFIX.length - 'dist/'.length)}`);
+  listModules(loaded);
   console.log(
     'Make the new import lazy (a dynamic import in the code path that needs it). Raise the ceiling only for a module the command truly needs.',
+  );
+  return true;
+}
+
+function reportCore(core, coreOver, verbCount) {
+  const verdict = coreOver ? 'FAIL' : 'ok';
+  console.log(
+    `check-cli-start: ${verdict} all ${verbCount} verbs load the same ${core.length} dist modules (ceiling ${SHARED_CORE_CEILING})`,
+  );
+  if (!coreOver) return false;
+  console.log(`The shared core is ${core.length - SHARED_CORE_CEILING} over. The new modules are among these:`);
+  listModules(core);
+  console.log(
+    'Make the new import lazy (a dynamic import in the code path that needs it). Raise SHARED_CORE_CEILING only for a module every command truly needs.',
+  );
+  return true;
+}
+
+function reportVerb({ verb, extra, count, ceiling, over }) {
+  const verdict = over ? 'FAIL' : 'ok';
+  console.log(
+    `check-cli-start: ${verdict} hippo ${verb} loads ${count} dist modules beyond the shared core (ceiling ${ceiling})`,
+  );
+  if (!over) return false;
+  listModules(extra);
+  console.log(
+    `Make the new import lazy (a dynamic import in the code path that needs it). Raise the ${verb} row of VERB_CEILINGS only for a module that command truly needs.`,
   );
   return true;
 }
@@ -206,13 +253,20 @@ async function main() {
   const scratch = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
     const flags = CEILINGS.map((row) => ({ ...row, exit: 0 }));
-    const probes = [...flags, ...(await verbProbes(scratch))].map((probe, id) => ({ ...probe, id }));
+    const verbs = await verbProbes(scratch);
+    const probes = [...flags, ...verbs].map((probe, id) => ({ ...probe, id }));
     const loaded = await inPool(probes, availableParallelism(), (probe) => distModulesLoaded(probe, scratch));
-    const failed = probes.map((probe, i) => report(probe, loaded[i])).some(Boolean);
+    const loadsByVerb = Object.fromEntries(verbs.map((probe, i) => [probe.args[0], loaded[flags.length + i]]));
+    const start = measureStartPath(loadsByVerb, SHARED_CORE_CEILING, VERB_CEILINGS);
+    const failed = [
+      ...flags.map((row, i) => reportFlag(row, loaded[i])),
+      reportCore(start.core, start.coreOver, verbs.length),
+      ...start.verbs.map(reportVerb),
+    ].some(Boolean);
     if (failed) process.exitCode = 1;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -748,6 +748,7 @@
   "tests/scripts/changelog-fragments.process.test.ts": 582,
   "tests/scripts/check-caught-error-logs.process.test.ts": 15162,
   "tests/scripts/check-caught-error-logs.side-log.test.ts": 529,
+  "tests/scripts/check-cli-start.test.ts": 46,
   "tests/scripts/check-dist-imports.test.ts": 431,
   "tests/scripts/check-dts-diff.process.test.ts": 510,
   "tests/scripts/check-floating-promises.test.ts": 18067,
