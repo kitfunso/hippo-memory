@@ -6,7 +6,16 @@ A calm instrument for reading memory health. Light surfaces, one blue accent, on
 
 ## Words
 
-Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project, Board, card.
+Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project, Board, card, Lessons view, lesson.
+
+### Lessons words
+
+- Tab `lessons` (aria "Lessons"), h1 "Lessons", select label "Window" with "Last 7 days" and "Last 30 days", button Refresh ("Refreshing…" while it loads).
+- Chips: "Rules you stated", "Failed commands", "Saved on purpose", "From teammates", "Found automatically". Row tags: "Rule you stated", "Failed command", "Saved on purpose", "From a teammate", "Found automatically".
+- Summary, counts only and never a rate: "{n} failed commands learned in this window. {linked} have a failure record. {back} came back in a later session." With none back: "None came back in a later session." With no failed commands: no summary line.
+- Meta: "{date} · {project} · recalled {n} times", "recalled 1 time" or "not recalled yet". A failed command adds "came back {t} times in {s} later sessions" (orange, only when it came back), "came back 0 times" or "no failure record". An automatic row adds its source in words. The view never says "stopped".
+- Help above the list: "Pin a lesson to approve it." plus the drawer's pin help, then "Forget deletes a lesson after 6 seconds. Its text cannot be brought back. A failed command that fails again teaches its lesson again."
+- States: "Loading lessons…" (status), "Could not load lessons: {message}" with Retry (alert, old rows stay), "Refresh failed: {message}" (alert), "No lessons in the last {days} days." with "Show the last 30 days" at 7 days, "No lessons of these kinds in the last {days} days.", "No memories yet. Lessons show up here as your agents work.", "Showing the first 500 of {total}. Pick fewer kinds or a shorter window to see the rest."
 
 ## Tokens
 
@@ -59,13 +68,15 @@ Cells are the strength bands of a project: pinned, strong, fading, at risk. The 
 - Header 64px: crumbs, search, range, view switch, Updated label, Refresh. Phone width (`max-width: 760px`) wraps it into two rows.
 - Health overview: KPI strip, then a map card (Map or Table) with a rail beside it. Below 1240px the rail narrows to 232px; at phone width it drops under the map.
 - Board: a 44px toolbar, then one column per status. A card opens a side panel; on phones it is a modal bottom sheet.
+- Lessons: the h1, then a toolbar (Window select and Refresh), kind chips that wrap at every width, the summary, two help lines and a list of rows. Each row has an origin tag, the text head as a link to the Health drawer (3 lines at most), a meta line, and Pin and Forget. The view scrolls inside `main`. Show more raises the read limit by 50 up to 500. On phones the buttons sit under the text and share the row.
 - `main` holds one view at a time. Its first child is the `h1` (screen-reader only on the overview).
 
 ## Interaction
 
-- Hash routes: `#/`, `#/p/<key>`, `#/p/<key>/m/<id>`, `#/board`.
-- One Refresh per view, none on the Board header. It rebuilds the snapshot once; other panels follow the new `snapshotId`.
-- The tab refetches the overview when it becomes visible and the data is over 30 s old.
+- Hash routes: `#/`, `#/p/<key>`, `#/p/<key>/m/<id>`, `#/board`, `#/lessons`. Lessons keeps its window and kinds in the hash: `#/lessons?days=30&o=rule,mistake`; the defaults (7 days, every kind but "Found automatically") leave the query out.
+- One Refresh per view, none on the Board header. It rebuilds the snapshot once; other panels follow the new `snapshotId`. Lessons has its own Refresh in its toolbar, not in the header.
+- The tab refetches the overview, or the Lessons page, when it becomes visible and the data is over 30 s old.
+- Lessons keeps its rows on screen while a new window, kind set or limit loads, marks them busy and shows "Loading lessons…". After Pin or Forget a row keeps its new state until the reloaded page reaches the action's snapshot. Focus: after a reload that removes the focused row it moves to the next row's link, else the previous one, else the h1; after Show more it moves to the first new row's link; after Back from the drawer it moves to the opened row's link, else the h1.
 - Search waits 200 ms, aborts the previous request and shows "Searching" until the answer for the typed query arrives.
 - Treemap touch: `touch-action: pan-y`, pinch to zoom, taps ignored for 350 ms after a pinch, first tap shows a closable tip, second tap opens.
 - Reduced motion turns every tween and transition off.
@@ -76,3 +87,4 @@ Cells are the strength bands of a project: pinned, strong, fading, at risk. The 
 - Every state has text: loading (`role="status"`), error (`role="alert"` with Retry), empty store.
 - Focus ring is a 2px `--accent` outline.
 - Touch targets are 44px on phones.
+- Lessons: the kind chips sit in a group named "Lesson kinds", each `aria-pressed`; the last pressed chip is `aria-disabled` with the hint "At least one kind stays on". While Forget waits, Pin and Forget are `aria-disabled`, Forget reads "Forgetting" and keeps focus. Loading rows are `aria-busy`.

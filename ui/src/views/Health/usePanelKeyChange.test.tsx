@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { type LoadOptions, type Panel, usePanelCore, useSnapshotClockState } from "./usePanel";
 
 interface Snap {
@@ -10,6 +10,7 @@ interface Props {
   depsKey: string;
   load: (opts: LoadOptions) => Promise<Snap>;
   enabled: boolean;
+  keepPrevious?: boolean;
 }
 
 const fails = (message: string) => () => Promise.reject(new Error(message));
@@ -21,7 +22,7 @@ function mountPanel(initial: Props) {
   const view = renderHook(
     (props: Props) => {
       const clock = useSnapshotClockState();
-      const panel = usePanelCore<Snap>(clock, props.load, props.depsKey, props.enabled);
+      const panel = usePanelCore<Snap>(clock, props.load, props.depsKey, props.enabled, { keepPrevious: props.keepPrevious });
       renders.push(panel);
       return panel;
     },
@@ -95,5 +96,76 @@ describe("usePanelCore key change", () => {
     expect(loadA).toHaveBeenCalledTimes(2);
     expect(result.current.data).toEqual({ snapshotId: 1 });
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe("usePanelCore keepPrevious", () => {
+  const settles = (snapshotId: number) => () => Promise.resolve({ snapshotId });
+  const kept = (over: Partial<Props>): Props => ({ depsKey: "a", load: settles(1), enabled: true, keepPrevious: true, ...over });
+
+  it("a key change keeps the old data, loading, until the new data lands", async () => {
+    const { result, rerender, renders } = mountPanel(kept({}));
+    await waitFor(() => expect(result.current.data).toEqual({ snapshotId: 1 }));
+
+    let land: (snap: Snap) => void = () => {};
+    const before = renders.length;
+    rerender(kept({ depsKey: "b", load: () => new Promise<Snap>((resolve) => (land = resolve)) }));
+
+    for (const frame of renders.slice(before)) {
+      expect(frame.data).toEqual({ snapshotId: 1 });
+      expect(frame.loading).toBe(true);
+      expect(frame.error).toBeNull();
+    }
+    expect(result.current.fetchedAt).toBeGreaterThan(0);
+
+    await act(async () => {
+      land({ snapshotId: 1 });
+    });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.data).toEqual({ snapshotId: 1 });
+  });
+
+  it("the new key's data replaces the old data when it lands", async () => {
+    const { result, rerender } = mountPanel(kept({ load: settles(1) }));
+    await waitFor(() => expect(result.current.data).toEqual({ snapshotId: 1 }));
+
+    rerender(kept({ depsKey: "b", load: settles(2) }));
+    await waitFor(() => expect(result.current.data).toEqual({ snapshotId: 2 }));
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("a failed new key keeps the old data and shows its error without the old key's", async () => {
+    const { result, rerender } = mountPanel(kept({}));
+    await waitFor(() => expect(result.current.data).toEqual({ snapshotId: 1 }));
+
+    rerender(kept({ depsKey: "b", load: fails("boom b") }));
+    await waitFor(() => expect(result.current.error?.message).toBe("boom b"));
+    expect(result.current.data).toEqual({ snapshotId: 1 });
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("without keepPrevious a key change still drops the old data at once", async () => {
+    const { result, rerender, renders } = mountPanel(kept({ keepPrevious: false }));
+    await waitFor(() => expect(result.current.data).toEqual({ snapshotId: 1 }));
+
+    const before = renders.length;
+    rerender(kept({ depsKey: "b", load: hangs, keepPrevious: false }));
+
+    expect(renders[before].data).toBeNull();
+    expect(renders[before].fetchedAt).toBe(0);
+    expect(result.current.data).toBeNull();
+  });
+
+  it("returning to the first key while the second loads loads the first again", async () => {
+    const loadA = vi.fn(settles(1));
+    const { result, rerender } = mountPanel(kept({ load: loadA }));
+    await waitFor(() => expect(result.current.data).toEqual({ snapshotId: 1 }));
+
+    rerender(kept({ depsKey: "b", load: hangs }));
+    rerender(kept({ load: loadA }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(loadA).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toEqual({ snapshotId: 1 });
   });
 });

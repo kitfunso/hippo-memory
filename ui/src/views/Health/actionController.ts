@@ -42,6 +42,7 @@ export interface Controller {
   commitPending: (keepalive: boolean) => void;
   /** The drawer registers what it shows, or null when it shows nothing. */
   bindDrawer: (sink: DrawerSink | null) => void;
+  bindList: (ids: readonly string[] | null) => void;
   /** The drawer holds detail for `id` from `snapshotId`: settled entries that detail covers can go. */
   release: (id: string, snapshotId: number) => void;
   /** A page restored from the back-forward cache: drops every entry and refetches. */
@@ -190,6 +191,7 @@ export function createController(hooks: ControllerHooks): ActionStore {
       rt.accept = next?.accept ?? null;
       send({ type: "drawerBound", id: next?.id ?? null });
     },
+    bindList: (ids) => send({ type: "listBound", ids: ids ?? [] }),
     release: (id, snapshotId) => send({ type: "released", id, snapshotId }),
     restored: () => send({ type: "restored" }),
     dispose: () => stopTimer(rt),
