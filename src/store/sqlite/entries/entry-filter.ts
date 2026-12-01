@@ -7,14 +7,13 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { notSupersededAt } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import type { EntryFilter, EntryNarrowing } from '../../../base/ports/store/reports.js';
+import type {
+  EntryFilter,
+  EntryNarrowing,
+  PageRequest,
+} from '../../../base/ports/store/reports.js';
 import type { EntryCursor, EntryPage } from '../../../base/ports/store/types.js';
-import {
-  entriesPage,
-  entryPageOrder,
-  entryRange,
-  type EntryPageRequest,
-} from '../runtime/keyset.js';
+import { entriesPage, entryPageOrder, entryRange } from '../runtime/keyset.js';
 import { MEMORY_SELECT_COLUMNS, rowToEntry, type MemoryRow } from '../runtime/rows.js';
 import { tagsOf } from '../runtime/rule-sql.js';
 import { tenantAnd, TENANT_IS } from '../runtime/tenant.js';
@@ -113,7 +112,7 @@ export function narrowingAnd(
 export function listEntriesWhere(
   db: DatabaseSyncLike,
   filter: EntryFilter,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): EntryPage {
   const { tenantId, ...narrowing } = filter;
   const where = narrowingAnd(narrowing);
@@ -140,7 +139,7 @@ function idsPage(
   db: DatabaseSyncLike,
   filter: EntryFilter,
   where: SqlFragment,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): EntryPage {
   const tenant = tenantAnd(filter.tenantId, TENANT_IS);
   const range = entryRange(page.after, page.newest);

@@ -60,14 +60,10 @@ export interface ResolveConsolidatedSourceOptions {
 
 export function resolveConsolidatedSource(
   db: DatabaseSyncLike,
-  { tenantId, memoryId, sourceObject, label }: ResolveConsolidatedSourceOptions,
+  source: ResolveConsolidatedSourceOptions,
 ): ResolvedGraphSource {
-  const { memKind, effectiveMemoryId } = checkSourceMemory(db, {
-    tenantId,
-    memoryId,
-    sourceObject,
-    label,
-  });
+  const { tenantId, sourceObject, label } = source;
+  const { memKind, effectiveMemoryId } = checkSourceMemory(db, source);
   assertSourceObjectUsable(db, tenantId, sourceObject, label);
 
   // source_kind is the memory's kind when a memory is present, else 'distilled' for an object-only
@@ -82,16 +78,9 @@ interface CheckedSourceMemory {
   effectiveMemoryId: string | null;
 }
 
-interface CheckSourceMemoryOptions {
-  readonly tenantId: string;
-  readonly memoryId: string | null;
-  readonly sourceObject: SourceObjectRef | null;
-  readonly label: string;
-}
-
 function checkSourceMemory(
   db: DatabaseSyncLike,
-  { tenantId, memoryId, sourceObject, label }: CheckSourceMemoryOptions,
+  { tenantId, memoryId, sourceObject, label }: ResolveConsolidatedSourceOptions,
 ): CheckedSourceMemory {
   let memKind: SourceKind | null = null;
   let effectiveMemoryId: string | null = memoryId;
