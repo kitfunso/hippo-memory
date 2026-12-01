@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
@@ -10,10 +10,22 @@ const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
 const LITERALS = { true: true, false: false, null: null };
 const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
+const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
+const STRATEGY_KEYS = ['fail-fast', 'matrix'];
+const NO_STATUS = Object.freeze({ called: false, values: {} });
 
 const known = (v) => v !== UNKNOWN;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const truthy = (v) => v !== false && v !== 0 && v !== '' && v != null;
+const isMap = (v) => v instanceof Object && !Array.isArray(v);
+
+function within(where, fn) {
+  try {
+    return fn();
+  } catch (error) {
+    throw new Error(`${where}: ${error.message}`, { cause: error });
+  }
+}
 
 const SCENARIOS = {
   pull_request: { event: 'pull_request', fires: (on) => 'pull_request' in on },
@@ -55,14 +67,18 @@ function statusChecks(needs) {
 function call(name, args, status) {
   const fn = name.toLowerCase();
   if (Object.hasOwn(status.values, fn)) {
+    if (args.length) throw new Error(`${name}() takes no argument`);
     status.called = true;
     return status.values[fn];
   }
-  if (fn === 'fromjson' && known(args[0])) return JSON.parse(String(args[0]));
-  return UNKNOWN;
+  if (fn === 'fromjson') {
+    if (args.length !== 1 || !known(args[0])) throw new Error('fromJSON needs one value that the file knows');
+    return JSON.parse(String(args[0]));
+  }
+  throw new Error(`the function ${name} is outside what this script reads`);
 }
 
-function evaluate(source, lookup, status = statusChecks([])) {
+function evaluate(source, lookup, status = NO_STATUS) {
   const tokens = tokenize(source);
   let at = 0;
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
@@ -82,7 +98,7 @@ function evaluate(source, lookup, status = statusChecks([])) {
     }
     if (t.op === '!') return ((v) => (known(v) ? !truthy(v) : UNKNOWN))(primary());
     if (!t.id) throw new Error(`the expression ${source} has a stray ${t.op}`);
-    if (!op('(')) return t.id in LITERALS ? LITERALS[t.id] : lookup(t.id);
+    if (!op('(')) return Object.hasOwn(LITERALS, t.id) ? LITERALS[t.id] : lookup(t.id);
     const args = [];
     while (!op(')')) {
       args.push(orExpr());
@@ -121,45 +137,59 @@ function evaluateField(field, lookup) {
 function render(template, lookup) {
   return template.replace(TEMPLATE, (whole, expr) => {
     const v = evaluate(expr, lookup);
-    return known(v) ? String(v) : whole;
+    if (!known(v)) throw new Error(`the name ${template} reads a value that only the run knows`);
+    return String(v);
   });
 }
 
-function contextOf(event, combo) {
+function contextOf(event, needs, combo = null) {
   return (path) => {
     if (path === 'github.event_name') return event;
+    if (path === 'github.ref') return UNKNOWN;
+    const need = NEEDS_VALUE.exec(path)?.[1];
+    if (need !== undefined && needs.includes(need)) return UNKNOWN;
     const [root, ...rest] = path.split('.');
-    if (root !== 'matrix' || !combo) return UNKNOWN;
-    const v = rest.reduce((o, k) => (o instanceof Object ? o[k] : undefined), combo);
-    return v === undefined ? UNKNOWN : v;
+    const v = root === 'matrix' && combo ? rest.reduce((o, k) => (isMap(o) ? o[k] : undefined), combo) : undefined;
+    if (v === undefined) throw new Error(`the context ${path} is outside what this script reads here`);
+    return v;
   };
 }
 
-function axisValues(value, lookup, key) {
-  const list = evaluateField(value, lookup);
-  if (!Array.isArray(list)) throw new Error(`matrix axis ${key} does not resolve to a list`);
+function listOf(value, what) {
+  if (!Array.isArray(value)) throw new Error(`${what} is not a list, or a fromJSON of a list`);
+  return value;
+}
+
+function mapsOf(value, what) {
+  const list = listOf(value ?? [], what);
+  if (!list.every(isMap)) throw new Error(`${what} holds an entry that is not a map`);
   return list;
 }
 
-function expandMatrix(strategy, event) {
-  const lookup = contextOf(event, null);
-  const matrix = evaluateField(strategy?.matrix, lookup);
-  if (!matrix) return [null];
-  if (!(matrix instanceof Object)) throw new Error('a matrix does not resolve to an object');
+function expandMatrix(strategy, lookup) {
+  if (strategy === undefined) return [null];
+  if (!isMap(strategy)) throw new Error('the strategy is not a map');
+  const other = Object.keys(strategy).find((k) => !STRATEGY_KEYS.includes(k));
+  if (other) throw new Error(`the strategy key ${other} is outside what this script reads`);
+  if (strategy.matrix === undefined) return [null];
+  const matrix = strategy.matrix;
+  if (!isMap(matrix)) throw new Error('the matrix is not a map');
   const keys = Object.keys(matrix).filter((k) => k !== 'include' && k !== 'exclude');
   let combos = keys.length ? [{}] : [];
   for (const key of keys) {
-    const values = axisValues(matrix[key], lookup, key);
+    const values = listOf(evaluateField(matrix[key], lookup), `the matrix axis ${key}`);
+    if (values.length === 0) throw new Error(`the matrix axis ${key} has no value`);
     combos = combos.flatMap((c) => values.map((v) => ({ ...c, [key]: v })));
   }
-  const excluded = evaluateField(matrix.exclude, lookup) ?? [];
+  const excluded = mapsOf(evaluateField(matrix.exclude, lookup), 'the matrix exclude');
   combos = combos.filter((c) => !excluded.some((ex) => Object.entries(ex).every(([k, v]) => equal(c[k], v))));
   const original = [...combos];
-  for (const inc of evaluateField(matrix.include, lookup) ?? []) {
+  for (const inc of mapsOf(evaluateField(matrix.include, lookup), 'the matrix include')) {
     const hits = keys.length ? original.filter((c) => keys.every((k) => !(k in inc) || equal(c[k], inc[k]))) : [];
     if (hits.length === 0) combos.push({ ...inc });
     else for (const hit of hits) Object.assign(hit, inc);
   }
+  if (combos.length === 0) throw new Error('the matrix expands to no job');
   return combos;
 }
 
@@ -175,18 +205,37 @@ function ifStatus(field, lookup, needs) {
   return status.called ? result : worst(result, implicit);
 }
 
-function localWorkflow(uses, where) {
-  if (!String(uses).startsWith('./')) return null;
+function localWorkflow(uses, root) {
+  if (uses === undefined) return null;
   const file = LOCAL_WORKFLOW.exec(String(uses))?.[1];
-  if (!file) {
-    throw new Error(`${where} calls ${uses}, and GitHub runs a local reusable workflow only from ${WORKFLOWS}/<file>`);
-  }
+  if (!file) throw new Error(`uses ${uses}, and this script reads only ./${WORKFLOWS}/<file>`);
+  if (!existsSync(`${root}/${WORKFLOWS}/${file}`)) throw new Error(`uses ${uses}, which is not a file`);
   return file;
 }
 
 function nameOf(id, job, combo, lookup) {
   if (job.name) return render(String(job.name), lookup);
-  return combo ? `${id} (${Object.values(combo).join(', ')})` : id;
+  if (!combo) return id;
+  const values = Object.values(combo);
+  if (values.some((v) => v instanceof Object)) throw new Error('a matrix with a list or map value needs a name');
+  return `${id} (${values.join(', ')})`;
+}
+
+function needIdsOf(job, jobs) {
+  const ids = [job.needs ?? []].flat();
+  const missing = ids.find((need) => !Object.hasOwn(jobs, need));
+  if (missing !== undefined) throw new Error(`needs ${missing}, which is not a job of this workflow`);
+  return ids;
+}
+
+function planJob(job, { root, event, needIds, needs, outer, prefix, id }) {
+  const local = localWorkflow(job.uses, root);
+  const status = worst(ifStatus(job.if, contextOf(event, needIds), needs), outer);
+  return expandMatrix(job.strategy, contextOf(event, needIds)).map((combo) => ({
+    name: prefix + nameOf(id, job, combo, contextOf(event, needIds, combo)),
+    status,
+    local,
+  }));
 }
 
 const callStatus = (called) =>
@@ -197,7 +246,8 @@ const callStatus = (called) =>
       : 'skipped';
 
 function workflowJobs(root, file, event, outer = 'run', prefix = '') {
-  const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs ?? {};
+  const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs;
+  if (!isMap(jobs) || Object.keys(jobs).length === 0) throw new Error(`${file} has no jobs`);
   const memo = new Map();
   const resolve = (id) => {
     if (!memo.has(id)) memo.set(id, jobEntries(id));
@@ -205,13 +255,12 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
   };
   const jobEntries = (id) => {
     const job = jobs[id];
-    const needs = [job.needs ?? []].flat().map((need) => resolve(need));
+    const where = `${file} job ${id}`;
+    const needIds = within(where, () => needIdsOf(job, jobs));
+    const needs = needIds.map((need) => resolve(need));
+    const plan = within(where, () => planJob(job, { root, event, needIds, needs, outer, prefix, id }));
     const statuses = [];
-    const entries = expandMatrix(job.strategy, event).flatMap((combo) => {
-      const lookup = contextOf(event, combo);
-      const status = worst(ifStatus(job.if, lookup, needs), outer);
-      const name = prefix + nameOf(id, job, combo, lookup);
-      const local = localWorkflow(job.uses, `${file} job ${id}`);
+    const entries = plan.flatMap(({ name, status, local }) => {
       if (!local) {
         statuses.push(status);
         return [{ name, status }];

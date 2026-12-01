@@ -29,6 +29,14 @@ The micro-eval job runs on a PR only when the `paths` job says so: a changed loc
 
 `node scripts/ci/job-graph.mjs [--event <event>] [--workflow <file>] [--json]` prints the jobs for each event. A `?` after a name marks a job that runs only if a condition holds that the file cannot decide. `tests/scripts/ci-job-graph.test.ts` pins the lists.
 
+`job-graph.mjs` reads only the constructs the workflows use and throws, with the workflow file and the job name, on any other, so a GitHub rule it does not model stops the run and is never guessed. To use a new construct, teach the script and add a case to the test in the same PR. It reads:
+
+- Triggers: `push` with a `branches` or `tags` filter, `pull_request`, `schedule` and `workflow_call`. A `paths` filter is not read, so a PR lists the job whatever it touches.
+- `if`: `==`, `!=`, `&&`, `||`, `!`, parentheses, and string, number, `true`, `false` and `null` literals. It reads `github.event_name`, `always()`, `success()`, `failure()`, `cancelled()` and `fromJSON()`. A value only the run knows (`failure()` after a job that can run, `cancelled()`, `github.ref`, `needs.<job>.result` and `needs.<job>.outputs.<name>` of a job in the job's own `needs`) gives the job a `?`.
+- `name`: the same operators with `github.event_name`, `fromJSON()` and `matrix.<key>`, and no status function or value that only the run knows.
+- `strategy`: only `fail-fast` and `matrix`. Each axis is a non-empty list, or `${{ fromJSON(...) }}` that gives a non-empty list. `include` and `exclude` are lists of maps. A matrix that leaves no job is an error. A matrix job without a `name` needs plain values.
+- `uses`: `./.github/workflows/<file>` of a file that exists. `needs`: a job id or a list of job ids of the same file.
+
 `release-rehearsal.yml` ends with `node scripts/ci/job-graph.mjs --workflow release-rehearsal.yml --check-run <jobs.jsonl>`. It compares the jobs the API lists for the run with `scripts/ci/full-matrix.json`, a checked-in list of the 40 job names. It does not read the conditions of the workflow, so a Windows suite that a bad `if` skips fails the rehearsal. A test pins the list to the job graph of a tag. When a workflow gains or loses a job, change `full-matrix.json` in the same PR.
 
 ## Make a store

@@ -246,19 +246,6 @@ describe('jobGraph on a small repo', () => {
         '  after-pr-call:',
         '    needs: pr-call',
         '    runs-on: u',
-        '  empty-grid:',
-        "    if: github.event_name == 'pull_request'",
-        '    runs-on: u',
-        '    strategy:',
-        '      matrix:',
-        '        os: []',
-        '  report:',
-        '    needs: empty-grid',
-        '    if: failure()',
-        '    runs-on: u',
-        '  after-empty:',
-        '    needs: empty-grid',
-        '    runs-on: u',
         '',
       ].join('\n'),
     );
@@ -373,21 +360,6 @@ describe('jobGraph on a small repo', () => {
         expect(handlers('pull_request')).toEqual(['notify?', 'notify-mixed?', 'notify-not-ok?', 'after-pr-call']);
       });
     });
-
-    describe('after a job whose matrix expands to no combination', () => {
-      const AFTER = ['empty-grid', 'report', 'after-empty'];
-      const bareName = (name: string) => (name.endsWith('?') ? name.slice(0, -1) : name);
-      const after = (scenario: 'push_master' | 'pull_request') =>
-        jobGraph(root)[scenario]['main.yml'].filter((name) => AFTER.includes(bareName(name)));
-
-      it('counts it as skipped, so a failure handler and a plain dependent drop out on a push', () => {
-        expect(after('push_master')).toEqual([]);
-      });
-
-      it('counts it as skipped on a PR too, whatever its if says, since no job exists', () => {
-        expect(after('pull_request')).toEqual([]);
-      });
-    });
   });
 
   it('marks a job conditional when its if reads something only the run knows', () => {
@@ -461,11 +433,148 @@ describe('jobGraph on a called workflow', () => {
 
   it('stops on a workflow called from a subfolder, which GitHub does not run', () => {
     caller('./.github/workflows/sub/inner.yml');
-    expect(() => jobGraph(root)).toThrow(/main\.yml job call calls \.\/\.github\/workflows\/sub\/inner\.yml/);
+    expect(() => jobGraph(root)).toThrow(/main\.yml job call: uses \.\/\.github\/workflows\/sub\/inner\.yml/);
   });
 
   it('stops on a local workflow outside the workflows folder', () => {
     caller('./ci/flat.yml');
-    expect(() => jobGraph(root)).toThrow(/runs a local reusable workflow only from \.github\/workflows/);
+    expect(() => jobGraph(root)).toThrow(/main\.yml job call: uses \.\/ci\/flat\.yml, and this script reads only/);
+  });
+
+  it('stops on a workflow from another repository', () => {
+    caller('octo/repo/.github/workflows/flat.yml@v1');
+    expect(() => jobGraph(root)).toThrow(/main\.yml job call: uses octo\/repo\/\.github\/workflows\/flat\.yml@v1/);
+  });
+
+  it('stops on a called workflow that is not a file', () => {
+    caller('./.github/workflows/gone.yml');
+    expect(() => jobGraph(root)).toThrow(
+      /main\.yml job call: uses \.\/\.github\/workflows\/gone\.yml, which is not a file/,
+    );
+  });
+});
+
+describe('jobGraph on a workflow that holds a construct it does not read', () => {
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'job-graph-unread-'));
+    mkdirSync(join(root, WORKFLOWS), { recursive: true });
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const jobX = (lines: string[]) =>
+    writeFileSync(
+      join(root, WORKFLOWS, 'bad.yml'),
+      ['on: pull_request', 'jobs:', '  a:', '    runs-on: u', '  x:', ...lines.map((line) => `    ${line}`), ''].join(
+        '\n',
+      ),
+    );
+  const matrix = (...lines: string[]) => [
+    'runs-on: u',
+    'strategy:',
+    '  matrix:',
+    ...lines.map((line) => `    ${line}`),
+  ];
+  const CASES: [string, string[], RegExp][] = [
+    ['a literal empty matrix axis', matrix('os: []'), /bad\.yml job x: the matrix axis os has no value/],
+    [
+      'a matrix axis that fromJSON resolves to nothing',
+      matrix("os: ${{ fromJSON('[]') }}"),
+      /bad\.yml job x: the matrix axis os has no value/,
+    ],
+    ['a matrix axis that is a plain string', matrix('os: ubuntu'), /bad\.yml job x: the matrix axis os is not a list/],
+    [
+      'a matrix axis that only the run knows',
+      ['needs: a', ...matrix('os: ${{ fromJSON(needs.a.outputs.list) }}')],
+      /bad\.yml job x: fromJSON needs one value that the file knows/,
+    ],
+    [
+      'a matrix whose excludes remove every combination',
+      matrix('os: [a]', 'exclude:', '  - { os: a }'),
+      /bad\.yml job x: the matrix expands to no job/,
+    ],
+    [
+      'an include that is not a list of maps',
+      matrix('os: [a]', 'include: [1]'),
+      /bad\.yml job x: the matrix include holds an entry that is not a map/,
+    ],
+    [
+      'a matrix that is not a map',
+      ['runs-on: u', 'strategy:', '  matrix: [a]'],
+      /bad\.yml job x: the matrix is not a map/,
+    ],
+    [
+      'a strategy key beyond fail-fast and matrix',
+      ['runs-on: u', 'strategy:', '  max-parallel: 2', '  matrix: { os: [a] }'],
+      /bad\.yml job x: the strategy key max-parallel is outside what this script reads/,
+    ],
+    ['a strategy that is not a map', ['runs-on: u', 'strategy: a'], /bad\.yml job x: the strategy is not a map/],
+    [
+      'a matrix with a map value and no name',
+      matrix('part: [{ name: p }]'),
+      /bad\.yml job x: a matrix with a list or map value needs a name/,
+    ],
+    [
+      'an if that calls a function it does not read',
+      ['runs-on: u', "if: contains(github.ref, 'x')"],
+      /bad\.yml job x: the function contains is outside what this script reads/,
+    ],
+    [
+      'a status function with an argument',
+      ['runs-on: u', 'if: failure(1)'],
+      /bad\.yml job x: failure\(\) takes no argument/,
+    ],
+    [
+      'a status function in a name',
+      ['runs-on: u', 'name: ${{ always() }}'],
+      /bad\.yml job x: the function always is outside what this script reads/,
+    ],
+    [
+      'an if that reads a context it does not read',
+      ['runs-on: u', 'if: github.event.pull_request.draft'],
+      /bad\.yml job x: the context github\.event\.pull_request\.draft is outside what this script reads here/,
+    ],
+    [
+      'an if that reads the result of a job it does not need',
+      ['runs-on: u', "if: needs.a.result == 'success'"],
+      /bad\.yml job x: the context needs\.a\.result is outside what this script reads here/,
+    ],
+    [
+      'an if that reads the matrix',
+      ['runs-on: u', "if: matrix.os == 'a'", 'strategy:', '  matrix: { os: [a] }'],
+      /bad\.yml job x: the context matrix\.os is outside what this script reads here/,
+    ],
+    [
+      'an if with an operator it does not read',
+      ['runs-on: u', "if: github.ref < 'a'"],
+      /bad\.yml job x: cannot read the expression/,
+    ],
+    [
+      'a name that reads a value only the run knows',
+      ['needs: a', 'runs-on: u', 'name: ${{ needs.a.outputs.label }}'],
+      /bad\.yml job x: the name .* reads a value that only the run knows/,
+    ],
+    [
+      'a need that is not a job of the file',
+      ['needs: ghost', 'runs-on: u'],
+      /bad\.yml job x: needs ghost, which is not a job of this workflow/,
+    ],
+  ];
+
+  it.each(CASES)('stops on %s, naming the file and the job', (_label, lines, message) => {
+    jobX(lines);
+    expect(() => jobGraph(root)).toThrow(message);
+  });
+
+  it('stops on a workflow with no job', () => {
+    writeFileSync(join(root, WORKFLOWS, 'bad.yml'), 'on: pull_request\n');
+    expect(() => jobGraph(root)).toThrow(/^bad\.yml has no jobs/);
+  });
+
+  it('reads the same job once its construct is one it reads', () => {
+    jobX(['needs: a', ...matrix('os: ${{ fromJSON(\'["a","b"]\') }}')]);
+    expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a', 'x (a)', 'x (b)']);
   });
 });
