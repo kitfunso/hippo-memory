@@ -136,13 +136,23 @@ function seed(dir: string): Seeded {
 /** One workspace, one installation, and a repository two tenants registered, acme first. */
 async function registerRoutes(root: string): Promise<void> {
   await sqliteStore(root).connectorEvents.registerSlackWorkspace('T_ACME', TENANT_A);
+  seedGithubRoutes(root, true);
+}
+
+function registerRepositoriesOnly(root: string): void {
+  seedGithubRoutes(root, false);
+}
+
+function seedGithubRoutes(root: string, withInstallation: boolean): void {
   const db = openHippoDb(root);
   try {
-    db.prepare('INSERT INTO github_installations (installation_id, tenant_id, added_at) VALUES (?, ?, ?)').run(
-      '101',
-      TENANT_A,
-      '2026-01-01T00:00:00.000Z',
-    );
+    if (withInstallation) {
+      db.prepare('INSERT INTO github_installations (installation_id, tenant_id, added_at) VALUES (?, ?, ?)').run(
+        '101',
+        TENANT_A,
+        '2026-01-01T00:00:00.000Z',
+      );
+    }
     const repo = db.prepare('INSERT INTO github_repositories (repo_full_name, tenant_id, added_at) VALUES (?, ?, ?)');
     repo.run('acme/shared', TENANT_B, '2026-01-02T00:00:00.000Z');
     repo.run('acme/shared', TENANT_A, '2026-01-01T00:00:00.000Z');
@@ -486,6 +496,7 @@ describe('ConnectorEvents.route', () => {
     (query: { installationId?: string | null; repoFullName?: string | null }): Call =>
     (g) =>
       g.route({ connector: 'github', ...query });
+  const routes = (n: number) => ({ tenantId: null, routes: n });
   const CALLS = [
     team('T_ACME'),
     team('T_OTHER'),
@@ -499,7 +510,6 @@ describe('ConnectorEvents.route', () => {
 
   it('answers the registered tenant, an installation ahead of a repository and the one tenant that registered a repository, else the rows a match could have come from', async () => {
     const side = await conforms(CALLS, registerRoutes);
-    const routes = (n: number) => ({ tenantId: null, routes: n });
     expect(values(side)).toEqual([
       { tenantId: TENANT_A },
       routes(1),
@@ -511,6 +521,18 @@ describe('ConnectorEvents.route', () => {
       routes(4),
       routes(4),
     ]);
+  });
+
+  it('with repository rows only, an unknown installation id answers no tenant and the repository row count, with or without a repository', async () => {
+    const side = await conforms(
+      [
+        routing({ installationId: '999', repoFullName: 'acme/shared' }),
+        routing({ installationId: '999', repoFullName: 'nobody/none' }),
+        routing({ installationId: '999' }),
+      ],
+      registerRepositoriesOnly,
+    );
+    expect(values(side)).toEqual([routes(3), routes(3), routes(3)]);
   });
 
   it('with nothing registered answers no tenant and no rows', async () => {

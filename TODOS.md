@@ -199,7 +199,7 @@ Cross-cutting tickets surfaced by the week-of-2026-05-21 retro. Small, automate-
 ### GitHub park routing follow-ups (9k, 2026-11-29)
 
 - [ ] `host_mismatch` parks route by the payload's installation and repository keys, which belong to one server; park them with no tenant unless a route names the sending server.
-- [x] `githubRoute` counts only installation rows when a delivery names an installation id, so a deployment with repository routes only treats an unknown installation as single-tenant; count repository rows too, while an installation match still wins. DONE 2026-12-01: the count is installation rows plus repository rows (`src/store/sqlite/connectors/github.ts`), pinned by `tests/store/github-route-installation.test.ts`.
+- [x] `githubRoute` counts only installation rows when a delivery names an installation id, so a deployment with repository routes only treats an unknown installation as single-tenant; count repository rows too, while an installation match still wins. DONE 2026-12-01: the count is installation rows plus repository rows (`src/store/sqlite/connectors/github.ts`), pinned by `tests/connectors/connector-events-conformance.test.ts` and `tests/store/github-webhook-route.server.test.ts`.
 - [ ] `hippo github dlq replay` run with `HIPPO_TENANT=__unroutable__` and `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` set uses the sentinel as the host tenant; pass `allowUnknown: false` in reingest for the sentinel.
 
 ---
