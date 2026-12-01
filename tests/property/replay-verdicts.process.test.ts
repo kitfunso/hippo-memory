@@ -126,14 +126,45 @@ afterAll(() => {
   throw new Error('teardown broke');
 });`);
 
-const HUNG_VITEST = `import { writeFileSync } from 'node:fs';
+const fakeVitest = (end: string): string => `import { writeFileSync } from 'node:fs';
 const out = process.argv.find((arg) => arg.startsWith('--outputFile=')).slice('--outputFile='.length);
-const state = out.endsWith('.replay-plant.json') ? 'failed' : 'passed';
-const errors = state === 'failed' ? [${JSON.stringify(`expected 'bad' ${FAILURE}`)}] : [];
-const test = { title: ${JSON.stringify(ASSERTION)}, state, errors };
+const planted = out.endsWith('.replay-plant.json');
+const state = planted ? 'failed' : 'passed';
+const errors = planted ? [${JSON.stringify(`expected 'bad' ${FAILURE}`)}] : [];
+const test = { title: ${JSON.stringify(ASSERTION)}, state, errors, brokenHooks: [] };
 const owner = { id: process.cwd() + '/${OWNER_FILE}', state, errors: [], suiteErrors: [], tests: [test] };
-writeFileSync(out, JSON.stringify({ reason: state, unhandled: [], modules: [owner] }));
-setInterval(() => {}, 1000);
+writeFileSync(out, JSON.stringify({ reason: state, unhandled: [], modules: [owner], closed: { errors: [] } }));
+${end}
+`;
+
+const HUNG_VITEST = fakeVitest('setInterval(() => {}, 1000);');
+const EXIT_TWO_VITEST = fakeVitest('process.exitCode = planted ? 2 : 0;');
+
+const hookThrows = (
+  hook: 'beforeEach' | 'afterEach',
+  message: string,
+): string => `import { readFileSync } from 'node:fs';
+import { ${hook}, expect, it } from 'vitest';
+
+const value = () => readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim();
+
+${hook}(() => {
+  if (value() !== 'good') throw new Error(${JSON.stringify(message)});
+});
+
+it('${ASSERTION}', () => {
+  expect(value()).not.toBe('');
+});
+`;
+
+const TEARDOWN_CONFIG = "export default { test: { globalSetup: ['tests/property/teardown.mjs'] } };\n";
+const TEARDOWN_THROWS = `import { readFileSync } from 'node:fs';
+
+export default function setup() {
+  return () => {
+    if (readFileSync('src/value.txt', 'utf8').trim() !== 'good') throw new Error('global teardown broke');
+  };
+}
 `;
 
 const UNBUILT_OWNER = 'tests/property/unbuilt-owner.test.ts';
@@ -170,6 +201,7 @@ interface Fixture {
   readonly inside?: string;
   readonly failure?: string;
   readonly rawEntry?: (entry: PlantEntry) => object;
+  readonly extra?: Record<string, string>;
 }
 
 function fixture({
@@ -182,6 +214,7 @@ function fixture({
   inside,
   failure = FAILURE,
   rawEntry = (entry) => entry,
+  extra = {},
 }: Fixture): string {
   const root = mkdtempSync(join(inside ?? tmpdir(), 'replay-fixture-'));
   folders.push(root);
@@ -213,6 +246,7 @@ function fixture({
   put('tests/property/defect-ledger.json', formatJson(ledger));
   put('tests/property/plants/index.json', JSON.stringify([rawEntry(entry)]));
   put('tests/property/plants/D-9001.patch', patch);
+  for (const [file, text] of Object.entries(extra)) put(file, text);
   spawnSync('git', ['init', '--quiet'], { cwd: root });
   return root;
 }
@@ -325,18 +359,31 @@ describe('a replay verdict', () => {
     expect(JSON.parse(ledgerText(root)).rows[0]).toMatchObject({ state: 'stuck' });
   });
 
-  it('does not count a pinned test whose beforeEach threw before its assertion ran as proof', () => {
-    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: HOOK_OWNER_TEST });
+  it.each([
+    ['beforeEach', 'setup refused the value'],
+    ['beforeEach', `expected 'bad' ${FAILURE}`],
+    ['afterEach', `expected 'bad' ${FAILURE}`],
+  ] as const)('reports a %s that throws "%s" under the plant as a setup error, never as proof', (hook, message) => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: hookThrows(hook, message) });
     const before = ledgerText(root);
     const { status, report } = replay(root, '--json', '--write');
     const [result] = report.results;
     expect(status).toBe(2);
     expect(result?.verdict).toBe('setup');
     expect(result?.clean.result).toBe('PASS');
-    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
-    expect(result?.plant?.detail).toContain('setup refused the value');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'setup' });
+    expect(result?.plant?.detail).toContain(`a ${hook} hook of "${ASSERTION}" threw`);
     expect(result?.restore).toBeNull();
     expect(ledgerText(root)).toBe(before);
+  });
+
+  it('reports a pinned test that fails without the pinned text as another failure, never as proof', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], failure: 'to be null' });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
+    expect(result?.plant?.detail).toContain("expected 'bad' to be 'good'");
   });
 
   it('refuses a patch that edits the owner test, so a plant cannot prove a row with no defect in the product', () => {
@@ -448,13 +495,38 @@ describe('a replay that cannot trust the run of its owner test', () => {
     expect(result?.plant).toBeNull();
   };
 
-  it('reports a runner that wrote a passing report and then hung as a setup error', () => {
-    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
-    const fake = mkdtempSync(join(tmpdir(), 'replay-hung-'));
+  const setupOnPlant = (done: Replayed, detail: string): void => {
+    const [result] = done.report.results;
+    expect(done.status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean.result).toBe('PASS');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'setup' });
+    expect(result?.plant?.detail).toContain(detail);
+    expect(result?.restore).toBeNull();
+  };
+
+  const fakeModules = (script: string): string => {
+    const fake = mkdtempSync(join(tmpdir(), 'replay-fake-'));
     folders.push(fake);
     mkdirSync(join(fake, 'vitest'));
-    writeFileSync(join(fake, 'vitest', 'vitest.mjs'), HUNG_VITEST);
-    setupOnClean(replay(root, '--json', '--node-modules', fake, '--timeout', '3'), 'ran past 3 s');
+    writeFileSync(join(fake, 'vitest', 'vitest.mjs'), script);
+    return fake;
+  };
+
+  it('reports a runner that wrote a passing report and then hung as a setup error', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    setupOnClean(replay(root, '--json', '--node-modules', fakeModules(HUNG_VITEST), '--timeout', '3'), 'ran past 3 s');
+  });
+
+  it('reports a runner that wrote the pinned failure and then exited with a code other than 1 as a setup error', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    setupOnPlant(replay(root, '--json', '--node-modules', fakeModules(EXIT_TWO_VITEST)), 'exit code 2');
+  });
+
+  it('reports a global teardown that throws after the report is written as a setup error', () => {
+    const extra = { 'vitest.config.mjs': TEARDOWN_CONFIG, 'tests/property/teardown.mjs': TEARDOWN_THROWS };
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], extra });
+    setupOnPlant(replay(root, '--json'), 'global teardown broke');
   });
 
   it('reports a worker killed after the pinned test passed as a setup error', () => {
@@ -484,8 +556,11 @@ describe('a replay that cannot trust the run of its owner test', () => {
     setupOnClean(replay(root, '--json'), 'is not the owner tests/property/other-owner.test.ts');
   });
 
-  it('refuses a plant that asks for no build when its owner runs dist', () => {
-    const ownerFile = 'tests/property/fixture-owner.process.test.ts';
+  it.each([
+    'tests/property/fixture-owner.process.test.ts',
+    'tests/property/fixture-owner.process.test.mjs',
+    'tests/property/fixture-owner.server.test.mjs',
+  ])('refuses a plant that asks for no build when its owner %s runs dist', (ownerFile) => {
     const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerFile });
     setupOnClean(replay(root, '--json'), 'runs dist, so build cannot be none');
   });

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { projectOfName } from '../lib/test-classes.mjs';
 
 export const LEDGER_FILE = 'tests/property/defect-ledger.json';
 export const PLANTS_FILE = 'tests/property/plants/index.json';
@@ -155,7 +156,7 @@ function headerNames(rest, where) {
   return [];
 }
 
-function skipHunk(lines, start, header) {
+function skipHunk(lines, start, header, where) {
   const [, old = '1', fresh = '1'] = HUNK.exec(header) ?? [];
   let oldLeft = Number(old);
   let newLeft = Number(fresh);
@@ -167,20 +168,22 @@ function skipHunk(lines, start, header) {
     if (mark !== '+') oldLeft--;
     if (mark !== '-') newLeft--;
   }
+  if (oldLeft > 0 || newLeft > 0) {
+    throw new Error(`${where}: the hunk at line ${start} ends before its ${old} old and ${fresh} new lines`);
+  }
   return at;
 }
 
 export function patchFiles(patchFile) {
   const file = resolve(patchFile);
   const where = `cannot read ${file}`;
-  const lines = readFileSync(file, 'utf8')
-    .split('\n')
-    .map((line) => line.replace(/\r$/, ''));
+  const text = readFileSync(file, 'utf8');
+  const lines = (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n').map((line) => line.replace(/\r$/, ''));
   const names = new Set();
   for (let at = 0; at < lines.length;) {
     const line = lines[at++];
     if (HUNK.test(line)) {
-      at = skipHunk(lines, at, line);
+      at = skipHunk(lines, at, line, where);
       continue;
     }
     const hit = NAME_LINES.find(([start]) => line.startsWith(start));
@@ -213,17 +216,14 @@ export function pinProblems(entry) {
     .map((field) => `${where}: ${field} must be text that is not blank`);
 }
 
-export function ownerClass(file) {
-  return /\.(process|server)\.test\.ts$/.exec(file)?.[1] ?? 'unit';
-}
-
 export function entryProblems(entry, row) {
   const where = `plant ${entry?.id}`;
   const problems = [];
   if (row.test !== entry.owner) problems.push(`${where}: row test ${row.test} is not the owner ${entry.owner}`);
   if (!BUILDS.includes(entry.build)) problems.push(`${where}: build must be one of ${BUILDS.join(', ')}`);
-  if (entry.build === 'none' && ownerClass(entry.owner) !== 'unit') {
-    problems.push(`${where}: a ${ownerClass(entry.owner)} owner runs dist, so build cannot be none`);
+  const project = projectOfName(entry.owner);
+  if (entry.build === 'none' && (project === 'process' || project === 'server')) {
+    problems.push(`${where}: a ${project} owner runs dist, so build cannot be none`);
   }
   return [...problems, ...pinProblems(entry)];
 }

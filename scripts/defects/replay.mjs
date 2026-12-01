@@ -183,17 +183,33 @@ function judgePlantFailure(failed, plant) {
   return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${firstLine(messages[0])}`);
 }
 
-function runFault(report, owner, plant, exit) {
+function shutdownFault(report) {
   const unhandled = report.unhandled ?? [];
   if (unhandled.length > 0) return `vitest caught an error outside any test: ${firstLine(unhandled[0])}`;
+  if (!report.closed) return 'vitest wrote its report but did not shut down';
+  const closing = report.closed.errors ?? [];
+  return closing.length > 0 ? `vitest failed while it shut down: ${firstLine(closing[0])}` : null;
+}
+
+function hookFault(owner) {
+  const hooked = owner.tests.find((test) => (test.brokenHooks ?? []).length > 0);
+  if (!hooked) return null;
+  return `a ${hooked.brokenHooks[0]} hook of "${hooked.title}" threw: ${firstLine(hooked.errors?.[0])}`;
+}
+
+function runFault(report, owner, plant, exit) {
+  const shutdown = shutdownFault(report);
+  if (shutdown) return shutdown;
   if (!owner) return `vitest reported no result for ${plant.owner}`;
   const outside = [...(owner.errors ?? []), ...(owner.suiteErrors ?? [])];
   if ((owner.tests ?? []).length === 0) return `owner test did not load: ${firstLine(outside[0])}`;
   if (outside.length > 0) return `${plant.owner} failed outside its tests: ${firstLine(outside[0])}`;
+  const hooked = hookFault(owner);
+  if (hooked) return hooked;
   const red = owner.tests.some((test) => test.state === 'failed');
   const ended = red ? 'failed' : 'passed';
   const fileEnded = owner.state === ended || (!red && owner.state === 'skipped');
-  if (fileEnded && report.reason === ended && (exit === 0) === !red) return null;
+  if (fileEnded && report.reason === ended && exit === (red ? 1 : 0)) return null;
   const tests = red ? 'a test failed' : 'no test failed';
   return `vitest ended ${report.reason} with exit code ${exit} and ${plant.owner} ${owner.state}, but ${tests}`;
 }

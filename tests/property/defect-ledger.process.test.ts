@@ -294,6 +294,24 @@ describe('a plant entry', () => {
     const root = scratch({ [first.patch]: 'not a patch\n', [first.owner]: `it('${first.assertion}', () => {});` });
     expect(ledgerProblems(root, ledger, [first]).join('\n')).toContain('it names no file');
   });
+
+  it.each([
+    ['after its file headers', ''],
+    ['inside its hunk', '-good\n'],
+  ])('is refused when its patch is cut %s, as git apply refuses it', (_where, body) => {
+    const headers = 'diff --git a/src/value.txt b/src/value.txt\n--- a/src/value.txt\n+++ b/src/value.txt\n';
+    const root = scratch({
+      [first.patch]: `${headers}@@ -1,2 +1,2 @@\n${body}`,
+      [first.owner]: `it('${first.assertion}', () => {});`,
+      'src/value.txt': 'good\nfine\n',
+    });
+    const entry = { ...first, files: ['src/value.txt'] };
+    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+      'the hunk at line 4 ends before its 2 old and 2 new lines',
+    );
+    const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
+    expect(() => execFileSync('git', ['apply', '--numstat', first.patch], { cwd: root, env, stdio: 'pipe' })).toThrow();
+  });
 });
 
 describe('the pins of a plant', () => {

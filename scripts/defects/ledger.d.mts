@@ -69,7 +69,6 @@ export interface PlantPins {
 }
 export function pinProblems(entry: PlantPins): string[];
 export function protectedFiles(files: string[]): string[];
-export function ownerClass(file: string): 'unit' | 'process' | 'server';
 export function entryProblems(entry: PlantEntry, row: RawRow): string[];
 export function ledgerProblems(root: string, ledger: Ledger, plants: PlantEntry[]): string[];
 export function readLedger(root: string): Ledger;
