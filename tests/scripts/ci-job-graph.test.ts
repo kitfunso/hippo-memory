@@ -304,6 +304,7 @@ describe('jobGraph on a small repo', () => {
         'keep-going?',
         'on-cancel?',
         'push-cleanup',
+        'pr-keep-going?',
         'failed-or-push',
         'on-failure-live?',
       ]);
@@ -327,14 +328,7 @@ describe('jobGraph on a small repo', () => {
 
     it('drops a job after a skipped need whatever the suffix, when success() or failure() is false there', () => {
       const push = listed('push_master').map(bare);
-      for (const name of [
-        'on-failure',
-        'on-success',
-        'pr-keep-going',
-        'quoted-always',
-        'plain-push',
-        'on-failure-dead',
-      ]) {
+      for (const name of ['on-failure', 'on-success', 'quoted-always', 'plain-push', 'on-failure-dead']) {
         expect(push, name).not.toContain(name);
       }
       expect(listed('pull_request').map(bare)).not.toContain('push-cleanup');
@@ -764,8 +758,12 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
     expect(() => jobGraph(root)).toThrow(/^bad\.yml has no jobs/);
   });
 
-  it('lists a job whose if is fromJSON of a value only the run knows as conditional', () => {
-    jobX(['needs: a', 'if: fromJSON(needs.a.outputs.run)', 'runs-on: u']);
+  it.each([
+    'fromJSON(needs.a.outputs.run)',
+    "(fromJSON(needs.a.outputs.mode) || 'off') == 'off'",
+    "(needs.a.outputs.mode && '') == ''",
+  ])('lists a job whose if holds a value only the run knows as conditional: %s', (condition) => {
+    jobX(['needs: a', `if: ${condition}`, 'runs-on: u']);
     expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a', 'x?']);
   });
 

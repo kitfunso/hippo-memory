@@ -86,8 +86,8 @@ function evaluate(source, lookup, status = NO_STATUS) {
   const tokens = tokenize(source);
   let at = 0;
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
-  const or = (l, r) => (known(l) ? (truthy(l) ? l : r) : known(r) && truthy(r) ? r : UNKNOWN);
-  const and = (l, r) => (known(l) ? (truthy(l) ? r : l) : known(r) && !truthy(r) ? r : UNKNOWN);
+  const or = (l, r) => (known(l) ? (truthy(l) ? l : r) : UNKNOWN);
+  const and = (l, r) => (known(l) ? (truthy(l) ? r : l) : UNKNOWN);
   const same = (l, r) => (known(l) && known(r) ? String(l).toLowerCase() === String(r).toLowerCase() : UNKNOWN);
 
   const primary = () => {
