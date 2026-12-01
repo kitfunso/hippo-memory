@@ -68,10 +68,15 @@ describe('MCP tool argument validation', () => {
     expect(r.error?.code).toBe(-32602);
   });
 
-  it('rejects an out-of-range budget', async () => {
-    const r = await call('hippo_recall', { query: 'x', budget: 1_000_000_000 });
+  it.each([
+    ['rejects an out-of-range budget', 1_000_000_000, 'budget must be <= 100000'],
+    ['rejects a wrong type', 'lots', 'budget must be a number'],
+    ['applies the cap to a numeric string', '999999', 'budget must be <= 100000'],
+    ['rejects a string that is only partly numeric', '12abc', 'budget must be a number'],
+  ] as const)('%s', async (_title, budget, expected) => {
+    const r = await call('hippo_recall', { query: 'x', budget });
     expect(r.isError).toBe(true);
-    expect(r.text).toContain('budget must be <= 100000');
+    expect(r.text).toContain(expected);
   });
 
   it('rejects a negative budget', async () => {
@@ -86,29 +91,11 @@ describe('MCP tool argument validation', () => {
     expect(r.text).toContain('limit must be <= 1000');
   });
 
-  it('rejects a wrong type', async () => {
-    const r = await call('hippo_recall', { query: 'x', budget: 'lots' });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain('budget must be a number');
-  });
-
   it('accepts a numeric string, as LLM clients often send numbers that way', async () => {
     await call('hippo_remember', { text: 'numeric strings still recall' });
     const r = await call('hippo_recall', { query: 'numeric', budget: '4000' });
     expect(r.isError).toBe(false);
     expect(r.text).toContain('numeric strings still recall');
-  });
-
-  it('applies the cap to a numeric string', async () => {
-    const r = await call('hippo_recall', { query: 'x', budget: '999999' });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain('budget must be <= 100000');
-  });
-
-  it('rejects a string that is only partly numeric', async () => {
-    const r = await call('hippo_recall', { query: 'x', budget: '12abc' });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain('budget must be a number');
   });
 
   it('rejects a fractional integer field', async () => {

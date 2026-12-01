@@ -48,6 +48,29 @@ function failuresCheck(failures: StoreHealth['failures'], schemaVersion: number)
       };
 }
 
+/** How many superseded_by links cross a tenant; schema v67 refuses new ones, so a count is old data. */
+function supersedeLinksCheck(links: StoreHealth['crossTenantSupersedes']): DoctorCheck {
+  if (!links.ok) {
+    return {
+      id: 'supersede-links',
+      status: 'warn',
+      detail: `cannot read the supersede links: ${links.message}`,
+    };
+  }
+  if (links.value === 0) {
+    return {
+      id: 'supersede-links',
+      status: 'pass',
+      detail: 'every superseded_by link stays inside its tenant',
+    };
+  }
+  return {
+    id: 'supersede-links',
+    status: 'warn',
+    detail: `superseded_by links that name a row of another tenant: ${links.value}, written before schema v67`,
+  };
+}
+
 /** How long ago the store last slept (consolidated), or why that history could not be read. */
 function sleepCheck(lastSleep: StoreHealth['lastSleep'], now: Date): DoctorCheck {
   if (!lastSleep.ok) {
@@ -314,5 +337,6 @@ export async function databaseChecks(
     failuresCheck(health.failures, health.schemaVersion),
     sleepCheck(health.lastSleep, now),
     compactionsCheck(health.compactions, store, now, spoolFs),
+    supersedeLinksCheck(health.crossTenantSupersedes),
   ];
 }

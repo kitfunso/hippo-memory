@@ -224,6 +224,7 @@ describe('buildSupportBundle', () => {
       'failures',
       'sleep',
       'compactions',
+      'supersede-links',
       'claude-code',
       'embeddings',
     ]);

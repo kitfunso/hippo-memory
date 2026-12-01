@@ -25,30 +25,20 @@ describe('envActiveScope', () => {
     expect(result === null || isString(result)).toBe(true);
   });
 
-  it('returns HIPPO_SCOPE when set', () => {
-    vi.stubEnv('HIPPO_SCOPE', 'plan-eng-review');
-    expect(envActiveScope()).toBe('plan-eng-review');
-  });
-
-  it('trims HIPPO_SCOPE whitespace', () => {
-    vi.stubEnv('HIPPO_SCOPE', '  qa  ');
-    expect(envActiveScope()).toBe('qa');
-  });
-
-  it('returns GSTACK_SKILL when set and no HIPPO_SCOPE', () => {
-    vi.stubEnv('GSTACK_SKILL', 'design-review');
-    expect(envActiveScope()).toBe('design-review');
+  it.each([
+    ['returns HIPPO_SCOPE when set', 'HIPPO_SCOPE', 'plan-eng-review', 'plan-eng-review'],
+    ['trims HIPPO_SCOPE whitespace', 'HIPPO_SCOPE', '  qa  ', 'qa'],
+    ['returns GSTACK_SKILL when set and no HIPPO_SCOPE', 'GSTACK_SKILL', 'design-review', 'design-review'],
+    ['returns OPENCLAW_SKILL when set and no higher-priority vars', 'OPENCLAW_SKILL', 'oc-skill', 'oc-skill'],
+  ] as const)('%s', (_title, envVar, value, expected) => {
+    vi.stubEnv(envVar, value);
+    expect(envActiveScope()).toBe(expected);
   });
 
   it('HIPPO_SCOPE takes priority over GSTACK_SKILL', () => {
     vi.stubEnv('HIPPO_SCOPE', 'explicit-scope');
     vi.stubEnv('GSTACK_SKILL', 'gstack-scope');
     expect(envActiveScope()).toBe('explicit-scope');
-  });
-
-  it('returns OPENCLAW_SKILL when set and no higher-priority vars', () => {
-    vi.stubEnv('OPENCLAW_SKILL', 'oc-skill');
-    expect(envActiveScope()).toBe('oc-skill');
   });
 
   it('ignores empty/whitespace-only env vars', () => {
@@ -61,8 +51,12 @@ describe('envActiveScope', () => {
 });
 
 describe('scopeMatch', () => {
-  it('returns 0 when memory has no scope tags', () => {
-    expect(scopeMatch(['error', 'path:src'], 'plan-eng-review')).toBe(0);
+  it.each([
+    ['returns 0 when memory has no scope tags', 'error', 'path:src', 'plan-eng-review', 0],
+    ['returns 1 when scope matches', 'scope:plan-eng-review', 'error', 'plan-eng-review', 1],
+    ['returns 1 when one of multiple scope tags matches', 'scope:qa', 'scope:plan-eng-review', 'qa', 1],
+  ] as const)('%s', (_title, firstTag, secondTag, scope, expected) => {
+    expect(scopeMatch([firstTag, secondTag], scope)).toBe(expected);
   });
 
   it('returns 0 when memory has no scope tags and no active scope', () => {
@@ -73,16 +67,8 @@ describe('scopeMatch', () => {
     expect(scopeMatch(['scope:plan-eng-review', 'error'], null)).toBe(0);
   });
 
-  it('returns 1 when scope matches', () => {
-    expect(scopeMatch(['scope:plan-eng-review', 'error'], 'plan-eng-review')).toBe(1);
-  });
-
   it('returns -1 when scope mismatches', () => {
     expect(scopeMatch(['scope:plan-eng-review'], 'qa')).toBe(-1);
-  });
-
-  it('returns 1 when one of multiple scope tags matches', () => {
-    expect(scopeMatch(['scope:qa', 'scope:plan-eng-review'], 'qa')).toBe(1);
   });
 
   it('returns -1 when none of multiple scope tags match', () => {
