@@ -6,7 +6,7 @@ import { moduleKey } from './timings-reporter.mjs';
 const FILES_FILE = '.vitest/test-files.json';
 const TIMINGS_FILE = 'tests/timings.json';
 const MAX_OVER_MEAN = 1.15;
-const REFRESH = `Refresh tests/timings.json from the test-timings artifact: dir=$(mktemp -d) && gh run download ${process.env.GITHUB_RUN_ID || '<run id>'} -n test-timings -D "$dir" && cp "$dir/timings.json" tests/timings.json`;
+const REFRESH = `Refresh tests/timings.json from the test-timings artifact: dir=$(mktemp -d) && gh run download ${process.env.GITHUB_RUN_ID || '<run id>'} -n test-timings -D "$dir" && cp "$dir/timings.json" tests/timings.json && rm -r "$dir"`;
 
 const count = Number(process.argv[2]);
 if (!Number.isInteger(count) || count < 1) {

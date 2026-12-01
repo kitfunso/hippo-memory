@@ -8,7 +8,7 @@ import type { Timings } from '../../scripts/ci/assign-shards.mjs';
 const SCRIPT = resolve('scripts/ci/check-timings.mjs');
 const COUNT = 4;
 const REFRESH =
-  'dir=$(mktemp -d) && gh run download 4242 -n test-timings -D "$dir" && cp "$dir/timings.json" tests/timings.json';
+  'dir=$(mktemp -d) && gh run download 4242 -n test-timings -D "$dir" && cp "$dir/timings.json" tests/timings.json && rm -r "$dir"';
 const dirs: string[] = [];
 
 const EVEN: Timings = {

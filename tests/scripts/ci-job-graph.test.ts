@@ -304,7 +304,6 @@ describe('jobGraph on a small repo', () => {
         'keep-going?',
         'on-cancel?',
         'push-cleanup',
-        'pr-keep-going?',
         'failed-or-push',
         'on-failure-live?',
       ]);
@@ -328,7 +327,14 @@ describe('jobGraph on a small repo', () => {
 
     it('drops a job after a skipped need whatever the suffix, when success() or failure() is false there', () => {
       const push = listed('push_master').map(bare);
-      for (const name of ['on-failure', 'on-success', 'quoted-always', 'plain-push', 'on-failure-dead']) {
+      for (const name of [
+        'on-failure',
+        'on-success',
+        'pr-keep-going',
+        'quoted-always',
+        'plain-push',
+        'on-failure-dead',
+      ]) {
         expect(push, name).not.toContain(name);
       }
       expect(listed('pull_request').map(bare)).not.toContain('push-cleanup');
@@ -759,16 +765,20 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
   });
 
   it.each([
-    'fromJSON(needs.a.outputs.run)',
-    "(fromJSON(needs.a.outputs.mode) || 'off') == 'off'",
-    "(needs.a.outputs.mode && '') == ''",
-  ])('lists a job whose if holds a value only the run knows as conditional: %s', (condition) => {
+    ['fromJSON(needs.a.outputs.run)', ['a', 'x?']],
+    ["(fromJSON(needs.a.outputs.mode) || 'off') == 'off'", ['a', 'x?']],
+    ["(needs.a.outputs.mode && '') == ''", ['a', 'x?']],
+    ["fromJSON(needs.a.outputs.mode || 'true')", ['a', 'x?']],
+    ['needs.a.outputs.mode && false', ['a']],
+    ['needs.a.outputs.mode || true', ['a', 'x']],
+    ['${{ !(needs.a.outputs.mode || true) }}', ['a']],
+  ])('lists a job whose if holds a value only the run knows by what the file decides: %s', (condition, listed) => {
     jobX(['needs: a', `if: ${condition}`, 'runs-on: u']);
-    expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a', 'x?']);
+    expect(jobGraph(root).pull_request['bad.yml']).toEqual(listed);
   });
 
-  it('stops on a fromJSON with two arguments', () => {
-    jobX(["if: fromJSON('true', 'false')", 'runs-on: u']);
+  it.each(["fromJSON('true', 'false')", 'fromJSON()'])('stops on a wrong argument count: %s', (call) => {
+    jobX([`if: ${call}`, 'runs-on: u']);
     expect(() => jobGraph(root)).toThrow(/bad\.yml job x: fromJSON takes one argument/);
   });
 

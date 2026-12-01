@@ -5,6 +5,8 @@ import { parse } from 'yaml';
 
 const WORKFLOWS = '.github/workflows';
 const UNKNOWN = Symbol('unknown');
+const UNKNOWN_TRUE = Symbol('unknown, always truthy');
+const UNKNOWN_FALSE = Symbol('unknown, always falsy');
 const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|(\d+(?:\.\d+)?))/y;
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
@@ -18,9 +20,10 @@ const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
 const STRATEGY_KEYS = ['fail-fast', 'matrix'];
 const NO_STATUS = Object.freeze({ called: false, values: {} });
 
-const known = (v) => v !== UNKNOWN;
+const known = (v) => v !== UNKNOWN && v !== UNKNOWN_TRUE && v !== UNKNOWN_FALSE;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const truthy = (v) => v !== false && v !== 0 && v !== '' && v != null;
+const truthiness = (v) => (known(v) ? truthy(v) : v === UNKNOWN ? UNKNOWN : v === UNKNOWN_TRUE);
 const isMap = (v) => v instanceof Object && !Array.isArray(v);
 
 function within(where, fn) {
@@ -86,8 +89,16 @@ function evaluate(source, lookup, status = NO_STATUS) {
   const tokens = tokenize(source);
   let at = 0;
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
-  const or = (l, r) => (known(l) ? (truthy(l) ? l : r) : UNKNOWN);
-  const and = (l, r) => (known(l) ? (truthy(l) ? r : l) : UNKNOWN);
+  const or = (l, r) => {
+    const t = truthiness(l);
+    if (t === UNKNOWN) return truthiness(r) === true ? UNKNOWN_TRUE : UNKNOWN;
+    return t ? l : r;
+  };
+  const and = (l, r) => {
+    const t = truthiness(l);
+    if (t === UNKNOWN) return truthiness(r) === false ? UNKNOWN_FALSE : UNKNOWN;
+    return t ? r : l;
+  };
   const same = (l, r) => (known(l) && known(r) ? String(l).toLowerCase() === String(r).toLowerCase() : UNKNOWN);
 
   const primary = () => {
@@ -100,7 +111,7 @@ function evaluate(source, lookup, status = NO_STATUS) {
       if (!op(')')) throw new Error(`the expression ${source} has an open parenthesis`);
       return inner;
     }
-    if (t.op === '!') return ((v) => (known(v) ? !truthy(v) : UNKNOWN))(primary());
+    if (t.op === '!') return ((v) => (truthiness(v) === UNKNOWN ? UNKNOWN : !truthiness(v)))(primary());
     if (!t.id) throw new Error(`the expression ${source} has a stray ${t.op}`);
     if (!op('(')) return Object.hasOwn(LITERALS, t.id) ? LITERALS[t.id] : lookup(t.id);
     const args = [];
@@ -255,7 +266,7 @@ function ifStatus(field, lookup, needs) {
   if (field === undefined) return implicit;
   const status = statusChecks(needs);
   const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup, status);
-  const result = !known(v) ? 'conditional' : truthy(v) ? 'run' : 'skipped';
+  const result = truthiness(v) === UNKNOWN ? 'conditional' : truthiness(v) ? 'run' : 'skipped';
   return status.called ? result : worst(result, implicit);
 }
 
