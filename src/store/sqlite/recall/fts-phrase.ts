@@ -41,9 +41,14 @@ interface HandlePostings {
   readonly byPhrase: Map<string, Known>;
 }
 
-export interface ScoredRowid {
+interface ScoredRowid {
   readonly rowid: number;
   readonly score: number;
+}
+
+export interface RankedRowid {
+  readonly rowid: number;
+  readonly rank: number;
 }
 
 const postingsByHandle = new WeakMap<DatabaseSyncLike, HandlePostings>();
@@ -371,11 +376,15 @@ function exactLowest(
   phrases: readonly Postings[],
   count: number,
   work: Work,
-): ScoredRowid[] | null {
+): RankedRowid[] | null {
   const t = tally(phrases);
   const rows = lowestScores(t, count, work);
   if (rows === null || !orderIsExact(db, t, rows, work)) return null;
-  return rows.slice(0, count).map(({ rowid, score }) => ({ rowid, score }));
+  let rank = 0;
+  return rows.slice(0, count).map((row, i) => {
+    if (i > 0 && row.score !== rows[i - 1]!.score) rank += 1;
+    return { rowid: row.rowid, rank };
+  });
 }
 
 export function keptPhraseRows(
@@ -383,7 +392,7 @@ export function keptPhraseRows(
   terms: readonly string[],
   count: number,
   limits: PhraseLimits = PHRASE_LIMITS,
-): ScoredRowid[] | null {
+): RankedRowid[] | null {
   if (count <= 0) return [];
   const kept = keptAt(db, stampOf(db));
   if (kept === null) return null;

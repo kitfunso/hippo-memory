@@ -23,7 +23,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { ftsAnyPhrase, keptPhraseRows, phrasesKeptOn, type ScoredRowid } from './fts-phrase.js';
+import { ftsAnyPhrase, keptPhraseRows, phrasesKeptOn, type RankedRowid } from './fts-phrase.js';
 import { ftsTopOutcome, ftsTopSkipped, noteFtsTop, type FtsTopCounts } from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
@@ -297,12 +297,8 @@ function matchedTop(ftsQuery: string, topRows: number): TopSource {
   };
 }
 
-function keptTop(rows: readonly ScoredRowid[]): TopSource {
-  let rank = 0;
-  const ranked = rows.map((row, i) => {
-    if (i > 0 && row.score !== rows[i - 1]!.score) rank += 1;
-    return [row.rowid, rank];
-  });
+function keptTop(rows: readonly RankedRowid[]): TopSource {
+  const ranked = rows.map((row) => [row.rowid, row.rank]);
   return {
     sql: `SELECT f.id AS tid, t.value ->> 1 AS r
         FROM json_each(?) t CROSS JOIN memories_fts f ON f.rowid = t.value ->> 0`,

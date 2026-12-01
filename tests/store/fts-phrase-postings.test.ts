@@ -11,7 +11,15 @@ import {
 } from '../../src/store/sqlite/recall/fts-phrase.js';
 import { listRecallEntries } from '../../src/store/sqlite/recall/search-rows.js';
 import { countMatching, recordStatements } from '../_helpers/count-statements.js';
-import { ftsTable, KEPT_TOP_SQL, POSTINGS_SQL, sqlLowest, store, VOCAB } from '../_helpers/fts-phrase-fixture.js';
+import {
+  ftsTable,
+  KEPT_TOP_SQL,
+  POSTINGS_SQL,
+  sqlLowest,
+  sqlRanks,
+  store,
+  VOCAB,
+} from '../_helpers/fts-phrase-fixture.js';
 import { recallAgainstToday, seedRows, TOP_ROWS_SQL } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -229,7 +237,7 @@ describe('FTS phrase rows: one work budget per search', () => {
     const before = process.memoryUsage().heapUsed;
     const kept = keptPhraseRows(db, terms, 30);
     const grown = (process.memoryUsage().heapUsed - before) / (1024 * 1024);
-    expect(kept).toEqual(sqlLowest(db, terms, 30).map(({ rowid, score }) => ({ rowid, score })));
+    expect(kept).toEqual(sqlRanks(db, terms, 30));
     expect(grown).toBeLessThan(16);
   });
 

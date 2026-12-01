@@ -1,7 +1,7 @@
 import { mulberry32 } from '../../src/base/util/prng.js';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
-import { ftsAnyPhrase, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
+import { ftsAnyPhrase, ftsPhrase, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
 import type { SeededRow } from './fts-recall.js';
 
 export const POSTINGS_SQL = 'SELECT rowid AS r, rank AS s';
@@ -89,6 +89,27 @@ export function sqlLowest(
       `SELECT rowid, rank AS score FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?`,
     )
     .all(ftsAnyPhrase(terms), count) as Array<{ rowid: number; score: number }>;
+}
+
+export function sqlRanks(
+  db: DatabaseSyncLike,
+  terms: readonly string[],
+  count: number,
+): Array<{ rowid: number; rank: number }> {
+  const rows = sqlLowest(db, terms, count);
+  let rank = 0;
+  return rows.map((row, i) => {
+    if (i > 0 && row.score !== rows[i - 1]!.score) rank += 1;
+    return { rowid: row.rowid, rank };
+  });
+}
+
+export function phraseScoresOf(db: DatabaseSyncLike, term: string): Map<number, number> {
+  // SAFETY: the SELECT names both keys of each row.
+  const rows = db
+    .prepare(`SELECT rowid AS id, rank AS score FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()'`)
+    .all(ftsPhrase(term)) as Array<{ id: number; score: number }>;
+  return new Map(rows.map((row) => [row.id, row.score]));
 }
 
 export function ftsTable(columns: string, rows: readonly string[]): DatabaseSyncLike {

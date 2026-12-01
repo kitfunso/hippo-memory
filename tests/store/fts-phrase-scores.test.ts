@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { ftsPhrase, keptPhraseRows, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
-import { ftsTable, POSTINGS_SQL, prompts, sqlLowest, store } from '../_helpers/fts-phrase-fixture.js';
+import {
+  ftsTable,
+  phraseScoresOf,
+  POSTINGS_SQL,
+  prompts,
+  sqlLowest,
+  sqlRanks,
+  store,
+} from '../_helpers/fts-phrase-fixture.js';
 import { seedRows } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -39,13 +47,7 @@ describe("FTS top rows from each phrase's own bm25: scores", () => {
   });
 
   function phraseScores(terms: readonly string[], rowid: number): number[] {
-    return terms.map((term) => {
-      // SAFETY: the SELECT names the one key of the row.
-      const row = db
-        .prepare(`SELECT rank AS s FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' AND rowid = ?`)
-        .get(ftsPhrase(term), rowid) as { s: number } | undefined;
-      return row?.s ?? 0;
-    });
+    return terms.map((term) => phraseScoresOf(db, term).get(rowid) ?? 0);
   }
 
   function sizes(rowid: number): DocSize {
@@ -109,7 +111,7 @@ describe("FTS top rows from each phrase's own bm25: scores", () => {
     let kept = 0;
     for (const terms of prompts(7, 220)) {
       for (const count of [3, 30, 300]) {
-        const sql = sqlLowest(db, terms, count).map(({ rowid, score }) => ({ rowid, score }));
+        const sql = sqlRanks(db, terms, count);
         const rows = keptPhraseRows(db, terms, count);
         if (rows === null) {
           expect(hasNearTie(terms, count)).toBe(true);
@@ -146,7 +148,7 @@ describe("FTS top rows from each phrase's own bm25: scores", () => {
     expect(a!.total).toBe(b!.total);
     expect(new Set(rows.map((row) => sizes(row.rowid).blob)).size).toBe(2);
     expect(phrasesKeptOn(db)).toBe(false);
-    expect(keptPhraseRows(db, terms, 2)).toEqual(rows.slice(0, 2).map(({ rowid, score }) => ({ rowid, score })));
+    expect(keptPhraseRows(db, terms, 2)).toEqual(sqlRanks(db, terms, 2));
   });
 
   it('does not take equal phrase scores as a tie when the two rows differ in size, so their BM25 inputs differ', () => {
