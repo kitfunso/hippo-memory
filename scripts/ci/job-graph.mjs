@@ -8,6 +8,10 @@ const UNKNOWN = Symbol('unknown');
 const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|(\d+(?:\.\d+)?))/y;
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
+const MATRIX_REF = /^\s*matrix((?:\.[\w-]+)+)\s*$/;
+const BY_EVENT =
+  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
+const BY_EVENT_FORM = "${{ fromJSON(github.event_name == '<event>' && '<json>' || '<json>') }}";
 const LITERALS = { true: true, false: false, null: null };
 const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
 const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
@@ -129,44 +133,54 @@ function evaluate(source, lookup, status = NO_STATUS) {
   return value;
 }
 
-function evaluateField(field, lookup) {
-  const wrapped = WRAPPED.exec(String(field));
-  return wrapped ? evaluate(wrapped[1], lookup) : field;
-}
-
-function render(template, lookup) {
+function renderName(template, combo) {
   return template.replace(TEMPLATE, (whole, expr) => {
-    const v = evaluate(expr, lookup);
-    if (!known(v)) throw new Error(`the name ${template} reads a value that only the run knows`);
+    const path = MATRIX_REF.exec(expr)?.[1];
+    if (!path) throw new Error(`the name ${template} holds ${expr.trim()}, and a name reads only matrix.<key>`);
+    const v = path
+      .slice(1)
+      .split('.')
+      .reduce((o, k) => (isMap(o) ? o[k] : undefined), combo);
+    if (v === undefined || v instanceof Object) {
+      throw new Error(`the name ${template} reads matrix${path}, which is not a plain value of the matrix`);
+    }
     return String(v);
   });
 }
 
-function contextOf(event, needs, combo = null) {
+function contextOf(event, needs) {
   return (path) => {
     if (path === 'github.event_name') return event;
     if (path === 'github.ref') return UNKNOWN;
     const need = NEEDS_VALUE.exec(path)?.[1];
     if (need !== undefined && needs.includes(need)) return UNKNOWN;
-    const [root, ...rest] = path.split('.');
-    const v = root === 'matrix' && combo ? rest.reduce((o, k) => (isMap(o) ? o[k] : undefined), combo) : undefined;
-    if (v === undefined) throw new Error(`the context ${path} is outside what this script reads here`);
-    return v;
+    throw new Error(`the context ${path} is outside what this script reads here`);
   };
 }
 
-function listOf(value, what) {
-  if (!Array.isArray(value)) throw new Error(`${what} is not a list, or a fromJSON of a list`);
-  return value;
+function matrixList(matrix, key, event, what) {
+  const raw = matrix[key];
+  const byEvent = Array.isArray(raw) ? null : BY_EVENT.exec(WRAPPED.exec(String(raw))?.[1] ?? '');
+  let list = raw;
+  if (byEvent) {
+    const [on, first, second] = byEvent.slice(1).map((part) => part.replaceAll("''", "'"));
+    list = within(what, () => JSON.parse((on.toLowerCase() === event && first) || second));
+  } else if (JSON.stringify(raw).includes('${{')) {
+    throw new Error(`${what} holds an expression, and this script reads only a list or ${BY_EVENT_FORM}`);
+  }
+  if (!Array.isArray(list)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
+  return list;
 }
 
-function mapsOf(value, what) {
-  const list = listOf(value ?? [], what);
+function matrixMaps(matrix, key, event) {
+  if (!Object.hasOwn(matrix, key)) return [];
+  const what = `the matrix ${key}`;
+  const list = matrixList(matrix, key, event, what);
   if (!list.every(isMap)) throw new Error(`${what} holds an entry that is not a map`);
   return list;
 }
 
-function expandMatrix(strategy, lookup) {
+function expandMatrix(strategy, event) {
   if (strategy === undefined) return [null];
   if (!isMap(strategy)) throw new Error('the strategy is not a map');
   const other = Object.keys(strategy).find((k) => !STRATEGY_KEYS.includes(k));
@@ -177,14 +191,14 @@ function expandMatrix(strategy, lookup) {
   const keys = Object.keys(matrix).filter((k) => k !== 'include' && k !== 'exclude');
   let combos = keys.length ? [{}] : [];
   for (const key of keys) {
-    const values = listOf(evaluateField(matrix[key], lookup), `the matrix axis ${key}`);
+    const values = matrixList(matrix, key, event, `the matrix axis ${key}`);
     if (values.length === 0) throw new Error(`the matrix axis ${key} has no value`);
     combos = combos.flatMap((c) => values.map((v) => ({ ...c, [key]: v })));
   }
-  const excluded = mapsOf(evaluateField(matrix.exclude, lookup), 'the matrix exclude');
+  const excluded = matrixMaps(matrix, 'exclude', event);
   combos = combos.filter((c) => !excluded.some((ex) => Object.entries(ex).every(([k, v]) => equal(c[k], v))));
   const original = [...combos];
-  for (const inc of mapsOf(evaluateField(matrix.include, lookup), 'the matrix include')) {
+  for (const inc of matrixMaps(matrix, 'include', event)) {
     const hits = keys.length ? original.filter((c) => keys.every((k) => !(k in inc) || equal(c[k], inc[k]))) : [];
     if (hits.length === 0) combos.push({ ...inc });
     else for (const hit of hits) Object.assign(hit, inc);
@@ -213,8 +227,8 @@ function localWorkflow(uses, root) {
   return file;
 }
 
-function nameOf(id, job, combo, lookup) {
-  if (job.name) return render(String(job.name), lookup);
+function nameOf(id, job, combo) {
+  if (job.name) return renderName(String(job.name), combo);
   if (!combo) return id;
   const values = Object.values(combo);
   if (values.some((v) => v instanceof Object)) throw new Error('a matrix with a list or map value needs a name');
@@ -231,8 +245,9 @@ function needIdsOf(job, jobs) {
 function planJob(job, { root, event, needIds, needs, outer, prefix, id }) {
   const local = localWorkflow(job.uses, root);
   const status = worst(ifStatus(job.if, contextOf(event, needIds), needs), outer);
-  return expandMatrix(job.strategy, contextOf(event, needIds)).map((combo) => ({
-    name: prefix + nameOf(id, job, combo, contextOf(event, needIds, combo)),
+  if (status === 'skipped') return [{ name: prefix + id, status, local }];
+  return expandMatrix(job.strategy, event).map((combo) => ({
+    name: prefix + nameOf(id, job, combo),
     status,
     local,
   }));

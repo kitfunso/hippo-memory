@@ -454,6 +454,45 @@ describe('jobGraph on a called workflow', () => {
   });
 });
 
+describe('jobGraph on a job that its if or its needs skip', () => {
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'job-graph-skipped-'));
+    mkdirSync(join(root, WORKFLOWS), { recursive: true });
+    writeFileSync(
+      join(root, WORKFLOWS, 'pr-only.yml'),
+      [
+        'on: [pull_request, push]',
+        'jobs:',
+        '  lint:',
+        '    runs-on: u',
+        '  review:',
+        "    if: github.event_name == 'pull_request'",
+        '    runs-on: u',
+        '    strategy:',
+        '      matrix:',
+        "        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[]') }}",
+        '  after-review:',
+        '    needs: review',
+        '    runs-on: u',
+        '    strategy:',
+        '      matrix:',
+        "        part: ${{ fromJSON(github.event_name == 'pull_request' && '[3]' || '[]') }}",
+        '',
+      ].join('\n'),
+    );
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('does not expand the matrix of a job that is skipped, and expands it where the job runs', () => {
+    const graph = jobGraph(root);
+    expect(graph.push_master['pr-only.yml']).toEqual(['lint']);
+    expect(graph.pull_request['pr-only.yml']).toEqual(['lint', 'review (1)', 'review (2)', 'after-review (3)']);
+  });
+});
+
 describe('jobGraph on a workflow that holds a construct it does not read', () => {
   let root: string;
   beforeAll(() => {
@@ -477,18 +516,50 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
     '  matrix:',
     ...lines.map((line) => `    ${line}`),
   ];
+  const byEvent = (onPull: string, otherwise: string) =>
+    "${{ fromJSON(github.event_name == 'pull_request' && '" + onPull + "' || '" + otherwise + "') }}";
   const CASES: [string, string[], RegExp][] = [
     ['a literal empty matrix axis', matrix('os: []'), /bad\.yml job x: the matrix axis os has no value/],
     [
       'a matrix axis that fromJSON resolves to nothing',
-      matrix("os: ${{ fromJSON('[]') }}"),
+      matrix(`os: ${byEvent('[]', '[]')}`),
       /bad\.yml job x: the matrix axis os has no value/,
     ],
     ['a matrix axis that is a plain string', matrix('os: ubuntu'), /bad\.yml job x: the matrix axis os is not a list/],
     [
       'a matrix axis that only the run knows',
       ['needs: a', ...matrix('os: ${{ fromJSON(needs.a.outputs.list) }}')],
-      /bad\.yml job x: fromJSON needs one value that the file knows/,
+      /bad\.yml job x: the matrix axis os holds an expression/,
+    ],
+    [
+      'a matrix axis that falls back past a value only the run knows',
+      ['needs: a', ...matrix('os: ${{ fromJSON(needs.a.outputs.list || \'["a"]\') }}')],
+      /bad\.yml job x: the matrix axis os holds an expression/,
+    ],
+    [
+      'a matrix axis from a fromJSON that does not test the event',
+      matrix('os: ${{ fromJSON(\'["a"]\') }}'),
+      /bad\.yml job x: the matrix axis os holds an expression/,
+    ],
+    [
+      'an expression inside a literal matrix axis',
+      ['needs: a', ...matrix('os: ["${{ needs.a.outputs.os }}"]')],
+      /bad\.yml job x: the matrix axis os holds an expression/,
+    ],
+    [
+      'a matrix include with no value',
+      matrix('os: [a]', 'include:'),
+      /bad\.yml job x: the matrix include is not a list/,
+    ],
+    [
+      'a matrix include that fromJSON resolves to null',
+      matrix('os: [a]', `include: ${byEvent('null', 'null')}`),
+      /bad\.yml job x: the matrix include is not a list/,
+    ],
+    [
+      'a matrix exclude that fromJSON resolves to null',
+      matrix('os: [a]', `exclude: ${byEvent('null', 'null')}`),
+      /bad\.yml job x: the matrix exclude is not a list/,
     ],
     [
       'a matrix whose excludes remove every combination',
@@ -529,7 +600,17 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
     [
       'a status function in a name',
       ['runs-on: u', 'name: ${{ always() }}'],
-      /bad\.yml job x: the function always is outside what this script reads/,
+      /bad\.yml job x: the name .* holds always\(\)/,
+    ],
+    [
+      'a name that reads the event',
+      ['runs-on: u', 'name: ${{ github.event_name }}'],
+      /bad\.yml job x: the name .* holds github\.event_name/,
+    ],
+    [
+      'a name that falls back past a value only the run knows',
+      ['needs: a', 'runs-on: u', "name: ${{ needs.a.outputs.label || 'fallback' }}"],
+      /bad\.yml job x: the name .* holds needs\.a\.outputs\.label/,
     ],
     [
       'an if that reads a context it does not read',
@@ -554,7 +635,7 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
     [
       'a name that reads a value only the run knows',
       ['needs: a', 'runs-on: u', 'name: ${{ needs.a.outputs.label }}'],
-      /bad\.yml job x: the name .* reads a value that only the run knows/,
+      /bad\.yml job x: the name .* holds needs\.a\.outputs\.label/,
     ],
     [
       'a need that is not a job of the file',
@@ -574,7 +655,7 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
   });
 
   it('reads the same job once its construct is one it reads', () => {
-    jobX(['needs: a', ...matrix('os: ${{ fromJSON(\'["a","b"]\') }}')]);
+    jobX(['needs: a', ...matrix(`os: ${byEvent('["a","b"]', '["c"]')}`)]);
     expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a', 'x (a)', 'x (b)']);
   });
 });
