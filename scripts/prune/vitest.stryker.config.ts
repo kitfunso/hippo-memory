@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     ...base.test,
     projects: undefined,
-    include: ['tests/**/*.test.ts', 'tests/**/*.test.mjs'],
+    include: process.env.PRUNE_TEST_FILES?.split(',') ?? ['tests/**/*.test.ts', 'tests/**/*.test.mjs'],
     exclude: [
       ...configDefaults.exclude,
       ...EVAL_TESTS,
