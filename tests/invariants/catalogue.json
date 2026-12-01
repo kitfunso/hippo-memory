@@ -7312,5 +7312,20 @@
     "boundWhy": "The keys a store can hold have no end, so two values a part stand for them: a pair is equal or differs in one named part. SQLite checks a PRIMARY KEY or UNIQUE index on every write. tests/invariants/schema-connections.test.ts finds no ignore_check_constraints, writable_schema, defer_foreign_keys, legacy_alter_table, enableForeignKeyConstraints or foreign_keys set off (by = or by the call form) in src. Stores stamped at versions 2 to 65 by an older binary are not built, so their schema is open.",
     "observes": "the error the second write returns, and the count of keys with no NULL part that two delivery_events rows share among the rows the index covers",
     "covers": "a second row whose key equals the first with no NULL part is refused with 'UNIQUE constraint failed: delivery_events.tenant_id, delivery_events.session_id, delivery_events.confirms_event_id', every other second row is written, no two rows share such a key, and both stores list this key with the same statement"
+  },
+  {
+    "id": "I-0495",
+    "key": "sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1",
+    "statement": "byPickOrder is a total order on the rows listFtsTopRows sorts: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/recall/search-rows.ts:280",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 3 rows (3 values on the one key top_ord) and every ordered selection of them (15 inputs)",
+    "boundWhy": "byPickOrder reads only top_ord. The sort runs only when the outcome is exact and at least one row was kept, so every row it sees comes from the picked join, where top_ord is a row_number(): an integer from 1 up, different on each row. Three distinct values give every pair and triple each pattern of less and greater. The check cannot show that the comparator reads the key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 3 grid rows with itself, every pair and triple of them, and all 15 ordered selections of them",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1"
   }
 ]
