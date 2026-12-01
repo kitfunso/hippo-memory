@@ -5,6 +5,7 @@ import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { adminActor } from '../../api/index.js';
 import { dashboardDetailAfterWrite, dashboardMemoryDetail } from '../../api/dashboard/detail.js';
 import { buildOverview, buildProjectDetail } from '../../api/dashboard/overview.js';
+import { buildLessons } from '../../api/dashboard/lessons.js';
 import { buildMemoryPage, buildSearch } from '../../api/dashboard/queries.js';
 import { createSnapshotClock } from '../../api/dashboard/snapshot-clock.js';
 import type { Context } from '../../api/types.js';
@@ -64,6 +65,8 @@ function serveReads(port: MessagePort, { hippoRoot, tenantId }: ReaderInit): voi
         return buildMemoryPage(reads, await stamp(fresh), call.key, call.query);
       case 'search':
         return buildSearch(reads, await stamp(fresh), call.text);
+      case 'lessons':
+        return buildLessons(reads, await stamp(fresh), call.query);
       case 'memory':
         return dashboardMemoryDetail(context(), view, call.memoryId, { fresh, nowMs: call.nowMs });
       case 'written':

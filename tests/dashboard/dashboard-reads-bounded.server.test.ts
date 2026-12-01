@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { buildOverview, buildProjectDetail } from '../../src/api/dashboard/overview.js';
+import { buildLessons, type LessonsQuery } from '../../src/api/dashboard/lessons.js';
 import { buildMemoryPage, buildSearch, type MemoryQuery } from '../../src/api/dashboard/queries.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
@@ -15,6 +16,9 @@ const BASE_ROWS = 100;
 // 4,100 alpha rows, past the scatter's 4,000 point cap, so both sizes draw the grid.
 const FIRST_COPIES = 41;
 const FIVE_TIMES = FIRST_COPIES * 5;
+const BASE_ROWS_IN_30_DAYS = Array.from({ length: BASE_ROWS }, (_, i) => (i * 7) % 200).filter(
+  (age) => age <= 30,
+).length;
 
 const QUERY: MemoryQuery = {
   offset: 0,
@@ -26,6 +30,8 @@ const QUERY: MemoryQuery = {
   brush: { amin: -Infinity, amax: Infinity, smin: -Infinity, smax: Infinity },
   q: null,
 };
+
+const LESSONS: LessonsQuery = { days: 30, origins: ['rule', 'mistake', 'written', 'teammate'], limit: 25 };
 
 let store: TmpStore;
 
@@ -78,6 +84,7 @@ async function rowsReadPerRead(): Promise<Record<string, number>> {
         buildMemoryPage(reads, stamp, 'p:alpha', { ...QUERY, chip: 'risk', q: 'needle', sort: 'last' }),
       ),
       search: await rowsOf(() => buildSearch(reads, stamp, 'needle')),
+      lessons: await rowsOf(() => buildLessons(reads, stamp, LESSONS)),
     };
   } finally {
     await reads.close();
@@ -118,11 +125,14 @@ describe('dashboard reads at five times the rows', () => {
       const overview = await buildOverview(reads, stamp);
       const page = await buildMemoryPage(reads, stamp, 'p:alpha', { ...QUERY, offset: BASE_ROWS * FIVE_TIMES - 10 });
       const search = await buildSearch(reads, stamp, 'needle');
+      const lessons = await buildLessons(reads, stamp, LESSONS);
 
       expect(overview.total).toBe(BASE_ROWS * FIVE_TIMES + 1);
       expect(page?.total).toBe(BASE_ROWS * FIVE_TIMES);
       expect(page?.rows).toHaveLength(10);
       expect(search.hits).toEqual({ 'p:alpha': 34 * FIVE_TIMES });
+      expect(lessons.total).toBe(BASE_ROWS_IN_30_DAYS * FIVE_TIMES + 1);
+      expect(lessons.rows).toHaveLength(LESSONS.limit);
     } finally {
       await reads.close();
     }

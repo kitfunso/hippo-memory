@@ -15,6 +15,7 @@ import {
 import {
   parseActionBody,
   parseConflictId,
+  parseLessonsQuery,
   parseMemoryId,
   parseMemoryQuery,
   parseSearchText,
@@ -46,6 +47,10 @@ export async function projectRoute(r: DashboardRouteRequest, { key }: Params): P
 export async function memoryPageRoute(r: DashboardRouteRequest, { key }: Params): Promise<void> {
   const query = parseMemoryQuery(r.query);
   sendOrNotFound(r.res, await r.reader.memories(key!, query, freshOf(r)));
+}
+
+export async function lessonsRoute(r: DashboardRouteRequest): Promise<void> {
+  sendJson(r.res, 200, await r.reader.lessons(parseLessonsQuery(r.query), freshOf(r)));
 }
 
 export async function memoryRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {

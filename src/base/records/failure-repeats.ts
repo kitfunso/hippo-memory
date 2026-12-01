@@ -1,4 +1,12 @@
 // The repeat-error rule: a rated failure repeats when another session hit its signature first.
+import type { FailureOutcome } from '../ports/store/rejections.js';
+
+/** The outcomes a repeat is counted among: a failure the hook judged worth a lesson. */
+export const RATED_OUTCOMES = [
+  'stored',
+  'duplicate',
+  'store-failed',
+] as const satisfies readonly FailureOutcome[];
 
 /** One rated failure_log row with a session and a signature, read oldest first. */
 export interface RatedFailure {

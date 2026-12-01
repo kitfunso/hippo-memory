@@ -13,7 +13,7 @@ const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist
 const { blockHash } = await import(pathToFileURL(path.join(DIST, 'base', 'util', 'token-text.js')).href);
 const { realpathOrResolve } = await import(pathToFileURL(path.join(DIST, 'host', 'real-path.js')).href);
 const { hippoHomeDir: resolveGlobalRootDir } = await import(pathToFileURL(path.join(DIST, 'host', 'agent-homes.js')).href);
-const { failureHash } = await import(pathToFileURL(path.join(DIST, 'surface', 'capture', 'failure-reading.js')).href);
+const { failureHash } = await import(pathToFileURL(path.join(DIST, 'base', 'records', 'failure-signature.js')).href);
 
 const RANK = { 'not-written': 0, 'not-retrieved': 1, rejected: 2, 'delivery-unconfirmed': 3, 'application-unknown': 4 };
 const ROW_CAP = 16;

@@ -3,7 +3,10 @@
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
+import type { LessonsQuery } from '../../api/dashboard/lessons.js';
 import { SORT_KEYS, type MemoryQuery } from '../../api/dashboard/queries.js';
+import type { LessonOrigin } from '../../api/dashboard/types.js';
+import { LESSON_ORIGINS } from '../../base/ports/store/dashboard-reads.js';
 import { isJsonObject, isJsonString, knownOption, tryParseJson } from '../../base/util/json.js';
 
 /** A request field failed validation; the server answers 400 with this plain message. */
@@ -16,6 +19,10 @@ export const LIMIT_DEFAULT = 100;
 export const LIMIT_MAX = 500;
 export const SEARCH_MIN = 2;
 export const SEARCH_MAX = 200;
+const LESSONS_LIMIT_DEFAULT = 50;
+const LESSONS_LIMIT_MAX = 500;
+const LESSON_ORIGINS_DEFAULT = LESSON_ORIGINS.filter((origin) => origin !== 'auto');
+const LESSON_DAYS = ['7', '30'] as const;
 
 function integerParam(
   params: URLSearchParams,
@@ -98,6 +105,34 @@ export function parseMemoryQuery(params: URLSearchParams): MemoryQuery {
     layers: layersParam(params),
     brush: { amin, amax, smin, smax },
     q: optionalSearch(params),
+  };
+}
+
+function lessonOriginsParam(params: URLSearchParams): LessonOrigin[] {
+  const raw = params.get('origins');
+  if (raw === null) return [...LESSON_ORIGINS_DEFAULT];
+  const picked = new Set<LessonOrigin>();
+  for (const part of raw.split(',')) {
+    const hit = knownOption(LESSON_ORIGINS, part.trim());
+    if (hit === undefined) {
+      throw new ParamError(`origins must be a comma list of ${LESSON_ORIGINS.join(', ')}`);
+    }
+    picked.add(hit);
+  }
+  return LESSON_ORIGINS.filter((origin) => picked.has(origin));
+}
+
+/** Parses and validates the query of `GET /api/lessons`. */
+export function parseLessonsQuery(params: URLSearchParams): LessonsQuery {
+  const days = choiceParam(params, 'days', LESSON_DAYS, '7');
+  return {
+    days: days === '30' ? 30 : 7,
+    origins: lessonOriginsParam(params),
+    limit: integerParam(params, 'limit', {
+      fallback: LESSONS_LIMIT_DEFAULT,
+      min: 1,
+      max: LESSONS_LIMIT_MAX,
+    }),
   };
 }
 

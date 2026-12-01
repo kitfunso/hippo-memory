@@ -3,8 +3,10 @@
 import { fileURLToPath } from 'node:url';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import type { LessonsQuery } from '../../api/dashboard/lessons.js';
 import type { MemoryQuery } from '../../api/dashboard/queries.js';
 import type {
+  LessonsPage,
   MemoryDetail,
   MemoryPage,
   Overview,
@@ -21,6 +23,7 @@ export interface DashboardReader {
   project(key: string, fresh: boolean): Promise<ProjectDetail | null>;
   memories(key: string, query: MemoryQuery, fresh: boolean): Promise<MemoryPage | null>;
   search(text: string, fresh: boolean): Promise<SearchResult>;
+  lessons(query: LessonsQuery, fresh: boolean): Promise<LessonsPage>;
   memory(id: string, fresh: boolean): Promise<MemoryDetail | null>;
   /** After a dashboard write: moves the snapshot id when it committed, and answers the detail of
    * `entry` when given. */
@@ -39,6 +42,7 @@ export type ReaderOp =
       readonly fresh: boolean;
     }
   | { readonly op: 'search'; readonly text: string; readonly fresh: boolean }
+  | { readonly op: 'lessons'; readonly query: LessonsQuery; readonly fresh: boolean }
   | { readonly op: 'memory'; readonly memoryId: string; readonly fresh: boolean }
   | { readonly op: 'written'; readonly changed: boolean; readonly entry?: MemoryEntry }
   | { readonly op: 'close' };
@@ -56,6 +60,7 @@ export type ReaderValue =
   | ProjectDetail
   | MemoryPage
   | SearchResult
+  | LessonsPage
   | MemoryDetail
   | null;
 
@@ -148,6 +153,7 @@ export function startDashboardReader(init: ReaderInit, clocks: ReaderClocks): Da
     project: (key, fresh) => call({ op: 'project', key, fresh }),
     memories: (key, query, fresh) => call({ op: 'memories', key, query, fresh }),
     search: (text, fresh) => call({ op: 'search', text, fresh }),
+    lessons: (query, fresh) => call({ op: 'lessons', query, fresh }),
     memory: (memoryId, fresh) => call({ op: 'memory', memoryId, fresh }),
     written: (changed, entry) =>
       call({ op: 'written', changed, ...(entry !== undefined && { entry }) }),

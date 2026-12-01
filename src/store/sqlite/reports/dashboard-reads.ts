@@ -21,6 +21,7 @@ import {
   type DashboardReads,
   type DashboardTotals,
   type ExcludedCounts,
+  type LessonRead,
   type Origin,
   type ProjectTally,
   type Quad,
@@ -36,6 +37,7 @@ import {
   tallyOf,
   useDashboardFunctions,
 } from './dashboard-functions.js';
+import { lessons } from './dashboard-lessons.js';
 import { MemoryLists } from './dashboard-lists.js';
 import { IN_PROJECT, LIVE, OPEN_PAIRS } from './dashboard-sql.js';
 import {
@@ -50,6 +52,8 @@ import { answered, bound } from '../runtime/bound.js';
 const EMBEDDED = 'EXISTS (SELECT 1 FROM memory_vectors v WHERE v.memory_id = memories.id)';
 // First-seen order: the project whose first live row comes first by created, then id.
 const SEEN = `MIN(created || char(1) || id) AS seen`;
+
+const NO_LESSONS: LessonRead = { tally: [], rows: [] };
 
 const noneExcluded = (): ExcludedCounts => ({
   superseded: 0,
@@ -284,10 +288,19 @@ function heldReader(hippoRoot: string, files: StoreFiles, migrate: () => void): 
 export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}): DashboardReads {
   const { on, files } = handlesOf(hippoRoot, rules);
   const open = dashboardOpener(files);
-  type Scans = Pick<DashboardReads, 'totals' | 'project' | 'search' | 'openConflictsOf'>;
+  type Scans = Pick<
+    DashboardReads,
+    'totals' | 'project' | 'lessons' | 'search' | 'openConflictsOf'
+  >;
   const scans = bound<Scans>(
     on,
-    { totals, project, search, openConflictsOf: openConflictsNaming },
+    {
+      totals,
+      project,
+      lessons: (db, tenantId, query, nowMs) => lessons(db, files, tenantId, query, nowMs),
+      search,
+      openConflictsOf: openConflictsNaming,
+    },
     open,
   );
   const stored = (): boolean => fs.existsSync(getHippoDbPath(hippoRoot));
@@ -304,6 +317,8 @@ export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}):
         : Promise.resolve({ projects: [], excluded: noneExcluded(), openConflicts: 0 }),
     project: (tenantId, origin, nowMs) =>
       stored() ? scans.project(tenantId, origin, nowMs) : Promise.resolve(null),
+    lessons: (tenantId, query, nowMs) =>
+      stored() ? scans.lessons(tenantId, query, nowMs) : Promise.resolve(NO_LESSONS),
     memoryPage: (tenantId, query, nowMs) =>
       answered(() => {
         const db = reader();

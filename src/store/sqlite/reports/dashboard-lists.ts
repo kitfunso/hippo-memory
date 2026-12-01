@@ -19,6 +19,7 @@ import type {
   DashboardSortKey,
   FilterTally,
   ListedRow,
+  Origin,
 } from '../../../base/ports/store/dashboard-reads.js';
 import {
   FACT_COLUMNS,
@@ -41,7 +42,7 @@ const LISTS = 'temp.dashboard_lists';
 
 const LAYER_SLOTS = LAYER_ORDER.map((_, i) => `:layer${i}`).join(', ');
 
-const rankBy = (column: string, order: readonly string[]): string =>
+export const rankBy = (column: string, order: readonly string[]): string =>
   `CASE ${column} ${order.map((v, i) => `WHEN '${v}' THEN ${i}`).join(' ')} ELSE ${order.length} END`;
 
 // Each key orders as the old in-memory sort did: text keys as UTF-16 bytes, so as JavaScript's `<`
@@ -73,12 +74,13 @@ const PLAIN_LAST_MS = Date.parse('9999-12-31T23:59:59.999Z');
 const BEFORE_ALL = '';
 const AFTER_ALL = '~';
 // strftime keeps an hour of 24 as written, where Date.parse moves it to the next day.
-const PLAIN_CREATED = `strftime('%Y-%m-%dT%H:%M:%fZ', created) = created AND substr(created, 12, 2) < '24'`;
+export const PLAIN_CREATED = (t: string): string =>
+  `strftime('%Y-%m-%dT%H:%M:%fZ', ${t}created) = ${t}created AND substr(${t}created, 12, 2) < '24'`;
 
 // The brush's age test as daysBetween makes it: as text on a plain created, by hippo_days on any
 // other.
 const AGE_KEPT =
-  `CASE WHEN :anyAge THEN 1 WHEN ${PLAIN_CREATED} THEN created >= :createdFrom AND created <= :createdTo ` +
+  `CASE WHEN :anyAge THEN 1 WHEN ${PLAIN_CREATED('')} THEN created >= :createdFrom AND created <= :createdTo ` +
   `ELSE hippo_days(created, :now) BETWEEN :minAgeDays AND :maxAgeDays END`;
 
 /** The first instant from PLAIN_FIRST_MS on where `holds` is true, given it stays true; past
@@ -201,6 +203,19 @@ const PAGE_ROWS =
 
 type PageRow = FactRow & { id: string; head: string; scope: string | null; in_conflict: number };
 
+const ID_ROWS =
+  `WITH ${OPEN_PAIRS} SELECT m.id AS id, substr(m.content, 1, ${HEAD_READ}) AS head, ${FACT_OF_M}, ` +
+  `m.scope AS scope, m.source AS source, m.origin_project AS origin_project, ` +
+  `m.id IN (SELECT a FROM open_pairs UNION ALL SELECT b FROM open_pairs) AS in_conflict ` +
+  `FROM json_each(:ids) j JOIN memories m ON m.id = j.value WHERE m.tenant_id = :tenant ORDER BY j.key`;
+
+type IdRow = PageRow & { source: string | null; origin_project: string | null };
+
+export interface IdListed extends ListedRow {
+  readonly source: string | null;
+  readonly originProject: Origin;
+}
+
 function filterTally(tally: SqlValue): FilterTally {
   const t = tallyOf(tally);
   const s = FILTER_SLOTS;
@@ -234,6 +249,25 @@ function listedRow(row: PageRow, nowMs: number, rules: StoreModel): ListedRow {
     inConflict: Boolean(row.in_conflict),
     facts: memoryFacts(inputs, nowMs, rules.strength),
   };
+}
+
+export function rowsByIds(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+  nowMs: number,
+  rules: StoreModel,
+): IdListed[] {
+  // SAFETY: each column is named in the SELECT, from the memories row the id names.
+  const rows = cachedStatement(db, ID_ROWS).all({
+    tenant: tenantId,
+    ids: JSON.stringify(ids),
+  }) as IdRow[];
+  return rows.map((row) => ({
+    ...listedRow(row, nowMs, rules),
+    source: row.source,
+    originProject: row.origin_project,
+  }));
 }
 
 /** A list's id in the temp table and the filter tally its scan wrote. */
