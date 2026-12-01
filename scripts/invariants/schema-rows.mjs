@@ -21,12 +21,27 @@ function columnsOf(db, table) {
   return new Map(tableColumns(db, table).map((column) => [column.name, column]));
 }
 
-function bareExpression(part) {
-  const tokens = tokensOf(part);
-  let end = tokens.length;
-  if (['ASC', 'DESC'].includes(tokens[end - 1]?.upper)) end -= 1;
-  if (tokens[end - 2]?.upper === 'COLLATE') end -= 2;
-  return end === tokens.length ? part : part.slice(0, tokens[end].start).trimEnd();
+const SORT_ORDERS = new Set(['ASC', 'DESC']);
+
+function isExpression(db, table, text) {
+  try {
+    db.prepare(`SELECT (${text}) FROM "${table.replaceAll('"', '""')}"`);
+    return true;
+  } catch (error) {
+    if (/syntax error|incomplete input/.test(String(error?.message))) return false;
+    throw error;
+  }
+}
+
+function keyText(db, table, part, descending) {
+  const last = tokensOf(part).at(-1);
+  const bare = last !== undefined && SORT_ORDERS.has(last.upper) ? part.slice(0, last.start).trimEnd() : undefined;
+  const order = bare !== undefined && isExpression(db, table, bare) ? last.upper : undefined;
+  if (descending !== (order === 'DESC')) {
+    const read = order ?? 'no sort order';
+    throw new Error(`index part ${part}: SQLite says desc = ${Number(descending)}, but the lister read ${read}`);
+  }
+  return order === undefined ? part : bare;
 }
 
 function whereOf(name, tail) {
@@ -39,10 +54,10 @@ function whereOf(name, tail) {
 }
 
 export function indexKeyOf(db, name) {
-  const names = db
-    .prepare(`SELECT name FROM pragma_index_xinfo(?, 'main') WHERE key = 1 ORDER BY seqno`)
-    .all(name)
-    .map((part) => part.name);
+  const keys = db
+    .prepare(`SELECT name, "desc" FROM pragma_index_xinfo(?, 'main') WHERE key = 1 ORDER BY seqno`)
+    .all(name);
+  const names = keys.map((part) => part.name);
   const found = db.prepare("SELECT sql, tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?").get(name);
   if (found?.sql === undefined || found.sql === null) return { parts: names, where: undefined };
   const { sql } = found;
@@ -57,7 +72,8 @@ export function indexKeyOf(db, name) {
     const read = where === undefined ? 'no WHERE' : `the WHERE ${where}`;
     throw new Error(`index ${name}: SQLite says partial = ${partial}, but the lister read ${read}`);
   }
-  return { parts: names.map((part, i) => part ?? bareExpression(list[i])), where };
+  const parts = keys.map((part, i) => part.name ?? keyText(db, found.tbl_name, list[i], part.desc === 1));
+  return { parts, where };
 }
 
 const neverNull = (columns, names) => names.every((name) => columns.get(name)?.notnull === 1);

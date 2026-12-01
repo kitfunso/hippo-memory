@@ -83,6 +83,10 @@ describe('each schema runner fails on a connection that does not enforce its con
     CREATE UNIQUE INDEX one_set ON flags(name IS NOT NULL);
     CREATE TABLE blobs (id INTEGER PRIMARY KEY, name TEXT);
     CREATE UNIQUE INDEX blob_name ON blobs(CAST(name AS BLOB));
+    CREATE TABLE joined (id INTEGER PRIMARY KEY, name TEXT, "desc" TEXT);
+    CREATE UNIQUE INDEX joined_desc ON joined(name||desc);
+    CREATE TABLE folds (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE UNIQUE INDEX folds_a ON folds(name='A'COLLATE NOCASE);
   `;
   const BLOCK_OPEN = '/'.concat('*');
   const BLOCK_CLOSE = '*'.concat('/');
@@ -133,6 +137,15 @@ describe('each schema runner fails on a connection that does not enforce its con
     withDb(CALLS, (db) => {
       const key = uniqueKeyOf(db, parseSchemaKey('schema:flags:unique-index:one_set'));
       expect(checkUnique(db, key)).toEqual({ pairs: 18, refused: 10, outside: 0 });
+    });
+  });
+
+  it('proves an index whose part ends in a column named desc, or holds a COLLATE that changes the key', () => {
+    withDb(CALLS, (db) => {
+      const refused = ['joined:unique-index:joined_desc', 'folds:unique-index:folds_a'].map(
+        (id) => checkUnique(db, uniqueKeyOf(db, parseSchemaKey(`schema:${id}`))).refused,
+      );
+      expect(refused.map((n) => n > 0)).toEqual([true, true]);
     });
   });
 

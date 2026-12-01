@@ -128,7 +128,7 @@ interface Placed {
 }
 
 const isColumn = (layout: TableLayout, part: string): boolean => layout.columns.some((column) => column.name === part);
-const partSql = (layout: TableLayout, part: string): string => (isColumn(layout, part) ? `"${part}"` : part);
+const partSql = (layout: TableLayout, part: string): string => (isColumn(layout, part) ? `"${part}"` : `(${part})`);
 
 type Same = (a: SqlParam, b: SqlParam, part: number) => boolean;
 

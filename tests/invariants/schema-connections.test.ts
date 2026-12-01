@@ -131,6 +131,22 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     ]);
   });
 
+  it('follows the module and the class by their binding, so a name bound again in another scope is not them', () => {
+    const source = `
+      import * as sqlite from 'node:sqlite';
+      import { DatabaseSync } from 'node:sqlite';
+      function open(path) { return new sqlite.DatabaseSync(path); }
+      function count(sqlite: number) { return sqlite + 1; }
+      function build(DatabaseSync: () => object) { return new DatabaseSync(); }
+      function plain(path) { return new DatabaseSync(path); }
+    `;
+    const sites = connectionSitesIn(parse(source), 'probe.ts');
+    expect(sites.map((site) => [site.key, site.unresolved])).toEqual([
+      ['probe.ts:open#1', undefined],
+      ['probe.ts:plain#1', undefined],
+    ]);
+  });
+
   it('counts readOnly only when no later spread or property can turn it off', () => {
     const source = `
       import { DatabaseSync } from 'node:sqlite';
@@ -185,7 +201,7 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
       const { exec } = db;
       ({ prepare: run } = db);
       db.exec.call(db, 'SELECT 2');
-      db.createTagStore();
+      db.enableLoadExtension(true);
       Reflect.get(db, 'loadExtension');
     `;
     expect(statementsInSource(parse(source))).toEqual([
@@ -195,7 +211,7 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
       '<takes exec in a form the census does not resolve: exec>',
       '<takes prepare in a form the census does not resolve: prepare: run>',
       '<exec is used but not called: db.exec>',
-      '<calls createTagStore, a connection method other than exec, prepare and close>',
+      '<calls enableLoadExtension, a connection method other than exec, prepare and close>',
       "<takes loadExtension in a form the census does not resolve: Reflect.get(db, 'loadExtension')>",
     ]);
   });

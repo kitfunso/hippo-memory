@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { filesUnder, isSourceFile, lineOf, parseTs, ROOT, visit } from '../../scripts/invariants/lib.mjs';
+import { bindingOf, filesUnder, isSourceFile, lineOf, parseTs, ROOT, visit } from '../../scripts/invariants/lib.mjs';
 import { scopeNames } from '../../scripts/invariants/sort.mjs';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 
@@ -119,8 +119,10 @@ const isReference = (node: ts.Identifier): boolean => !inType(node) && !declares
 
 type Outcome =
   | { readonly kind: 'site'; readonly call: ts.NewExpression }
-  | { readonly kind: 'alias' | 'namespace'; readonly name: string }
+  | { readonly kind: 'alias' | 'namespace'; readonly name: string; readonly binding?: ts.Identifier }
   | { readonly kind: 'unresolved'; readonly node: ts.Node; readonly why: string };
+
+const bound = (kind: 'alias' | 'namespace', binding: ts.Identifier): Outcome => ({ kind, name: binding.text, binding });
 
 const unresolved = (node: ts.Node, why: string): Outcome => ({
   kind: 'unresolved',
@@ -132,7 +134,7 @@ function elementOutcome(element: ts.BindingElement, from: string): Outcome[] {
   const key = element.dotDotDotToken === undefined ? literalName(element.propertyName ?? element.name) : undefined;
   if (key === undefined) return [unresolved(element, `takes a member of ${from} the census cannot name`)];
   if (key !== SITE_CLASS) return [];
-  if (ts.isIdentifier(element.name)) return [{ kind: 'alias', name: element.name.text }];
+  if (ts.isIdentifier(element.name)) return [bound('alias', element.name)];
   return [unresolved(element, `takes ${SITE_CLASS} into a pattern the census does not follow`)];
 }
 
@@ -140,7 +142,7 @@ function valuePlace(value: ts.Node): Outcome[] {
   const outer = outermost(value);
   const holder = outer.parent;
   if (ts.isVariableDeclaration(holder) && holder.initializer === outer) {
-    if (ts.isIdentifier(holder.name)) return [{ kind: 'namespace', name: holder.name.text }];
+    if (ts.isIdentifier(holder.name)) return [bound('namespace', holder.name)];
     if (ts.isObjectBindingPattern(holder.name)) return holder.name.elements.flatMap((e) => elementOutcome(e, MODULE));
   }
   const member =
@@ -152,15 +154,13 @@ function valuePlace(value: ts.Node): Outcome[] {
 
 function importOutcomes({ importClause: clause }: ts.ImportDeclaration): Outcome[] {
   if (clause === undefined || clause.isTypeOnly) return [];
-  const found: Outcome[] = clause.name ? [{ kind: 'namespace', name: clause.name.text }] : [];
+  const found: Outcome[] = clause.name ? [bound('namespace', clause.name)] : [];
   const bindings = clause.namedBindings;
-  if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
-    return [...found, { kind: 'namespace', name: bindings.name.text }];
-  }
+  if (bindings !== undefined && ts.isNamespaceImport(bindings)) return [...found, bound('namespace', bindings.name)];
   const named = (bindings?.elements ?? []).filter(
     (spec) => !spec.isTypeOnly && (spec.propertyName ?? spec.name).text === SITE_CLASS,
   );
-  return [...found, ...named.map((spec): Outcome => ({ kind: 'alias', name: spec.name.text }))];
+  return [...found, ...named.map((spec) => bound('alias', spec.name))];
 }
 
 function exportOutcomes(declaration: ts.ExportDeclaration): Outcome[] {
@@ -188,34 +188,47 @@ function classPlace(expression: ts.Node): Outcome[] {
   const holder = outer.parent;
   if (ts.isNewExpression(holder) && holder.expression === outer) return [{ kind: 'site', call: holder }];
   if (ts.isVariableDeclaration(holder) && holder.initializer === outer && ts.isIdentifier(holder.name)) {
-    return [{ kind: 'alias', name: holder.name.text }];
+    return [bound('alias', holder.name)];
   }
   return [unresolved(outer, `uses ${SITE_CLASS} in a form the census does not resolve`)];
 }
 
 interface Names {
-  readonly aliases: ReadonlySet<string>;
-  readonly namespaces: ReadonlySet<string>;
+  readonly spelled: Set<string>;
+  readonly aliases: Set<ts.Symbol>;
+  readonly namespaces: Set<ts.Symbol>;
 }
 
-function renamed(node: ts.Node, { aliases }: Names): Outcome[] {
-  if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
+const symbolOf = (node: ts.Identifier): ts.Symbol | undefined => bindingOf(node);
+
+function boundKind(node: ts.Identifier, names: Names): 'alias' | 'namespace' | undefined {
+  const symbol = symbolOf(node);
+  if (symbol === undefined) return names.spelled.has(node.text) ? 'alias' : undefined;
+  if (names.namespaces.has(symbol)) return 'namespace';
+  return names.aliases.has(symbol) ? 'alias' : undefined;
+}
+
+function renamed(node: ts.Node, { spelled }: Names): Outcome[] {
+  if (ts.isImportSpecifier(node)) {
+    const from = node.propertyName ?? node.name;
+    return !node.isTypeOnly && spelled.has(from.text) ? [bound('alias', node.name)] : [];
+  }
+  if (ts.isExportSpecifier(node)) {
     const from = node.propertyName;
-    return from !== undefined && aliases.has(from.text) ? [{ kind: 'alias', name: node.name.text }] : [];
+    return from !== undefined && spelled.has(from.text) ? [{ kind: 'alias', name: node.name.text }] : [];
   }
   if (!ts.isBindingElement(node)) return [];
   const key = literalName(node.propertyName ?? node.name);
-  if (key === undefined || !aliases.has(key)) return [];
-  if (ts.isIdentifier(node.name)) return [{ kind: 'alias', name: node.name.text }];
+  if (key === undefined || !spelled.has(key)) return [];
+  if (ts.isIdentifier(node.name)) return [bound('alias', node.name)];
   return [unresolved(node, `takes ${key} into a pattern the census does not follow`)];
 }
 
 function outcomesAt(node: ts.Node, names: Names): Outcome[] {
   if (ts.isStringLiteralLike(node) && node.text === MODULE) return modulePlace(node);
-  if (ts.isIdentifier(node) && isReference(node)) {
-    if (names.namespaces.has(node.text)) return valuePlace(node);
-    if (names.aliases.has(node.text)) return classPlace(node);
-  }
+  const kind = ts.isIdentifier(node) && isReference(node) ? boundKind(node, names) : undefined;
+  if (kind === 'namespace') return valuePlace(node);
+  if (kind === 'alias') return classPlace(node);
   const member = (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !inType(node);
   if (member && memberKey(node) === SITE_CLASS) return classPlace(node);
   return renamed(node, names);
@@ -241,7 +254,7 @@ function embeddedText(node: ts.Node): string | undefined {
 }
 
 const parseEmbedded = (text: string): ts.SourceFile =>
-  ts.createSourceFile('embedded.js', text, ts.ScriptTarget.Latest, true);
+  ts.createSourceFile('embedded.ts', text, ts.ScriptTarget.Latest, true);
 
 function holderOf(node: ts.Node): string {
   const holder = node.parent;
@@ -275,19 +288,25 @@ interface Found {
   readonly outcome: Outcome;
 }
 
+function record(outcome: Outcome, names: Names): void {
+  if (outcome.kind !== 'alias' && outcome.kind !== 'namespace') return;
+  if (outcome.kind === 'alias') names.spelled.add(outcome.name);
+  if (outcome.binding === undefined) return;
+  const symbol = symbolOf(outcome.binding);
+  if (symbol === undefined) throw new Error(`${outcome.binding.getText()}: the census found no binding for this name`);
+  (outcome.kind === 'alias' ? names.aliases : names.namespaces).add(symbol);
+}
+
 function namesIn(sf: ts.SourceFile, known: ReadonlySet<string>): Names {
-  const aliases = new Set(known);
-  const namespaces = new Set<string>();
-  for (let size = -1; size !== aliases.size + namespaces.size;) {
-    size = aliases.size + namespaces.size;
+  const names: Names = { spelled: new Set(known), aliases: new Set(), namespaces: new Set() };
+  const size = (): number => names.spelled.size + names.aliases.size + names.namespaces.size;
+  for (let before = -1; before !== size();) {
+    before = size();
     visit(sf, (node: ts.Node) => {
-      for (const outcome of outcomesAt(node, { aliases, namespaces })) {
-        if (outcome.kind === 'alias') aliases.add(outcome.name);
-        if (outcome.kind === 'namespace') namespaces.add(outcome.name);
-      }
+      for (const outcome of outcomesAt(node, names)) record(outcome, names);
     });
   }
-  return { aliases, namespaces };
+  return names;
 }
 
 function sitesOf(sf: ts.SourceFile, outer: readonly string[], line: number, known: ReadonlySet<string>): Found[] {
@@ -339,7 +358,7 @@ const mentions = (text: string, names: ReadonlySet<string>): boolean =>
 export function connectionSites(): ConnectionSite[] {
   const files = [...sourceFiles()];
   const named = files.filter(([, text]) => mentions(text, new Set([SITE_CLASS])));
-  const aliases = new Set(named.flatMap(([file]) => [...namesIn(treeOf(file), new Set([SITE_CLASS])).aliases]));
+  const aliases = new Set(named.flatMap(([file]) => [...namesIn(treeOf(file), new Set([SITE_CLASS])).spelled]));
   return files
     .filter(([, text]) => mentions(text, aliases))
     .flatMap(([file]) => connectionSitesIn(treeOf(file), file, aliases));

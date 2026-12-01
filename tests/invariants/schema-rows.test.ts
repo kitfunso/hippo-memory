@@ -34,6 +34,11 @@ db.exec(`
   CREATE UNIQUE INDEX named_paren ON named(at) WHERE(at > 0);
   CREATE UNIQUE INDEX named_text ON named(name || 'a COLLATE b');
   CREATE UNIQUE INDEX named_folded ON named(name || 'x' COLLATE NOCASE DESC);
+  CREATE TABLE joined (id INTEGER PRIMARY KEY, name TEXT, "desc" TEXT, "asc" TEXT);
+  CREATE UNIQUE INDEX joined_desc ON joined(name||desc);
+  CREATE UNIQUE INDEX joined_asc ON joined(name||asc ASC);
+  CREATE TABLE folds (id INTEGER PRIMARY KEY, name TEXT);
+  CREATE UNIQUE INDEX folds_a ON folds(name='A'COLLATE NOCASE);
 `);
 
 const statements = rowsOfDb(db).map((row: { text: string }) => row.text);
@@ -104,7 +109,9 @@ describe('the schema lister and the schema fill read the same columns and keys',
   });
 
   it('keeps an expression part of a unique index, and states the WHERE of a partial one', () => {
-    expect(statements).toContain('named holds at most one row for each key (lower(name), at) that has no NULL part');
+    expect(statements).toContain(
+      'named holds at most one row for each key (lower(name) COLLATE NOCASE, at) that has no NULL part',
+    );
     expect(statements).toContain(
       'named holds at most one row for each key (name) that has no NULL part, among the rows where at IS NOT NULL',
     );
@@ -117,10 +124,22 @@ describe('the schema lister and the schema fill read the same columns and keys',
     );
   });
 
-  it('strips an order or COLLATE suffix only when SQLite would read it as one, and not from inside a string', () => {
-    expect(statements).toContain(
-      "named holds at most one row for each key (name || 'a COLLATE b') that has no NULL part",
+  it('strips a last ASC or DESC only where SQLite parses it as a sort order, and keeps a column of that name', () => {
+    expect(statements).toEqual(
+      expect.arrayContaining([
+        'joined holds at most one row for each key (name||desc) that has no NULL part',
+        'joined holds at most one row for each key (name||asc) that has no NULL part',
+      ]),
     );
-    expect(statements).toContain("named holds at most one row for each key (name || 'x') that has no NULL part");
+  });
+
+  it('keeps every COLLATE in an expression part, since a COLLATE can change the key', () => {
+    expect(statements).toEqual(
+      expect.arrayContaining([
+        "named holds at most one row for each key (name || 'a COLLATE b') that has no NULL part",
+        "named holds at most one row for each key (name || 'x' COLLATE NOCASE) that has no NULL part",
+        "folds holds at most one row for each key (name='A'COLLATE NOCASE) that has no NULL part",
+      ]),
+    );
   });
 });
