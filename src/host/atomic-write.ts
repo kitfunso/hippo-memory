@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
+import { tempNameFor } from './temp-name.js';
 
 const RENAME_RETRY_MS = 1000;
 const WINDOWS_RENAME_REFUSALS = ['EPERM', 'EACCES', 'EBUSY'];
@@ -111,7 +112,7 @@ function replaceViaTemp(
   old: fs.Stats | undefined,
   opts: WriteOptions,
 ): void {
-  const tmp = `${target}.${process.pid}.tmp`;
+  const tmp = tempNameFor(target);
   try {
     writeFlushed(tmp, data, old, opts);
     renameOnto(tmp, target);
@@ -200,7 +201,7 @@ export function writeFileAtomic(
 /** Restricts a new owner-only temp file while it is still empty, then fills it and renames it over
  * `file`, so the secret never lands under an inherited or old ACL, or in another hard link's inode. */
 export function writeSecretFile(file: string, data: string, restrict: (tmp: string) => void): void {
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = tempNameFor(file);
   fs.rmSync(tmp, { force: true });
   try {
     const fd = fs.openSync(tmp, 'wx', 0o600);

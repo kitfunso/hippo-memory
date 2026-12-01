@@ -12,11 +12,9 @@ beforeEach(() => {
   fs.writeFileSync(file, 'old');
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-const tmpOf = (target: string): string => `${target}.${process.pid}.tmp`;
 
 describe('writeSecretFile', () => {
-  it('replaces a stale temp file of this process and restricts the new one while it is empty', () => {
-    fs.writeFileSync(tmpOf(file), 'stale');
+  it('restricts the new temp file while it is empty', () => {
     const sizes: number[] = [];
 
     writeSecretFile(file, 'secret\n', (tmp) => sizes.push(fs.statSync(tmp).size));

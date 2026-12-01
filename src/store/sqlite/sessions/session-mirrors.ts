@@ -56,8 +56,10 @@ export function writeActiveTaskMirror(
     body.push(`## Session`, snapshot.sessionId, '');
   }
 
+  const text = `${fm}\n\n${body.join('\n')}`;
+  if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8') === text) return;
   fs.mkdirSync(path.dirname(filePath), PRIVATE_DIR);
-  writeMirror(filePath, `${fm}\n\n${body.join('\n')}`);
+  writeMirror(filePath, text);
 }
 
 export function removeActiveTaskMirror(hippoRoot: string, tenantId: string): void {

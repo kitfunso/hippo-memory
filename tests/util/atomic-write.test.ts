@@ -6,9 +6,12 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileAtomic } from '../../src/host/atomic-write.js';
 import { errorCode } from '../../src/base/util/log.js';
+import { escapeRegex } from '../../src/base/util/escape.js';
 
 const WINDOWS = process.platform === 'win32';
 const NEW_TEXT = 'new content';
+
+const tempOf = (target: string): RegExp => new RegExp(String.raw`^${escapeRegex(target)}(\.\d+){3}\.tmp$`);
 
 let dir: string;
 let file: string;
@@ -59,7 +62,7 @@ describe('writeFileAtomic through the rename path', () => {
 
     const expected: Step[] = [
       { op: 'flush file', bytes: Buffer.byteLength(NEW_TEXT) },
-      { op: 'rename', from: `${file}.${process.pid}.tmp`, to: file },
+      { op: 'rename', from: expect.stringMatching(tempOf(file)), to: file },
     ];
     if (!WINDOWS) expected.push({ op: 'flush folder' });
     expect(steps).toEqual(expected);
@@ -76,7 +79,7 @@ describe('writeFileAtomic through the rename path', () => {
 
     expect(steps.slice(0, 2)).toEqual([
       { op: 'flush file', bytes: Buffer.byteLength(NEW_TEXT) },
-      { op: 'rename', from: `${created}.${process.pid}.tmp`, to: created },
+      { op: 'rename', from: expect.stringMatching(tempOf(created)), to: created },
     ]);
     expect(fs.readFileSync(created, 'utf8')).toBe(NEW_TEXT);
   });

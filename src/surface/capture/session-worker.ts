@@ -23,6 +23,7 @@ import { blockHash } from '../../base/util/token-text.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { tempNameFor } from '../../host/temp-name.js';
 
 /** A turn close runs after each reply; a full close runs once, when the session ends. */
 export type WorkerMode = 'turn' | 'full';
@@ -240,7 +241,7 @@ export function saveTurnPosition(
     position: turnPosition(turns),
     updatedAt: new Date().toISOString(),
   };
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = tempNameFor(file);
   try {
     fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
     fs.writeFileSync(tmp, JSON.stringify(cursor));
@@ -252,7 +253,7 @@ export function saveTurnPosition(
   }
 }
 
-const CURSOR_TMP = /\.cursor\.json\.\d+\.tmp$/;
+const CURSOR_TMP = /\.cursor\.json\.\d+(?:\.\d+)*\.tmp$/;
 const CURSOR_MAX_AGE_MS = 30 * DAY_MS;
 const LOCK_DB = '.lock.db';
 

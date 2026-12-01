@@ -15,6 +15,7 @@ import { envHealthProbeMs } from '../../base/util/env.js';
 import { isJsonObject, parseJson } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { pidAlive } from '../../host/pid-alive.js';
+import { tempNameFor } from '../../host/temp-name.js';
 import { tryParseUrl } from '../../base/util/net.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 
@@ -309,7 +310,7 @@ export function writePidfile(
   opts: { port: number; url: string; startedAt: string },
 ): void {
   const path = join(hippoRoot, PIDFILE);
-  const tmp = `${path}.tmp.${process.pid}`;
+  const tmp = tempNameFor(path);
   const info: ServerInfo = {
     schema: 1,
     pid: process.pid,

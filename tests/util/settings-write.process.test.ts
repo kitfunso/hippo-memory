@@ -208,15 +208,25 @@ describe.skipIf(ROOT)('a read-only settings.json', () => {
     expect(fs.readdirSync(path.dirname(file))).toEqual(['settings.json']);
   });
 
-  // A write that dies half way leaves its temp file; a stale read-only one at the temp name makes the temp write fail, so the file is written in place.
   it('removes the temp file when writing it fails, and writes the settings in place instead', () => {
     const file = seed();
-    const tmp = `${fs.realpathSync(file)}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, 'stale', { mode: 0o444 });
+    const open = fs.openSync.bind(fs);
+    vi.spyOn(fs, 'openSync').mockImplementation((target, flags, mode) => {
+      if (String(target).endsWith('.tmp')) {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      }
+      return open(target, flags, mode);
+    });
+    syncBuiltinESMExports();
 
-    expect(installJsonHooks('claude-code').installedSessionEnd).toBe(true);
+    try {
+      expect(installJsonHooks('claude-code').installedSessionEnd).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    }
 
-    expect(fs.existsSync(tmp)).toBe(false);
+    expect(fs.readdirSync(path.dirname(file)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.SessionEnd).toHaveLength(1);
   });
 });
