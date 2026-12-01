@@ -16,8 +16,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { gitEnv } from '../lib/git-env.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 import {
   advance,
   entryProblems,
@@ -573,7 +574,7 @@ function main() {
   process.exitCode = done.results.length === 0 ? 2 : exitCodeOf(done.results);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   try {
     main();
   } catch (err) {

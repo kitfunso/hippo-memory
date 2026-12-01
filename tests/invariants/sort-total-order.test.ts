@@ -77,7 +77,12 @@ const SITES = new Map(
 async function comparatorAt<T>(key: string, argument: string): Promise<Order<T>> {
   const site = SITES.get(key);
   expect(site?.argument).toBe(argument);
-  return sourceExpression<Order<T>>({ file: site!.file, argument: site!.argument!, local: site!.local });
+  return sourceExpression<Order<T>>({
+    file: site!.file,
+    argument: site!.argument!,
+    local: site!.local,
+    unsupported: site!.unsupported,
+  });
 }
 
 const ONE = [3];

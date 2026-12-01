@@ -2,8 +2,9 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { gitEnv } from '../lib/git-env.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const SLASH = new Set(['ts', 'tsx', 'mts', 'mjs', 'cjs', 'js', 'astro', 'css']);
 const HASH = new Set(['py', 'sh', 'ps1', 'yml', 'yaml']);
@@ -130,4 +131,4 @@ function main() {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();
+if (isMainModule(import.meta.url)) process.exitCode = main();
