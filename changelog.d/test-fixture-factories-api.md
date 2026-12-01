@@ -1,0 +1,3 @@
+### Changed
+
+- **Three `tests/api` files build their repeated fixtures through typed factories.** Each file keeps its factory after its imports, and every copy of the same object literal becomes a call that passes only the keys that differ. A factory returns the type that the literal had at its use site, so the type check still sees the same objects, and its parameter type does not let `undefined` into a required key. A key goes in the defaults only if every copy holds the same literal for it and no test in the file names it, reads it, asserts its value or queries by it; every other key is passed at the call. The suite lists the same 10,534 tests in the same per-file order, and the tests code is 23 counted lines shorter. No source file changes.

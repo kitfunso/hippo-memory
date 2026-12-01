@@ -4,7 +4,7 @@ import { adminActor, ConflictError, NotFoundError, conflictResolve } from '../..
 import { handleResolve } from '../../src/surface/cli/conflicts.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import type { MemoryEntry, CreateMemoryOptions } from '../../src/base/memory/entry.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
@@ -13,6 +13,11 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
+
+const createMemoryOptions = (o: Partial<CreateMemoryOptions> = {}): Partial<CreateMemoryOptions> => ({
+  baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+  ...o,
+});
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
@@ -32,14 +37,8 @@ interface Pair {
 }
 
 async function seedPair(): Promise<Pair> {
-  const a = createMemory('deploys run from the main branch', {
-    baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-    tenantId: TENANT,
-  });
-  const b = createMemory('deploys never run from the main branch', {
-    baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-    tenantId: TENANT,
-  });
+  const a = createMemory('deploys run from the main branch', createMemoryOptions({ tenantId: TENANT }));
+  const b = createMemory('deploys never run from the main branch', createMemoryOptions({ tenantId: TENANT }));
   writeEntry(root, a);
   writeEntry(root, b);
   replaceDetectedConflicts(root, [
@@ -52,10 +51,7 @@ async function seedPair(): Promise<Pair> {
 
 /** `b` superseded by a fresh row, so the pair no longer holds two live memories. */
 function supersedeB({ b }: Pair): void {
-  const successor = createMemory('deploys run from a release branch', {
-    baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-    tenantId: TENANT,
-  });
+  const successor = createMemory('deploys run from a release branch', createMemoryOptions({ tenantId: TENANT }));
   writeEntry(root, successor);
   writeEntry(root, { ...b, supersededBy: successor.id, kind: 'superseded' });
 }
