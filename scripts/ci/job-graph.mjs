@@ -46,8 +46,10 @@ function tokenize(source) {
 }
 
 function statusChecks(needs) {
-  const success = needs.includes('skipped') ? false : needs.includes('conditional') ? UNKNOWN : true;
-  return { called: false, values: { always: true, success, failure: false, cancelled: false } };
+  const states = needs.map((need) => need.status);
+  const success = states.includes('skipped') ? false : states.includes('conditional') ? UNKNOWN : true;
+  const failure = needs.some((need) => need.live) ? UNKNOWN : false;
+  return { called: false, values: { always: true, success, failure, cancelled: UNKNOWN } };
 }
 
 function call(name, args, status) {
@@ -165,7 +167,7 @@ const worst = (a, b) =>
   a === 'skipped' || b === 'skipped' ? 'skipped' : a === 'conditional' || b === 'conditional' ? 'conditional' : 'run';
 
 function ifStatus(field, lookup, needs) {
-  const implicit = needs.reduce(worst, 'run');
+  const implicit = needs.map((need) => need.status).reduce(worst, 'run');
   if (field === undefined) return implicit;
   const status = statusChecks(needs);
   const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup, status);
@@ -196,7 +198,7 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
   };
   const jobEntries = (id) => {
     const job = jobs[id];
-    const needs = [job.needs ?? []].flat().map((need) => resolve(need).status);
+    const needs = [job.needs ?? []].flat().map((need) => resolve(need));
     const statuses = [];
     const entries = expandMatrix(job.strategy, event).flatMap((combo) => {
       const lookup = contextOf(event, combo);
@@ -211,7 +213,7 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
       : statuses.every((s) => s === 'skipped')
         ? 'skipped'
         : 'conditional';
-    return { entries, status };
+    return { entries, status, live: status !== 'skipped' || needs.some((need) => need.live) };
   };
   return Object.keys(jobs).flatMap((id) => resolve(id).entries);
 }

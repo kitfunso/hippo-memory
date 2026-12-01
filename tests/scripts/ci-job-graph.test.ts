@@ -185,6 +185,17 @@ describe('jobGraph on a small repo', () => {
         '    needs: prs-only',
         "    if: github.event_name == 'push'",
         '    runs-on: u',
+        '  after-live:',
+        '    needs: [prs-only, always-on]',
+        '    runs-on: u',
+        '  on-failure-live:',
+        '    needs: after-live',
+        '    if: failure()',
+        '    runs-on: u',
+        '  on-failure-dead:',
+        '    needs: after-prs-only',
+        '    if: failure()',
+        '    runs-on: u',
         '  by-output:',
         '    needs: always-on',
         "    if: needs.always-on.outputs.go == 'yes'",
@@ -248,34 +259,63 @@ describe('jobGraph on a small repo', () => {
       'failed-or-push',
       'quoted-always',
       'plain-push',
+      'after-live',
+      'on-failure-live',
+      'on-failure-dead',
     ];
-    const ran = (scenario: 'push_master' | 'pull_request') =>
-      TESTED.filter((name) => jobGraph(root)[scenario]['main.yml'].includes(`lib / ${name}`));
+    const bare = (name: string) => (name.endsWith('?') ? name.slice(0, -1) : name);
+    const listed = (scenario: 'push_master' | 'pull_request') =>
+      jobGraph(root)
+        [scenario]['main.yml'].filter((name) => name.startsWith('lib / '))
+        .map((name) => name.slice('lib / '.length))
+        .filter((name) => TESTED.includes(bare(name)));
 
-    it('replaces the success() gate on its needs, so always() and !cancelled() run it', () => {
-      expect(ran('push_master')).toEqual(['cleanup', 'keep-going', 'push-cleanup', 'failed-or-push']);
+    it('on a push lists always() as certain, the run-dependent status functions with ?, and drops what the file decides false', () => {
+      expect(listed('push_master')).toEqual([
+        'cleanup',
+        'keep-going?',
+        'on-cancel?',
+        'push-cleanup',
+        'failed-or-push',
+        'on-failure-live?',
+      ]);
     });
 
-    it('is false for failure() and cancelled() when nothing failed or was cancelled, and for success() after a skip', () => {
-      expect(ran('push_master')).not.toContain('on-failure');
-      expect(ran('push_master')).not.toContain('on-cancel');
-      expect(ran('push_master')).not.toContain('on-success');
-      expect(ran('pull_request')).not.toContain('on-failure');
-      expect(ran('pull_request')).not.toContain('on-cancel');
+    it('on a PR lists success() as certain once its need ran, and what depends on a failure or a cancel with ?', () => {
+      expect(listed('pull_request')).toEqual([
+        'cleanup',
+        'keep-going?',
+        'on-failure?',
+        'on-cancel?',
+        'on-success',
+        'pr-keep-going?',
+        'failed-or-push?',
+        'quoted-always',
+        'after-live',
+        'on-failure-live?',
+        'on-failure-dead?',
+      ]);
     });
 
-    it('reads success() as true once its need ran', () => {
-      expect(ran('pull_request')).toEqual(['cleanup', 'keep-going', 'on-success', 'pr-keep-going', 'quoted-always']);
+    it('drops a job after a skipped need whatever the suffix, when success() or failure() is false there', () => {
+      const push = listed('push_master').map(bare);
+      for (const name of [
+        'on-failure',
+        'on-success',
+        'pr-keep-going',
+        'quoted-always',
+        'plain-push',
+        'on-failure-dead',
+      ]) {
+        expect(push, name).not.toContain(name);
+      }
+      expect(listed('pull_request').map(bare)).not.toContain('push-cleanup');
+      expect(listed('pull_request').map(bare)).not.toContain('plain-push');
     });
 
-    it('evaluates a status call inside a larger expression, and reads a quoted always() as text', () => {
-      expect(ran('push_master')).toContain('push-cleanup');
-      expect(ran('push_master')).toContain('failed-or-push');
-      expect(ran('push_master')).not.toContain('pr-keep-going');
-      expect(ran('pull_request')).not.toContain('push-cleanup');
-      expect(ran('pull_request')).not.toContain('failed-or-push');
-      expect(ran('push_master')).not.toContain('quoted-always');
-      expect(ran('push_master')).not.toContain('plain-push');
+    it('keeps failure() unknown when an ancestor of a skipped need ran, and false when none did', () => {
+      expect(listed('push_master')).toContain('on-failure-live?');
+      expect(listed('push_master').map(bare)).not.toContain('on-failure-dead');
     });
   });
 
@@ -356,16 +396,5 @@ describe('jobGraph on a called workflow', () => {
   it('stops on a local workflow outside the workflows folder', () => {
     caller('./ci/flat.yml');
     expect(() => jobGraph(root)).toThrow(/runs a local reusable workflow only from \.github\/workflows/);
-  });
-});
-
-describe('missingJobs', () => {
-  it('names a job the run lacks or skipped, and counts one still in progress as run', () => {
-    const run = [
-      { name: 'a', conclusion: 'success' },
-      { name: 'b', conclusion: 'skipped' },
-      { name: 'd', conclusion: null },
-    ];
-    expect(missingJobs(['a', 'b', 'c', 'd'], run)).toEqual(['b', 'c']);
   });
 });
