@@ -8,7 +8,14 @@ import { spawn } from 'node:child_process';
 import type { HookRuntime } from '../../base/session/capture-contract.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
 import { sessionPilotArm } from '../../api/pilot-arm.js';
-import { cliDetached, cliFolder, cliInfra, cliLedgerReach, cliSyncOptions } from './api-context.js';
+import {
+  cliDetached,
+  cliFolder,
+  cliInfra,
+  cliLedgerReach,
+  cliSyncOptions,
+  cliHost,
+} from './api-context.js';
 import { detachedEmbedder } from '../../api/embeddings.js';
 import type { CaptureTarget } from '../capture/command.js';
 import type { WorkerMode } from '../capture/session-worker.js';
@@ -22,7 +29,6 @@ import {
 import { importAtSessionEnd } from '../../api/agent-memories.js';
 import type { HeldLog } from '../../api/session-end.js';
 import { currentMachine } from '../../infra/machine.js';
-import { cliHost } from './cli-host.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
 import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';

@@ -1,4 +1,4 @@
-import { HOOK_AUDIENCE } from '../../base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../base/scope/api-key.js';
 import { StoreNotPortedError } from '../../base/util/store-blocked.js';
 import type { Context } from '../types.js';
 import {

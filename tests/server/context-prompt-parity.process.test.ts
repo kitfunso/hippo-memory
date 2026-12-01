@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adminActor, authCreateHookKey } from '../../src/api/index.js';
+import { adminActor } from '../../src/api/index.js';
+import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { blockHash, estimateTokens } from '../../src/base/util/token-text.js';
 import type { ServerHandle } from '../../src/server.js';

@@ -77,7 +77,9 @@ async function mintApiKey(
   opts: api.AuthCreateOptions,
 ): Promise<api.AuthCreateResult> {
   try {
-    return await (hook ? api.authCreateHookKey(ctx, opts) : api.authCreate(ctx, opts));
+    if (!hook) return await api.authCreate(ctx, opts);
+    const { authCreateHookKey } = await import('../../api/auth/hook-key.js');
+    return await authCreateHookKey(ctx, opts);
   } catch (err) {
     if (!(err instanceof api.BadRequestError)) throw err;
     fail(`hippo auth create: ${err.message} (--ttl-days, --no-expiry).`);

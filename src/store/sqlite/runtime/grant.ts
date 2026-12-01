@@ -5,6 +5,7 @@ import type { StoreRules } from '../../../base/ports/infra.js';
 import type { DbGrant, RequestStores } from '../../../db/index.js';
 import { mintDbGrant } from '../../../db/grant.js';
 import type { StoreRuntime } from '../../../db/store-runtime.js';
+import { globalRootIn } from '../../../host/agent-homes.js';
 
 /** How a store opens hippo.db, beside the rules it scores by. */
 export interface SqliteStoreOptions extends StoreRules {
@@ -26,7 +27,9 @@ export interface HandleOptions extends SqliteStoreOptions {
   readonly workerOnly?: boolean;
 }
 
-export function grantFor({ runtime, session, workerOnly, globalRoot }: HandleOptions): DbGrant {
+export function grantFor(opts: HandleOptions): DbGrant {
+  const globalRoot = globalRootIn('grantFor', opts);
+  const { runtime, session, workerOnly } = opts;
   return mintDbGrant({
     runtime: session?.runtime ?? runtime,
     session,

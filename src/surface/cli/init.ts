@@ -14,7 +14,7 @@ import { initMemoryStore } from '../../api/store-init.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
-import { cliApiContext, cliInitGlobal, cliSyncOptions } from './api-context.js';
+import { cliApiContext, cliInitGlobal, cliSyncOptions, cliHost } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import {
@@ -23,7 +23,6 @@ import {
   importUserMemories,
 } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
-import { cliHost } from './cli-host.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
 import { registerWorkspace } from '../../host/workspace-registry.js';
 import {

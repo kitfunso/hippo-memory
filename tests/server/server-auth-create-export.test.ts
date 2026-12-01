@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { authCreate, authCreateHookKey, ForbiddenError, type Context } from '../../src/server.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { sqliteStore, StoreBusyError, type HippoStore } from '../../src/entry/store-kit.js';
 import { validateApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';

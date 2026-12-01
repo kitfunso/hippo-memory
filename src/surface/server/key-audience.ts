@@ -1,5 +1,5 @@
 import { HttpError } from '../../base/errors/http-errors.js';
-import { isHookAudienceKey, type AudienceIdentity } from '../../base/scope/hook-audience.js';
+import { isHookAudienceKey, type AudienceIdentity } from '../../base/scope/api-key.js';
 
 export type KeyAudience = 'api' | 'prompt-hook';
 

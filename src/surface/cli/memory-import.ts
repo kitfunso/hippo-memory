@@ -6,7 +6,6 @@ import { hippoHomeDir } from '../../host/agent-homes.js';
 import { embedCoverage, memoryEmbedMissing } from '../../api/embeddings.js';
 import { importAtSessionEnd, importForStore } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
-import { cliHost } from './cli-host.js';
 import { detailLines } from '../../base/memory/agent-memory-report.js';
 import { withoutCaptureTags } from '../../base/memory/entry.js';
 import {
@@ -27,6 +26,7 @@ import {
   cliStoreBatch,
   cliSyncOptions,
   type CliContext,
+  cliHost,
 } from './api-context.js';
 import { printError } from './output.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';

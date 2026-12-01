@@ -4,8 +4,7 @@ import { importSessionFolder } from '../../../api/agent-memories.js';
 import { summaryLine } from '../../../base/memory/agent-memory-report.js';
 import { isInitialized } from '../../../host/project-identity.js';
 import { currentMachine } from '../../../infra/machine.js';
-import { cliHost } from '../cli-host.js';
-import { cliSyncOptions } from '../api-context.js';
+import { cliSyncOptions, cliHost } from '../api-context.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
 import {
   appendSessionEndCloseLog,

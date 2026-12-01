@@ -5,11 +5,11 @@ import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../../../base/u
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { processHomes } from '../../../host/agent-homes.js';
 import { currentMachine } from '../../../infra/machine.js';
-import { cliHost } from '../cli-host.js';
 import { defaultNoteWrittenLogPath } from '../../hooks-install/rules/shared.js';
 import { readHookStdin } from '../stdin.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
 import { startNoteImport } from './note-import-worker.js';
+import { cliHost } from '../api-context.js';
 
 /** What a Write or Edit payload names: the file written and the session it came from. */
 interface WrittenFile {

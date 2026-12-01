@@ -8,6 +8,7 @@ import { assertStoreFolder, openHippoDbReadOnly } from './open.js';
 import { SESSION_OPEN, type RequestStores } from './request-stores.js';
 import type { StoreRuntime } from './store-runtime.js';
 import { SqliteBlockedError } from './sqlite-blocked.js';
+import { requireGlobalRoot } from '../host/agent-homes.js';
 
 const MINT = Symbol('hippo.db grant');
 
@@ -39,7 +40,7 @@ export class DbGrant {
     this.#runtime = scope.runtime;
     this.#session = scope.session;
     this.#workerOnly = scope.workerOnly;
-    this.#globalRoot = scope.globalRoot;
+    this.#globalRoot = requireGlobalRoot('mintDbGrant', scope.globalRoot);
   }
 
   get runtime(): StoreRuntime | undefined {

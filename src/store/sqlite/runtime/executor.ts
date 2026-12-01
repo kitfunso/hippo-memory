@@ -23,6 +23,7 @@ import {
   STORE_SETUP_OP,
   type WorkerInit,
 } from './worker-ops.js';
+import { globalRootIn } from '../../../host/agent-homes.js';
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
@@ -188,6 +189,7 @@ class WorkerPool implements SqliteExecutor {
   #setup: 'none' | 'running' | 'done' = 'none';
 
   constructor(hippoRoot: string, opts: ExecutorOptions) {
+    this.#globalRoot = globalRootIn('createSqliteExecutor', opts);
     this.#hippoRoot = hippoRoot;
     this.#busyWaitMs = opts.busyWaitMs ?? SERVER_DB_WAIT_MS;
     this.#queueMax = opts.queueMax ?? DEFAULT_QUEUE_MAX;
@@ -196,7 +198,6 @@ class WorkerPool implements SqliteExecutor {
     this.#vectorGraphMaxVectors = opts.vectorGraphMaxVectors;
     this.#rules = { strength: opts.strength, fakeNowMs: opts.fakeNowMs };
     this.#runtime = opts.runtime;
-    this.#globalRoot = opts.globalRoot;
     this.#sealed = opts.sealed === true;
     this.#readOnly = opts.readOnly === true || this.#sealed;
     if (this.#readOnly) this.#setup = 'done';

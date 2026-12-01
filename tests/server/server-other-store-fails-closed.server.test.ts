@@ -17,7 +17,7 @@ import {
   type HippoStore,
 } from '../../src/entry/store-kit.js';
 import { V1_ROWS } from '../_helpers/v1-route-rows.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import {
   requestLine,

@@ -6,6 +6,7 @@ import type { ProjectIdentity } from '../base/scope/project-identity.js';
 import { configReader, sharedStoreCheck } from './config-file.js';
 import { walkIdentity, type RemoteRule } from './project-identity.js';
 import { realpathOfNearest } from './real-path.js';
+import { requireGlobalRoot } from './agent-homes.js';
 
 export interface Host {
   /** The project `dir` belongs to; each path is walked once while the global remote rule stays
@@ -26,6 +27,7 @@ const IDENTITY_CACHE_MAX = 1_000;
 /** A root's Host: a CLI command, a server, an MCP host or a store object each build one and drop
  * it with themselves. */
 export function createHost(globalRoot: string): Host {
+  requireGlobalRoot('createHost', globalRoot);
   const globalConfig = configReader();
   const globalReal = realpathOfNearest(globalRoot);
   const remoteOn: RemoteRule = () => globalConfig(globalRoot).projectIdentity.remote;
@@ -54,10 +56,11 @@ export function createHost(globalRoot: string): Host {
 export function hostsByGlobal(): (globalRoot: string) => Host {
   const hosts = new Map<string, Host>();
   return (globalRoot) => {
-    const kept = hosts.get(globalRoot);
+    const real = realpathOfNearest(requireGlobalRoot('hostsByGlobal', globalRoot));
+    const kept = hosts.get(real);
     if (kept !== undefined) return kept;
-    const host = createHost(globalRoot);
-    hosts.set(globalRoot, host);
+    const host = createHost(real);
+    hosts.set(real, host);
     return host;
   };
 }

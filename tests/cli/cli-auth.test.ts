@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
 

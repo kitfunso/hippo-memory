@@ -9,8 +9,7 @@ import { copilotPaths, installCopilot, isCopilotCliPresent } from '../hooks-inst
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
-import { cliHost } from './cli-host.js';
-import { cliSyncOptions } from './api-context.js';
+import { cliSyncOptions, cliHost } from './api-context.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import {

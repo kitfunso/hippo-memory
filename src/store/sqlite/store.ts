@@ -1,6 +1,7 @@
 // The built-in SQLite adapter behind the store port.
 import { countAmbient } from './recall/ambient.js';
 import type { SqliteStoreOptions } from './runtime/grant.js';
+import { globalRootIn } from '../../host/agent-homes.js';
 import { ambientRefusal } from '../../base/scope/read-admission.js';
 import { readApiKeyRecord } from './keys/auth.js';
 import { existsSync } from 'node:fs';
@@ -274,9 +275,11 @@ export function sqliteDiagnosticsStore(
 // Non-enumerable, so a caller's spread copy of the store is not reopened as sqliteStore's own.
 const REOPEN = Symbol('sqliteStore reopen');
 
+type Reopening = Pick<SqliteStoreOptions, 'session'> | Pick<SqliteStoreOptions, 'globalRoot'>;
+
 /** A store sqliteStore built, with how to build it again on one session's handles. */
 interface Reopenable {
-  readonly [REOPEN]: (session: RequestStores) => HippoStore & StoreGroups;
+  readonly [REOPEN]: (over: Reopening) => HippoStore & StoreGroups;
 }
 
 function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
@@ -286,9 +289,9 @@ function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
 /** The built-in store on hippo.db under `hippoRoot`, scored by `opts`' rules and opened with its
  * runtime and session. */
 export function sqliteStore(hippoRoot: string, opts: SqliteStoreOptions): HippoStore & StoreGroups {
+  globalRootIn('sqliteStore', opts);
   const store = asHippoDb(sqliteStoreOn(handlesOf(hippoRoot, opts)));
-  const reopen: Reopenable[typeof REOPEN] = (session) =>
-    sqliteStore(hippoRoot, { ...opts, session });
+  const reopen: Reopenable[typeof REOPEN] = (over) => sqliteStore(hippoRoot, { ...opts, ...over });
   Object.defineProperty(store, REOPEN, { value: reopen });
   return store;
 }
@@ -298,7 +301,12 @@ export function sqliteStore(hippoRoot: string, opts: SqliteStoreOptions): HippoS
 export function inSqliteSession<S extends HippoStore>(store: S, session: RequestStores): S {
   // SAFETY: only sqliteStore's own result carries the reopen, which builds that same store on
   // another session.
-  return isReopenable(store) ? (store[REOPEN](session) as S) : store;
+  return isReopenable(store) ? (store[REOPEN]({ session }) as S) : store;
+}
+
+export function onSqliteGlobal<S extends HippoStore>(store: S, globalRoot: string): S {
+  // SAFETY: as inSqliteSession, the reopen builds the same store with only its global folder set.
+  return isReopenable(store) ? (store[REOPEN]({ globalRoot }) as S) : store;
 }
 
 const contextReadsBodies: Bodies<Omit<ContextReads, 'ambientTallies' | 'contextCandidates'>> = {

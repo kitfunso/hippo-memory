@@ -21,6 +21,7 @@ import { hostClock } from '../../../host/clock.js';
 import { bindHandleClock } from './handle-clock.js';
 import { createHost } from '../../../host/host.js';
 import { grantFor, type HandleOptions, type SqliteStoreOptions } from './grant.js';
+import { globalRootIn } from '../../../host/agent-homes.js';
 
 /** Creates the store, or finishes one partly made; `opts` is what the store that asks opens
  * with. */
@@ -103,6 +104,7 @@ export async function onHandleAsync<T>(
 /** The files of the store under `hippoRoot`, with a Host of their own: a store object keeps its
  * folder's walk. */
 export function storeFilesOf(hippoRoot: string, opts: HandleOptions): StoreFiles {
+  globalRootIn('storeFilesOf', opts);
   const strength = withLossAversion(opts.strength ?? PRODUCTION_STRENGTH, opts.lossAversionRatio);
   const grant = grantFor(opts);
   return {

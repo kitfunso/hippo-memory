@@ -8,13 +8,15 @@ import { initStore } from '../../dist/entry/testing.js';
 import { loadConfig } from '../../dist/host/config-file.js';
 import { extractGraph } from '../../dist/domain/graph/extract.js';
 import { sqliteStore } from '../../dist/store/sqlite/store.js';
+import { hippoHomeDir } from '../../dist/host/agent-homes.js';
 import { saveCustomerNote, saveDecision, savePolicy, saveProjectBrief } from '../../dist/entry/testing.js';
 
+const globalRoot = hippoHomeDir();
 const home = mkdtempSync(join(tmpdir(), 'hippo-e3-xobj-'));
 mkdirSync(join(home, '.hippo'), { recursive: true });
 initStore(home);
 const T = 'default';
-const objects = sqliteStore(home).objects;
+const objects = sqliteStore(home, { globalRoot }).objects;
 const intended = new Set(); // `${srcName}=>${tgtName}` genuine references
 
 async function decRef(text, srcName, tgtName) { await saveDecision(objects, loadConfig(home).defaultHalfLifeDays, T, { decisionText: text }); if (tgtName) intended.add(`${srcName}=>${tgtName}`); }
@@ -43,8 +45,8 @@ intended.add('audit-svc=>DataRetention');
 await decRef('the team is retrying flaky steps', 'd-retry', null);   // "retry" not a name; "retrying" != RetryBudget
 await decRef('we refactored the core scheduler module', 'd-core', null); // "core" the generic word -> FALSE if it matches the "Core" customer
 
-const r = await extractGraph(sqliteStore(home), T);
-const graph = await sqliteStore(home).graphReads.graphRows(T, { limit: 1000 });
+const r = await extractGraph(sqliteStore(home, { globalRoot }), T);
+const graph = await sqliteStore(home, { globalRoot }).graphReads.graphRows(T, { limit: 1000 });
 const nameById = new Map(graph.entities.map((e) => [e.id, e.name]));
 const edges = graph.relations.filter((x) => x.relType === 'references');
 let truthy = 0, falsy = 0; const falseEdges = [];

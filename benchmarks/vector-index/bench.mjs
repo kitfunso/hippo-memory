@@ -14,6 +14,7 @@ import { saveVectorGraphFile } from '../../dist/store/sqlite/vectors/vector-grap
 import { graphFilePath } from '../../dist/db/vector-graph-file.js';
 import { sqliteStore } from '../../dist/store/sqlite/store.js';
 import { grantFor } from '../../dist/store/sqlite/runtime/grant.js';
+import { hippoHomeDir } from '../../dist/host/agent-homes.js';
 import { closeHippoDb, openHippoDb, setMeta } from '../../dist/db/index.js';
 import { EMBEDDING_MODEL_META_KEY, upsertVectors } from '../../dist/db/vector-store.js';
 import { createMemory } from '../../dist/entry/memory.js';
@@ -24,6 +25,7 @@ import { ALL_TENANTS } from '../../dist/base/util/tenant.js';
 
 const N = Number(process.env.N ?? 20000);
 const MODE = process.env.MODE ?? 'store';
+const globalRoot = hippoHomeDir();
 const DIM = 384;
 const K = 10;
 const QUERIES = 50;
@@ -102,7 +104,7 @@ async function timed(fn) {
 const spec = (tenantId) => ({ tenantId, scope: { mode: 'default-deny' }, includeSuperseded: false });
 
 async function builtGraphs(root, db, n, query) {
-  const graphs = new VectorGraphs(root, grantFor({}), { threshold: n });
+  const graphs = new VectorGraphs(root, grantFor({ globalRoot }), { threshold: n });
   const build = await timed(async () => {
     await loadVectorCandidateEntriesAt(db, query, spec(ALL_TENANTS), graphs);
     await graphs.idle();
@@ -210,7 +212,7 @@ async function graphMode() {
 async function oneshotRead() {
   const { root, q } = JSON.parse(process.env.ONESHOT);
   const query = JSON.parse(fs.readFileSync(path.join(root, 'queries.json'), 'utf8'))[q];
-  const { vectors } = sqliteStore(root);
+  const { vectors } = sqliteStore(root, { globalRoot });
   // Opens the store first, so the timing holds the read alone.
   await vectors.stored('vectors', ['none']);
   const { out, took } = await timed(() => vectors.nearestEntries(query, spec(ALL_TENANTS)));
@@ -279,7 +281,7 @@ async function savedUnderWrites(root) {
   });
   const exited = new Promise((resolve) => child.on('exit', resolve));
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  const build = await timed(() => saveVectorGraphFile(root, { maxVectors: 200_000 }));
+  const build = await timed(() => saveVectorGraphFile(root, globalRoot, { maxVectors: 200_000 }));
   fs.writeFileSync(path.join(root, 'stop'), '');
   await exited;
   return { buildMs: build.took, writer: lastJson(out) };

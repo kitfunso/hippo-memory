@@ -20,6 +20,7 @@ import {
 } from './runtime/handles.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { readWrite, type StoreFiles } from './runtime/open.js';
+import type { SqliteStoreOptions } from './runtime/grant.js';
 import type { DatabaseSyncLike } from '../../db/index.js';
 import { listRecallEntries } from './recall/search-rows.js';
 import * as vectorIndex from './vectors/vector-index.js';
@@ -34,8 +35,11 @@ export { recordTokenUse, tokensBySession } from './ledger/token-ledger.js';
 const kitFiles = (hippoRoot: string): StoreFiles =>
   storeFilesOf(hippoRoot, { globalRoot: hippoHomeDir() });
 
-export function initStore(hippoRoot: string): void {
-  initStoreWith(hippoRoot, { globalRoot: hippoHomeDir() });
+export function initStore(
+  hippoRoot: string,
+  opts: Omit<SqliteStoreOptions, 'globalRoot'> & { readonly globalRoot?: string | undefined } = {},
+): void {
+  initStoreWith(hippoRoot, { ...opts, globalRoot: opts.globalRoot ?? hippoHomeDir() });
 }
 
 /** Write an entry to SQLite and refresh mirrors. `opts.actor` defaults to 'cli'. */

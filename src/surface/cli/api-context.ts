@@ -32,7 +32,7 @@ import {
   type StoreSession,
 } from '../open-store.js';
 import { cliGlobalRoot, cliRuntime } from './cli-runtime.js';
-import { cliHost } from './cli-host.js';
+import { hostsByGlobal, type Host } from '../../host/host.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import {
   envClefSettings,
@@ -52,6 +52,12 @@ import { rootInfra } from '../../infra/ports.js';
 import { serverNearestAsk } from './server-nearest.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 import { DetachedSet } from '../../base/util/detached-set.js';
+
+const hostFor = hostsByGlobal();
+
+export function cliHost(): Host {
+  return hostFor(cliGlobalRoot());
+}
 
 /** The CLI process's config reader: the stdio MCP server lives as long as its host, so each call
  * parses an unchanged config.json once. */

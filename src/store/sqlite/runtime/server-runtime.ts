@@ -8,7 +8,7 @@ import { createSqliteExecutor, type ExecutorOptions } from './executor.js';
 import { workerCounts } from './executor-counts.js';
 import { isHippoDbStore } from './hippo-db-stores.js';
 import { createStoreHolder, type StoreHolder } from './held-connection.js';
-import { inSqliteSession, sqliteReach } from '../store.js';
+import { inSqliteSession, onSqliteGlobal, sqliteReach } from '../store.js';
 import { runSqliteRequest } from './request-scope.js';
 import {
   type GlobalStores,
@@ -103,7 +103,7 @@ function servedStore(
   rules: ExecutorOptions,
 ): ServedStore {
   const storeDir = realpathOfNearest(hippoRoot);
-  if (given !== undefined) return { storeDir, store: given };
+  if (given !== undefined) return { storeDir, store: onSqliteGlobal(given, rules.globalRoot) };
   const own = workerSqliteStore(storeDir, createSqliteExecutor(storeDir, rules), rules);
   return { storeDir, store: own, own };
 }
