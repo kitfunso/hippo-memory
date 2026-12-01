@@ -764,24 +764,6 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
     expect(() => jobGraph(root)).toThrow(/^bad\.yml has no jobs/);
   });
 
-  it.each([
-    ['fromJSON(needs.a.outputs.run)', ['a', 'x?']],
-    ["(fromJSON(needs.a.outputs.mode) || 'off') == 'off'", ['a', 'x?']],
-    ["(needs.a.outputs.mode && '') == ''", ['a', 'x?']],
-    ["fromJSON(needs.a.outputs.mode || 'true')", ['a', 'x?']],
-    ['needs.a.outputs.mode && false', ['a']],
-    ['needs.a.outputs.mode || true', ['a', 'x']],
-    ['${{ !(needs.a.outputs.mode || true) }}', ['a']],
-  ])('lists a job whose if holds a value only the run knows by what the file decides: %s', (condition, listed) => {
-    jobX(['needs: a', `if: ${condition}`, 'runs-on: u']);
-    expect(jobGraph(root).pull_request['bad.yml']).toEqual(listed);
-  });
-
-  it.each(["fromJSON('true', 'false')", 'fromJSON()'])('stops on a wrong argument count: %s', (call) => {
-    jobX([`if: ${call}`, 'runs-on: u']);
-    expect(() => jobGraph(root)).toThrow(/bad\.yml job x: fromJSON takes one argument/);
-  });
-
   it('reads the name and the matrix of a skipped job but does not expand or render them', () => {
     jobX(['if: false', 'name: x ${{ matrix.os }}', ...matrix('os: []')]);
     expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a']);

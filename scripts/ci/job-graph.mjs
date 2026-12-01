@@ -4,9 +4,16 @@ import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
 const WORKFLOWS = '.github/workflows';
-const UNKNOWN = Symbol('unknown');
-const UNKNOWN_TRUE = Symbol('unknown, always truthy');
-const UNKNOWN_FALSE = Symbol('unknown, always falsy');
+class Unknown {
+  constructor(truth = null, fails = false) {
+    this.truth = truth;
+    this.fails = fails;
+  }
+}
+const UNKNOWN = new Unknown();
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$|^0x[0-9a-f]+$/i;
+const SPECIAL = /^[+-]?(?:infinity|nan)$/i;
+const UNSURE = Symbol('a string that .NET may read as a number');
 const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|(\d+(?:\.\d+)?))/y;
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
@@ -20,10 +27,30 @@ const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
 const STRATEGY_KEYS = ['fail-fast', 'matrix'];
 const NO_STATUS = Object.freeze({ called: false, values: {} });
 
-const known = (v) => v !== UNKNOWN && v !== UNKNOWN_TRUE && v !== UNKNOWN_FALSE;
+const known = (v) => !(v instanceof Unknown);
+const failing = (v) => v instanceof Unknown && v.fails;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const truthy = (v) => v !== false && v !== 0 && v !== '' && v != null;
-const truthiness = (v) => (known(v) ? truthy(v) : v === UNKNOWN ? UNKNOWN : v === UNKNOWN_TRUE);
+const truthiness = (v) => (known(v) ? truthy(v) : v.truth);
+const carry = (v, from) => (failing(from) && !failing(v) ? new Unknown(truthiness(v), true) : v);
+
+const isString = (v) => String(v) === v;
+
+function toNumber(v) {
+  if (v === null || v === '') return 0;
+  if (v === true || v === false) return Number(v);
+  if (Number(v) === v) return v;
+  if (!isString(v)) return NaN;
+  if (NUMBER.test(v)) return Number(v);
+  return NUMBER.test(v.trim()) || SPECIAL.test(v.trim()) ? UNSURE : NaN;
+}
+
+function looseEqual(l, r) {
+  if (isString(l) && isString(r)) return l.toLowerCase() === r.toLowerCase();
+  if (l instanceof Object && r instanceof Object) return l === r;
+  const [a, b] = [toNumber(l), toNumber(r)];
+  return a === UNSURE || b === UNSURE ? new Unknown() : a === b;
+}
 const isMap = (v) => v instanceof Object && !Array.isArray(v);
 
 function within(where, fn) {
@@ -80,7 +107,7 @@ function call(name, args, status) {
   }
   if (fn === 'fromjson') {
     if (args.length !== 1) throw new Error('fromJSON takes one argument');
-    return known(args[0]) ? JSON.parse(String(args[0])) : UNKNOWN;
+    return known(args[0]) ? JSON.parse(String(args[0])) : new Unknown(null, true);
   }
   throw new Error(`the function ${name} is outside what this script reads`);
 }
@@ -91,15 +118,19 @@ function evaluate(source, lookup, status = NO_STATUS) {
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
   const or = (l, r) => {
     const t = truthiness(l);
-    if (t === UNKNOWN) return truthiness(r) === true ? UNKNOWN_TRUE : UNKNOWN;
-    return t ? l : r;
+    if (t === null) return new Unknown(truthiness(r) === true ? true : null, failing(l) || failing(r));
+    return t ? l : carry(r, l);
   };
   const and = (l, r) => {
     const t = truthiness(l);
-    if (t === UNKNOWN) return truthiness(r) === false ? UNKNOWN_FALSE : UNKNOWN;
-    return t ? r : l;
+    if (t === null) return new Unknown(truthiness(r) === false ? false : null, failing(l) || failing(r));
+    return t ? carry(r, l) : l;
   };
-  const same = (l, r) => (known(l) && known(r) ? String(l).toLowerCase() === String(r).toLowerCase() : UNKNOWN);
+  const same = (l, r) => (known(l) && known(r) ? looseEqual(l, r) : new Unknown(null, failing(l) || failing(r)));
+  const not = (v) => {
+    const t = truthiness(v);
+    return t === null || failing(v) ? new Unknown(t === null ? null : !t, failing(v)) : !t;
+  };
 
   const primary = () => {
     const t = tokens[at++];
@@ -111,7 +142,7 @@ function evaluate(source, lookup, status = NO_STATUS) {
       if (!op(')')) throw new Error(`the expression ${source} has an open parenthesis`);
       return inner;
     }
-    if (t.op === '!') return ((v) => (truthiness(v) === UNKNOWN ? UNKNOWN : !truthiness(v)))(primary());
+    if (t.op === '!') return not(primary());
     if (!t.id) throw new Error(`the expression ${source} has a stray ${t.op}`);
     if (!op('(')) return Object.hasOwn(LITERALS, t.id) ? LITERALS[t.id] : lookup(t.id);
     const args = [];
@@ -125,7 +156,7 @@ function evaluate(source, lookup, status = NO_STATUS) {
     let left = primary();
     for (let o = op('==', '!='); o; o = op('==', '!=')) {
       const r = same(left, primary());
-      left = known(r) ? (o === '==' ? r : !r) : UNKNOWN;
+      left = known(r) ? (o === '==' ? r : !r) : r;
     }
     return left;
   };
@@ -266,7 +297,7 @@ function ifStatus(field, lookup, needs) {
   if (field === undefined) return implicit;
   const status = statusChecks(needs);
   const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup, status);
-  const result = truthiness(v) === UNKNOWN ? 'conditional' : truthiness(v) ? 'run' : 'skipped';
+  const result = truthiness(v) === null || failing(v) ? 'conditional' : truthiness(v) ? 'run' : 'skipped';
   return status.called ? result : worst(result, implicit);
 }
 
