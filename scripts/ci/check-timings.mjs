@@ -23,12 +23,23 @@ function readJson(file, problems) {
   }
 }
 
+const isTimes = (value) =>
+  value instanceof Object && !Array.isArray(value) && Object.values(value).every(Number.isFinite);
+
 function inputs() {
   const problems = [];
   const timings = readJson(TIMINGS_FILE, problems);
   const listed = readJson(FILES_FILE, problems);
-  if (listed !== null && !(Array.isArray(listed) && listed.every((entry) => Boolean(entry?.file)))) {
-    problems.push(`${FILES_FILE} must hold the output of: npx vitest list --filesOnly --json`);
+  if (timings !== null && !isTimes(timings)) {
+    problems.push(`${TIMINGS_FILE} must map each test file to a time in milliseconds`);
+  }
+  if (
+    listed !== null &&
+    !(Array.isArray(listed) && listed.length > 0 && listed.every((entry) => Boolean(entry?.file)))
+  ) {
+    problems.push(
+      `${FILES_FILE} must hold the output of: npx vitest list --filesOnly --json, with at least one test file`,
+    );
   }
   if (problems.length > 0) {
     for (const problem of problems) console.error(`check-timings: ${problem}`);

@@ -481,6 +481,20 @@ describe('jobGraph on a job that its if or its needs skip', () => {
         '',
       ].join('\n'),
     );
+    writeFileSync(
+      join(root, WORKFLOWS, 'null-on-push.yml'),
+      [
+        'on: [pull_request, push]',
+        'jobs:',
+        '  only-pr:',
+        "    if: github.event_name == 'pull_request'",
+        '    runs-on: u',
+        '    strategy:',
+        '      matrix:',
+        "        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || 'null') }}",
+        '',
+      ].join('\n'),
+    );
   });
   afterAll(() => {
     rmSync(root, { recursive: true, force: true });
@@ -490,6 +504,62 @@ describe('jobGraph on a job that its if or its needs skip', () => {
     const graph = jobGraph(root);
     expect(graph.push_master['pr-only.yml']).toEqual(['lint']);
     expect(graph.pull_request['pr-only.yml']).toEqual(['lint', 'review (1)', 'review (2)', 'after-review (3)']);
+  });
+
+  it('does not decode the list of a skipped job, whose fromJSON GitHub never evaluates', () => {
+    const graph = jobGraph(root);
+    expect(graph.push_master['null-on-push.yml']).toEqual([]);
+    expect(graph.pull_request['null-on-push.yml']).toEqual(['only-pr (1)', 'only-pr (2)']);
+  });
+});
+
+describe('jobGraph on a reusable workflow that its caller skips', () => {
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'job-graph-caller-skip-'));
+    mkdirSync(join(root, WORKFLOWS), { recursive: true });
+    writeFileSync(
+      join(root, WORKFLOWS, 'main.yml'),
+      [
+        'on: [pull_request, push]',
+        'jobs:',
+        '  call:',
+        '    if: false',
+        '    uses: ./.github/workflows/inner.yml',
+        '',
+      ].join('\n'),
+    );
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const inner = (axis: string) =>
+    writeFileSync(
+      join(root, WORKFLOWS, 'inner.yml'),
+      [
+        'on: workflow_call',
+        'jobs:',
+        '  deep:',
+        '    runs-on: u',
+        '    strategy:',
+        '      matrix:',
+        `        part: ${axis}`,
+        '',
+      ].join('\n'),
+    );
+
+  it('does not decode the list of a job in the called workflow', () => {
+    inner("${{ fromJSON(github.event_name == 'workflow_call' && '[1]' || 'null') }}");
+    const graph = jobGraph(root);
+    expect(graph.pull_request['main.yml']).toEqual([]);
+    expect(graph.push_master['main.yml']).toEqual([]);
+    expect(graph.workflow_call['inner.yml']).toEqual(['deep (1)']);
+  });
+
+  it('still checks the form of an axis in the called workflow', () => {
+    inner('${{ fromJSON(\'["a"]\') }}');
+    expect(() => jobGraph(root)).toThrow(/inner\.yml job deep: the matrix axis part holds an expression/);
   });
 });
 

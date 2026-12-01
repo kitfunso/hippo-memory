@@ -167,29 +167,34 @@ function contextOf(event, needs) {
   };
 }
 
-function matrixList(matrix, key, event, what) {
+const NO_LIST = Object.freeze({ list: [] });
+
+function matrixSource(matrix, key, what) {
   const raw = matrix[key];
   const byEvent = Array.isArray(raw) ? null : BY_EVENT.exec(WRAPPED.exec(String(raw))?.[1] ?? '');
-  let list = raw;
-  if (byEvent) {
-    const [on, first, second] = byEvent.slice(1).map((part) => part.replaceAll("''", "'"));
-    list = within(what, () => JSON.parse((on.toLowerCase() === event && first) || second));
-  } else if (JSON.stringify(raw).includes('${{')) {
+  if (byEvent) return { what, parts: byEvent.slice(1).map((part) => part.replaceAll("''", "'")) };
+  if (JSON.stringify(raw).includes('${{')) {
     throw new Error(`${what} holds an expression, and this script reads only a list or ${BY_EVENT_FORM}`);
   }
-  if (!Array.isArray(list)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
+  if (!Array.isArray(raw)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
+  return { what, list: raw };
+}
+
+function matrixList({ what, list, parts }, event) {
+  if (!parts) return list;
+  const [on, first, second] = parts;
+  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event ? first : second));
+  if (!Array.isArray(decoded)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
+  return decoded;
+}
+
+function matrixMaps(source, event) {
+  const list = matrixList(source, event);
+  if (!list.every(isMap)) throw new Error(`${source.what} holds an entry that is not a map`);
   return list;
 }
 
-function matrixMaps(matrix, key, event) {
-  if (!Object.hasOwn(matrix, key)) return [];
-  const what = `the matrix ${key}`;
-  const list = matrixList(matrix, key, event, what);
-  if (!list.every(isMap)) throw new Error(`${what} holds an entry that is not a map`);
-  return list;
-}
-
-function readMatrix(strategy, event) {
+function readMatrix(strategy) {
   if (strategy === undefined) return null;
   if (!isMap(strategy)) throw new Error('the strategy is not a map');
   const other = Object.keys(strategy).find((k) => !STRATEGY_KEYS.includes(k));
@@ -198,10 +203,20 @@ function readMatrix(strategy, event) {
   const matrix = strategy.matrix;
   if (!isMap(matrix)) throw new Error('the matrix is not a map');
   const keys = Object.keys(matrix).filter((k) => k !== 'include' && k !== 'exclude');
+  const maps = (key) => (Object.hasOwn(matrix, key) ? matrixSource(matrix, key, `the matrix ${key}`) : NO_LIST);
   return {
-    axes: keys.map((key) => [key, matrixList(matrix, key, event, `the matrix axis ${key}`)]),
-    excluded: matrixMaps(matrix, 'exclude', event),
-    included: matrixMaps(matrix, 'include', event),
+    axes: keys.map((key) => [key, matrixSource(matrix, key, `the matrix axis ${key}`)]),
+    excluded: maps('exclude'),
+    included: maps('include'),
+  };
+}
+
+function resolveMatrix(read, event) {
+  if (!read) return null;
+  return {
+    axes: read.axes.map(([key, source]) => [key, matrixList(source, event)]),
+    excluded: matrixMaps(read.excluded, event),
+    included: matrixMaps(read.included, event),
   };
 }
 
@@ -263,9 +278,9 @@ function planJob(job, { root, event, needIds, needs, outer, prefix, id }) {
   const local = localWorkflow(job.uses, root);
   const status = worst(ifStatus(job.if, contextOf(event, needIds), needs), outer);
   if (job.name) checkName(String(job.name));
-  const matrix = readMatrix(job.strategy, event);
+  const matrix = readMatrix(job.strategy);
   if (status === 'skipped') return [{ name: prefix + id, status, local }];
-  return expandMatrix(matrix).map((combo) => ({
+  return expandMatrix(resolveMatrix(matrix, event)).map((combo) => ({
     name: prefix + nameOf(id, job, combo),
     status,
     local,

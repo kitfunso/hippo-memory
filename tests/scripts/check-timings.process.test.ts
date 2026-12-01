@@ -93,4 +93,17 @@ describe('check-timings missing timings', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('.vitest/test-files.json is not readable JSON');
   });
+
+  it('fails a run whose list of test files is empty', () => {
+    const { status, stderr } = run({ files: [] });
+    expect(status).toBe(1);
+    expect(stderr).toContain('.vitest/test-files.json must hold the output of');
+    expect(stderr).toContain('with at least one test file');
+  });
+
+  it('fails a time that is not a number, which the file holds as null after a NaN', () => {
+    const { status, stderr } = run({ timings: { ...EVEN, 'tests/a.test.ts': Number.NaN } });
+    expect(status).toBe(1);
+    expect(stderr).toContain('tests/timings.json must map each test file to a time in milliseconds');
+  });
 });
