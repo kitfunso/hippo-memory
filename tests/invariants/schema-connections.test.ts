@@ -147,6 +147,24 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     ]);
   });
 
+  it('fails on an assignment that writes a name of the class, and names its line', () => {
+    const forms = [
+      "import * as wrapper from './sqlite.js'; let DatabaseSync; ({ DatabaseSync } = wrapper); new DatabaseSync(p);",
+      'let Db; ({ DatabaseSync: Db } = wrapper);',
+      "let Db; ({ 'DatabaseSync': Db } = wrapper);",
+      'let Db; ({ a: DatabaseSync } = wrapper);',
+      'let DatabaseSync; DatabaseSync = load();',
+      'let DatabaseSync; for ({ DatabaseSync } of wrappers);',
+    ];
+    const found = forms.map((source) => connectionSitesIn(parse(source), 'probe.ts'));
+    expect(found.map((sites) => sites.length > 0 && sites.every((site) => site.unresolved !== undefined))).toEqual(
+      forms.map(() => true),
+    );
+    expect(found[0]!.map((site) => [site.where, site.unresolved])).toEqual([
+      ['probe.ts:1', 'DatabaseSync writes DatabaseSync in a form the census does not follow'],
+    ]);
+  });
+
   it('counts readOnly only when no later spread or property can turn it off', () => {
     const source = `
       import { DatabaseSync } from 'node:sqlite';

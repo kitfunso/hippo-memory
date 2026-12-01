@@ -25,7 +25,7 @@ const SORT_ORDERS = new Set(['ASC', 'DESC']);
 
 function isExpression(db, table, text) {
   try {
-    db.prepare(`SELECT (${text}) FROM "${table.replaceAll('"', '""')}"`);
+    db.prepare(`SELECT (${text}) FROM main."${table.replaceAll('"', '""')}"`);
     return true;
   } catch (error) {
     if (/syntax error|incomplete input/.test(String(error?.message))) return false;

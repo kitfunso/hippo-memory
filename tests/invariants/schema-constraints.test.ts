@@ -86,7 +86,7 @@ describe('each schema runner fails on a connection that does not enforce its con
     CREATE TABLE joined (id INTEGER PRIMARY KEY, name TEXT, "desc" TEXT);
     CREATE UNIQUE INDEX joined_desc ON joined(name||desc);
     CREATE TABLE folds (id INTEGER PRIMARY KEY, name TEXT);
-    CREATE UNIQUE INDEX folds_a ON folds(name='A'COLLATE NOCASE);
+    CREATE UNIQUE INDEX folds_a ON folds(name='NAME-K1'COLLATE NOCASE);
   `;
   const BLOCK_OPEN = '/'.concat('*');
   const BLOCK_CLOSE = '*'.concat('/');

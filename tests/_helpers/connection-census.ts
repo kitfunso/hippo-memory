@@ -224,8 +224,17 @@ function renamed(node: ts.Node, { spelled }: Names): Outcome[] {
   return [unresolved(node, `takes ${key} into a pattern the census does not follow`)];
 }
 
+function writtenName(node: ts.Node, { spelled }: Names): Outcome[] {
+  const reference = ts.isIdentifier(node) && isReference(node) ? node.text : undefined;
+  const name = ts.isPropertyAssignment(node) ? literalName(node.name) : reference;
+  if (name === undefined || !spelled.has(name) || !isAssignedPattern(node)) return [];
+  return [unresolved(node, `writes ${name} in a form the census does not follow`)];
+}
+
 function outcomesAt(node: ts.Node, names: Names): Outcome[] {
   if (ts.isStringLiteralLike(node) && node.text === MODULE) return modulePlace(node);
+  const written = writtenName(node, names);
+  if (written.length > 0) return written;
   const kind = ts.isIdentifier(node) && isReference(node) ? boundKind(node, names) : undefined;
   if (kind === 'namespace') return valuePlace(node);
   if (kind === 'alias') return classPlace(node);
@@ -379,11 +388,14 @@ const PATTERN_PARTS = new Set([
   ts.SyntaxKind.SpreadAssignment,
 ]);
 
+const isAssignment = (kind: ts.SyntaxKind): boolean =>
+  kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+
 function isAssignedPattern(start: ts.Node): boolean {
   let target = start;
   while (PATTERN_PARTS.has(target.parent.kind)) target = target.parent;
   const up = target.parent;
-  if (ts.isBinaryExpression(up)) return up.left === target && up.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+  if (ts.isBinaryExpression(up)) return up.left === target && isAssignment(up.operatorToken.kind);
   return (ts.isForOfStatement(up) || ts.isForInStatement(up)) && up.initializer === target;
 }
 

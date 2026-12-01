@@ -89,6 +89,22 @@ describe('the schema lister and the schema fill read the same columns and keys',
     expect(layoutOf(db, 'shadowed').columns.map((column) => column.name)).toEqual(['k']);
   });
 
+  it('parses an index part against the main table when a temp table of the same name exists', () => {
+    const local = new DatabaseSync(':memory:');
+    try {
+      local.exec(`
+        CREATE TABLE kept (k TEXT);
+        CREATE UNIQUE INDEX kept_lower ON kept(lower(k) DESC);
+        CREATE TEMP TABLE kept (z TEXT);
+      `);
+      expect(rowsOfDb(local).map((row: { text: string }) => row.text)).toContain(
+        'kept holds at most one row for each key (lower(k)) that has no NULL part',
+      );
+    } finally {
+      local.close();
+    }
+  });
+
   it('writes and reads the main table when a temp table of the same name exists', () => {
     db.exec('SAVEPOINT shadowed_seed');
     try {
