@@ -15,7 +15,7 @@ export interface ClosureOptions {
   into?: (file: string) => boolean;
 }
 
-export function stepsOf(ciText: string): MicroEvalStep[];
+export function stepsOf(workflowText: string, job?: string): MicroEvalStep[];
 export function closureOf(root: string, entries: Iterable<string>, options?: ClosureOptions): string[];
 export function microEvalTrace(root?: string): MicroEvalTrace;
 export interface BuildInputs {

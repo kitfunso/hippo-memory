@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const SCRIPT = resolve('scripts/ci/retrieval-paths.mjs');
-const FILES_A_TRACE_MISSES = ['ui/package.json', 'bench/shared.json', 'VERSION'];
+const FILES_OFF_THE_LIST = ['ui/package.json', 'bench/shared.json', 'VERSION', 'README.md', 'AGENTS.md'];
 
 describe('retrieval-paths on a PR commit', () => {
   let repo: string;
@@ -72,28 +72,24 @@ describe('retrieval-paths on a PR commit', () => {
     expect(run('pull_request').stdout).toContain('all 1 changed files are on the skip list');
   });
 
-  it('skips it on a PR that changes only docs, a changelog fragment, a root markdown file or the website', () => {
+  it('skips it on a PR that changes only docs, a changelog fragment or the website', () => {
     commit(() => {
       put('docs/a.md', 'b\n');
       put('docs/new/deep/b.md', 'b\n');
       put('changelog.d/b.md', 'b\n');
-      put('README.md', 'b\n');
       put('website/index.html', 'b\n');
     });
     const { stdout, output } = run('pull_request');
     expect(output).toBe('retrieval=false\n');
-    expect(stdout).toContain('all 5 changed files are on the skip list');
+    expect(stdout).toContain('all 4 changed files are on the skip list');
   });
 
-  it.each(FILES_A_TRACE_MISSES)(
-    'runs it on a PR that changes only %s, which no static trace can be sure to see',
-    (file) => {
-      commit(() => put(file, 'changed\n'));
-      const { stdout, output } = run('pull_request');
-      expect(output).toBe('retrieval=true\n');
-      expect(stdout).toContain(`${file} is not on the skip list`);
-    },
-  );
+  it.each(FILES_OFF_THE_LIST)('runs it on a PR that changes only %s, which a job reads or a trace can miss', (file) => {
+    commit(() => put(file, 'changed\n'));
+    const { stdout, output } = run('pull_request');
+    expect(output).toBe('retrieval=true\n');
+    expect(stdout).toContain(`${file} is not on the skip list`);
+  });
 
   it('runs it on a PR that changes a doc and a source file, or a data file under docs', () => {
     commit(() => {

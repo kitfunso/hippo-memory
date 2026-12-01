@@ -4,7 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { buildInputs, closureOf, microEvalTrace } from '../../scripts/ci/micro-eval-trace.mjs';
+import {
+  buildInputs,
+  closureOf,
+  microEvalTrace,
+  stepsOf,
+  type MicroEvalStep,
+} from '../../scripts/ci/micro-eval-trace.mjs';
 import { SKIP_PATHS, ignoredBy, isSkipped } from '../../scripts/ci/skip-paths.mjs';
 import { distModulesLoaded } from '../../scripts/lib/cli-load-trace.mjs';
 import { EVAL_TESTS } from '../../scripts/lib/test-classes.mjs';
@@ -32,6 +38,12 @@ const HARNESS = 'scripts/ci/hook-harness.mjs';
 const CLI = 'bin/hippo.js';
 const FAKE_CLAUDE = 'tests/fixtures/fake-claude.mjs';
 const BUILD = 'npm run build';
+const EVAL_RUN = 'npm run test:eval -- ${{ matrix.part.args }}';
+const READS_NOTHING = [
+  'echo "TMPDIR=/dev/shm" >> "$GITHUB_ENV"',
+  '"TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV',
+  '"TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV',
+];
 const CLI_RUNS: readonly CliRun[] = [
   { name: 'init', args: ['init', '--no-schedule'] },
   { name: 'import', args: ['import', '--agents'] },
@@ -45,43 +57,47 @@ const CODEX_FILES = [
   'bench/shared/index.js',
   'tests/scripts/second.test.mjs',
   'VERSION',
+  'README.md',
+  'AGENTS.md',
+  'CHANGELOG.md',
 ];
 const SKIPPED_FILES = [
   'docs/plans/2026-12-01-plan.md',
   'docs/decisions/nested/a-decision.md',
   'changelog.d/ci-neon-coverage.md',
-  'README.md',
-  'CHANGELOG.md',
   'website/src/index.html',
 ];
 
-const workflowOf = (name: string): Workflow => parse(readFileSync(`.github/workflows/${name}`, 'utf8'));
+const textOf = (name: string): string => readFileSync(`.github/workflows/${name}`, 'utf8');
+
+const workflowOf = (name: string): Workflow => parse(textOf(name));
 
 const ignoreListOf = (workflow: Workflow): readonly string[] => workflow.on.pull_request['paths-ignore'] ?? [];
 
 const ignoredFilesOf = (workflow: Workflow, files: readonly string[]): string[] =>
   files.filter((file) => ignoredBy(ignoreListOf(workflow), file));
 
-const commandsOf = (workflow: Workflow): string[] =>
-  Object.values(workflow.jobs)
-    .flatMap((job) => job.steps ?? [])
-    .flatMap((step) => (step.run ?? '').split('\n'))
-    .map((line) => line.trim())
-    .filter(Boolean);
+function stepsOfText(text: string): MicroEvalStep[] {
+  const workflow: Workflow = parse(text);
+  return Object.keys(workflow.jobs).flatMap((job) => stepsOf(text, job));
+}
 
-function entriesOf(commands: readonly string[]): string[] {
+const runsBuild = (workflow: Workflow): boolean =>
+  Object.values(workflow.jobs).some((job) => (job.steps ?? []).some((step) => step.run?.trim() === BUILD));
+
+const unreadCommands = (steps: readonly MicroEvalStep[]): string[] =>
+  steps
+    .filter((step) => step.kind !== 'node')
+    .map((step) => step.command)
+    .filter((command) => command !== EVAL_RUN && !READS_NOTHING.includes(command));
+
+function entriesOf(workflow: Workflow, steps: readonly MicroEvalStep[]): string[] {
   const manifest: Manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   const harnessCases: HarnessCase[] = JSON.parse(readFileSync('scripts/ci/hook-harness-cases.json', 'utf8'));
-  const entries = new Set<string>();
-  for (const command of commands) {
-    const script = /^npm run (\S+)/.exec(command);
-    const text = script ? (manifest.scripts[script[1] ?? ''] ?? '') : command;
-    const file = /^node (?:--\S+ )*(\S+\.mjs)\b/.exec(text)?.[1];
-    const config = /--config (\S+)/.exec(text)?.[1];
-    if (file) entries.add(file);
-    if (config) entries.add(config);
-  }
-  if (commands.includes(BUILD)) buildInputs('.').files.forEach((file) => entries.add(file));
+  const entries = new Set(steps.flatMap((step) => (step.kind === 'node' ? step.files : [])));
+  const config = /--config (\S+)/.exec(manifest.scripts['test:eval'] ?? '')?.[1];
+  if (config && steps.some((step) => step.command === EVAL_RUN)) entries.add(config);
+  if (runsBuild(workflow)) buildInputs('.').files.forEach((file) => entries.add(file));
   if (entries.has(EVAL_CONFIG)) EVAL_TESTS.forEach((test) => entries.add(test));
   if (entries.has(HARNESS)) harnessCases.forEach((c) => entries.add(c.file));
   if (entries.has(EVAL_CONFIG) || entries.has(HARNESS)) entries.add(FAKE_CLAUDE);
@@ -99,6 +115,8 @@ function cliEnv(home: string): NodeJS.ProcessEnv {
     ...Object.fromEntries(inherited),
     HOME: home,
     USERPROFILE: home,
+    HIPPO_HOME: join(home, '.hippo'),
+    XDG_DATA_HOME: join(home, 'data'),
     HIPPO_SKIP_SCHEDULE: '1',
     HIPPO_SKIP_EMBEDDER_INSTALL: '1',
   };
@@ -125,13 +143,18 @@ async function sourcesLoadedBy(run: CliRun): Promise<string[]> {
 
 describe.each(FILTERED)('the filter of %s', (name) => {
   const workflow = workflowOf(name);
-  const entries = entriesOf(commandsOf(workflow));
+  const steps = stepsOfText(textOf(name));
+  const entries = entriesOf(workflow, steps);
   const loaded = loadedFiles(entries);
   const ignored = (files: readonly string[]) => ignoredFilesOf(workflow, files);
 
   it('is the shared skip list, with no paths list beside it', () => {
     expect(workflow.on.pull_request.paths).toBeUndefined();
     expect(ignoreListOf(workflow)).toEqual(SKIP_PATHS);
+  });
+
+  it('runs no command the guard cannot read: each is a node script, or on the list of commands that read no file', () => {
+    expect(unreadCommands(steps)).toEqual([]);
   });
 
   it('starts from the files the job runs: its scripts, its config, its test files and what its build reads', () => {
@@ -165,9 +188,70 @@ describe.each(FILTERED)('the filter of %s', (name) => {
     if (run.name === 'init' || run.name === 'import') expect(files).toContain('src/base/util/agent-homes.ts');
   });
 
-  it('ignores a docs, changelog, root markdown or website change and runs for the files the build and the tests can read', () => {
+  it('ignores a docs, changelog or website change and runs for a root markdown file and the files the build and the tests can read', () => {
     expect(ignored(SKIPPED_FILES)).toEqual(SKIPPED_FILES);
     expect(ignored(CODEX_FILES)).toEqual([]);
+  });
+});
+
+describe('the unread commands of a workflow', () => {
+  const workflowWith = (...runs: string[]) =>
+    ['jobs:', '  job:', '    steps:', ...runs.map((run) => `      - run: ${run}`), ''].join('\n');
+
+  it('names a prefixed npm run, a script of another kind and a shell expansion, and no node script or listed command', () => {
+    const text = workflowWith(
+      'npm ci',
+      'npm run build',
+      'node scripts/ci/hook-harness.mjs',
+      'echo "TMPDIR=/dev/shm" >> "$GITHUB_ENV"',
+      'npm run build --prefix website',
+      'python3 scripts/new.py',
+      'npx vitest run tests/a.test.ts',
+      'node scripts/x.mjs $(cat list)',
+      'bash scripts/new.sh',
+    );
+    expect(unreadCommands(stepsOfText(text))).toEqual([
+      'npm run build --prefix website',
+      'python3 scripts/new.py',
+      'npx vitest run tests/a.test.ts',
+      'node scripts/x.mjs $(cat list)',
+      'bash scripts/new.sh',
+    ]);
+  });
+});
+
+describe('the globs of the skip list', () => {
+  it('read ** across folders, * inside one folder, and every other part as a literal', () => {
+    expect(ignoredBy(['docs/**.md'], 'docs/a/b.md')).toBe(true);
+    expect(ignoredBy(['docs/**.md'], 'docs/a.txt')).toBe(false);
+    expect(ignoredBy(['website/**'], 'website/src/a/b.html')).toBe(true);
+    expect(ignoredBy(['*.md'], 'README.md')).toBe(true);
+    expect(ignoredBy(['*.md'], 'docs/README.md')).toBe(false);
+    expect(ignoredBy(['examples/*.js'], 'examples/a.js')).toBe(true);
+    expect(ignoredBy(['examples/*.js'], 'examples/deep/a.js')).toBe(false);
+    expect(ignoredBy(['a-b_c/d@e.f'], 'a-b_c/d@e.f')).toBe(true);
+    expect(ignoredBy(['a.b'], 'axb')).toBe(false);
+  });
+
+  it.each([
+    'examples/*.jsx?',
+    'src/[ab].ts',
+    'src/{a,b}.ts',
+    'src/a+.ts',
+    'src/(a|b).ts',
+    '!docs/**',
+    'src/\\*.ts',
+    'src/a?.ts',
+    'a/***/b',
+    'a b',
+    '',
+  ])('reject %j, an operator GitHub reads as more than a literal and ignoredBy reads as less', (glob) => {
+    expect(() => ignoredBy([glob], 'src/a.ts')).toThrow('glob operator');
+  });
+
+  it('are all valid, in the shared list and in the paths-ignore list of each workflow', () => {
+    expect(ignoredBy(SKIP_PATHS, 'src/a.ts')).toBe(false);
+    for (const name of FILTERED) expect(ignoredFilesOf(workflowOf(name), ['src/a.ts'])).toEqual([]);
   });
 });
 

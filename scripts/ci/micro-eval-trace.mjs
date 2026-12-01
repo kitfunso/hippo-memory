@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
@@ -12,12 +13,17 @@ const CONFIG_EXTENSIONS = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'];
 const VITEST_CONFIGS = ['vitest', 'vite'].flatMap((name) => CONFIG_EXTENSIONS.map((ext) => `${name}.config.${ext}`));
 const SOURCE = /\.(?:ts|mts|cts|mjs|cjs|js)$/;
 const PATH_TEXT = /^[\w@./-]{3,200}$/;
-const NAMES_A_FILE = /\/|\.(?:ts|mts|cts|mjs|cjs|js|json|py)$/;
+const HAS_EXTENSION = /\.\w+$/;
 const EXTRA_EXTENSIONS = ['.js', '.cjs', '.mjs', '.mts', '.cts'];
 const INLINE_CODE_FLAGS = ['-e', '--eval', '-p', '--print'];
 const BUILT_TEST = /\.(?:process|server)\.test\.(?:ts|mjs)$/;
-const NO_TRACE_NEEDED = /^(?:npm ci|npm install\b.*|npm run build)$/;
-const ENV_ASSIGNMENT = /^[A-Za-z_]\w*=\S*$/;
+const NO_TRACE_NEEDED = /^(?:npm ci|npm run build|npm install --no-save @?[\w.-]+(?:\/[\w.-]+)?@[\w.-]+)$/;
+const ENV_ASSIGNMENT = /^[A-Za-z_]\w*=[\w-]*$/;
+const ANY_ASSIGNMENT = /^[A-Za-z_]\w*=/;
+const BASH = /^(?:bash|sh)(?: |$)/;
+const UNQUOTED_SPECIAL = /[$`*?[\]{}<>()~\\!]/;
+const QUOTED_SPECIAL = /[$`]/;
+const PURE_CALLS = new Set(['log', 'error', 'warn', 'exit', 'write', 'rmSync', 'mkdirSync', 'writeFileSync']);
 
 const flags = (files, values) => ({ files: new Set(files), values: new Set(values) });
 const NODE_FLAGS = flags(
@@ -33,11 +39,52 @@ const TSC_FLAGS = flags(['-p', '--project'], []);
 const VITEST_ROOT_FLAGS = ['--root', '-r', '--dir'];
 
 function commandsOf(body) {
-  return body
-    .replace(/\\\r?\n/g, ' ')
-    .split(/\n|&&|\|\||;|\|/)
-    .map((c) => c.trim())
-    .filter((c) => c && !c.startsWith('#'));
+  const text = body.replace(/\\\r?\n/g, ' ');
+  const commands = [];
+  let words = [];
+  let word = null;
+  let quote = null;
+  let dynamic = false;
+  let from = -1;
+  const endCommand = (at) => {
+    if (word !== null) words.push(word);
+    if (words.length) commands.push({ words, text: text.slice(from, at).trim(), dynamic });
+    words = [];
+    word = null;
+    dynamic = false;
+    from = -1;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!quote && word === null && ch === '#') {
+      endCommand(i);
+      const eol = text.indexOf('\n', i);
+      i = eol < 0 ? text.length : eol - 1;
+      continue;
+    }
+    if (from < 0 && !quote && !/[\s;|&]/.test(ch)) from = i;
+    if (quote) {
+      if (ch === quote) quote = null;
+      else {
+        dynamic ||= quote === '"' && QUOTED_SPECIAL.test(ch);
+        word += ch;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      word ??= '';
+    } else if (/[;|&\n]/.test(ch)) {
+      endCommand(i);
+    } else if (/\s/.test(ch)) {
+      if (word !== null) words.push(word);
+      word = null;
+    } else {
+      dynamic ||= UNQUOTED_SPECIAL.test(ch);
+      word = (word ?? '') + ch;
+    }
+  }
+  dynamic ||= quote !== null;
+  endCommand(text.length);
+  return commands;
 }
 
 function argsOf(words, from, known, { endsAtScript = false } = {}) {
@@ -67,37 +114,53 @@ function argsOf(words, from, known, { endsAtScript = false } = {}) {
   return { positional, named, seen, valued };
 }
 
-function stepOf(command, dir) {
-  const words = command.split(/\s+/);
-  while (ENV_ASSIGNMENT.test(words[0])) words.shift();
+function withoutEnv(words) {
+  const rest = [...words];
+  while (ENV_ASSIGNMENT.test(rest[0] ?? '')) rest.shift();
+  return ANY_ASSIGNMENT.test(rest[0] ?? '') ? null : rest;
+}
+
+function nodeOf(words) {
+  const { positional, named, seen, valued } = argsOf(words, 1, NODE_FLAGS, { endsAtScript: true });
+  const inline = valued.filter(([name]) => INLINE_CODE_FLAGS.includes(name)).map(([, code]) => code);
+  const entries = seen.has('--test') ? positional.filter((w) => !w.startsWith('-')) : positional.slice(0, 1);
+  return { named, entries, inline };
+}
+
+const unread = (command, dir = '.') => ({ kind: 'untraced', files: [], dir, command });
+
+function stepOf({ words: given, text, dynamic }, dir) {
   const here = (list) => list.map((w) => (w.startsWith('/') ? posix.normalize(w) : posix.join(dir, w)));
-  const untraced = { kind: 'untraced', files: [], dir, command };
+  const untraced = unread(text, dir);
+  const words = dynamic ? null : withoutEnv(given);
+  if (!words) return untraced;
   if (words[0] === 'npx' && words[1] === 'vitest' && words[2] === 'run') {
     const { positional, named, seen } = argsOf(words, 3, VITEST_FLAGS);
     if (!positional.length || VITEST_ROOT_FLAGS.some((flag) => seen.has(flag))) return untraced;
-    return { kind: 'vitest', files: here([...named, ...positional]), configured: named.length > 0, dir, command };
+    return { kind: 'vitest', files: here([...named, ...positional]), configured: named.length > 0, dir, command: text };
   }
   if (/^python3?$/.test(words[0])) {
     const { positional } = argsOf(words, 1, PYTHON_FLAGS);
-    return { kind: 'python', files: here(positional.slice(0, 1)), dir, command };
+    return { kind: 'python', files: here(positional.slice(0, 1)), dir, command: text };
   }
   if (words[0] === 'node') {
-    const { positional, named, seen } = argsOf(words, 1, NODE_FLAGS, { endsAtScript: true });
-    const entries = seen.has('--test') ? positional.filter((w) => !w.startsWith('-')) : positional.slice(0, 1);
-    if (!entries.length) return untraced;
-    return { kind: 'node', files: here([...named, ...entries]), dir, command };
+    const { named, entries, inline } = nodeOf(words);
+    if (inline.length || !entries.length) return untraced;
+    return { kind: 'node', files: here([...named, ...entries]), dir, command: text };
   }
   return NO_TRACE_NEEDED.test(words.join(' ')) ? null : untraced;
 }
 
-export function stepsOf(ciText) {
-  const job = parse(ciText)?.jobs?.[JOB];
-  if (!job) throw new Error(`${CI_YML} has no job named ${JOB}`);
-  const inherited = job.defaults?.run?.['working-directory'];
-  return (job.steps ?? [])
-    .filter((step) => step.run !== undefined)
+export function stepsOf(workflowText, job = JOB) {
+  const found = parse(workflowText)?.jobs?.[job];
+  if (!found) throw new Error(`the workflow has no job named ${job}`);
+  if (found.uses) return [unread(`uses: ${found.uses}`)];
+  const inherited = found.defaults?.run;
+  return (found.steps ?? [])
     .flatMap((step) => {
-      const dir = String(step['working-directory'] ?? inherited ?? '.');
+      if (step.run === undefined) return String(step.uses ?? '').startsWith('./') ? [unread(`uses: ${step.uses}`)] : [];
+      const dir = String(step['working-directory'] ?? inherited?.['working-directory'] ?? '.');
+      if (!BASH.test(String(step.shell ?? inherited?.shell ?? 'bash'))) return [unread(String(step.run).trim(), dir)];
       return commandsOf(String(step.run)).map((command) => stepOf(command, dir));
     })
     .filter(Boolean);
@@ -130,14 +193,23 @@ function stringsOf(file, text) {
   return found;
 }
 
-function loadsOf(root, file, dist, known) {
+function namerOf(root) {
+  const rootFiles = new Set(
+    readdirSync(root, { withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => entry.name),
+  );
+  return (text) => PATH_TEXT.test(text) && (text.includes('/') || HAS_EXTENSION.test(text) || rootFiles.has(text));
+}
+
+function loadsOf(root, file, scan) {
   const found = new Set();
   const dir = posix.dirname(file);
   for (const spec of stringsOf(file, readFileSync(`${root}/${file}`, 'utf8'))) {
-    if (!PATH_TEXT.test(spec) || !NAMES_A_FILE.test(spec)) continue;
+    if (!scan.names(spec)) continue;
     const key = `${dir}\0${spec}`;
-    if (!known.has(key)) known.set(key, resolveSpec(root, file, spec, dist));
-    const resolved = known.get(key);
+    if (!scan.known.has(key)) scan.known.set(key, resolveSpec(root, file, spec, scan.dist));
+    const resolved = scan.known.get(key);
     if (resolved) found.add(resolved);
   }
   return found;
@@ -153,55 +225,40 @@ function vitestConfigOf(root, dir) {
   return VITEST_CONFIGS.map((name) => posix.join(dir, name)).find((file) => existsSync(`${root}/${file}`));
 }
 
-function wordsOf(body) {
-  const commands = [];
-  let words = [];
-  let word = null;
-  let quote = null;
-  const endWord = () => {
-    if (word !== null) words.push(word);
-    word = null;
-  };
-  const endCommand = () => {
-    endWord();
-    if (words.length) commands.push(words);
-    words = [];
-  };
-  for (const ch of body.replace(/\\\r?\n/g, ' ')) {
-    if (quote) {
-      if (ch === quote) quote = null;
-      else word += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      word ??= '';
-    } else if (/[;|&\n]/.test(ch)) {
-      endCommand();
-    } else if (/\s/.test(ch)) {
-      endWord();
-    } else {
-      word = (word ?? '') + ch;
-    }
-  }
-  endCommand();
-  return commands;
-}
-
-const namesAFile = (code) =>
-  [...code.matchAll(/(['"`])([^'"`]*)\1/g)].some(([, , text]) => PATH_TEXT.test(text) && NAMES_A_FILE.test(text));
-
 function addFile(ctx, file, command) {
   const path = posix.normalize(file);
   if (statSync(`${ctx.root}/${path}`, { throwIfNoEntry: false })?.isFile()) ctx.files.add(path);
   else ctx.untraced.push(command);
 }
 
+function isPureCall(node) {
+  const callee = node.expression;
+  const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+  if (ts.isIdentifier(callee) && name === 'require') {
+    const [spec] = node.arguments;
+    return spec !== undefined && ts.isStringLiteral(spec) && builtinModules.includes(spec.text.replace(/^node:/, ''));
+  }
+  return PURE_CALLS.has(name);
+}
+
+function readsNothing(code, names) {
+  let clean = true;
+  const visit = (node) => {
+    const call = ts.isCallExpression(node) && !isPureCall(node);
+    const literal = (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && names(node.text);
+    if (call || literal || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node)) clean = false;
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile('inline.js', code, ts.ScriptTarget.Latest));
+  return clean;
+}
+
 function addNodeStep(ctx, words, command) {
-  const { positional, named, valued } = argsOf(words, 1, NODE_FLAGS, { endsAtScript: true });
-  const inline = valued.filter(([name]) => INLINE_CODE_FLAGS.includes(name));
-  if (inline.some(([, code]) => namesAFile(code)) || (!inline.length && !positional.length)) {
+  const { named, entries, inline } = nodeOf(words);
+  if ((!inline.length && !entries.length) || !inline.every((code) => readsNothing(code, ctx.names))) {
     ctx.untraced.push(command);
   }
-  for (const file of [...named, ...(inline.length ? [] : positional.slice(0, 1))]) addFile(ctx, file, command);
+  for (const file of [...named, ...(inline.length ? [] : entries)]) addFile(ctx, file, command);
 }
 
 function addManifests(ctx, dirs) {
@@ -235,7 +292,7 @@ function addTsConfig(ctx, config, command) {
 
 function addTscStep(ctx, words, command) {
   const { positional, named, seen } = argsOf(words, 1, TSC_FLAGS);
-  if (positional.length || seen.has('-b') || seen.has('--build')) {
+  if (positional.length || named.length > 1 || seen.has('-b') || seen.has('--build')) {
     ctx.untraced.push(command);
     return;
   }
@@ -249,16 +306,19 @@ function runScript(ctx, name) {
   for (const hook of [`pre${name}`, name, `post${name}`]) {
     const body = ctx.scripts[hook];
     if (body === undefined && hook === name) ctx.untraced.push(`npm run ${name}`);
-    for (const words of body === undefined ? [] : wordsOf(body)) addStep(ctx, words);
+    for (const command of body === undefined ? [] : commandsOf(body)) addStep(ctx, command);
   }
 }
 
-function addStep(ctx, words) {
-  const command = words.join(' ');
-  if (words[0] === 'npm' && /^run(?:-script)?$/.test(words[1] ?? '') && words[2]) runScript(ctx, words[2]);
-  else if (words[0] === 'node') addNodeStep(ctx, words, command);
-  else if (words[0] === 'tsc') addTscStep(ctx, words, command);
-  else ctx.untraced.push(command);
+const isNpmRun = (words) =>
+  words.length === 3 && words[0] === 'npm' && /^run(?:-script)?$/.test(words[1]) && !words[2].startsWith('-');
+
+function addStep(ctx, { words, text, dynamic }) {
+  if (dynamic) ctx.untraced.push(text);
+  else if (isNpmRun(words)) runScript(ctx, words[2]);
+  else if (words[0] === 'node') addNodeStep(ctx, words, text);
+  else if (words[0] === 'tsc') addTscStep(ctx, words, text);
+  else ctx.untraced.push(text);
 }
 
 export function buildInputs(root = '.') {
@@ -269,6 +329,7 @@ export function buildInputs(root = '.') {
     files: new Set(existsSync(manifest) ? ['package.json'] : []),
     untraced: [],
     ran: new Set(),
+    names: namerOf(root),
   };
   if (ctx.scripts.build !== undefined) runScript(ctx, 'build');
   return { files: [...ctx.files].sort(), untraced: ctx.untraced };
@@ -298,10 +359,10 @@ function entriesOf(root, steps) {
 export function closureOf(root, entries, { dist = true, into = () => true } = {}) {
   const seen = new Set(entries);
   const queue = [...seen];
-  const known = new Map();
+  const scan = { dist, known: new Map(), names: namerOf(root) };
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
     if (!SOURCE.test(next) || !into(next)) continue;
-    for (const dep of loadsOf(root, next, dist, known)) {
+    for (const dep of loadsOf(root, next, scan)) {
       if (seen.has(dep)) continue;
       seen.add(dep);
       queue.push(dep);

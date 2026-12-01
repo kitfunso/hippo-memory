@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/token-eval-hooks-windows.yml b/.github/workflows/token-eval-hooks-windows.yml
-index 3c4faac72..e2f9b7e00 100644
+index 38a383be8..2c9cff69b 100644
 --- a/.github/workflows/token-eval-hooks-windows.yml
 +++ b/.github/workflows/token-eval-hooks-windows.yml
 @@ -3,6 +3,7 @@ name: Token eval hooks on Windows
@@ -9,4 +9,4 @@ index 3c4faac72..e2f9b7e00 100644
 +      - 'src/**'
        - 'docs/**.md'
        - 'changelog.d/**'
-       - '*.md'
+       - 'website/**'

@@ -36,6 +36,68 @@ describe('stepsOf', () => {
     expect(() => stepsOf('jobs:\n  other:\n')).toThrow('has no job named micro-eval');
   });
 
+  it('reads the steps of the job it is told to, and a step run by a shell other than bash as one untraced step', () => {
+    const text = [
+      'jobs:',
+      '  first:',
+      '    steps:',
+      '      - run: node a.mjs',
+      '  second:',
+      '    defaults:',
+      '      run:',
+      '        working-directory: sub',
+      '    steps:',
+      '      - run: node b.mjs',
+      '      - shell: python',
+      '        run: print(1)',
+      '      - shell: bash',
+      '        run: node c.mjs',
+      '',
+    ].join('\n');
+    expect(stepsOf(text, 'second')).toMatchObject([
+      { kind: 'node', files: ['sub/b.mjs'] },
+      { kind: 'untraced', command: 'print(1)' },
+      { kind: 'node', files: ['sub/c.mjs'] },
+    ]);
+    expect(() => stepsOf(text, 'third')).toThrow('has no job named third');
+  });
+
+  it('reads a local action and a reusable workflow as untraced, and a published action as no step', () => {
+    const text = [
+      'jobs:',
+      '  steps:',
+      '    steps:',
+      '      - uses: actions/checkout@v7',
+      '      - uses: ./.github/actions/publish',
+      '      - run: node a.mjs',
+      '  reuse:',
+      '    uses: ./.github/workflows/ci.yml',
+      '',
+    ].join('\n');
+    expect(stepsOf(text, 'steps')).toMatchObject([
+      { kind: 'untraced', command: 'uses: ./.github/actions/publish' },
+      { kind: 'node', files: ['a.mjs'] },
+    ]);
+    expect(stepsOf(text, 'reuse')).toMatchObject([{ kind: 'untraced', command: 'uses: ./.github/workflows/ci.yml' }]);
+  });
+
+  it('skips a comment line and a trailing comment, and keeps the quotes of an untraced command', () => {
+    const text = [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - run: |',
+      '          # build first',
+      '          node scripts/y.mjs # then run',
+      '          node -e "console.log(1)"',
+      '',
+    ];
+    expect(stepsOf(text.join('\n'))).toMatchObject([
+      { kind: 'node', files: ['scripts/y.mjs'], command: 'node scripts/y.mjs' },
+      { kind: 'untraced', command: 'node -e "console.log(1)"' },
+    ]);
+  });
+
   it('reads each command of a run: | body, with continuations, env prefixes, && and CRLF line ends', () => {
     const text = [
       'jobs:',
@@ -288,6 +350,46 @@ describe('microEvalTrace for a step with an odd entry file', () => {
     expect(script.files).not.toContain('scripts/second.mjs');
   });
 
+  it('keeps a command untraced when a shell expands or redirects it, or an env value names a file', () => {
+    for (const command of [
+      'node scripts/retrieval.mjs $(cat list)',
+      'node scripts/retrieval.mjs `cat list`',
+      'node scripts/*.mjs',
+      'node scripts/{retrieval,second}.mjs',
+      'node scripts/retrieval.mjs > out.txt',
+      'node scripts/retrieval.mjs < in.txt',
+      'node scripts/retrieval.mjs "$FILE"',
+      'NODE_OPTIONS=--import=./scripts/preload.mjs node scripts/retrieval.mjs',
+      'npx vitest run tests/a.test.ts $(cat list)',
+      'python3 scripts/$NAME.py',
+    ]) {
+      expect(traceOf(command).untraced, command).toEqual([command]);
+    }
+    expect(traceOf('HIPPO_FLAG=1 node scripts/retrieval.mjs').untraced).toEqual([]);
+  });
+
+  it('keeps an npm command untraced unless it is npm ci, npm run build or a pinned install with no prefix', () => {
+    for (const command of [
+      'npm run build --prefix website',
+      'npm run build -w website',
+      'npm ci --prefix website',
+      'npm install --prefix website',
+      'npm install --no-save ../elsewhere',
+      'npm install --no-save left-pad',
+      'npm install --no-save left-pad@file:../x',
+    ]) {
+      expect(traceOf(command).untraced, command).toEqual([command]);
+    }
+    for (const command of [
+      'npm ci',
+      'npm run build',
+      'npm install --no-save @scope/pkg@4.2.0',
+      'npm install --no-save pkg@1',
+    ]) {
+      expect(traceOf(command).untraced, command).toEqual([]);
+    }
+  });
+
   describe('the Vitest config of a step', () => {
     const traceIn = (dir: string, run: string) => {
       const lines = [
@@ -381,6 +483,44 @@ describe('microEvalTrace reading imports', () => {
   });
 });
 
+describe('microEvalTrace reading bare file names', () => {
+  let root: string;
+  const put = (file: string, lines: string[]) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), `${lines.join('\n')}\n`);
+  };
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'micro-trace-bare-'));
+    put('.github/workflows/ci.yml', ['jobs:', '  micro-eval:', '    steps:', '      - run: node scripts/reads.mjs']);
+    put('package.json', ['{}']);
+    put('README.md', ['# readme']);
+    put('LICENSE', ['MIT']);
+    put('CHANGELOG.md', ['# changes']);
+    put('scripts/reads.mjs', [
+      "import { readFileSync } from 'node:fs';",
+      "readFileSync('README.md', 'utf8');",
+      'readFileSync("LICENSE", "utf8");',
+      "const unrelated = ['CHANGELOG', 'notes.md', 'tsc'];",
+      'export { unrelated };',
+    ]);
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('records a root file named by a bare literal, with or without an extension, and no name that is not a file', () => {
+    const { files, untraced } = microEvalTrace(root);
+    expect(untraced).toEqual([]);
+    expect(files).toEqual(expect.arrayContaining(['README.md', 'LICENSE', 'scripts/reads.mjs']));
+    expect(files).not.toContain('CHANGELOG.md');
+    expect(files).not.toContain('notes.md');
+  });
+
+  it('records it from closureOf too, where an entry file reads it', () => {
+    expect(closureOf(root, ['scripts/reads.mjs'])).toEqual(['LICENSE', 'README.md', 'scripts/reads.mjs']);
+  });
+});
+
 describe('microEvalTrace reading a config written as CommonJS', () => {
   let root: string;
   const put = (file: string, lines: string[]) => {
@@ -450,6 +590,7 @@ describe('buildInputs', () => {
     put('plugin/package.json', '{"type":"module"}');
     put('docs/note.ts', 'export const unbuilt = 3;\n');
     for (const name of ['clean', 'bundle', 'done']) put(`scripts/${name}.mjs`, 'export {};\n');
+    put('README.md', '# readme\n');
   });
   afterAll(() => {
     rmSync(root, { recursive: true, force: true });
@@ -480,7 +621,68 @@ describe('buildInputs', () => {
   it('reads a node -e script that names no file as traced, and one that names a file as untraced', () => {
     expect(inputsOf({ build: 'node -e "console.log(1)"' }).untraced).toEqual([]);
     const command = 'node -e "import(\'./scripts/x.mjs\')"';
-    expect(inputsOf({ build: command }).untraced).toEqual([`node -e import('./scripts/x.mjs')`]);
+    expect(inputsOf({ build: command }).untraced).toEqual([command]);
+  });
+
+  it('reads an inline script that calls only a console, an exit or a write as traced', () => {
+    for (const build of [
+      'node -e "console.log(1)"',
+      "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+      'node -e "process.exit(0)"',
+    ]) {
+      expect(inputsOf({ build }).untraced, build).toEqual([]);
+    }
+  });
+
+  it('marks an inline script as untraced when it names a bare file or reads a path it cannot resolve', () => {
+    for (const build of [
+      'node -e "console.log(\'README.md\')"',
+      'node -e "console.log(\'docs/a.md\')"',
+      'node -e "require(\'fs\').readFileSync(process.argv[1])"',
+      "node -e \"require('fs').readdirSync('.')\"",
+      'node -e "require(\'os\').homedir()"',
+      'node -e "require(process.argv[1])"',
+      'node -e "import(process.argv[1])"',
+      'node -e "new URL(process.argv[1])"',
+    ]) {
+      expect(inputsOf({ build }).untraced, build).toEqual([build]);
+    }
+  });
+
+  it.each([
+    'npm run bundle --prefix website',
+    'npm run bundle --prefix=website',
+    'npm run bundle -w website',
+    'npm run bundle --workspace website',
+    'npm run bundle --workspaces',
+    'npm run bundle --if-present',
+    'npm run bundle -- --flag',
+    'npm run --prefix website bundle',
+    'npm --prefix website run bundle',
+  ])('marks `%s` as untraced, as it runs a script this trace does not read', (build) => {
+    expect(inputsOf({ build, bundle: 'node scripts/bundle.mjs' }).untraced).toEqual([build]);
+  });
+
+  it('marks a build step as untraced when a shell expands, globs, redirects or groups it', () => {
+    for (const build of [
+      'node scripts/bundle.mjs $(cat list)',
+      'node scripts/bundle.mjs `cat list`',
+      'node scripts/*.mjs',
+      'node scripts/{bundle,done}.mjs',
+      'node scripts/bundle.mjs < input.txt',
+      'node scripts/bundle.mjs > out.txt',
+      'node scripts/bundle.mjs "$FILE"',
+      '(node scripts/bundle.mjs)',
+    ]) {
+      expect(inputsOf({ build }).untraced, build).toEqual([build]);
+    }
+  });
+
+  it('reads a node --test list in full, and marks tsc with two projects as untraced', () => {
+    expect(inputsOf({ build: 'node --test scripts/bundle.mjs scripts/done.mjs' }).untraced).toEqual([]);
+    expect(inputsOf({ build: 'node --test scripts/bundle.mjs scripts/gone.mjs' }).untraced).toHaveLength(1);
+    const two = 'tsc -p tsconfig.build.json -p tsconfig.base.json';
+    expect(inputsOf({ build: two }).untraced).toEqual([two]);
   });
 
   it('marks a build step it cannot read as untraced, so the job runs', () => {
@@ -520,6 +722,8 @@ describe('microEvalTrace on this repo', () => {
       'package.json',
       'package-lock.json',
       'vitest.config.ts',
+      'README.md',
+      'AGENTS.md',
     ]) {
       expect(trace.files, file).toContain(file);
     }
@@ -531,7 +735,6 @@ describe('microEvalTrace on this repo', () => {
 
   it('leaves out what the job never loads', () => {
     for (const file of [
-      'README.md',
       'ui/package.json',
       'website/package.json',
       'python/pyproject.toml',
