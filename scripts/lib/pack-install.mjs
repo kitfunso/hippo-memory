@@ -93,9 +93,11 @@ export function packAndInstall(repoRoot, options = {}) {
 
 function declaredDependencies(packageDir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8'));
+  const isOptionalPeer = (name) => manifest.peerDependenciesMeta?.[name]?.optional === true;
   return DEPENDENCY_FIELDS.flatMap((field) => {
     const value = manifest[field] ?? {};
-    return Array.isArray(value) ? value : Object.keys(value);
+    const names = Array.isArray(value) ? value : Object.keys(value);
+    return field === 'peerDependencies' ? names.filter((name) => !isOptionalPeer(name)) : names;
   });
 }
 
