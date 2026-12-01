@@ -2,6 +2,27 @@ export interface VitestJsonReport {
   testResults?: { name: string; assertionResults?: { ancestorTitles: string[]; title: string; duration?: number }[] }[];
 }
 
+export interface MutationReport {
+  projectRoot?: string;
+  files: Record<
+    string,
+    {
+      source?: string;
+      mutants: {
+        id: string;
+        mutatorName: string;
+        replacement?: string;
+        status: string;
+        location: { start: { line: number; column: number }; end: { line: number; column: number } };
+        coveredBy?: string[];
+        killedBy?: string[];
+        duration?: number;
+      }[];
+    }
+  >;
+  testFiles?: Record<string, { source?: string; tests: { id: string; name: string }[] }>;
+}
+
 export interface CaseTimes {
   times: Record<string, number>;
   duplicates: string[];
@@ -34,4 +55,4 @@ export interface KillMatrix {
 }
 
 export function readCaseTimes(report: VitestJsonReport, root: string): CaseTimes;
-export function killMatrix(report: unknown, options?: KillMatrixOptions): KillMatrix;
+export function killMatrix(report: MutationReport, options?: KillMatrixOptions): KillMatrix;

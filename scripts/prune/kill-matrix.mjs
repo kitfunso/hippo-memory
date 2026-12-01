@@ -46,7 +46,7 @@ function readCases(report, inArea) {
     const rel = relativeTo(report.projectRoot, file);
     const direct = importsArea(rel, source, inArea);
     for (const t of tests) {
-      byId.set(t.id, { key: caseKey(rel, t.name), file: rel, direct, kills: new Set(), covers: 0, blocked: null });
+      byId.set(t.id, { key: caseKey(rel, t.name), file: rel, direct, kills: new Set(), covers: 0 });
     }
   }
   return byId;
@@ -55,28 +55,33 @@ function readCases(report, inArea) {
 function tally(report, byId) {
   const status = {};
   const killed = new Map();
+  const blocking = [];
   for (const [file, { mutants }] of Object.entries(report.files)) {
     for (const m of mutants) {
       status[m.status] = (status[m.status] ?? 0) + 1;
       const id = `${relativeTo(report.projectRoot, file)}@${m.location.start.line}:${m.location.start.column}#${m.id}`;
-      for (const t of m.coveredBy ?? []) {
-        const c = byId.get(t);
-        if (!c) continue;
-        c.covers += 1;
-        if (BLOCKING.has(m.status)) c.blocked ??= m.status;
-      }
+      const covering = (m.coveredBy ?? []).map((t) => byId.get(t)).filter((c) => c !== undefined);
+      for (const c of covering) c.covers += 1;
+      if (BLOCKING.has(m.status) && covering.length > 0) blocking.push({ status: m.status, covering });
       if (m.status !== 'Killed') continue;
       const by = (m.killedBy ?? []).filter((t) => byId.has(t));
       killed.set(id, by.length);
       for (const t of by) byId.get(t).kills.add(id);
     }
   }
-  return { status, killed };
+  return { status, killed, blocking };
+}
+
+function keepOnePerBlocking(blocking) {
+  for (const { status, covering } of blocking) {
+    if (covering.some((c) => c.reason)) continue;
+    const [fastest] = covering.toSorted((a, b) => a.ms - b.ms || a.key.localeCompare(b.key));
+    fastest.reason = `covers-${status}`;
+  }
 }
 
 function forcedReason(c, keep, duplicates) {
   if (c.covers === 0) return 'no-area-coverage';
-  if (c.blocked) return `covers-${c.blocked}`;
   if (duplicates.has(c.key)) return 'duplicate-name';
   if (keep.some((re) => re.test(c.key))) return 'rule';
   return null;
@@ -117,11 +122,13 @@ export function killMatrix(report, { times = {}, duplicates = [], keep = [], are
   const mutated = new Set(Object.keys(report.files).map((f) => relativeTo(report.projectRoot, f)));
   const inArea = (f) => mutated.has(f) && (area === null || f.startsWith(area));
   const byId = readCases(report, inArea);
-  const { status, killed } = tally(report, byId);
+  for (const c of byId.values()) Object.assign(c, { ms: times[c.key] ?? 0, reason: null });
+  const { status, killed, blocking } = tally(report, byId);
   const dup = new Set(duplicates);
-  const cases = [...byId.values()].map((c) => ({ ...c, ms: times[c.key] ?? 0, reason: null }));
+  const cases = [...byId.values()];
   for (const c of cases) c.reason = forcedReason(c, keep, dup);
   const uncovered = cover(cases, killed);
+  keepOnePerBlocking(blocking);
   keepOnePerFile(cases);
   const rows = cases
     .map((c) => ({

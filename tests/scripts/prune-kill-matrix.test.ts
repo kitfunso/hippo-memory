@@ -12,18 +12,18 @@ const decisions = (result: ReturnType<typeof killMatrix>) =>
   Object.fromEntries(result.cases.map((c) => [c.key.split('#')[1], c.reason]));
 
 describe('scripts/prune/kill-matrix.mjs', () => {
-  it('keeps the fewest cases that kill every killed mutant, the faster case on a tie, one case per file, and cuts the rest', () => {
+  it('keeps the fewest cases that kill every killed mutant, the faster case on a tie, a case for each timed-out or crashed mutant no kept case covers, one case per file, and cuts the rest', () => {
     const result = killMatrix(report, timing);
-    expect(result.status).toEqual({ Killed: 4, Survived: 1, Timeout: 1, NoCoverage: 1 });
+    expect(result.status).toEqual({ Killed: 4, Survived: 1, Timeout: 1, NoCoverage: 1, RuntimeError: 1 });
     expect(result.killed).toBe(4);
     expect(result.uncovered).toBe(0);
     expect(decisions(result)).toEqual({
       'a > one': 'redundant',
       'a > two': 'cover',
-      'b > three': 'redundant',
+      'b > three': 'covers-RuntimeError',
       'b > four': 'cover',
       'b > five': 'redundant',
-      'b > six': 'covers-Timeout',
+      'b > six': 'cover',
       'b > seven': 'no-area-coverage',
       'c > eight': 'owner',
     });
@@ -45,7 +45,7 @@ describe('scripts/prune/kill-matrix.mjs', () => {
       direct: false,
       keep: true,
     });
-    expect(rows['tests/api/b.test.ts#b > five']).toMatchObject({ kills: 0, covers: 1, keep: false });
+    expect(rows['tests/api/b.test.ts#b > five']).toMatchObject({ kills: 0, covers: 2, keep: false });
     const narrow = killMatrix(report, { ...timing, area: 'src/store/sqlite/' }).cases;
     expect(narrow.find((c) => c.key === 'tests/store/a.test.ts#a > two')?.direct).toBe(false);
   });
