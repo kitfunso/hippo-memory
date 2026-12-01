@@ -97,7 +97,15 @@ describe('scripts/prune/clause-plants.mjs', () => {
       error: expect.stringMatching(/did not run alone/),
     });
     expect(judgeAlone(run([]), two)).toMatchObject({ error: expect.stringMatching(/missing/) });
-    expect(judgeAlone(run([[two, 'failed']], { applied: false }), two)).toMatchObject({ error: 'the plant never ran' });
+    expect(judgeAlone(run([[two, 'failed']], { applied: false }), two)).toMatchObject({
+      error: 'it failed alone without reaching the plant',
+    });
+    expect(judgeAlone(run([[two, 'passed']], { applied: false }), two)).toEqual({ id: two, killed: false });
+    expect(judgeAlone(run([[two, 'pending']], { applied: false }), two)).toEqual({
+      id: two,
+      killed: true,
+      how: 'crashed',
+    });
     expect(splitVerdict([hung, judgeAlone(run(null), two)])).toMatchObject({
       status: 'RuntimeError',
       statusReason: `${two} alone: vitest wrote no report`,

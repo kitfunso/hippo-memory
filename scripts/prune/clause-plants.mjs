@@ -87,11 +87,13 @@ export function judgePlant(run, baseline, files) {
 export function judgeAlone(run, id) {
   if (run.timedOut) return { id, killed: true, how: 'hung' };
   if (run.results === null) return { id, error: 'vitest wrote no report' };
-  if (!run.applied) return { id, error: 'the plant never ran' };
   const status = run.results.get(id);
   if (status === 'passed') return { id, killed: false };
-  if (status === 'failed') return { id, killed: true, how: 'failed' };
-  return { id, error: `the case did not run alone (status ${status ?? 'missing'})` };
+  if (status === 'pending') return { id, killed: true, how: 'crashed' };
+  if (status !== 'failed') return { id, error: `the case did not run alone (status ${status ?? 'missing'})` };
+  return run.applied
+    ? { id, killed: true, how: 'failed' }
+    : { id, error: 'it failed alone without reaching the plant' };
 }
 
 export function splitVerdict(alone) {
@@ -105,10 +107,10 @@ export function splitVerdict(alone) {
       killedBy: [],
     };
   }
-  const hung = killers.filter((a) => a.how === 'hung').length;
+  const hung = killers.filter((a) => a.how !== 'failed').length;
   return {
     status: 'Killed',
-    statusReason: `timed out over its files; run case by case, ${hung} hung and ${killers.length - hung} failed`,
+    statusReason: `timed out over its files; run case by case, ${hung} hung or crashed and ${killers.length - hung} failed`,
     killedBy: killers.map((a) => a.id).sort(),
   };
 }
@@ -156,12 +158,13 @@ function stopTree(child) {
   else child.kill('SIGKILL');
 }
 
-function runVitest({ files, env, out, limitMs, workers }) {
+export function runVitest({ files, env, out, limitMs, workers, config = CONFIG, cwd }) {
   rmSync(out, { force: true });
-  const args = [VITEST, 'run', '--config', CONFIG, '--reporter=json', `--outputFile=${out}`];
+  const args = [VITEST, 'run', '--config', config, '--reporter=json', `--outputFile=${out}`];
   if (workers) args.push(`--maxWorkers=${workers}`);
   return new Promise((done) => {
     const child = spawn(process.execPath, args, {
+      cwd,
       env: vitestEnv({ ...env, PRUNE_TEST_FILES: files.join(',') }),
       stdio: 'ignore',
     });
@@ -178,7 +181,7 @@ function runVitest({ files, env, out, limitMs, workers }) {
   });
 }
 
-async function pool(items, concurrency, work) {
+export async function pool(items, concurrency, work) {
   const out = Array.from({ length: items.length });
   let next = 0;
   const lane = async () => {
