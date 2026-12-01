@@ -3,7 +3,13 @@ import { PROTECTED_ROWS } from '../../src/base/memory/memory-audit.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { closeHippoDb, openHippoDbReadOnly, type DatabaseSyncLike } from '../../src/db/index.js';
 import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
-import { CONNECTION_SITES, connectionSites, constraintSwitches, statementsIn } from '../_helpers/connection-census.js';
+import {
+  CONNECTION_SITES,
+  connectionSites,
+  constraintSwitches,
+  statementsIn,
+  switchesIn,
+} from '../_helpers/connection-census.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { openStoreAt } from '../_helpers/make-root.js';
 import { repairQualityOnce, writeEntry } from '../_helpers/root-forms.js';
@@ -24,6 +30,29 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
   it('finds each SQLite connection site in src, and no pragma that turns a constraint off', () => {
     expect(connectionSites()).toEqual(CONNECTION_SITES);
     expect(constraintSwitches()).toEqual([]);
+  });
+
+  it('flags each SQLite form that turns a constraint off, and no form that keeps it on', () => {
+    const off = [
+      "db.exec('PRAGMA foreign_keys = OFF');",
+      "db.exec('PRAGMA foreign_keys=0');",
+      "db.exec('PRAGMA foreign_keys(OFF)');",
+      "db.exec('PRAGMA main.foreign_keys ( false )');",
+      `db.exec("PRAGMA foreign_keys = 'no'");`,
+      "db.exec('PRAGMA ignore_check_constraints = ON');",
+      "db.exec('PRAGMA defer_foreign_keys(1)');",
+      "db.exec('PRAGMA writable_schema = 1');",
+      "db.exec('PRAGMA legacy_alter_table = ON');",
+      'new DatabaseSync(path, { enableForeignKeyConstraints: false });',
+    ];
+    const on = [
+      "db.exec('PRAGMA foreign_keys = ON');",
+      "db.exec('PRAGMA foreign_keys(1)');",
+      "db.prepare('PRAGMA foreign_keys').get();",
+      "db.exec('PRAGMA foreign_key_check');",
+    ];
+    expect(off.map((line) => switchesIn('probe.ts', line).length)).toEqual(off.map(() => 1));
+    expect(on.flatMap((line) => switchesIn('probe.ts', line))).toEqual([]);
   });
 
   it('runs only pragmas and BEGIN on the checkpoint and lock connections', () => {

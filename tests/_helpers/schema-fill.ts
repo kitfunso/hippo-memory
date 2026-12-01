@@ -169,6 +169,16 @@ export function whereKey(layout: TableLayout, row: Row): KeyFilter {
   };
 }
 
+export function present(db: DatabaseSyncLike, table: string, key: Row, values: Row): boolean {
+  const where = whereKey(layoutOf(db, table), key);
+  const named = [...values.keys()].map((name) => ` AND "${name}" IS ?`).join('');
+  // SAFETY: the SELECT names one count column, n.
+  const found = db
+    .prepare(`SELECT count(*) AS n FROM "${table}" WHERE ${where.sql}${named}`)
+    .get(...where.values, ...values.values()) as { n: number };
+  return found.n === 1;
+}
+
 export class Seeder {
   readonly #db: DatabaseSyncLike;
   #n = 0;

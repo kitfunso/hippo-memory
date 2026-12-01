@@ -14,7 +14,7 @@ import {
   type Row,
   type TableLayout,
 } from './schema-fill.js';
-import { attempt, rolledBack, type SqlParam } from './schema-stores.js';
+import { attempt, dropTriggersOn, rolledBack, type SqlParam } from './schema-stores.js';
 
 export interface SchemaKey {
   readonly table: string;
@@ -193,13 +193,17 @@ export function poolFor(expr: string): SqlParam[] {
   });
 }
 
-export function checkExpressionOf(db: DatabaseSyncLike, table: string, hash: string): string {
+function checksOf(db: DatabaseSyncLike, table: string): string[] {
   // SAFETY: the SELECT names one TEXT column, sql.
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as {
     sql: string;
   };
-  // SAFETY: checkExpressions returns the text of each CHECK.
-  const found = (checkExpressions(sql) as string[]).find((expr) => hash8(expr) === hash);
+  // SAFETY: checkExpressions returns the text of each CHECK, in the order the table states them.
+  return checkExpressions(sql) as string[];
+}
+
+export function checkExpressionOf(db: DatabaseSyncLike, table: string, hash: string): string {
+  const found = checksOf(db, table).find((expr) => hash8(expr) === hash);
   if (found === undefined) throw new Error(`${table} has no CHECK whose text hashes to ${hash}`);
   return found;
 }
@@ -208,51 +212,73 @@ function product(pools: readonly (readonly SqlParam[])[]): Tuple[] {
   return pools.reduce<Tuple[]>((acc, pool) => acc.flatMap((t) => pool.map((v) => [...t, v])), [[]]);
 }
 
-function verdictOf(db: DatabaseSyncLike, oracle: string, layout: TableLayout, row: Row, expr: string): SqlParam {
+const CHECK_FAILED = 'CHECK constraint failed: ';
+
+const plain = (error: string | null): string | null =>
+  error?.startsWith(CHECK_FAILED) === true ? CHECK_FAILED + flatSql(error.slice(CHECK_FAILED.length)) : error;
+
+function refusalOf(
+  db: DatabaseSyncLike,
+  oracle: string,
+  layout: TableLayout,
+  row: Row,
+  checks: readonly string[],
+): string | null {
+  const unset = layout.columns.find((column) => column.notnull && (row.get(column.name) ?? null) === null);
+  if (unset !== undefined) return `NOT NULL constraint failed: ${layout.name}.${unset.name}`;
   db.exec(`DELETE FROM temp."${oracle}"`);
   db.prepare(`INSERT INTO temp."${oracle}" VALUES (${layout.columns.map(() => '?').join(', ')})`).run(
     ...layout.columns.map((column) => row.get(column.name) ?? null),
   );
-  // SAFETY: the SELECT names one column, v.
-  return (db.prepare(`SELECT (${expr}) AS v FROM temp."${oracle}"`).get() as { v: SqlParam }).v;
+  const broken = checks.find(
+    // SAFETY: the SELECT names one column, v.
+    (check) => (db.prepare(`SELECT (${check}) AS v FROM temp."${oracle}"`).get() as { v: SqlParam }).v === 0,
+  );
+  return broken === undefined ? null : CHECK_FAILED + flatSql(broken);
+}
+
+function inSavepoint(db: DatabaseSyncLike, run: () => void): void {
+  db.exec('SAVEPOINT candidate');
+  try {
+    run();
+  } finally {
+    db.exec('ROLLBACK TO candidate');
+    db.exec('RELEASE candidate');
+  }
 }
 
 export function checkCheck(db: DatabaseSyncLike, table: string, hash: string): number {
   const expr = checkExpressionOf(db, table, hash);
+  const checks = checksOf(db, table);
   const layout = layoutOf(db, table);
   const named = new Set(expr.replace(QUOTED, '').match(/[A-Za-z_]\w*/g) ?? []);
   const columns = layout.columns.filter((column) => named.has(column.name)).map((column) => column.name);
-  const own = (error: string | null): boolean =>
-    error?.startsWith('CHECK constraint failed: ') === true &&
-    flatSql(error.slice('CHECK constraint failed: '.length)) === flatSql(expr);
+  const own = CHECK_FAILED + flatSql(expr);
   const oracle = `oracle_${table}`;
-  let falseSeen = 0;
+  let refusedByOwn = 0;
   rolledBack(db, () => {
+    dropTriggersOn(db, table);
     db.exec(`CREATE TEMP TABLE "${oracle}" AS SELECT * FROM "${table}" WHERE 0`);
     const seeder = new Seeder(db);
     const base = seeder.row(table);
     for (const values of product(columns.map(() => poolFor(expr)))) {
       const set = withKey(columns, values);
-      db.exec('SAVEPOINT candidate');
       const fresh = seeder.values(table, set);
       const moved = new Map([...base, ...set]);
-      for (const [row, error] of [
-        [fresh, insertRow(db, layout, fresh)],
-        [moved, updateRow(db, layout, base, set)],
-      ] as const) {
-        const verdict = verdictOf(db, oracle, layout, row, expr);
-        if (verdict === 0) falseSeen += 1;
-        expect({ values, verdict, refused: verdict === 0 ? error !== null : own(error) }).toEqual({
-          values,
-          verdict,
-          refused: verdict === 0,
+      const writes: [Row, () => string | null][] = [
+        [fresh, () => insertRow(db, layout, fresh)],
+        [moved, () => updateRow(db, layout, base, set)],
+      ];
+      for (const [row, write] of writes) {
+        inSavepoint(db, () => {
+          const expected = refusalOf(db, oracle, layout, row, checks);
+          if (expected === own) refusedByOwn += 1;
+          expect({ values, error: plain(write()) }).toEqual({ values, error: expected });
+          expect(countOf(db, `SELECT count(*) AS n FROM "${table}" WHERE NOT (${expr})`)).toBe(0);
         });
       }
-      expect(countOf(db, `SELECT count(*) AS n FROM "${table}" WHERE NOT (${expr})`)).toBe(0);
-      db.exec('ROLLBACK TO candidate');
-      db.exec('RELEASE candidate');
     }
   });
-  expect(falseSeen).toBeGreaterThan(0);
-  return falseSeen;
+  expect(refusedByOwn).toBeGreaterThan(0);
+  return refusedByOwn;
 }

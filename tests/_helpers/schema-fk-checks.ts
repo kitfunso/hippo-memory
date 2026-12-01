@@ -25,6 +25,12 @@ export const FK_SEQUENCES: readonly (readonly Step[])[] = [
 
 const REFUSING = new Set(['NO ACTION', 'RESTRICT']);
 
+const NEEDS_SOURCE = 'graph row needs a memory or a source object';
+const NULL_REFUSED = new Map([
+  ['entities.memory_id', NEEDS_SOURCE],
+  ['relations.memory_id', NEEDS_SOURCE],
+]);
+
 export function foreignKeyOf(db: DatabaseSyncLike, table: string, id: string): Link {
   const [from = '', rest = ''] = id.split('->');
   const parent = rest.slice(0, rest.indexOf('('));
@@ -44,6 +50,7 @@ interface World {
   readonly p2Key: SqlParam;
   readonly c0: Map<string, SqlParam>;
   minted: number;
+  readonly soleKey: boolean;
 }
 
 function count(db: DatabaseSyncLike, sql: string, values: readonly SqlParam[]): number {
@@ -79,6 +86,19 @@ function valueFor(world: World, target: Target): SqlParam {
   return null;
 }
 
+function soleKeyOf(db: DatabaseSyncLike, table: string, column: string): boolean {
+  // SAFETY: the SELECT names one count column, n.
+  const found = db
+    .prepare(
+      `SELECT count(*) AS n FROM pragma_index_list(?) l
+       WHERE l."unique" = 1 AND l.partial = 0
+         AND (SELECT count(*) FROM pragma_index_info(l.name)) = 1
+         AND (SELECT name FROM pragma_index_info(l.name)) = ?`,
+    )
+    .get(table, column) as { n: number };
+  return found.n > 0;
+}
+
 function childExists(world: World): boolean {
   const where = whereKey(world.child, world.c0);
   return count(world.db, `SELECT count(*) AS n FROM "${world.child.name}" WHERE ${where.sql}`, where.values) > 0;
@@ -88,11 +108,12 @@ function writeChild(world: World, op: 'insert' | 'repoint', value: SqlParam): st
   const given = new Map([[world.link.from, value]]);
   if (op === 'insert') {
     const row = world.seeder.values(world.child.name, given);
-    return attempt(
+    const error = attempt(
       world.db,
       insertSql(world.child),
       world.child.columns.map((column) => row.get(column.name) ?? null),
     );
+    return error;
   }
   const where = whereKey(world.child, world.c0);
   const error = attempt(world.db, `UPDATE "${world.child.name}" SET "${world.link.from}" = ? WHERE ${where.sql}`, [
@@ -107,8 +128,29 @@ function pointAt(world: World, op: 'insert' | 'repoint', target: Target): void {
   const value = valueFor(world, target);
   const touches = op === 'insert' || childExists(world);
   const orphan = touches && value !== null && !parentHas(world, value);
+  const column = world.child.columns.find((candidate) => candidate.name === world.link.from)!;
+  const unset = touches && value === null && column.notnull;
+  const moving = op === 'insert' || world.c0.get(world.link.from) !== value;
+  const taken = touches && moving && value !== null && world.soleKey && refsTo(world, value) > 0;
+  const guarded =
+    op === 'insert' && value === null ? NULL_REFUSED.get(`${world.child.name}.${column.name}`) : undefined;
+  const expected = unset
+    ? `NOT NULL constraint failed: ${world.child.name}.${column.name}`
+    : guarded !== undefined
+      ? guarded
+      : taken
+        ? `UNIQUE constraint failed: ${world.child.name}.${column.name}`
+        : orphan
+          ? FK_REFUSED
+          : null;
+  const old = world.c0.get(world.link.from) ?? null;
+  const before = { at: refsTo(world, value), left: refsTo(world, old) };
   const error = writeChild(world, op, value);
-  expect({ op, target, orphan, error: error === FK_REFUSED }).toEqual({ op, target, orphan, error: orphan });
+  expect({ op, target, error }).toEqual({ op, target, error: expected });
+  if (expected !== null || !touches || !moving) return;
+  const gained = refsTo(world, value) - before.at;
+  const lost = op === 'repoint' ? before.left - refsTo(world, old) : 0;
+  expect({ op, target, gained, lost }).toEqual({ op, target, gained: 1, lost: op === 'repoint' ? 1 : 0 });
 }
 
 function parentWrite(world: World, op: 'delete-parent' | 'rekey-parent', next: SqlParam): string | null {
@@ -178,6 +220,7 @@ export function checkForeignKey(db: DatabaseSyncLike, table: string, id: string)
         p2Key,
         c0,
         minted: 0,
+        soleKey: soleKeyOf(db, table, link.from),
       };
       for (const step of steps) {
         if (step.op === 'insert' || step.op === 'repoint') pointAt(world, step.op, step.target);

@@ -1,18 +1,43 @@
 import { expect } from 'vitest';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
-import { arr, both, int, map, oneOf, pick, str, type Gen } from './property.js';
-import type { Row, Seeder } from './schema-fill.js';
-import { attempt, type SqlParam } from './schema-stores.js';
-import { derived, given, seeded, updateOf, type TriggerModel } from './trigger-model.js';
+import { arr, both, forAll, int, map, oneOf, str, type Gen } from './property.js';
+import { Seeder } from './schema-fill.js';
+import { attempt, rolledBack, type SqlParam } from './schema-stores.js';
+import { derived, given, product, updateOf, type TriggerModel } from './trigger-model.js';
 
 type TextOp =
   | { readonly op: 'insert'; readonly content: string; readonly tags: string }
   | { readonly op: 'content' | 'tags' | 'both'; readonly at: number; readonly text: string }
   | { readonly op: 'other' | 'same' | 'delete'; readonly at: number };
 
+type Mix = 'insert' | 'update' | 'delete';
+
+const MIXES = new Map<Mix, readonly TextOp['op'][]>([
+  ['insert', ['insert']],
+  ['update', ['insert', 'content', 'tags', 'both', 'other', 'same']],
+  ['delete', ['insert', 'delete']],
+]);
+
+const TEXTS = ['abc', 'bc a'] as const;
+const SPOTS = [0, 1] as const;
+const DEPTH = 3;
+
+function opsOf(name: TextOp['op']): TextOp[] {
+  if (name === 'insert') {
+    return product(TEXTS, TEXTS).map(([content, tags]): TextOp => ({ op: name, content, tags: `["${tags}"]` }));
+  }
+  if (name === 'content' || name === 'both') {
+    return product(SPOTS, TEXTS).map(([at, text]): TextOp => ({ op: name, at, text }));
+  }
+  if (name === 'tags') {
+    return product(SPOTS, TEXTS).map(([at, text]): TextOp => ({ op: name, at, text: `["${text}"]` }));
+  }
+  return SPOTS.map((at): TextOp => ({ op: name, at }));
+}
+
 const text = str('abcxyz ', 3, 10);
 const at = int(0, 3);
-const OPS = new Map<string, Gen<TextOp>>([
+const DRAWS = new Map<TextOp['op'], Gen<TextOp>>([
   ['insert', map(both(text, text), ([content, tags]): TextOp => ({ op: 'insert', content, tags: `["${tags}"]` }))],
   ['content', map(both(at, text), ([i, value]): TextOp => ({ op: 'content', at: i, text: value }))],
   ['tags', map(both(at, text), ([i, value]): TextOp => ({ op: 'tags', at: i, text: `["${value}"]` }))],
@@ -22,25 +47,15 @@ const OPS = new Map<string, Gen<TextOp>>([
   ['delete', map(at, (i): TextOp => ({ op: 'delete', at: i }))],
 ]);
 
-const MIXES = new Map([
-  ['insert', ['insert']],
-  ['update', ['insert', 'content', 'tags', 'both', 'other', 'same']],
-  ['delete', ['insert', 'delete']],
-]);
+const SAMPLE_SEED = 1130;
+const SAMPLE_RUNS = 60;
 
-function indexMatches(db: DatabaseSyncLike): string | null {
-  return attempt(db, `INSERT INTO memories_trigram(memories_trigram, rank) VALUES ('integrity-check', 1)`);
-}
+type Live = Map<string, SqlParam>[];
 
-function found(db: DatabaseSyncLike, row: Row, column: string): number {
-  const value = String(row.get(column));
-  const probe = `"${value.slice(0, 3).replaceAll('"', '""')}"`;
-  // SAFETY: the SELECT names one count column, n.
-  return (
-    db
-      .prepare(`SELECT count(*) AS n FROM memories_trigram WHERE memories_trigram MATCH ? AND rowid = ?`)
-      .get(`${column}: ${probe}`, row.get('rowid') ?? null) as { n: number }
-  ).n;
+interface Path {
+  readonly steps: readonly TextOp[];
+  readonly live: Live;
+  readonly known: ReadonlySet<number>;
 }
 
 function rowidOf(db: DatabaseSyncLike, id: SqlParam): number {
@@ -48,7 +63,46 @@ function rowidOf(db: DatabaseSyncLike, id: SqlParam): number {
   return (db.prepare('SELECT rowid FROM memories WHERE id = ?').get(id) as { rowid: number }).rowid;
 }
 
-function applyText(db: DatabaseSyncLike, seeder: Seeder, live: Map<string, SqlParam>[], step: TextOp): void {
+function matched(db: DatabaseSyncLike, column: string, probe: string, known: ReadonlySet<number>): number[] {
+  const phrase = `${column}: "${probe.replaceAll('"', '""')}"`;
+  // SAFETY: the SELECT names one INTEGER column, rowid.
+  const rows = db.prepare('SELECT rowid FROM memories_trigram WHERE memories_trigram MATCH ?').all(phrase) as {
+    rowid: number;
+  }[];
+  return rows
+    .map((row) => row.rowid)
+    .filter((rowid) => known.has(rowid))
+    .sort((a, b) => a - b);
+}
+
+function holding(live: Live, column: string, probe: string): number[] {
+  return live
+    .filter((row) => String(row.get(column)).toLowerCase().includes(probe.toLowerCase()))
+    .map((row) => Number(row.get('rowid')))
+    .sort((a, b) => a - b);
+}
+
+function checkIndex(db: DatabaseSyncLike, path: Path): void {
+  const { steps } = path;
+  const integrity = attempt(db, `INSERT INTO memories_trigram(memories_trigram, rank) VALUES ('integrity-check', 1)`);
+  expect({ steps, integrity }).toEqual({ steps, integrity: null });
+  for (const row of path.live) {
+    for (const column of ['content', 'tags_json']) {
+      const probe = String(row.get(column)).slice(0, 3);
+      const found = matched(db, column, probe, path.known);
+      expect({ steps, column, probe, found }).toEqual({
+        steps,
+        column,
+        probe,
+        found: holding(path.live, column, probe),
+      });
+    }
+  }
+}
+
+function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextOp): Path {
+  const live = path.live.map((row) => new Map(row));
+  const steps = [...path.steps, step];
   if (step.op === 'insert') {
     const row = new Map(
       seeder.row(
@@ -59,16 +113,15 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, live: Map<string, SqlPa
         ]),
       ),
     );
-    row.set('rowid', rowidOf(db, row.get('id')!));
-    live.push(row);
-    return;
+    const rowid = rowidOf(db, row.get('id')!);
+    row.set('rowid', rowid);
+    return { steps, live: [...live, row], known: new Set([...path.known, rowid]) };
   }
   const row = live[step.at % Math.max(live.length, 1)];
-  if (row === undefined) return;
+  if (row === undefined) return { ...path, steps };
   if (step.op === 'delete') {
     expect(attempt(db, 'DELETE FROM memories WHERE id = ?', [row.get('id')!])).toBeNull();
-    live.splice(live.indexOf(row), 1);
-    return;
+    return { steps, live: live.filter((kept) => kept !== row), known: path.known };
   }
   const set = new Map<string, SqlParam>();
   if (step.op === 'content' || step.op === 'both') set.set('content', step.text);
@@ -76,38 +129,66 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, live: Map<string, SqlPa
   if (step.op === 'both') set.set('tags_json', `["${step.text}"]`);
   if (step.op === 'other') set.set('strength', 0.25);
   if (step.op === 'same') set.set('content', row.get('content')!);
-  expect(updateOf(db, 'memories', row, set)).toBeNull();
+  const write = updateOf(db, 'memories', row, set);
+  expect({ steps, write }).toEqual({ steps, write: { error: null, landed: true } });
   for (const [column, value] of set) row.set(column, value);
+  return { steps, live, known: path.known };
 }
 
-export function trigramIndex(mix: 'insert' | 'update' | 'delete'): TriggerModel {
-  const ops = MIXES.get(mix)!.map((name) => OPS.get(name)!);
-  const steps = map(both(OPS.get('insert')!, arr(oneOf(ops), 1, 6)), ([first, rest]) => [first, ...rest]);
-  return derived(steps, (db, sequence) => {
-    const live: Map<string, SqlParam>[] = [];
-    const seeder = seeded(db);
-    for (const step of sequence) {
-      applyText(db, seeder, live, step);
-      expect({ step, index: indexMatches(db) }).toEqual({ step, index: null });
-      for (const row of live) {
-        expect({ step, content: found(db, row, 'content') }).toEqual({ step, content: 1 });
-        expect({ step, tags: found(db, row, 'tags_json') }).toEqual({ step, tags: 1 });
-      }
+function explore(db: DatabaseSyncLike, seeder: Seeder, path: Path, mix: readonly TextOp['op'][]): number {
+  if (path.steps.length === DEPTH) return 0;
+  const names = path.steps.length === 0 ? ['insert' as const] : mix;
+  let visited = 0;
+  for (const step of names.flatMap(opsOf)) {
+    db.exec(`SAVEPOINT text_${path.steps.length}`);
+    try {
+      const next = applyText(db, seeder, path, step);
+      checkIndex(db, next);
+      visited += 1 + explore(db, seeder, next, mix);
+    } finally {
+      db.exec(`ROLLBACK TO text_${path.steps.length}`);
+      db.exec(`RELEASE text_${path.steps.length}`);
     }
-  });
+  }
+  return visited;
+}
+
+export function trigramIndex(mix: Mix): TriggerModel {
+  const names = MIXES.get(mix)!;
+  const drawn = map(
+    both(DRAWS.get('insert')!, arr(oneOf(names.map((name) => DRAWS.get(name)!)), 1, 6)),
+    ([first, rest]) => [first, ...rest],
+  );
+  const start: Path = { steps: [], live: [], known: new Set() };
+  return {
+    messages: [],
+    drive: async (db) => {
+      const visited = rolledBack(db, () => explore(db, new Seeder(db), start, names));
+      await forAll(SAMPLE_SEED, SAMPLE_RUNS, drawn, (sequence) =>
+        rolledBack(db, () => {
+          const seeder = new Seeder(db);
+          let path = start;
+          for (const step of sequence) {
+            path = applyText(db, seeder, path, step);
+            checkIndex(db, path);
+          }
+        }),
+      );
+      return { allowed: visited, raised: new Set() };
+    },
+  };
 }
 
 const HASHES = [null, 7] as const;
 const WRITTEN = ['unset', 'old', null, 9] as const;
 
 export function duplicateHashStale(): TriggerModel {
-  const gen = both(both(pick(HASHES), pick([false, true])), pick(WRITTEN));
-  return derived(gen, (db, [[old, changed], written]) => {
-    const memory = seeded(db).row('memories', given([['duplicate_hash', old]]));
+  return derived(product(product(HASHES, [false, true]), WRITTEN), (db, seeder, [[old, changed], written]) => {
+    const memory = seeder.row('memories', given([['duplicate_hash', old]]));
     const set = new Map<string, SqlParam>([['content', changed ? 'a changed text' : memory.get('content')!]]);
     const value = written === 'unset' || written === 'old' ? old : written;
     if (written !== 'unset') set.set('duplicate_hash', value);
-    expect(updateOf(db, 'memories', memory, set)).toBeNull();
+    expect(updateOf(db, 'memories', memory, set).error).toBeNull();
     // SAFETY: the SELECT names one INTEGER column, duplicate_hash.
     const after = db.prepare('SELECT duplicate_hash FROM memories WHERE id = ?').get(memory.get('id')!) as {
       duplicate_hash: number | null;
@@ -122,18 +203,20 @@ export function duplicateHashStale(): TriggerModel {
   });
 }
 
+const SUBSETS: readonly (readonly number[])[] = [[], [0], [1], [2], [0, 1], [0, 2], [1, 2], [0, 1, 2]];
+
 export function vectorsFollowDelete(): TriggerModel {
-  return derived(arr(pick([0, 1, 2]), 0, 3), (db, chosen) => {
-    const seeder = seeded(db);
+  return derived(SUBSETS, (db, seeder, chosen) => {
     const ids = [0, 1, 2].map(() => seeder.row('memories').get('id')!);
-    for (const id of [...ids, 'no-such-memory']) seeder.row('memory_vectors', given([['memory_id', id]]));
+    const orphan = `no-such-memory-${seeder.next()}`;
+    for (const id of [...ids, orphan]) seeder.row('memory_vectors', given([['memory_id', id]]));
     const gone = new Set(chosen.map((i) => ids[i]!));
     for (const id of gone) expect(attempt(db, 'DELETE FROM memories WHERE id = ?', [id])).toBeNull();
     // SAFETY: the SELECT names one TEXT column, memory_id.
     const kept = db.prepare('SELECT memory_id FROM memory_vectors ORDER BY memory_id').all() as {
       memory_id: string;
     }[];
-    const expected = [...ids.filter((id) => !gone.has(id)), 'no-such-memory'].map(String).sort();
+    const expected = [...ids.filter((id) => !gone.has(id)), orphan].map(String).sort();
     expect(kept.map((row) => row.memory_id)).toEqual(expected);
   });
 }

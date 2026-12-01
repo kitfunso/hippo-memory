@@ -1,7 +1,6 @@
-import { both, map, pick, type Gen } from './property.js';
 import { TENANT, type Seeder } from './schema-fill.js';
 import type { SqlParam } from './schema-stores.js';
-import { given, guard, insertInto, OTHER_TENANT, seeded, updateOf, type TriggerModel } from './trigger-model.js';
+import { given, guard, insertInto, OTHER_TENANT, product, updateOf, type TriggerModel } from './trigger-model.js';
 
 const MEMORIES = ['none', 'distilled', 'superseded', 'raw', 'distilled-other', 'missing'] as const;
 type MemoryPick = (typeof MEMORIES)[number];
@@ -120,14 +119,6 @@ interface GraphRow {
   readonly to: string;
 }
 
-const graphRow: Gen<GraphRow> = map(
-  both(
-    both(both(pick(MEMORIES), pick(SOURCE_KINDS)), both(pick(TENANTS), pick(OBJECTS))),
-    both(pick(TENANTS), pick(TENANTS)),
-  ),
-  ([[[memory, sourceKind], [tenant, object]], [from, to]]) => ({ memory, sourceKind, tenant, object, from, to }),
-);
-
 function columnsOf(world: GraphWorld, row: GraphRow, edges: boolean): [string, SqlParam][] {
   const object = world.objects.get(row.object)!;
   const columns: [string, SqlParam][] = [
@@ -179,58 +170,66 @@ const BASE: GraphRow = {
 const FIELDS = ['memory', 'sourceKind', 'tenant', 'object', 'from', 'to'] as const;
 type Field = (typeof FIELDS)[number];
 
-const flag = pick([false, false, true]);
-const flags: Gen<boolean[]> = map(
-  both(both(both(flag, flag), both(flag, flag)), both(flag, flag)),
-  ([[[a, b], [c, d]], [e, f]]) => [a, b, c, d, e, f],
-);
+function graphRows(edges: boolean): GraphRow[] {
+  const ends = edges ? TENANTS : [TENANT];
+  return product(product(product(MEMORIES, SOURCE_KINDS), product(TENANTS, OBJECTS)), product(ends, ends)).map(
+    ([[[memory, sourceKind], [tenant, object]], [from, to]]) => ({ memory, sourceKind, tenant, object, from, to }),
+  );
+}
 
-function moved(target: GraphRow, changed: ReadonlySet<Field>): GraphRow {
-  const take = <K extends Field>(field: K): GraphRow[K] => (changed.has(field) ? target[field] : BASE[field]);
-  return {
-    memory: take('memory'),
-    sourceKind: take('sourceKind'),
-    tenant: take('tenant'),
-    object: take('object'),
-    from: take('from'),
-    to: take('to'),
-  };
+const PREFIX = new Map([
+  ['decision', 'decision'],
+  ['policy', 'policy'],
+  ['customer', 'customer_note'],
+  ['project', 'project_brief'],
+]);
+
+function graphMessages(table: string, op: 'insert' | 'update'): Map<string, string> {
+  const messages = new Map<string, string>([
+    [
+      'all-or-none',
+      `${op === 'update' ? `${table}.` : ''}source_object_type and source_object_id must be set together (all-or-none)`,
+    ],
+    [
+      'kind',
+      `${table}.source_kind must equal the referenced memory kind; the graph indexes consolidated state only (no raw)`,
+    ],
+    ['tenant', `${table}.tenant_id must match memories.tenant_id for the referenced memory`],
+    ...[...PREFIX].map(([type, name]): [string, string] => [
+      type,
+      `${table}.source_object must reference an active/superseded ${name} in the same tenant`,
+    ]),
+  ]);
+  if (op === 'insert') messages.set('needs-source', 'graph row needs a memory or a source object');
+  if (table === 'relations') {
+    messages.set('from', 'relations.tenant_id must match the from_entity tenant (no cross-tenant edges)');
+    messages.set('to', 'relations.tenant_id must match the to_entity tenant (no cross-tenant edges)');
+  }
+  return messages;
 }
 
 export function graphInsert(table: 'entities' | 'relations'): TriggerModel {
   const edges = table === 'relations';
-  return guard(both(graphRow, flags), (db, [target, chosen]) => {
-    const row = moved(target, new Set(FIELDS.filter((_, i) => chosen[i])));
-    const seeder = seeded(db);
-    const world = worldOf(seeder);
-    const values = seeder.values(table, new Map(columnsOf(world, row, edges)));
-    return { reason: insertReason(world, row, edges), error: insertInto(db, table, values) };
+  return guard({
+    messages: graphMessages(table, 'insert'),
+    cases: graphRows(edges),
+    setup: worldOf,
+    run: (db, seeder, world, row) => {
+      const values = seeder.values(table, new Map(columnsOf(world, row, edges)));
+      const reason = insertReason(world, row, edges) ?? (row.memory === 'missing' ? 'fk' : null);
+      return { reason, write: insertInto(db, table, values) };
+    },
   });
 }
 
 function updateReason(world: GraphWorld, row: GraphRow, changed: ReadonlySet<Field>, edges: boolean): string | null {
-  const watched = edges ? FIELDS : FIELDS.filter((field) => field !== 'from' && field !== 'to');
-  if (!watched.some((field) => changed.has(field))) return null;
+  if (changed.size === 0) return null;
   const object = world.objects.get(row.object)!;
   if ((object.type === null) !== (object.id === null)) return 'all-or-none';
   const repointed = changed.has('object') || changed.has('tenant');
   const fromObject = repointed ? objectReason(world, row) : null;
-  return memoryReason(world, row) ?? fromObject ?? (edges ? edgeReason(row) : null);
-}
-
-export function graphUpdate(table: 'entities' | 'relations'): TriggerModel {
-  const edges = table === 'relations';
-  return guard(both(graphRow, flags), (db, [target, chosen]) => {
-    const seeder = seeded(db);
-    const world = worldOf(seeder);
-    const base = seeder.row(table, new Map(columnsOf(world, BASE, edges)));
-    const changed = new Set(FIELDS.filter((field, i) => chosen[i] && (edges || (field !== 'from' && field !== 'to'))));
-    const row = moved(target, changed);
-    const real = new Set(FIELDS.filter((field) => row[field] !== BASE[field]));
-    const set = new Map(columnsOf(world, row, edges).filter(([column]) => setColumn(column, changed)));
-    if (set.size === 0) set.set('created_at', 'touched');
-    return { reason: updateReason(world, row, real, edges), error: updateOf(db, table, base, set) };
-  });
+  const reason = memoryReason(world, row) ?? fromObject ?? (edges ? edgeReason(row) : null);
+  return reason ?? (changed.has('memory') && row.memory === 'missing' ? 'fk' : null);
 }
 
 function setColumn(column: string, changed: ReadonlySet<Field>): boolean {
@@ -242,36 +241,64 @@ function setColumn(column: string, changed: ReadonlySet<Field>): boolean {
   return changed.has('object');
 }
 
+export function graphUpdate(table: 'entities' | 'relations'): TriggerModel {
+  const edges = table === 'relations';
+  const cases: [GraphRow, boolean][] = [
+    ...graphRows(edges).map((row): [GraphRow, boolean] => [row, false]),
+    [BASE, true],
+  ];
+  return guard({
+    messages: graphMessages(table, 'update'),
+    cases,
+    setup: worldOf,
+    run: (db, seeder, world, [row, named]) => {
+      const base = seeder.row(table, new Map(columnsOf(world, BASE, edges)));
+      const changed = new Set(FIELDS.filter((field) => row[field] !== BASE[field]));
+      const all = new Set<Field>(FIELDS);
+      const set = new Map(columnsOf(world, row, edges).filter(([column]) => setColumn(column, named ? all : changed)));
+      if (set.size === 0) set.set('created_at', 'touched');
+      return { reason: updateReason(world, row, changed, edges), write: updateOf(db, table, base, set) };
+    },
+  });
+}
+
 const QUEUE_MEMORIES = ['distilled', 'superseded', 'raw', 'distilled-other', 'missing'] as const;
+const QUEUE_MESSAGES = new Map([
+  [
+    'kind',
+    'graph_extraction_queue.kind must equal the referenced memory kind; only consolidated memories are queued (no raw)',
+  ],
+  ['tenant', 'graph_extraction_queue.tenant_id must match memories.tenant_id for the referenced memory'],
+]);
 
 export function queueGuard(op: 'insert' | 'update'): TriggerModel {
-  const gen = both(both(pick(QUEUE_MEMORIES), pick(SOURCE_KINDS)), pick(TENANTS));
-  return guard(gen, (db, [[memory, kind], tenant]) => {
-    const seeder = seeded(db);
-    const memories = memoriesOf(seeder);
-    const fact = memories.get(memory)!;
-    const columns = new Map<string, SqlParam>([
-      ['memory_id', fact.id],
-      ['kind', kind],
-      ['tenant_id', tenant],
-    ]);
-    const reason =
-      fact.kind !== undefined && kind !== fact.kind
-        ? 'kind'
-        : fact.tenant !== undefined && tenant !== fact.tenant
-          ? 'tenant'
-          : null;
-    if (op === 'insert') {
-      return {
-        reason,
-        error: insertInto(db, 'graph_extraction_queue', seeder.values('graph_extraction_queue', columns)),
-      };
-    }
-    const base = seeder.row('graph_extraction_queue', given([['memory_id', memories.get('distilled')!.id]]));
-    const unchanged = memory === 'distilled' && kind === 'distilled' && tenant === TENANT;
-    return {
-      reason: unchanged ? null : reason,
-      error: updateOf(db, 'graph_extraction_queue', base, columns),
-    };
+  return guard({
+    messages: QUEUE_MESSAGES,
+    cases: product(product(QUEUE_MEMORIES, SOURCE_KINDS), TENANTS),
+    setup: memoriesOf,
+    run: (db, seeder, memories, [[memory, kind], tenant]) => {
+      const fact = memories.get(memory)!;
+      const columns = new Map<string, SqlParam>([
+        ['memory_id', fact.id],
+        ['kind', kind],
+        ['tenant_id', tenant],
+      ]);
+      const mismatch =
+        fact.kind !== undefined && kind !== fact.kind
+          ? 'kind'
+          : fact.tenant !== undefined && tenant !== fact.tenant
+            ? 'tenant'
+            : null;
+      const reason = mismatch ?? (memory === 'missing' ? 'fk' : null);
+      if (op === 'insert') {
+        return {
+          reason,
+          write: insertInto(db, 'graph_extraction_queue', seeder.values('graph_extraction_queue', columns)),
+        };
+      }
+      const base = seeder.row('graph_extraction_queue', given([['memory_id', memories.get('distilled')!.id]]));
+      const unchanged = memory === 'distilled' && kind === 'distilled' && tenant === TENANT;
+      return { reason: unchanged ? null : reason, write: updateOf(db, 'graph_extraction_queue', base, columns) };
+    },
   });
 }

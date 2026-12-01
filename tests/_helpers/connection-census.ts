@@ -12,7 +12,7 @@ export const CONNECTION_SITES: ReadonlyMap<string, number> = new Map([
 ]);
 
 const SWITCH =
-  /ignore_check_constraints|writable_schema|defer_foreign_keys|legacy_alter_table|enableForeignKeyConstraints|foreign_keys\s*=\s*(?:off|0|false|no)\b/i;
+  /ignore_check_constraints|writable_schema|defer_foreign_keys|legacy_alter_table|enableForeignKeyConstraints|foreign_keys\s*(?:=|\()\s*['"]?(?:off|0|false|no)\b/i;
 
 let sources: ReadonlyMap<string, string> | undefined;
 
@@ -34,10 +34,12 @@ export function connectionSites(): Map<string, number> {
   return sites;
 }
 
+export function switchesIn(file: string, text: string): string[] {
+  return text.split('\n').flatMap((line, i) => (SWITCH.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
+}
+
 export function constraintSwitches(): string[] {
-  return [...sourceFiles()].flatMap(([file, text]) =>
-    text.split('\n').flatMap((line, i) => (SWITCH.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
-  );
+  return [...sourceFiles()].flatMap(([file, text]) => switchesIn(file, text));
 }
 
 export function statementsIn(file: string): string[] {

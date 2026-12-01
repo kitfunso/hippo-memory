@@ -87,3 +87,11 @@ export async function onStore<T>(kind: StoreKind, run: () => T | Promise<T>): Pr
     throw new Error(`${kind} store: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }
+
+export function dropTriggersOn(db: DatabaseSyncLike, table: string): void {
+  // SAFETY: the SELECT names one TEXT column, name.
+  const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?").all(table) as {
+    name: string;
+  }[];
+  for (const { name } of rows) db.exec(`DROP TRIGGER "${name}"`);
+}
