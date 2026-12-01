@@ -20,6 +20,7 @@ const STAMPS = ['2026-01-01T00:00:00Z', '2026-01-01T00:00:00.000Z', '2026-01-02T
 const NUMBERS = [1, 2, 10];
 
 type Dated = { created: string; id: string };
+type MaybeDated = { created: string; id: string | null };
 type Keyed = { created: string; content: string; id: string };
 type Positioned = { at: { at: string; id: string } };
 type Relation = { created_at: string; id: number };
@@ -29,6 +30,7 @@ type Order<T> = (a: T, b: T) => number;
 type Tuple = readonly number[];
 
 const dated = ([c, i]: Tuple): Dated => ({ created: CREATED[c!]!, id: IDS[i!]! });
+const nullFirstId = ([c, i]: Tuple): MaybeDated => ({ created: CREATED[c!]!, id: i === 0 ? null : IDS[i!]! });
 const keyed = ([c, k, i]: Tuple): Keyed => ({ created: CREATED[c!]!, content: CONTENTS[k!]!, id: IDS[i!]! });
 const positioned = ([c, i]: Tuple): Positioned => ({ at: { at: CREATED[c!]!, id: IDS[i!]! } });
 const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: NUMBERS[i!]! });
@@ -48,6 +50,14 @@ function distinctRows<T>(
 function everyRow<T>(compare: Order<T>, make: (tuple: Tuple) => T, sizes: number[], six: readonly Tuple[]): string[] {
   const grid = product(sizes).map(make);
   return [...diagonalViolations(compare, grid, show), ...orderViolations(compare, grid, six.map(make), show)];
+}
+
+function withNullIds(compare: Order<MaybeDated>): string[] {
+  const late = product(TWO)
+    .map(nullFirstId)
+    .filter((row) => row.id !== null && compare({ ...row, id: null }, row) >= 0)
+    .map((row) => `${show({ ...row, id: null })} does not sort before ${show(row)}`);
+  return [...everyRow(compare, nullFirstId, TWO, SIX_OF_TWO_KEYS), ...late];
 }
 
 const SLEEP_SCANS = 'src/store/sqlite/consolidation/sleep-scans.ts';
@@ -104,8 +114,10 @@ const CASES = {
     ),
   'sort:src/entry/store-conformance.ts:ownRowsOf#1': async (key: string) =>
     everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
-  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) =>
-    everyRow(await comparatorAt<Dated>(key, 'byCreatedThenId'), dated, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) => {
+    const compare = await comparatorAt<MaybeDated>(key, 'byCreatedThenId');
+    return [...everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS), ...withNullIds(compare)];
+  },
   'sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1': async (key: string) =>
     everyRow(await comparatorAt<Picked>(key, 'byPickOrder'), picked, ONE, product(ONE)),
 } satisfies Record<string, (key: string) => Promise<string[]>>;

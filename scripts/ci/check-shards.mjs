@@ -92,6 +92,6 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   const rows = seconds.map((value, i) => `| ${i + 1}/${count} | ${value} |`).join('\n');
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY,
-    `### Test shard times\n\n| Shard | Vitest step seconds |\n| --- | --- |\n${rows}\n\nmax ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n`,
+    `### Test shard times\n\n| Shard | Vitest step seconds (report only) |\n| --- | --- |\n${rows}\n\nmax ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n`,
   );
 }
