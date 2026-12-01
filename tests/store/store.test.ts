@@ -306,6 +306,21 @@ describe('active task snapshots', () => {
     expect(fs.readFileSync(mirrorPath, 'utf8')).toContain('Implement active session resume snapshot support.');
   });
 
+  it('leaves the mirror alone on a read of the same text, and writes it again when it is gone', () => {
+    initTestStore(tmpDir);
+    const mirror = path.join(tmpDir, 'buffer', 'active-task.md');
+    saveActiveTaskSnapshot(tmpDir, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
+    const old = new Date('2026-01-01T00:00:00.000Z');
+    fs.utimesSync(mirror, old, old);
+
+    expect(loadActiveTaskSnapshot(tmpDir, 'default')?.task).toBe('ship');
+    expect(fs.statSync(mirror).mtimeMs).toBe(old.getTime());
+
+    fs.rmSync(mirror);
+    expect(loadActiveTaskSnapshot(tmpDir, 'default')?.task).toBe('ship');
+    expect(fs.readFileSync(mirror, 'utf8')).toContain('ship');
+  });
+
   it('persists an optional session link with the active snapshot', () => {
     initTestStore(tmpDir);
 
