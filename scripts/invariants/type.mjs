@@ -6,12 +6,13 @@ const ASSERT_NAME = /^assert[A-Z0-9_]/;
 const isFunctionValue = (node) => node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
 const isUniqueSymbol = (type) => type && ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.UniqueKeyword;
 
+const isAmbient = (node) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Ambient) !== 0;
+
 function assertName(node) {
-  if (ts.isFunctionDeclaration(node) && node.body && node.name) return node.name.text;
+  if (ts.isFunctionDeclaration(node) && (node.body || isAmbient(node)) && node.name) return node.name.text;
   if (ts.isMethodDeclaration(node) && node.body && ts.isIdentifier(node.name)) return node.name.text;
-  if (ts.isVariableDeclaration(node) && isFunctionValue(node.initializer) && ts.isIdentifier(node.name)) {
-    return node.name.text;
-  }
+  const holdsFunction = ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node);
+  if (holdsFunction && isFunctionValue(node.initializer) && ts.isIdentifier(node.name)) return node.name.text;
   return undefined;
 }
 

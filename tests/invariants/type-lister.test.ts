@@ -27,4 +27,18 @@ describe('the type lister lists every assert function and every nominal type', (
     const source = 'function assertId(value: unknown): asserts value is string {}\nconst assertOk = () => {};';
     expect(keysOf(source)).toEqual(['type:assert:fixture.ts:assertId', 'type:assert:fixture.ts:assertOk']);
   });
+
+  it('lists an assert function held in an object property or declared ambient, and not a bare overload', () => {
+    const source = [
+      'const checks = { assertRow: (row: unknown): void => {} };',
+      'declare function assertHost(value: unknown): asserts value is string;',
+      'function assertPair(a: string): void;',
+      'function assertPair(a: unknown): void {}',
+    ].join('\n');
+    expect(keysOf(source)).toEqual([
+      'type:assert:fixture.ts:assertRow',
+      'type:assert:fixture.ts:assertHost',
+      'type:assert:fixture.ts:assertPair',
+    ]);
+  });
 });
