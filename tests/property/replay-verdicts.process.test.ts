@@ -178,6 +178,68 @@ it('${ASSERTION}', ({ value }) => {
 });
 `;
 
+const UNUSED_SIGNAL_FIXTURE = `import { readFileSync } from 'node:fs';
+import { expect, it as base } from 'vitest';
+
+const it = base.extend({
+  signal: async ({}, use) => {
+    throw new Error('the unused signal fixture ran');
+  },
+});
+
+it('${ASSERTION}', () => {
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
+const REST_ARGUMENTS = `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', (...args) => {
+  expect(args[0].task.name).toBe('${ASSERTION}');
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
+const TYPED_THIS = `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', function (this: unknown) {
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
+const readsOuter = (names: string[]): string => `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+${names.map((name) => `const ${name} = 'outer ${name}';`).join('\n')}
+
+it('${ASSERTION}', () => {
+  expect([${names.join(', ')}]).toEqual([${names.map((name) => `'outer ${name}'`).join(', ')}]);
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
+const DROP_CARRIAGE_RETURN = `diff --git a/src/blob.bin b/src/blob.bin
+index 48109d54b1a2b86bcaeae0f4fe2ea9db23ed8cbe..cc5a2e41fb0b9ed98022db4a231049e1a1ea80e4 100644
+GIT binary patch
+literal 7
+OcmZQzOwZ3x;Q{~!>jAX@
+
+literal 8
+PcmZQzOwZ3x;pGAV2e1Lc
+
+`;
+
+const READS_A_CARRIAGE_RETURN = `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', () => {
+  const blob = readFileSync(new URL('../../src/blob.bin', import.meta.url), 'latin1');
+  expect(blob.endsWith('\\r\\n') ? 'good' : 'bad').toBe('good');
+});
+`;
+
 const HANGS_UNDER_PLANT = `import { readFileSync } from 'node:fs';
 import { it } from 'vitest';
 
@@ -342,6 +404,11 @@ describe('a replay verdict', () => {
     ['runs beside another test at the same time', SIDE_BY_SIDE],
     ['names its context', NAMES_ITS_CONTEXT],
     ['takes a fixture', TAKES_A_FIXTURE],
+    ['requests no fixture beside an unused signal fixture', UNUSED_SIGNAL_FIXTURE],
+    ['gathers its arguments in a rest parameter', REST_ARGUMENTS],
+    ['types its this parameter', TYPED_THIS],
+    ['reads outer names the replay once gave its context', readsOuter(['__replayTask', '__replaySignal'])],
+    ['reads an outer name the replay gives its wrapper', readsOuter(['__replayWrap'])],
   ])('proves a row whose pinned test %s, since the body log reads the id from its own context', (_how, ownerTest) => {
     const { status, report } = replay(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }), '--json');
     expect(report.results[0]?.reason ?? null).toBeNull();
@@ -384,6 +451,19 @@ describe('a replay verdict', () => {
     expect(status).toBe(2);
     expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
     expect(result?.plant?.detail).toContain('changed no file');
+  });
+
+  it('proves a row whose binary plant only drops a carriage return, since a binary file compares byte for byte', () => {
+    const root = fixture({
+      patch: DROP_CARRIAGE_RETURN,
+      files: ['src/blob.bin'],
+      ownerTest: READS_A_CARRIAGE_RETURN,
+      extra: { 'src/blob.bin': '\u0000\u0001good\r\n' },
+    });
+    const { status, report } = replay(root, '--json');
+    expect(report.results[0]?.reason ?? null).toBeNull();
+    expect(report.results[0]?.verdict).toBe('proved');
+    expect(status).toBe(0);
   });
 
   it.each([

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { projectOfName } from '../lib/test-project.mjs';
 import { pinnedTestProblem } from './pinned-test.mjs';
 
@@ -100,15 +101,9 @@ export function rowProblems(row) {
 
 const ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
 const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
-const CHANGE_LINES = [
-  'old mode ',
-  'new mode ',
-  'new file mode ',
-  'deleted file mode ',
-  'rename from ',
-  'copy from ',
-  'GIT binary patch',
-];
+const CHANGE_LINES = ['old mode ', 'new mode ', 'new file mode ', 'deleted file mode ', 'rename from ', 'copy from '];
+const BINARY_HUNK = /^(?:literal|delta) (\d+)$/;
+const BASE85 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~';
 const NAME_LINES = [
   ['diff --git ', null],
   ['--- ', 1],
@@ -186,6 +181,62 @@ function skipHunk(lines, start, header, where) {
   return at;
 }
 
+function lineBytes(mark) {
+  if (mark >= 'A' && mark <= 'Z') return mark.charCodeAt(0) - 64;
+  if (mark >= 'a' && mark <= 'z') return mark.charCodeAt(0) - 70;
+  return 0;
+}
+
+function base85Line(line) {
+  const bytes = lineBytes(line[0] ?? '');
+  const data = line.slice(1);
+  if (bytes === 0 || data.length !== Math.ceil(bytes / 4) * 5) return null;
+  const out = [];
+  for (let at = 0; at < data.length; at += 5) {
+    let value = 0;
+    for (const char of data.slice(at, at + 5)) {
+      const digit = BASE85.indexOf(char);
+      if (digit < 0) return null;
+      value = value * 85 + digit;
+    }
+    if (value > 0xffffffff) return null;
+    out.push(value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255);
+  }
+  return out.slice(0, bytes);
+}
+
+function inflatedSize(data, problem) {
+  try {
+    return inflateSync(Buffer.from(data)).length;
+  } catch (err) {
+    throw new Error(`${problem}: ${err.message}`, { cause: err });
+  }
+}
+
+function skipBinaryHunk(lines, start, where) {
+  const [, size] = BINARY_HUNK.exec(lines[start] ?? '') ?? [];
+  if (size === undefined) throw new Error(`${where}: line ${start + 1} starts no literal or delta binary hunk`);
+  const data = [];
+  let at = start + 1;
+  for (; at < lines.length - 1 && lines[at] !== ''; at++) {
+    const bytes = base85Line(lines[at]);
+    if (!bytes) throw new Error(`${where}: line ${at + 1} is not a whole line of base85 binary patch data`);
+    data.push(...bytes);
+  }
+  if (at >= lines.length - 1) {
+    throw new Error(`${where}: the binary hunk at line ${start + 1} ends before the blank line after its data`);
+  }
+  const problem = `${where}: the binary hunk at line ${start + 1} does not inflate to its ${size} bytes`;
+  const inflated = inflatedSize(data, problem);
+  if (inflated !== Number(size)) throw new Error(`${problem}; it inflates to ${inflated}`);
+  return at + 1;
+}
+
+function skipBinary(lines, start, where) {
+  const at = skipBinaryHunk(lines, start, where);
+  return BINARY_HUNK.test(lines[at] ?? '') ? skipBinaryHunk(lines, at, where) : at;
+}
+
 export function patchFiles(patchFile) {
   const file = resolve(patchFile);
   const where = `cannot read ${file}`;
@@ -198,6 +249,11 @@ export function patchFiles(patchFile) {
     const line = lines[at++];
     if (HUNK.test(line)) {
       at = skipHunk(lines, at, line, where);
+      if (section) section.changes = true;
+      continue;
+    }
+    if (line === 'GIT binary patch') {
+      at = skipBinary(lines, at, where);
       if (section) section.changes = true;
       continue;
     }

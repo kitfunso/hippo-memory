@@ -128,6 +128,11 @@ const STUCK: DefectRow = { ...BASE, state: 'stuck', test: TEST, plant: PLANTED }
 const RED: DefectRow = { ...BASE, state: 'red', test: TEST, plant: PLANTED };
 const PROVED: DefectRow = { ...BASE, state: 'proved', test: TEST, plant: PLANTED };
 
+const BINARY_LINES = PATCH_HEADERS.binary.split('\n');
+const cutBinary = (keep: number, tail = ''): string => `${BINARY_LINES.slice(0, keep).join('\n')}\n${tail}`;
+const LOST_DATA_LINE =
+  'diff --git a/src/blob.bin b/src/blob.bin\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..1b8393afd283f9097df12ddaea7bfdb62e7b2be6\nGIT binary patch\nliteral 60\nzcmV-C0K@+PB}#9Ux!waPO>&pK;RY*Eb(+8A2`*E3ox<k~F;;t^#p(|<S$?C)?GiU!\n\nliteral 0\nHcmV?d00001\n\n';
+
 describe('the defect ledger', () => {
   it('holds only valid rows and plants that agree with their files', () => {
     expect(ledgerProblems(ROOT, readLedger(ROOT), readPlants(ROOT), ts)).toEqual([]);
@@ -322,6 +327,29 @@ describe('a plant entry', () => {
     expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
       'the hunk at line 4 ends before its 2 old and 2 new lines',
     );
+    const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
+    expect(() => execFileSync('git', ['apply', '--numstat', first.patch], { cwd: root, env, stdio: 'pipe' })).toThrow();
+  });
+
+  it.each([
+    ['stops right after its marker', cutBinary(3), 'line 4 starts no literal or delta binary hunk'],
+    ['stops inside a data line', cutBinary(4, 'OcmZQzW\n'), 'line 5 is not a whole line of base85 binary patch data'],
+    [
+      'stops before the blank line after its data',
+      cutBinary(5),
+      'the binary hunk at line 4 ends before the blank line',
+    ],
+    ['stops inside its reverse hunk', cutBinary(7), 'the binary hunk at line 7 ends before the blank line'],
+    ['has lost a whole data line', LOST_DATA_LINE, 'the binary hunk at line 5 does not inflate to its 60 bytes'],
+    [
+      'names a size its data does not inflate to',
+      PATCH_HEADERS.binary.replace('literal 7', 'literal 8'),
+      'the binary hunk at line 4 does not inflate to its 8 bytes',
+    ],
+  ])('is refused when its binary patch %s, as git apply refuses it', (_how, patch, problem) => {
+    const root = scratch({ [first.patch]: patch, [first.owner]: `it('${first.assertion}', () => {});` });
+    const entry = { ...first, files: ['src/blob.bin'] };
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(problem);
     const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
     expect(() => execFileSync('git', ['apply', '--numstat', first.patch], { cwd: root, env, stdio: 'pipe' })).toThrow();
   });

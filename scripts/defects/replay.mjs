@@ -35,6 +35,7 @@ import { pinnedTestProblem, typescriptIn, wrapPinnedTest } from './pinned-test.m
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
+const BINARY_SNIFF_BYTES = 8000;
 const REPORTER = fileURLToPath(new URL('./replay-reporter.mjs', import.meta.url));
 const WRAP = fileURLToPath(new URL('./replay-wrap.mjs', import.meta.url));
 const RUN_WRAP = '.replay-wrap.mjs';
@@ -123,8 +124,10 @@ function fingerprints(dest, files) {
   return files.map((file) => {
     const path = join(dest, file);
     if (!existsSync(path)) return 'missing';
-    const text = readFileSync(path, 'latin1').replaceAll('\r\n', '\n');
-    return `${createHash('sha1').update(text).digest('hex')} ${(statSync(path).mode & 0o777).toString(8)}`;
+    const bytes = readFileSync(path);
+    const binary = bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0);
+    const data = binary ? bytes : bytes.toString('latin1').replaceAll('\r\n', '\n');
+    return `${createHash('sha1').update(data).digest('hex')} ${(statSync(path).mode & 0o777).toString(8)}`;
   });
 }
 
@@ -330,14 +333,20 @@ function judge(run, plant, phase) {
   return phase === 'plant' ? plantOutcome(pin, plant, body) : cleanOutcome(owner, pin, body);
 }
 
+function unusedName(text, base) {
+  let name = base;
+  for (let count = 1; text.includes(name); count++) name = `${base}${count}`;
+  return name;
+}
+
 function withWrappedOwner(ts, dest, plant, log, act) {
   const file = join(dest, plant.owner);
   const text = readFileSync(file, 'utf8');
   const runWrap = join(dest, RUN_WRAP);
   const from = relative(dirname(file), runWrap).replaceAll('\\', '/');
-  const wrap = (context, body) =>
-    `__replayWrap(${JSON.stringify(log)}, ${JSON.stringify(plant.id)}, ${context}, ${body})`;
-  const wrapped = `${wrapPinnedTest(ts, file, plant.assertion, wrap)}\nimport { __replayWrap } from './${from}';\n`;
+  const name = unusedName(text, '__replayWrap');
+  const wrap = (test) => `${name}(${JSON.stringify(log)}, ${JSON.stringify(plant.id)}, ${test})`;
+  const wrapped = `${wrapPinnedTest(ts, file, plant.assertion, wrap)}\nimport { __replayWrap as ${name} } from './${from}';\n`;
   try {
     copyFileSync(WRAP, runWrap);
     writeFileSync(file, wrapped);
