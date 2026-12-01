@@ -9,7 +9,7 @@ import {
 } from '../../src/store/sqlite/recall/fts-phrase.js';
 import { listRecallEntries } from '../../src/store/sqlite/recall/search-rows.js';
 import { countMatching, recordStatements } from '../_helpers/count-statements.js';
-import { KEPT_TOP_SQL, POSTINGS_SQL, store } from '../_helpers/fts-phrase-fixture.js';
+import { KEPT_TOP_SQL, POSTINGS_SQL, store, VOCAB } from '../_helpers/fts-phrase-fixture.js';
 import { recallAgainstToday, seedRows, TOP_ROWS_SQL } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -162,6 +162,15 @@ describe('FTS phrase rows kept on a connection', () => {
       [0, false],
       [0, false],
     ]);
+  });
+
+  it('keeps the marks of too-common phrases in the byte budget, phrase text charged, so many of them stay under the cap', () => {
+    const words = VOCAB.filter((word) => matches(word) > 0).slice(0, 12);
+    const mark = (word: string): number => 128 + ftsPhrase(word).length * 2;
+    const limits = { bytes: 3 * Math.max(...words.map(mark)), missRows: 0 };
+    expect(words).toHaveLength(12);
+    const calls = [...words, ...words].map((word) => [word]);
+    expect(readsPerCall(calls, limits)).toEqual(calls.map(() => [1, false]));
   });
 
   it('missed phrases past the budget of one call take the whole-query sort, and the phrases read stay for the next call', () => {

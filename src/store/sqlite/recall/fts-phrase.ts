@@ -22,6 +22,7 @@ export const PHRASE_LIMITS: PhraseLimits = { bytes: 32 * 1024 * 1024, missRows: 
 const BYTES_PER_POSTING = 16;
 const BYTES_PER_PHRASE = 128;
 const BYTES_PER_KEY_CHAR = 2;
+const SUM_ERROR_PER_TERM = 2 * Number.EPSILON;
 
 interface Postings {
   readonly rowids: Float64Array;
@@ -31,8 +32,7 @@ interface Postings {
 interface HandlePostings {
   stamp: string;
   bytes: number;
-  readonly byPhrase: Map<string, Postings>;
-  readonly tooCommon: Set<string>;
+  readonly byPhrase: Map<string, Postings | null>;
 }
 
 export interface ScoredRowid {
@@ -54,7 +54,7 @@ function stampOf(db: DatabaseSyncLike): string {
 function keptAt(db: DatabaseSyncLike, stamp: string): HandlePostings | null {
   const known = postingsByHandle.get(db);
   if (known !== undefined && known.stamp === stamp) return known;
-  postingsByHandle.set(db, { stamp, bytes: 0, byPhrase: new Map(), tooCommon: new Set() });
+  postingsByHandle.set(db, { stamp, bytes: 0, byPhrase: new Map() });
   return null;
 }
 
@@ -78,15 +78,20 @@ function readPostings(db: DatabaseSyncLike, phrase: string, most: number): Posti
   return { rowids, scores };
 }
 
-function sizeOf(phrase: string, postings: Postings): number {
+function sizeOf(phrase: string, postings: Postings | null): number {
   return (
     BYTES_PER_PHRASE +
     phrase.length * BYTES_PER_KEY_CHAR +
-    postings.rowids.length * BYTES_PER_POSTING
+    (postings === null ? 0 : postings.rowids.length * BYTES_PER_POSTING)
   );
 }
 
-function keep(kept: HandlePostings, phrase: string, postings: Postings, budget: number): void {
+function keep(
+  kept: HandlePostings,
+  phrase: string,
+  postings: Postings | null,
+  budget: number,
+): void {
   const size = sizeOf(phrase, postings);
   if (size > budget) return;
   for (const [oldest, old] of kept.byPhrase) {
@@ -98,7 +103,7 @@ function keep(kept: HandlePostings, phrase: string, postings: Postings, budget: 
   kept.bytes += size;
 }
 
-function keptHit(kept: HandlePostings, phrase: string): Postings | undefined {
+function keptHit(kept: HandlePostings, phrase: string): Postings | null | undefined {
   const hit = kept.byPhrase.get(phrase);
   if (hit === undefined) return undefined;
   kept.byPhrase.delete(phrase);
@@ -112,18 +117,22 @@ function allPostings(
   phrases: readonly string[],
   limits: PhraseLimits,
 ): Postings[] | null {
-  if (phrases.some((phrase) => kept.tooCommon.has(phrase))) return null;
+  const common = phrases.find((phrase) => kept.byPhrase.get(phrase) === null);
+  if (common !== undefined) {
+    keptHit(kept, common);
+    return null;
+  }
   let left = limits.missRows;
   const found: Postings[] = [];
   for (const phrase of phrases) {
     const hit = keptHit(kept, phrase);
-    if (hit !== undefined) {
+    if (hit !== undefined && hit !== null) {
       found.push(hit);
       continue;
     }
     const read = readPostings(db, phrase, Math.min(left, limits.missRows));
     if (read === null) {
-      if (left === limits.missRows) kept.tooCommon.add(phrase);
+      if (left === limits.missRows) keep(kept, phrase, null, limits.bytes);
       return null;
     }
     left -= read.rowids.length;
@@ -189,6 +198,38 @@ function lowestScores(sums: Map<number, number>, count: number): ScoredRowid[] {
   return heap.sort(byScoreThenRowid);
 }
 
+function termsOf(phrases: readonly Postings[], rowid: number): number[] {
+  return phrases.map(({ rowids, scores }) => {
+    const at = rowids.indexOf(rowid);
+    return at < 0 ? 0 : scores[at]!;
+  });
+}
+
+function sameTerms(phrases: readonly Postings[], a: number, b: number): boolean {
+  const left = termsOf(phrases, a);
+  const right = termsOf(phrases, b);
+  return left.every((score, i) => Object.is(score, right[i]));
+}
+
+function sumError(score: number, terms: number): number {
+  return terms * (SUM_ERROR_PER_TERM * Math.abs(score) + 2 * Number.MIN_VALUE);
+}
+
+function orderIsExact(rows: readonly ScoredRowid[], phrases: readonly Postings[]): boolean {
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1]!;
+    const b = rows[i]!;
+    const room = sumError(a.score, phrases.length) + sumError(b.score, phrases.length);
+    if (b.score - a.score <= room && !sameTerms(phrases, a.rowid, b.rowid)) return false;
+  }
+  return true;
+}
+
+function exactLowest(phrases: readonly Postings[], count: number): ScoredRowid[] | null {
+  const rows = lowestScores(summedScores(phrases), count + 1);
+  return orderIsExact(rows, phrases) ? rows.slice(0, count) : null;
+}
+
 export function keptPhraseRows(
   db: DatabaseSyncLike,
   terms: readonly string[],
@@ -198,5 +239,5 @@ export function keptPhraseRows(
   const kept = keptAt(db, stampOf(db));
   if (kept === null) return null;
   const phrases = allPostings(db, kept, terms.map(ftsPhrase), limits);
-  return phrases === null ? null : lowestScores(summedScores(phrases), count);
+  return phrases === null ? null : exactLowest(phrases, count);
 }
