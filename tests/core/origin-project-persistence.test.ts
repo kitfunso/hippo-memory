@@ -41,20 +41,15 @@ describe('writeEntry origin stamping (v39)', () => {
     expect(entry.originProject).toBe('proj-a');
   });
 
-  it('preserves an explicitly set origin', () => {
+  it.each([
+    ['preserves an explicitly set origin', 'a row shared from elsewhere', 'proj-b'],
+    ["preserves an explicit '' (user-global) origin", 'a user-global preference', ''],
+  ] as const)('%s', (_title, content, originProject) => {
     const storeRoot = makeProjectStore('proj-a');
-    const entry = { ...createMemory('a row shared from elsewhere'), originProject: 'proj-b' };
+    const entry = { ...createMemory(content), originProject };
     writeEntry(storeRoot, entry);
     const [loaded] = loadAllEntries(storeRoot, 'default');
-    expect(loaded.originProject).toBe('proj-b');
-  });
-
-  it("preserves an explicit '' (user-global) origin", () => {
-    const storeRoot = makeProjectStore('proj-a');
-    const entry = { ...createMemory('a user-global preference'), originProject: '' };
-    writeEntry(storeRoot, entry);
-    const [loaded] = loadAllEntries(storeRoot, 'default');
-    expect(loaded.originProject).toBe('');
+    expect(loaded.originProject).toBe(originProject);
   });
 
   it('stamps origins on the batch write path too (consolidate bypasses writeEntry)', () => {

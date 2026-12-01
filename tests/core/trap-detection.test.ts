@@ -197,14 +197,12 @@ describe('Trap repo files contain expected issues', () => {
     expect(code).toContain('pass');
   });
 
-  it('print_status.py has emoji in print statements', () => {
-    const code = fs.readFileSync(path.join(repoDir, 'print_status.py'), 'utf8');
-    expect(code).toContain('✅');
-  });
-
-  it('build.ps1 uses && instead of ;', () => {
-    const code = fs.readFileSync(path.join(repoDir, 'build.ps1'), 'utf8');
-    expect(code).toContain('&&');
+  it.each([
+    ['print_status.py has emoji in print statements', 'print_status.py', '✅'],
+    ['build.ps1 uses && instead of ;', 'build.ps1', '&&'],
+  ] as const)('%s', (_title, file, expected) => {
+    const code = fs.readFileSync(path.join(repoDir, file), 'utf8');
+    expect(code).toContain(expected);
   });
 
   it('model.py reports walk-forward Sharpe as OOS without calling the right method', () => {
