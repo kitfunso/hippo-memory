@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -49,6 +50,6 @@ export function withOrdinals(rows) {
 }
 
 export async function printWhenRun(moduleUrl, list) {
-  if (process.argv[1] === undefined || pathToFileURL(process.argv[1]).href !== moduleUrl) return;
+  if (!isMainModule(moduleUrl)) return;
   for (const row of await list()) console.log(row.key);
 }
