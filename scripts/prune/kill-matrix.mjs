@@ -80,10 +80,18 @@ function keepOnePerBlocking(blocking) {
   }
 }
 
+function ruleKeeps(key, rule) {
+  const hash = rule.indexOf('#');
+  if (hash < 0) return key.startsWith(rule);
+  const [file, name] = [key.slice(0, key.indexOf('#')), key.slice(key.indexOf('#') + 1)];
+  const title = rule.slice(hash + 1);
+  return file === rule.slice(0, hash) && (name === title || name.endsWith(` > ${title}`));
+}
+
 function forcedReason(c, keep, duplicates) {
   if (c.covers === 0) return 'no-area-coverage';
   if (duplicates.has(c.key)) return 'duplicate-name';
-  if (keep.some((re) => re.test(c.key))) return 'rule';
+  if (keep.some((rule) => ruleKeeps(c.key, rule))) return 'rule';
   return null;
 }
 
@@ -154,7 +162,7 @@ function parseArgs(argv) {
     else if (flag === '--report' && value) args.report = argv[++i];
     else if (flag === '--times' && value) args.times = argv[++i];
     else if (flag === '--area' && value) args.area = argv[++i];
-    else if (flag === '--keep' && value) args.keep.push(new RegExp(argv[++i]));
+    else if (flag === '--keep' && value) args.keep.push(argv[++i]);
     else return null;
   }
   return args.report ? args : null;
@@ -182,7 +190,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
     console.error(
-      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json> [--times <vitest.json>] [--area <path prefix>] [--keep <regex>]... [--json]',
+      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json> [--times <vitest.json>] [--area <path prefix>] [--keep <file prefix | file#case title>]... [--json]',
     );
     return 2;
   }

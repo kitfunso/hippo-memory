@@ -31,7 +31,7 @@ export interface CaseTimes {
 export interface KillMatrixOptions {
   times?: Record<string, number>;
   duplicates?: string[];
-  keep?: RegExp[];
+  keep?: string[];
   area?: string | null;
 }
 

@@ -50,9 +50,13 @@ describe('scripts/prune/kill-matrix.mjs', () => {
     expect(narrow.find((c) => c.key === 'tests/store/a.test.ts#a > two')?.direct).toBe(false);
   });
 
-  it('keeps a case a rule names and a case whose name is not unique in its file', () => {
-    const named = decisions(killMatrix(report, { ...timing, keep: [/#a > one$/] }));
+  it('keeps the cases under a path prefix or with a title a rule names, and a case whose name is not unique in its file', () => {
+    const named = decisions(killMatrix(report, { ...timing, keep: ['tests/store/a.test.ts#one', 'tests/store/c'] }));
     expect(named['a > one']).toBe('rule');
+    expect(named['c > eight']).toBe('rule');
+    expect(decisions(killMatrix(report, { ...timing, keep: ['tests/store/a.test.ts#ne'] }))['a > one']).toBe(
+      'redundant',
+    );
     expect(timing.duplicates).toEqual(['tests/api/b.test.ts#b > seven']);
     const twin = killMatrix(report, { times: timing.times, duplicates: ['tests/api/b.test.ts#b > five'] });
     expect(decisions(twin)['b > five']).toBe('duplicate-name');
