@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { killMatrix, readCaseTimes } from '../../scripts/prune/kill-matrix.mjs';
+import { killMatrix, readCaseTimes, type MutationReport } from '../../scripts/prune/kill-matrix.mjs';
 
 const report = JSON.parse(readFileSync('tests/fixtures/prune/mutation.json', 'utf8'));
 const timing = readCaseTimes(
@@ -60,5 +60,41 @@ describe('scripts/prune/kill-matrix.mjs', () => {
     expect(timing.duplicates).toEqual(['tests/api/b.test.ts#b > seven']);
     const twin = killMatrix(report, { times: timing.times, duplicates: ['tests/api/b.test.ts#b > five'] });
     expect(decisions(twin)['b > five']).toBe('duplicate-name');
+  });
+
+  it('drops a greedy pick that later picks made redundant', () => {
+    const at = (line: number) => ({ start: { line, column: 1 }, end: { line, column: 2 } });
+    const killedBy = [['a', 'b'], ['a', 'b'], ['a', 'c'], ['a', 'c'], ['b'], ['c']];
+    const three: MutationReport = {
+      projectRoot: 'C:/w',
+      files: {
+        'C:/w/src/x.ts': {
+          mutants: killedBy.map((by, i) => ({
+            id: String(i),
+            mutatorName: 'StringLiteral',
+            status: 'Killed',
+            location: at(i + 1),
+            coveredBy: by,
+            killedBy: by,
+          })),
+        },
+      },
+      testFiles: {
+        'C:/w/tests/x.test.ts': {
+          tests: ['a', 'b', 'c'].map((id) => ({ id, name: `x > ${id}` })),
+        },
+      },
+    };
+    const times = { 'tests/x.test.ts#x > a': 1, 'tests/x.test.ts#x > b': 1, 'tests/x.test.ts#x > c': 1 };
+    const result = killMatrix(three, { times });
+    expect(decisions(result)).toEqual({ 'x > a': 'redundant', 'x > b': 'cover', 'x > c': 'cover' });
+    expect(result.uncovered).toBe(0);
+  });
+
+  it('refuses to decide without the vitest run times of every case', () => {
+    const partial = Object.fromEntries(Object.entries(timing.times).filter(([key]) => !key.endsWith('#a > one')));
+    expect(() => killMatrix(report, { times: partial })).toThrow(
+      /1 cases of the mutation report are not in the vitest report/,
+    );
   });
 });

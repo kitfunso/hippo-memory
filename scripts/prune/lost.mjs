@@ -20,17 +20,15 @@ export function lostMutants(before, after) {
   const now = statuses(after);
   const moves = {};
   const lost = [];
-  const missing = [];
+  const unverified = [];
   for (const [key, from] of was) {
-    const to = now.get(key);
-    if (to === undefined) {
-      if (DETECTED.has(from)) missing.push(key);
-      continue;
-    }
+    const to = now.get(key) ?? 'missing';
     moves[`${from} -> ${to}`] = (moves[`${from} -> ${to}`] ?? 0) + 1;
-    if (DETECTED.has(from) && MISSED.has(to)) lost.push({ key, from, to });
+    if (!DETECTED.has(from)) continue;
+    if (MISSED.has(to)) lost.push({ key, from, to });
+    else if (!DETECTED.has(to)) unverified.push({ key, from, to });
   }
-  return { moves, lost, missing };
+  return { moves, lost, unverified };
 }
 
 function main() {
@@ -42,12 +40,14 @@ function main() {
     return 2;
   }
   const read = (paths) => mergeReports(paths.split(',').map((path) => JSON.parse(readFileSync(path, 'utf8'))));
-  const { moves, lost, missing } = lostMutants(read(before), read(after));
+  const { moves, lost, unverified } = lostMutants(read(before), read(after));
   for (const [move, n] of Object.entries(moves).sort()) console.log(`${String(n).padStart(7)}  ${move}`);
   for (const l of lost) console.log(`lost ${l.from} -> ${l.to}  ${l.key}`);
-  for (const key of missing) console.log(`missing from the second report  ${key}`);
-  console.log(`lost ${lost.length}, missing ${missing.length}`);
-  return lost.length === 0 && missing.length === 0 ? 0 : 1;
+  for (const u of unverified) console.log(`unverified ${u.from} -> ${u.to}  ${u.key}`);
+  console.log(
+    `lost ${lost.length}, unverified ${unverified.length} (caught before, not run after: add the after run that covers them)`,
+  );
+  return lost.length === 0 && unverified.length === 0 ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();

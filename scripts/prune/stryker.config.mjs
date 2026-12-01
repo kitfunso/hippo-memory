@@ -1,7 +1,7 @@
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   testRunner: 'vitest',
-  plugins: ['@stryker-mutator/vitest-runner'],
+  plugins: ['@stryker-mutator/vitest-runner', './scripts/prune/plugins.mjs'],
   vitest: { configFile: 'scripts/prune/vitest.stryker.config.ts', related: false, pool: 'forks' },
   mutate: ['src/store/**/*.ts', 'src/entry/**/*.ts'],
   coverageAnalysis: 'perTest',

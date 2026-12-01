@@ -9,7 +9,7 @@ export interface LostMutant {
 export interface LostReport {
   moves: Record<string, number>;
   lost: LostMutant[];
-  missing: string[];
+  unverified: LostMutant[];
 }
 
 export function lostMutants(before: MutationReport, after: MutationReport): LostReport;

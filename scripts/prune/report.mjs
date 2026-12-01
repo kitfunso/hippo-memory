@@ -10,9 +10,15 @@ export function relativeTo(root, path) {
   return r !== '/' && p.startsWith(r) ? p.slice(r.length) : p;
 }
 
+export function splitTestId(id) {
+  const hash = id.indexOf('#');
+  return hash < 0 ? { file: id, name: '' } : { file: id.slice(0, hash), name: id.slice(hash + 1) };
+}
+
 export function mutantKey(file, mutant) {
   const { start, end } = mutant.location;
-  return `${file}@${start.line}:${start.column}-${end.line}:${end.column} ${mutant.mutatorName} ${mutant.replacement ?? ''}`;
+  const at = `${file}@${start.line}:${start.column}-${end.line}:${end.column}`;
+  return `${at} ${mutant.mutatorName} ${mutant.replacement ?? ''}${mutant.atLoad ? ' (at load)' : ''}`;
 }
 
 function caseIds(report, testFiles) {
@@ -29,21 +35,42 @@ function caseIds(report, testFiles) {
   return ids;
 }
 
+function runsAtLoad(report) {
+  const { ignoreStatic, testFiles } = report.config ?? {};
+  if (ignoreStatic !== true && ignoreStatic !== false) {
+    throw new Error(
+      `the report of ${report.projectRoot} has no config.ignoreStatic, so its static mutants cannot be told apart; use the mutation.json Stryker 10 writes`,
+    );
+  }
+  if (!ignoreStatic && testFiles?.length) {
+    throw new Error(
+      `the static report of ${report.projectRoot} ran with testFiles (${testFiles.length} files), so Stryker turned each static mutant on only after its module had loaded; run it again with PRUNE_TEST_FILES and no --testFiles or -t`,
+    );
+  }
+  return !ignoreStatic;
+}
+
 export function mergeReports(reports) {
   const testFiles = {};
   const files = {};
   const at = new Map();
   for (const report of reports) {
+    const atLoad = runsAtLoad(report);
     const ids = caseIds(report, testFiles);
     const rename = (list) => list?.map((id) => ids.get(id) ?? id);
     for (const [file, { mutants }] of Object.entries(report.files)) {
       const rel = relativeTo(report.projectRoot, file);
       const list = (files[rel] ??= { mutants: [] }).mutants;
       for (const m of mutants) {
-        const key = mutantKey(rel, m);
+        const next = {
+          ...m,
+          atLoad: atLoad && m.static === true,
+          coveredBy: rename(m.coveredBy),
+          killedBy: rename(m.killedBy),
+        };
+        const key = mutantKey(rel, next);
         const prior = at.get(key);
         if (prior !== undefined && list[prior].status !== 'Ignored') continue;
-        const next = { ...m, coveredBy: rename(m.coveredBy), killedBy: rename(m.killedBy) };
         if (prior === undefined) at.set(key, list.push(next) - 1);
         else list[prior] = next;
       }
@@ -58,7 +85,7 @@ export function staticLines(report, prefixes) {
     const rel = relativeTo(report.projectRoot, file);
     if (!prefixes.some((prefix) => rel.startsWith(prefix))) continue;
     for (const m of mutants) {
-      if (m.status !== 'Ignored' || !m.static) continue;
+      if (!m.static) continue;
       const spans = lines.get(rel) ?? [];
       lines.set(rel, [...spans, [m.location.start.line, m.location.end.line]]);
     }

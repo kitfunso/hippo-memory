@@ -40,6 +40,8 @@
     "baseline": "npm run build && npm test",
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.benchmarks.json && tsc -p tsconfig.extensions.json && node scripts/checks/check-cli-start.mjs",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
+    "prune:setup": "npm --prefix scripts/prune ci",
+    "stryker": "node scripts/prune/node_modules/@stryker-mutator/core/bin/stryker.js",
     "check:dts": "node scripts/checks/check-dts-diff.mjs --check",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs && depcruise src --config .dependency-cruiser-cycles.cjs",
     "dev": "tsc --watch",
@@ -107,8 +109,6 @@
   },
   "devDependencies": {
     "@oxlint/plugins": "^1.78.0",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^22.16.0",
     "@vitest/coverage-v8": "^5.0.3",
     "dependency-cruiser": "^18.7.0",
@@ -128,10 +128,6 @@
     }
   },
   "overrides": {
-    "protobufjs": "7.6.4",
-    "qs": "6.17.1",
-    "@stryker-mutator/core": {
-      "minimatch": "11.0.10"
-    }
+    "protobufjs": "7.6.4"
   }
 }

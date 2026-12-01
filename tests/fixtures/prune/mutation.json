@@ -2,6 +2,7 @@
   "schemaVersion": "2",
   "thresholds": { "high": 80, "low": 60 },
   "projectRoot": "C:/work/hippo",
+  "config": { "ignoreStatic": true, "testFiles": [] },
   "files": {
     "C:/work/hippo/src/store/a.ts": {
       "language": "typescript",
