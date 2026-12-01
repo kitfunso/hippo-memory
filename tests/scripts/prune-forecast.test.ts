@@ -5,18 +5,23 @@ import { folderOf, forecast, secondsPerFileRun } from '../../scripts/prune/forec
 const report = JSON.parse(readFileSync('tests/fixtures/prune/mutation.json', 'utf8'));
 
 describe('scripts/prune/forecast.mjs', () => {
-  it('prices a test file run from the timed non-static mutants of a sample, and refuses a sample with none', () => {
+  it('prices a test file run from the timed mutants of a sample: a run-time plant at its covered files, a load-time one at every file', () => {
     const withTimes = structuredClone(report);
     const mutants = withTimes.files['C:/work/hippo/src/store/a.ts'].mutants;
     const [first, second] = mutants;
     first.duration = 3000;
-    second.duration = 1000;
+    Object.assign(second, { duration: 1000, static: true });
     Object.assign(mutants[7], { duration: 9000, static: true, coveredBy: [] });
     Object.assign(mutants[3], { duration: 5000, coveredBy: ['unknown'] });
     expect(secondsPerFileRun(withTimes)).toBeCloseTo(4000 / 1000 / 5);
-    first.static = true;
-    second.static = true;
-    expect(() => secondsPerFileRun(withTimes)).toThrow(/no timed non-static mutant/);
+    withTimes.config = { ignoreStatic: false, testFiles: [] };
+    expect(secondsPerFileRun(withTimes)).toBeCloseTo((3000 + 1000 + 9000) / 1000 / (3 + 3 + 3));
+  });
+
+  it('refuses a sample with no timed mutant whose test files are known', () => {
+    const untimed = structuredClone(report);
+    Object.assign(untimed.files['C:/work/hippo/src/store/a.ts'].mutants[3], { duration: 5000, coveredBy: ['unknown'] });
+    expect(() => secondsPerFileRun(untimed)).toThrow(/no timed mutant with a known test file/);
   });
 
   it('sums the file runs of each folder, splitting a test id at its first #, pricing an all-tests run at every file and leaving out mutants that run no test', () => {

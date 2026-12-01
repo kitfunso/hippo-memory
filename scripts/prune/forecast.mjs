@@ -8,19 +8,22 @@ const filesOf = (tests) => new Set(tests.map((t) => splitTestId(t).file));
 export function secondsPerFileRun(report) {
   const fileOf = new Map();
   for (const [file, { tests }] of Object.entries(report.testFiles ?? {})) for (const t of tests) fileOf.set(t.id, file);
+  const everyFile = new Set(Object.keys(report.testFiles ?? {}));
+  const atLoad = report.config?.ignoreStatic === false;
   let ms = 0;
   let runs = 0;
   for (const { mutants } of Object.values(report.files)) {
     for (const m of mutants) {
-      const files = new Set((m.coveredBy ?? []).map((id) => fileOf.get(id)).filter((f) => f !== undefined));
-      if (!m.duration || m.static || files.size === 0) continue;
+      const covered = (m.coveredBy ?? []).map((id) => fileOf.get(id)).filter((f) => f !== undefined);
+      const files = atLoad && m.static ? everyFile : new Set(covered);
+      if (!m.duration || files.size === 0) continue;
       ms += m.duration;
       runs += files.size;
     }
   }
   if (runs === 0) {
     throw new Error(
-      'the sample has no timed non-static mutant with per-test coverage, so it cannot price a test file run; sample the main config (scripts/prune/stryker.config.mjs), not the static one',
+      'the sample has no timed mutant with a known test file: no run-time mutant with per-test coverage and no load-time one; sample a Stryker 10 report of scripts/prune/stryker.config.mjs or stryker.static.config.mjs',
     );
   }
   return ms / 1000 / runs;

@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 
 const slash = (path) => path.replaceAll('\\', '/');
 
+export const BLOCKING = new Set(['Timeout', 'RuntimeError', 'CompileError']);
+
 export function relativeTo(root, path) {
   const p = slash(path);
   const r = slash(root ?? '').replace(/\/?$/, '/');
@@ -47,6 +49,11 @@ function runsAtLoad(report) {
       `the static report of ${report.projectRoot} ran with testFiles (${testFiles.length} files), so Stryker turned each static mutant on only after its module had loaded; run it again with PRUNE_TEST_FILES and no --testFiles or -t`,
     );
   }
+  if (report.config.vitest?.related !== false) {
+    throw new Error(
+      `the report of ${report.projectRoot} does not show vitest.related false, so a case that reaches a mutant through files the mutated one does not import may not have run; use scripts/prune/stryker.config.mjs`,
+    );
+  }
   return !ignoreStatic;
 }
 
@@ -70,7 +77,7 @@ export function mergeReports(reports) {
         };
         const key = mutantKey(rel, next);
         const prior = at.get(key);
-        if (prior !== undefined && list[prior].status !== 'Ignored') continue;
+        if (prior !== undefined && list[prior].status !== 'Ignored' && !BLOCKING.has(list[prior].status)) continue;
         if (prior === undefined) at.set(key, list.push(next) - 1);
         else list[prior] = next;
       }

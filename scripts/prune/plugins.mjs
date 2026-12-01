@@ -35,11 +35,16 @@ class PlanDump {
   }
 }
 
-class StaticGuard {
+class Guard {
   static inject = tokens(commonTokens.options);
 
   constructor(options) {
-    if (options.testFiles?.length) {
+    if (options.vitest?.related !== false) {
+      throw new Error(
+        'A prune run needs vitest.related false: with related tests only, a case that reaches the mutant through files the mutated one does not import never runs, so its kill is lost and the case looks redundant.',
+      );
+    }
+    if (options.ignoreStatic === false && options.testFiles?.length) {
       throw new Error(
         'The static pass takes its test files from PRUNE_TEST_FILES (a comma list), not testFiles (--testFiles or -t): with a test filter Stryker turns a static mutant on only after its module has loaded, so the mutant never runs. Drop the filter and set PRUNE_TEST_FILES.',
       );
@@ -49,5 +54,5 @@ class StaticGuard {
 
 export const strykerPlugins = [
   declareClassPlugin(PluginKind.Reporter, 'prune-plan', PlanDump),
-  declareClassPlugin(PluginKind.Reporter, 'prune-static-guard', StaticGuard),
+  declareClassPlugin(PluginKind.Reporter, 'prune-guard', Guard),
 ];

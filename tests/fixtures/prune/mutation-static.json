@@ -9,7 +9,10 @@
   "config": {
     "ignoreStatic": false,
     "testFiles": [],
-    "coverageAnalysis": "perTest"
+    "coverageAnalysis": "perTest",
+    "vitest": {
+      "related": false
+    }
   },
   "files": {
     "src/store/sqlite/records/card-rows.ts": {

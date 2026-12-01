@@ -57,13 +57,38 @@ describe('scripts/prune/report.mjs', () => {
     expect(lostMutants(before, mergeReports([ignored, survivedAtLoad()])).lost).toEqual([
       { key, from: 'Killed', to: 'Survived' },
     ]);
-    expect(lostMutants(before, mergeReports([ignored])).unverified).toEqual([{ key, from: 'Killed', to: 'missing' }]);
+    expect(lostMutants(before, mergeReports([ignored])).unverified).toContainEqual({
+      key,
+      from: 'Killed',
+      to: 'missing',
+    });
   });
 
-  it('refuses a report that cannot tell a load-time result from a run-time one', () => {
+  it('refuses a report that cannot tell a load-time result from a run-time one, or that ran related tests only', () => {
     const filtered = { ...staticRun, config: { ignoreStatic: false, testFiles: ['tests/store/a.test.ts'] } };
     expect(() => mergeReports([filtered])).toThrow(/ran with testFiles/);
     expect(() => mergeReports([{ ...staticRun, config: undefined }])).toThrow(/no config.ignoreStatic/);
+    const related = { ...report, config: { ignoreStatic: true, testFiles: [], vitest: { related: true } } };
+    expect(() => mergeReports([related])).toThrow(/vitest.related false/);
+  });
+
+  it('lets a later report give a timed-out or crashed mutant a definite status, and keeps a definite status over a later blocking one', () => {
+    const rerun = structuredClone(report);
+    const mutants = Object.values(rerun.files)[0].mutants;
+    Object.assign(mutants[4], { status: 'Killed', killedBy: ['4'] });
+    Object.assign(mutants[0], { status: 'Timeout', killedBy: [] });
+    const merged = mergeReports([report, rerun]);
+    expect(Object.values(merged.files)[0].mutants.map((m) => m.status)).toEqual([
+      'Killed',
+      'Killed',
+      'Killed',
+      'Survived',
+      'Killed',
+      'Killed',
+      'NoCoverage',
+      'RuntimeError',
+    ]);
+    expect(killMatrix(merged, timing).blocking.map((b) => b.status)).toEqual(['RuntimeError']);
   });
 
   it('lists the lines of every static mutant under each prefix, ignored or also hit at run time, one range per run of touching lines', () => {

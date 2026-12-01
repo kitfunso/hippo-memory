@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { mergeReports, mutantKey, relativeTo } from './report.mjs';
+import { BLOCKING, mergeReports, mutantKey, relativeTo } from './report.mjs';
 
-const DETECTED = new Set(['Killed', 'Timeout', 'RuntimeError', 'CompileError']);
 const MISSED = new Set(['Survived', 'NoCoverage']);
 
 function statuses(report) {
@@ -24,9 +23,9 @@ export function lostMutants(before, after) {
   for (const [key, from] of was) {
     const to = now.get(key) ?? 'missing';
     moves[`${from} -> ${to}`] = (moves[`${from} -> ${to}`] ?? 0) + 1;
-    if (!DETECTED.has(from)) continue;
-    if (MISSED.has(to)) lost.push({ key, from, to });
-    else if (!DETECTED.has(to)) unverified.push({ key, from, to });
+    if (to === 'Killed' || (from !== 'Killed' && !BLOCKING.has(from))) continue;
+    if (from === 'Killed' && MISSED.has(to)) lost.push({ key, from, to });
+    else unverified.push({ key, from, to });
   }
   return { moves, lost, unverified };
 }
@@ -45,7 +44,7 @@ function main() {
   for (const l of lost) console.log(`lost ${l.from} -> ${l.to}  ${l.key}`);
   for (const u of unverified) console.log(`unverified ${u.from} -> ${u.to}  ${u.key}`);
   console.log(
-    `lost ${lost.length}, unverified ${unverified.length} (caught before, not run after: add the after run that covers them)`,
+    `lost ${lost.length}, unverified ${unverified.length} (caught or timed out or crashed before, and not caught after: rerun each with no timeout or crash, or add the after run that covers it)`,
   );
   return lost.length === 0 && unverified.length === 0 ? 0 : 1;
 }

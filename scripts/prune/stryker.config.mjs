@@ -9,7 +9,7 @@ export default {
   ignoreStatic: true,
   concurrency: 6,
   checkers: [],
-  reporters: ['json', 'progress-append-only'],
+  reporters: ['json', 'progress-append-only', 'prune-guard'],
   jsonReporter: { fileName: 'reports/prune/mutation.json' },
   tempDirName: '.stryker-tmp',
   dryRunTimeoutMinutes: 120,

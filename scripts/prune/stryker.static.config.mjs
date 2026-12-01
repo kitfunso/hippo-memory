@@ -4,6 +4,5 @@ import base from './stryker.config.mjs';
 export default {
   ...base,
   ignoreStatic: false,
-  reporters: [...base.reporters, 'prune-static-guard'],
   jsonReporter: { fileName: 'reports/prune/mutation-static.json' },
 };
