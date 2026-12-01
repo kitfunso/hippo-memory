@@ -19,12 +19,11 @@ interface EvalWorkflow {
   jobs: Record<string, EvalJob>;
 }
 
-const EVAL_WORKFLOWS: { file: string; only?: string }[] = [
-  { file: 'ci.yml', only: 'micro-eval' },
-  { file: 'token-eval.yml' },
-  { file: 'token-eval-hooks-windows.yml' },
+const EVAL_WORKFLOWS: { file: string; only?: string; allowed: string[] }[] = [
+  { file: 'ci.yml', only: 'micro-eval', allowed: [] },
+  { file: 'token-eval.yml', allowed: ["runner.os == 'Linux'", "runner.os == 'Windows'"] },
+  { file: 'token-eval-hooks-windows.yml', allowed: [] },
 ];
-const READS_CHANGES = /needs\.|steps\.|changed|diff|files|paths|retrieval/i;
 const load = (file: string): EvalWorkflow => parse(readFileSync(join(WORKFLOWS, file), 'utf8'));
 
 describe('the micro-eval job and both token-eval workflows', () => {
@@ -38,15 +37,17 @@ describe('the micro-eval job and both token-eval workflows', () => {
     }
   });
 
-  it('runs every job on every change: no job, step or needed job has an if that reads the changed files', () => {
-    for (const { file, only } of EVAL_WORKFLOWS) {
+  it('runs every job on every change: each if of a job, a step or a needed job is on the allowed list', () => {
+    for (const { file, only, allowed } of EVAL_WORKFLOWS) {
       const { jobs } = load(file);
       if (only) expect(Object.keys(jobs), file).toContain(only);
       const names = only ? [only, ...[jobs[only]?.needs ?? []].flat()] : Object.keys(jobs);
       for (const name of names) {
         const conditions = [jobs[name]?.if, ...(jobs[name]?.steps ?? []).map((step) => step.if)];
-        const reading = conditions.filter((condition) => condition !== undefined && READS_CHANGES.test(condition));
-        expect(reading, `${file} ${name}`).toEqual([]);
+        for (const condition of conditions.filter((found) => found !== undefined)) {
+          const why = `${file} ${name}: the condition \`${condition}\` is not on the allowed list of this test and needs review`;
+          expect(allowed, why).toContain(condition);
+        }
       }
     }
   });
