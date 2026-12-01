@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitEnv } from '../lib/git-env.mjs';
 import {
@@ -30,17 +30,13 @@ import {
   readPlants,
   writeLedger,
 } from './ledger.mjs';
-import { pinnedTestProblem } from './pinned-test.mjs';
+import { pinnedTestProblem, wrapPinnedTest } from './pinned-test.mjs';
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
 const REPORTER = fileURLToPath(new URL('./replay-reporter.mjs', import.meta.url));
-const RUNNER = fileURLToPath(new URL('./replay-runner.mjs', import.meta.url));
-const RUN_RUNNER = '.replay-runner.mjs';
-const RUN_CONFIG = '.replay-vitest.config.mjs';
-const CONFIG_FILES = ['vitest.config', 'vite.config'].flatMap((name) =>
-  ['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs'].map((ext) => `${name}${ext}`),
-);
+const WRAP = fileURLToPath(new URL('./replay-wrap.mjs', import.meta.url));
+const RUN_WRAP = '.replay-wrap.mjs';
 const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const BUILD_STEPS = {
   none: [],
@@ -185,27 +181,20 @@ function readReport(file) {
   }
 }
 
-function judgePlant(pin, plant) {
+function judgePlant(pin, plant, throws) {
   if (pin.state === 'passed') return { result: 'PASS', detail: '' };
   if (pin.state !== 'failed') return setup('setup', `test "${pin.title}" ${pin.state}, not run`);
   const errors = pin.errors ?? [];
   const first = firstLine(errors[0]);
-  const hooks = pin.brokenHooks ?? [];
-  if (hooks.length > 0) return setup('unpinned', `a ${hooks[0]} hook of the pinned test failed: ${first}`);
-  if (pin.body !== 'threw') {
-    return setup(
-      'unpinned',
-      `the pinned test failed, but its body did not throw (${pin.body ?? 'no run seen'}): ${first}`,
-    );
-  }
   if (errors.length !== 1) {
-    return setup(
-      'unpinned',
-      `the pinned test holds ${errors.length} errors, not only the one its body threw: ${first}`,
-    );
+    return setup('unpinned', `the pinned test holds ${errors.length} errors, not one: ${first}`);
   }
-  if (!errors[0].includes(plant.failure)) {
+  const [message] = pin.messages ?? [];
+  if (!message?.includes(plant.failure)) {
     return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${first}`);
+  }
+  if (!throws.some((thrown) => thrown.row === plant.id && thrown.message === message)) {
+    return setup('unpinned', `the pinned test failed, but its function did not throw that error: ${first}`);
   }
   return { result: 'FAIL', detail: counterexampleOf(errors) };
 }
@@ -237,7 +226,7 @@ function runFault(report, owner, plant, exit) {
   return `vitest ended ${report.reason} with exit code ${exit} and ${plant.owner} ${owner.state}, but ${tests}`;
 }
 
-function judge(report, plant, phase, exit) {
+function judge(report, plant, phase, exit, throws) {
   const owner = report.modules?.find((entry) => String(entry.id).replaceAll('\\', '/').endsWith(`/${plant.owner}`));
   const fault = runFault(report, owner, plant, exit);
   if (fault) return setup('setup', fault);
@@ -246,9 +235,15 @@ function judge(report, plant, phase, exit) {
     return setup('setup', `${pinned.length} tests titled "${plant.assertion}" in ${plant.owner}, expected 1`);
   }
   const [pin] = pinned;
-  const hooked = owner.tests.find((test) => test !== pin && test.state !== 'skipped' && test.brokenHooks?.length > 0);
-  if (hooked) return setup('setup', `a ${hooked.brokenHooks[0]} hook of "${hooked.title}" failed`);
-  if (phase === 'plant') return judgePlant(pin, plant);
+  const rerun = owner.tests.find((test) => test.reruns > 0);
+  if (rerun) return setup('setup', `test "${rerun.title}" ran more than once; a replay runs each test once`);
+  const hooked = owner.tests.find((test) => test.state !== 'skipped' && test.brokenHooks?.length > 0);
+  if (hooked) {
+    const kind = hooked === pin && phase === 'plant' ? 'unpinned' : 'setup';
+    const error = firstLine(hooked.errors?.[0]);
+    return setup(kind, `a ${hooked.brokenHooks[0]} hook of "${hooked.title}" failed: ${error}`);
+  }
+  if (phase === 'plant') return judgePlant(pin, plant, throws);
   const failed = owner.tests.find((test) => test.state === 'failed');
   if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.errors) };
   return pin.state === 'passed'
@@ -256,20 +251,26 @@ function judge(report, plant, phase, exit) {
     : setup('setup', `test "${pin.title}" ${pin.state}, not run`);
 }
 
-function runConfig(dest) {
-  copyFileSync(RUNNER, join(dest, RUN_RUNNER));
-  const base = CONFIG_FILES.find((name) => existsSync(join(dest, name)));
-  const lines = [
-    "import { mergeConfig } from 'vitest/config';",
-    base ? `import base from './${base}';` : 'const base = {};',
-    'export default async (env) => {',
-    "  const config = typeof base === 'function' ? await base(env) : await base;",
-    '  if (config.test?.runner) throw new Error(`the replay runs its own runner, but the config sets ${config.test.runner}`);',
-    `  return mergeConfig(config, { test: { runner: './${RUN_RUNNER}' } });`,
-    '};',
-    '',
-  ];
-  writeFileSync(join(dest, RUN_CONFIG), lines.join('\n'));
+function withWrappedOwner(dest, plant, side, act) {
+  const file = join(dest, plant.owner);
+  const text = readFileSync(file, 'utf8');
+  copyFileSync(WRAP, join(dest, RUN_WRAP));
+  const from = relative(dirname(file), join(dest, RUN_WRAP)).replaceAll('\\', '/');
+  const wrap = (body) => `__replayWrap(${JSON.stringify(side)}, ${JSON.stringify(plant.id)}, ${body})`;
+  writeFileSync(file, `${wrapPinnedTest(file, plant.assertion, wrap)}\nimport { __replayWrap } from './${from}';\n`);
+  try {
+    return act();
+  } finally {
+    writeFileSync(file, text);
+  }
+}
+
+function readThrows(side) {
+  if (!existsSync(side)) return [];
+  return readFileSync(side, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
 
 function stopped(done, timeoutMs) {
@@ -281,17 +282,18 @@ function stopped(done, timeoutMs) {
 
 function runOwner(dest, plant, phase, timeoutMs) {
   const out = join(dest, `.replay-${phase}.json`);
+  const side = join(dest, `.replay-${phase}.throws`);
   rmSync(out, { force: true });
+  rmSync(side, { force: true });
   const vitest = join(dest, 'node_modules', 'vitest', 'vitest.mjs');
-  runConfig(dest);
-  const args = [vitest, 'run', plant.owner, '--config', RUN_CONFIG, `--reporter=${REPORTER}`, `--outputFile=${out}`];
-  const done = run(process.execPath, args, dest, timeoutMs);
+  const args = [vitest, 'run', plant.owner, '--retry=0', `--reporter=${REPORTER}`, `--outputFile=${out}`];
+  const done = withWrappedOwner(dest, plant, side, () => run(process.execPath, args, dest, timeoutMs));
   const halted = stopped(done, timeoutMs);
   if (halted) return setup('setup', halted);
   const report = readReport(out);
   return report === null
     ? setup('setup', `vitest wrote no report: ${done.tail}`)
-    : judge(report, plant, phase, done.status);
+    : judge(report, plant, phase, done.status, readThrows(side));
 }
 
 function runPlantPhase(ctx, plant) {

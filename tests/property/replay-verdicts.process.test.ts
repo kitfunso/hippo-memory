@@ -179,6 +179,57 @@ it('${ASSERTION}', () => {
 });
 `;
 
+const FIXTURE_THROWS = `import { readFileSync } from 'node:fs';
+import { expect, it as base } from 'vitest';
+
+const it = base.extend({
+  value: async ({}, use) => {
+    const value = readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim();
+    if (value !== 'good') throw new Error(${PIN_TEXT});
+    await use(value);
+  },
+});
+
+it('${ASSERTION}', ({ value }) => {
+  expect(value).toBe('good');
+});
+`;
+
+const HANGS_UNDER_PLANT = `import { readFileSync } from 'node:fs';
+import { it } from 'vitest';
+
+it('${ASSERTION}', async () => {
+  if (readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim() !== 'good') await new Promise(() => {});
+});
+`;
+
+const flakySibling = (options: string): string =>
+  ownerBeside(`import { afterEach, describe } from 'vitest';
+
+let attempts = 0;
+
+describe('a flaky sibling', ${options}() => {
+  afterEach(() => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('flaky teardown');
+  });
+
+  it('passes on its own', () => {});
+});`);
+
+const SETUP_BREAKS_ON_RESTORE = ownerWith(
+  ['beforeEach'],
+  `import { existsSync, writeFileSync } from 'node:fs';
+
+const ranOnce = new URL('../../ran-once', import.meta.url);
+
+beforeEach(() => {
+  if (existsSync(ranOnce)) throw new Error('setup ran twice');
+  writeFileSync(ranOnce, '');
+});`,
+  "expect(value()).toBe('good');",
+);
+
 const pinnedAs = (registration: string): string => `import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
@@ -199,6 +250,8 @@ describe('on another platform', () => {
   });
 });`);
 
+const SHORT_TIMEOUT_CONFIG = 'export default { test: { testTimeout: 500 } };\n';
+const RETRY_CONFIG = 'export default { test: { retry: 1 } };\n';
 const TEARDOWN_CONFIG = "export default { test: { globalSetup: ['tests/property/teardown.mjs'] } };\n";
 const TEARDOWN_TIMER_CONFIG =
   "export default { test: { globalSetup: ['tests/property/teardown.mjs'], teardownTimeout: 1000 } };\n";
@@ -327,6 +380,18 @@ const replay = (root: string, ...flags: string[]): Replayed => replayWith(root, 
 
 const ledgerText = (root: string): string => readFileSync(join(root, 'tests/property/defect-ledger.json'), 'utf8');
 
+const unpinnedOnPlant = (root: string): void => {
+  const before = ledgerText(root);
+  const { status, report } = replay(root, '--json', '--write');
+  const [result] = report.results;
+  expect(status).toBe(2);
+  expect(result?.verdict).toBe('setup');
+  expect(result?.clean.result).toBe('PASS');
+  expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
+  expect(result?.restore).toBeNull();
+  expect(ledgerText(root)).toBe(before);
+};
+
 describe('a replay verdict', () => {
   it('reports a patch that does not apply as a patch error, never as FAIL, and leaves the ledger alone', () => {
     const root = fixture({ patch: NO_MATCH, files: ['src/value.txt'] });
@@ -421,17 +486,24 @@ describe('a replay verdict', () => {
       'an onTestFinished callback written in the body',
       ownerWith(['onTestFinished'], '', `onTestFinished(() => refuse(${PIN_TEXT}));\n  expect(value()).not.toBe('');`),
     ],
+    ['a fixture of the pinned test', FIXTURE_THROWS],
   ])('never counts a failure that %s throws under the plant as proof', (_source, ownerTest) => {
-    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest });
-    const before = ledgerText(root);
-    const { status, report } = replay(root, '--json', '--write');
-    const [result] = report.results;
-    expect(status).toBe(2);
-    expect(result?.verdict).toBe('setup');
-    expect(result?.clean.result).toBe('PASS');
-    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
-    expect(result?.restore).toBeNull();
-    expect(ledgerText(root)).toBe(before);
+    unpinnedOnPlant(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }));
+  });
+
+  it('never counts a timeout of the pinned test as proof, even when its message holds the pinned text', () => {
+    const extra = { 'vitest.config.mjs': SHORT_TIMEOUT_CONFIG };
+    const ownerTest = HANGS_UNDER_PLANT;
+    unpinnedOnPlant(
+      fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest, failure: 'timed out in', extra }),
+    );
+  });
+
+  it('proves a row whose owner also logs the pinned title, since only it and test calls register a test', () => {
+    const ownerTest = ownerBeside(`console.log('${ASSERTION}');`);
+    const { status, report } = replay(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }), '--json');
+    expect(status).toBe(0);
+    expect(report.results[0]?.verdict).toBe('proved');
   });
 
   it('never counts a failure that an afterEach rethrows after the body caught it as proof', () => {
@@ -633,6 +705,33 @@ describe('a replay that cannot trust the run of its owner test', () => {
       setupOnClean(replay(root, '--json'), "it('title', () => {...})");
     },
   );
+
+  it.each([
+    ['the config', '', { 'vitest.config.mjs': RETRY_CONFIG }, 'a afterEach hook of "passes on its own" failed'],
+    ['its describe block', '{ retry: 1 }, ', {}, 'test "passes on its own" ran more than once'],
+  ])(
+    'runs each test once when %s asks for a retry, so a hook that fails once is never erased',
+    (_where, options, extra, detail) => {
+      const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: flakySibling(options), extra });
+      setupOnClean(replay(root, '--json'), detail);
+    },
+  );
+
+  it('reports a failed beforeEach of the pinned test in the clean run as a setup error, not a failure', () => {
+    const ownerTest = ownerWith(['beforeEach'], "beforeEach(() => {\n  throw new Error('setup broke');\n});");
+    setupOnClean(replay(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }), '--json'), 'beforeEach');
+  });
+
+  it('reports a failed beforeEach of the pinned test in the restore run as a setup error, not a failure', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: SETUP_BREAKS_ON_RESTORE });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect([result?.clean.result, result?.plant?.result]).toEqual(['PASS', 'FAIL']);
+    expect(result?.restore).toMatchObject({ result: 'SETUP', kind: 'setup' });
+    expect(result?.restore?.detail).toContain('setup ran twice');
+  });
 
   it('reports a worker killed after the pinned test passed as a setup error', () => {
     const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: WORKER_KILLED });

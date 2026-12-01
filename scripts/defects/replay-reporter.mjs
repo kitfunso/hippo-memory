@@ -59,11 +59,13 @@ export default class ReplayReporter {
 
   testOf(test) {
     const result = test.result();
+    const runs = test.diagnostic();
     return {
       title: test.name,
       state: result.state,
       errors: textsOf(result.errors),
-      body: test.meta().replayBody ?? null,
+      messages: (result.errors ?? []).map((error) => error.message),
+      reruns: (runs?.retryCount ?? 0) + (runs?.repeatCount ?? 0),
       brokenHooks: this.broken(test),
     };
   }
