@@ -49,6 +49,8 @@ import {
 } from '../base/scope/project-identity.js';
 import { shouldSkipUnchanged } from '../base/session/skip-unchanged.js';
 import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
+import type { LastSent } from '../base/session/skip-unchanged.js';
+import type { EarlyRead } from '../base/util/early-read.js';
 import { hookPayloadString, isSubagentPayload } from '../base/util/hook-payload.js';
 import { blockHash, estimateTokens } from '../base/util/token-text.js';
 import { DEFAULT_CONTEXT_BUDGET } from './context/context.js';
@@ -69,6 +71,7 @@ export interface ContextView {
   readonly now: Date;
   readonly strength: StrengthModel;
   readonly skipUnchanged?: boolean;
+  readonly hookLastSent?: EarlyRead<LastSent | null>;
 }
 
 /** `copilot-session-start` is the Copilot harness's top-level reply, `vscode-session-start` the
@@ -331,7 +334,10 @@ async function skipUnchangedStatic({
   if (injectCfg.skipUnchanged === false) return false;
   const staticHash = blockHash(staticBlock);
   if (view.printedHash !== undefined && view.printedHash !== staticHash) return false;
-  const last = await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
+  const last =
+    view.hookLastSent !== undefined && surface === 'hook'
+      ? await view.hookLastSent.take()
+      : await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
   if (!shouldSkipUnchanged(last, staticHash, injectCfg.refreshTurns)) return false;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
   await bestEffortBooking(() =>

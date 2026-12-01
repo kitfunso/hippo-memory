@@ -291,6 +291,19 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(again.headers.get('cache-control')).toBe('no-store');
   });
 
+  it('two turns of one session at once send the pins once, the second deciding after the first is booked', async () => {
+    const w = await world();
+    const cwd = within(w, 'same-session');
+    await warmLedger(w, cwd);
+    const both = await Promise.all([turn(w, payload(cwd, 's-both')), turn(w, payload(cwd, 's-both'))]);
+    const statuses = both.map((res) => res.status).sort();
+    await Promise.all(both.map((res) => res.arrayBuffer()));
+    expect({ statuses, rows: ledgerRows(w.home, 's-both') }).toMatchObject({
+      statuses: [200, 204],
+      rows: [{ event: 'inject' }, { event: 'skip' }],
+    });
+  });
+
   it('sends the pins again in the same session when x-claude-hippo-dedupe is off', async () => {
     const w = await world();
     const cwd = within(w, 'dedupe-off');

@@ -187,6 +187,7 @@ async function hookTurnText(
       within: contextFor,
     },
     dedupe: !headers.dedupeOff,
+    sessionTurns: opts.promptHook.sessionTurns,
   });
 }
 

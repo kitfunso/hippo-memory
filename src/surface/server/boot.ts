@@ -1,4 +1,5 @@
 import { evalStoreRules } from '../../infra/eval-switches.js';
+import { SerialQueues } from '../../base/util/serial-queue.js';
 import {
   envAllowCleartext,
   envLossAversionRatio,
@@ -446,6 +447,7 @@ function promptHookOf(
     host: runtime.host,
     builtInAuth: runtime.onHippoDb && opts.store === undefined,
     recall: recallPause(),
+    sessionTurns: new SerialQueues<string>(),
   };
 }
 
