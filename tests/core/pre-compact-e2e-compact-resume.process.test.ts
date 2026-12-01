@@ -59,16 +59,25 @@ describe('hippo compact-resume (SessionStart(compact) injector, real store)', ()
     expect(result.stdout).toContain('decided to use PostgreSQL for the backend');
   });
 
-  it('payload session_id present and different from the snapshot session_id -> silent exit 0 (no cross-session restore)', async () => {
+  it.each([
+    [
+      'payload session_id present and different from the snapshot session_id -> silent exit 0 (no cross-session restore)',
+      'session-a task',
+      'sess-a',
+      'sess-b',
+      'compact',
+    ],
+    ['source: "startup" -> empty stdout, exit 0 (matcher-defence-in-depth)', 't', 'sess-x', 'sess-x', 'startup'],
+  ] as const)('%s', async (_title, task, sessionId, payloadSessionId, source) => {
     saveActiveTaskSnapshot(getHippoRoot(dir), 'default', {
-      task: 'session-a task',
+      task,
       summary: 's',
       nextStep: 'n',
       source: 'pre-compact',
-      sessionId: 'sess-a',
+      sessionId,
     });
 
-    const payload = JSON.stringify({ session_id: 'sess-b', source: 'compact' });
+    const payload = JSON.stringify({ session_id: payloadSessionId, source });
     const result = await runHippo(['compact-resume'], dir, env, payload);
 
     expect(result.status).toBe(0);
@@ -164,22 +173,6 @@ describe('hippo compact-resume (SessionStart(compact) injector, real store)', ()
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain('E'.repeat(1000));
     expect(result.stdout).toContain('E'.repeat(400));
-  });
-
-  it('source: "startup" -> empty stdout, exit 0 (matcher-defence-in-depth)', async () => {
-    saveActiveTaskSnapshot(getHippoRoot(dir), 'default', {
-      task: 't',
-      summary: 's',
-      nextStep: 'n',
-      source: 'pre-compact',
-      sessionId: 'sess-x',
-    });
-
-    const payload = JSON.stringify({ session_id: 'sess-x', source: 'startup' });
-    const result = await runHippo(['compact-resume'], dir, env, payload);
-
-    expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe('');
   });
 
   it('malformed non-empty stdin -> exit 0, silent (fail closed)', async () => {

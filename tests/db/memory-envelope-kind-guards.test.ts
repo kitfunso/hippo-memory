@@ -46,13 +46,22 @@ describe('memory envelope: kind column, delete and update guards, raw_archive, r
     removeDir(home);
   });
 
-  it('rejects UPDATE that sets kind to a value outside the allowed set', () => {
+  it.each([
+    [
+      'rejects UPDATE that sets kind to a value outside the allowed set',
+      `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES ('u1','2026-01-01','2026-01-01',0,1.0,7,'episodic','[]','neutral',0.5,'test','[]',0,'observed','c','distilled')`,
+      `UPDATE memories SET kind='bogus' WHERE id='u1'`,
+    ],
+    [
+      'v15: rejects UPDATE that sets kind=NULL',
+      `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES ('upd1','2026-01-01','2026-01-01',0,1.0,7,'episodic','[]','neutral',0.5,'test','[]',0,'observed','c','distilled')`,
+      `UPDATE memories SET kind=NULL WHERE id='upd1'`,
+    ],
+  ] as const)('%s', (_title, insertSql, updateSql) => {
     const home = makeRoot('a3');
     const db = openHippoDb(home);
-    db.prepare(
-      `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES ('u1','2026-01-01','2026-01-01',0,1.0,7,'episodic','[]','neutral',0.5,'test','[]',0,'observed','c','distilled')`,
-    ).run();
-    expect(() => db.prepare(`UPDATE memories SET kind='bogus' WHERE id='u1'`).run()).toThrow(/invalid kind/i);
+    db.prepare(insertSql).run();
+    expect(() => db.prepare(updateSql).run()).toThrow(/invalid kind/i);
     closeHippoDb(db);
     removeDir(home);
   });
@@ -185,17 +194,6 @@ describe('memory envelope: kind column, delete and update guards, raw_archive, r
         )
         .run(),
     ).toThrow(/invalid kind/i);
-    closeHippoDb(db);
-    removeDir(home);
-  });
-
-  it('v15: rejects UPDATE that sets kind=NULL', () => {
-    const home = makeRoot('a3');
-    const db = openHippoDb(home);
-    db.prepare(
-      `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES ('upd1','2026-01-01','2026-01-01',0,1.0,7,'episodic','[]','neutral',0.5,'test','[]',0,'observed','c','distilled')`,
-    ).run();
-    expect(() => db.prepare(`UPDATE memories SET kind=NULL WHERE id='upd1'`).run()).toThrow(/invalid kind/i);
     closeHippoDb(db);
     removeDir(home);
   });

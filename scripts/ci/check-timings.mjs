@@ -6,7 +6,7 @@ import { moduleKey } from './timings-reporter.mjs';
 const FILES_FILE = '.vitest/test-files.json';
 const TIMINGS_FILE = 'tests/timings.json';
 const MAX_OVER_MEAN = 1.15;
-const REFRESH = `Refresh tests/timings.json from the test-timings artifact: gh run download ${process.env.GITHUB_RUN_ID || '<run id>'} -n test-timings -D tests`;
+const REFRESH = `Refresh tests/timings.json from the test-timings artifact: dir=$(mktemp -d) && gh run download ${process.env.GITHUB_RUN_ID || '<run id>'} -n test-timings -D "$dir" && cp "$dir/timings.json" tests/timings.json && rm -r "$dir"`;
 
 const count = Number(process.argv[2]);
 if (!Number.isInteger(count) || count < 1) {
@@ -19,7 +19,7 @@ function readJson(file, problems) {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
     problems.push(`${file} is not readable JSON: ${error.message}`);
-    return null;
+    return undefined;
   }
 }
 
@@ -32,11 +32,11 @@ function inputs() {
   const problems = [];
   const timings = readJson(TIMINGS_FILE, problems);
   const listed = readJson(FILES_FILE, problems);
-  if (timings !== null && !isTimes(timings)) {
+  if (timings !== undefined && !isTimes(timings)) {
     problems.push(`${TIMINGS_FILE} must map each test file to a time in milliseconds`);
   }
   if (
-    listed !== null &&
+    listed !== undefined &&
     !(Array.isArray(listed) && listed.length > 0 && listed.every((entry) => Boolean(entry?.file)))
   ) {
     problems.push(
