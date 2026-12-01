@@ -102,6 +102,11 @@ export function derived<C>(
   };
 }
 
+function oneRowChanged(db: DatabaseSyncLike): boolean {
+  // SAFETY: the SELECT names one INTEGER column, n.
+  return (db.prepare('SELECT changes() AS n').get() as { n: number }).n === 1;
+}
+
 export function insertInto(db: DatabaseSyncLike, table: string, row: Row): Write {
   const layout = layoutOf(db, table);
   const error = attempt(
@@ -109,20 +114,20 @@ export function insertInto(db: DatabaseSyncLike, table: string, row: Row): Write
     insertSql(layout),
     layout.columns.map((column) => row.get(column.name) ?? null),
   );
-  return { error, landed: error === null && present(db, table, row, row) };
+  return { error, landed: error === null && oneRowChanged(db) && present(db, table, row, row) };
 }
 
 export function updateOf(db: DatabaseSyncLike, table: string, row: Row, set: Row): Write {
   const where = whereKey(layoutOf(db, table), row);
   const names = [...set.keys()].map((name) => `"${name}" = ?`).join(', ');
   const error = attempt(db, `UPDATE "${table}" SET ${names} WHERE ${where.sql}`, [...set.values(), ...where.values]);
-  return { error, landed: error === null && present(db, table, row, set) };
+  return { error, landed: error === null && oneRowChanged(db) && present(db, table, row, set) };
 }
 
 export function deleteOf(db: DatabaseSyncLike, table: string, row: Row): Write {
   const where = whereKey(layoutOf(db, table), row);
   const error = attempt(db, `DELETE FROM "${table}" WHERE ${where.sql}`, where.values);
-  return { error, landed: error === null && !present(db, table, row, new Map()) };
+  return { error, landed: error === null && oneRowChanged(db) && !present(db, table, row, new Map()) };
 }
 
 export function product<A, B>(as: readonly A[], bs: readonly B[]): [A, B][] {

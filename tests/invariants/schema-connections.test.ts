@@ -37,6 +37,7 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
       "db.exec('PRAGMA foreign_keys = OFF');",
       "db.exec('PRAGMA foreign_keys=0');",
       "db.exec('PRAGMA foreign_keys(OFF)');",
+      'db.exec(`\n  PRAGMA foreign_keys(\n    OFF\n  )\n`);',
       "db.exec('PRAGMA main.foreign_keys ( false )');",
       `db.exec("PRAGMA foreign_keys = 'no'");`,
       "db.exec('PRAGMA ignore_check_constraints = ON');",

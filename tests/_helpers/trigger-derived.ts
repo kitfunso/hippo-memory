@@ -55,7 +55,7 @@ type Live = Map<string, SqlParam>[];
 interface Path {
   readonly steps: readonly TextOp[];
   readonly live: Live;
-  readonly known: ReadonlySet<number>;
+  readonly fixture: Live;
 }
 
 function rowidOf(db: DatabaseSyncLike, id: SqlParam): number {
@@ -63,16 +63,13 @@ function rowidOf(db: DatabaseSyncLike, id: SqlParam): number {
   return (db.prepare('SELECT rowid FROM memories WHERE id = ?').get(id) as { rowid: number }).rowid;
 }
 
-function matched(db: DatabaseSyncLike, column: string, probe: string, known: ReadonlySet<number>): number[] {
+function matched(db: DatabaseSyncLike, column: string, probe: string): number[] {
   const phrase = `${column}: "${probe.replaceAll('"', '""')}"`;
   // SAFETY: the SELECT names one INTEGER column, rowid.
   const rows = db.prepare('SELECT rowid FROM memories_trigram WHERE memories_trigram MATCH ?').all(phrase) as {
     rowid: number;
   }[];
-  return rows
-    .map((row) => row.rowid)
-    .filter((rowid) => known.has(rowid))
-    .sort((a, b) => a - b);
+  return rows.map((row) => row.rowid).sort((a, b) => a - b);
 }
 
 function holding(live: Live, column: string, probe: string): number[] {
@@ -89,13 +86,9 @@ function checkIndex(db: DatabaseSyncLike, path: Path): void {
   for (const row of path.live) {
     for (const column of ['content', 'tags_json']) {
       const probe = String(row.get(column)).slice(0, 3);
-      const found = matched(db, column, probe, path.known);
-      expect({ steps, column, probe, found }).toEqual({
-        steps,
-        column,
-        probe,
-        found: holding(path.live, column, probe),
-      });
+      const found = matched(db, column, probe);
+      const expected = holding([...path.fixture, ...path.live], column, probe);
+      expect({ steps, column, probe, found }).toEqual({ steps, column, probe, found: expected });
     }
   }
 }
@@ -115,13 +108,13 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
     );
     const rowid = rowidOf(db, row.get('id')!);
     row.set('rowid', rowid);
-    return { steps, live: [...live, row], known: new Set([...path.known, rowid]) };
+    return { steps, live: [...live, row], fixture: path.fixture };
   }
   const row = live[step.at % Math.max(live.length, 1)];
   if (row === undefined) return { ...path, steps };
   if (step.op === 'delete') {
     expect(attempt(db, 'DELETE FROM memories WHERE id = ?', [row.get('id')!])).toBeNull();
-    return { steps, live: live.filter((kept) => kept !== row), known: path.known };
+    return { steps, live: live.filter((kept) => kept !== row), fixture: path.fixture };
   }
   const set = new Map<string, SqlParam>();
   if (step.op === 'content' || step.op === 'both') set.set('content', step.text);
@@ -132,7 +125,24 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
   const write = updateOf(db, 'memories', row, set);
   expect({ steps, write }).toEqual({ steps, write: { error: null, landed: true } });
   for (const [column, value] of set) row.set(column, value);
-  return { steps, live, known: path.known };
+  return { steps, live, fixture: path.fixture };
+}
+
+function existing(db: DatabaseSyncLike): Live {
+  // SAFETY: the SELECT names three columns: rowid, content and tags_json.
+  const rows = db.prepare('SELECT rowid, content, tags_json FROM memories').all() as {
+    rowid: number;
+    content: string;
+    tags_json: string;
+  }[];
+  return rows.map(
+    (row) =>
+      new Map<string, SqlParam>([
+        ['rowid', row.rowid],
+        ['content', row.content],
+        ['tags_json', row.tags_json],
+      ]),
+  );
 }
 
 function explore(db: DatabaseSyncLike, seeder: Seeder, path: Path, mix: readonly TextOp['op'][]): number {
@@ -159,10 +169,10 @@ export function trigramIndex(mix: Mix): TriggerModel {
     both(DRAWS.get('insert')!, arr(oneOf(names.map((name) => DRAWS.get(name)!)), 1, 6)),
     ([first, rest]) => [first, ...rest],
   );
-  const start: Path = { steps: [], live: [], known: new Set() };
   return {
     messages: [],
     drive: async (db) => {
+      const start: Path = { steps: [], live: [], fixture: existing(db) };
       const visited = rolledBack(db, () => explore(db, new Seeder(db), start, names));
       await forAll(SAMPLE_SEED, SAMPLE_RUNS, drawn, (sequence) =>
         rolledBack(db, () => {

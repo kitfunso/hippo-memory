@@ -35,7 +35,11 @@ export function connectionSites(): Map<string, number> {
 }
 
 export function switchesIn(file: string, text: string): string[] {
-  return text.split('\n').flatMap((line, i) => (SWITCH.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
+  const lines = text.split('\n');
+  return [...text.matchAll(new RegExp(SWITCH.source, 'gi'))].map((match) => {
+    const line = text.slice(0, match.index).split('\n').length;
+    return `${file}:${line}: ${lines[line - 1]!.trim()}`;
+  });
 }
 
 export function constraintSwitches(): string[] {

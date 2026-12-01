@@ -193,17 +193,29 @@ export function poolFor(expr: string): SqlParam[] {
   });
 }
 
-function checksOf(db: DatabaseSyncLike, table: string): string[] {
+interface Check {
+  readonly expr: string;
+  readonly label: string;
+}
+
+const CHECK_HEAD = /(?:\bCONSTRAINT\s+("(?:[^"]|"")*"|\w+)\s+)?\bCHECK\s*\(/gi;
+
+function checksOf(db: DatabaseSyncLike, table: string): Check[] {
   // SAFETY: the SELECT names one TEXT column, sql.
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as {
     sql: string;
   };
   // SAFETY: checkExpressions returns the text of each CHECK, in the order the table states them.
-  return checkExpressions(sql) as string[];
+  const exprs = checkExpressions(sql) as string[];
+  const names = [...sql.matchAll(CHECK_HEAD)].map((match) => match[1]?.replace(/^"|"$/g, '').replaceAll('""', '"'));
+  if (names.length !== exprs.length) {
+    throw new Error(`${table}: ${names.length} CHECK heads for ${exprs.length} CHECKs`);
+  }
+  return exprs.map((expr, i) => ({ expr, label: names[i] ?? flatSql(expr) }));
 }
 
-export function checkExpressionOf(db: DatabaseSyncLike, table: string, hash: string): string {
-  const found = checksOf(db, table).find((expr) => hash8(expr) === hash);
+function checkOf(db: DatabaseSyncLike, table: string, hash: string): Check {
+  const found = checksOf(db, table).find((check) => hash8(check.expr) === hash);
   if (found === undefined) throw new Error(`${table} has no CHECK whose text hashes to ${hash}`);
   return found;
 }
@@ -222,7 +234,7 @@ function refusalOf(
   oracle: string,
   layout: TableLayout,
   row: Row,
-  checks: readonly string[],
+  checks: readonly Check[],
 ): string | null {
   const unset = layout.columns.find((column) => column.notnull && (row.get(column.name) ?? null) === null);
   if (unset !== undefined) return `NOT NULL constraint failed: ${layout.name}.${unset.name}`;
@@ -232,9 +244,9 @@ function refusalOf(
   );
   const broken = checks.find(
     // SAFETY: the SELECT names one column, v.
-    (check) => (db.prepare(`SELECT (${check}) AS v FROM temp."${oracle}"`).get() as { v: SqlParam }).v === 0,
+    (check) => (db.prepare(`SELECT (${check.expr}) AS v FROM temp."${oracle}"`).get() as { v: SqlParam }).v === 0,
   );
-  return broken === undefined ? null : CHECK_FAILED + flatSql(broken);
+  return broken === undefined ? null : CHECK_FAILED + broken.label;
 }
 
 function inSavepoint(db: DatabaseSyncLike, run: () => void): void {
@@ -248,12 +260,12 @@ function inSavepoint(db: DatabaseSyncLike, run: () => void): void {
 }
 
 export function checkCheck(db: DatabaseSyncLike, table: string, hash: string): number {
-  const expr = checkExpressionOf(db, table, hash);
+  const { expr, label } = checkOf(db, table, hash);
   const checks = checksOf(db, table);
   const layout = layoutOf(db, table);
   const named = new Set(expr.replace(QUOTED, '').match(/[A-Za-z_]\w*/g) ?? []);
   const columns = layout.columns.filter((column) => named.has(column.name)).map((column) => column.name);
-  const own = CHECK_FAILED + flatSql(expr);
+  const own = CHECK_FAILED + label;
   const oracle = `oracle_${table}`;
   let refusedByOwn = 0;
   rolledBack(db, () => {

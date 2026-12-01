@@ -76,6 +76,18 @@ describe('each schema runner fails on a connection that does not enforce its con
     db.close();
   });
 
+  it('passes the CHECK runner on a named CHECK, whose error names the constraint, and fails it with CHECK ignored', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(
+      'CREATE TABLE gauge (id INTEGER PRIMARY KEY, level INTEGER CONSTRAINT level_range CHECK (level BETWEEN 0 AND 2))',
+    );
+    const level = hash8('level BETWEEN 0 AND 2');
+    expect(checkCheck(db, 'gauge', level)).toBeGreaterThan(0);
+    db.exec('PRAGMA ignore_check_constraints = ON');
+    expect(() => checkCheck(db, 'gauge', level)).toThrow();
+    db.close();
+  });
+
   it('fails the foreign key runner with foreign keys off, and the CHECK runner with CHECK ignored', () => {
     const db = loose();
     db.exec('PRAGMA foreign_keys = OFF');
