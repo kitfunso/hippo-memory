@@ -20,6 +20,7 @@ import type { ContextOptions } from './context-types.js';
 import type { Context } from '../types.js';
 import { NO_QUERY, globalSource, type ContextPlan, type ContextSource } from './context-plan.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { earlyRead, type EarlyRead } from '../../base/util/early-read.js';
 
 /** The ambient admit rules. */
 export interface ContextAdmission {
@@ -91,21 +92,29 @@ type AmbientRead =
   | { readonly kind: 'rows'; readonly rows: readonly MemoryEntry[] }
   | { readonly kind: 'ambient'; readonly loaded: AmbientCandidates };
 
+type PinnedAmbientRequest = Pick<LoadAmbientEntriesOptions, 'recent' | 'admission' | 'recall'>;
+
+async function readPinnedAmbient(
+  source: ContextSource,
+  tenantId: string,
+  { recent, admission, recall }: PinnedAmbientRequest,
+): Promise<AmbientRead> {
+  const loaded = await source.reads.ambientCandidates(tenantId, {
+    recentNeeded: recent.needed,
+    admit: admission,
+    recall,
+    origins: recent.origins,
+  });
+  return { kind: 'ambient', loaded };
+}
+
 async function readAmbient(
   source: ContextSource,
   tenantId: string,
   options: LoadAmbientEntriesOptions,
 ): Promise<AmbientRead> {
-  const { pinnedOnly, recent, admission, window, recall } = options;
-  if (pinnedOnly) {
-    const loaded = await source.reads.ambientCandidates(tenantId, {
-      recentNeeded: recent.needed,
-      admit: admission,
-      recall,
-      origins: recent.origins,
-    });
-    return { kind: 'ambient', loaded };
-  }
+  const { window } = options;
+  if (options.pinnedOnly) return readPinnedAmbient(source, tenantId, options);
   const rows =
     'query' in window
       ? await source.store.searchRecallEntries(window.query, {
@@ -181,14 +190,32 @@ interface LoadPoolsOptions {
   readonly admission: ContextAdmission;
   readonly recallRequest: AmbientRecallRequest | undefined;
   readonly left: number;
+  readonly earlyGlobal?: EarlyRead<AmbientRead>;
+}
+
+function recentRequest(plan: ContextPlan): RecentRequest {
+  return { needed: plan.includeRecent, origins: recentOrigins(plan) };
+}
+
+export function earlyGlobalRecall(
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+  recall: AmbientRecallRequest | undefined,
+): EarlyRead<AmbientRead> | undefined {
+  const early = plan.pinnedOnly && recall !== undefined && plan.hasGlobal && !plan.primaryIsGlobal;
+  if (!early) return undefined;
+  const { rule } = ambientAdmission(opts, plan, null);
+  const request = { recent: recentRequest(plan), admission: rule, recall };
+  return earlyRead(readPinnedAmbient(globalSource(ctx), ctx.tenantId, request));
 }
 
 export async function loadPools(
   ctx: Context,
-  { plan, admission, recallRequest, left }: LoadPoolsOptions,
+  { plan, admission, recallRequest, left, earlyGlobal }: LoadPoolsOptions,
 ): Promise<ContextPools> {
   const { obs, pinnedOnly, primaryIsGlobal, hasGlobal } = plan;
-  const recent: RecentRequest = { needed: plan.includeRecent, origins: recentOrigins(plan) };
+  const recent = recentRequest(plan);
   const searches = plan.query !== NO_QUERY && !pinnedOnly;
   const searchesBoth = searches && hasGlobal && !primaryIsGlobal;
   const poolAdmit = searchesBoth ? admission.bothStoresAdmit : admission.admit;
@@ -209,7 +236,9 @@ export async function loadPools(
   const [local, global] = await Promise.allSettled([
     plan.hasLocal ? readAmbient(plan.local, ctx.tenantId, localRead) : undefined,
     hasGlobal && !primaryIsGlobal
-      ? readAmbient(globalSource(ctx), ctx.tenantId, globalRead)
+      ? earlyGlobal !== undefined && admission.rule.handoffSessionId === undefined
+        ? earlyGlobal.take()
+        : readAmbient(globalSource(ctx), ctx.tenantId, globalRead)
       : undefined,
   ]);
   return {

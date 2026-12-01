@@ -28,7 +28,12 @@ import {
   promptRecallRequest,
   openBlockBudget,
 } from './context-plan.js';
-import { ambientAdmission, loadPools, userRuleReserve } from './context-pools.js';
+import {
+  ambientAdmission,
+  earlyGlobalRecall,
+  loadPools,
+  userRuleReserve,
+} from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
@@ -55,10 +60,17 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (budget <= 0) return { entries: [], tokens: 0 };
 
   const plan = planContext(ctx, opts, sourceOf(ctx.store));
+  const recallRequest = promptRecallRequest(opts, plan);
+  const earlyGlobal = earlyGlobalRecall(ctx, opts, plan, recallRequest);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
   const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
-  const recallRequest = promptRecallRequest(opts, plan);
-  const pools = await loadPools(ctx, { plan, admission, recallRequest, left: sections.left });
+  const pools = await loadPools(ctx, {
+    plan,
+    admission,
+    recallRequest,
+    left: sections.left,
+    earlyGlobal,
+  });
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
   if (nothingToInject(plan, pools, noSections)) return { entries: [], tokens: 0 };
