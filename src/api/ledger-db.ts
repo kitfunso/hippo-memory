@@ -1,5 +1,3 @@
-// The ledgers a caller writes to: the token ledger's store and the delivery ledger's recorder, which
-// context, recall and the session hooks share.
 import type { LedgerTurn } from '../base/ports/store.js';
 import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
@@ -9,7 +7,13 @@ import {
   type DeliveryFault,
   type DeliveryRecorder,
 } from './delivery/delivery-recorder.js';
-import type { DeliveryEventInput, DeliveryEventType } from '../base/session/delivery.js';
+import type {
+  DeliveryEventInput,
+  DeliveryEventType,
+  DeliveryRuntime,
+  DeliveryWriteStore,
+} from '../base/session/delivery.js';
+import { payloadRuntime } from './delivery/delivery-event.js';
 import type { HookRuntime } from '../base/session/capture-contract.js';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
 
@@ -92,29 +96,45 @@ export interface DeliveryStart {
   envSessionId: string | undefined;
   /** Passed through to the recorder; only tests set it. */
   fault?: DeliveryFault;
+  shared?: boolean;
 }
 
-/** A delivery recorder for a hook on `ctx`'s store when the ledger store enables one, else null;
- * never throws. */
+export function deliveryRuntimeOf(
+  start: Pick<DeliveryStart, 'stdinText' | 'runtime'>,
+): DeliveryRuntime {
+  return start.runtime === 'copilot' ? 'copilot' : payloadRuntime(start.stdinText);
+}
+
+export interface DeliveryHome {
+  readonly home: LedgerHome;
+  readonly writeStore: DeliveryWriteStore;
+}
+
+export function deliveryHome(ctx: Context, shared?: boolean): DeliveryHome | null {
+  if (readOnlyOf(ctx)) return null;
+  const reach = ledgerReachOf(ctx, shared);
+  const home = ledgerHome(reach);
+  if (home === null || !home.config.deliveryLedger.enabled) return null;
+  const writeStore = home !== reach.local || ctx.reach?.isGlobal === true ? 'global' : 'local';
+  return { home, writeStore };
+}
+
 export async function startDeliveryRecorder(
   ctx: Context,
   start: DeliveryStart,
 ): Promise<DeliveryRecorder | null> {
-  if (readOnlyOf(ctx)) return null;
   try {
-    // The same store the token ledger writes to, so its config governs both.
-    const reach = ledgerReachOf(ctx);
-    const home = ledgerHome(reach);
-    if (home === null || !home.config.deliveryLedger.enabled) return null;
+    const delivery = deliveryHome(ctx, start.shared);
+    if (delivery === null) return null;
+    const { home, writeStore } = delivery;
     return createDeliveryRecorder({
       ledger: home.ledger,
       storeHash: (await home.folderFiles.home()).hash,
-      // ledgerHome falls back to the global store only when the primary is not initialized.
-      writeStore: home !== reach.local || ctx.reach?.isGlobal === true ? 'global' : 'local',
+      writeStore,
       tenantId: ctx.tenantId,
       stdinText: start.stdinText,
       envSessionId: start.envSessionId,
-      runtime: start.runtime === 'copilot' ? 'copilot' : undefined,
+      runtime: deliveryRuntimeOf(start),
       eventType: start.eventType,
       fault: start.fault,
       now: ctx.infra.clock(),

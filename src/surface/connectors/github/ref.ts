@@ -89,6 +89,12 @@ export function parseGitHubArtifactRef(ref: string): ParsedGitHubRef | null {
   return { host, repoFullName: m[2], item };
 }
 
+const PLAIN_HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+
+export function isPlainGitHubHost(host: string): boolean {
+  return PLAIN_HOST_RE.test(host);
+}
+
 // An Enterprise Managed User login is name_shortcode, so the owner may hold an underscore.
 const OWNER_RE = /^[A-Za-z0-9_-]+$/;
 const REPO_NAME_RE = /^[A-Za-z0-9._-]+$/;

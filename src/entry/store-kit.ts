@@ -232,7 +232,11 @@ export type {
   LegacyStats,
 } from '../base/ports/store/reports.js';
 export type { TokenSummary, TokenUse } from '../base/ports/store/ledger.js';
-export { readDeliveryEvidence, type LedgerReadHandle } from '../surface/open-store.js';
+export {
+  readDeliveryEvidence,
+  type BetterSqliteReadHandle,
+  type LedgerReadHandle,
+} from '../surface/open-store.js';
 export {
   assembleDeliveryEvidence,
   type DeliveredId,
@@ -240,6 +244,7 @@ export {
   type DeliveryConfirmation,
   type DeliveryEventRecord,
   type DeliveryEvidence,
+  type DeliveryEvidenceOptions,
   type DeliveryGap,
   type DeliveryToolFailure,
   type DeliveryTurn,

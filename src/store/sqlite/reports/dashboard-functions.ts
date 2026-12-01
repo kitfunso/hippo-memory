@@ -33,6 +33,7 @@ export const FACT_COLUMNS =
   'outcome_negative, confidence, layer';
 const FACT_ARGS = 10;
 
+// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
 export type FactRow = Pick<
   MemoryRow,
   | 'pinned'

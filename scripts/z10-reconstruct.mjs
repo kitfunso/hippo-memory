@@ -132,6 +132,7 @@ function splitRows(rows, targetCands, notes) {
   const dups = new Map();
   const compactIds = [];
   for (const r of rows) {
+    if (r.event_type === 'session-link' || r.event_type === 'delivery-confirm') continue;
     if (r.session_state === 'subagent') {
       notes.push(`subagent:${r.id}`, `subagent-outcome:${r.id}:${targetCands.get(r.id)?.outcome ?? 'none'}`);
     } else if (r.event_type === 'tool-failure') {
@@ -149,7 +150,6 @@ function splitRows(rows, targetCands, notes) {
       notes.push(`unnumbered:${r.id}`);
     }
   }
-  // Only a main row owns a group, so a duplicate of any other row is dropped and noted.
   const mainIds = new Set(mains.map((r) => r.id));
   for (const [original, list] of dups) {
     if (!mainIds.has(original)) for (const r of list) notes.push(`orphan-duplicate:${r.id}`);
