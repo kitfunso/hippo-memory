@@ -23,11 +23,6 @@ import { testInfra } from '../_helpers/infra.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-const memoryEntry = (o: Partial<MemoryEntry> = {}): Partial<MemoryEntry> => ({
-  confidence: 'observed',
-  ...o,
-});
-
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -96,25 +91,26 @@ describe('confidence facets', () => {
   });
 
   it('splits an aged-out observed row into tier and agedOut', () => {
-    const e = seed(hippoRoot, 'an observed row nobody has retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    const e = seed(hippoRoot, 'an observed row nobody has retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
     expect(confidenceFacets(e, NOW)).toEqual({ tier: 'observed', agedOut: true });
   });
 
   it('reports a freshly rejected row as stale and not aged out', () => {
-    const e = seed(
-      hippoRoot,
-      'a row a human rejected through hippo invalidate',
-      memoryEntry({ confidence: 'stale', lastRetrieved: ago(1) }),
-    );
+    const e = seed(hippoRoot, 'a row a human rejected through hippo invalidate', {
+      confidence: 'stale',
+      lastRetrieved: ago(1),
+    });
     expect(confidenceFacets(e, NOW)).toEqual({ tier: 'stale', agedOut: false });
   });
 
   it('reports a row that is both rejected and old as stale and aged out', () => {
-    const e = seed(
-      hippoRoot,
-      'a rejected row nobody has retrieved since',
-      memoryEntry({ confidence: 'stale', lastRetrieved: ago(400) }),
-    );
+    const e = seed(hippoRoot, 'a rejected row nobody has retrieved since', {
+      confidence: 'stale',
+      lastRetrieved: ago(400),
+    });
     expect(confidenceFacets(e, NOW)).toEqual({ tier: 'stale', agedOut: true });
   });
 
@@ -134,16 +130,14 @@ describe('confidence facets', () => {
   });
 
   it('ages out one millisecond past thirty days, not at thirty days', () => {
-    const at = seed(
-      hippoRoot,
-      'a row retrieved exactly thirty days ago',
-      memoryEntry({ lastRetrieved: new Date(NOW.getTime() - 30 * DAY_MS).toISOString() }),
-    );
-    const past = seed(
-      hippoRoot,
-      'a row retrieved a millisecond earlier than that',
-      memoryEntry({ lastRetrieved: new Date(NOW.getTime() - 30 * DAY_MS - 1).toISOString() }),
-    );
+    const at = seed(hippoRoot, 'a row retrieved exactly thirty days ago', {
+      confidence: 'observed',
+      lastRetrieved: new Date(NOW.getTime() - 30 * DAY_MS).toISOString(),
+    });
+    const past = seed(hippoRoot, 'a row retrieved a millisecond earlier than that', {
+      confidence: 'observed',
+      lastRetrieved: new Date(NOW.getTime() - 30 * DAY_MS - 1).toISOString(),
+    });
     expect(confidenceFacets(at, NOW).agedOut).toBe(false);
     expect(confidenceFacets(past, NOW).agedOut).toBe(true);
   });
@@ -164,22 +158,23 @@ describe('confidence facets', () => {
       pinned: true,
       lastRetrieved: ago(365),
     });
-    const verified = seed(
-      hippoRoot,
-      'a verified fact untouched for a year',
-      memoryEntry({ confidence: 'verified', lastRetrieved: ago(365) }),
-    );
+    const verified = seed(hippoRoot, 'a verified fact untouched for a year', {
+      confidence: 'verified',
+      lastRetrieved: ago(365),
+    });
     expect(confidenceFacets(pinned, NOW).agedOut).toBe(false);
     expect(confidenceFacets(verified, NOW).agedOut).toBe(false);
   });
 
   it('counts an aged-out observed row under Observed and Aged out, not Stale', async () => {
-    seed(hippoRoot, 'an observed row nobody has retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
-    seed(
-      hippoRoot,
-      'a row a human rejected through hippo invalidate',
-      memoryEntry({ confidence: 'stale', lastRetrieved: ago(1) }),
-    );
+    seed(hippoRoot, 'an observed row nobody has retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
+    seed(hippoRoot, 'a row a human rejected through hippo invalidate', {
+      confidence: 'stale',
+      lastRetrieved: ago(1),
+    });
 
     const out = await hippo(home, ['status']);
 
@@ -189,7 +184,10 @@ describe('confidence facets', () => {
   });
 
   it('reports the stored tier and aged_out from recall --why JSON', async () => {
-    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
 
     const out: { results: Array<{ confidence: string; aged_out: boolean }> } = JSON.parse(
       await hippo(home, ['recall', 'haddock', '--json', '--why']),
@@ -200,7 +198,10 @@ describe('confidence facets', () => {
   });
 
   it('reports the stored tier and aged_out from explain --json', async () => {
-    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
 
     const out: { results: Array<{ confidence: string; aged_out: boolean }> } = JSON.parse(
       await hippo(home, ['explain', 'haddock', '--json']),
@@ -211,7 +212,10 @@ describe('confidence facets', () => {
   });
 
   it('omits aged_out from context --format json, which reports post-retrieval state', async () => {
-    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
 
     const payload: { memories: Array<{ content: string; confidence: string }> } = JSON.parse(
       await hippo(home, ['context', 'haddock', '--format', 'json']),
@@ -223,7 +227,10 @@ describe('confidence facets', () => {
   });
 
   it('reports the stored tier and aged_out from the dashboard payload', async () => {
-    const e = seed(hippoRoot, 'a dashboard row nobody has retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    const e = seed(hippoRoot, 'a dashboard row nobody has retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
 
     server = await serveDashboard({ hippoRoot, port: 0, token: DASHBOARD_TOKEN, tenantId: 'default' });
     const { port } = server;
@@ -244,7 +251,10 @@ describe('confidence facets', () => {
   });
 
   it('renders the pair on hippo trace, the surface that reads without retrieving', async () => {
-    const e = seed(hippoRoot, 'a traced row nobody has retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    const e = seed(hippoRoot, 'a traced row nobody has retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
 
     expect(await hippo(home, ['trace', e.id])).toContain('observed, aged');
 
@@ -254,8 +264,14 @@ describe('confidence facets', () => {
   });
 
   it('keeps the Pinned column aligned when the label carries its aged suffix', async () => {
-    const aged = seed(hippoRoot, 'a traced row nobody has retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
-    const fresh = seed(hippoRoot, 'a traced row retrieved yesterday', memoryEntry({ lastRetrieved: ago(1) }));
+    const aged = seed(hippoRoot, 'a traced row nobody has retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
+    const fresh = seed(hippoRoot, 'a traced row retrieved yesterday', {
+      confidence: 'observed',
+      lastRetrieved: ago(1),
+    });
 
     const line = async (id: string): Promise<string> => /Confidence:.*/.exec(await hippo(home, ['trace', id]))![0];
     const agedLine = await line(aged.id);
@@ -265,8 +281,14 @@ describe('confidence facets', () => {
   });
 
   it('renders the pair on hippo recall, while context un-ages what it returns', async () => {
-    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
-    seed(hippoRoot, 'a distinctive kipper fact nobody retrieved lately', memoryEntry({ lastRetrieved: ago(45) }));
+    seed(hippoRoot, 'a distinctive haddock fact nobody retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
+    seed(hippoRoot, 'a distinctive kipper fact nobody retrieved lately', {
+      confidence: 'observed',
+      lastRetrieved: ago(45),
+    });
 
     expect(await hippo(home, ['recall', 'haddock'])).toContain('[observed, aged]');
     expect(await hippo(home, ['context', 'kipper'])).toContain('[observed]');
@@ -274,11 +296,10 @@ describe('confidence facets', () => {
   });
 
   it('renders the stored tier at the MCP compact label', async () => {
-    seed(
-      hippoRoot,
-      'a distinctive haddock fact a human rejected',
-      memoryEntry({ confidence: 'stale', lastRetrieved: ago(1) }),
-    );
+    seed(hippoRoot, 'a distinctive haddock fact a human rejected', {
+      confidence: 'stale',
+      lastRetrieved: ago(1),
+    });
 
     const res = await handleMcpRequest(
       {

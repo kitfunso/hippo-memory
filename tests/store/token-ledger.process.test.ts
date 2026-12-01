@@ -25,27 +25,6 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
-import type { TokenUse } from '../../src/base/ports/store/ledger.js';
-
-const tokenUse = (o: Partial<TokenUse> = {}): TokenUse => ({
-  tenantId: 'default',
-  sessionId: 's1',
-  surface: 'hook',
-  event: 'inject',
-  items: 2,
-  tokens: 100,
-  hash: 'a',
-  ...o,
-});
-const tokenUseNoHash = (o: Partial<TokenUse> = {}): TokenUse => ({
-  tenantId: 'default',
-  sessionId: 's1',
-  surface: 'hook',
-  event: 'reset',
-  items: 0,
-  tokens: 0,
-  ...o,
-});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -69,14 +48,45 @@ describe('token ledger helpers', () => {
   it('tracks the last injected block per session and surface, and resets', async () => {
     withDb(home, (db) => {
       expect(lastSentState(db, 'default', 's1', 'hook')).toBeNull();
-      recordTokenUse(db, tokenUse({ hash: 'aaa' }));
-      recordTokenUse(db, tokenUse({ event: 'skip', hash: 'aaa' }));
-      recordTokenUse(db, tokenUse({ sessionId: 's2', items: 1, tokens: 40, hash: 'bbb' }));
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's1',
+        surface: 'hook',
+        event: 'inject',
+        items: 2,
+        tokens: 100,
+        hash: 'aaa',
+      });
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's1',
+        surface: 'hook',
+        event: 'skip',
+        items: 2,
+        tokens: 100,
+        hash: 'aaa',
+      });
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's2',
+        surface: 'hook',
+        event: 'inject',
+        items: 1,
+        tokens: 40,
+        hash: 'bbb',
+      });
       expect(lastSentState(db, 'default', 's1', 'hook')).toEqual({ hash: 'aaa', skipsSince: 1 });
       expect(lastSentState(db, 'default', 's1', 'context')).toBeNull();
       expect(lastSentState(db, 'other', 's1', 'hook')).toBeNull();
       expect(lastSentState(db, 'default', null, 'hook')).toBeNull();
-      recordTokenUse(db, tokenUseNoHash());
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's1',
+        surface: 'hook',
+        event: 'reset',
+        items: 0,
+        tokens: 0,
+      });
       expect(lastSentState(db, 'default', 's1', 'hook')).toBeNull();
     });
   });
@@ -102,13 +112,41 @@ describe('token ledger helpers', () => {
         tokens: 999,
         now: old,
       });
-      recordTokenUse(db, tokenUse());
-      recordTokenUse(db, tokenUse({ event: 'skip' }));
-      recordTokenUse(db, tokenUse({ event: 'skip' }));
-      recordTokenUse(
-        db,
-        tokenUseNoHash({ sessionId: 's2', surface: 'recall', event: 'inject', items: 3, tokens: 300 }),
-      );
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's1',
+        surface: 'hook',
+        event: 'inject',
+        items: 2,
+        tokens: 100,
+        hash: 'a',
+      });
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's1',
+        surface: 'hook',
+        event: 'skip',
+        items: 2,
+        tokens: 100,
+        hash: 'a',
+      });
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's1',
+        surface: 'hook',
+        event: 'skip',
+        items: 2,
+        tokens: 100,
+        hash: 'a',
+      });
+      recordTokenUse(db, {
+        tenantId: 'default',
+        sessionId: 's2',
+        surface: 'recall',
+        event: 'inject',
+        items: 3,
+        tokens: 300,
+      });
       recordTokenUse(db, { tenantId: 'other', surface: 'recall', event: 'inject', items: 3, tokens: 7777 });
 
       // SAFETY: COUNT(*) aggregate row.

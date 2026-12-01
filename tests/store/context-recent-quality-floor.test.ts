@@ -21,7 +21,7 @@ import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { contextGet, type ContextOptions } from '../../src/api/index.js';
+import { contextGet } from '../../src/api/index.js';
 import { runCli } from '../../src/cli.js';
 import { withHookStdin } from '../_helpers/hook-stdin.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
@@ -30,17 +30,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-
-const contextOptions = ({
-  currentProject,
-  ...o
-}: Pick<ContextOptions, 'currentProject'> & Partial<ContextOptions>): ContextOptions => ({
-  currentProject,
-  pinnedOnly: true,
-  includeRecent: 5,
-  budget: 500,
-  ...o,
-});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -97,7 +86,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
         created: '2026-08-20T10:00:01.000Z',
       });
 
-      const result = await contextGet(ctx, contextOptions({ currentProject: cwdProject(), budget: 2000 }));
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 5,
+        budget: 2000,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain('clean memory number one with plenty of specific detail worth keeping');
@@ -143,7 +137,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
         created: '2026-08-20T10:00:01.000Z',
       });
 
-      const result = await contextGet(ctx, contextOptions({ currentProject: cwdProject(), budget: 3000 }));
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 5,
+        budget: 3000,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain('clean memory alpha with plenty of specific detail worth keeping');
@@ -171,7 +170,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
       // every pinned entry unconditionally, untouched by this plan.
       seed(home, 'fixed signals', { pinned: true, created: '2026-08-20T10:00:00.000Z' });
 
-      const result = await contextGet(ctx, contextOptions({ currentProject: cwdProject(), includeRecent: 0 }));
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 0,
+        budget: 500,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain('fixed signals');
@@ -212,10 +216,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
         created: '2026-08-20T10:00:00.000Z',
       });
 
-      const result = await contextGet(
-        ctx,
-        contextOptions({ currentProject: cwdProject(), includeRecent: 3, budget: 55 }),
-      );
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 3,
+        budget: 55,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain('fixed signals');
@@ -237,7 +243,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
       const fragment = 'fetches a quote → blank price';
       seed(home, fragment, { created: '2026-08-20T10:00:00.000Z' });
 
-      const result = await contextGet(ctx, contextOptions({ currentProject: cwdProject(), includeRecent: 1 }));
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 1,
+        budget: 500,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain(fragment);
@@ -263,10 +274,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
       seed(home, 'fixed signals', { created: '2026-08-20T10:00:00.000Z' });
 
       const resultAbsent = await contextGet(ctx, { currentProject: cwdProject(), pinnedOnly: true, budget: 500 });
-      const resultExplicitZero = await contextGet(
-        ctx,
-        contextOptions({ currentProject: cwdProject(), includeRecent: 0 }),
-      );
+      const resultExplicitZero = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 0,
+        budget: 500,
+      });
 
       for (const result of [resultAbsent, resultExplicitZero]) {
         const contents = result.entries.map((e) => e.entry.content);
@@ -311,10 +324,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
       });
       seed(home, 'fixed signals', { pinned: true, created: '2026-08-20T10:00:00.000Z' });
 
-      const result = await contextGet(
-        ctx,
-        contextOptions({ currentProject: cwdProject(), includeRecent: 3, budget: 55 }),
-      );
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 3,
+        budget: 55,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain('fixed signals');
@@ -338,10 +353,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
         created: '2026-08-20T10:00:00.000Z',
       });
 
-      const result = await contextGet(
-        ctx,
-        contextOptions({ currentProject: cwdProject(), includeRecent: 3, budget: 5 }),
-      );
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 3,
+        budget: 5,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toEqual(['fixed signals']);
@@ -374,10 +391,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
       });
       seed(home, 'fixed signals', { pinned: true, created: '2026-08-19T10:00:00.000Z' });
 
-      const result = await contextGet(
-        ctx,
-        contextOptions({ currentProject: cwdProject(), includeRecent: 3, budget: 2000 }),
-      );
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 3,
+        budget: 2000,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toContain('fixed signals');
@@ -403,7 +422,12 @@ describe('includeRecent quality floor (api.contextGet)', () => {
       seed(home, 'globe view on by default', { created: '2026-08-20T10:00:01.000Z' });
       seed(home, 'quick patch applied', { created: '2026-08-20T10:00:00.000Z' });
 
-      const result = await contextGet(ctx, contextOptions({ currentProject: cwdProject() }));
+      const result = await contextGet(ctx, {
+        currentProject: cwdProject(),
+        pinnedOnly: true,
+        includeRecent: 5,
+        budget: 500,
+      });
       const contents = result.entries.map((e) => e.entry.content);
 
       expect(contents).toEqual(['surviving pinned rule that must still appear even with all recent junk']);

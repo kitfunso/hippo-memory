@@ -14,32 +14,6 @@ import {
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-import type { SnapshotInput } from '../../src/base/ports/store/sessions.js';
-import type { SessionHandoff } from '../../src/entry/memory.js';
-
-const snapshotInput = (o: Partial<SnapshotInput> = {}): SnapshotInput => ({
-  task: 'T',
-  summary: 'snapshot summary',
-  nextStep: 'next',
-  sessionId: 'sess-carry',
-  ...o,
-});
-const sessionHandoff = (o: Partial<Omit<SessionHandoff, 'updatedAt'>> = {}): Omit<SessionHandoff, 'updatedAt'> => ({
-  version: 1,
-  sessionId: 'sess-pub',
-  summary: 'public',
-  artifacts: [],
-  scope: null,
-  ...o,
-});
-const scopedSnapshotInput = (o: Partial<SnapshotInput> = {}): SnapshotInput => ({
-  task: 'private task',
-  summary: 'summary',
-  nextStep: 'next',
-  sessionId: 'sess-priv-active',
-  scope: 'slack:private:C1',
-  ...o,
-});
 
 const { apiCtx } = sessionPerTest();
 
@@ -56,11 +30,12 @@ describe('IC-SMDP fixture, ambient handoff pop-off', () => {
 
     for (let i = 1; i <= 10; i++) {
       const sessionId = `sess-${i}`;
-      saveActiveTaskSnapshot(
-        root,
-        'default',
-        snapshotInput({ task: `T_${i}`, summary: `summary ${i}`, nextStep: `next ${i}`, sessionId: sessionId }),
-      );
+      saveActiveTaskSnapshot(root, 'default', {
+        task: `T_${i}`,
+        summary: `summary ${i}`,
+        nextStep: `next ${i}`,
+        sessionId: sessionId,
+      });
       writeSessionEndHandoff(root, {
         tenantId: 'default',
         sessionId,
@@ -87,11 +62,13 @@ describe('IC-SMDP fixture, ambient handoff pop-off', () => {
 describe('scope filtering on the continuity read paths', () => {
   it('8a: ambient fallback does not surface a private-scoped unfinished handoff', async () => {
     initTestStore(root);
-    saveSessionHandoff(
-      root,
-      'default',
-      sessionHandoff({ sessionId: 'sess-priv', summary: 'private', scope: 'slack:private:C1' }),
-    );
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-priv',
+      summary: 'private',
+      artifacts: [],
+      scope: 'slack:private:C1',
+    });
     const ctx = apiCtx(root, 'default', adminActor('test'));
     const result = await contextGet(ctx, { currentProject: cwdProject(), currentSessionId: 'fresh' });
     expect(result.sessionHandoff).toBeUndefined();
@@ -99,11 +76,13 @@ describe('scope filtering on the continuity read paths', () => {
 
   it('8b: ambient fallback does not surface an unknown:legacy scoped unfinished handoff', async () => {
     initTestStore(root);
-    saveSessionHandoff(
-      root,
-      'default',
-      sessionHandoff({ sessionId: 'sess-legacy', summary: 'legacy', scope: 'unknown:legacy' }),
-    );
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-legacy',
+      summary: 'legacy',
+      artifacts: [],
+      scope: 'unknown:legacy',
+    });
     const ctx = apiCtx(root, 'default', adminActor('test'));
     const result = await contextGet(ctx, { currentProject: cwdProject(), currentSessionId: 'fresh' });
     expect(result.sessionHandoff).toBeUndefined();
@@ -111,7 +90,13 @@ describe('scope filtering on the continuity read paths', () => {
 
   it('8c: ambient fallback surfaces a null-scoped unfinished handoff', async () => {
     initTestStore(root);
-    saveSessionHandoff(root, 'default', sessionHandoff());
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-pub',
+      summary: 'public',
+      artifacts: [],
+      scope: null,
+    });
     const ctx = apiCtx(root, 'default', adminActor('test'));
     const result = await contextGet(ctx, { currentProject: cwdProject(), currentSessionId: 'fresh' });
     expect(result.sessionHandoff?.sessionId).toBe('sess-pub');
@@ -119,12 +104,20 @@ describe('scope filtering on the continuity read paths', () => {
 
   it('8d: session-keyed path does not inject a private-scoped active snapshot or handoff', async () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', scopedSnapshotInput());
-    saveSessionHandoff(
-      root,
-      'default',
-      sessionHandoff({ sessionId: 'sess-priv-active', summary: 'private handoff', scope: 'slack:private:C1' }),
-    );
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'private task',
+      summary: 'summary',
+      nextStep: 'next',
+      sessionId: 'sess-priv-active',
+      scope: 'slack:private:C1',
+    });
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-priv-active',
+      summary: 'private handoff',
+      artifacts: [],
+      scope: 'slack:private:C1',
+    });
     const ctx = apiCtx(root, 'default', adminActor('test'));
     const result = await contextGet(ctx, { currentProject: cwdProject(), currentSessionId: 'sess-priv-active' });
     expect(result.activeSnapshot).toBeUndefined();
@@ -133,7 +126,13 @@ describe('scope filtering on the continuity read paths', () => {
 
   it("8e: session-keyed path does not fall through to another session's unfinished handoff", async () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', scopedSnapshotInput({ sessionId: 'sess-a' }));
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'private task',
+      summary: 'summary',
+      nextStep: 'next',
+      sessionId: 'sess-a',
+      scope: 'slack:private:C1',
+    });
     saveSessionHandoff(root, 'default', {
       version: 1,
       sessionId: 'sess-b',
@@ -149,7 +148,13 @@ describe('scope filtering on the continuity read paths', () => {
 
   it('8f: recentEvents admits each event on its own scope, keyed on the raw snapshot', async () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', scopedSnapshotInput({ sessionId: 'sess-mix', scope: 'proj:private:x' }));
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'private task',
+      summary: 'summary',
+      nextStep: 'next',
+      sessionId: 'sess-mix',
+      scope: 'proj:private:x',
+    });
     await appendSessionEvent(root, 'default', {
       sessionId: 'sess-mix',
       eventType: 'note',
@@ -189,12 +194,20 @@ describe('fix 1: unfinishedOnly selects the newest revision per session', () => 
 describe('fix 2: scopeFilter default-deny admits scope before LIMIT 1', () => {
   it('skips a newer private-scoped row to return an older public one', () => {
     initTestStore(root);
-    saveSessionHandoff(root, 'default', sessionHandoff());
-    saveSessionHandoff(
-      root,
-      'default',
-      sessionHandoff({ sessionId: 'sess-priv', summary: 'private', scope: 'proj:private:x' }),
-    );
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-pub',
+      summary: 'public',
+      artifacts: [],
+      scope: null,
+    });
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-priv',
+      summary: 'private',
+      artifacts: [],
+      scope: 'proj:private:x',
+    });
 
     const admitted = loadLatestHandoff(root, 'default', undefined, {
       unfinishedOnly: true,
@@ -205,12 +218,20 @@ describe('fix 2: scopeFilter default-deny admits scope before LIMIT 1', () => {
 
   it('skips an unknown:legacy scoped row', () => {
     initTestStore(root);
-    saveSessionHandoff(root, 'default', sessionHandoff({ sessionId: 'sess-pub2' }));
-    saveSessionHandoff(
-      root,
-      'default',
-      sessionHandoff({ sessionId: 'sess-legacy', summary: 'legacy', scope: 'unknown:legacy' }),
-    );
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-pub2',
+      summary: 'public',
+      artifacts: [],
+      scope: null,
+    });
+    saveSessionHandoff(root, 'default', {
+      version: 1,
+      sessionId: 'sess-legacy',
+      summary: 'legacy',
+      artifacts: [],
+      scope: 'unknown:legacy',
+    });
 
     const admitted = loadLatestHandoff(root, 'default', undefined, {
       unfinishedOnly: true,
@@ -234,7 +255,12 @@ describe('fix 3: writeSessionEndHandoff carries forward same-task envelope metad
       targetRuntime: 'codex',
       repoRoot: '/repo/root',
     });
-    saveActiveTaskSnapshot(root, 'default', snapshotInput());
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'T',
+      summary: 'snapshot summary',
+      nextStep: 'next',
+      sessionId: 'sess-carry',
+    });
     const refreshed = writeSessionEndHandoff(root, { tenantId: 'default', sessionId: 'sess-carry', evidence: null });
     expect(refreshed!.constraints).toEqual(['no schema break']);
     expect(refreshed!.cardId).toBe('card-9');
@@ -254,7 +280,12 @@ describe('fix 3: writeSessionEndHandoff carries forward same-task envelope metad
       targetRuntime: 'old-runtime',
       repoRoot: '/old/root',
     });
-    saveActiveTaskSnapshot(root, 'default', snapshotInput({ task: 'T-new', sessionId: 'sess-diff' }));
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'T-new',
+      summary: 'snapshot summary',
+      nextStep: 'next',
+      sessionId: 'sess-diff',
+    });
     const notCarried = writeSessionEndHandoff(root, { tenantId: 'default', sessionId: 'sess-diff', evidence: null });
     expect(notCarried!.constraints).toEqual([]);
     expect(notCarried!.cardId).toBeNull();
@@ -278,7 +309,12 @@ describe('fix 3: writeSessionEndHandoff carries forward same-task envelope metad
       scope: 'proj:private:x',
     });
     // Unscoped snapshot for the same task/session, as pre-compact and `snapshot save` produce.
-    saveActiveTaskSnapshot(root, 'default', snapshotInput({ sessionId: 'sess-scope-mismatch' }));
+    saveActiveTaskSnapshot(root, 'default', {
+      task: 'T',
+      summary: 'snapshot summary',
+      nextStep: 'next',
+      sessionId: 'sess-scope-mismatch',
+    });
     const handoff = writeSessionEndHandoff(root, {
       tenantId: 'default',
       sessionId: 'sess-scope-mismatch',
