@@ -5,6 +5,9 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { envTenant } from '../../src/base/util/env.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { partialFake } from '../_helpers/partial-fake.js';
+import type { ConnectorStore } from '../../src/surface/connectors/ingest.js';
+import type { RouteQuery, TenantRoute } from '../../src/base/ports/store/connectors.js';
 
 // The webhook root's fallback, read at each call so a stubbed HIPPO_TENANT applies.
 const fallback = (allowUnknown = false): RouteFallback => ({
@@ -271,5 +274,57 @@ describe('resolveTenant', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+});
+
+describe('resolveTenant on a store that counts only installations for a named installation', () => {
+  const HOST = { hostTenant: 'host-tenant', allowUnknown: false };
+  const UNKNOWN = { connector: 'github', installationId: '999', repoFullName: 'acme/repo' } as const;
+  const ASKED_AGAIN = { connector: 'github', installationId: null, repoFullName: null };
+
+  function addOnStore(
+    installations: readonly (readonly [string, string])[],
+    repositories: readonly (readonly [string, string])[],
+  ) {
+    const installed = new Map(installations);
+    const registered = new Map(repositories);
+    const route = vi.fn(async (query: RouteQuery): Promise<TenantRoute> => {
+      if (query.connector !== 'github') return { tenantId: null, routes: 0 };
+      if (query.installationId) {
+        const tenantId = installed.get(query.installationId);
+        return tenantId === undefined ? { tenantId: null, routes: installed.size } : { tenantId };
+      }
+      const tenantId = query.repoFullName ? registered.get(query.repoFullName) : undefined;
+      return tenantId === undefined ? { tenantId: null, routes: installed.size + registered.size } : { tenantId };
+    });
+    return { route, store: partialFake<ConnectorStore>()({ connectorEvents: { route } }) };
+  }
+
+  it('parks an unknown installation on an install with repository rows only, after one more ask for every route row', async () => {
+    const { route, store } = addOnStore([], [['acme/repo', 'tenant-a']]);
+    expect(await resolveTenant(store, UNKNOWN, HOST)).toBeNull();
+    expect(route.mock.calls.map(([query]) => query)).toEqual([UNKNOWN, ASKED_AGAIN]);
+  });
+
+  it('parks an unknown installation on an install with installation rows, without a second ask', async () => {
+    const { route, store } = addOnStore([['12345', 'tenant-a']], [['acme/repo', 'tenant-a']]);
+    expect(await resolveTenant(store, UNKNOWN, HOST)).toBeNull();
+    expect(route.mock.calls.map(([query]) => query)).toEqual([UNKNOWN]);
+  });
+
+  it('sends an unknown installation on an install with no route rows to the host tenant', async () => {
+    const { store } = addOnStore([], []);
+    expect(await resolveTenant(store, UNKNOWN, HOST)).toBe('host-tenant');
+  });
+
+  it('sends an unknown installation on an install with repository rows only to the host tenant when allowUnknown is set', async () => {
+    const { store } = addOnStore([], [['acme/repo', 'tenant-a']]);
+    expect(await resolveTenant(store, UNKNOWN, { ...HOST, allowUnknown: true })).toBe('host-tenant');
+  });
+
+  it('routes a matched installation to its tenant, ahead of the repository rows, with no second ask', async () => {
+    const { route, store } = addOnStore([['999', 'tenant-b']], [['acme/repo', 'tenant-a']]);
+    expect(await resolveTenant(store, UNKNOWN, HOST)).toBe('tenant-b');
+    expect(route).toHaveBeenCalledTimes(1);
   });
 });

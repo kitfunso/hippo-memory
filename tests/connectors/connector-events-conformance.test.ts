@@ -514,7 +514,7 @@ describe('ConnectorEvents.route', () => {
       { tenantId: TENANT_A },
       routes(1),
       { tenantId: TENANT_A },
-      routes(4),
+      routes(1),
       // Two tenants registered acme/shared, and nothing in an event without an installation id says which one sent it.
       routes(4),
       { tenantId: TENANT_B },
@@ -523,16 +523,17 @@ describe('ConnectorEvents.route', () => {
     ]);
   });
 
-  it('with repository rows only, an unknown installation id answers no tenant and the repository row count, with or without a repository', async () => {
+  it('with repository rows only, an unknown installation id answers no installation rows and a call with no installation id answers the repository rows', async () => {
     const side = await conforms(
       [
         routing({ installationId: '999', repoFullName: 'acme/shared' }),
-        routing({ installationId: '999', repoFullName: 'nobody/none' }),
         routing({ installationId: '999' }),
+        routing({ repoFullName: 'nobody/none' }),
+        routing({}),
       ],
       registerRepositoriesOnly,
     );
-    expect(values(side)).toEqual([routes(3), routes(3), routes(3)]);
+    expect(values(side)).toEqual([routes(0), routes(0), routes(3), routes(3)]);
   });
 
   it('with nothing registered answers no tenant and no rows', async () => {

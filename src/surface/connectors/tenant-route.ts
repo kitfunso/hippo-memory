@@ -10,8 +10,6 @@ export interface RouteFallback {
   readonly allowUnknown: boolean;
 }
 
-/** The tenant the routing rows name; with no match, the host's when no row could have matched (a
- * single-tenant install) or `allowUnknown` escapes, else null (fail closed). */
 export async function resolveTenant(
   store: ConnectorStore,
   query: RouteQuery,
@@ -19,5 +17,18 @@ export async function resolveTenant(
 ): Promise<string | null> {
   const route = await store.connectorEvents.route(query);
   if (route.tenantId !== null) return route.tenantId;
-  return route.routes === 0 || allowUnknown ? hostTenant : null;
+  const routes =
+    route.routes === 0 && query.connector === 'github' && query.installationId
+      ? await githubRouteRows(store)
+      : route.routes;
+  return routes === 0 || allowUnknown ? hostTenant : null;
+}
+
+async function githubRouteRows(store: ConnectorStore): Promise<number> {
+  const route = await store.connectorEvents.route({
+    connector: 'github',
+    installationId: null,
+    repoFullName: null,
+  });
+  return route.tenantId === null ? route.routes : 1;
 }

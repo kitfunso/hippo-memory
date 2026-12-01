@@ -1,6 +1,6 @@
 // `hippo recall` and `hippo context` on a store a `hippo serve` holds ask that server for the nearest rows and print
 // what they print with no server; a server that does not answer costs one warn line and the local scan.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -8,11 +8,14 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { closeHippoDb, openHippoDb, withWriteScope } from '../../src/db/index.js';
 import { embedAll } from '../../src/domain/search/embed-memories.js';
-import { serve } from '../../src/server.js';
+import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import type { VectorCandidateSpec } from '../../src/base/ports/store/vectors.js';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
+import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { serverNearestAsk } from '../../src/surface/cli/server-nearest.js';
+import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { boundPort } from '../_helpers/listen.js';
@@ -49,7 +52,7 @@ function copyOfTemplate(): MadeStore {
   return made;
 }
 
-function run(base: string, args: readonly string[]): Promise<Run> {
+function run(base: string, args: readonly string[], apiKey = ''): Promise<Run> {
   return hippoRunAsync(args, {
     cwd: base,
     env: {
@@ -57,17 +60,42 @@ function run(base: string, args: readonly string[]): Promise<Run> {
       ...ROUTED_CLI_ENV,
       HIPPO_HOME: globalRoot,
       HIPPO_FAKE_NOW: fakeNow,
-      HIPPO_API_KEY: '',
+      HIPPO_API_KEY: apiKey,
       OPENAI_API_KEY: 'sk-test',
     },
     timeout: 25_000,
   });
 }
 
-async function runAll(base: string): Promise<Run[]> {
+async function runAll(base: string, apiKey = ''): Promise<Run[]> {
   const runs: Run[] = [];
-  for (const args of COMMANDS) runs.push(await run(base, args));
+  for (const args of COMMANDS) runs.push(await run(base, args, apiKey));
   return runs;
+}
+
+function mintMemberKey(root: string): string {
+  const db = openHippoDb(root);
+  try {
+    return createApiKey(db, { tenantId: 'default', label: 'nearest-cli' }).plaintext;
+  } finally {
+    closeHippoDb(db);
+  }
+}
+
+function recordingStore(root: string) {
+  const local = sqliteStore(root);
+  const asked: VectorCandidateSpec[] = [];
+  const store = {
+    ...local,
+    vectors: {
+      ...local.vectors,
+      nearestEntries: (query: readonly number[], spec: VectorCandidateSpec) => {
+        asked.push(spec);
+        return local.vectors.nearestEntries(query, spec);
+      },
+    },
+  };
+  return { store, asked };
 }
 
 beforeAll(async () => {
@@ -102,18 +130,7 @@ describe('hippo recall and hippo context beside a hippo serve on the same store'
   it('print byte for byte what they print with no server, and the server answered the nearest-row reads', async () => {
     const direct = await runAll(copyOfTemplate().base);
     const { base, root } = copyOfTemplate();
-    const local = sqliteStore(root);
-    const asked: VectorCandidateSpec[] = [];
-    const store = {
-      ...local,
-      vectors: {
-        ...local.vectors,
-        nearestEntries: (query: readonly number[], spec: VectorCandidateSpec) => {
-          asked.push(spec);
-          return local.vectors.nearestEntries(query, spec);
-        },
-      },
-    };
+    const { store, asked } = recordingStore(root);
     const server = await serveKeyed({ hippoRoot: root, port: 0, store, autoSleep: false }, serve);
     let hopped: Run[];
     try {
@@ -131,6 +148,27 @@ describe('hippo recall and hippo context beside a hippo serve on the same store'
     }
     expect(asked.length).toBeGreaterThanOrEqual(COMMANDS.length);
     expect(asked.every((spec) => spec.tenantId === 'default')).toBe(true);
+  }, 60_000);
+
+  it('asks the daemon with HIPPO_API_KEY set to a configured key, and the daemon answers the nearest-row reads', async () => {
+    const direct = await runAll(copyOfTemplate().base);
+    const { base, root } = copyOfTemplate();
+    const key = mintMemberKey(root);
+    const { store, asked } = recordingStore(root);
+    const server = await serveKeyed({ hippoRoot: root, port: 0, store, autoSleep: false }, serve);
+    let hopped: Run[];
+    try {
+      hopped = await runAll(base, key);
+    } finally {
+      await server.stop();
+    }
+
+    for (const [i, [command]] of COMMANDS.entries()) {
+      expect(hopped[i].status, hopped[i].stderr).toBe(0);
+      expect(hopped[i].stdout, command).toBe(direct[i].stdout);
+      expect(hopped[i].stderr, command).not.toContain(HOP_WARN);
+    }
+    expect(asked.length).toBeGreaterThanOrEqual(COMMANDS.length);
   }, 60_000);
 
   it('scans its own store after one warn line when the server takes the read and never answers', async () => {
@@ -164,4 +202,50 @@ describe('hippo recall and hippo context beside a hippo serve on the same store'
     expect(posts).toContain('POST /v1/vectors/nearest');
     expect(fellBack.stderr.split(HOP_WARN)).toHaveLength(2);
   }, 60_000);
+});
+
+describe('serverNearestAsk beside a hippo serve on the same store', () => {
+  const QUERY = Array.from({ length: 16 }, (_, i) => (i === 0 ? 1 : 0));
+  const NAMED: VectorCandidateSpec = {
+    tenantId: 'default',
+    includeSuperseded: false,
+    scope: { mode: 'default-deny' },
+  };
+  let root: string;
+  let key: string;
+  let server: ServerHandle;
+
+  beforeAll(async () => {
+    root = copyOfTemplate().root;
+    key = mintMemberKey(root);
+    server = await serve({ hippoRoot: root, host: '127.0.0.1', port: 0, autoSleep: false });
+    const localKey = readLocalKey(root);
+    if (localKey === undefined) throw new Error(`serve() wrote no key file under ${root}`);
+    const warm = await fetch(`${server.url}/v1/vectors/nearest`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${localKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ vector: QUERY, spec: NAMED }),
+    });
+    await warm.body?.cancel();
+  }, 60_000);
+
+  afterAll(async () => {
+    await server.stop();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function nearestRequests(spy: { mock: { calls: unknown[][] } }): number {
+    return spy.mock.calls.filter(([input]) => String(input).includes('/v1/vectors/nearest')).length;
+  }
+
+  it('asks with a configured HIPPO_API_KEY for a read that names a scope, and the daemon answers its ids', async () => {
+    vi.stubEnv('HIPPO_API_KEY', key);
+    const spy = vi.spyOn(globalThis, 'fetch');
+    const ids = await serverNearestAsk(root)(QUERY, NAMED);
+    expect(nearestRequests(spy)).toBe(1);
+    expect(ids?.length).toBeGreaterThan(0);
+  });
 });
