@@ -1290,6 +1290,7 @@
   "tests/util/stopwords.test.ts": 72,
   "tests/util/stream-tee.test.ts": 104,
   "tests/util/thread-reply.test.ts": 73,
+  "tests/util/unstub-envs-hook.test.ts": 36,
   "tests/util/yaml-frontmatter-roundtrip.test.ts": 92,
   "tests/util/yaml-parse-edges.test.ts": 74
 }
