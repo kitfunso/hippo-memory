@@ -32,10 +32,28 @@ const WRAPPERS = new Set([
   ts.SyntaxKind.TypeAssertionExpression,
   ts.SyntaxKind.SatisfiesExpression,
 ]);
+const WELL_KNOWN = new Set([
+  'asyncDispose',
+  'asyncIterator',
+  'dispose',
+  'hasInstance',
+  'isConcatSpreadable',
+  'iterator',
+  'match',
+  'matchAll',
+  'metadata',
+  'replace',
+  'search',
+  'species',
+  'split',
+  'toPrimitive',
+  'toStringTag',
+  'unscopables',
+]);
 
 function unwrapped(node) {
   let inner = node;
-  while (inner && WRAPPERS.has(inner.kind)) inner = inner.expression;
+  while (WRAPPERS.has(inner.kind)) inner = inner.expression;
   return inner;
 }
 
@@ -53,52 +71,52 @@ function isTypeName(node) {
   return ts.isTypeReferenceNode(holder) || ts.isTypeQueryNode(holder) || ts.isQualifiedName(holder);
 }
 
+function memberKey(node) {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  const key = ts.isElementAccessExpression(node) ? unwrapped(node.argumentExpression) : undefined;
+  return key && ts.isStringLiteralLike(key) ? key.text : undefined;
+}
+
 function isSymbolReference(node) {
-  if (ts.isPropertyAccessExpression(node)) {
-    return node.name.text === 'Symbol' && isNamed(unwrapped(node.expression), 'globalThis');
-  }
+  if (memberKey(node) === 'Symbol') return isNamed(unwrapped(node.expression), 'globalThis');
   if (!ts.isIdentifier(node) || node.text !== 'Symbol' || isTypeName(node)) return false;
   const holder = node.parent;
   const named = (holder.name === node && !ts.isShorthandPropertyAssignment(holder)) || holder.propertyName === node;
   return !named && isGlobal(node);
 }
 
-const isSymbolName = (node) => isSymbolReference(unwrapped(node));
-const isSymbolMaker = (node) => {
-  const inner = unwrapped(node);
-  const made = ts.isPropertyAccessExpression(inner) && inner.name.text === 'for';
-  return isSymbolName(inner) || (made && isSymbolName(inner.expression));
-};
-const isSymbolCall = (node) => {
-  const inner = unwrapped(node);
-  return inner !== undefined && ts.isCallExpression(inner) && isSymbolMaker(inner.expression);
-};
 const isConst = (node) => ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
+const isMaker = (callee) =>
+  isNamed(callee, 'Symbol') ||
+  (ts.isPropertyAccessExpression(callee) && callee.name.text === 'for' && isNamed(callee.expression, 'Symbol'));
+
+function symbolCall(node) {
+  let value = node.initializer;
+  while (value && ts.isParenthesizedExpression(value)) value = value.expression;
+  return value && ts.isCallExpression(value) && isMaker(value.expression) ? value : undefined;
+}
 
 function symbolName(node) {
   if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name)) return undefined;
-  const inferred = node.type === undefined && isConst(node) && isSymbolCall(node.initializer);
+  const statement = isConst(node) && ts.isVariableStatement(node.parent.parent);
+  const inferred = node.type === undefined && statement && symbolCall(node) !== undefined;
   return isUniqueSymbol(node.type) || inferred ? node.name.text : undefined;
 }
 
-const isCallee = (node) =>
-  ts.isCallExpression(outermost(node).parent) && outermost(node).parent.expression === outermost(node);
+function isWellKnown(reference) {
+  const outer = outermost(reference);
+  const holder = outer.parent;
+  return ts.isPropertyAccessExpression(holder) && holder.expression === outer && WELL_KNOWN.has(holder.name.text);
+}
 
-function readsSymbol(reference) {
-  let node = outermost(reference);
-  const holder = node.parent;
-  if (ts.isPropertyAccessExpression(holder) && holder.expression === node) {
-    if (holder.name.text !== 'for') return !isCallee(holder);
-    node = outermost(holder);
-  }
-  const call = node.parent;
-  if (!ts.isCallExpression(call) || call.expression !== node) return false;
-  const declaration = outermost(call).parent;
-  return (
-    ts.isVariableDeclaration(declaration) &&
-    ts.isIdentifier(declaration.name) &&
-    declaration.initializer === outermost(call)
-  );
+function makesBrand(reference) {
+  const holder = reference.parent;
+  const made = ts.isPropertyAccessExpression(holder) && holder.expression === reference && holder.name.text === 'for';
+  const callee = made ? holder : reference;
+  let declaration = callee.parent;
+  if (!ts.isCallExpression(declaration) || declaration.expression !== callee) return false;
+  while (ts.isParenthesizedExpression(declaration.parent)) declaration = declaration.parent;
+  return ts.isVariableDeclaration(declaration.parent) && symbolName(declaration.parent) !== undefined;
 }
 
 const isStatic = (member) => (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0;
@@ -132,7 +150,7 @@ export function typesInSource(sf, file) {
     if (assert && ASSERT_NAME.test(assert)) add('assert', assert, node, `${assert} throws on an input it refuses`);
     const brand = brandName(node);
     if (brand) add('brand', brand, node, `${brand} is a nominal type: no value of another type is assignable to it`);
-    if (!isSymbolReference(node) || readsSymbol(node)) return;
+    if (!isSymbolReference(node) || isWellKnown(node) || makesBrand(node)) return;
     const why = `${node.getText(sf)} is used in a form the type lister does not read, so a brand it makes is not listed`;
     add('unsupported', 'Symbol', node, why, why);
   });

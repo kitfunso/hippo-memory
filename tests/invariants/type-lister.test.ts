@@ -13,9 +13,13 @@ describe('the type lister lists every assert function and every nominal type', (
     expect(keysOf(source)).toEqual(['type:brand:fixture.ts:Id', 'type:brand:fixture.ts:TAG']);
   });
 
-  it('lists a const set to Symbol() or Symbol.for(), whose type is a unique symbol, and not a let', () => {
+  it('lists a const set to Symbol() or Symbol.for(), whose type is a unique symbol, and marks a let unsupported', () => {
     const source = "const OPEN = Symbol('open');\nlet loose = Symbol('loose');\nconst SHARED = Symbol.for('shared');";
-    expect(keysOf(source)).toEqual(['type:brand:fixture.ts:OPEN', 'type:brand:fixture.ts:SHARED']);
+    expect(keysOf(source)).toEqual([
+      'type:brand:fixture.ts:OPEN',
+      'type:unsupported:fixture.ts:Symbol',
+      'type:brand:fixture.ts:SHARED',
+    ]);
   });
 
   it('does not list a const that a local or an imported Symbol makes, since only the built-in gives a unique symbol', () => {
@@ -24,16 +28,24 @@ describe('the type lister lists every assert function and every nominal type', (
     expect([...keysOf(local), ...keysOf(imported)]).toEqual([]);
   });
 
-  it('reads the built-in Symbol through parentheses, an assertion and globalThis', () => {
-    const source = [
-      'declare const A: unique symbol;',
-      "const PAREN = (Symbol)('paren');",
-      "const CAST = Symbol('cast') as typeof A;",
-      "const GLOBAL = globalThis.Symbol('global');",
-      "const SHARED = (Symbol.for)('shared');",
-    ].join('\n');
-    const brands = ['A', 'PAREN', 'CAST', 'GLOBAL', 'SHARED'].map((name) => `type:brand:fixture.ts:${name}`);
-    expect(keysOf(source)).toEqual(brands);
+  it('lists a Symbol call as a brand only when its type is a unique symbol, and marks every other form unsupported', () => {
+    const forms = [
+      'const CAST = Symbol() as symbol;',
+      'const PAREN = (Symbol)();',
+      'const GLOBAL = globalThis.Symbol();',
+      'const TYPED: symbol = Symbol();',
+    ];
+    expect(forms.map(keysOf)).toEqual(Array(4).fill(['type:unsupported:fixture.ts:Symbol']));
+    expect(keysOf("const WRAPPED = (Symbol('wrapped'));")).toEqual(['type:brand:fixture.ts:WRAPPED']);
+  });
+
+  it('marks a computed read of the global Symbol unsupported', () => {
+    expect(keysOf("register(globalThis['Symbol']('tag'));")).toEqual(['type:unsupported:fixture.ts:Symbol']);
+  });
+
+  it('drops only a read of a well-known symbol, and marks every other Symbol property unsupported', () => {
+    const source = 'const make = Symbol.prototype.constructor;\nconst it = Symbol.iterator;';
+    expect(keysOf(source)).toEqual(['type:unsupported:fixture.ts:Symbol']);
   });
 
   it('lists each use of the built-in Symbol it does not read as unsupported, and not a well-known symbol or a type', () => {
@@ -42,9 +54,10 @@ describe('the type lister lists every assert function and every nominal type', (
       "class C { static readonly K = Symbol('k'); }",
       "register(Symbol('passed'));",
       "const KEY = Symbol.keyFor(Symbol.for('k'));",
+      "let loose = Symbol('loose');",
     ];
-    const read = ['const it = Symbol.iterator;', 'type Maker = typeof Symbol;', "let loose = Symbol('loose');"];
-    expect(keysOf([...unread, ...read].join('\n'))).toEqual(Array(5).fill('type:unsupported:fixture.ts:Symbol'));
+    const read = ['const it = Symbol.iterator;', 'type Maker = typeof Symbol;'];
+    expect(keysOf([...unread, ...read].join('\n'))).toEqual(Array(6).fill('type:unsupported:fixture.ts:Symbol'));
   });
 
   it('does not list a class whose only #private member is static, since its instances stay structural', () => {

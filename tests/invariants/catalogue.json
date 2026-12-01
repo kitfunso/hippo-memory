@@ -7384,7 +7384,7 @@
   },
   {
     "id": "I-0502",
-    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#1",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#2",
     "statement": "scanSql compares sort, the dashboard sort key, with content to add the head column; it is a string, not a sort call.",
     "source": "sort",
     "where": "src/store/sqlite/reports/dashboard-lists.ts:139",
@@ -7393,7 +7393,7 @@
   },
   {
     "id": "I-0503",
-    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#2",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#3",
     "statement": "scanSql compares sort, the dashboard sort key, with age to add the age column; it is a string, not a sort call.",
     "source": "sort",
     "where": "src/store/sqlite/reports/dashboard-lists.ts:140",
@@ -7402,7 +7402,7 @@
   },
   {
     "id": "I-0504",
-    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#3",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#4",
     "statement": "scanSql compares sort, the dashboard sort key, with strength to add the strength column; it is a string, not a sort call.",
     "source": "sort",
     "where": "src/store/sqlite/reports/dashboard-lists.ts:141",
@@ -7411,7 +7411,7 @@
   },
   {
     "id": "I-0505",
-    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#4",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#5",
     "statement": "scanSql reads the ORDER BY text for sort, the dashboard sort key, from SORT_SQL; it is a string, not a sort call.",
     "source": "sort",
     "where": "src/store/sqlite/reports/dashboard-lists.ts:151",
@@ -7429,10 +7429,28 @@
   },
   {
     "id": "I-0507",
-    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#1",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#2",
     "statement": "listKey puts sort, the dashboard sort key, in the key of a shared list; it is a string, not a sort call.",
     "source": "sort",
     "where": "src/store/sqlite/reports/dashboard-lists.ts:250",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0508",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#1",
+    "statement": "scanSql destructures sort, the dashboard sort key, from its scan plan; it is a string, not a sort method.",
+    "source": "sort",
+    "where": "src/store/sqlite/reports/dashboard-lists.ts:136",
+    "status": "open",
+    "why": "not linked"
+  },
+  {
+    "id": "I-0509",
+    "key": "sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#1",
+    "statement": "listKey destructures sort, the dashboard sort key, from the query; it is a string, not a sort method.",
+    "source": "sort",
+    "where": "src/store/sqlite/reports/dashboard-lists.ts:248",
     "status": "open",
     "why": "not linked"
   }

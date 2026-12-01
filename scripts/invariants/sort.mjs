@@ -95,21 +95,6 @@ function memberName(node) {
 
 const isConst = (declaration) => (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
 
-function constKey(node, keys) {
-  const inner = unwrapped(node);
-  if (!ts.isIdentifier(inner) || !keys.has(inner.text)) return literalKey(inner);
-  const declaration = bindingOf(inner)?.valueDeclaration;
-  const constant = declaration && ts.isVariableDeclaration(declaration) && isConst(declaration);
-  return constant && declaration.initializer ? literalKey(declaration.initializer) : undefined;
-}
-
-function sortName(node, keys) {
-  const inner = unwrapped(node);
-  if (ts.isPropertyAccessExpression(inner)) return SORTS.has(inner.name.text) ? inner.name.text : undefined;
-  const key = ts.isElementAccessExpression(inner) ? constKey(inner.argumentExpression, keys) : undefined;
-  return SORTS.has(key) ? key : undefined;
-}
-
 const NOTHING = { items: [] };
 
 function constTuple(identifier, seen) {
@@ -158,108 +143,61 @@ function firstOf(bound, called) {
 
 const joined = (first, then) => (first.open ? first : { items: [...first.items, ...then.items], open: then.open });
 
-function declared(node, write, keys) {
-  if (ts.isIdentifier(node.name)) {
-    write(node.name, node.initializer);
-    if (isConst(node) && SORTS.has(literalKey(node.initializer))) keys.add(node.name.text);
-    return;
-  }
-  if (!ts.isObjectBindingPattern(node.name)) return;
-  for (const element of node.name.elements) {
-    const key = element.propertyName ?? element.name;
-    if ((ts.isIdentifier(key) || ts.isStringLiteral(key)) && SORTS.has(key.text)) write(element.name, element);
-  }
+function sortName(node) {
+  const inner = unwrapped(node);
+  if (ts.isPropertyAccessExpression(inner)) return SORTS.has(inner.name.text) ? inner.name.text : undefined;
+  const key = ts.isElementAccessExpression(inner) ? literalKey(inner.argumentExpression) : undefined;
+  return SORTS.has(key) ? key : undefined;
 }
 
-function collected(sf) {
-  const found = { calls: [], named: [], keyed: [], bare: [], keys: new Set(), all: new Map() };
-  const write = (name, value) => {
-    if (!ts.isIdentifier(name)) return;
-    if (!found.all.has(name.text)) found.all.set(name.text, []);
-    found.all.get(name.text).push({ name, value });
-  };
-  visit(sf, (node) => {
-    if (ts.isCallExpression(node)) found.calls.push(node);
-    else if (ts.isPropertyAccessExpression(node) && SORTS.has(node.name.text)) found.named.push(node);
-    else if (ts.isElementAccessExpression(node)) found.keyed.push(node);
-    else if (ts.isIdentifier(node) && SORTS.has(node.text)) found.bare.push(node);
-    else if (ts.isVariableDeclaration(node) && node.initializer) declared(node, write, found.keys);
-    else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      write(unwrapped(node.left), node.right);
-    }
-  });
-  return found;
+const NO_ALIASES = { aliases: new Map(), names: new Set() };
+
+function aliasAt(identifier, ctx) {
+  return ctx.names.has(identifier.text) ? ctx.aliases.get(bindingOf(identifier)) : undefined;
 }
 
-function namesSort(value, names, keys) {
-  const inner = unwrapped(value);
-  if (ts.isBindingElement(inner)) return true;
-  if (ts.isIdentifier(inner)) return names.has(inner.text);
-  if (ts.isPropertyAccessExpression(inner)) return SORTS.has(inner.name.text);
-  if (ts.isElementAccessExpression(inner)) {
-    const key = unwrapped(inner.argumentExpression);
-    return ts.isIdentifier(key) ? keys.has(key.text) : SORTS.has(literalKey(key));
+function sortOf(node, ctx) {
+  const inner = unwrapped(node);
+  const method = sortName(inner);
+  if (method) return { method, bound: NOTHING, used: [inner] };
+  if (ts.isIdentifier(inner)) {
+    const alias = aliasAt(inner, ctx);
+    return alias && { ...alias, used: [...alias.used, inner] };
   }
-  const bound = ts.isCallExpression(inner) && memberName(inner.expression) === 'bind';
-  return bound && namesSort(unwrapped(inner.expression).expression, names, keys);
+  if (!ts.isCallExpression(inner) || memberName(inner.expression) !== 'bind') return undefined;
+  const target = sortOf(unwrapped(inner.expression).expression, ctx);
+  return target && { ...target, bound: joined(target.bound, dropThis(argumentList(inner.arguments))) };
 }
 
-function aliasWrites(all, keys) {
-  const names = new Set(SORTS);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const [name, writes] of all) {
-      if (names.has(name) || !writes.some(({ value }) => namesSort(value, names, keys))) continue;
-      names.add(name);
-      grew = true;
-    }
-  }
-  return new Map([...all].filter(([name]) => names.has(name)));
+const isExported = (node) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
+
+function aliasIn(node, exported) {
+  if (!ts.isIdentifier(node.name) || !node.initializer || !isConst(node) || isExported(node)) return undefined;
+  const inStatement = ts.isVariableStatement(node.parent.parent);
+  return inStatement && !exported.has(node.name.text) ? sortOf(node.initializer, NO_ALIASES) : undefined;
 }
+
+const isMention = (node) =>
+  ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && SORTS.has(node.text)) ||
+  ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && sortName(node) !== undefined);
 
 function contextOf(sf) {
-  const { calls, named, keyed, bare, keys, all } = collected(sf);
-  const computed = keyed.filter((node) => sortName(node, keys) !== undefined);
-  return { calls, named: [...named, ...computed], bare, keys, writes: aliasWrites(all, keys), used: new Set() };
-}
-
-function sortOf(node, ctx, seen = new Set()) {
-  const inner = unwrapped(node);
-  if (ts.isBindingElement(inner)) {
-    return { method: (inner.propertyName ?? inner.name).text, bound: NOTHING, used: [inner] };
+  const ctx = { calls: [], mentions: [], aliases: new Map(), names: new Set(), used: new Set() };
+  const declarations = [];
+  const exported = new Set();
+  visit(sf, (node) => {
+    if (ts.isCallExpression(node)) ctx.calls.push(node);
+    else if (ts.isVariableDeclaration(node)) declarations.push(node);
+    else if (ts.isExportSpecifier(node)) exported.add((node.propertyName ?? node.name).text);
+    if (isMention(node)) ctx.mentions.push(node);
+  });
+  for (const declaration of declarations) {
+    const alias = aliasIn(declaration, exported);
+    if (alias === undefined) continue;
+    ctx.aliases.set(bindingOf(declaration.name), alias);
+    ctx.names.add(declaration.name.text);
   }
-  const method = sortName(inner, ctx.keys);
-  if (method) return { method, bound: NOTHING, used: [inner] };
-  if (ts.isIdentifier(inner)) return aliasOf(inner, ctx, seen);
-  if (!ts.isCallExpression(inner) || memberName(inner.expression) !== 'bind') return undefined;
-  const target = sortOf(unwrapped(inner.expression).expression, ctx, seen);
-  if (target === undefined || target.unsupported) return target;
-  return { ...target, bound: joined(target.bound, dropThis(argumentList(inner.arguments))) };
-}
-
-function aliasOf(identifier, ctx, seen) {
-  const named = SORTS.has(identifier.text);
-  const writes = ctx.writes.get(identifier.text) ?? [];
-  if (writes.length === 0 && !named) return undefined;
-  const binding = bindingOf(identifier);
-  const mine =
-    binding === undefined || seen.has(binding) ? [] : writes.filter(({ name }) => bindingOf(name) === binding);
-  const inner = new Set([...seen, binding]);
-  const found = mine.map(({ value }) => sortOf(value, ctx, inner));
-  const sorts = found.filter((sort) => sort !== undefined);
-  const used = [identifier, ...sorts.flatMap((sort) => sort.used)];
-  if (found.length === 1 && sorts.length === 1) return { ...sorts[0], used };
-  if (sorts.length === 0 && !named) return undefined;
-  const why =
-    sorts.length === 0
-      ? 'has the name of a sort method, which the lister does not resolve'
-      : 'may hold a sort, but is written more than once';
-  return {
-    method: sorts[0]?.method ?? identifier.text,
-    bound: NOTHING,
-    used,
-    unsupported: `${identifier.text} ${why}`,
-  };
+  return ctx;
 }
 
 function sortCall(node, ctx) {
@@ -274,49 +212,74 @@ function sortCall(node, ctx) {
   return { ...target, list };
 }
 
-function isWriteName(node) {
-  let target = node;
-  while (WRAPPERS.has(target.parent.kind)) target = target.parent;
-  const holder = target.parent;
-  return (
-    ts.isBinaryExpression(holder) && holder.operatorToken.kind === ts.SyntaxKind.EqualsToken && holder.left === target
-  );
-}
-
 function isReference(node) {
   const holder = node.parent;
   const named = holder.name === node && !ts.isShorthandPropertyAssignment(holder);
   if (named || holder.propertyName === node || holder.label === node) return false;
-  if (ts.isQualifiedName(holder) || ts.isTypeReferenceNode(holder) || ts.isTypeQueryNode(holder)) return false;
-  return !isWriteName(node);
+  return !ts.isQualifiedName(holder) && !ts.isTypeReferenceNode(holder) && !ts.isTypeQueryNode(holder);
 }
 
-function aliasReferences(sf, ctx) {
-  const names = new Set([...ctx.writes.keys()].filter((name) => !SORTS.has(name)));
-  const found = [...ctx.bare];
-  if (names.size > 0) visit(sf, (node) => ts.isIdentifier(node) && names.has(node.text) && found.push(node));
-  return found.filter((node) => isReference(node) && !ctx.used.has(node));
+function inType(node) {
+  for (let up = node.parent; up; up = up.parent) if (ts.isTypeNode(up)) return true;
+  return false;
+}
+
+function outermost(node) {
+  let outer = node;
+  while (WRAPPERS.has(outer.parent.kind)) outer = outer.parent;
+  return outer;
+}
+
+const definesMember = (holder, key) =>
+  holder.name === key &&
+  !ts.isShorthandPropertyAssignment(holder) &&
+  (ts.isClassElement(holder) ||
+    ts.isTypeElement(holder) ||
+    ts.isObjectLiteralElementLike(holder) ||
+    ts.isEnumMember(holder));
+
+function nameWhy(node, ctx) {
+  const outer = outermost(node);
+  const key = ts.isStringLiteralLike(node) && ts.isComputedPropertyName(outer.parent) ? outer.parent : outer;
+  const holder = key.parent;
+  const text = node.getText();
+  if (ts.isBindingElement(holder) && (holder.name === key || holder.propertyName === key)) {
+    return `${text} destructures ${node.text}, which the lister does not follow`;
+  }
+  if (definesMember(holder, key)) return undefined;
+  if (ts.isStringLiteralLike(node)) {
+    const keyed = ts.isElementAccessExpression(holder) && holder.argumentExpression === key;
+    return keyed ? undefined : `${text} names ${node.text} in a value the lister does not follow`;
+  }
+  if (!isReference(node) || aliasAt(node, ctx)) return undefined;
+  return `${text} has the name of a sort method, which the lister does not resolve`;
+}
+
+function mentionRow(node, ctx) {
+  if (ctx.used.has(node) || inType(node)) return undefined;
+  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) {
+    const why = nameWhy(node, ctx);
+    return why && { node, method: node.text, why };
+  }
+  const method = sortName(node);
+  return { node, method, why: `${node.getText()} names ${method} in a form the lister does not resolve to a call` };
+}
+
+function aliasRows(sf, ctx) {
+  const rows = [];
+  if (ctx.names.size === 0) return rows;
+  visit(sf, (node) => {
+    if (!ts.isIdentifier(node) || ctx.used.has(node) || !isReference(node)) return;
+    const alias = aliasAt(node, ctx);
+    const why = `${node.text} holds a sort, and is used in a form the lister does not resolve to a call`;
+    if (alias) rows.push({ node, method: alias.method, why });
+  });
+  return rows;
 }
 
 function leftovers(ctx, sf) {
-  const rows = [];
-  for (const node of aliasReferences(sf, ctx)) {
-    const sort = aliasOf(node, ctx, new Set());
-    if (sort === undefined) continue;
-    sort.used.forEach((used) => ctx.used.add(used));
-    const why =
-      sort.unsupported ?? `${node.text} may hold a sort, and is used in a form the lister does not resolve to a call`;
-    rows.push({ node, method: sort.method, why });
-  }
-  for (const node of ctx.named.filter((named) => !ctx.used.has(named))) {
-    const method = sortName(node, ctx.keys);
-    rows.push({
-      node,
-      method,
-      why: `${node.getText(sf)} names ${method} in a form the lister does not resolve to a call`,
-    });
-  }
-  return rows.sort((a, b) => a.node.pos - b.node.pos);
+  const mentions = ctx.mentions.map((node) => mentionRow(node, ctx)).filter((row) => row !== undefined);
+  return [...aliasRows(sf, ctx), ...mentions].sort((a, b) => a.node.pos - b.node.pos);
 }
 
 const oneLine = (text) => text.split(/\s+/).join(' ').slice(0, COMPARATOR_CHARS);

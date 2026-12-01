@@ -49,20 +49,17 @@ describe('the sort lister finds every form of a sort call', () => {
 });
 
 describe('the sort lister lists every expression that names a sort', () => {
-  it('resolves call and apply on an alias, an alias chain, an assigned alias, a destructured sort and a const key', () => {
+  it('resolves call and apply on a const alias, a bound sort and a literal key, and nothing that needs a value followed', () => {
     const forms = [
       'function f(rows, cmp) { const s = rows.sort.bind(rows); s.call(null, cmp); }',
       'function f(rows, cmp) { const s = rows.sort; s.call(rows, cmp); }',
-      'function f(rows, cmp) { let order; order = rows.sort.bind(rows); order(cmp); }',
-      'function f(rows, cmp) { const a = rows.sort.bind(rows); const b = a; b(cmp); }',
-      'function f(rows, cmp) { const { sort } = Array.prototype; sort.call(rows, cmp); }',
-      "function f(rows, cmp) { const k = 'sort'; rows[k](cmp); }",
-      "function f(rows, cmp) { const k = 'toSorted'; const s = rows[k]; s.apply(rows, [cmp]); }",
+      "function f(rows, cmp) { const s = rows['toSorted']; s.apply(rows, [cmp]); }",
       'function f(rows, cmp) { rows.sort.bind(rows).bind(null, cmp)(); }',
     ];
     const rows = forms.map((source) => sitesOf(source).map((site) => [site.text, site.unsupported]));
     expect(rows).toEqual([
-      ...Array(6).fill([['sort(cmp)', undefined]]),
+      [['sort(cmp)', undefined]],
+      [['sort(cmp)', undefined]],
       [['toSorted(cmp)', undefined]],
       [['sort(cmp)', undefined]],
     ]);
@@ -72,18 +69,60 @@ describe('the sort lister lists every expression that names a sort', () => {
     const forms = [
       'function f(rows, g) { g(rows.sort); }',
       'function f(rows) { const s = rows.sort.bind(rows); return s; }',
-      'function f(rows, cmp, other) { let s = rows.sort.bind(rows); s = other; s(cmp); }',
+      'function f(rows, cmp) { const a = rows.sort.bind(rows); const b = a; b(cmp); }',
+      'function f(rows, cmp) { let order; order = rows.sort.bind(rows); order(cmp); }',
       'function f(rows, sort) { sort(rows); }',
       'function f(rows, cmp) { const order = rows.sort.bind(rows); { const order = (x) => x; order(cmp); } }',
-      'function f(query) { return query.sort; }',
+      "function f(rows, cmp) { const k = 'sort'; rows[k](cmp); }",
+      'export const order = [].sort;',
     ];
     expect(forms.map((source) => sitesOf(source).map((site) => site.unsupported))).toEqual([
       ['rows.sort names sort in a form the lister does not resolve to a call'],
-      ['s may hold a sort, and is used in a form the lister does not resolve to a call'],
-      ['s may hold a sort, but is written more than once'],
+      [
+        'rows.sort names sort in a form the lister does not resolve to a call',
+        's holds a sort, and is used in a form the lister does not resolve to a call',
+      ],
+      [
+        'rows.sort names sort in a form the lister does not resolve to a call',
+        'a holds a sort, and is used in a form the lister does not resolve to a call',
+      ],
+      ['rows.sort names sort in a form the lister does not resolve to a call'],
       ['sort has the name of a sort method, which the lister does not resolve'],
       ['rows.sort names sort in a form the lister does not resolve to a call'],
-      ['query.sort names sort in a form the lister does not resolve to a call'],
+      ["'sort' names sort in a value the lister does not follow"],
+      ['[].sort names sort in a form the lister does not resolve to a call'],
+    ]);
+  });
+
+  it('lists a sort that a compound, loop or destructuring write puts in a variable, and resolves no call through it', () => {
+    const writes = [
+      'run &&= rows.sort.bind(rows, desc);',
+      'for (run of [rows.sort.bind(rows, desc)]);',
+      '[run] = [rows.sort.bind(rows, desc)];',
+    ];
+    const rows = writes.map((write) =>
+      sitesOf(`function f(rows, asc, desc) { let run = rows.sort.bind(rows, asc); ${write} run(); }`).map(
+        (site) => site.unsupported,
+      ),
+    );
+    expect(rows).toEqual(
+      Array(3).fill(Array(2).fill('rows.sort names sort in a form the lister does not resolve to a call')),
+    );
+  });
+
+  it('lists a destructured sort with a default, and resolves no call through it', () => {
+    const source = 'function f(rows, opts, cmp) { const { sort = rows.sort.bind(rows, cmp) } = opts; sort(); }';
+    expect(sitesOf(source).map((site) => site.unsupported)).toEqual([
+      'sort destructures sort, which the lister does not follow',
+      'rows.sort names sort in a form the lister does not resolve to a call',
+      'sort has the name of a sort method, which the lister does not resolve',
+    ]);
+  });
+
+  it('lists a sort destructured through a computed key', () => {
+    const source = "function f(rows, cmp) { const { ['sort']: run } = Array.prototype; run.call(rows, cmp); }";
+    expect(sitesOf(source).map((site) => [site.text, site.unsupported])).toEqual([
+      ["sort(not resolved: 'sort')", "'sort' destructures sort, which the lister does not follow"],
     ]);
   });
 });
@@ -423,6 +462,24 @@ describe('the comparator helper accepts only a pure read of what the comparator 
     expect(Math.sign(compare(1, 2))).toBe(-1);
     const flip = 'export function flip(): void { OTHER[0]!.sign = -1; }';
     await expect(fromSite([...lines, flip], 'bySign')).rejects.toThrow('OTHER[0]!.sign is an assignment target');
+  });
+
+  it('refuses a write in an initializer it copies, which a sort that ran before it does not see', async () => {
+    const lines = [
+      'const SIGN = [0];',
+      'let cmp = (a: number, b: number): number => SIGN[0]! * (a - b);',
+      'export const sorted = [2, 1].sort(cmp);',
+    ];
+    expect([2, 1].sort(await fromSite<ByNumber>(lines, 'cmp'))).toEqual([2, 1]);
+    const writes = [
+      ['const later = (cmp = (a: number, b: number): number => a - b);', 'cmp is written in an initializer the helper'],
+      ['const later = (cmp ||= (a: number, b: number): number => a - b);', 'cmp is written in an initializer'],
+      ['const later = ([cmp] = [(a: number, b: number): number => a - b]);', 'cmp is written in an initializer'],
+      ['const later = (SIGN[0] = 1);', 'SIGN[0] is written in an initializer'],
+      ['const later = SIGN[0]++;', 'SIGN[0] is written in an initializer'],
+      ['const later = SIGN.splice(0, 1, 1);', 'SIGN.splice is called, a method that is not a read'],
+    ] as const;
+    for (const [line, refusal] of writes) await expect(fromSite([...lines, line], 'cmp')).rejects.toThrow(refusal);
   });
 
   it('refuses a write through this in a method of an object the comparator uses', async () => {

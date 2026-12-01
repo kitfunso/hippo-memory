@@ -166,6 +166,33 @@ function referenceRefusal(reference: ts.Node, site: ts.Node): string | undefined
   return read.why ?? readRefusal(read, site);
 }
 
+const PATTERN_PARTS = new Set([
+  ...WRAPPERS,
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.SpreadElement,
+  ts.SyntaxKind.SpreadAssignment,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+]);
+
+function isWritten(node: ts.Node): boolean {
+  let target = node;
+  while (PATTERN_PARTS.has(target.parent.kind)) target = target.parent;
+  const up = target.parent;
+  if (ts.isBinaryExpression(up)) return up.left === target && isAssignment(up.operatorToken.kind);
+  if (ts.isForInStatement(up) || ts.isForOfStatement(up)) return up.initializer === target;
+  if (ts.isPrefixUnaryExpression(up)) return !READ_UNARY.has(up.operator);
+  return ts.isPostfixUnaryExpression(up) || ts.isDeleteExpression(up);
+}
+
+function writeRefusal(reference: ts.Node): string | undefined {
+  if (inType(reference)) return undefined;
+  const read = readOf(reference);
+  if (read.why !== undefined) return read.why;
+  return isWritten(read.node) ? `${read.node.getText()} is written in an initializer the helper copies` : undefined;
+}
+
 function variableOf(declaration: ts.Node): ts.VariableDeclaration | undefined {
   let up = declaration;
   while (ts.isBindingElement(up) || ts.isObjectBindingPattern(up) || ts.isArrayBindingPattern(up)) up = up.parent;
@@ -249,8 +276,8 @@ function useRefusal(node: ts.Node, { bindings, statements }: Closure, site: ts.N
   if (binding === undefined && !self) return undefined;
   const { statement, loading } = statementAt(node);
   const copied = statements.has(statement);
-  if (self ? !copied || loading : copied && loading) return undefined;
-  const why = referenceRefusal(node, site);
+  if (self && (!copied || loading)) return undefined;
+  const why = copied && loading ? writeRefusal(node) : referenceRefusal(node, site);
   return why === undefined ? undefined : { at: node, why };
 }
 
