@@ -201,6 +201,7 @@ describe('FTS phrase rows: one work budget per search', () => {
 
   function work(db: DatabaseSyncLike, terms: readonly string[], count: number) {
     const slots = vi.spyOn(Map.prototype, 'set');
+    const sorts = vi.spyOn(Array.prototype, 'sort');
     try {
       const { result, statements } = recordStatements(() => keptPhraseRows(db, terms, count));
       return {
@@ -208,8 +209,10 @@ describe('FTS phrase rows: one work budget per search', () => {
         postings: countMatching(statements, POSTINGS_SQL),
         sizes: countMatching(statements, DOCSIZE_SQL),
         ranked: slots.mock.calls.length > 100,
+        sorted: sorts.mock.calls.length > 0,
       };
     } finally {
+      sorts.mockRestore();
       slots.mockRestore();
     }
   }
@@ -242,7 +245,13 @@ describe('FTS phrase rows: one work budget per search', () => {
     const db = ftsTable('', [...Array.from({ length: 9_000 }, () => 'alpha beta'), 'zeta_q one']);
     keptPhraseRows(db, ['alpha'], 1);
     keptPhraseRows(db, ['beta'], 1);
-    expect(work(db, ['alpha', 'beta', 'zeta_q'], 30)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false });
+    expect(work(db, ['alpha', 'beta', 'zeta_q'], 30)).toEqual({
+      result: null,
+      postings: 0,
+      sizes: 0,
+      ranked: false,
+      sorted: false,
+    });
   });
 
   it('ranks nothing when the kept rows and the rows asked for cannot fit the budget', () => {
@@ -251,18 +260,52 @@ describe('FTS phrase rows: one work budget per search', () => {
       Array.from({ length: 16_000 }, (_, i) => `alpha ${'pad '.repeat(i % 7)}`),
     );
     expect(work(db, ['alpha'], 1).postings).toBe(1);
-    expect(work(db, ['alpha'], 600)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false });
+    expect(work(db, ['alpha'], 600)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false, sorted: false });
   });
 
-  it('falls back before reading row sizes when the rows tied near the cut pass the budget', () => {
+  it('ranks, then falls back before reading row sizes, when the rows tied near the cut pass the budget', () => {
     const db = ftsTable(
       '',
-      Array.from({ length: 8_000 }, () => 'alpha beta'),
+      Array.from({ length: 7_800 }, () => 'alpha beta'),
     );
     keptPhraseRows(db, ['alpha'], 1);
-    const { result, sizes } = work(db, ['alpha', 'beta'], 600);
-    expect(result).toBeNull();
-    expect(sizes).toBe(0);
+    expect(work(db, ['alpha', 'beta'], 600)).toEqual({
+      result: null,
+      postings: 1,
+      sizes: 0,
+      ranked: true,
+      sorted: false,
+    });
+  });
+
+  it('remembers how many rows a cut-short phrase read found, so the same search reads it only once', () => {
+    const db = ftsTable(
+      '',
+      Array.from({ length: 9_000 }, () => 'alpha beta'),
+    );
+    keptPhraseRows(db, ['alpha'], 1);
+    expect(work(db, ['alpha', 'beta'], 600)).toEqual({
+      result: null,
+      postings: 1,
+      sizes: 0,
+      ranked: false,
+      sorted: false,
+    });
+    expect(work(db, ['alpha', 'beta'], 600)).toEqual({
+      result: null,
+      postings: 0,
+      sizes: 0,
+      ranked: false,
+      sorted: false,
+    });
+    expect(work(db, ['beta'], 1).postings).toBe(1);
+    expect(work(db, ['alpha', 'beta'], 600)).toEqual({
+      result: null,
+      postings: 0,
+      sizes: 0,
+      ranked: false,
+      sorted: false,
+    });
   });
 
   it('on 15,000 matches of two terms, most tied, takes the whole-query sort with no posting read, size read or ranking', () => {
@@ -272,6 +315,12 @@ describe('FTS phrase rows: one work budget per search', () => {
     );
     keptPhraseRows(db, ['alpha'], 1);
     keptPhraseRows(db, ['beta'], 1);
-    expect(work(db, ['alpha', 'beta'], 600)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false });
+    expect(work(db, ['alpha', 'beta'], 600)).toEqual({
+      result: null,
+      postings: 0,
+      sizes: 0,
+      ranked: false,
+      sorted: false,
+    });
   });
 });

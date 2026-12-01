@@ -30,10 +30,15 @@ interface Postings {
   readonly scores: Float64Array;
 }
 
+interface Known {
+  readonly rows: number;
+  readonly postings: Postings | null;
+}
+
 interface HandlePostings {
   stamp: string;
   bytes: number;
-  readonly byPhrase: Map<string, Postings | null>;
+  readonly byPhrase: Map<string, Known>;
 }
 
 export interface ScoredRowid {
@@ -79,32 +84,32 @@ function readPostings(db: DatabaseSyncLike, phrase: string, most: number): Posti
   return { rowids, scores };
 }
 
-function sizeOf(phrase: string, postings: Postings | null): number {
+function sizeOf(phrase: string, known: Known): number {
   return (
     BYTES_PER_PHRASE +
     phrase.length * BYTES_PER_KEY_CHAR +
-    (postings === null ? 0 : postings.rowids.length * BYTES_PER_POSTING)
+    (known.postings === null ? 0 : known.rows * BYTES_PER_POSTING)
   );
 }
 
-function keep(
-  kept: HandlePostings,
-  phrase: string,
-  postings: Postings | null,
-  budget: number,
-): void {
-  const size = sizeOf(phrase, postings);
+function keep(kept: HandlePostings, phrase: string, entry: Known, budget: number): void {
+  const known = kept.byPhrase.get(phrase);
+  if (known !== undefined) {
+    kept.byPhrase.delete(phrase);
+    kept.bytes -= sizeOf(phrase, known);
+  }
+  const size = sizeOf(phrase, entry);
   if (size > budget) return;
   for (const [oldest, old] of kept.byPhrase) {
     if (kept.bytes + size <= budget) break;
     kept.byPhrase.delete(oldest);
     kept.bytes -= sizeOf(oldest, old);
   }
-  kept.byPhrase.set(phrase, postings);
+  kept.byPhrase.set(phrase, entry);
   kept.bytes += size;
 }
 
-function keptHit(kept: HandlePostings, phrase: string): Postings | null | undefined {
+function keptHit(kept: HandlePostings, phrase: string): Known | undefined {
   const hit = kept.byPhrase.get(phrase);
   if (hit === undefined) return undefined;
   kept.byPhrase.delete(phrase);
@@ -123,6 +128,10 @@ function spend(work: Work, units: number): boolean {
   return true;
 }
 
+function rowsOf(known: Known | undefined): number {
+  return known?.rows ?? 0;
+}
+
 function allPostings(
   db: DatabaseSyncLike,
   kept: HandlePostings,
@@ -130,36 +139,30 @@ function allPostings(
   limits: PhraseLimits,
   work: Work,
 ): Postings[] | null {
-  const common = phrases.find((phrase) => kept.byPhrase.get(phrase) === null);
-  if (common !== undefined) {
-    keptHit(kept, common);
-    return null;
-  }
-  const hits = phrases.map((phrase) => keptHit(kept, phrase) ?? undefined);
-  let longest = 0;
-  for (const hit of hits) {
-    if (hit === undefined) continue;
-    if (!spend(work, hit.rowids.length)) return null;
-    longest = Math.max(longest, hit.rowids.length);
-  }
-  if (Math.min(work.asked, longest) > work.left) return null;
+  const known = phrases.map((phrase) => keptHit(kept, phrase));
+  const least = known.reduce<number>((sum, k) => sum + rowsOf(k), 0);
+  let longest = Math.max(0, ...known.map(rowsOf));
+  if (least + Math.min(work.asked, longest) > work.left) return null;
+  let reserved = least;
   const found: Postings[] = [];
   for (const [i, phrase] of phrases.entries()) {
-    const hit = hits[i];
-    if (hit !== undefined) {
-      found.push(hit);
+    const hit = known[i];
+    reserved -= rowsOf(hit);
+    if (hit?.postings) {
+      spend(work, hit.rows);
+      found.push(hit.postings);
       continue;
     }
-    const most = work.left - Math.min(work.asked, longest);
+    const most = work.left - reserved - Math.min(work.asked, longest);
     const read = readPostings(db, phrase, most);
     if (read === null) {
-      if (most === limits.work) keep(kept, phrase, null, limits.bytes);
+      keep(kept, phrase, { rows: Math.max(rowsOf(hit), most + 1), postings: null }, limits.bytes);
       return null;
     }
     spend(work, read.rowids.length);
-    keep(kept, phrase, read, limits.bytes);
+    keep(kept, phrase, { rows: read.rowids.length, postings: read }, limits.bytes);
     longest = Math.max(longest, read.rowids.length);
-    if (Math.min(work.asked, longest) > work.left) return null;
+    if (reserved + Math.min(work.asked, longest) > work.left) return null;
     found.push(read);
   }
   return found;
