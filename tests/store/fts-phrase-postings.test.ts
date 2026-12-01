@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import {
   ftsPhrase,
@@ -9,7 +11,7 @@ import {
 } from '../../src/store/sqlite/recall/fts-phrase.js';
 import { listRecallEntries } from '../../src/store/sqlite/recall/search-rows.js';
 import { countMatching, recordStatements } from '../_helpers/count-statements.js';
-import { KEPT_TOP_SQL, POSTINGS_SQL, store, VOCAB } from '../_helpers/fts-phrase-fixture.js';
+import { ftsTable, KEPT_TOP_SQL, POSTINGS_SQL, sqlLowest, store, VOCAB } from '../_helpers/fts-phrase-fixture.js';
 import { recallAgainstToday, seedRows, TOP_ROWS_SQL } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -173,17 +175,103 @@ describe('FTS phrase rows kept on a connection', () => {
     expect(readsPerCall(calls, limits)).toEqual(calls.map(() => [1, false]));
   });
 
-  it('a query whose postings pass the work budget takes the whole-query sort, and the phrases read stay for the next call', () => {
+  it('a query that cannot fit the work budget takes the whole-query sort and reads no phrase it cannot use, and a phrase read stays for the next call', () => {
     const limits = { bytes: WIDE * 16, work: Math.max(matches('gamma'), matches('delta')) };
     expect(matches('gamma') + matches('delta')).toBeGreaterThan(limits.work);
     expect(
       readsPerCall([['gamma', 'delta'], ['gamma', 'delta'], ['gamma', 'delta'], ['gamma'], ['delta']], limits),
     ).toEqual([
-      [2, false],
       [1, false],
       [0, false],
       [0, false],
       [0, false],
+      [1, false],
     ]);
+  });
+});
+
+describe('FTS phrase rows: one work budget per search', () => {
+  const DOCSIZE_SQL = 'memories_fts_docsize';
+
+  function collectGarbage(): void {
+    setFlagsFromString('--expose-gc');
+    // SAFETY: --expose-gc puts a gc() function on every new context's global.
+    (runInNewContext('gc') as () => void)();
+  }
+
+  function work(db: DatabaseSyncLike, terms: readonly string[], count: number) {
+    const slots = vi.spyOn(Map.prototype, 'set');
+    try {
+      const { result, statements } = recordStatements(() => keptPhraseRows(db, terms, count));
+      return {
+        result,
+        postings: countMatching(statements, POSTINGS_SQL),
+        sizes: countMatching(statements, DOCSIZE_SQL),
+        ranked: slots.mock.calls.length > 100,
+      };
+    } finally {
+      slots.mockRestore();
+    }
+  }
+
+  it('keeps only the phrase scores a row has, so 999 absent terms add little heap', () => {
+    const rows = Array.from({ length: 12_000 }, (_, i) => {
+      const hits = i < 40 ? i + 1 : 1;
+      return `${'anchor '.repeat(hits)}${'padding '.repeat(50 - hits)}`;
+    });
+    const db = ftsTable('', rows);
+    const terms = ['anchor', ...Array.from({ length: 999 }, (_, i) => `absent${i}`)];
+    expect(keptPhraseRows(db, terms, 30)).not.toBeNull();
+    collectGarbage();
+    const before = process.memoryUsage().heapUsed;
+    const kept = keptPhraseRows(db, terms, 30);
+    const grown = (process.memoryUsage().heapUsed - before) / (1024 * 1024);
+    expect(kept).toEqual(sqlLowest(db, terms, 30).map(({ rowid, score }) => ({ rowid, score })));
+    expect(grown).toBeLessThan(16);
+  });
+
+  it('gives no rows for a request of zero rows, before any statement', () => {
+    const db = ftsTable('', ['anchor', 'anchor two']);
+    expect(keptPhraseRows(db, ['anchor'], 1)).not.toBeNull();
+    const { result, statements } = recordStatements(() => keptPhraseRows(db, ['anchor'], 0));
+    expect(result).toEqual([]);
+    expect(statements).toEqual([]);
+  });
+
+  it('reads no new phrase when the kept phrases alone pass the budget', () => {
+    const db = ftsTable('', [...Array.from({ length: 9_000 }, () => 'alpha beta'), 'zeta_q one']);
+    keptPhraseRows(db, ['alpha'], 1);
+    keptPhraseRows(db, ['beta'], 1);
+    expect(work(db, ['alpha', 'beta', 'zeta_q'], 30)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false });
+  });
+
+  it('ranks nothing when the kept rows and the rows asked for cannot fit the budget', () => {
+    const db = ftsTable(
+      '',
+      Array.from({ length: 16_000 }, (_, i) => `alpha ${'pad '.repeat(i % 7)}`),
+    );
+    expect(work(db, ['alpha'], 1).postings).toBe(1);
+    expect(work(db, ['alpha'], 600)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false });
+  });
+
+  it('falls back before reading row sizes when the rows tied near the cut pass the budget', () => {
+    const db = ftsTable(
+      '',
+      Array.from({ length: 8_000 }, () => 'alpha beta'),
+    );
+    keptPhraseRows(db, ['alpha'], 1);
+    const { result, sizes } = work(db, ['alpha', 'beta'], 600);
+    expect(result).toBeNull();
+    expect(sizes).toBe(0);
+  });
+
+  it('on 15,000 matches of two terms, most tied, takes the whole-query sort with no posting read, size read or ranking', () => {
+    const db = ftsTable(
+      '',
+      Array.from({ length: 15_000 }, (_, i) => (i < 250 ? 'alpha beta alpha beta' : 'alpha beta')),
+    );
+    keptPhraseRows(db, ['alpha'], 1);
+    keptPhraseRows(db, ['beta'], 1);
+    expect(work(db, ['alpha', 'beta'], 600)).toEqual({ result: null, postings: 0, sizes: 0, ranked: false });
   });
 });

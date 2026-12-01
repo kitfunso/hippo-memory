@@ -114,6 +114,7 @@ function keptHit(kept: HandlePostings, phrase: string): Postings | null | undefi
 
 interface Work {
   left: number;
+  readonly asked: number;
 }
 
 function spend(work: Work, units: number): boolean {
@@ -134,25 +135,34 @@ function allPostings(
     keptHit(kept, common);
     return null;
   }
+  const hits = phrases.map((phrase) => keptHit(kept, phrase) ?? undefined);
+  let longest = 0;
+  for (const hit of hits) {
+    if (hit === undefined) continue;
+    if (!spend(work, hit.rowids.length)) return null;
+    longest = Math.max(longest, hit.rowids.length);
+  }
+  if (Math.min(work.asked, longest) > work.left) return null;
   const found: Postings[] = [];
-  let hitRows = 0;
-  for (const phrase of phrases) {
-    const hit = keptHit(kept, phrase);
-    if (hit !== undefined && hit !== null) {
-      hitRows += hit.rowids.length;
+  for (const [i, phrase] of phrases.entries()) {
+    const hit = hits[i];
+    if (hit !== undefined) {
       found.push(hit);
       continue;
     }
-    const read = readPostings(db, phrase, work.left);
+    const most = work.left - Math.min(work.asked, longest);
+    const read = readPostings(db, phrase, most);
     if (read === null) {
-      if (work.left === limits.work) keep(kept, phrase, null, limits.bytes);
+      if (most === limits.work) keep(kept, phrase, null, limits.bytes);
       return null;
     }
     spend(work, read.rowids.length);
     keep(kept, phrase, read, limits.bytes);
+    longest = Math.max(longest, read.rowids.length);
+    if (Math.min(work.asked, longest) > work.left) return null;
     found.push(read);
   }
-  return spend(work, hitRows) ? found : null;
+  return found;
 }
 
 interface Tally {
@@ -370,7 +380,7 @@ export function keptPhraseRows(
   if (count <= 0) return [];
   const kept = keptAt(db, stampOf(db));
   if (kept === null) return null;
-  const work: Work = { left: limits.work };
+  const work: Work = { left: limits.work, asked: count };
   const phrases = allPostings(db, kept, terms.map(ftsPhrase), limits, work);
   return phrases === null ? null : exactLowest(db, phrases, count, work);
 }

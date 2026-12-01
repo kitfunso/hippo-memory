@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../src/base/util/prng.js';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
-import { ftsAnyPhrase } from '../../src/store/sqlite/recall/fts-phrase.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
+import { ftsAnyPhrase, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
 import type { SeededRow } from './fts-recall.js';
 
 export const POSTINGS_SQL = 'SELECT rowid AS r, rank AS s';
@@ -88,4 +89,14 @@ export function sqlLowest(
       `SELECT rowid, rank AS score FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?`,
     )
     .all(ftsAnyPhrase(terms), count) as Array<{ rowid: number; score: number }>;
+}
+
+export function ftsTable(columns: string, rows: readonly string[]): DatabaseSyncLike {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE VIRTUAL TABLE memories_fts USING fts5(id UNINDEXED, content, tags${columns}); BEGIN`);
+  const add = db.prepare("INSERT INTO memories_fts (id, content, tags) VALUES (?, ?, '')");
+  rows.forEach((content, i) => add.run(String(i + 1), content));
+  db.exec('COMMIT');
+  phrasesKeptOn(db);
+  return db;
 }

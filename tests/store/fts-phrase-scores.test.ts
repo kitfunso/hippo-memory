@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { ftsPhrase, keptPhraseRows, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
-import { POSTINGS_SQL, prompts, sqlLowest, store } from '../_helpers/fts-phrase-fixture.js';
+import { ftsTable, POSTINGS_SQL, prompts, sqlLowest, store } from '../_helpers/fts-phrase-fixture.js';
 import { seedRows } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -200,5 +200,12 @@ describe("FTS top rows from each phrase's own bm25: scores", () => {
     const scans = vi.spyOn(Float64Array.prototype, 'indexOf');
     expect(keptPhraseRows(db, terms, 300)).not.toBeNull();
     expect(scans).not.toHaveBeenCalled();
+  });
+
+  it('takes the whole-query sort, and never throws, when the index keeps no row sizes (columnsize=0) and two rows tie', () => {
+    const bare = ftsTable(', columnsize=0', ['anchor', 'anchor', 'other']);
+    expect(sqlLowest(bare, ['anchor'], 1)).toHaveLength(1);
+    expect(phrasesKeptOn(bare)).toBe(true);
+    expect(keptPhraseRows(bare, ['anchor'], 1)).toBeNull();
   });
 });
