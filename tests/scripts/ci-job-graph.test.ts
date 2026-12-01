@@ -759,6 +759,11 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
     expect(() => jobGraph(root)).toThrow(/^bad\.yml has no jobs/);
   });
 
+  it.each(['', '# no jobs yet\n'])('stops on a workflow file that is empty or only a comment: %j', (text) => {
+    writeFileSync(join(root, WORKFLOWS, 'bad.yml'), text);
+    expect(() => jobGraph(root)).toThrow(/^bad\.yml has no jobs/);
+  });
+
   it('reads the name and the matrix of a skipped job but does not expand or render them', () => {
     jobX(['if: false', 'name: x ${{ matrix.os }}', ...matrix('os: []')]);
     expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a']);

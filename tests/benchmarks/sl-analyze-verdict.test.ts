@@ -3,34 +3,32 @@ import { describe, it, expect } from 'vitest';
 import { computeVerdict } from '../../benchmarks/sequential-learning/analyze-v1.7.7.mjs';
 
 describe('computeVerdict', () => {
-  it('returns SUPPORTED when delta >= 0.10 AND ciLow > 0 AND sanity passes AND tiePass', () => {
+  it.each([
+    [
+      'returns SUPPORTED when delta >= 0.10 AND ciLow > 0 AND sanity passes AND tiePass',
+      { c3Late: 0.05, delta: 0.13, ciLow: 0.04, ciHigh: 0.22, pushFailures: 0, expected: 'SUPPORTED' },
+    ],
+    [
+      'returns NOT_SUPPORTED when delta < 0.10',
+      { c3Late: 0.13, delta: 0.05, ciLow: 0.01, ciHigh: 0.09, pushFailures: 0, expected: 'NOT_SUPPORTED' },
+    ],
+    [
+      'returns HOOK_FAIL when sanity passes but hook failures > 0',
+      { c3Late: 0.05, delta: 0.13, ciLow: 0.04, ciHigh: 0.22, pushFailures: 1, expected: 'HOOK_FAIL' },
+    ],
+  ] as const)('%s', (_title, { c3Late, delta, ciLow, ciHigh, pushFailures, expected }) => {
     expect(
       computeVerdict({
         c2Late: 0.18,
-        c3Late: 0.05,
-        delta: 0.13,
-        ciLow: 0.04,
-        ciHigh: 0.22,
-        hookFailures: { push: 0, complete: 0 },
+        c3Late,
+        delta,
+        ciLow,
+        ciHigh,
+        hookFailures: { push: pushFailures, complete: 0 },
         sanityPass: true,
         tiePass: true,
       }),
-    ).toBe('SUPPORTED');
-  });
-
-  it('returns NOT_SUPPORTED when delta < 0.10', () => {
-    expect(
-      computeVerdict({
-        c2Late: 0.18,
-        c3Late: 0.13,
-        delta: 0.05,
-        ciLow: 0.01,
-        ciHigh: 0.09,
-        hookFailures: { push: 0, complete: 0 },
-        sanityPass: true,
-        tiePass: true,
-      }),
-    ).toBe('NOT_SUPPORTED');
+    ).toBe(expected);
   });
 
   it('returns NOT_SUPPORTED when ciLow <= 0 even if delta >= 0.10', () => {
@@ -61,21 +59,6 @@ describe('computeVerdict', () => {
         tiePass: true,
       }),
     ).toBe('SANITY_FAIL');
-  });
-
-  it('returns HOOK_FAIL when sanity passes but hook failures > 0', () => {
-    expect(
-      computeVerdict({
-        c2Late: 0.18,
-        c3Late: 0.05,
-        delta: 0.13,
-        ciLow: 0.04,
-        ciHigh: 0.22,
-        hookFailures: { push: 1, complete: 0 },
-        sanityPass: true,
-        tiePass: true,
-      }),
-    ).toBe('HOOK_FAIL');
   });
 
   // Post-review P1-2 — tie-degeneracy guard

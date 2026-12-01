@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { retryObjectLock } from './exec.mjs';
 import { FORBID_SETS } from './z0-author.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 // Agent-instruction and contributor files at any depth; the rule sources go to the author as withheld-line copies instead.
 const RULE_NAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', 'CONTRIBUTING.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md']);
@@ -119,7 +119,7 @@ export function buildSnapshot({ source, commit, out, forbidSet = 'default', drop
   return { ...manifest, snapshotCommit: git(['-C', out, 'rev-parse', 'HEAD']) };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMainModule(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
   const drop = argv.flatMap((a, i) => (a === '--drop' ? [argv[i + 1]] : []));

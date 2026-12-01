@@ -211,13 +211,16 @@ describe('completeCard from a non-review status returns null and touches nothing
 });
 
 describe('completeCard shelves a non-success outcome and releases no children', () => {
-  it('failure leaves the card shelved, the child in backlog, and closes the run with outcome failure', async () => {
+  it.each([
+    ['failure leaves the card shelved, the child in backlog, and closes the run with outcome failure', 'failure'],
+    ['partial leaves the card shelved, the child in backlog, and closes the run with outcome partial', 'partial'],
+  ] as const)('%s', async (_title, outcome) => {
     const a = await createCard(root, 'default', { title: 'A' });
     const b = await createCard(root, 'default', { title: 'B', dependsOn: [a.id] });
     await claimCard(root, 'default', a.id, 'codex');
     await reviewCard(root, 'default', a.id);
 
-    const result = await completeCard(root, 'default', a.id, 'failure');
+    const result = await completeCard(root, 'default', a.id, outcome);
     expect(result).not.toBeNull();
     expect(result!.card.status).toBe('shelved');
     expect(result!.promotedChildren).toEqual([]);
@@ -225,24 +228,7 @@ describe('completeCard shelves a non-success outcome and releases no children', 
 
     const runs = await loadCardRuns(root, 'default', a.id);
     expect(runs[0]?.ended).not.toBeNull();
-    expect(runs[0]?.outcome).toBe('failure');
-  });
-
-  it('partial leaves the card shelved, the child in backlog, and closes the run with outcome partial', async () => {
-    const a = await createCard(root, 'default', { title: 'A' });
-    const b = await createCard(root, 'default', { title: 'B', dependsOn: [a.id] });
-    await claimCard(root, 'default', a.id, 'codex');
-    await reviewCard(root, 'default', a.id);
-
-    const result = await completeCard(root, 'default', a.id, 'partial');
-    expect(result).not.toBeNull();
-    expect(result!.card.status).toBe('shelved');
-    expect(result!.promotedChildren).toEqual([]);
-    expect((await loadCard(root, 'default', b.id))?.status).toBe('backlog');
-
-    const runs = await loadCardRuns(root, 'default', a.id);
-    expect(runs[0]?.ended).not.toBeNull();
-    expect(runs[0]?.outcome).toBe('partial');
+    expect(runs[0]?.outcome).toBe(outcome);
   });
 
   it('a shelved parent never releases a child even after every other parent completes', async () => {
