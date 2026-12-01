@@ -23,7 +23,8 @@ import { blockHash } from '../../base/util/token-text.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
-import { tempNameFor } from '../../host/temp-name.js';
+import { nameWithSuffix } from '../../host/temp-name.js';
+import { writeFileAtomic } from '../../host/atomic-write.js';
 
 /** A turn close runs after each reply; a full close runs once, when the session ends. */
 export type WorkerMode = 'turn' | 'full';
@@ -92,7 +93,7 @@ type Take =
 /** Takes the queued request by renaming it, so one queued while this reads it lands in a fresh
  * file. */
 function takeQueued(queued: string): Take {
-  const taken = `${queued}.${process.pid}`;
+  const taken = nameWithSuffix(queued, `.${process.pid}`);
   try {
     fs.renameSync(queued, taken);
   } catch (err) {
@@ -241,11 +242,9 @@ export function saveTurnPosition(
     position: turnPosition(turns),
     updatedAt: new Date().toISOString(),
   };
-  const tmp = tempNameFor(file);
   try {
     fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
-    fs.writeFileSync(tmp, JSON.stringify(cursor));
-    fs.renameSync(tmp, file);
+    writeFileAtomic(file, JSON.stringify(cursor), { durable: false, inPlace: false });
   } catch (err) {
     // Windows refuses the rename (EPERM) while another process has the cursor open; the next reply
     // re-reads these turns, which the dedupe keys absorb.

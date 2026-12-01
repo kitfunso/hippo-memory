@@ -13,15 +13,20 @@ function tailWithin(name: string, bytes: number): string {
   return tail;
 }
 
-/** A temp file name beside `target` that no other call in any process or thread shares. A target name too long
- * to carry the suffix keeps its tail, so an extension and the name's end stay, behind a hash of the whole path. */
+/** `target` with `suffix` added to its file name. A name too long to carry the suffix keeps its tail, so an
+ * extension and the name's end stay, behind a hash of the whole path. The folder part of `target` is kept
+ * exactly as given, so a `..` after a symlink still means what the caller meant. */
+export function nameWithSuffix(target: string, suffix: string): string {
+  const base = path.basename(target);
+  const head = target.slice(0, target.length - base.length);
+  const room = NAME_BYTES_MAX - Buffer.byteLength(suffix);
+  if (Buffer.byteLength(base) <= room) return `${target}${suffix}`;
+  const hash = createHash('sha256').update(target).digest('hex').slice(0, HASH_CHARS);
+  return `${head}${hash}${tailWithin(base, room - HASH_CHARS)}${suffix}`;
+}
+
+/** A temp file name beside `target` that no other call in any process or thread shares. */
 export function tempNameFor(target: string): string {
   calls += 1;
-  const suffix = `.${process.pid}.${threadId}.${calls}.tmp`;
-  const dir = path.dirname(target);
-  const base = path.basename(target);
-  const room = NAME_BYTES_MAX - Buffer.byteLength(suffix);
-  if (Buffer.byteLength(base) <= room) return path.join(dir, `${base}${suffix}`);
-  const hash = createHash('sha256').update(target).digest('hex').slice(0, HASH_CHARS);
-  return path.join(dir, `${hash}${tailWithin(base, room - HASH_CHARS)}${suffix}`);
+  return nameWithSuffix(target, `.${process.pid}.${threadId}.${calls}.tmp`);
 }

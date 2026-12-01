@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileAtomic } from '../../src/host/atomic-write.js';
+import { tempNameFor } from '../../src/host/temp-name.js';
 import { errorCode } from '../../src/base/util/log.js';
 import { escapeRegex } from '../../src/base/util/escape.js';
 
@@ -52,6 +53,20 @@ function captureLog(): () => string[] {
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   return () => stderr.mock.calls.map((call) => String(call[0]).replace(/ ts=\S+.*$/s, ''));
 }
+
+describe('tempNameFor', () => {
+  it('keeps the folder part of the target as given, so a dot-dot after a symlink is not folded away', () => {
+    const target = `${dir}${path.sep}linked${path.sep}..${path.sep}settings.json`;
+    expect(tempNameFor(target).startsWith(`${target}.`)).toBe(true);
+  });
+
+  it('keeps the name within 255 bytes for a long target and keeps its ending', () => {
+    const target = path.join(dir, `${'a'.repeat(250)}.cursor.json`);
+    const name = path.basename(tempNameFor(target));
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+    expect(name).toMatch(/\.cursor\.json(\.\d+){3}\.tmp$/);
+  });
+});
 
 describe('writeFileAtomic through the rename path', () => {
   it('flushes the whole temp file before the rename, then the folder where the platform can', () => {

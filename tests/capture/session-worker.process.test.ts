@@ -1,6 +1,8 @@
 // One session-end worker per session: a busy session queues the request for the running worker, and turn capture resumes from its cursor.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
@@ -342,15 +344,27 @@ describe('the progress cursor', () => {
     expect(turnsAfter(turns, '0:')).toEqual(turns);
   });
 
-  it('saves the cursor for a session id whose cursor file name is already at the 255-byte limit', () => {
-    const longId = 'a'.repeat(255 - '.cursor.json'.length);
-    const transcript = path.join(fake.home, 'transcripts', 'long.jsonl');
-    const lines: string[] = [];
-    saveTurnPosition(longId, transcript, turns, (line) => lines.push(line));
-    expect(lines).toEqual([]);
-    expect(loadTurnPosition(longId, transcript)).toBe(turnPosition(turns));
-    expect(fs.readdirSync(path.dirname(file(`.cursor.json`))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
-  });
+  it.runIf(process.platform !== 'win32')(
+    'runs a worker and saves its cursor for a session id whose cursor file name is at the 255-byte limit',
+    async () => {
+      const longId = 'a'.repeat(255 - '.cursor.json'.length);
+      const transcript = path.join(fake.home, 'transcripts', 'long.jsonl');
+      const lines: string[] = [];
+      const gaveUp: string[] = [];
+      await runSessionWorker(
+        longId,
+        'turn',
+        async () => saveTurnPosition(longId, transcript, turns, (line) => lines.push(line)),
+        (line) => gaveUp.push(line),
+      );
+      expect(gaveUp).toEqual([]);
+      expect(lines).toEqual([]);
+      expect(loadTurnPosition(longId, transcript)).toBe(turnPosition(turns));
+      expect(
+        fs.readdirSync(sessions).filter((name) => !name.endsWith('.lock.db') && !name.endsWith('.cursor.json')),
+      ).toEqual([]);
+    },
+  );
 
   it('finds its place by the last turn read when a tail read drops earlier turns, and reads all when that turn is gone', () => {
     const position = turnPosition(turns.slice(0, 3));
@@ -400,6 +414,27 @@ describe('the progress cursor', () => {
     const log: string[] = [];
     expect(() => saveTurnPosition(ID, transcript, turns, (m) => log.push(m))).not.toThrow();
     expect(log).toEqual([expect.stringMatching(/^cursor not saved: /)]);
+  });
+
+  it('leaves no temp file when the cursor rename is refused', () => {
+    const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
+    const rename = nodeFs.renameSync.bind(nodeFs);
+    vi.spyOn(nodeFs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to).endsWith('.cursor.json')) {
+        throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+      }
+      rename(from, to);
+    });
+    syncBuiltinESMExports();
+    const log: string[] = [];
+    try {
+      saveTurnPosition(ID, transcript, turns, (m) => log.push(m));
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    }
+    expect(log).toEqual([expect.stringMatching(/^cursor not saved: /)]);
+    expect(fs.readdirSync(sessions).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 });
 
