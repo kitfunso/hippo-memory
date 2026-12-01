@@ -1,6 +1,8 @@
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { rowsOfDb } from '../../scripts/invariants/schema-rows.mjs';
+import { DatabaseSync } from '../../src/db/sqlite.js';
+import { checkNotNull } from '../_helpers/schema-checks.js';
+import { layoutOf, Seeder } from '../_helpers/schema-fill.js';
 
 const db = new DatabaseSync(':memory:');
 afterAll(() => db.close());
@@ -23,6 +25,12 @@ db.exec(`
     FOREIGN KEY (a, b) REFERENCES parent (a, b)
   );
   CREATE TABLE guarded (n INTEGER CHECK (n > 0));
+  CREATE TABLE shadowed (k TEXT NOT NULL);
+  CREATE TEMP TABLE shadowed (z TEXT NOT NULL);
+  CREATE TABLE gen (a INTEGER, g INTEGER GENERATED ALWAYS AS (a + 1) NOT NULL);
+  CREATE TABLE named (id INTEGER PRIMARY KEY, name TEXT, at INTEGER);
+  CREATE UNIQUE INDEX named_lower ON named(lower(name) COLLATE NOCASE DESC, at);
+  CREATE UNIQUE INDEX named_open ON named(name) WHERE at IS NOT NULL;
 `);
 
 const statements = rowsOfDb(db).map((row: { text: string }) => row.text);
@@ -63,5 +71,29 @@ describe('the schema lister states a key or a foreign key only as far as the sch
 
   it('says a CHECK is never false, since a CHECK passes on NULL', () => {
     expect(statements).toContain('guarded never holds a row for which CHECK (n > 0) is false');
+  });
+});
+
+describe('the schema lister and the schema fill read the same columns and keys', () => {
+  it('reads the main schema only, so a temp table of the same name changes neither', () => {
+    expect(statements).toContain('shadowed.k is never NULL');
+    expect(statements.filter((text: string) => text.startsWith('shadowed.z'))).toEqual([]);
+    expect(layoutOf(db, 'shadowed').columns.map((column) => column.name)).toEqual(['k']);
+  });
+
+  it('lists a generated column, which the fill knows but never writes', () => {
+    expect(statements).toContain('gen.g is never NULL');
+    const layout = layoutOf(db, 'gen');
+    expect([layout.columns.map((column) => column.name), [...layout.generated]]).toEqual([['a'], ['g']]);
+    expect(new Seeder(db).row('gen', new Map([['a', 1]])).get('a')).toBe(1);
+    expect(() => checkNotNull(db, 'gen', 'g')).toThrow(/generated/);
+  });
+
+  it('keeps an expression part of a unique index, and states the WHERE of a partial one', () => {
+    expect(statements).toContain('named holds at most one row for each key (lower(name), at) that has no NULL part');
+    expect(statements).toContain(
+      'named holds at most one row for each key (name) that has no NULL part, among the rows where at IS NOT NULL',
+    );
+    expect([...layoutOf(db, 'named').uniqueColumns].sort()).toEqual(['at', 'name']);
   });
 });

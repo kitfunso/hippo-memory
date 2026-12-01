@@ -1,10 +1,11 @@
 import { expect } from 'vitest';
-import { checkExpressions } from '../../scripts/invariants/check-expressions.mjs';
+import { namedChecks } from '../../scripts/invariants/check-expressions.mjs';
 import { hash8 } from '../../scripts/invariants/lib.mjs';
-import { rowsOfDb } from '../../scripts/invariants/schema-rows.mjs';
+import { indexKeyOf, rowsOfDb } from '../../scripts/invariants/schema-rows.mjs';
 import { flatSql } from '../../scripts/invariants/sql-text.mjs';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import {
+  columnsNamed,
   insertSql,
   parentColumn,
   Seeder,
@@ -59,6 +60,7 @@ function countOf(db: DatabaseSyncLike, sql: string, values: readonly SqlParam[] 
 
 export function checkNotNull(db: DatabaseSyncLike, table: string, column: string): void {
   const layout = layoutOf(db, table);
+  if (layout.generated.has(column)) throw new Error(`${table}.${column} is generated, so no write sets it to NULL`);
   const refused = `NOT NULL constraint failed: ${table}.${column}`;
   rolledBack(db, () => {
     const seeder = new Seeder(db);
@@ -102,72 +104,124 @@ function keyPairs(pools: readonly Pool[]): [Tuple, Tuple][] {
   ]);
 }
 
-const sameKey = (a: Tuple, b: Tuple): boolean => a.every((v, i) => v !== null && v === b[i]);
 const withKey = (parts: readonly string[], key: Tuple): Row => new Map(parts.map((part, i) => [part, key[i]!]));
 
 export interface UniqueKey {
   readonly table: string;
   readonly parts: readonly string[];
   readonly where: string;
+  readonly index?: string;
 }
 
-function duplicateGroups(db: DatabaseSyncLike, { table, parts, where }: UniqueKey): number {
-  const names = parts.map((part) => `"${part}"`).join(', ');
-  const present = parts.map((part) => `"${part}" IS NOT NULL`).join(' AND ');
+export interface UniqueTally {
+  readonly pairs: number;
+  readonly refused: number;
+  readonly outside: number;
+}
+
+interface Placed {
+  readonly inside: boolean;
+  readonly key: Tuple;
+}
+
+const isColumn = (layout: TableLayout, part: string): boolean => layout.columns.some((column) => column.name === part);
+const partSql = (layout: TableLayout, part: string): string => (isColumn(layout, part) ? `"${part}"` : part);
+
+interface PairRun {
+  readonly db: DatabaseSyncLike;
+  readonly layout: TableLayout;
+  readonly key: UniqueKey;
+  readonly inputs: readonly string[];
+  readonly seeder: Seeder;
+  readonly parked: Tuple;
+}
+
+function placeOf({ db, layout, key, inputs }: PairRun, row: Tuple): Placed {
+  const given = inputs.map((name) => `? AS "${name}"`).join(', ');
+  const parts = key.parts.map((part, i) => `${partSql(layout, part)} AS k${i}`).join(', ');
+  const sql = `SELECT CASE WHEN (${key.where}) THEN 1 ELSE 0 END AS inside, ${parts} FROM (SELECT ${given})`;
+  // SAFETY: the SELECT names inside and one column k<i> for each key part.
+  const found = db.prepare(sql).get(...row) as Record<string, SqlParam>;
+  return { inside: found.inside === 1, key: key.parts.map((_, i) => found[`k${i}`] ?? null) };
+}
+
+const sameValues = (a: Placed, b: Placed): boolean => a.key.every((v, i) => v === b.key[i]);
+const refusedPair = (a: Placed, b: Placed): boolean =>
+  a.inside && b.inside && sameValues(a, b) && a.key.every((v) => v !== null);
+
+function duplicateGroups(db: DatabaseSyncLike, layout: TableLayout, { table, parts, where }: UniqueKey): number {
+  const names = parts.map((part) => partSql(layout, part)).join(', ');
+  const present = parts.map((part) => `${partSql(layout, part)} IS NOT NULL`).join(' AND ');
   return countOf(
     db,
     `SELECT count(*) AS n FROM (SELECT 1 FROM "${table}" WHERE (${where}) AND ${present} GROUP BY ${names} HAVING count(*) > 1)`,
   );
 }
 
-export function checkUnique(db: DatabaseSyncLike, key: UniqueKey): number {
+function refusalText(layout: TableLayout, key: UniqueKey): string {
+  if (!key.parts.every((part) => isColumn(layout, part))) return `UNIQUE constraint failed: index '${key.index}'`;
+  return `UNIQUE constraint failed: ${key.parts.map((part) => `${key.table}.${part}`).join(', ')}`;
+}
+
+function inputsOf(db: DatabaseSyncLike, layout: TableLayout, key: UniqueKey): string[] {
+  // SAFETY: indexKeyOf returns the WHERE text of a partial index, or undefined.
+  const live = key.index === undefined ? undefined : (indexKeyOf(db, key.index) as { where?: string }).where;
+  const names = layout.columns.map((column) => column.name);
+  return columnsNamed(names, ...key.parts, key.where, live ?? '');
+}
+
+function secondWrite(run: PairRun, viaUpdate: boolean, b: Tuple): string | null {
+  const { db, layout, key, inputs, seeder } = run;
+  if (!viaUpdate) return insertRow(db, layout, seeder.values(key.table, withKey(inputs, b)));
+  const parked = seeder.values(key.table, withKey(inputs, run.parked));
+  expect(insertRow(db, layout, parked)).toBeNull();
+  return updateRow(db, layout, parked, withKey(inputs, b));
+}
+
+function pairsOf(run: PairRun, pools: readonly Pool[], viaUpdate: boolean, tally: UniqueTally): UniqueTally {
+  const { db, layout, key, inputs, seeder } = run;
+  const refused = refusalText(layout, key);
+  let { pairs, refused: refusals, outside } = tally;
+  for (const [a, b] of keyPairs(pools)) {
+    const [first, second] = [placeOf(run, a), placeOf(run, b)];
+    const shared = refusedPair(first, second);
+    db.exec('SAVEPOINT pair');
+    expect(insertRow(db, layout, seeder.values(key.table, withKey(inputs, a)))).toBeNull();
+    const written = secondWrite(run, viaUpdate, b);
+    expect({ a, b, second: written }).toEqual({ a, b, second: shared ? refused : null });
+    expect(duplicateGroups(db, layout, key)).toBe(0);
+    db.exec('ROLLBACK TO pair');
+    db.exec('RELEASE pair');
+    pairs += 1;
+    if (shared) refusals += 1;
+    else if (sameValues(first, second) && !(first.inside && second.inside)) outside += 1;
+  }
+  return { pairs, refused: refusals, outside };
+}
+
+export function checkUnique(db: DatabaseSyncLike, key: UniqueKey): UniqueTally {
   const layout = layoutOf(db, key.table);
-  const refused = `UNIQUE constraint failed: ${key.parts.map((part) => `${key.table}.${part}`).join(', ')}`;
-  let pairs = 0;
-  const columns = key.parts.map((part) => layout.columns.find((column) => column.name === part)!);
+  const inputs = inputsOf(db, layout, key);
+  const columns = inputs.map((name) => layout.columns.find((column) => column.name === name)!);
+  let tally: UniqueTally = { pairs: 0, refused: 0, outside: 0 };
   for (const viaUpdate of [false, true]) {
     rolledBack(db, () => {
       const seeder = new Seeder(db);
       const pools = columns.map((column) => partPool(db, layout, column, seeder));
-      for (const [a, b] of keyPairs(pools)) {
-        db.exec('SAVEPOINT pair');
-        const first = insertRow(db, layout, seeder.values(key.table, withKey(key.parts, a)));
-        expect(first).toBeNull();
-        let second: string | null;
-        if (viaUpdate) {
-          const parked = seeder.values(
-            key.table,
-            withKey(
-              key.parts,
-              pools.map((pool) => pool.parked),
-            ),
-          );
-          expect(insertRow(db, layout, parked)).toBeNull();
-          second = updateRow(db, layout, parked, withKey(key.parts, b));
-        } else second = insertRow(db, layout, seeder.values(key.table, withKey(key.parts, b)));
-        expect({ a, b, second }).toEqual({ a, b, second: sameKey(a, b) ? refused : null });
-        expect(duplicateGroups(db, key)).toBe(0);
-        db.exec('ROLLBACK TO pair');
-        db.exec('RELEASE pair');
-        pairs += 1;
-      }
+      const run: PairRun = { db, layout, key, inputs, seeder, parked: pools.map((pool) => pool.parked) };
+      tally = pairsOf(run, pools, viaUpdate, tally);
     });
   }
-  return pairs;
+  expect(tally.refused).toBeGreaterThan(0);
+  if (key.where !== '1') expect(tally.outside).toBeGreaterThan(0);
+  return tally;
 }
 
 export function uniqueKeyOf(db: DatabaseSyncLike, { table, kind, id }: SchemaKey): UniqueKey {
   if (kind !== 'unique-index') return { table, parts: id.split(','), where: '1' };
-  // SAFETY: the SELECT names one TEXT column, name.
-  const parts = db.prepare('SELECT name FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno').all(id) as {
-    name: string;
-  }[];
-  // SAFETY: the SELECT names one TEXT column, sql.
-  const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").get(id) as {
-    sql: string;
-  };
-  const partial = /\)\s+WHERE\s+([\s\S]+)$/i.exec(flatSql(sql));
-  return { table, parts: parts.map((part) => part.name), where: partial?.[1] ?? '1' };
+  // SAFETY: indexKeyOf returns each key part and the WHERE text of a partial index.
+  const { parts, where } = indexKeyOf(db, id) as { parts: string[]; where?: string };
+  return { table, parts, where: where ?? '1', index: id };
 }
 
 const GENERIC: readonly SqlParam[] = [null, 0, 1, -1, 2, 0.5, -0.5, 1.5, 100, 100.5, 101, '', 'zz'];
@@ -198,20 +252,14 @@ interface Check {
   readonly label: string;
 }
 
-const CHECK_HEAD = /(?:\bCONSTRAINT\s+("(?:[^"]|"")*"|\w+)\s+)?\bCHECK\s*\(/gi;
-
 function checksOf(db: DatabaseSyncLike, table: string): Check[] {
   // SAFETY: the SELECT names one TEXT column, sql.
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as {
     sql: string;
   };
-  // SAFETY: checkExpressions returns the text of each CHECK, in the order the table states them.
-  const exprs = checkExpressions(sql) as string[];
-  const names = [...sql.matchAll(CHECK_HEAD)].map((match) => match[1]?.replace(/^"|"$/g, '').replaceAll('""', '"'));
-  if (names.length !== exprs.length) {
-    throw new Error(`${table}: ${names.length} CHECK heads for ${exprs.length} CHECKs`);
-  }
-  return exprs.map((expr, i) => ({ expr, label: names[i] ?? flatSql(expr) }));
+  // SAFETY: namedChecks returns each CHECK's text and constraint name, in the order the table states them.
+  const checks = namedChecks(sql) as { expr: string; name?: string }[];
+  return checks.map(({ expr, name }) => ({ expr, label: name ?? expr }));
 }
 
 function checkOf(db: DatabaseSyncLike, table: string, hash: string): Check {
@@ -263,8 +311,10 @@ export function checkCheck(db: DatabaseSyncLike, table: string, hash: string): n
   const { expr, label } = checkOf(db, table, hash);
   const checks = checksOf(db, table);
   const layout = layoutOf(db, table);
-  const named = new Set(expr.replace(QUOTED, '').match(/[A-Za-z_]\w*/g) ?? []);
-  const columns = layout.columns.filter((column) => named.has(column.name)).map((column) => column.name);
+  const columns = columnsNamed(
+    layout.columns.map((column) => column.name),
+    expr,
+  );
   const own = CHECK_FAILED + label;
   const oracle = `oracle_${table}`;
   let refusedByOwn = 0;

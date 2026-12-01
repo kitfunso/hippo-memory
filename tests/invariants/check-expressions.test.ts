@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkExpressions } from '../../scripts/invariants/check-expressions.mjs';
+import { checkExpressions, namedChecks } from '../../scripts/invariants/check-expressions.mjs';
 
 const LINE_MARK = '-'.repeat(2);
 const BLOCK_OPEN = '/'.concat('*');
@@ -38,5 +38,30 @@ describe('checkExpressions reads each CHECK of a CREATE TABLE statement', () => 
     expect(one).toBe("x = 'a b'");
     expect(two).toBe("x = 'a  b'");
     expect(one).not.toBe(two);
+  });
+});
+
+describe('namedChecks names each CHECK by its CONSTRAINT, read past strings and comments', () => {
+  it('names a bare and a quoted constraint, and leaves an unnamed CHECK without a name', () => {
+    const sql = `CREATE TABLE t (
+      a INTEGER CONSTRAINT a_range CHECK (a > 0),
+      b TEXT CONSTRAINT "b ""quoted""" CHECK (b <> ''),
+      c INTEGER CHECK (c < 9)
+    )`;
+    expect(namedChecks(sql)).toEqual([
+      { expr: 'a > 0', name: 'a_range' },
+      { expr: "b <> ''", name: 'b "quoted"' },
+      { expr: 'c < 9', name: undefined },
+    ]);
+  });
+
+  it('takes no name from a CONSTRAINT inside a string or a comment', () => {
+    const sql = `CREATE TABLE t (
+      note TEXT DEFAULT 'CONSTRAINT fake CHECK (1)',
+      ${BLOCK_OPEN} CONSTRAINT hidden CHECK (0) ${BLOCK_CLOSE}
+      ${LINE_MARK} CONSTRAINT gone CHECK (0)
+      n INTEGER CHECK (n > 0)
+    )`;
+    expect(namedChecks(sql)).toEqual([{ expr: 'n > 0', name: undefined }]);
   });
 });

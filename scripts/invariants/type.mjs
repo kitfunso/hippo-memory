@@ -24,14 +24,29 @@ function hasBrandMember(type) {
   );
 }
 
+const isSymbolCall = (node) =>
+  node && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Symbol';
+const isConst = (node) => ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
+
+function symbolName(node) {
+  if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name)) return undefined;
+  const inferred = node.type === undefined && isConst(node) && isSymbolCall(node.initializer);
+  return isUniqueSymbol(node.type) || inferred ? node.name.text : undefined;
+}
+
+const hasPrivateMember = (node) => node.members.some((member) => member.name && ts.isPrivateIdentifier(member.name));
+
 function brandName(node) {
   if (ts.isTypeAliasDeclaration(node) && hasBrandMember(node.type)) return node.name.text;
-  if (ts.isVariableDeclaration(node) && isUniqueSymbol(node.type) && ts.isIdentifier(node.name)) return node.name.text;
-  return undefined;
+  if (ts.isClassDeclaration(node) && node.name && hasPrivateMember(node)) return node.name.text;
+  return symbolName(node);
 }
 
 function typesIn(file) {
-  const sf = parseTs(file);
+  return typesInSource(parseTs(file), file);
+}
+
+export function typesInSource(sf, file) {
   const found = [];
   const add = (kind, name, node, text) =>
     found.push({ key: `type:${kind}:${file}:${name}`, source: 'type', where: `${file}:${lineOf(sf, node)}`, text });

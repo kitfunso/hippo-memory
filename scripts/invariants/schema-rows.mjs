@@ -1,5 +1,6 @@
 import { checkExpressions } from './check-expressions.mjs';
 import { hash8, withOrdinals } from './lib.mjs';
+import { firstOpen, flatSql, groupEnd, topLevelParts } from './sql-text.mjs';
 
 const row = (table, kind, id, text) => ({
   key: `schema:${table}:${kind}:${id}`,
@@ -8,11 +9,32 @@ const row = (table, kind, id, text) => ({
   text,
 });
 
-function columnsOf(db, table) {
-  const columns = db
-    .prepare('SELECT name, type, "notnull", pk FROM pragma_table_xinfo(?) WHERE hidden IN (0, 2, 3) ORDER BY cid')
+export function tableColumns(db, table) {
+  return db
+    .prepare(
+      `SELECT name, type, "notnull", pk, dflt_value, hidden FROM pragma_table_xinfo(?, 'main') WHERE hidden IN (0, 2, 3) ORDER BY cid`,
+    )
     .all(table);
-  return new Map(columns.map((column) => [column.name, column]));
+}
+
+function columnsOf(db, table) {
+  return new Map(tableColumns(db, table).map((column) => [column.name, column]));
+}
+
+const bareExpression = (part) => part.replace(/\s+(?:ASC|DESC)$/i, '').replace(/\s+COLLATE\s+\S+$/i, '');
+
+export function indexKeyOf(db, name) {
+  const names = db
+    .prepare(`SELECT name FROM pragma_index_xinfo(?, 'main') WHERE key = 1 ORDER BY seqno`)
+    .all(name)
+    .map((part) => part.name);
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").get(name)?.sql;
+  if (sql === undefined || sql === null) return { parts: names, where: undefined };
+  const open = firstOpen(sql);
+  const close = groupEnd(sql, open);
+  const list = topLevelParts(sql.slice(open + 1, close));
+  const where = /^WHERE\s+([\s\S]+)$/i.exec(flatSql(sql.slice(close + 1)))?.[1];
+  return { parts: names.map((part, i) => part ?? bareExpression(list[i])), where };
 }
 
 const neverNull = (columns, names) => names.every((name) => columns.get(name)?.notnull === 1);
@@ -35,32 +57,31 @@ function primaryKeyRows(db, table, columns) {
     .sort((a, b) => a.pk - b.pk)
     .map((column) => column.name);
   if (names.length === 0) return [];
-  const { wr } = db.prepare('SELECT wr FROM pragma_table_list WHERE name = ?').get(table);
-  const indexed = db.prepare("SELECT 1 FROM pragma_index_list(?) WHERE origin = 'pk'").get(table) !== undefined;
+  const { wr } = db.prepare("SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ?").get(table);
+  const indexed = db.prepare("SELECT 1 FROM pragma_index_list(?, 'main') WHERE origin = 'pk'").get(table) !== undefined;
   const never = wr === 1 || !indexed || neverNull(columns, names);
   return [row(table, 'pk', names.join(','), oneRowEach(table, names, never))];
 }
 
 function uniqueRows(db, table, columns) {
   const indexes = db
-    .prepare('SELECT name, origin, partial FROM pragma_index_list(?) WHERE "unique" = 1 ORDER BY name')
+    .prepare(`SELECT name, origin FROM pragma_index_list(?, 'main') WHERE "unique" = 1 ORDER BY name`)
     .all(table);
-  return indexes.flatMap(({ name, origin, partial }) => {
+  return indexes.flatMap(({ name, origin }) => {
     if (origin === 'pk') return [];
-    const names = db
-      .prepare('SELECT name FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno')
-      .all(name)
-      .map((part) => part.name ?? '<expression>');
-    const never = neverNull(columns, names);
-    if (origin === 'u') return [row(table, 'unique', names.join(','), oneRowEach(table, names, never))];
-    const scope = partial === 1 ? ', among the rows its index covers' : '';
-    return [row(table, 'unique-index', name, oneRowEach(table, names, never, scope))];
+    const { parts, where } = indexKeyOf(db, name);
+    const never = neverNull(columns, parts);
+    if (origin === 'u') return [row(table, 'unique', parts.join(','), oneRowEach(table, parts, never))];
+    const scope = where === undefined ? '' : `, among the rows where ${where}`;
+    return [row(table, 'unique-index', name, oneRowEach(table, parts, never, scope))];
   });
 }
 
 function foreignKeyRows(db, table, columns) {
   const links = db
-    .prepare('SELECT id, "table" AS ref, "from", "to", on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq')
+    .prepare(
+      `SELECT id, "table" AS ref, "from", "to", on_delete FROM pragma_foreign_key_list(?, 'main') ORDER BY id, seq`,
+    )
     .all(table);
   return [...Map.groupBy(links, (link) => link.id).values()].map((parts) => {
     const from = parts.map((part) => part.from);

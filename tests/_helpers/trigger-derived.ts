@@ -192,23 +192,29 @@ export function trigramIndex(mix: Mix): TriggerModel {
 const HASHES = [null, 7] as const;
 const WRITTEN = ['unset', 'old', null, 9] as const;
 
+function hashOf(db: DatabaseSyncLike, id: SqlParam): number | null {
+  // SAFETY: the SELECT names one INTEGER column, duplicate_hash.
+  return (db.prepare('SELECT duplicate_hash FROM memories WHERE id = ?').get(id) as { duplicate_hash: number | null })
+    .duplicate_hash;
+}
+
 export function duplicateHashStale(): TriggerModel {
   return derived(product(product(HASHES, [false, true]), WRITTEN), (db, seeder, [[old, changed], written]) => {
+    const bystander = seeder.row('memories', given([['duplicate_hash', HASHES[1]]]));
     const memory = seeder.row('memories', given([['duplicate_hash', old]]));
     const set = new Map<string, SqlParam>([['content', changed ? 'a changed text' : memory.get('content')!]]);
     const value = written === 'unset' || written === 'old' ? old : written;
     if (written !== 'unset') set.set('duplicate_hash', value);
     expect(updateOf(db, 'memories', memory, set).error).toBeNull();
-    // SAFETY: the SELECT names one INTEGER column, duplicate_hash.
-    const after = db.prepare('SELECT duplicate_hash FROM memories WHERE id = ?').get(memory.get('id')!) as {
-      duplicate_hash: number | null;
-    };
+    const after = hashOf(db, memory.get('id')!);
+    const kept = hashOf(db, bystander.get('id')!);
     const cleared = changed && old !== null && value === old;
-    expect({ old, changed, written, after: after.duplicate_hash }).toEqual({
+    expect({ old, changed, written, after, kept }).toEqual({
       old,
       changed,
       written,
       after: cleared ? null : value,
+      kept: HASHES[1],
     });
   });
 }

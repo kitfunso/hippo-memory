@@ -15,12 +15,17 @@ function nameOfFunction(node) {
   return holdsName && ts.isIdentifier(holder.name) ? holder.name.text : undefined;
 }
 
-function scopeOf(node) {
+export function scopeNames(node) {
   const names = [];
   for (let up = node.parent; up; up = up.parent) {
     const name = nameOfFunction(up);
     if (name) names.unshift(name);
   }
+  return names;
+}
+
+function scopeOf(node) {
+  const names = scopeNames(node);
   return names.length === 0 ? '<module>' : names.join('>');
 }
 
@@ -50,10 +55,12 @@ const isPropertyName = (node) => {
   return (named || ts.isMethodDeclaration(holder) || ts.isPropertyDeclaration(holder)) && holder.name === node;
 };
 
+const bindsThis = (node) => (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) || ts.isClassLike(node);
+
 function freeNames(argument) {
   const used = new Set();
   const bound = new Set();
-  const walk = (node) => {
+  const walk = (node, ownThis) => {
     if (ts.isTypeNode(node)) return;
     if (ts.isFunctionLike(node)) {
       for (const parameter of node.parameters) bindingNames(parameter.name, bound);
@@ -61,9 +68,10 @@ function freeNames(argument) {
     }
     if (ts.isVariableDeclaration(node)) bindingNames(node.name, bound);
     if (ts.isIdentifier(node) && !isPropertyName(node)) used.add(node.text);
-    ts.forEachChild(node, walk);
+    if (node.kind === ts.SyntaxKind.ThisKeyword && !ownThis) used.add('this');
+    ts.forEachChild(node, (child) => walk(child, ownThis || bindsThis(node)));
   };
-  walk(argument);
+  walk(argument, false);
   return [...used].filter((name) => !bound.has(name));
 }
 
@@ -74,8 +82,54 @@ function localNames(call, argument) {
     for (const name of declaredIn(up)) declared.add(name);
   }
   return freeNames(argument)
-    .filter((name) => declared.has(name))
+    .filter((name) => declared.has(name) || name === 'this')
     .sort();
+}
+
+function unwrapped(node) {
+  let inner = node;
+  while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isNonNullExpression(inner)) {
+    inner = inner.expression;
+  }
+  return inner;
+}
+
+function memberName(node) {
+  const inner = unwrapped(node);
+  if (ts.isPropertyAccessExpression(inner)) return inner.name.text;
+  const computed = ts.isElementAccessExpression(inner) && ts.isStringLiteralLike(inner.argumentExpression);
+  return computed ? inner.argumentExpression.text : undefined;
+}
+
+const sortMember = (node) => (SORTS.has(memberName(node)) ? memberName(node) : undefined);
+
+function boundSort(node) {
+  const inner = unwrapped(node);
+  const bind = ts.isCallExpression(inner) && memberName(inner.expression) === 'bind';
+  return bind ? sortMember(unwrapped(inner.expression).expression) : sortMember(inner);
+}
+
+function sortAliases(sf) {
+  const aliases = new Map();
+  visit(sf, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return;
+    const method = boundSort(node.initializer);
+    if (method) aliases.set(node.name.text, method);
+  });
+  return aliases;
+}
+
+function sortCall(node, aliases) {
+  if (!ts.isCallExpression(node)) return undefined;
+  const callee = unwrapped(node.expression);
+  const direct = boundSort(callee) ?? (ts.isIdentifier(callee) ? aliases.get(callee.text) : undefined);
+  if (direct) return { method: direct, arg: node.arguments[0] };
+  const via = memberName(callee);
+  const method = via === 'call' || via === 'apply' ? sortMember(callee.expression) : undefined;
+  if (!method) return undefined;
+  const rest = node.arguments[1];
+  if (via === 'call' || !rest || !ts.isArrayLiteralExpression(rest)) return { method, arg: rest };
+  return { method, arg: rest.elements[0] };
 }
 
 export function sortsIn(file) {
@@ -85,13 +139,14 @@ export function sortsIn(file) {
 export function sortsInSource(sf, file) {
   const perScope = new Map();
   const found = [];
+  const aliases = sortAliases(sf);
   visit(sf, (node) => {
-    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
-    if (!SORTS.has(node.expression.name.text)) return;
+    const call = sortCall(node, aliases);
+    if (!call) return;
     const scope = scopeOf(node);
     const n = (perScope.get(scope) ?? 0) + 1;
     perScope.set(scope, n);
-    const arg = node.arguments[0];
+    const arg = call.arg;
     const comparator = arg
       ? arg.getText(sf).split(/\s+/).join(' ').slice(0, COMPARATOR_CHARS)
       : '(default string order)';
@@ -99,7 +154,7 @@ export function sortsInSource(sf, file) {
       key: `sort:${file}:${scope}#${n}`,
       source: 'sort',
       where: `${file}:${lineOf(sf, node)}`,
-      text: `${node.expression.name.text}(${comparator})`,
+      text: `${call.method}(${comparator})`,
       file,
       argument: arg?.getText(sf),
       local: localNames(node, arg),

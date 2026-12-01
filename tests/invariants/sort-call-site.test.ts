@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { sortsInSource } from '../../scripts/invariants/sort.mjs';
@@ -8,10 +11,40 @@ interface Stamped {
   id: string;
 }
 
-function localsOf(source: string): string[][] {
-  const sf = ts.createSourceFile('fixture.ts', source, ts.ScriptTarget.Latest, true);
-  return sortsInSource(sf, 'fixture.ts').map((site: { local: string[] }) => site.local);
+interface Site {
+  readonly text: string;
+  readonly local: string[];
 }
+
+function sitesOf(source: string): Site[] {
+  const sf = ts.createSourceFile('fixture.ts', source, ts.ScriptTarget.Latest, true);
+  // SAFETY: sortsInSource returns one row with a text and its local names for each sort call.
+  return sortsInSource(sf, 'fixture.ts') as Site[];
+}
+
+const localsOf = (source: string): string[][] => sitesOf(source).map((site) => site.local);
+
+describe('the sort lister finds every form of a sort call', () => {
+  it('finds a sort call through a computed name, a parenthesis, call, apply, bind and an alias', () => {
+    const source = `function f(rows, cmp) {
+      rows['sort'](cmp);
+      (rows.toSorted)(cmp);
+      Array.prototype.sort.call(rows, cmp);
+      rows.sort.apply(rows, [cmp]);
+      rows.sort.bind(rows)(cmp);
+      const order = rows.sort.bind(rows);
+      order(cmp);
+    }`;
+    expect(sitesOf(source).map((site) => site.text)).toEqual([
+      'sort(cmp)',
+      'toSorted(cmp)',
+      'sort(cmp)',
+      'sort(cmp)',
+      'sort(cmp)',
+      'sort(cmp)',
+    ]);
+  });
+});
 
 describe('the sort lister names what the sort call uses from an enclosing function', () => {
   it('finds none when the comparator is declared at module level', () => {
@@ -42,6 +75,12 @@ describe('the sort lister names what the sort call uses from an enclosing functi
     expect(localsOf(source)).toEqual([['rank']]);
   });
 
+  it('names this when an arrow comparator reads it from the enclosing method, and not when a function binds its own', () => {
+    const source =
+      'class C { f(rows) { rows.sort((a, b) => this.rank(a) - this.rank(b)); rows.sort(function (a, b) { return this.x; }); } }';
+    expect(localsOf(source)).toEqual([['this'], []]);
+  });
+
   it('does not count the arrow comparator parameters or a property that shares a local name', () => {
     const source =
       'const cmp = (x, y) => x - y;\nfunction f(rows, a, at) { return rows.sort((a, b) => cmp(a.at, b.at)); }';
@@ -61,6 +100,34 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
     const sites = sortsInSource(sf, 'fixture.ts').map((site: { argument: string; local: string[] }) => site);
     expect(sites).toHaveLength(1);
     await expect(sourceExpression({ file: 'src/store/rules/order.ts', ...sites[0]! })).rejects.toThrow('byId');
+  });
+
+  it('builds a comparator from a default import, a static method and a function assigned at module level', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
+    try {
+      writeFileSync(join(dir, 'ascending.ts'), 'export default (a: number, b: number): number => a - b;\n');
+      const site = [
+        "import ascending from './ascending.js';",
+        'const flip = -1;',
+        'class Order { static descending(a: number, b: number): number { return flip * ascending(a, b); } }',
+        'let reversed: (a: number, b: number) => number;',
+        'reversed = function (a, b) { return Order.descending(a, b); };',
+      ];
+      writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
+      const file = join(dir, 'site.ts');
+      const signs: [string, number][] = [];
+      for (const argument of ['ascending', 'Order.descending', 'reversed']) {
+        const compare = await sourceExpression<(a: number, b: number) => number>({ file, argument, local: [] });
+        signs.push([argument, Math.sign(compare(1, 2))]);
+      }
+      expect(signs).toEqual([
+        ['ascending', -1],
+        ['Order.descending', 1],
+        ['reversed', 1],
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('builds the comparator when the call site uses only module-level names', async () => {

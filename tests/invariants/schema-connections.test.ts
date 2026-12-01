@@ -1,13 +1,16 @@
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { PROTECTED_ROWS } from '../../src/base/memory/memory-audit.js';
 import { Layer } from '../../src/base/memory/entry.js';
-import { closeHippoDb, openHippoDbReadOnly, type DatabaseSyncLike } from '../../src/db/index.js';
+import { closeHippoDb, openHippoDb, openHippoDbReadOnly, type DatabaseSyncLike } from '../../src/db/index.js';
 import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
 import {
-  CONNECTION_SITES,
+  CONNECTION_ROLES,
   connectionSites,
+  connectionSitesIn,
   constraintSwitches,
-  statementsIn,
+  roleProblem,
+  statementsInSource,
   switchesIn,
 } from '../_helpers/connection-census.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -26,10 +29,79 @@ function orphanCount(db: DatabaseSyncLike): number {
   return db.prepare('PRAGMA foreign_key_check').all().length;
 }
 
+function readOn(open: () => DatabaseSyncLike): number {
+  const db = open();
+  try {
+    return foreignKeysOn(db);
+  } finally {
+    closeHippoDb(db);
+  }
+}
+
+const WRITE_PROBES = new Map<string, (root: string) => readonly number[]>([
+  [
+    'src/db/connect.ts:connectWithFacts#1',
+    (root) => [readOn(() => openHippoDb(root)), readOn(() => openStoreAt(root))],
+  ],
+  [
+    'src/db/grant.ts:withUnmigrated#1',
+    (root) => [storeFilesOf(root).opens.grant.withUnmigrated(root, false, foreignKeysOn)],
+  ],
+]);
+
+const parse = (source: string): ts.SourceFile => ts.createSourceFile('probe.ts', source, ts.ScriptTarget.Latest, true);
+
 describe('every connection that writes rows to hippo.db has foreign keys on before its first kept write', () => {
-  it('finds each SQLite connection site in src, and no pragma that turns a constraint off', () => {
-    expect(connectionSites()).toEqual(CONNECTION_SITES);
+  it('gives each SQLite connection site in src a role, and finds no pragma that turns a constraint off', () => {
+    const sites = connectionSites();
+    expect(sites.map((site) => site.key).sort()).toEqual([...CONNECTION_ROLES.keys()].sort());
+    const problems = sites.flatMap((site) => {
+      const problem = roleProblem(site, CONNECTION_ROLES.get(site.key));
+      return problem === undefined ? [] : [`${site.where}: ${problem}`];
+    });
+    expect(problems).toEqual([]);
     expect(constraintSwitches()).toEqual([]);
+  });
+
+  it('finds a connection site through an import alias, a destructured alias, a property and embedded source', () => {
+    const source = `
+      import { DatabaseSync as Db } from 'node:sqlite';
+      import * as sqlite from 'node:sqlite';
+      const { DatabaseSync: Loaded } = require('node:sqlite');
+      const Again = Loaded;
+      function viaImport() { return new Db(':memory:'); }
+      function viaProperty(path) { return new sqlite.DatabaseSync(path, { readOnly: true }); }
+      function viaAlias(path) { return new (Again as never)(path); }
+      const WORKER = \`const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path);\`;
+      class Opener { open(path) { return new sqlite['DatabaseSync'](path); } }
+    `;
+    const sites = connectionSitesIn(parse(source), 'probe.ts');
+    expect(sites.map((site) => [site.key, site.memory, site.readOnly])).toEqual([
+      ['probe.ts:viaImport#1', true, false],
+      ['probe.ts:viaProperty#1', false, true],
+      ['probe.ts:viaAlias#1', false, false],
+      ['probe.ts:WORKER#1', false, false],
+      ['probe.ts:open#1', false, false],
+    ]);
+    expect(roleProblem(sites[2]!, undefined)).toMatch(/no role/);
+    expect(roleProblem(sites[2]!, 'read-only')).toMatch(/readOnly/);
+    expect(roleProblem(sites[2]!, 'memory scratch')).toMatch(/:memory:/);
+  });
+
+  it('reads every statement form a connection runs, and marks one it cannot read', () => {
+    const source = `
+      db.exec('PRAGMA a = 1');
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare(\`PRAGMA b(\${mode})\`);
+      db.exec(sql);
+    `;
+    expect(statementsInSource(parse(source))).toEqual([
+      'PRAGMA a = 1',
+      'BEGIN IMMEDIATE',
+      'PRAGMA b(<value>)',
+      '<not a literal: sql>',
+    ]);
   });
 
   it('flags each SQLite form that turns a constraint off, and no form that keeps it on', () => {
@@ -56,21 +128,13 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     expect(on.flatMap((line) => switchesIn('probe.ts', line))).toEqual([]);
   });
 
-  it('runs only pragmas and BEGIN on the checkpoint and lock connections', () => {
-    for (const file of ['src/db/wal-checkpointer.ts', 'src/host/file-lock.ts']) {
-      expect(statementsIn(file).length).toBeGreaterThan(0);
-      expect(statementsIn(file).filter((sql) => !/^(PRAGMA|BEGIN)\b/i.test(sql))).toEqual([]);
-    }
-  });
-
-  it('opens each read-write connection with foreign keys on, through openHippoDb and through a grant', () => {
-    for (const { root, db } of stores()) {
-      expect(foreignKeysOn(db)).toBe(1);
-      const granted = openStoreAt(root);
-      try {
-        expect(foreignKeysOn(granted)).toBe(1);
-      } finally {
-        closeHippoDb(granted);
+  it('finds foreign keys on at run time on each connection site that writes a store', () => {
+    const writers = connectionSites().filter((site) => CONNECTION_ROLES.get(site.key) === 'writes a store');
+    expect([...WRITE_PROBES.keys()].sort()).toEqual(writers.map((site) => site.key).sort());
+    for (const { root } of stores()) {
+      for (const [key, probe] of WRITE_PROBES) {
+        const on = probe(root);
+        expect({ key, on }).toEqual({ key, on: on.map(() => 1) });
       }
     }
   });

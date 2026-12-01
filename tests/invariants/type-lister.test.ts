@@ -1,0 +1,30 @@
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import { typesInSource } from '../../scripts/invariants/type.mjs';
+
+function keysOf(source: string): string[] {
+  const sf = ts.createSourceFile('fixture.ts', source, ts.ScriptTarget.Latest, true);
+  return typesInSource(sf, 'fixture.ts').map((row: { key: string }) => row.key);
+}
+
+describe('the type lister lists every assert function and every nominal type', () => {
+  it('lists a brand intersection and a declared unique symbol', () => {
+    const source = 'type Id = string & { readonly __brand: "id" };\ndeclare const TAG: unique symbol;';
+    expect(keysOf(source)).toEqual(['type:brand:fixture.ts:Id', 'type:brand:fixture.ts:TAG']);
+  });
+
+  it('lists a const set to Symbol(), whose type is a unique symbol, and not a let or Symbol.for', () => {
+    const source = "const OPEN = Symbol('open');\nlet loose = Symbol('loose');\nconst SHARED = Symbol.for('shared');";
+    expect(keysOf(source)).toEqual(['type:brand:fixture.ts:OPEN']);
+  });
+
+  it('lists a class with a #private member, which no other shape is assignable to, and not a plain class', () => {
+    const source = 'class Grant { readonly #scope = 1; }\nclass Holder { #take() {} }\nclass Plain { scope = 1; }';
+    expect(keysOf(source)).toEqual(['type:brand:fixture.ts:Grant', 'type:brand:fixture.ts:Holder']);
+  });
+
+  it('lists an assert function by its name', () => {
+    const source = 'function assertId(value: unknown): asserts value is string {}\nconst assertOk = () => {};';
+    expect(keysOf(source)).toEqual(['type:assert:fixture.ts:assertId', 'type:assert:fixture.ts:assertOk']);
+  });
+});

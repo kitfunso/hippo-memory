@@ -31,6 +31,10 @@ function catalogueDeleteAction(key: string): string {
   return action;
 }
 
+function claimedWhere(key: string): string {
+  return /, among the rows where (.+)$/.exec(statements.get(key)!)?.[1] ?? '1';
+}
+
 function holds(store: KindStore, key: string): void {
   const parsed = parseSchemaKey(key);
   const { db } = store;
@@ -42,7 +46,7 @@ function holds(store: KindStore, key: string): void {
   if (parsed.kind === 'notnull') checkNotNull(db, parsed.table, parsed.id);
   else if (parsed.kind === 'fk') checkForeignKey(db, parsed.table, parsed.id);
   else if (parsed.kind === 'check') checkCheck(db, parsed.table, parsed.id);
-  else checkUnique(db, uniqueKeyOf(db, parsed));
+  else checkUnique(db, { ...uniqueKeyOf(db, parsed), where: claimedWhere(key) });
 }
 
 describe('every schema constraint holds on a fresh store and on a store migrated from v1', () => {
@@ -54,51 +58,89 @@ describe('every schema constraint holds on a fresh store and on a store migrated
 });
 
 describe('each schema runner fails on a connection that does not enforce its constraint', () => {
-  const loose = (): DatabaseSyncLike => {
+  const LOOSE = `
+    CREATE TABLE parent (id TEXT PRIMARY KEY NOT NULL);
+    CREATE TABLE child (
+      id INTEGER PRIMARY KEY,
+      name TEXT,
+      code TEXT,
+      parent_id TEXT REFERENCES parent(id),
+      level INTEGER NOT NULL DEFAULT 0 CHECK (level BETWEEN 0 AND 2)
+    );
+  `;
+  const CALLS = `
+    CREATE TABLE calls (id INTEGER PRIMARY KEY, sess TEXT NOT NULL, tool TEXT, turn INTEGER);
+    CREATE UNIQUE INDEX calls_tool ON calls(sess, tool) WHERE tool IS NOT NULL AND turn IS NOT NULL;
+    CREATE TABLE full_calls (id INTEGER PRIMARY KEY, sess TEXT NOT NULL, tool TEXT, turn INTEGER);
+    CREATE UNIQUE INDEX full_calls_tool ON full_calls(sess, tool);
+    CREATE TABLE named (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE UNIQUE INDEX named_lower ON named(lower(name));
+  `;
+  const BLOCK_OPEN = '/'.concat('*');
+  const BLOCK_CLOSE = '*'.concat('/');
+
+  function withDb(sql: string, run: (db: DatabaseSyncLike) => void): void {
     const db = new DatabaseSync(':memory:');
-    db.exec(`
-      CREATE TABLE parent (id TEXT PRIMARY KEY NOT NULL);
-      CREATE TABLE child (
-        id INTEGER PRIMARY KEY,
-        name TEXT,
-        code TEXT,
-        parent_id TEXT REFERENCES parent(id),
-        level INTEGER NOT NULL DEFAULT 0 CHECK (level BETWEEN 0 AND 2)
-      );
-    `);
-    return db;
-  };
+    try {
+      db.exec(sql);
+      run(db);
+    } finally {
+      db.close();
+    }
+  }
 
   it('fails the NOT NULL and key runners on a table that lacks the constraint', () => {
-    const db = loose();
-    expect(() => checkNotNull(db, 'child', 'name')).toThrow();
-    expect(() => checkUnique(db, { table: 'child', parts: ['code'], where: '1' })).toThrow();
-    db.close();
+    withDb(LOOSE, (db) => {
+      expect(() => checkNotNull(db, 'child', 'name')).toThrow();
+      expect(() => checkUnique(db, { table: 'child', parts: ['code'], where: '1' })).toThrow();
+    });
+  });
+
+  it('passes the key runner on a partial index, and fails it on a full index the claim calls partial', () => {
+    withDb(CALLS, (db) => {
+      const claimed = 'tool IS NOT NULL AND turn IS NOT NULL';
+      const partial = uniqueKeyOf(db, parseSchemaKey('schema:calls:unique-index:calls_tool'));
+      expect(partial.where).toBe(claimed);
+      expect(checkUnique(db, partial).outside).toBeGreaterThan(0);
+      const full = uniqueKeyOf(db, parseSchemaKey('schema:full_calls:unique-index:full_calls_tool'));
+      expect(() => checkUnique(db, { ...full, where: claimed })).toThrow();
+    });
+  });
+
+  it('passes the key runner on an expression index, whose error names the index', () => {
+    withDb(CALLS, (db) => {
+      const key = uniqueKeyOf(db, parseSchemaKey('schema:named:unique-index:named_lower'));
+      expect(key.parts).toEqual(['lower(name)']);
+      expect(checkUnique(db, key).refused).toBeGreaterThan(0);
+    });
   });
 
   it('passes the CHECK runner on a named CHECK, whose error names the constraint, and fails it with CHECK ignored', () => {
-    const db = new DatabaseSync(':memory:');
-    db.exec(
-      'CREATE TABLE gauge (id INTEGER PRIMARY KEY, level INTEGER CONSTRAINT level_range CHECK (level BETWEEN 0 AND 2))',
-    );
-    const level = hash8('level BETWEEN 0 AND 2');
-    expect(checkCheck(db, 'gauge', level)).toBeGreaterThan(0);
-    db.exec('PRAGMA ignore_check_constraints = ON');
-    expect(() => checkCheck(db, 'gauge', level)).toThrow();
-    db.close();
+    const gauge = `CREATE TABLE gauge (
+      id INTEGER PRIMARY KEY,
+      note TEXT DEFAULT 'CONSTRAINT quoted CHECK (1)',
+      ${BLOCK_OPEN} CONSTRAINT hidden CHECK (0) ${BLOCK_CLOSE}
+      level INTEGER CONSTRAINT level_range CHECK (level BETWEEN 0 AND 2)
+    )`;
+    withDb(gauge, (db) => {
+      const level = hash8('level BETWEEN 0 AND 2');
+      expect(checkCheck(db, 'gauge', level)).toBeGreaterThan(0);
+      db.exec('PRAGMA ignore_check_constraints = ON');
+      expect(() => checkCheck(db, 'gauge', level)).toThrow();
+    });
   });
 
   it('fails the foreign key runner with foreign keys off, and the CHECK runner with CHECK ignored', () => {
-    const db = loose();
-    db.exec('PRAGMA foreign_keys = OFF');
-    expect(() => checkForeignKey(db, 'child', 'parent_id->parent(id)')).toThrow();
-    db.exec('PRAGMA foreign_keys = ON');
-    expect(checkForeignKey(db, 'child', 'parent_id->parent(id)')).toBeGreaterThan(0);
-    const level = hash8('level BETWEEN 0 AND 2');
-    db.exec('PRAGMA ignore_check_constraints = ON');
-    expect(() => checkCheck(db, 'child', level)).toThrow();
-    db.exec('PRAGMA ignore_check_constraints = OFF');
-    expect(checkCheck(db, 'child', level)).toBeGreaterThan(0);
-    db.close();
+    withDb(LOOSE, (db) => {
+      db.exec('PRAGMA foreign_keys = OFF');
+      expect(() => checkForeignKey(db, 'child', 'parent_id->parent(id)')).toThrow();
+      db.exec('PRAGMA foreign_keys = ON');
+      expect(checkForeignKey(db, 'child', 'parent_id->parent(id)')).toBeGreaterThan(0);
+      const level = hash8('level BETWEEN 0 AND 2');
+      db.exec('PRAGMA ignore_check_constraints = ON');
+      expect(() => checkCheck(db, 'child', level)).toThrow();
+      db.exec('PRAGMA ignore_check_constraints = OFF');
+      expect(checkCheck(db, 'child', level)).toBeGreaterThan(0);
+    });
   });
 });
