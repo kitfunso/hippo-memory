@@ -211,11 +211,20 @@ describe.skipIf(ROOT)('a read-only settings.json', () => {
   it('removes the temp file when writing it fails, and writes the settings in place instead', () => {
     const file = seed();
     const open = fs.openSync.bind(fs);
+    const write = fs.writeFileSync.bind(fs);
+    const created: string[] = [];
+    let tempFd = -1;
     vi.spyOn(fs, 'openSync').mockImplementation((target, flags, mode) => {
+      const fd = open(target, flags, mode);
       if (String(target).endsWith('.tmp')) {
-        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+        created.push(String(target));
+        tempFd = fd;
       }
-      return open(target, flags, mode);
+      return fd;
+    });
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((dest, data, options) => {
+      if (dest === tempFd) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      write(dest, data, options);
     });
     syncBuiltinESMExports();
 
@@ -226,7 +235,8 @@ describe.skipIf(ROOT)('a read-only settings.json', () => {
       syncBuiltinESMExports();
     }
 
-    expect(fs.readdirSync(path.dirname(file)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    expect(created.length).toBeGreaterThan(0);
+    expect(created.filter((tmp) => fs.existsSync(tmp))).toEqual([]);
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.SessionEnd).toHaveLength(1);
   });
 });

@@ -342,6 +342,16 @@ describe('the progress cursor', () => {
     expect(turnsAfter(turns, '0:')).toEqual(turns);
   });
 
+  it('saves the cursor for a session id whose cursor file name is already at the 255-byte limit', () => {
+    const longId = 'a'.repeat(255 - '.cursor.json'.length);
+    const transcript = path.join(fake.home, 'transcripts', 'long.jsonl');
+    const lines: string[] = [];
+    saveTurnPosition(longId, transcript, turns, (line) => lines.push(line));
+    expect(lines).toEqual([]);
+    expect(loadTurnPosition(longId, transcript)).toBe(turnPosition(turns));
+    expect(fs.readdirSync(path.dirname(file(`.cursor.json`))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
   it('finds its place by the last turn read when a tail read drops earlier turns, and reads all when that turn is gone', () => {
     const position = turnPosition(turns.slice(0, 3));
     expect(turnsAfter(turns.slice(1), position)).toEqual(turns.slice(3));

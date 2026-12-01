@@ -906,7 +906,6 @@
   "tests/server/webhook-raw-bytes.server.test.ts": 2382,
   "tests/sharing/global-sync-reads.test.ts": 1379,
   "tests/sharing/shared.test.ts": 1026,
-  "tests/store/active-task-mirror-unchanged-read.test.ts": 400,
   "tests/store/add-tag-batch.test.ts": 749,
   "tests/store/agent-memories-race.process.test.ts": 2852,
   "tests/store/ambient-boundary-parity.test.ts": 755,
