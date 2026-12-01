@@ -66,7 +66,8 @@ function hookHeaders(req: IncomingMessage): HookHeaders {
 function keyReader(opts: ResolvedServeOptions): HippoStore {
   if (!opts.promptHook.builtInAuth) return opts.store;
   const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
-  return opts.promptHook.storesAt(opts.hippoRoot, { deadline, signal: opts.signal }).reader;
+  return opts.promptHook.storesAt(opts.promptHook.storeDir, { deadline, signal: opts.signal })
+    .reader;
 }
 
 export async function promptHookCaller(
@@ -134,7 +135,7 @@ async function hookTurnText(
   if (!isJsonString(cwd) || cwd.trim() === '') {
     throw new HttpError(400, 'the hook payload names no cwd');
   }
-  const target = hookTarget(cwd, opts.hippoRoot);
+  const target = hookTarget(cwd, opts.promptHook.storeDir);
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
   const hook = hookContext(scope);

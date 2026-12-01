@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
+import { DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { DeadlineError } from '../../src/base/util/deadline.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
@@ -40,17 +41,23 @@ function hookTurn(root: string, within: ClaudeHookTurn['recall']['within']): Cla
 }
 
 describe('claudeHookTurn recall', () => {
-  it('pauses recall after a recall that misses its deadline, even when the clock still reads inside the budget', async () => {
-    vi.stubEnv('HIPPO_HOME', makeRoot('hook-recall-late-home'));
-    const root = makeRoot('hook-recall-late', { config: RECALL_ON });
-    writeEntry(root, { ...createMemory(PIN), pinned: true });
-    const turn = hookTurn(root, () => {
-      throw new DeadlineError(1);
-    });
-    const text = await claudeHookTurn(apiCtx(root), turn);
-    expect(text).toContain(PIN);
-    expect(turn.recall.pause.paused(Date.now())).toBe(true);
-  });
+  it.each([
+    ['its own deadline', (): Error => new DeadlineError(1)],
+    ["a store worker's deadline", (): Error => new DeadlineExceededError('the store worker passed the deadline')],
+  ])(
+    'pauses recall after a recall that misses %s, even when the clock still reads inside the budget',
+    async (_missed, missed) => {
+      vi.stubEnv('HIPPO_HOME', makeRoot('hook-recall-late-home'));
+      const root = makeRoot('hook-recall-late', { config: RECALL_ON });
+      writeEntry(root, { ...createMemory(PIN), pinned: true });
+      const turn = hookTurn(root, () => {
+        throw missed();
+      });
+      const text = await claudeHookTurn(apiCtx(root), turn);
+      expect(text).toContain(PIN);
+      expect(turn.recall.pause.paused(Date.now())).toBe(true);
+    },
+  );
 
   it('a recall that fails sends the pins alone, and a pins read that fails fails the turn', async () => {
     vi.stubEnv('HIPPO_HOME', makeRoot('hook-recall-home'));

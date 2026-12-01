@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { sqliteServerRuntime } from '../../src/store/sqlite/runtime/server-runtime.js';
 import { globalStoresFor, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { onDb } from '../_helpers/store-worker-server.js';
 import { trySymlink } from '../_helpers/symlink.js';
 
 function workerThreads(): number {
@@ -15,6 +17,17 @@ function linkTo(root: string, label: string): string | null {
   return trySymlink(root, link, 'junction') ? link : null;
 }
 
+function retarget(link: string, root: string): void {
+  unlinkSync(link);
+  trySymlink(root, link, 'junction');
+}
+
+function armsIn(root: string, session: string): number {
+  return onDb(root, (db) =>
+    Number(db.prepare('SELECT count(*) AS n FROM token_ledger WHERE session_id = ?').get(session)?.['n']),
+  );
+}
+
 describe('the store pools a server opens on one hippo.db', () => {
   it('gives the prompt hook writer the served pool for its own root, whatever path names the root', async ({
     skip,
@@ -24,10 +37,28 @@ describe('the store pools a server opens on one hippo.db', () => {
     if (link === null) return skip('this machine cannot make a folder link');
     const runtime = sqliteServerRuntime(link);
     try {
-      await runtime.hookStores(link, {}).writer.ledger.pilotArm('default', 's-own', 1, { write: true });
+      await runtime.store.ledger?.pilotArm('default', 's-served', 1, { write: true });
       const threads = workerThreads();
-      await runtime.hookStores(real, {}).writer.ledger.pilotArm('default', 's-hook', 1, { write: true });
-      expect(workerThreads()).toBe(threads);
+      await runtime.hookStores(link, {}).writer.ledger.pilotArm('default', 's-link', 1, { write: true });
+      await runtime.hookStores(real, {}).writer.ledger.pilotArm('default', 's-real', 1, { write: true });
+      expect({ served: armsIn(real, 's-served'), threads: workerThreads() }).toEqual({ served: 1, threads });
+    } finally {
+      await runtime.close(0);
+    }
+  });
+
+  it('books a hook for another store in that store after the link the server started through moves to it', async ({
+    skip,
+  }) => {
+    const real = makeRoot('served-start');
+    const other = makeRoot('served-other');
+    const link = linkTo(real, 'served-start-link');
+    if (link === null) return skip('this machine cannot make a folder link');
+    const runtime = sqliteServerRuntime(link);
+    try {
+      retarget(link, other);
+      await runtime.hookStores(other, {}).writer.ledger.pilotArm('default', 's-other', 1, { write: true });
+      expect([armsIn(real, 's-other'), armsIn(other, 's-other')]).toEqual([0, 1]);
     } finally {
       await runtime.close(0);
     }
@@ -41,6 +72,39 @@ describe('the store pools a server opens on one hippo.db', () => {
     const stores = globalStoresFor(served, {});
     try {
       expect(stores.open(link)).toBe(stores.open(real));
+    } finally {
+      await stores.close();
+      await served.close();
+    }
+  });
+
+  it('keeps a pool on the folder it opened in after the link it came through moves', async ({ skip }) => {
+    const real = makeRoot('pools-moved');
+    const link = linkTo(real, 'pools-moved-link');
+    if (link === null) return skip('this machine cannot make a folder link');
+    const served = workerSqliteStore(makeRoot('pools-moved-served'));
+    const stores = globalStoresFor(served, {});
+    try {
+      stores.open(link);
+      renameSync(link, `${link}-moved`);
+      await stores.open(real).ledger.pilotArm('default', 's-moved', 1, { write: true });
+      expect({ booked: armsIn(real, 's-moved'), atLink: existsSync(link) }).toEqual({ booked: 1, atLink: false });
+    } finally {
+      await stores.close();
+      await served.close();
+    }
+  });
+
+  it('keeps one pool for a store folder under a link that is made after the pool opens', async ({ skip }) => {
+    const parent = makeRoot('pools-later', { init: false });
+    const link = linkTo(parent, 'pools-later-link');
+    if (link === null) return skip('this machine cannot make a folder link');
+    const served = workerSqliteStore(makeRoot('pools-later-served'));
+    const stores = globalStoresFor(served, {});
+    try {
+      const before = stores.open(join(link, 'global'));
+      mkdirSync(join(parent, 'global'));
+      expect(stores.open(join(link, 'global'))).toBe(before);
     } finally {
       await stores.close();
       await served.close();

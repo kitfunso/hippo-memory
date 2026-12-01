@@ -8,7 +8,7 @@ import {
   isGlobalStoreRoot,
   isInitialized,
 } from '../../host/project-identity.js';
-import { realpathOrResolve, sameRealPath } from '../../host/real-path.js';
+import { realpathOrResolve } from '../../host/real-path.js';
 import {
   listRegisteredWorkspaces,
   normalizeWorkspace,
@@ -57,19 +57,19 @@ function listedStore(storeDir: string, globalRoot: string): string {
 const OTHER_FOLDER =
   'only a server on the global store answers a prompt from another folder; this server serves';
 
-function servedProject(project: string | null, servedRoot: string, globalRoot: string): HookTarget {
-  if (project !== null && sameRealPath(project, servedRoot)) {
-    return { root: realpathOrResolve(servedRoot), globalRoot };
+function servedProject(project: string | null, servedDir: string, globalRoot: string): HookTarget {
+  if (project !== null && realpathOrResolve(project) === servedDir) {
+    return { root: servedDir, globalRoot };
   }
-  throw new HttpError(403, `${OTHER_FOLDER} ${servedRoot}`);
+  throw new HttpError(403, `${OTHER_FOLDER} ${servedDir}`);
 }
 
-export function hookTarget(cwd: string, servedRoot: string): HookTarget | null {
+export function hookTarget(cwd: string, servedDir: string): HookTarget | null {
   const globalRoot = hippoHomeDir();
   const found = findHippoStoreDir(cwd);
   const project =
     found !== null && isInitialized(found) && !isGlobalStoreRoot(found) ? found : null;
-  if (!isGlobalStoreRoot(servedRoot)) return servedProject(project, servedRoot, globalRoot);
+  if (!isGlobalStoreRoot(servedDir)) return servedProject(project, servedDir, globalRoot);
   if (project !== null) return { root: listedStore(project, globalRoot), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

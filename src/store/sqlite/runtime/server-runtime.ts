@@ -17,7 +17,7 @@ import {
   storeForRequest,
   workerSqliteStore,
 } from './worker-store.js';
-import { sameRealPath } from '../../../host/real-path.js';
+import { realpathOfNearest } from '../../../host/real-path.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import type { RequestStores } from '../../../db/index.js';
 import type { RequestLimits } from '../../../base/util/request-scope.js';
@@ -39,6 +39,7 @@ export interface HookStores {
 /** The served store and what a listener calls around each response; close() ends it all, the
  * held connection last. */
 export interface SqliteServerRuntime extends Omit<StoreHolder, 'release'> {
+  readonly storeDir: string;
   readonly store: HippoStore;
   /** The Host this server root keeps for its life; its ports and every reach share it. */
   readonly host: Host;
@@ -91,6 +92,7 @@ async function settleDetached(runtime: StoreRuntime, withinMs: number): Promise<
 }
 
 interface ServedStore {
+  readonly storeDir: string;
   readonly store: HippoStore;
   readonly own?: HippoStore & StoreGroups;
 }
@@ -100,9 +102,10 @@ function servedStore(
   given: HippoStore | undefined,
   rules: ExecutorOptions,
 ): ServedStore {
-  if (given !== undefined) return { store: given };
-  const own = workerSqliteStore(hippoRoot, createSqliteExecutor(hippoRoot, rules), rules);
-  return { store: own, own };
+  const storeDir = realpathOfNearest(hippoRoot);
+  if (given !== undefined) return { storeDir, store: given };
+  const own = workerSqliteStore(storeDir, createSqliteExecutor(storeDir, rules), rules);
+  return { storeDir, store: own, own };
 }
 
 interface HookPools {
@@ -134,21 +137,22 @@ export function sqliteServerRuntime(
   // share its checkpoint state, and a CLI root's runtime ends with its command.
   const runtime = new StoreRuntime();
   const rules = { ...executorOpts, runtime };
-  const { store, own } = servedStore(hippoRoot, given, rules);
+  const { storeDir, store, own } = servedStore(hippoRoot, given, rules);
   const globalStores = globalStoresFor(store, rules);
   const readers = readerStoresFor(store, rules);
   const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
   const writerAt = (root: string): HippoStore & StoreGroups =>
-    own !== undefined && sameRealPath(root, hippoRoot) ? own : globalStores.open(root);
-  const holder = createStoreHolder(hippoRoot, store, runtime);
+    own !== undefined && realpathOfNearest(root) === storeDir ? own : globalStores.open(root);
+  const holder = createStoreHolder(storeDir, store, runtime);
   return {
+    storeDir,
     store,
     host,
     onHippoDb: isHippoDbStore(store),
     storeFor: boundToRequest,
     reachOf: (shared, limits, session) =>
       sqliteReach({
-        hippoRoot,
+        hippoRoot: storeDir,
         store,
         shared,
         openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),

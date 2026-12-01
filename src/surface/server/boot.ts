@@ -438,6 +438,7 @@ function promptHookOf(
   runtime: ServerRuntime,
 ): ResolvedServeOptions['promptHook'] {
   return {
+    storeDir: runtime.storeDir,
     storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
     host: runtime.host,
     builtInAuth: runtime.onHippoDb && opts.store === undefined,

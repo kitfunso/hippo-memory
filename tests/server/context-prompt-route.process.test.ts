@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { adminActor, authCreate, authCreateHookKey } from '../../src/api/index.js';
@@ -564,6 +564,28 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const refused = await refusal(await turn(served, payload(other, 's-2')));
     expect(refused).toEqual({ status: 403, text: expect.stringContaining('only a server on the global store') });
     expect(refused.text).not.toContain('the other project pin');
+  });
+
+  it('a server started through a folder link refuses the link once it points at another store, and books nothing in either', async () => {
+    const w = await world();
+    const own = project(w, 'served-start');
+    const other = project(w, 'served-moved-to');
+    const link = join(within(w, 'served-link'), 'linked');
+    if (!trySymlink(own, link, 'junction')) return;
+    pin(join(own, '.hippo'), 'the served project pin');
+    pin(join(other, '.hippo'), 'the other project pin');
+    const served = {
+      ...w,
+      server: await start(join(link, '.hippo')),
+      hookKey: await mintKey(join(own, '.hippo'), true),
+    };
+    expect(await contextOf(await turn(served, payload(own)))).toContain('the served project pin');
+    unlinkSync(link);
+    expect(trySymlink(other, link, 'junction')).toBe(true);
+    const refused = await refusal(await turn(served, payload(link, 's-2')));
+    expect(refused.status, refused.text).toBe(403);
+    expect(refused.text).not.toContain('the other project pin');
+    expect([ledgerRows(join(own, '.hippo'), 's-2'), ledgerRows(join(other, '.hippo'), 's-2')]).toEqual([[], []]);
   });
 
   it.skipIf(process.platform === 'win32')(
