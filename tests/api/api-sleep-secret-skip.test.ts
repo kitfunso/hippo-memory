@@ -17,14 +17,6 @@ import { getGlobalRoot } from '../../src/host/global-store.js';
 import { makeStore, makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-import type { CreateMemoryOptions } from '../../src/base/memory/entry.js';
-
-const createMemoryOptions = (o: Partial<CreateMemoryOptions> = {}): Partial<CreateMemoryOptions> => ({
-  baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-  pinned: true,
-  tags: ['error', 'gotcha'],
-  ...o,
-});
 
 const { writeEntry, apiCtx } = sessionPerTest();
 
@@ -44,8 +36,24 @@ describe('api.sleep secretSkipped counter', () => {
     globalTmp = makeRoot('sleep-secretskip-global', { init: false });
     vi.stubEnv('HIPPO_HOME', globalTmp);
 
-    writeEntry(hippoRoot, createMemory(SECRET_ROW, createMemoryOptions({ tenantId: 'default' })));
-    writeEntry(hippoRoot, createMemory(CLEAN_ROW, createMemoryOptions({ tenantId: 'default' })));
+    writeEntry(
+      hippoRoot,
+      createMemory(SECRET_ROW, {
+        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+        pinned: true,
+        tags: ['error', 'gotcha'],
+        tenantId: 'default',
+      }),
+    );
+    writeEntry(
+      hippoRoot,
+      createMemory(CLEAN_ROW, {
+        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+        pinned: true,
+        tags: ['error', 'gotcha'],
+        tenantId: 'default',
+      }),
+    );
 
     ctx = apiCtx(hippoRoot, 'default', adminActor('test:secret-skip'));
   });

@@ -24,13 +24,14 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import type { Overrides } from '../_helpers/factory-overrides.js';
 
-const gitHubRepository = <O extends Partial<Omit<GitHubRepository, 'full_name' | 'owner'>>>({
+const gitHubRepository = <O extends Partial<Omit<GitHubRepository, 'full_name' | 'private' | 'owner'>>>({
   full_name,
+  private: privateValue,
   owner,
   ...o
-}: Pick<GitHubRepository, 'full_name' | 'owner'> & Overrides<GitHubRepository, O>): GitHubRepository => ({
+}: Pick<GitHubRepository, 'full_name' | 'private' | 'owner'> & Overrides<GitHubRepository, O>): GitHubRepository => ({
   full_name,
-  private: false,
+  private: privateValue,
   owner,
   name: 'demo',
   ...o,
@@ -43,7 +44,7 @@ const ctx = (root: string): FullContext => apiCtx(root, 'default', { subject: 'c
 function makeIssueEvent(overrides: Partial<GitHubIssueEvent['issue']> = {}): GitHubIssueEvent {
   return {
     action: 'opened',
-    repository: gitHubRepository({ full_name: 'acme/demo', owner: { login: 'acme' } }),
+    repository: gitHubRepository({ full_name: 'acme/demo', private: false, owner: { login: 'acme' } }),
     issue: {
       number: 42,
       title: 'Bug: thing broke',
@@ -58,7 +59,7 @@ function makeIssueEvent(overrides: Partial<GitHubIssueEvent['issue']> = {}): Git
 function makeIssueCommentEvent(): GitHubIssueCommentEvent {
   return {
     action: 'created',
-    repository: gitHubRepository({ full_name: 'acme/demo', owner: { login: 'acme' } }),
+    repository: gitHubRepository({ full_name: 'acme/demo', private: false, owner: { login: 'acme' } }),
     issue: { number: 42 },
     comment: {
       id: 999,
@@ -72,7 +73,7 @@ function makeIssueCommentEvent(): GitHubIssueCommentEvent {
 function makePullRequestEvent(): GitHubPullRequestEvent {
   return {
     action: 'opened',
-    repository: gitHubRepository({ full_name: 'acme/demo', owner: { login: 'acme' } }),
+    repository: gitHubRepository({ full_name: 'acme/demo', private: false, owner: { login: 'acme' } }),
     pull_request: {
       number: 7,
       title: 'Fix bug 42',
@@ -86,7 +87,7 @@ function makePullRequestEvent(): GitHubPullRequestEvent {
 function makePrReviewCommentEvent(): GitHubPullRequestReviewCommentEvent {
   return {
     action: 'created',
-    repository: gitHubRepository({ full_name: 'acme/demo', owner: { login: 'acme' } }),
+    repository: gitHubRepository({ full_name: 'acme/demo', private: false, owner: { login: 'acme' } }),
     pull_request: { number: 7 },
     comment: {
       id: 12345,
@@ -206,7 +207,7 @@ describe('ingestEvent', () => {
   it('3. empty body skip: returns skipped, log row has memory_id=NULL, replay returns duplicate', async () => {
     const payload: GitHubIssueEvent = {
       action: 'opened',
-      repository: gitHubRepository({ full_name: 'acme/demo', owner: { login: 'acme' } }),
+      repository: gitHubRepository({ full_name: 'acme/demo', private: false, owner: { login: 'acme' } }),
       issue: {
         number: 42,
         title: '',
