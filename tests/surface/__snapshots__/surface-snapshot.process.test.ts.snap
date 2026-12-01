@@ -1163,7 +1163,7 @@ exports[`surface a caller can see > pins each CLI verb with its aliases and the 
 ]
 `;
 
-exports[`surface a caller can see > pins each HTTP route in dispatch order, without its handler 1`] = `
+exports[`surface a caller can see > pins each HTTP route of /v1 and the host in dispatch order, without its handler 1`] = `
 {
   "host": {
     "health": {

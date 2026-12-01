@@ -16,13 +16,14 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gitEnv } from '../lib/git-env.mjs';
 import {
   advance,
+  entryProblems,
   isReplayable,
   LEDGER_FILE,
   patchFiles,
   PLANTS_FILE,
-  pinProblems,
   protectedFiles,
   readLedger,
   readPlants,
@@ -31,6 +32,7 @@ import {
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
+const REPORTER = fileURLToPath(new URL('./replay-reporter.mjs', import.meta.url));
 const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const BUILD_STEPS = {
   none: [],
@@ -41,29 +43,30 @@ const BUILD_STEPS = {
   ],
 };
 
-function run(command, args, cwd) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST')));
-  const options = { cwd, env, encoding: 'utf8', timeout: PHASE_TIMEOUT_MS, maxBuffer: 256 * 1024 * 1024 };
+function run(command, args, cwd, timeoutMs = PHASE_TIMEOUT_MS) {
+  const env = Object.fromEntries(Object.entries(gitEnv()).filter(([key]) => !key.startsWith('VITEST')));
+  const options = { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 };
   const done =
     command === NPM && process.platform === 'win32'
       ? spawnSync([command, ...args].join(' '), { ...options, shell: true })
       : spawnSync(command, args, options);
   const text = `${done.stdout ?? ''}${done.stderr ?? ''}`.trim();
   const tail = text.split('\n').slice(-6).join('\n');
-  return { ok: done.status === 0 && !done.error, status: done.status, error: done.error, tail };
+  const { status, signal, error } = done;
+  return { ok: status === 0 && !error, status, signal, error, tail };
 }
 
 function listFiles(root) {
   const out = spawnSync('git', ['-C', root, 'ls-files', '-z', '-c', '-o', '--exclude-standard'], {
     encoding: 'utf8',
+    env: gitEnv(),
     maxBuffer: 256 * 1024 * 1024,
   });
   if (out.status !== 0) throw new Error(`git ls-files failed in ${root}: ${out.stderr.trim()}`);
   return out.stdout.split('\0').filter(Boolean);
 }
 
-function snapshot(root, modules) {
-  const dest = mkdtempSync(join(tmpdir(), 'hippo-replay-'));
+function copyTree(root, modules, dest) {
   const made = new Set([dest]);
   for (const file of listFiles(root)) {
     const from = join(root, file);
@@ -76,7 +79,17 @@ function snapshot(root, modules) {
     copyFileSync(from, to);
   }
   if (existsSync(modules)) symlinkSync(modules, join(dest, 'node_modules'), 'junction');
-  return dest;
+}
+
+function snapshot(root, modules) {
+  const dest = mkdtempSync(join(tmpdir(), 'hippo-replay-'));
+  try {
+    copyTree(root, modules, dest);
+    return dest;
+  } catch (err) {
+    drop(dest);
+    throw err;
+  }
 }
 
 function unlink(link) {
@@ -93,9 +106,9 @@ function drop(dest) {
   rmSync(dest, { recursive: true, force: true });
 }
 
-function build(dest, kind) {
+function build(dest, kind, timeoutMs) {
   for (const [command, ...args] of BUILD_STEPS[kind]) {
-    const step = run(command, args, dest);
+    const step = run(command, args, dest, timeoutMs);
     if (!step.ok) return { ok: false, detail: `${command} ${args.join(' ')} failed: ${step.tail}` };
   }
   return { ok: true, detail: '' };
@@ -146,6 +159,8 @@ function setup(kind, detail) {
   return { result: 'SETUP', kind, detail };
 }
 
+const firstLine = (text) => String(text ?? '').split('\n')[0];
+
 function counterexampleOf(messages) {
   const text = (messages ?? []).join('\n');
   const found = /smallest failing input: ([\s\S]*?)(?:\n(?=\S)|$)/.exec(text);
@@ -163,58 +178,83 @@ function readReport(file) {
 }
 
 function judgePlantFailure(failed, plant) {
-  const messages = failed.failureMessages ?? [];
+  const messages = failed.errors ?? [];
   if (messages.join('\n').includes(plant.failure)) return { result: 'FAIL', detail: counterexampleOf(messages) };
-  const first = (messages[0] ?? 'no message').split('\n')[0];
-  return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${first}`);
+  return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${firstLine(messages[0])}`);
 }
 
-function judge(report, plant, phase) {
-  const file = report.testResults?.find((entry) => entry.name.replaceAll('\\', '/').endsWith(plant.owner));
-  if (!file) return setup('setup', `vitest reported no result for ${plant.owner}`);
-  const tests = file.assertionResults ?? [];
-  if (tests.length === 0) {
-    return setup('setup', `owner test did not load: ${String(file.message ?? '').split('\n')[0]}`);
-  }
-  const pinned = tests.filter((test) => test.title === plant.assertion);
+function runFault(report, owner, plant, exit) {
+  const unhandled = report.unhandled ?? [];
+  if (unhandled.length > 0) return `vitest caught an error outside any test: ${firstLine(unhandled[0])}`;
+  if (!owner) return `vitest reported no result for ${plant.owner}`;
+  const outside = [...(owner.errors ?? []), ...(owner.suiteErrors ?? [])];
+  if ((owner.tests ?? []).length === 0) return `owner test did not load: ${firstLine(outside[0])}`;
+  if (outside.length > 0) return `${plant.owner} failed outside its tests: ${firstLine(outside[0])}`;
+  const red = owner.tests.some((test) => test.state === 'failed');
+  const ended = red ? 'failed' : 'passed';
+  const fileEnded = owner.state === ended || (!red && owner.state === 'skipped');
+  if (fileEnded && report.reason === ended && (exit === 0) === !red) return null;
+  const tests = red ? 'a test failed' : 'no test failed';
+  return `vitest ended ${report.reason} with exit code ${exit} and ${plant.owner} ${owner.state}, but ${tests}`;
+}
+
+function judge(report, plant, phase, exit) {
+  const owner = report.modules?.find((entry) => String(entry.id).replaceAll('\\', '/').endsWith(`/${plant.owner}`));
+  const fault = runFault(report, owner, plant, exit);
+  if (fault) return setup('setup', fault);
+  const pinned = owner.tests.filter((test) => test.title === plant.assertion);
   if (pinned.length !== 1) {
     return setup('setup', `${pinned.length} tests titled "${plant.assertion}" in ${plant.owner}, expected 1`);
   }
-  const checked = phase === 'plant' ? pinned : tests;
-  const failed = checked.find((test) => test.status === 'failed');
+  const checked = phase === 'plant' ? pinned : owner.tests;
+  const failed = checked.find((test) => test.state === 'failed');
   if (failed && phase === 'plant') return judgePlantFailure(failed, plant);
-  if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.failureMessages) };
-  const skipped = pinned.find((test) => test.status !== 'passed');
-  return skipped
-    ? setup('setup', `test "${skipped.title}" ${skipped.status}, not run`)
-    : { result: 'PASS', detail: '' };
+  if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.errors) };
+  const skipped = pinned.find((test) => test.state !== 'passed');
+  return skipped ? setup('setup', `test "${skipped.title}" ${skipped.state}, not run`) : { result: 'PASS', detail: '' };
 }
 
-function runOwner(dest, plant, phase) {
+function stopped(done, timeoutMs) {
+  if (done.error?.code === 'ETIMEDOUT') return `vitest ran past ${timeoutMs / 1000} s and was stopped`;
+  if (done.error) return `vitest did not run: ${done.error.message}`;
+  if (done.signal) return `vitest was stopped by ${done.signal}`;
+  return done.status === null ? 'vitest ended with no exit code' : null;
+}
+
+function runOwner(dest, plant, phase, timeoutMs) {
   const out = join(dest, `.replay-${phase}.json`);
   rmSync(out, { force: true });
   const vitest = join(dest, 'node_modules', 'vitest', 'vitest.mjs');
-  const done = run(process.execPath, [vitest, 'run', plant.owner, '--reporter=json', `--outputFile=${out}`], dest);
+  const args = [vitest, 'run', plant.owner, `--reporter=${REPORTER}`, `--outputFile=${out}`];
+  const done = run(process.execPath, args, dest, timeoutMs);
+  const halted = stopped(done, timeoutMs);
+  if (halted) return setup('setup', halted);
   const report = readReport(out);
-  return report === null ? setup('setup', `vitest wrote no report: ${done.tail}`) : judge(report, plant, phase);
+  return report === null
+    ? setup('setup', `vitest wrote no report: ${done.tail}`)
+    : judge(report, plant, phase, done.status);
 }
 
-function runPlantPhase(root, ctx, plant) {
-  const dest = snapshot(root, ctx.modules);
+function runPlantPhase(ctx, plant) {
+  const dest = snapshot(ctx.root, ctx.modules);
   try {
-    const patched = applyPatch(dest, join(root, plant.patch), plant);
+    const patched = applyPatch(dest, join(ctx.root, plant.patch), plant);
     if (!patched.ok) return setup('patch', patched.detail);
-    const built = build(dest, plant.build);
+    const built = build(dest, plant.build, ctx.timeoutMs);
     if (!built.ok) return setup('build', built.detail);
-    return runOwner(dest, plant, 'plant');
+    return runOwner(dest, plant, 'plant', ctx.timeoutMs);
   } finally {
     drop(dest);
   }
 }
 
-function cleanBuild(ctx, kind) {
-  if (!ctx.builds.has(kind)) ctx.builds.set(kind, build(ctx.clean, kind));
-  return ctx.builds.get(kind);
+function cleanTree(ctx, kind) {
+  if (!ctx.cleans.has(kind)) {
+    const tree = { dest: snapshot(ctx.root, ctx.modules), built: { ok: false, detail: 'the build did not run' } };
+    ctx.cleans.set(kind, tree);
+    tree.built = build(tree.dest, kind, ctx.timeoutMs);
+  }
+  return ctx.cleans.get(kind);
 }
 
 function verdictOf(clean, plant, restore) {
@@ -225,17 +265,28 @@ function verdictOf(clean, plant, restore) {
   return restore?.result === 'PASS' ? 'proved' : 'fail';
 }
 
-function replayPlant(root, ctx, plant) {
-  const built = cleanBuild(ctx, plant.build);
-  const clean = built.ok ? runOwner(ctx.clean, plant, 'clean') : setup('build', built.detail);
+function replayPlant(ctx, plant) {
+  const tree = cleanTree(ctx, plant.build);
+  const clean = tree.built.ok ? runOwner(tree.dest, plant, 'clean', ctx.timeoutMs) : setup('build', tree.built.detail);
   if (clean.result !== 'PASS') return { clean, plant: null, restore: null, verdict: verdictOf(clean, null, null) };
-  const planted = runPlantPhase(root, ctx, plant);
-  const restore = planted.result === 'FAIL' ? runOwner(ctx.clean, plant, 'restore') : null;
+  const planted = runPlantPhase(ctx, plant);
+  const restore = planted.result === 'FAIL' ? runOwner(tree.dest, plant, 'restore', ctx.timeoutMs) : null;
   return { clean, plant: planted, restore, verdict: verdictOf(clean, planted, restore) };
 }
 
 function missing(id, why) {
   return { id, behaviour: '', state: null, clean: setup('setup', why), plant: null, restore: null, verdict: 'setup' };
+}
+
+function replayRow(ctx, { plants, rows }, id) {
+  const plant = plants.find((entry) => entry.id === id);
+  const row = rows.get(id);
+  if (!plant || !row) return missing(id, `no plant or no ledger row for ${id}; see ${PLANTS_FILE} and ${LEDGER_FILE}`);
+  if (!isReplayable(row)) return missing(id, `row ${id} is ${row.state}, which has no plant to replay`);
+  const problems = entryProblems(plant, row);
+  if (problems.length > 0) return missing(id, problems.join('; '));
+  const { behaviour, state } = row;
+  return { id, behaviour, state, build: plant.build, owner: plant.owner, ...replayPlant(ctx, plant) };
 }
 
 function select(root, ids) {
@@ -272,43 +323,23 @@ function keepLedger(ledger, rows, results, plants) {
 }
 
 function replay(root, ids, opts = {}) {
-  const { ledger, plants, rows, wanted } = select(root, ids);
+  const chosen = select(root, ids);
+  const { ledger, plants, rows, wanted } = chosen;
   const modules = resolve(opts.modules ?? join(root, 'node_modules'));
-  const ctx = { modules, clean: snapshot(root, modules), builds: new Map() };
+  const ctx = { root, modules, timeoutMs: opts.timeoutMs ?? PHASE_TIMEOUT_MS, cleans: new Map() };
   const results = [];
   try {
-    for (const id of wanted) {
-      const plant = plants.find((entry) => entry.id === id);
-      const row = rows.get(id);
-      if (!plant || !row) {
-        results.push(missing(id, `no plant or no ledger row for ${id}; see ${PLANTS_FILE} and ${LEDGER_FILE}`));
-        continue;
-      }
-      if (!isReplayable(row)) {
-        results.push(missing(id, `row ${id} is ${row.state}, which has no plant to replay`));
-        continue;
-      }
-      const pins = pinProblems(plant);
-      if (pins.length > 0) {
-        results.push(missing(id, pins.join('; ')));
-        continue;
-      }
-      const phases = replayPlant(root, ctx, plant);
-      results.push({
-        id,
-        behaviour: row.behaviour,
-        state: row.state,
-        build: plant.build,
-        owner: plant.owner,
-        ...phases,
-      });
-    }
+    for (const id of wanted) results.push(replayRow(ctx, chosen, id));
   } finally {
-    drop(ctx.clean);
+    for (const { dest } of ctx.cleans.values()) drop(dest);
   }
+  const others =
+    ids.length > 0
+      ? []
+      : [...rows.values()].filter((row) => !wanted.includes(row.id)).map(({ id, state }) => ({ id, state }));
   const kept = opts.write ? keepLedger(ledger, rows, results, plants) : { changed: false, notes: {} };
   if (kept.changed) writeLedger(root, ledger);
-  return { results, notes: kept.notes, written: kept.changed };
+  return { results, others, notes: kept.notes, written: kept.changed };
 }
 
 const LEDGER_WORD = { proved: 'proved', stuck: 'stuck', fail: 'not proved', setup: 'setup error, not proved' };
@@ -339,18 +370,27 @@ function formatResult(result) {
   return out.join('\n');
 }
 
+function secondsOf(text) {
+  const seconds = Number(text);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error(`--timeout takes a number of seconds over 0, not ${text}`);
+  }
+  return seconds * 1000;
+}
+
 function parseArgs(argv) {
-  const opts = { ids: [], json: false, write: false, root: null, modules: null };
+  const opts = { ids: [], json: false, write: false, root: null, modules: null, timeoutMs: PHASE_TIMEOUT_MS };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--json') opts.json = true;
     else if (arg === '--write') opts.write = true;
     else if (arg === '--root' && argv[i + 1]) opts.root = resolve(argv[++i]);
     else if (arg === '--node-modules' && argv[i + 1]) opts.modules = resolve(argv[++i]);
+    else if (arg === '--timeout' && argv[i + 1]) opts.timeoutMs = secondsOf(argv[++i]);
     else if (/^DI?-\d{4}$/.test(arg)) opts.ids.push(arg);
     else {
       throw new Error(
-        `unknown argument ${arg}; use ids like D-0001, --json, --write, --root <dir>, --node-modules <dir>`,
+        `unknown argument ${arg}; use ids like D-0001, --json, --write, --root <dir>, --node-modules <dir>, --timeout <seconds>`,
       );
     }
   }
@@ -358,8 +398,9 @@ function parseArgs(argv) {
 }
 
 function headOf(root) {
-  const head = spawnSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' });
-  const dirty = spawnSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' });
+  const env = gitEnv();
+  const head = spawnSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', env });
+  const dirty = spawnSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8', env });
   const sha = head.status === 0 ? head.stdout.trim() : 'no commit';
   return dirty.stdout.trim() === '' ? sha : `${sha}+changes`;
 }
@@ -369,20 +410,27 @@ function exitCodeOf(results) {
   return results.every((result) => result.verdict === 'proved') ? 0 : 1;
 }
 
+function printText(commit, done) {
+  console.log(`replay at ${commit}`);
+  if (done.results.length === 0) console.log(`no plant to replay; see ${PLANTS_FILE}`);
+  for (const result of done.results) console.log(formatResult(result));
+  for (const other of done.others) console.log(`${other.id.padEnd(9)}${other.state}, no plant to replay`);
+  if (done.others.length > 0) {
+    const proved = done.results.filter((result) => result.verdict === 'proved').length;
+    console.log(`${proved} of ${done.results.length + done.others.length} ledger rows proved`);
+  }
+  for (const note of Object.values(done.notes)) console.log(`         ${note}`);
+  if (done.written) console.log(`wrote ${LEDGER_FILE}`);
+  console.log('patch, build, setup errors and failures that are not the pinned one report apart from FAIL');
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const root = opts.root ?? fileURLToPath(new URL('../../', import.meta.url));
   const commit = headOf(root);
-  const done = replay(root, opts.ids, { write: opts.write, modules: opts.modules });
+  const done = replay(root, opts.ids, { write: opts.write, modules: opts.modules, timeoutMs: opts.timeoutMs });
   if (opts.json) console.log(JSON.stringify({ commit, ...done }));
-  else {
-    console.log(`replay at ${commit}`);
-    if (done.results.length === 0) console.log(`no plant to replay; see ${PLANTS_FILE}`);
-    for (const result of done.results) console.log(formatResult(result));
-    for (const note of Object.values(done.notes)) console.log(`         ${note}`);
-    if (done.written) console.log(`wrote ${LEDGER_FILE}`);
-    console.log('patch, build, setup errors and failures that are not the pinned one report apart from FAIL');
-  }
+  else printText(commit, done);
   process.exitCode = done.results.length === 0 ? 2 : exitCodeOf(done.results);
 }
 

@@ -40,7 +40,7 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 
 ## Add a plant
 
-1. Make the patch in a disposable worktree, never in your own tree: `git worktree add --detach ../plant-<id>`, take the fix out of the source there in the smallest change that brings the old behaviour back, run `git -C ../plant-<id> diff -- <files> > tests/property/plants/<id>.patch`, then `git worktree remove --force ../plant-<id>`. A patch may change source files only. It may not change the owner test, a test setup file, `vitest*.config.*`, `scripts/lib/test-*` or anything under `tests/`, and the replay refuses one that does. The paths come from `git apply --numstat`, both sides of a rename and quoted non-ASCII names included, so a name `git diff` quotes cannot hide.
+1. Make the patch in a disposable worktree, never in your own tree: `git worktree add --detach ../plant-<id>`, take the fix out of the source there in the smallest change that brings the old behaviour back, run `git -C ../plant-<id> diff -- <files> > tests/property/plants/<id>.patch`, then `git worktree remove --force ../plant-<id>`. A patch may change source files only. It may not change the owner test, a test setup file, `vitest*.config.*`, `scripts/lib/test-*`, `scripts/defects/`, a `package.json`, a `tsconfig*.json` or anything under `tests/`, and the replay refuses one that does. The paths come from the patch headers, read as `git apply` reads them: the `diff --git` line, both sides of a rename or a copy, the `---` and `+++` lines and quoted non-ASCII names, and never a hunk line that only looks like a header. So a name `git diff` quotes cannot hide. `defect-ledger.process.test.ts` checks this reading against `git apply --numstat`.
 2. Add an entry to `plants/index.json`:
    - `id`, `patch` (`tests/property/plants/<id>.patch`) and `files` (the files the patch touches, as its `diff --git` lines list them).
    - `owner`: the test file of the row. `assertion`: the pinned test title.
@@ -56,16 +56,16 @@ npm run replay -- --write D-0001
 npm run replay -- --json D-0001
 ```
 
-With no id, the replay runs every row that holds a plant. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. The plant copy gets its own git root, so `git apply` works when the temp directory sits inside another checkout, and a patch that changes no file, content or mode, is an error. Pass `--root <dir>` for another tree and `--node-modules <dir>` for another install.
+With no id, the replay runs every row that holds a plant, then prints a line for each ledger row it did not replay and how many rows of the whole ledger are proved. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. The plant copy gets its own git root, so `git apply` works when the temp directory sits inside another checkout, and a patch that changes no file, content or mode, is an error. Git runs without the caller's `GIT_DIR`, `GIT_INDEX_FILE` and the other names `git rev-parse --local-env-vars` prints, so a replay from a git hook reads its own tree. Pass `--root <dir>` for another tree, `--node-modules <dir>` for another install and `--timeout <seconds>` for the limit on each build and test run (1200 by default).
 
-| Phase   | What happens                                                               | Expected            |
-| ------- | -------------------------------------------------------------------------- | ------------------- |
-| clean   | Build once for the whole run if a plant needs it, then run the owner test. | PASS                |
-| plant   | Copy the files again, apply the patch, build, run the owner test.          | FAIL with `failure` |
-| restore | Run the owner test again on the clean build.                               | PASS                |
-| ledger  | The verdict.                                                               | proved              |
+| Phase   | What happens                                                                      | Expected            |
+| ------- | --------------------------------------------------------------------------------- | ------------------- |
+| clean   | Copy the files once for each build kind in the run, build it, run the owner test. | PASS                |
+| plant   | Copy the files again, apply the patch, build, run the owner test.                 | FAIL with `failure` |
+| restore | Run the owner test again on the clean copy of the plant's build kind.             | PASS                |
+| ledger  | The verdict.                                                                      | proved              |
 
-A patch that does not apply, changes no file or changes a protected file, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. It prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A pinned test that fails without the `failure` text prints as `OTHER FAILURE` with the first line of its message, and never counts either. A plant that leaves the pinned test green is `stuck`. The clean and restore phases fail on any failed test in the owner file. A skipped pinned test is a setup error; another test the file skips, such as one that cannot run on Windows or as root, does not count.
+Before a plant runs, its row must name its owner as the test, and an owner that runs dist (`.process` or `.server`) may not ask for no build. A patch that does not apply, changes no file or changes a protected file, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. So is a test run the replay cannot trust: vitest ran past the timeout or was killed, it caught an error outside any test (a crashed worker, an unhandled rejection), a hook such as `afterAll` threw, or its exit code or end state does not match the test results. The replay reads each run through `scripts/defects/replay-reporter.mjs`, which keeps all of these. A setup error prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A pinned test that fails without the `failure` text prints as `OTHER FAILURE` with the first line of its message, and never counts either. A plant that leaves the pinned test green is `stuck`, even when another test in the file fails. The clean and restore phases fail on any failed test in the owner file. A skipped pinned test is a setup error; another test the file skips, such as one that cannot run on Windows or as root, does not count.
 
 Exit code: 0 when every row is proved, 1 when a row is stuck or not proved, 2 on a setup error.
 

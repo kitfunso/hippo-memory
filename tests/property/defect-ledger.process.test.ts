@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,7 @@ import {
   type PlantEntry,
   type RawRow,
 } from '../../scripts/defects/ledger.mjs';
+import { gitEnv } from '../../scripts/lib/git-env.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -83,6 +85,31 @@ const HIDDEN_TEST_EDIT = [
   '+b',
   '',
 ].join('\n');
+
+const PATCH_HEADERS = {
+  quoted: HIDDEN_TEST_EDIT,
+  rename:
+    'diff --git a/src/a.ts b/tests/b.test.ts\nsimilarity index 100%\nrename from src/a.ts\nrename to tests/b.test.ts\n',
+  copy: 'diff --git a/src/a.ts b/package.json\nsimilarity index 100%\ncopy from src/a.ts\ncopy to package.json\n',
+  mode: 'diff --git a/src/value.txt b/src/value.txt\nold mode 100644\nnew mode 100755\n',
+  headerLines: [
+    'diff --git a/src/q.sql b/src/q.sql',
+    '--- a/src/q.sql',
+    '+++ b/src/q.sql',
+    '@@ -1,2 +1,2 @@',
+    '--- a/package.json',
+    '-x',
+    '+++ b/package.json',
+    '+y',
+    '',
+  ].join('\n'),
+  unified: '--- a/src/old.ts\n+++ b/src/old.ts\n@@ -1 +1 @@\n-a\n+b\n',
+  created:
+    'diff --git a/src/new.ts b/src/new.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/new.ts\n@@ -0,0 +1 @@\n+a\n',
+  deleted:
+    'diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n',
+  spaced: 'diff --git a/src/a b.ts b/src/a b.ts\n--- a/src/a b.ts\n+++ b/src/a b.ts\n@@ -1 +1 @@\n-a\n+b\n',
+};
 
 const WRITTEN: DefectRow = { ...BASE, state: 'written', test: TEST };
 const STUCK: DefectRow = { ...BASE, state: 'stuck', test: TEST, plant: PLANTED };
@@ -232,25 +259,22 @@ describe('a plant entry', () => {
     expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('failure must be text that is not blank');
   });
 
-  it('is refused when its patch changes a test helper, though the entry lists that file', () => {
-    const helper = 'tests/_helpers/property.ts';
-    const patch = [
-      `diff --git a/${helper} b/${helper}`,
-      `--- a/${helper}`,
-      `+++ b/${helper}`,
-      '@@ -1 +1 @@',
-      '-a',
-      '+b',
-      '',
-    ].join('\n');
+  it.each([
+    'tests/_helpers/property.ts',
+    'package.json',
+    'tsconfig.json',
+    'tsconfig.tests.json',
+    'scripts/defects/replay.mjs',
+  ])('is refused when its patch changes %s, though the entry lists that file', (file) => {
+    const patch = [`diff --git a/${file} b/${file}`, `--- a/${file}`, `+++ b/${file}`, '@@ -1 +1 @@', '-a', '+b', ''];
     const root = scratch({
-      [first.patch]: patch,
+      [first.patch]: patch.join('\n'),
       [first.owner]: `it('${first.assertion}', () => {});`,
-      [helper]: 'a\n',
+      [file]: 'a\n',
     });
-    const entry = { ...first, files: [helper] };
+    const entry = { ...first, files: [file] };
     expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
-      `the patch changes ${helper}, which a plant may not`,
+      `the patch changes ${file}, which a plant may not`,
     );
   });
 
@@ -266,9 +290,9 @@ describe('a plant entry', () => {
     );
   });
 
-  it('is refused when git cannot read its patch', () => {
+  it('is refused when its patch names no file', () => {
     const root = scratch({ [first.patch]: 'not a patch\n', [first.owner]: `it('${first.assertion}', () => {});` });
-    expect(ledgerProblems(root, ledger, [first]).join('\n')).toContain('git cannot read');
+    expect(ledgerProblems(root, ledger, [first]).join('\n')).toContain('it names no file');
   });
 });
 
@@ -285,15 +309,22 @@ describe('the pins of a plant', () => {
 });
 
 describe('the files a plant may not change', () => {
-  it('are the tests, the test configs and the test scripts, and no source file', () => {
+  it('are the tests, the test and build configs, the test scripts and the replay, and no source file', () => {
     const files = [
       'src/store/sqlite/sessions/sessions.ts',
+      'src/surface/cli/package-info.ts',
       'tests/store/working-memory-buffer.test.ts',
       'tests/_helpers/property.ts',
       'vitest.config.ts',
       'vitest.eval.config.ts',
       'scripts/lib/test-classes.mjs',
       'scripts/lib/other.mjs',
+      'scripts/size/count.mjs',
+      'scripts/defects/replay-reporter.mjs',
+      'package.json',
+      'ui/package.json',
+      'tsconfig.json',
+      'tsconfig.benchmarks.json',
     ];
     expect(protectedFiles(files)).toEqual([
       'tests/store/working-memory-buffer.test.ts',
@@ -301,20 +332,33 @@ describe('the files a plant may not change', () => {
       'vitest.config.ts',
       'vitest.eval.config.ts',
       'scripts/lib/test-classes.mjs',
+      'scripts/defects/replay-reporter.mjs',
+      'package.json',
+      'ui/package.json',
+      'tsconfig.json',
+      'tsconfig.benchmarks.json',
     ]);
   });
 
-  it('are found in a patch by the paths git applies, both sides of a rename and quoted names too', () => {
-    const rename = [
-      'diff --git a/src/a.ts b/tests/b.test.ts',
-      'similarity index 100%',
-      'rename from src/a.ts',
-      'rename to tests/b.test.ts',
-      '',
-    ].join('\n');
-    const root = scratch({ 'rename.patch': rename, 'quoted.patch': HIDDEN_TEST_EDIT });
+  it('are read from a patch as git apply reads them, for each shape of header and hunk', () => {
+    const root = scratch(
+      Object.fromEntries(Object.entries(PATCH_HEADERS).map(([name, text]) => [`${name}.patch`, text])),
+    );
+    const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
+    const gitReads = (file: string, reverse: boolean): string[] =>
+      execFileSync('git', ['apply', ...(reverse ? ['-R'] : []), '--numstat', '-z', file], { cwd: root, env })
+        .toString('utf8')
+        .split('\0')
+        .filter(Boolean)
+        .map((record) => record.replace(/^(?:\d+|-)\t(?:\d+|-)\t/, ''));
+    for (const form of Object.keys(PATCH_HEADERS)) {
+      const file = join(root, `${form}.patch`);
+      const read = [...new Set([...gitReads(file, false), ...gitReads(file, true)])].sort();
+      expect({ form, files: patchFiles(file) }).toEqual({ form, files: read });
+    }
     expect(patchFiles(join(root, 'rename.patch'))).toEqual(['src/a.ts', 'tests/b.test.ts']);
-    expect(protectedFiles(patchFiles(join(root, 'rename.patch')))).toEqual(['tests/b.test.ts']);
     expect(patchFiles(join(root, 'quoted.patch'))).toEqual(['src/value.txt', 'tests/ünï.test.ts']);
+    expect(patchFiles(join(root, 'headerLines.patch'))).toEqual(['src/q.sql']);
+    expect(protectedFiles(patchFiles(join(root, 'copy.patch')))).toEqual(['package.json']);
   });
 });

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -115,6 +115,37 @@ const NO_MATCH = `diff --git a/src/value.txt b/src/value.txt
 +bad
 `;
 
+const WORKER_KILLED = ownerBeside(`it('ends its worker once the pinned test has passed', async () => {
+  await new Promise((done) => setTimeout(done, 1000));
+  process.kill(process.pid, 'SIGKILL');
+});`);
+
+const AFTER_ALL_THROWS = ownerBeside(`import { afterAll } from 'vitest';
+
+afterAll(() => {
+  throw new Error('teardown broke');
+});`);
+
+const HUNG_VITEST = `import { writeFileSync } from 'node:fs';
+const out = process.argv.find((arg) => arg.startsWith('--outputFile=')).slice('--outputFile='.length);
+const state = out.endsWith('.replay-plant.json') ? 'failed' : 'passed';
+const errors = state === 'failed' ? [${JSON.stringify(`expected 'bad' ${FAILURE}`)}] : [];
+const test = { title: ${JSON.stringify(ASSERTION)}, state, errors };
+const owner = { id: process.cwd() + '/${OWNER_FILE}', state, errors: [], suiteErrors: [], tests: [test] };
+writeFileSync(out, JSON.stringify({ reason: state, unhandled: [], modules: [owner] }));
+setInterval(() => {}, 1000);
+`;
+
+const UNBUILT_OWNER = 'tests/property/unbuilt-owner.test.ts';
+const UNBUILT_TEST = `import { existsSync, readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+it('${ASSERTION}', () => {
+  expect(existsSync(new URL('../../dist', import.meta.url))).toBe(false);
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
 const TOUCH_OTHER = `diff --git a/src/other.txt b/src/other.txt
 --- a/src/other.txt
 +++ b/src/other.txt
@@ -135,6 +166,7 @@ interface Fixture {
   readonly build?: PlantEntry['build'];
   readonly scripts?: Record<string, string>;
   readonly ownerTest?: string;
+  readonly ownerFile?: string;
   readonly inside?: string;
   readonly failure?: string;
   readonly rawEntry?: (entry: PlantEntry) => object;
@@ -146,6 +178,7 @@ function fixture({
   build = 'none',
   scripts = {},
   ownerTest = OWNER_TEST,
+  ownerFile = OWNER_FILE,
   inside,
   failure = FAILURE,
   rawEntry = (entry) => entry,
@@ -157,7 +190,7 @@ function fixture({
     behaviour: 'the value is not good',
     sources: ['abc1234'],
     state: 'written',
-    test: OWNER_FILE,
+    test: ownerFile,
   };
   const ledger: Ledger = { frozenAt: 'abc1234', rows: [row], intake: [] };
   const entry: PlantEntry = {
@@ -176,7 +209,7 @@ function fixture({
   put('package.json', JSON.stringify({ type: 'module', scripts }));
   put('src/value.txt', 'good\n');
   put('src/other.txt', 'a\n');
-  put(OWNER_FILE, ownerTest);
+  put(ownerFile, ownerTest);
   put('tests/property/defect-ledger.json', formatJson(ledger));
   put('tests/property/plants/index.json', JSON.stringify([rawEntry(entry)]));
   put('tests/property/plants/D-9001.patch', patch);
@@ -382,5 +415,107 @@ describe('a replay verdict', () => {
     expect(done.status).toBe(0);
     expect(result?.verdict).toBe('proved');
     expect(result?.plant?.result).toBe('FAIL');
+  });
+
+  it('names each ledger row it has no plant for when it replays the whole ledger', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    const file = join(root, 'tests/property/defect-ledger.json');
+    const ledger: Ledger = JSON.parse(readFileSync(file, 'utf8'));
+    const listed: DefectRow = {
+      id: 'D-9002',
+      behaviour: 'the other value is not good',
+      sources: ['abc1234'],
+      state: 'listed',
+    };
+    writeFileSync(file, formatJson({ ...ledger, rows: [...ledger.rows, listed] }));
+    const done = spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', join(ROOT, 'node_modules')], {
+      encoding: 'utf8',
+    });
+    expect(done.status).toBe(0);
+    expect(done.stdout.split(/\r?\n/)).toEqual(
+      expect.arrayContaining(['D-9002   listed, no plant to replay', '1 of 2 ledger rows proved']),
+    );
+  });
+});
+
+describe('a replay that cannot trust the run of its owner test', () => {
+  const setupOnClean = (done: Replayed, detail: string): void => {
+    const [result] = done.report.results;
+    expect(done.status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean).toMatchObject({ result: 'SETUP', kind: 'setup' });
+    expect(result?.clean.detail).toContain(detail);
+    expect(result?.plant).toBeNull();
+  };
+
+  it('reports a runner that wrote a passing report and then hung as a setup error', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    const fake = mkdtempSync(join(tmpdir(), 'replay-hung-'));
+    folders.push(fake);
+    mkdirSync(join(fake, 'vitest'));
+    writeFileSync(join(fake, 'vitest', 'vitest.mjs'), HUNG_VITEST);
+    setupOnClean(replay(root, '--json', '--node-modules', fake, '--timeout', '3'), 'ran past 3 s');
+  });
+
+  it('reports a worker killed after the pinned test passed as a setup error', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: WORKER_KILLED });
+    setupOnClean(replay(root, '--json'), 'vitest');
+  });
+
+  it('reports an afterAll that throws after the report is written as a setup error', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: AFTER_ALL_THROWS });
+    setupOnClean(replay(root, '--json'), 'teardown broke');
+  });
+
+  it("leaves the caller's GIT_DIR and GIT_INDEX_FILE alone, so a replay from a git hook reads its own tree", () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    const decoys = mkdtempSync(join(tmpdir(), 'replay-decoy-'));
+    folders.push(decoys);
+    const env = { GIT_DIR: join(decoys, 'git-dir'), GIT_INDEX_FILE: join(decoys, 'index') };
+    const done = replayWith(root, env, '--json');
+    expect(done.status).toBe(0);
+    expect(done.report.results[0]?.verdict).toBe('proved');
+    expect(readdirSync(decoys)).toEqual([]);
+  });
+
+  it('refuses a plant whose owner is not the test its row names, before it runs anything', () => {
+    const rawEntry = (entry: PlantEntry) => ({ ...entry, owner: 'tests/property/other-owner.test.ts' });
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], rawEntry });
+    setupOnClean(replay(root, '--json'), 'is not the owner tests/property/other-owner.test.ts');
+  });
+
+  it('refuses a plant that asks for no build when its owner runs dist', () => {
+    const ownerFile = 'tests/property/fixture-owner.process.test.ts';
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerFile });
+    setupOnClean(replay(root, '--json'), 'runs dist, so build cannot be none');
+  });
+
+  it('gives each build kind its own clean tree, so a dist build never shows in a plant that asks for none', () => {
+    const scripts = { build: `node -e "require('fs').mkdirSync('dist',{recursive:true})"` };
+    const root = fixture({
+      patch: FLIP_VALUE,
+      files: ['src/value.txt'],
+      build: 'dist',
+      scripts,
+      ownerTest: PINNED_SKIPPED,
+    });
+    const ledgerFile = join(root, 'tests/property/defect-ledger.json');
+    const ledger: Ledger = JSON.parse(readFileSync(ledgerFile, 'utf8'));
+    const row: DefectRow = { ...ledger.rows[0]!, id: 'D-9002', state: 'written', test: UNBUILT_OWNER };
+    writeFileSync(ledgerFile, formatJson({ ...ledger, rows: [...ledger.rows, row] }));
+    const indexFile = join(root, 'tests/property/plants/index.json');
+    const plants: PlantEntry[] = JSON.parse(readFileSync(indexFile, 'utf8'));
+    const patch = 'tests/property/plants/D-9002.patch';
+    const entry: PlantEntry = { ...plants[0]!, id: 'D-9002', patch, owner: UNBUILT_OWNER, build: 'none' };
+    writeFileSync(indexFile, JSON.stringify([...plants, entry]));
+    writeFileSync(join(root, patch), FLIP_VALUE);
+    writeFileSync(join(root, UNBUILT_OWNER), UNBUILT_TEST);
+    const modules = join(ROOT, 'node_modules');
+    const done = spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', modules, '--json'], {
+      encoding: 'utf8',
+    });
+    const results: Replayed['report']['results'] = JSON.parse(done.stdout).results;
+    expect(results.map((result) => result.verdict)).toEqual(['setup', 'proved']);
+    expect(results[1]?.clean.result).toBe('PASS');
   });
 });
