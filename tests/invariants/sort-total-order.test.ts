@@ -20,6 +20,7 @@ const STAMPS = ['2026-01-01T00:00:00Z', '2026-01-01T00:00:00.000Z', '2026-01-02T
 const NUMBERS = [1, 2, 10];
 
 type Dated = { created: string; id: string };
+type MaybeDated = { created: string; id: string | null };
 type Keyed = { created: string; content: string; id: string };
 type Positioned = { at: { at: string; id: string } };
 type Relation = { created_at: string; id: number };
@@ -29,6 +30,7 @@ type Order<T> = (a: T, b: T) => number;
 type Tuple = readonly number[];
 
 const dated = ([c, i]: Tuple): Dated => ({ created: CREATED[c!]!, id: IDS[i!]! });
+const nullFirstId = ([c, i]: Tuple): MaybeDated => ({ created: CREATED[c!]!, id: i === 0 ? null : IDS[i!]! });
 const keyed = ([c, k, i]: Tuple): Keyed => ({ created: CREATED[c!]!, content: CONTENTS[k!]!, id: IDS[i!]! });
 const positioned = ([c, i]: Tuple): Positioned => ({ at: { at: CREATED[c!]!, id: IDS[i!]! } });
 const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: NUMBERS[i!]! });
@@ -48,6 +50,14 @@ function distinctRows<T>(
 function everyRow<T>(compare: Order<T>, make: (tuple: Tuple) => T, sizes: number[], six: readonly Tuple[]): string[] {
   const grid = product(sizes).map(make);
   return [...diagonalViolations(compare, grid, show), ...orderViolations(compare, grid, six.map(make), show)];
+}
+
+function withNullIds(compare: Order<MaybeDated>): string[] {
+  const late = product(TWO)
+    .map(nullFirstId)
+    .filter((row) => row.id !== null && compare({ ...row, id: null }, row) >= 0)
+    .map((row) => `${show({ ...row, id: null })} does not sort before ${show(row)}`);
+  return [...everyRow(compare, nullFirstId, TWO, SIX_OF_TWO_KEYS), ...late];
 }
 
 const SLEEP_SCANS = 'src/store/sqlite/consolidation/sleep-scans.ts';
@@ -111,8 +121,8 @@ describe('every sort comparator in src/store and src/entry is a total order on i
   }
 
   it('sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1', async ({ task }) => {
-    const compare = await comparatorAt<Dated>(task.name, 'byCreatedThenId');
-    expect(everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS)).toEqual([]);
+    const compare = await comparatorAt<MaybeDated>(task.name, 'byCreatedThenId');
+    expect([...everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS), ...withNullIds(compare)]).toEqual([]);
   });
 });
 
