@@ -50,8 +50,8 @@ import {
   payloadCwdRoot,
   inPilotHoldout,
 } from './hook-runtime.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { hookContextSession, type ContextSession } from '../../base/session/hook-session.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 type PrintContextOptions = Omit<RenderContextOptions, 'rec'>;
 
@@ -344,7 +344,7 @@ export async function handleContext({
 }: CommandContext): Promise<void> {
   const { text: stdinText } = await readHookStdin();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
-  const storeRoot = boolFlag(flags, 'global') ? hippoHomeDir() : hookStoreRoot(root);
+  const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
   await cliHookRequest(() =>
     printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText }),
   );

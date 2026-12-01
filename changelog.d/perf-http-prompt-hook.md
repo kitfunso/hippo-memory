@@ -4,6 +4,10 @@
 
 - **`AudienceKeyMint` and the optional `keyWrites.createAudienceKey` on the store port (`hippo-memory/store-kit`).** A store adapter that adds the method can mint prompt hook keys. The only audience is `route:context-prompt`, and the sqlite store refuses any other list before it writes.
 
+### Changed
+
+- **A CLI command resolves `HIPPO_HOME` to its real folder once, when it starts, and uses that folder for every global store read and write.** `--global` on `import`, `failures`, `doctor`, `support-bundle`, `recall`, `sleep` and the other verbs, the agent memory passes and the store options all take that one folder. A link that moves while a command runs no longer splits its writes across two stores. The paths the command prints name that real folder.
+
 ### Security
 
 - **A `keyGrants` hook cannot give a member key the prompt hook audience.** The server drops `route:context-prompt` from the scopes a hook adds, so a member key keeps its routes and the prompt route still refuses it.

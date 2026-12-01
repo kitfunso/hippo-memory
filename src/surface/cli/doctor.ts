@@ -6,7 +6,6 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import type { StoreGroups } from '../../base/ports/store.js';
 import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
 import { loadConfig } from '../../host/config-file.js';
@@ -19,6 +18,7 @@ import { processEnv } from '../../base/util/env.js';
 import { type JsonValue, isJsonObjectLiteral } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { databaseChecks, projectsCheck } from './doctor-store-checks.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 /** Outcome of one check. `fail` makes `hippo doctor` exit 1. */
 export type DoctorStatus = 'pass' | 'warn' | 'fail' | 'info';
@@ -256,7 +256,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   checks.push(nodeCheck(opts.nodeVersion ?? process.versions.node));
 
   const local = findHippoStoreDir(cwd);
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   const hasGlobal = isInitialized(globalRoot);
   const { store, check } = storeCheck(local, globalRoot, hasGlobal);
   checks.push(check);

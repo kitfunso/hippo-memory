@@ -1,5 +1,5 @@
 // Every command that imports agent memories, run through the built CLI in a scratch home (plan design 11).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
 import { claudeFolderName } from '../../src/domain/agent-memories/claude-code.js';
 import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
+import { runCliCommand } from '../../src/surface/cli/cli-runtime.js';
+import { handleImport } from '../../src/surface/cli/memory-import.js';
+import { globalLink } from '../_helpers/moved-global.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { removeDirOfWorker } from '../_helpers/remove-dir.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -258,6 +261,40 @@ describe('hippo import --agents', () => {
     await hippo(b, b.project, ['import', '--agents', '--global']);
     expect(imported(b.global)).toEqual([HOME_NOTE]);
     expect(loadAllEntries(b.global, 'default').find((e) => e.content === HOME_NOTE)?.originProject).toBe('');
+  });
+
+  it('--global keeps the home and user notes in the global store the command started with, after the HIPPO_HOME link moves', async ({
+    skip,
+  }) => {
+    const home = globalLink('agentmem-global');
+    if (home === null) return skip('this machine cannot make a folder link');
+    const b = { ...box(), global: home.link };
+    const HOME_NOTE = 'The home folder note says the laptop backs up at noon.';
+    note(projectNotes(b, b.home), 'backup.md', HOME_NOTE);
+    note(userNotes(b), 'voice.md', USER_NOTE);
+    const stubbed = env(b);
+    for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'HIPPO_HOME', 'HIPPO_SKIP_AUTO_INTEGRATIONS']) {
+      vi.stubEnv(key, stubbed[key]);
+    }
+    for (const key of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_DATA_HOME', 'HIPPO_AGENT_MEMORY_TOOLS']) {
+      vi.stubEnv(key, undefined);
+    }
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await runCliCommand(async () => {
+        home.move();
+        await handleImport({
+          hippoRoot: join(b.project, '.hippo'),
+          tenantId: 'default',
+          args: [],
+          flags: { agents: true, global: true },
+        });
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    }
+    expect([imported(home.started), imported(home.moved)]).toEqual([[HOME_NOTE, USER_NOTE].sort(), []]);
   });
 
   it('in a folder without a store, imports as session end does: the project notes into the global store under its origin', async () => {

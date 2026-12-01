@@ -14,7 +14,6 @@ import {
   stringFlag,
 } from './flag-values.js';
 import { requireInit, resolveAuthRoot } from './shared.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
@@ -22,6 +21,7 @@ import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { AUDIT_OPS } from '../../base/records/audit-ops.js';
 import type { AuditEvent } from '../../base/ports/store/types.js';
 import type { AuditOp } from '../../base/records/audit-ops.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 // Audit log subcommands (`hippo audit list`)
 
@@ -153,7 +153,7 @@ async function printAuditLog(
 async function auditRepair(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
   const apply = boolFlag(flags, 'apply') && !boolFlag(flags, 'dry-run');
   const result = await api.memoryQualityRepair(
-    cliApiContext(boolFlag(flags, 'global') ? hippoHomeDir() : hippoRoot, tenantId),
+    cliApiContext(boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot, tenantId),
     apply,
   );
   if (boolFlag(flags, 'json')) {

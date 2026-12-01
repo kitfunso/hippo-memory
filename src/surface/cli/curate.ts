@@ -7,7 +7,6 @@ import { processGit } from '../../infra/git-runner.js';
 import * as api from '../../api/index.js';
 import { archiveRefusal, forgetRefusal, pickWrites } from './memory-writes.js';
 import { cliApiContext } from './api-context.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { printError } from './output.js';
 import {
   type CliFlags,
@@ -24,6 +23,7 @@ import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 function outcomeIds(flags: CliFlags): string[] {
   if (flagValueless(flags, 'id')) fail('--id requires a value');
@@ -36,7 +36,7 @@ function outcomeIds(flags: CliFlags): string[] {
 }
 
 export async function handleOutcome({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
-  const root = boolFlag(flags, 'global') ? hippoHomeDir() : hippoRoot;
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   requireInit(root);
 
   const good = boolFlag(flags, 'good');

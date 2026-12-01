@@ -6,7 +6,6 @@ import { leadInField } from '../../base/memory/lead-in.js';
 import * as api from '../../api/index.js';
 import { memoryGet, memoryListByIds } from '../../api/memories/memories.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { parseSteps, traceRecord, traceStats } from '../../api/memories/trace.js';
 import { cliApiContext } from './api-context.js';
 import { requireInit } from './shared.js';
@@ -21,6 +20,7 @@ import {
 } from './flag-values.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 const PARENT_PREVIEW_CHARS = 70;
 
@@ -88,7 +88,7 @@ async function printTrace({ hippoRoot, tenantId, id, flags }: PrintTraceOptions)
   const ctx = cliApiContext(hippoRoot, tenantId);
   let entry = await memoryGet(ctx, id);
   let sourceLabel: 'local' | 'global' = 'local';
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   if (!entry && isInitialized(globalRoot)) {
     entry = await memoryGet(cliApiContext(globalRoot, tenantId), id);
     sourceLabel = 'global';

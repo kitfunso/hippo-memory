@@ -30,7 +30,6 @@ import { importAtSessionEnd } from '../../api/agent-memories.js';
 import type { HeldLog } from '../../api/session-end.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
 import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { sanitizeLogMessage } from '../capture/compact.js';
 import {
   errorMessage,
@@ -41,6 +40,7 @@ import {
 } from '../../base/util/log.js';
 import { type CliFlags, stringFlag } from './flag-values.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 /**
  * Detached worker (internal `__session-end-worker`): counts re-reads, runs sleep, then capture; one
@@ -167,7 +167,7 @@ export async function resetHookInjection(
  * snapshot is looked for in the other store. */
 export function hookStoreRoot(hippoRoot: string): string {
   if (isInitialized(hippoRoot)) return hippoRoot;
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   return isInitialized(globalRoot) ? globalRoot : hippoRoot;
 }
 

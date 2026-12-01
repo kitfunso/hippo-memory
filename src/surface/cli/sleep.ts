@@ -26,7 +26,6 @@ import {
 import { printAgentImport } from './print.js';
 import { repairQualityOnce } from './quality-repair-once.js';
 import { printError } from './output.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { plural } from '../../base/util/format.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 
@@ -37,7 +36,7 @@ export async function handleSleep({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const root = boolFlag(flags, 'global') ? hippoHomeDir() : hippoRoot;
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   await sleepStore({ hippoRoot: root, tenantId, args, flags });
 }
 

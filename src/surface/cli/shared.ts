@@ -4,11 +4,11 @@
 import { isSharedStore } from '../../host/config-file.js';
 import { markChurnStaleInReach, type ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { learn, CLI_LEARN } from '../../api/index.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
 import { fail } from './exit.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 export function requireInit(hippoRoot: string): void {
   if (isInitialized(hippoRoot)) return;
@@ -108,7 +108,7 @@ export async function learnFromRepo({
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
-    return hippoHomeDir();
+    return cliGlobalRoot();
   }
   requireInit(hippoRoot);
   return hippoRoot;

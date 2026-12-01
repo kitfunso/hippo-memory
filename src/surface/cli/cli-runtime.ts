@@ -3,6 +3,7 @@
 import type { StoreRuntime } from '../open-store.js';
 import { envReadOnly } from '../../base/util/env.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
+import { realpathOfNearest } from '../../host/real-path.js';
 
 // One command per process, so its runtime is root state as its session is; between commands a store
 // pools nothing.
@@ -15,8 +16,12 @@ export function cliRuntime(): StoreRuntime | undefined {
   return commandRuntime;
 }
 
+function resolvedHome(): string {
+  return realpathOfNearest(hippoHomeDir());
+}
+
 export function cliGlobalRoot(): string {
-  return commandGlobal ?? hippoHomeDir();
+  return commandGlobal ?? resolvedHome();
 }
 
 export async function runCliCommand<T>(fn: () => Promise<T>): Promise<T> {
@@ -25,7 +30,7 @@ export async function runCliCommand<T>(fn: () => Promise<T>): Promise<T> {
   return withStoreRuntime(
     async (runtime) => {
       commandRuntime = runtime;
-      commandGlobal = hippoHomeDir();
+      commandGlobal = resolvedHome();
       try {
         return await fn();
       } finally {

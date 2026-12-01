@@ -5,7 +5,6 @@ import { pruneSessionFiles } from '../capture/session-worker.js';
 import type { Log } from '../../infra/spool-files.js';
 import { execFileSync } from 'node:child_process';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
 import { cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { lastSleepAt } from '../../api/status.js';
@@ -18,6 +17,7 @@ import { type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import { repairQualityOnce } from './quality-repair-once.js';
 import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 // Three times the 10 minutes POST /v1/sleep allows a consolidation, so a slow real sleep fits and a
 // hung child cannot stall every later workspace.
@@ -35,7 +35,7 @@ function dailyStepFailure<E>(err: E, timeoutMs: number): string {
 }
 
 export async function handleDailyRunner({ tenantId }: CommandContext): Promise<void> {
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   // No workspace sleep ever opens the global store, yet hooks in folders without a store compact
   // into it.
   if (isInitialized(globalRoot)) await finishGlobalCompactions(globalRoot, tenantId);
