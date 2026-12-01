@@ -9,21 +9,6 @@ import {
   saveActiveTaskSnapshot,
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
-import type { Overrides } from '../_helpers/factory-overrides.js';
-import type { SnapshotInput } from '../../src/base/ports/store/sessions.js';
-
-const snapshotInput = <O extends Partial<Omit<SnapshotInput, 'task' | 'sessionId'>>>({
-  task,
-  sessionId,
-  ...o
-}: Pick<SnapshotInput, 'task' | 'sessionId'> & Overrides<SnapshotInput, O>): SnapshotInput => ({
-  task,
-  summary: 's',
-  nextStep: 'n',
-  sessionId,
-  source: 'test',
-  ...o,
-});
 
 // DF1 (docs/plans/2026-08-23-df1-snapshot-lifecycle.md) T1 tests: the
 // never-expires fix for the active task snapshot ambient-injection surfaces.
@@ -55,16 +40,13 @@ function isoAgo(ms: number): string {
 describe('loadFreshActiveTaskSnapshot', () => {
   it('1. RED-under-old incident pin: a 7d-old cross-session snapshot must not inject; the unchanged unbounded loadActiveTaskSnapshot still would', () => {
     initTestStore(tmpDir);
-    const saved = saveActiveTaskSnapshot(
-      tmpDir,
-      TENANT,
-      snapshotInput({
-        task: 'orphaned /compact task',
-        summary: 'live incident: 2026-08-15 snapshot, session f235ebd3',
-        nextStep: 'n/a',
-        sessionId: 'session-A',
-      }),
-    );
+    const saved = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'orphaned /compact task',
+      summary: 'live incident: 2026-08-15 snapshot, session f235ebd3',
+      nextStep: 'n/a',
+      sessionId: 'session-A',
+      source: 'test',
+    });
     backdateSnapshot(tmpDir, saved.id, isoAgo(SEVEN_DAYS_MS));
 
     // OLD PATH: the primitive every ambient surface called directly before
@@ -83,11 +65,13 @@ describe('loadFreshActiveTaskSnapshot', () => {
 
   it('2. owner unbounded: a 7d-old snapshot still injects for its owning session', () => {
     initTestStore(tmpDir);
-    const saved = saveActiveTaskSnapshot(
-      tmpDir,
-      TENANT,
-      snapshotInput({ task: 'owner still working on this', sessionId: 'session-A' }),
-    );
+    const saved = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'owner still working on this',
+      summary: 's',
+      nextStep: 'n',
+      sessionId: 'session-A',
+      source: 'test',
+    });
     backdateSnapshot(tmpDir, saved.id, isoAgo(SEVEN_DAYS_MS));
 
     const result = loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: 'session-A' });
@@ -100,23 +84,37 @@ describe('loadFreshActiveTaskSnapshot', () => {
     initTestStore(tmpDir);
 
     // (a-c) snapshot.session_id = null; caller passes undefined / null / ''.
-    const nullOwner = saveActiveTaskSnapshot(tmpDir, TENANT, snapshotInput({ task: 'null-owner', sessionId: null }));
+    const nullOwner = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'null-owner',
+      summary: 's',
+      nextStep: 'n',
+      sessionId: null,
+      source: 'test',
+    });
     backdateSnapshot(tmpDir, nullOwner.id, isoAgo(SEVEN_DAYS_MS));
     expect(loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: undefined })).toBeNull();
     expect(loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: null })).toBeNull();
     expect(loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: '' })).toBeNull();
 
     // (d) snapshot.session_id = '' (empty string); caller has a real id.
-    const emptyOwner = saveActiveTaskSnapshot(tmpDir, TENANT, snapshotInput({ task: 'empty-owner', sessionId: '' }));
+    const emptyOwner = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'empty-owner',
+      summary: 's',
+      nextStep: 'n',
+      sessionId: '',
+      source: 'test',
+    });
     backdateSnapshot(tmpDir, emptyOwner.id, isoAgo(SEVEN_DAYS_MS));
     expect(loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: 'session-real' })).toBeNull();
 
     // (e-f) snapshot.session_id = a real id; caller passes null / ''.
-    const realOwner = saveActiveTaskSnapshot(
-      tmpDir,
-      TENANT,
-      snapshotInput({ task: 'real-owner', sessionId: 'session-real' }),
-    );
+    const realOwner = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'real-owner',
+      summary: 's',
+      nextStep: 'n',
+      sessionId: 'session-real',
+      source: 'test',
+    });
     backdateSnapshot(tmpDir, realOwner.id, isoAgo(SEVEN_DAYS_MS));
     expect(loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: null })).toBeNull();
     expect(loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: '' })).toBeNull();
@@ -124,11 +122,13 @@ describe('loadFreshActiveTaskSnapshot', () => {
 
   it('3. fresh cross-session continuity preserved: a 1h-old snapshot injects for a different session', () => {
     initTestStore(tmpDir);
-    const saved = saveActiveTaskSnapshot(
-      tmpDir,
-      TENANT,
-      snapshotInput({ task: 'still fresh', sessionId: 'session-A' }),
-    );
+    const saved = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'still fresh',
+      summary: 's',
+      nextStep: 'n',
+      sessionId: 'session-A',
+      source: 'test',
+    });
     backdateSnapshot(tmpDir, saved.id, isoAgo(60 * 60 * 1000));
 
     const result = loadFreshActiveTaskSnapshot(tmpDir, TENANT, { sessionId: 'session-B' });
@@ -141,11 +141,13 @@ describe('loadFreshActiveTaskSnapshot', () => {
     vi.useFakeTimers({ now: fixedNow });
     try {
       initTestStore(tmpDir);
-      const saved = saveActiveTaskSnapshot(
-        tmpDir,
-        TENANT,
-        snapshotInput({ task: 'boundary case', sessionId: 'session-A' }),
-      );
+      const saved = saveActiveTaskSnapshot(tmpDir, TENANT, {
+        task: 'boundary case',
+        summary: 's',
+        nextStep: 'n',
+        sessionId: 'session-A',
+        source: 'test',
+      });
 
       // Exactly at the bound — cross-session (age check path), still injects.
       backdateSnapshot(tmpDir, saved.id, new Date(fixedNow.getTime() - SNAPSHOT_AMBIENT_MAX_AGE_MS).toISOString());
@@ -163,11 +165,13 @@ describe('loadFreshActiveTaskSnapshot', () => {
 describe('closeTaskSnapshotsForSession', () => {
   it('5. scoped close: only the owning session can close the active row', async () => {
     initTestStore(tmpDir);
-    const saved = saveActiveTaskSnapshot(
-      tmpDir,
-      TENANT,
-      snapshotInput({ task: 'owned by session A', sessionId: 'session-A' }),
-    );
+    const saved = saveActiveTaskSnapshot(tmpDir, TENANT, {
+      task: 'owned by session A',
+      summary: 's',
+      nextStep: 'n',
+      sessionId: 'session-A',
+      source: 'test',
+    });
     const beforeUpdatedAt = saved.updatedAt;
 
     const closedByB = await closeTaskSnapshotsForSession(tmpDir, TENANT, 'session-B');
