@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 const BLOB_DIR = '.vitest/blob';
 const TIME_DIR = '.vitest/shard-time';
+const MAX_OVER_MEAN = 1.15;
 
 const count = Number(process.argv[2]);
 if (!Number.isInteger(count) || count < 1) {
@@ -86,7 +87,9 @@ const max = Math.max(...seconds);
 const mean = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
 const ratio = max / mean;
 seconds.forEach((value, i) => console.log(`check-shards: shard ${i + 1}/${count} ${value} s`));
-console.log(`check-shards: max ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)} (report only)`);
+console.log(
+  `check-shards: max ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)} (limit ${MAX_OVER_MEAN})`,
+);
 
 if (process.env.GITHUB_STEP_SUMMARY) {
   const rows = seconds.map((value, i) => `| ${i + 1}/${count} | ${value} |`).join('\n');
@@ -94,4 +97,12 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     process.env.GITHUB_STEP_SUMMARY,
     `### Test shard times\n\n| Shard | Vitest step seconds |\n| --- | --- |\n${rows}\n\nmax ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n`,
   );
+}
+
+if (ratio > MAX_OVER_MEAN) {
+  console.error(
+    `check-shards: the slowest shard took ${ratio.toFixed(3)} times the mean, above ${MAX_OVER_MEAN}. ` +
+      'Refresh tests/timings.json from the newest green master run: gh run download <run id> -n test-timings -D tests',
+  );
+  process.exit(1);
 }

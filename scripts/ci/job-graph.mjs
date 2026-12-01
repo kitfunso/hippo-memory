@@ -9,7 +9,8 @@ const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
 const LITERALS = { true: true, false: false, null: null };
-const KEEPS_RUNNING = /\b(?:always|failure|cancelled)\(\)/;
+const KEEPS_RUNNING = /\balways\(\)/;
+const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/(.+)$/;
 
 const known = (v) => v !== UNKNOWN;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -183,7 +184,7 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
       const lookup = contextOf(event, combo);
       const status = [ifStatus(job.if, lookup), gate, outer].reduce(worst);
       const name = prefix + nameOf(id, job, combo, lookup);
-      const local = String(job.uses).startsWith('./') ? job.uses.split('/').pop() : null;
+      const local = LOCAL_WORKFLOW.exec(String(job.uses))?.[1] ?? null;
       statuses.push(status);
       return local ? workflowJobs(root, local, event, status, `${name} / `) : [{ name, status }];
     });
@@ -223,7 +224,7 @@ export function jobGraph(root = '.') {
 
 export function missingJobs(expected, runJobs) {
   const byName = new Map(runJobs.map((j) => [j.name, j.conclusion]));
-  return expected.filter((name) => !byName.has(name) || byName.get(name) === 'skipped');
+  return expected.filter((name) => !byName.has(name) || ['skipped', 'cancelled'].includes(byName.get(name)));
 }
 
 function option(name) {

@@ -199,7 +199,7 @@ jobs:
           pattern: shard-time-*
           path: .vitest/shard-time
           merge-multiple: true
-      - name: Every shard reported, and how evenly they ran
+      - name: Every shard reported, and none ran over 1.15 times the mean
         run: node scripts/ci/check-shards.mjs 4
       - name: Merged coverage gate
         run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
