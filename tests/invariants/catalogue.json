@@ -7318,7 +7318,7 @@
     "key": "sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1",
     "statement": "byPickOrder is a total order on the rows listFtsTopRows sorts: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",
-    "where": "src/store/sqlite/recall/search-rows.ts:280",
+    "where": "src/store/sqlite/recall/search-rows.ts:284",
     "status": "bounded",
     "runsOn": "the code",
     "bound": "every pair and triple of 3 rows (3 values on the one key top_ord) and every ordered selection of them (15 inputs)",
@@ -7661,5 +7661,20 @@
     "observes": "the schema version after the open, the id, tenant_id and superseded_by of both rows of the old link, the change count of the supersede, and the error of each refused write",
     "covers": "the open migrates the store to 67; both rows keep their tenant and the old link stays; the supersede inside one tenant changes one row; the insert fails with the superseded_by message and the move fails with the tenant_id message",
     "proof": "tests/db/v67-migration.test.ts > migration v67 on a v66 store that already holds a cross-tenant supersede link > upgrades without touching the old link, keeps same-tenant supersedes working, and refuses a new cross link"
+  },
+  {
+    "id": "I-0524",
+    "key": "sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1",
+    "statement": "byScoreThenRowid is a total order on the rows lowestScores sorts: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/recall/fts-phrase.ts:292",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 9 rows (3 values on each of the 2 keys score and rowid) and every ordered selection of up to 6 of them (1,956 inputs)",
+    "boundWhy": "score is a finite double and rowid an integer, both without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. Each row the sort sees comes from a Map keyed by rowid, so no two rows share a rowid, and FTS5 bm25 gives no NaN for a row that matched. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1"
   }
 ]
