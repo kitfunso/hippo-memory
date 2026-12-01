@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { mulberry32 } from '../../src/base/util/prng.js';
-import { ftsAnyPhrase, keptPhraseRows, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
+import {
+  ftsPhrase,
+  keptPhraseRows,
+  phrasesKeptOn,
+  type PhraseLimits,
+} from '../../src/store/sqlite/recall/fts-phrase.js';
 import { listRecallEntries } from '../../src/store/sqlite/recall/search-rows.js';
 import { countMatching, recordStatements } from '../_helpers/count-statements.js';
-import { recallAgainstToday, seedRows, TOP_ROWS_SQL, type SeededRow } from '../_helpers/fts-recall.js';
+import { KEPT_TOP_SQL, POSTINGS_SQL, store } from '../_helpers/fts-phrase-fixture.js';
+import { recallAgainstToday, seedRows, TOP_ROWS_SQL } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -14,102 +19,9 @@ const { StatementSync } = createRequire(import.meta.url)('node:sqlite') as {
   StatementSync: { prototype: { sourceSQL: string; all(...params: unknown[]): unknown[] } };
 };
 
-const POSTINGS_SQL = 'SELECT rowid AS r, rank AS s';
-const KEPT_TOP_SQL = 'f ON f.rowid = t.value';
-const VOCAB = [
-  'alpha',
-  'beta',
-  'gamma',
-  'delta',
-  'cache_key',
-  'build_step',
-  'node',
-  'store',
-  'recall',
-  'ledger',
-  'prompt',
-  'hook',
-  'scope',
-  'tenant',
-  'worker',
-  'reader',
-  'writer',
-  'index',
-  'phrase',
-  'token',
-  'merge',
-  'branch',
-  'commit',
-  'review',
-  'bench',
-  'timing',
-  'parity',
-  'query',
-  'filter',
-  'window',
-];
-const FILTERS = [
-  { tenant: 'default', scope: undefined },
-  { tenant: 'other', scope: undefined },
-  { tenant: 'default', scope: 'proj:a' },
-] as const;
+const WIDE = 1_000_000;
 
-function zipfWord(next: () => number): string {
-  return VOCAB[Math.min(VOCAB.length - 1, Math.floor(VOCAB.length * next() ** 2.5))]!;
-}
-
-function store(seed: number): SeededRow[] {
-  const next = mulberry32(seed);
-  const rows = Array.from({ length: 700 }, () => {
-    const words = Array.from({ length: 2 + Math.floor(next() * 7) }, () => zipfWord(next));
-    const roll = next();
-    return {
-      content: words.join(' '),
-      tenant: roll < 0.2 ? 'other' : 'default',
-      scope: roll > 0.8 ? 'proj:a' : null,
-    };
-  });
-  const tied = Array.from({ length: 40 }, () => ({ content: 'alpha cache_key beta' }));
-  return [...rows, ...tied];
-}
-
-function prompts(seed: number, count: number): string[][] {
-  const next = mulberry32(seed);
-  const seen = new Set<string>();
-  const out: string[][] = [];
-  while (out.length < count) {
-    const size = 1 + Math.floor(next() * 5);
-    const terms = [...new Set(Array.from({ length: size }, () => zipfWord(next)))];
-    const key = [...terms].sort().join(' ');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(terms);
-  }
-  return out;
-}
-
-function sqlLowest(
-  db: DatabaseSyncLike,
-  terms: readonly string[],
-  count: number,
-): Array<{ rowid: number; score: number }> {
-  // SAFETY: the SELECT names both keys of each row.
-  return db
-    .prepare(
-      `SELECT rowid, rank AS score FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?`,
-    )
-    .all(ftsAnyPhrase(terms), count) as Array<{ rowid: number; score: number }>;
-}
-
-function beforeLast(rows: ReadonlyArray<{ rowid: number; score: number }>): number[] {
-  const last = rows.at(-1)?.score;
-  return rows
-    .filter((row) => row.score !== last)
-    .map((row) => row.rowid)
-    .sort((a, b) => a - b);
-}
-
-describe("FTS top rows from each phrase's own bm25", () => {
+describe('FTS phrase rows kept on a connection', () => {
   let root: string;
   let db: DatabaseSyncLike;
   beforeEach(() => {
@@ -123,47 +35,27 @@ describe("FTS top rows from each phrase's own bm25", () => {
     removeDir(root);
   });
 
-  it('gives the scores of the whole-query bm25 sort, in order, on 220 distinct prompts', () => {
-    expect(phrasesKeptOn(db)).toBe(false);
-    expect(phrasesKeptOn(db)).toBe(true);
-    for (const terms of prompts(7, 220)) {
-      for (const count of [3, 30, 300]) {
-        const sql = sqlLowest(db, terms, count);
-        const sums = keptPhraseRows(db, terms, count) ?? [];
-        expect(sums.map((row) => row.score)).toEqual(sql.map((row) => row.score));
-        expect(beforeLast(sums)).toEqual(beforeLast(sql));
-      }
-    }
-  });
+  function matches(term: string): number {
+    // SAFETY: count(*) with no GROUP BY answers one row.
+    const row = db
+      .prepare('SELECT count(*) AS n FROM memories_fts WHERE memories_fts MATCH ?')
+      .get(ftsPhrase(term)) as {
+      n: number;
+    };
+    return row.n;
+  }
 
-  it('answers 400 distinct prompts with the rows of the full sort, through every filter, cold and then from the kept phrases', () => {
-    const paths = { top: 0, fullSort: 0 };
-    const suite = prompts(11, 400).map((terms, i) => ({
-      terms,
-      filter: FILTERS[i % 3 === 2 ? 1 + (i % 2) : 0]!,
-      limit: i % 2 === 0 ? 10 : 3,
-    }));
-    const expected = suite.map(({ terms, filter, limit }) => {
-      const run = recallAgainstToday(db, terms, limit, filter.scope, filter.tenant);
-      expect(run.ids).toEqual(run.expected);
-      paths[run.fellBack ? 'fullSort' : 'top'] += 1;
-      return run.expected;
+  function phraseBytes(term: string): number {
+    return 128 + ftsPhrase(term).length * 2 + matches(term) * 16;
+  }
+
+  function readsPerCall(calls: readonly string[][], limits: PhraseLimits): Array<[number, boolean]> {
+    expect(phrasesKeptOn(db)).toBe(false);
+    return calls.map((terms) => {
+      const { result, statements } = recordStatements(() => keptPhraseRows(db, terms, 30, limits));
+      return [countMatching(statements, POSTINGS_SQL), result !== null];
     });
-    const { result: warm, statements } = recordStatements(() =>
-      suite.map(({ terms, filter, limit }) =>
-        listRecallEntries(db, terms.join(' '), {
-          limit,
-          tenantId: filter.tenant,
-          requestedScope: filter.scope,
-        }).map((e) => e.id),
-      ),
-    );
-    expect(warm).toEqual(expected);
-    expect(countMatching(statements, POSTINGS_SQL)).toBe(0);
-    expect(countMatching(statements, KEPT_TOP_SQL)).toBeGreaterThan(200);
-    expect(paths.top).toBeGreaterThan(200);
-    expect(paths.fullSort).toBeGreaterThan(0);
-  });
+  }
 
   it('drops the kept phrases when another connection commits a write', () => {
     recallAgainstToday(db, ['alpha', 'zebra_zone'], 5);
@@ -185,33 +77,32 @@ describe("FTS top rows from each phrase's own bm25", () => {
     expect(first.ids.filter((id) => !before.ids.includes(id))).toHaveLength(2);
   });
 
-  it('a write committed between reading the phrases and the top rows statement stays out of that answer and reaches the next', () => {
+  it('a write committed while a missed phrase is read stays out of that answer, though its rows would rank, and reaches the next', () => {
     const terms = ['alpha', 'zebra_zone'];
-    recallAgainstToday(db, terms, 5);
-    const before = recallAgainstToday(db, terms, 5);
-    expect(before.ids).toEqual(before.expected);
-    expect(before.fellBack).toBe(false);
+    recallAgainstToday(db, ['alpha'], 5);
+    recallAgainstToday(db, ['alpha'], 5);
+    const reference = openHippoDb(root);
+    const before = recallAgainstToday(reference, terms, 5);
     const all = StatementSync.prototype.all;
     let armed = true;
+    let keptTops = 0;
     vi.spyOn(StatementSync.prototype, 'all').mockImplementation(function (this: { sourceSQL: string }, ...params) {
-      if (armed && this.sourceSQL.includes(KEPT_TOP_SQL)) {
+      if (this.sourceSQL.includes(KEPT_TOP_SQL)) keptTops += 1;
+      if (armed && this.sourceSQL.includes(POSTINGS_SQL) && params[0] === ftsPhrase('zebra_zone')) {
         armed = false;
-        const other = openHippoDb(root);
-        try {
-          seedRows(other, [{ content: 'zebra_zone one' }, { content: 'zebra_zone two' }]);
-        } finally {
-          closeHippoDb(other);
-        }
+        seedRows(reference, [{ content: 'zebra_zone one' }, { content: 'zebra_zone two' }]);
       }
       return all.apply(this, params);
     });
     const during = listRecallEntries(db, terms.join(' '), { limit: 5, tenantId: 'default' });
     vi.restoreAllMocks();
+    closeHippoDb(reference);
     expect(armed).toBe(false);
-    expect(during.map((e) => e.id)).toEqual(before.ids);
+    expect(keptTops).toBe(1);
+    expect(during.map((e) => e.id)).toEqual(before.expected);
     const after = recallAgainstToday(db, terms, 5);
     expect(after.ids).toEqual(after.expected);
-    expect(after.ids).not.toEqual(before.ids);
+    expect(after.ids.filter((id) => !before.expected.includes(id))).toHaveLength(2);
     expect(recallAgainstToday(db, terms, 5).ids).toEqual(after.expected);
   });
 
@@ -230,5 +121,63 @@ describe("FTS top rows from each phrase's own bm25", () => {
     } finally {
       db.exec('COMMIT');
     }
+  });
+
+  it('keeps no phrase larger than the byte budget, and reads it again on each call', () => {
+    const limits = { bytes: phraseBytes('beta') - 1, missRows: WIDE };
+    expect(readsPerCall([['beta'], ['beta']], limits)).toEqual([
+      [1, true],
+      [1, true],
+    ]);
+  });
+
+  it('counts the phrase text against the byte budget', () => {
+    const long = `zz${'q'.repeat(5000)}`;
+    expect(matches(long)).toBe(0);
+    const limits = { bytes: phraseBytes(long) - 1, missRows: WIDE };
+    expect(readsPerCall([[long], [long], ['zzshort'], ['zzshort']], limits)).toEqual([
+      [1, true],
+      [1, true],
+      [1, true],
+      [0, true],
+    ]);
+  });
+
+  it('drops the least recently used phrase first, and a hit makes a phrase the most recently used', () => {
+    const limits = { bytes: phraseBytes('beta') + phraseBytes('gamma') + phraseBytes('delta') - 1, missRows: WIDE };
+    expect(readsPerCall([['beta'], ['gamma'], ['beta'], ['delta'], ['beta'], ['gamma']], limits)).toEqual([
+      [1, true],
+      [1, true],
+      [0, true],
+      [1, true],
+      [0, true],
+      [1, true],
+    ]);
+  });
+
+  it('a phrase with more rows than the miss budget takes the whole-query sort, and is not read again', () => {
+    const limits = { bytes: WIDE * 16, missRows: matches('alpha') - 1 };
+    expect(readsPerCall([['alpha'], ['alpha'], ['beta', 'alpha']], limits)).toEqual([
+      [1, false],
+      [0, false],
+      [0, false],
+    ]);
+  });
+
+  it('missed phrases past the budget of one call take the whole-query sort, and the phrases read stay for the next call', () => {
+    const limits = { bytes: WIDE * 16, missRows: Math.max(matches('gamma'), matches('delta')) };
+    expect(matches('gamma') + matches('delta')).toBeGreaterThan(limits.missRows);
+    expect(
+      readsPerCall(
+        [
+          ['gamma', 'delta'],
+          ['gamma', 'delta'],
+        ],
+        limits,
+      ),
+    ).toEqual([
+      [2, false],
+      [1, true],
+    ]);
   });
 });

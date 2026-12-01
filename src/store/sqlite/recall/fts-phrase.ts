@@ -13,9 +13,15 @@ export function ftsAnyPhrase(terms: readonly string[]): string {
   return terms.map(ftsPhrase).join(' OR ');
 }
 
-export const PHRASE_POSTINGS_BYTES = 32 * 1024 * 1024;
+export interface PhraseLimits {
+  readonly bytes: number;
+  readonly missRows: number;
+}
+
+export const PHRASE_LIMITS: PhraseLimits = { bytes: 32 * 1024 * 1024, missRows: 16_384 };
 const BYTES_PER_POSTING = 16;
 const BYTES_PER_PHRASE = 128;
+const BYTES_PER_KEY_CHAR = 2;
 
 interface Postings {
   readonly rowids: Float64Array;
@@ -26,6 +32,7 @@ interface HandlePostings {
   stamp: string;
   bytes: number;
   readonly byPhrase: Map<string, Postings>;
+  readonly tooCommon: Set<string>;
 }
 
 export interface ScoredRowid {
@@ -47,7 +54,7 @@ function stampOf(db: DatabaseSyncLike): string {
 function keptAt(db: DatabaseSyncLike, stamp: string): HandlePostings | null {
   const known = postingsByHandle.get(db);
   if (known !== undefined && known.stamp === stamp) return known;
-  postingsByHandle.set(db, { stamp, bytes: 0, byPhrase: new Map() });
+  postingsByHandle.set(db, { stamp, bytes: 0, byPhrase: new Map(), tooCommon: new Set() });
   return null;
 }
 
@@ -55,12 +62,13 @@ export function phrasesKeptOn(db: DatabaseSyncLike): boolean {
   return keptAt(db, stampOf(db)) !== null;
 }
 
-function readPostings(db: DatabaseSyncLike, phrase: string): Postings {
+function readPostings(db: DatabaseSyncLike, phrase: string, most: number): Postings | null {
   // SAFETY: the SELECT names both keys of each row.
   const rows = cachedStatement(
     db,
-    `SELECT rowid AS r, rank AS s FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()'`,
-  ).all(phrase) as Array<{ r: number; s: number }>;
+    `SELECT rowid AS r, rank AS s FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' LIMIT ?`,
+  ).all(phrase, most + 1) as Array<{ r: number; s: number }>;
+  if (rows.length > most) return null;
   const rowids = new Float64Array(rows.length);
   const scores = new Float64Array(rows.length);
   rows.forEach((row, i) => {
@@ -70,32 +78,59 @@ function readPostings(db: DatabaseSyncLike, phrase: string): Postings {
   return { rowids, scores };
 }
 
-function sizeOf(postings: Postings): number {
-  return BYTES_PER_PHRASE + postings.rowids.length * BYTES_PER_POSTING;
+function sizeOf(phrase: string, postings: Postings): number {
+  return (
+    BYTES_PER_PHRASE +
+    phrase.length * BYTES_PER_KEY_CHAR +
+    postings.rowids.length * BYTES_PER_POSTING
+  );
 }
 
-function keep(kept: HandlePostings, phrase: string, postings: Postings): void {
-  const size = sizeOf(postings);
-  if (size > PHRASE_POSTINGS_BYTES) return;
+function keep(kept: HandlePostings, phrase: string, postings: Postings, budget: number): void {
+  const size = sizeOf(phrase, postings);
+  if (size > budget) return;
   for (const [oldest, old] of kept.byPhrase) {
-    if (kept.bytes + size <= PHRASE_POSTINGS_BYTES) break;
+    if (kept.bytes + size <= budget) break;
     kept.byPhrase.delete(oldest);
-    kept.bytes -= sizeOf(old);
+    kept.bytes -= sizeOf(oldest, old);
   }
   kept.byPhrase.set(phrase, postings);
   kept.bytes += size;
 }
 
-function postingsOf(db: DatabaseSyncLike, kept: HandlePostings, phrase: string): Postings {
+function keptHit(kept: HandlePostings, phrase: string): Postings | undefined {
   const hit = kept.byPhrase.get(phrase);
-  if (hit !== undefined) {
-    kept.byPhrase.delete(phrase);
-    kept.byPhrase.set(phrase, hit);
-    return hit;
+  if (hit === undefined) return undefined;
+  kept.byPhrase.delete(phrase);
+  kept.byPhrase.set(phrase, hit);
+  return hit;
+}
+
+function allPostings(
+  db: DatabaseSyncLike,
+  kept: HandlePostings,
+  phrases: readonly string[],
+  limits: PhraseLimits,
+): Postings[] | null {
+  if (phrases.some((phrase) => kept.tooCommon.has(phrase))) return null;
+  let left = limits.missRows;
+  const found: Postings[] = [];
+  for (const phrase of phrases) {
+    const hit = keptHit(kept, phrase);
+    if (hit !== undefined) {
+      found.push(hit);
+      continue;
+    }
+    const read = readPostings(db, phrase, Math.min(left, limits.missRows));
+    if (read === null) {
+      if (left === limits.missRows) kept.tooCommon.add(phrase);
+      return null;
+    }
+    left -= read.rowids.length;
+    keep(kept, phrase, read, limits.bytes);
+    found.push(read);
   }
-  const read = readPostings(db, phrase);
-  keep(kept, phrase, read);
-  return read;
+  return found;
 }
 
 function summedScores(phrases: readonly Postings[]): Map<number, number> {
@@ -110,14 +145,19 @@ function summedScores(phrases: readonly Postings[]): Map<number, number> {
   return sums;
 }
 
+function byScoreThenRowid(a: ScoredRowid, b: ScoredRowid): number {
+  if (a.score !== b.score) return a.score < b.score ? -1 : 1;
+  return a.rowid === b.rowid ? 0 : a.rowid < b.rowid ? -1 : 1;
+}
+
 function siftDown(heap: ScoredRowid[], from: number): void {
   let at = from;
   for (;;) {
     const left = 2 * at + 1;
     const right = left + 1;
     let worst = at;
-    if (left < heap.length && heap[left]!.score > heap[worst]!.score) worst = left;
-    if (right < heap.length && heap[right]!.score > heap[worst]!.score) worst = right;
+    if (left < heap.length && byScoreThenRowid(heap[left]!, heap[worst]!) > 0) worst = left;
+    if (right < heap.length && byScoreThenRowid(heap[right]!, heap[worst]!) > 0) worst = right;
     if (worst === at) return;
     [heap[at], heap[worst]] = [heap[worst]!, heap[at]!];
     at = worst;
@@ -128,7 +168,7 @@ function siftUp(heap: ScoredRowid[], from: number): void {
   let at = from;
   while (at > 0) {
     const parent = (at - 1) >> 1;
-    if (heap[parent]!.score >= heap[at]!.score) return;
+    if (byScoreThenRowid(heap[parent]!, heap[at]!) >= 0) return;
     [heap[at], heap[parent]] = [heap[parent]!, heap[at]!];
     at = parent;
   }
@@ -137,24 +177,26 @@ function siftUp(heap: ScoredRowid[], from: number): void {
 function lowestScores(sums: Map<number, number>, count: number): ScoredRowid[] {
   const heap: ScoredRowid[] = [];
   for (const [rowid, score] of sums) {
+    const row = { rowid, score };
     if (heap.length < count) {
-      heap.push({ rowid, score });
+      heap.push(row);
       siftUp(heap, heap.length - 1);
-    } else if (count > 0 && score < heap[0]!.score) {
-      heap[0] = { rowid, score };
+    } else if (count > 0 && byScoreThenRowid(row, heap[0]!) < 0) {
+      heap[0] = row;
       siftDown(heap, 0);
     }
   }
-  return heap.sort((a, b) => a.score - b.score);
+  return heap.sort(byScoreThenRowid);
 }
 
 export function keptPhraseRows(
   db: DatabaseSyncLike,
   terms: readonly string[],
   count: number,
+  limits: PhraseLimits = PHRASE_LIMITS,
 ): ScoredRowid[] | null {
   const kept = keptAt(db, stampOf(db));
   if (kept === null) return null;
-  const phrases = terms.map((term) => postingsOf(db, kept, ftsPhrase(term)));
-  return lowestScores(summedScores(phrases), count);
+  const phrases = allPostings(db, kept, terms.map(ftsPhrase), limits);
+  return phrases === null ? null : lowestScores(summedScores(phrases), count);
 }
