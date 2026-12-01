@@ -47,6 +47,7 @@ import {
   saveActiveTaskSnapshot,
 } from './task-snapshots.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import { RECENT_MIRROR_EVENTS, TRACE_EVENT_ROWS } from '../../rules/windows.js';
 import { SESSION_EVENT_LIMIT, WM_MAX_ENTRIES } from '../../../base/util/limits.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
@@ -81,7 +82,7 @@ function clearActiveTaskSnapshot(
     moveOneStatus(db, 'snapshotClose', { id: active.id, to, tenantId, set: { updated_at: now } });
     return 1;
   });
-  removeActiveTaskMirror(hippoRoot, tenantId);
+  writeBestEffort('active-task.md', () => removeActiveTaskMirror(hippoRoot, tenantId));
   return closed;
 }
 

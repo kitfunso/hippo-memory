@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { layerDir, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { deleteEntry, writeEntry, readEntry, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
+import {
+  batchWriteAndDeleteInFolder,
+  clearActiveTaskSnapshot,
+  deleteEntry,
+  loadActiveTaskSnapshot,
+  readEntry,
+  saveActiveTaskSnapshot,
+  writeEntry,
+} from '../_helpers/root-forms.js';
 
 let root: string;
 
@@ -43,6 +54,65 @@ describe('mirror write failures after COMMIT', () => {
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining(`${entry.id}.md`));
     expect(deleteEntry(root, entry.id)).toBe(true);
     expect(readEntry(root, entry.id)).toBeNull();
+  });
+});
+
+describe('the active-task mirror on a read', () => {
+  const snapshot = { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' };
+  const mirror = (): string => path.join(root, 'buffer', 'active-task.md');
+
+  it('a mirror that cannot be written leaves the read whole and is warned about', () => {
+    saveActiveTaskSnapshot(root, 'default', snapshot);
+    fs.rmSync(mirror());
+    fs.mkdirSync(mirror());
+    expect(loadActiveTaskSnapshot(root, 'default')?.task).toBe('ship');
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+  });
+
+  it('the warning for a mirror that a read could not refresh names the read, not a database write', () => {
+    saveActiveTaskSnapshot(root, 'default', snapshot);
+    fs.rmSync(mirror());
+    fs.mkdirSync(mirror());
+    loadActiveTaskSnapshot(root, 'default');
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the read succeeded'));
+    expect(process.stderr.write).not.toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
+  });
+
+  it('a mirror that cannot be removed leaves the read of no active task whole and is warned about', () => {
+    fs.mkdirSync(mirror(), { recursive: true });
+    expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+  });
+});
+
+describe('clearing the active task', () => {
+  it('reports a clear that committed as done when its mirror cannot be removed, and warns', async () => {
+    const mirror = path.join(root, 'buffer', 'active-task.md');
+    saveActiveTaskSnapshot(root, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
+    fs.rmSync(mirror);
+    fs.mkdirSync(mirror);
+
+    await expect(clearActiveTaskSnapshot(root, 'default')).resolves.toBe(true);
+
+    expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
+  });
+});
+
+describe('a session mirror another thread removed after the check', () => {
+  it.each([
+    ['the active-task mirror', () => removeActiveTaskMirror(root, 'default')],
+    ['the recent-session mirror', () => writeRecentSessionMirror(root, 'default', [])],
+  ])('removing %s is not an error', (_name, remove) => {
+    const exists = vi.spyOn(nodeFs, 'existsSync').mockReturnValue(true);
+    syncBuiltinESMExports();
+    try {
+      expect(remove).not.toThrow();
+    } finally {
+      exists.mockRestore();
+      syncBuiltinESMExports();
+    }
   });
 });
 

@@ -281,6 +281,7 @@
     "dist/host/project-identity.js",
     "dist/host/project-remote.js",
     "dist/host/real-path.js",
+    "dist/host/temp-name.js",
     "dist/infra/agent-files.js",
     "dist/store/rules/audit-rows.js",
     "dist/store/rules/copies.js",
