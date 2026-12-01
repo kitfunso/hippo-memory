@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { buildSupportBundle } from '../../src/surface/cli/support-bundle.js';
+import { buildSupportBundle, type SupportBundleOptions } from '../../src/surface/cli/support-bundle.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import {
   openHippoDb,
@@ -22,6 +22,22 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
+
+const supportBundleOptions = ({
+  diagnosticsBodies,
+  cwd,
+  home,
+  ...o
+}: Pick<SupportBundleOptions, 'diagnosticsBodies' | 'cwd' | 'home' | 'now'> &
+  Partial<SupportBundleOptions>): SupportBundleOptions => ({
+  diagnosticsBodies,
+  tenantId: 'default',
+  cwd,
+  home,
+  version: 'test',
+  includeLogs: false,
+  ...o,
+});
 
 pinClock();
 
@@ -170,15 +186,9 @@ function seed(): Seeded {
 describe('buildSupportBundle', () => {
   it('the default bundle redacts every canary, home form and secret, and keeps what it should', async () => {
     const s = seed();
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: false,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, now: FIXED_NOW }),
+    );
     const text = bundleText(bundle);
 
     // On Windows the unresolved tmpdir form can be an 8.3 short name (ABCDEF~1), which no home form covers.
@@ -234,15 +244,9 @@ describe('buildSupportBundle', () => {
     const s = seed();
     const canary = `llm-key-${randomUUID()}`;
     vi.stubEnv('HIPPO_LLM_API_KEY', canary);
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: false,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, now: FIXED_NOW }),
+    );
     expect(JSON.parse(JSON.stringify(bundle)).env).toContain('HIPPO_LLM_API_KEY');
     expect(bundleText(bundle).filter((t) => t.includes(canary.toLowerCase()))).toEqual([]);
   });
@@ -261,15 +265,9 @@ ${keyCanary}
     vi.stubEnv('GITHUB_APP_ID', '123');
     vi.stubEnv('GITHUB_APP_PRIVATE_KEY_FILE', keyFile);
     vi.stubEnv('GITHUB_APP_INSTALLATION_ID', '42');
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: false,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, now: FIXED_NOW }),
+    );
     const parsed = JSON.parse(JSON.stringify(bundle));
     expect(parsed.env).toEqual(
       expect.arrayContaining(['GITHUB_APP_ID', 'GITHUB_APP_PRIVATE_KEY_FILE', 'GITHUB_APP_INSTALLATION_ID']),
@@ -288,15 +286,9 @@ ${keyCanary}
     const aliasGlobal = join(aliasHome, 'global');
     vi.stubEnv('HIPPO_HOME', aliasGlobal);
     initTestStore(aliasGlobal);
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: false,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, now: FIXED_NOW }),
+    );
     expect(
       bundleText(bundle).filter((t) => t.includes(aliasHome.toLowerCase())),
       aliasHome,
@@ -315,15 +307,9 @@ ${keyCanary}
     // os.tmpdir() reads these on every call, so the bundle sees a temp folder under the home's alias.
     for (const k of Object.keys(saved)) vi.stubEnv(k, join(aliasHome, 'tmp'));
     let bundle: JsonObject;
-    bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: true,
-      now: FIXED_NOW,
-    });
+    bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, includeLogs: true, now: FIXED_NOW }),
+    );
     expect(JSON.parse(JSON.stringify(bundle)).logs.tails['alias.log']).toEqual([
       `wrote ${join('~', 'tmp', 'scratch.txt')}`,
     ]);
@@ -346,15 +332,9 @@ ${keyCanary}
       ].join('\n'),
     );
 
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd,
-      home,
-      version: 'test',
-      includeLogs: true,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd, home, includeLogs: true, now: FIXED_NOW }),
+    );
     const tail = JSON.parse(JSON.stringify(bundle)).logs.tails['hook.log'];
     expect(tail[0]).toBe(`payload ${JSON.stringify({ cwd: join('~', 'proj') })}`);
     expect(tail[1]).toMatch(/^at file:\/\/\/?~\/proj\/x\.js:1:2$/);
@@ -369,15 +349,9 @@ ${keyCanary}
 
   it('includeLogs adds tails with known secret shapes gone; memory text in a log is not (documented opt-in)', async () => {
     const s = seed();
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: true,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, includeLogs: true, now: FIXED_NOW }),
+    );
     const parsed = JSON.parse(JSON.stringify(bundle));
     // SAFETY: buildLogsSection always fills tails[name] with the string[] lines returned by tailLogFile.
     const tail = (parsed.logs.tails['last-sleep.log'] as string[]).join('\n');
@@ -424,15 +398,9 @@ ${keyCanary}
         ].join('\n'),
       );
 
-      const bundle = await buildSupportBundle({
-        diagnosticsBodies,
-        tenantId: 'default',
-        cwd: s.cwd,
-        home: s.home,
-        version: 'test',
-        includeLogs: true,
-        now: FIXED_NOW,
-      });
+      const bundle = await buildSupportBundle(
+        supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, includeLogs: true, now: FIXED_NOW }),
+      );
       const tail: string[] = JSON.parse(JSON.stringify(bundle)).logs.tails['shell.log'];
       expect(tail.slice(0, 4)).toEqual(['cd ~/proj && npm test', 'ls ~/proj', 'ls ~/proj', 'ls ~/proj']);
       // A mount or share no list names keeps its prefix, but the path that names the user still goes.
@@ -466,15 +434,9 @@ ${keyCanary}
       ];
       const swapped = async (home: string, input: string[]): Promise<string[]> => {
         writeFileSync(join(s.hippoRoot, 'config.json'), JSON.stringify({ gitLearnPatterns: input }));
-        const bundle = await buildSupportBundle({
-          diagnosticsBodies,
-          tenantId: 'default',
-          cwd: s.cwd,
-          home,
-          version: 'test',
-          includeLogs: false,
-          now: FIXED_NOW,
-        });
+        const bundle = await buildSupportBundle(
+          supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home, now: FIXED_NOW }),
+        );
         return JSON.parse(JSON.stringify(bundle)).stores[0].config.gitLearnPatterns;
       };
       for (const n of ['x', 'home']) {
@@ -504,15 +466,9 @@ ${keyCanary}
     );
     const parsed = JSON.parse(
       JSON.stringify(
-        await buildSupportBundle({
-          diagnosticsBodies,
-          tenantId: 'default',
-          cwd: s.cwd,
-          home: s.home,
-          version: 'test',
-          includeLogs: true,
-          now: FIXED_NOW,
-        }),
+        await buildSupportBundle(
+          supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, includeLogs: true, now: FIXED_NOW }),
+        ),
       ),
     );
     // SAFETY: buildLogsSection always fills tails[name] with the string[] lines returned by tailLogFile.
@@ -530,15 +486,7 @@ ${keyCanary}
     closeHippoDb(db);
 
     const before = sha256(join(s.hippoRoot, 'hippo.db'));
-    await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd: s.cwd,
-      home: s.home,
-      version: 'test',
-      includeLogs: false,
-      now: FIXED_NOW,
-    });
+    await buildSupportBundle(supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, now: FIXED_NOW }));
     expect(sha256(join(s.hippoRoot, 'hippo.db'))).toBe(before);
 
     const check = openHippoDbReadOnly(s.hippoRoot);
@@ -551,15 +499,7 @@ ${keyCanary}
     expect(existsSync(join(s.hippoRoot, 'hippo.db-wal'))).toBe(false);
     const parsed = JSON.parse(
       JSON.stringify(
-        await buildSupportBundle({
-          diagnosticsBodies,
-          tenantId: 'default',
-          cwd: s.cwd,
-          home: s.home,
-          version: 'test',
-          includeLogs: false,
-          now: FIXED_NOW,
-        }),
+        await buildSupportBundle(supportBundleOptions({ diagnosticsBodies, cwd: s.cwd, home: s.home, now: FIXED_NOW })),
       ),
     );
     expect(Object.keys(parsed.stores[0].files)).toEqual(['hippo.db']);
@@ -571,32 +511,14 @@ ${keyCanary}
     mkdirSync(cwd, { recursive: true });
     vi.stubEnv('HIPPO_HOME', join(home, 'unused-global'));
 
-    const bundle = await buildSupportBundle({
-      diagnosticsBodies,
-      tenantId: 'default',
-      cwd,
-      home,
-      version: 'test',
-      includeLogs: false,
-      now: FIXED_NOW,
-    });
+    const bundle = await buildSupportBundle(supportBundleOptions({ diagnosticsBodies, cwd, home, now: FIXED_NOW }));
     const parsed = JSON.parse(JSON.stringify(bundle));
     expect(parsed.stores).toEqual([]);
     expect(parsed.doctor.checks.find((c: { id: string }) => c.id === 'store').status).toBe('fail');
 
     mkdirSync(join(cwd, '.hippo'), PRIVATE_DIR);
     const bare = JSON.parse(
-      JSON.stringify(
-        await buildSupportBundle({
-          diagnosticsBodies,
-          tenantId: 'default',
-          cwd,
-          home,
-          version: 'test',
-          includeLogs: false,
-          now: FIXED_NOW,
-        }),
-      ),
+      JSON.stringify(await buildSupportBundle(supportBundleOptions({ diagnosticsBodies, cwd, home, now: FIXED_NOW }))),
     );
     expect(bare.stores).toHaveLength(1);
     expect(bare.stores[0].error).toMatch(/no hippo\.db here/);
@@ -610,17 +532,7 @@ ${keyCanary}
     vi.stubEnv('HIPPO_HOME', join(home, 'unused-global'));
 
     const parsed = JSON.parse(
-      JSON.stringify(
-        await buildSupportBundle({
-          diagnosticsBodies,
-          tenantId: 'default',
-          cwd,
-          home,
-          version: 'test',
-          includeLogs: false,
-          now: FIXED_NOW,
-        }),
-      ),
+      JSON.stringify(await buildSupportBundle(supportBundleOptions({ diagnosticsBodies, cwd, home, now: FIXED_NOW }))),
     );
     expect(parsed.stores).toEqual([
       { kind: 'project', path: expect.stringMatching(/\.hippo$/), error: 'file is not a database' },

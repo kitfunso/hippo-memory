@@ -20,6 +20,24 @@ import {
   saveSessionHandoff,
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import type { SessionHandoff } from '../../src/base/session/handoff.js';
+import type { SnapshotInput } from '../../src/base/ports/store/sessions.js';
+
+const sessionHandoff = (o: Partial<Omit<SessionHandoff, 'updatedAt'>> = {}): Omit<SessionHandoff, 'updatedAt'> => ({
+  version: 1,
+  sessionId: 'sess-multi',
+  summary: 'first',
+  artifacts: [],
+  outcome: 'success',
+  ...o,
+});
+const snapshotInput = (o: Partial<SnapshotInput> = {}): SnapshotInput => ({
+  task: 'task',
+  summary: 'summary',
+  nextStep: 'next',
+  sessionId: 'sess-d',
+  ...o,
+});
 
 interface ColumnInfo {
   name: string;
@@ -245,20 +263,8 @@ describe('round trip of new fields', () => {
 describe('loadLatestHandoff opts', () => {
   it('unfinishedOnly skips success rows; maxAgeMs excludes stale rows; no-opts call is unchanged', () => {
     initTestStore(root);
-    saveSessionHandoff(root, 'default', {
-      version: 1,
-      sessionId: 'sess-multi',
-      summary: 'first',
-      artifacts: [],
-      outcome: 'success',
-    });
-    saveSessionHandoff(root, 'default', {
-      version: 1,
-      sessionId: 'sess-multi',
-      summary: 'second (newest)',
-      artifacts: [],
-      outcome: null,
-    });
+    saveSessionHandoff(root, 'default', sessionHandoff());
+    saveSessionHandoff(root, 'default', sessionHandoff({ summary: 'second (newest)', outcome: null }));
 
     // No opts: existing behaviour, newest row regardless of outcome.
     const newest = loadLatestHandoff(root, 'default', 'sess-multi');
@@ -275,13 +281,7 @@ describe('loadLatestHandoff opts', () => {
     // Both rows are now 'success'; unfinishedOnly must find none.
     expect(loadLatestHandoff(root, 'default', 'sess-multi', { unfinishedOnly: true })).toBeNull();
 
-    saveSessionHandoff(root, 'default', {
-      version: 1,
-      sessionId: 'sess-multi',
-      summary: 'third partial',
-      artifacts: [],
-      outcome: 'partial',
-    });
+    saveSessionHandoff(root, 'default', sessionHandoff({ summary: 'third partial', outcome: 'partial' }));
     const unfinished = loadLatestHandoff(root, 'default', 'sess-multi', { unfinishedOnly: true });
     expect(unfinished!.summary).toBe('third partial');
 
@@ -344,12 +344,7 @@ describe('writeSessionEndHandoff', () => {
 
   it("6b: returns null for another session's snapshot", () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', {
-      task: 'owned by sess-a',
-      summary: 'summary',
-      nextStep: 'next',
-      sessionId: 'sess-a',
-    });
+    saveActiveTaskSnapshot(root, 'default', snapshotInput({ task: 'owned by sess-a', sessionId: 'sess-a' }));
 
     expect(writeSessionEndHandoff(root, { tenantId: 'default', sessionId: 'sess-b', evidence: null })).toBeNull();
   });
@@ -361,12 +356,7 @@ describe('writeSessionEndHandoff', () => {
 
   it('6d: returns null when a handoff strictly newer than the snapshot exists', () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', {
-      task: 'task',
-      summary: 'summary',
-      nextStep: 'next',
-      sessionId: 'sess-d',
-    });
+    saveActiveTaskSnapshot(root, 'default', snapshotInput());
     saveSessionHandoff(root, 'default', {
       version: 1,
       sessionId: 'sess-d',
@@ -389,12 +379,7 @@ describe('writeSessionEndHandoff', () => {
 
   it('6e: a handoff whose created_at equals snapshot.updated_at to the millisecond does NOT suppress the write', () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', {
-      task: 'task',
-      summary: 'summary',
-      nextStep: 'next',
-      sessionId: 'sess-e',
-    });
+    saveActiveTaskSnapshot(root, 'default', snapshotInput({ sessionId: 'sess-e' }));
     saveSessionHandoff(root, 'default', { version: 1, sessionId: 'sess-e', summary: 'tie handoff', artifacts: [] });
 
     const tie = '2026-02-02T00:00:00.000Z';
@@ -428,12 +413,7 @@ describe('writeSessionEndHandoff', () => {
 
   it('6f: copies a valid outcome from the newest session_complete event, null when invalid', async () => {
     initTestStore(root);
-    saveActiveTaskSnapshot(root, 'default', {
-      task: 'task',
-      summary: 'summary',
-      nextStep: 'next',
-      sessionId: 'sess-f1',
-    });
+    saveActiveTaskSnapshot(root, 'default', snapshotInput({ sessionId: 'sess-f1' }));
     await appendSessionEvent(root, 'default', {
       sessionId: 'sess-f1',
       eventType: 'session_complete',
@@ -442,12 +422,7 @@ describe('writeSessionEndHandoff', () => {
     const withOutcome = writeSessionEndHandoff(root, { tenantId: 'default', sessionId: 'sess-f1', evidence: null });
     expect(withOutcome!.outcome).toBe('success');
 
-    saveActiveTaskSnapshot(root, 'default', {
-      task: 'task',
-      summary: 'summary',
-      nextStep: 'next',
-      sessionId: 'sess-f2',
-    });
+    saveActiveTaskSnapshot(root, 'default', snapshotInput({ sessionId: 'sess-f2' }));
     await appendSessionEvent(root, 'default', {
       sessionId: 'sess-f2',
       eventType: 'session_complete',

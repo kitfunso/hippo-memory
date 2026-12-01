@@ -17,6 +17,11 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
+const memoryEntry = (o: Partial<MemoryEntry> = {}): Partial<MemoryEntry> => ({
+  dagLevel: 1,
+  ...o,
+});
+
 const { writeEntry, apiCtx } = sessionPerTest();
 
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
@@ -75,13 +80,7 @@ describe('DAG-aware recall substitution', () => {
     summary.descendantCount = 12;
     writeEntry(root, summary);
     for (let i = 0; i < 12; i++) {
-      writeEntry(
-        root,
-        makeLeaf(`alpha detail event ${i}`, {
-          dagLevel: 1,
-          dagParentId: summary.id,
-        }),
-      );
+      writeEntry(root, makeLeaf(`alpha detail event ${i}`, memoryEntry({ dagParentId: summary.id })));
     }
 
     const r = await retrieve(ctxFor(root), { query: 'alpha detail event', window: { limit: 5 } });
@@ -137,13 +136,7 @@ describe('DAG-aware recall substitution', () => {
       const summary = makeSummary(`topic ${s} summary`, { tags: ['dag-summary', `topic:${s}`] });
       writeEntry(root, summary);
       for (let c = 0; c < 3; c++) {
-        writeEntry(
-          root,
-          makeLeaf(`alpha topic event ${s}-${c}`, {
-            dagLevel: 1,
-            dagParentId: summary.id,
-          }),
-        );
+        writeEntry(root, makeLeaf(`alpha topic event ${s}-${c}`, memoryEntry({ dagParentId: summary.id })));
       }
     }
     // Pad with 10 unrelated leaves so limit=10 gets fully consumed and
@@ -162,13 +155,7 @@ describe('DAG-aware recall substitution', () => {
     summary.descendantCount = 6;
     writeEntry(root, summary);
     for (let i = 0; i < 6; i++) {
-      writeEntry(
-        root,
-        makeLeaf(`gamma detail ${i}`, {
-          dagLevel: 1,
-          dagParentId: summary.id,
-        }),
-      );
+      writeEntry(root, makeLeaf(`gamma detail ${i}`, memoryEntry({ dagParentId: summary.id })));
     }
     const r = await retrieve(ctxFor(root), { query: 'gamma detail', window: { limit: 3, summarizeOverflow: false } });
     expect(r.results.length).toBe(3);
@@ -182,13 +169,7 @@ describe('DAG-aware recall substitution', () => {
     summary.descendantCount = 4;
     writeEntry(root, summary);
     for (let i = 0; i < 4; i++) {
-      writeEntry(
-        root,
-        makeLeaf(`shared keyword summary marker leaf ${i}`, {
-          dagLevel: 1,
-          dagParentId: summary.id,
-        }),
-      );
+      writeEntry(root, makeLeaf(`shared keyword summary marker leaf ${i}`, memoryEntry({ dagParentId: summary.id })));
     }
     const r = await retrieve(ctxFor(root), { query: 'shared keyword summary marker', window: { limit: 2 } });
     const summaryHits = r.results.filter((it) => it.id === summary.id);

@@ -1,0 +1,3 @@
+### Changed
+
+- **Nine `tests/store` files build their repeated fixtures through typed factories.** Each file keeps one `const name = (o: Partial<T> = {}): T => ({ ...defaults, ...o })` after its imports, and every copy of the same object literal becomes a call that passes only the keys that differ. `T` is the type the literal had at its use site, so the type check still sees the same objects. A key that holds a local value is a parameter of the factory, so the key order of each object stays the same. The suite lists the same 10,504 tests in the same per-file order, and the tests code is 312 counted lines shorter. No source file changes.

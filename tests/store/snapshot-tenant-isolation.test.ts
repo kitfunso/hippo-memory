@@ -4,6 +4,16 @@ import * as path from 'node:path';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadActiveTaskSnapshot, clearActiveTaskSnapshot, saveActiveTaskSnapshot } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import type { SnapshotInput } from '../../src/base/ports/store/sessions.js';
+
+const snapshotInput = (o: Partial<SnapshotInput> = {}): SnapshotInput => ({
+  task: 'B task',
+  summary: 'B',
+  nextStep: 'B',
+  sessionId: 'sess-b',
+  source: 'test',
+  ...o,
+});
 
 let tmpDir: string;
 beforeEach(() => {
@@ -14,21 +24,13 @@ describe('task_snapshot tenant isolation', () => {
   it('tenant B saving a snapshot does not supersede tenant A active row', () => {
     initTestStore(tmpDir);
 
-    saveActiveTaskSnapshot(tmpDir, 'tenantA', {
-      task: 'A task',
-      summary: 'A summary',
-      nextStep: 'A next',
-      sessionId: 'sess-a',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(
+      tmpDir,
+      'tenantA',
+      snapshotInput({ task: 'A task', summary: 'A summary', nextStep: 'A next', sessionId: 'sess-a' }),
+    );
 
-    saveActiveTaskSnapshot(tmpDir, 'tenantB', {
-      task: 'B task',
-      summary: 'B summary',
-      nextStep: 'B next',
-      sessionId: 'sess-b',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(tmpDir, 'tenantB', snapshotInput({ summary: 'B summary', nextStep: 'B next' }));
 
     const aSnap = loadActiveTaskSnapshot(tmpDir, 'tenantA');
     const bSnap = loadActiveTaskSnapshot(tmpDir, 'tenantB');
@@ -44,13 +46,7 @@ describe('task_snapshot tenant isolation', () => {
 
   it('load is tenant-scoped: tenant A cannot see tenant B snapshot', () => {
     initTestStore(tmpDir);
-    saveActiveTaskSnapshot(tmpDir, 'tenantB', {
-      task: 'B task',
-      summary: 'B',
-      nextStep: 'B',
-      sessionId: 'sess-b',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(tmpDir, 'tenantB', snapshotInput());
 
     expect(loadActiveTaskSnapshot(tmpDir, 'tenantA')).toBeNull();
     expect(loadActiveTaskSnapshot(tmpDir, 'tenantB')).not.toBeNull();
@@ -58,20 +54,12 @@ describe('task_snapshot tenant isolation', () => {
 
   it('clear is tenant-scoped: clearing tenant A does not clear tenant B', async () => {
     initTestStore(tmpDir);
-    saveActiveTaskSnapshot(tmpDir, 'tenantA', {
-      task: 'A',
-      summary: 'A',
-      nextStep: 'A',
-      sessionId: 'sess-a',
-      source: 'test',
-    });
-    saveActiveTaskSnapshot(tmpDir, 'tenantB', {
-      task: 'B',
-      summary: 'B',
-      nextStep: 'B',
-      sessionId: 'sess-b',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(
+      tmpDir,
+      'tenantA',
+      snapshotInput({ task: 'A', summary: 'A', nextStep: 'A', sessionId: 'sess-a' }),
+    );
+    saveActiveTaskSnapshot(tmpDir, 'tenantB', snapshotInput({ task: 'B' }));
 
     const cleared = await clearActiveTaskSnapshot(tmpDir, 'tenantA');
     expect(cleared).toBe(true);
@@ -85,20 +73,12 @@ describe('task_snapshot tenant isolation', () => {
   it('mirror files are tenant-scoped: tenant B does not overwrite tenant A active-task.md', () => {
     initTestStore(tmpDir);
 
-    saveActiveTaskSnapshot(tmpDir, 'tenantA', {
-      task: 'A keeps its mirror',
-      summary: 'A',
-      nextStep: 'A',
-      sessionId: 'sess-a',
-      source: 'test',
-    });
-    saveActiveTaskSnapshot(tmpDir, 'tenantB', {
-      task: 'B has its own',
-      summary: 'B',
-      nextStep: 'B',
-      sessionId: 'sess-b',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(
+      tmpDir,
+      'tenantA',
+      snapshotInput({ task: 'A keeps its mirror', summary: 'A', nextStep: 'A', sessionId: 'sess-a' }),
+    );
+    saveActiveTaskSnapshot(tmpDir, 'tenantB', snapshotInput({ task: 'B has its own' }));
 
     const aMirror = path.join(tmpDir, 'buffer', 'active-task.tenantA.md');
     const bMirror = path.join(tmpDir, 'buffer', 'active-task.tenantB.md');
@@ -113,33 +93,27 @@ describe('task_snapshot tenant isolation', () => {
 
   it('default tenant keeps the unsuffixed mirror filename for back-compat', () => {
     initTestStore(tmpDir);
-    saveActiveTaskSnapshot(tmpDir, 'default', {
-      task: 'd',
-      summary: 'd',
-      nextStep: 'd',
-      sessionId: 'sess-d',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(
+      tmpDir,
+      'default',
+      snapshotInput({ task: 'd', summary: 'd', nextStep: 'd', sessionId: 'sess-d' }),
+    );
     expect(fs.existsSync(path.join(tmpDir, 'buffer', 'active-task.md'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'buffer', 'active-task.default.md'))).toBe(false);
   });
 
   it('same-tenant supersede still works: saving twice retires the older row', () => {
     initTestStore(tmpDir);
-    saveActiveTaskSnapshot(tmpDir, 'tenantA', {
-      task: 'first',
-      summary: 'first',
-      nextStep: 'first',
-      sessionId: 'sess-a',
-      source: 'test',
-    });
-    saveActiveTaskSnapshot(tmpDir, 'tenantA', {
-      task: 'second',
-      summary: 'second',
-      nextStep: 'second',
-      sessionId: 'sess-a',
-      source: 'test',
-    });
+    saveActiveTaskSnapshot(
+      tmpDir,
+      'tenantA',
+      snapshotInput({ task: 'first', summary: 'first', nextStep: 'first', sessionId: 'sess-a' }),
+    );
+    saveActiveTaskSnapshot(
+      tmpDir,
+      'tenantA',
+      snapshotInput({ task: 'second', summary: 'second', nextStep: 'second', sessionId: 'sess-a' }),
+    );
 
     const snap = loadActiveTaskSnapshot(tmpDir, 'tenantA');
     expect(snap!.task).toBe('second');
