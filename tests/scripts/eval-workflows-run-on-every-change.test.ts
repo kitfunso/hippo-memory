@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 
 const WORKFLOWS = '.github/workflows';
@@ -9,6 +10,11 @@ interface EvalStep {
   id?: string;
   name?: string;
   if?: unknown;
+  run?: string;
+  shell?: string;
+  uses?: string;
+  with?: Record<string, string>;
+  env?: Record<string, string>;
 }
 interface EvalJob {
   if?: unknown;
@@ -25,12 +31,11 @@ interface EvalWorkflow {
 }
 interface Exception {
   readonly job: string;
-  readonly step?: string;
-  readonly condition: unknown;
+  readonly step: EvalStep & { id: string };
 }
 interface Place {
   readonly job: string;
-  readonly step?: { readonly index: number; readonly id?: string; readonly name?: string };
+  readonly step?: { readonly index: number; readonly name?: string };
   readonly owner: EvalJob | EvalStep;
 }
 
@@ -39,8 +44,24 @@ const EVAL_WORKFLOWS: { file: string; only?: string; allowed: Exception[] }[] = 
   {
     file: 'token-eval.yml',
     allowed: [
-      { job: 'token-eval', step: 'temp-tmpfs', condition: "runner.os == 'Linux'" },
-      { job: 'token-eval', step: 'temp-d-drive', condition: "runner.os == 'Windows'" },
+      {
+        job: 'token-eval',
+        step: {
+          id: 'temp-tmpfs',
+          name: 'Temp dir on tmpfs',
+          if: "runner.os == 'Linux'",
+          run: 'echo "TMPDIR=/dev/shm" >> "$GITHUB_ENV"',
+        },
+      },
+      {
+        job: 'token-eval',
+        step: {
+          id: 'temp-d-drive',
+          name: 'Temp dir on the D drive',
+          if: "runner.os == 'Windows'",
+          run: '"TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV\n"TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV\n',
+        },
+      },
     ],
   },
   { file: 'token-eval-hooks-windows.yml', allowed: [] },
@@ -57,17 +78,11 @@ function reachable(jobs: Record<string, EvalJob>, from: string): string[] {
 
 const placesOf = (jobs: Record<string, EvalJob>, job: string): Place[] => [
   { job, owner: jobs[job] ?? {} },
-  ...(jobs[job]?.steps ?? []).map((owner, index) => ({
-    job,
-    step: { index, id: owner.id, name: owner.name },
-    owner,
-  })),
+  ...(jobs[job]?.steps ?? []).map((owner, index) => ({ job, step: { index, name: owner.name }, owner })),
 ];
 
 const approves = (a: Exception, { job, step, owner }: Place): boolean =>
-  a.job === job &&
-  Object.is(a.condition, owner.if) &&
-  (step === undefined ? a.step === undefined : a.step !== undefined && a.step === step.id);
+  step !== undefined && a.job === job && isDeepStrictEqual(a.step, owner);
 
 const labelOf = ({ job, step }: Place): string =>
   step === undefined ? job : `${job} / step ${step.index + 1}${step.name === undefined ? '' : ` (${step.name})`}`;
@@ -80,12 +95,13 @@ function unreviewed(jobs: Record<string, EvalJob>, only: string | undefined, all
     .map((place) => `${labelOf(place)}: ${JSON.stringify(place.owner.if)}`);
 }
 
-function unanchored(jobs: Record<string, EvalJob>, allowed: Exception[]): string[] {
-  return allowed.flatMap((a) => {
-    if (jobs[a.job] === undefined) return [`${a.job}: no such job`];
-    if (a.step === undefined) return [];
-    const found = (jobs[a.job].steps ?? []).filter((step) => step.id === a.step).length;
-    return found === 1 ? [] : [`${a.job} / id ${a.step}: found ${found} times, expected once`];
+function unpinned(jobs: Record<string, EvalJob>, allowed: Exception[]): string[] {
+  return allowed.flatMap(({ job, step }) => {
+    if (jobs[job] === undefined) return [`${job}: no such job`];
+    const found = (jobs[job].steps ?? []).filter((s) => s.id === step.id);
+    if (found.length !== 1) return [`${job} / id ${step.id}: found ${found.length} times, expected once`];
+    if (isDeepStrictEqual(found[0], step)) return [];
+    return [`${job} / id ${step.id}: differs from the approved step, which is ${JSON.stringify(found[0])}`];
   });
 }
 
@@ -104,7 +120,10 @@ describe('the micro-eval job and both token-eval workflows', () => {
     for (const { file, only, allowed } of EVAL_WORKFLOWS) {
       const { jobs } = load(file);
       if (only) expect(Object.keys(jobs), file).toContain(only);
-      expect(unanchored(jobs, allowed), `${file}: an allowed step id is missing or appears twice`).toEqual([]);
+      const changed = unpinned(jobs, allowed);
+      if (changed.length > 0) {
+        expect.fail(`${file}: an approved step is missing, twice or changed: ${changed.join('; ')}`);
+      }
       const found = unreviewed(jobs, only, allowed);
       if (found.length > 0) {
         expect.fail(
@@ -120,9 +139,15 @@ describe('the allowed list of if conditions', () => {
     const workflow: EvalWorkflow = parse(lines.join('\n'));
     return workflow.jobs;
   };
-  const LINUX: Exception = { job: 'top', step: 'temp', condition: "runner.os == 'Linux'" };
-  const JOB_LINUX: Exception = { job: 'top', condition: "runner.os == 'Linux'" };
-  const IF_LINUX = "        if: runner.os == 'Linux'";
+  const APPROVED = { id: 'temp', name: 'Temp', if: "runner.os == 'Linux'", run: 'echo hi' };
+  const LINUX: Exception = { job: 'top', step: APPROVED };
+  const tempStep = (...extra: string[]): string[] => [
+    '      - id: temp',
+    '        name: Temp',
+    "        if: runner.os == 'Linux'",
+    '        run: echo hi',
+    ...extra,
+  ];
 
   it('flags if: false, and any other value that is not a string, on a job or a step', () => {
     const jobs = jobsOf(
@@ -152,12 +177,12 @@ describe('the allowed list of if conditions', () => {
     expect(unreviewed(jobs, 'top', [])).toEqual(['base: "needs.x.outputs.run"']);
   });
 
-  it('accepts a condition only at its exact job, step id and text', () => {
-    const jobs = jobsOf('jobs:', '  top:', '    steps:', '      - id: temp', '        name: Temp', IF_LINUX);
+  it('accepts a step only when it equals the approved step, its job, id, condition and run text', () => {
+    const jobs = jobsOf('jobs:', '  top:', '    steps:', ...tempStep());
     expect(unreviewed(jobs, 'top', [LINUX])).toEqual([]);
-    expect(unreviewed(jobs, 'top', [{ ...LINUX, condition: "runner.os == 'linux'" }])).toEqual([
-      'top / step 1 (Temp): "runner.os == \'Linux\'"',
-    ]);
+    expect(unpinned(jobs, [LINUX])).toEqual([]);
+    const other = { ...LINUX, step: { ...APPROVED, if: "runner.os == 'linux'" } };
+    expect(unreviewed(jobs, 'top', [other])).toEqual(['top / step 1 (Temp): "runner.os == \'Linux\'"']);
   });
 
   it('rejects the text of an exception on another step, another job or the job itself', () => {
@@ -166,17 +191,14 @@ describe('the allowed list of if conditions', () => {
       '  top:',
       "    if: runner.os == 'Linux'",
       '    steps:',
-      '      - id: temp',
-      '        name: Temp',
-      IF_LINUX,
+      ...tempStep(),
       '      - id: vitest',
       '        name: Vitest',
-      IF_LINUX,
+      "        if: runner.os == 'Linux'",
+      '        run: echo hi',
       '  other:',
       '    steps:',
-      '      - id: temp',
-      '        name: Temp',
-      IF_LINUX,
+      ...tempStep(),
     );
     expect(unreviewed(jobs, undefined, [LINUX])).toEqual([
       'top: "runner.os == \'Linux\'"',
@@ -190,14 +212,14 @@ describe('the allowed list of if conditions', () => {
       'jobs:',
       '  top:',
       '    steps:',
-      '      - id: temp',
-      '        name: Temp',
-      IF_LINUX,
+      ...tempStep(),
       '      - id: vitest',
       '        name: Temp',
-      IF_LINUX,
+      "        if: runner.os == 'Linux'",
+      '        run: echo hi',
       '      - name: Temp',
-      IF_LINUX,
+      "        if: runner.os == 'Linux'",
+      '        run: echo hi',
     );
     expect(unreviewed(jobs, 'top', [LINUX])).toEqual([
       'top / step 2 (Temp): "runner.os == \'Linux\'"',
@@ -205,30 +227,65 @@ describe('the allowed list of if conditions', () => {
     ]);
   });
 
-  it('does not let an exception for a job approve a step without an id, as in the unnamed steps of micro-eval', () => {
+  it('approves no step without an id, as in the unnamed steps of micro-eval, and not the job itself', () => {
     const jobs = jobsOf(
       'jobs:',
       '  top:',
       "    if: runner.os == 'Linux'",
       '    steps:',
       '      - run: npm ci',
-      IF_LINUX,
+      "        if: runner.os == 'Linux'",
       '      - run: npm run build',
     );
-    expect(unreviewed(jobs, 'top', [JOB_LINUX])).toEqual(['top / step 1: "runner.os == \'Linux\'"']);
     expect(unreviewed(jobs, 'top', [LINUX])).toEqual([
       'top: "runner.os == \'Linux\'"',
       'top / step 1: "runner.os == \'Linux\'"',
     ]);
   });
 
+  it.each([
+    [
+      'folds the test run into its run text',
+      [...tempStep().slice(0, 3), '        run: |', '          echo hi', '          npm run test:eval'],
+    ],
+    ['gets a shell', tempStep('        shell: bash')],
+    ['gets an env', tempStep('        env:', '          A: b')],
+    ['is renamed', ['      - id: temp', '        name: Vitest', ...tempStep().slice(2)]],
+    ['loses its condition', tempStep().filter((line) => !line.includes('if:'))],
+  ])('names an approved step that %s, and fails the step it leaves unapproved', (_what, lines) => {
+    const jobs = jobsOf('jobs:', '  top:', '    steps:', ...lines);
+    expect(unpinned(jobs, [LINUX])).toEqual([expect.stringContaining('top / id temp: differs from the approved step')]);
+    expect(unreviewed(jobs, 'top', [LINUX]).length).toBe(lines.some((line) => line.includes('if:')) ? 1 : 0);
+  });
+
+  it('pins a step that uses an action to its with values', () => {
+    const cache: Exception = {
+      job: 'top',
+      step: { id: 'c', if: "runner.os == 'Linux'", uses: 'actions/cache@abc', with: { path: 'a' } },
+    };
+    const lines = (path: string): string[] => [
+      'jobs:',
+      '  top:',
+      '    steps:',
+      '      - id: c',
+      "        if: runner.os == 'Linux'",
+      '        uses: actions/cache@abc',
+      '        with:',
+      `          path: ${path}`,
+    ];
+    expect(unpinned(jobsOf(...lines('a')), [cache])).toEqual([]);
+    expect(unpinned(jobsOf(...lines('b')), [cache])).toEqual([
+      expect.stringContaining('top / id c: differs from the approved step'),
+    ]);
+  });
+
   it('fails when an approved step id is missing, appears twice or sits in a job that is not there', () => {
-    const once = jobsOf('jobs:', '  top:', '    steps:', '      - id: temp');
-    const twice = jobsOf('jobs:', '  top:', '    steps:', '      - id: temp', '      - id: temp');
+    const once = jobsOf('jobs:', '  top:', '    steps:', ...tempStep());
+    const twice = jobsOf('jobs:', '  top:', '    steps:', ...tempStep(), ...tempStep());
     const none = jobsOf('jobs:', '  top:', '    steps:', '      - name: temp');
-    expect(unanchored(once, [LINUX])).toEqual([]);
-    expect(unanchored(twice, [LINUX])).toEqual(['top / id temp: found 2 times, expected once']);
-    expect(unanchored(none, [LINUX])).toEqual(['top / id temp: found 0 times, expected once']);
-    expect(unanchored(once, [{ ...LINUX, job: 'gone' }])).toEqual(['gone: no such job']);
+    expect(unpinned(once, [LINUX])).toEqual([]);
+    expect(unpinned(twice, [LINUX])).toEqual(['top / id temp: found 2 times, expected once']);
+    expect(unpinned(none, [LINUX])).toEqual(['top / id temp: found 0 times, expected once']);
+    expect(unpinned(once, [{ ...LINUX, job: 'gone' }])).toEqual(['gone: no such job']);
   });
 });
