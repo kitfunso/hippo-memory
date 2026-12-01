@@ -8,7 +8,7 @@ import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js'
 import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import type { AppendAuditOptions } from '../../src/base/ports/store/types.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { tombstoneChecks as checksOver } from '../../src/domain/consolidate/tombstones.js';
 
 const roots: string[] = [];

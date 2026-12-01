@@ -17,7 +17,7 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { withEntryInfra } from '../../src/surface/entry-infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();

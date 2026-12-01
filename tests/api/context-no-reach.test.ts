@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { contextGet } from '../../src/api/index.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { withoutFolderGroups } from '../_helpers/port-only-store.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';

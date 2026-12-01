@@ -38,6 +38,9 @@ const { contextGet, assemble, adminActor } = await load('api/index.js');
 const { contextReach } = await load('api/types.js');
 const { loadConfig } = await load('host/config-file.js');
 const { rootInfra } = await load('infra/ports.js');
+const { createHost } = await load('host/host.js');
+const { hippoHomeDir } = await load('host/agent-homes.js');
+const { createSqliteExecutor } = await load('store/sqlite/runtime/executor.js');
 const { handleMcpRequest } = await load('surface/mcp/server.js');
 const { bindMcpTools } = await load('surface/mcp/request.js');
 const { inSqliteSession, runSqliteRequest, sqliteReach, sqliteStore } = await load('store/sqlite/index.js');
@@ -158,10 +161,10 @@ seedSession(sessionRoot);
 const copyRoot = path.join(tmp, 'copy', '.hippo');
 fs.cpSync(localRoot, copyRoot, { recursive: true });
 
-const localStore = sqliteStore(localRoot);
+const localStore = sqliteStore(localRoot, { globalRoot });
 const config = loadConfig(localRoot);
 // The script is its own composition root, so it hands the api the real ports as the CLI does.
-const infra = rootInfra()();
+const infra = rootInfra(() => createHost(hippoHomeDir()))();
 const ctx = {
   hippoRoot: localRoot,
   tenantId: 'default',
@@ -185,8 +188,9 @@ const mcpCtx = {
 // A root builds a request's store, and each global store its reach opens, on the request's session.
 const onSession = (session) => {
   const store = inSqliteSession(localStore, session);
-  const openGlobal = (root) => sqliteStore(root, { session });
-  return { store, reach: contextReach(sqliteReach({ hippoRoot: localRoot, store, openGlobal }), loadConfig) };
+  const openGlobal = (root) => sqliteStore(root, { session, globalRoot });
+  const host = createHost(hippoHomeDir());
+  return { store, reach: contextReach(sqliteReach({ hippoRoot: localRoot, store, openGlobal, host }), loadConfig) };
 };
 
 // A transport runs each tool call on its host's session (the server per request, stdio per frame).
@@ -209,7 +213,7 @@ const tool =
 // As the CLI and the prompt hook run it: one session, so each store opens and is set up once.
 const inHook = (run) => () => runSqliteRequest((session) => run({ ...ctx, ...onSession(session) }), 'hook');
 
-const sessionStore = sqliteStore(sessionRoot);
+const sessionStore = sqliteStore(sessionRoot, { globalRoot });
 const assembleSession = () =>
   runSqliteRequest(
     (session) =>
@@ -228,7 +232,7 @@ const withoutGlobal = (run) => async () => {
 };
 
 // Answers from a store worker thread, as serve() does by default; the counts below are this thread's, so its ceilings are zero.
-const served = workerSqliteStore(localRoot);
+const served = workerSqliteStore(localRoot, createSqliteExecutor(localRoot, { globalRoot }), { globalRoot });
 
 function mintKey(root) {
   const db = openHippoDb(root);
@@ -251,7 +255,7 @@ const keyLookup = async () => {
 // Every request sends the one local key, which the per-caller limiter would otherwise throttle.
 const unthrottled = { perCaller: 'off' };
 const server = await serve({ hippoRoot: localRoot, port: 0, rateLimits: unthrottled });
-const inProcess = sqliteStore(copyRoot);
+const inProcess = sqliteStore(copyRoot, { globalRoot });
 const inProcessServer = await serve({ hippoRoot: copyRoot, port: 0, store: inProcess, rateLimits: unthrottled });
 // Each server's own local key, as the CLI on this machine sends it.
 const keyOf = new Map([

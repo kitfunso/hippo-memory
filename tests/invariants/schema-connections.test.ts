@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PROTECTED_ROWS } from '../../src/base/memory/memory-audit.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { closeHippoDb, openHippoDbReadOnly, type DatabaseSyncLike } from '../../src/db/index.js';
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import {
   CONNECTION_SITES,
   connectionSites,

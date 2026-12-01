@@ -12,7 +12,7 @@ import { saveStoredEmbeddingModel } from '../../src/store/sqlite/vectors/vector-
 import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { saveStoredVectors, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();

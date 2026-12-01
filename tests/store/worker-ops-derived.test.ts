@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { STORE_EFFECTS } from '../../src/base/ports/store/store-effects.js';
 import { WORKER_OPS } from '../../src/store/sqlite/runtime/worker-ops.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 const placesOf = (table: Readonly<Record<string, string>>): [string, string][] =>

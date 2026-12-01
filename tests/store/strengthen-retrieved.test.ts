@@ -11,7 +11,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
+import { grantFor } from '../_helpers/env-global-opens.js';
 
 const roots: string[] = [];
 

@@ -17,7 +17,7 @@ async function folderReach(
     store,
     shared,
     openGlobal: undefined,
-    host: entryHost,
+    host: entryHost(),
   });
   const ledger = hasGroup(store, 'ledger')
     ? { ledger: store.ledger, folderFiles: store.folderFiles, config: loadConfig(folder) }

@@ -31,8 +31,8 @@ type JobResult = SleepResult | Awaited<ReturnType<typeof autoSleepConsolidate>>;
 const EXIT_MARGIN_MS = 5_000;
 
 const loadConfig = configReader(envRuntimeSettings);
-const storeIn = (session: StoreSession) => (root: string) =>
-  defaultStore(root, { ...evalStoreRules(envLossAversionRatio()), session });
+const storeIn = (session: StoreSession, globalRoot: string) => (root: string) =>
+  defaultStore(root, { ...evalStoreRules(envLossAversionRatio()), session, globalRoot });
 
 interface ChildRoot {
   readonly host: Host;
@@ -44,7 +44,7 @@ function sleepJob(
   session: StoreSession,
   root: ChildRoot,
 ): Promise<SleepResult> {
-  const storeAt = storeIn(session);
+  const storeAt = storeIn(session, job.globalRoot);
   const store = storeAt(hippoRoot);
   const config = loadConfig(hippoRoot);
   const infra = root.infra();
@@ -71,7 +71,10 @@ function sleepJob(
 async function saveGraphAfter(job: SleepMessage, result: JobResult): Promise<void> {
   if (job.kind !== 'sleep' || job.opts.dryRun || sleepWasRefused(result)) return;
   const { maxVectors } = loadConfig(job.hippoRoot).vectorGraph;
-  await saveVectorGraphFile(job.hippoRoot, { maxVectors, deadline: job.deadline - EXIT_MARGIN_MS });
+  await saveVectorGraphFile(job.hippoRoot, job.globalRoot, {
+    maxVectors,
+    deadline: job.deadline - EXIT_MARGIN_MS,
+  });
 }
 
 /** Resolves to the exit code once the channel has taken the reply, or failed to. */
@@ -93,19 +96,17 @@ process.once('message', (message) => {
   // SAFETY: sleep-offload.ts is the only writer on this channel and sends exactly one SleepMessage.
   const job = message as SleepMessage;
   const host = createHost(job.globalRoot);
-  const root: ChildRoot = { host, infra: rootInfra(host) };
+  const root: ChildRoot = { host, infra: rootInfra(() => host) };
   const work = (session: StoreSession): Promise<JobResult> =>
     job.kind === 'consolidate'
       ? autoSleepConsolidate({
-          store: storeIn(session)(job.hippoRoot),
+          store: storeIn(session, job.globalRoot)(job.hippoRoot),
           config: loadConfig(job.hippoRoot),
           tenantId: envTenant(),
           infra: root.infra(),
         })
       : sleepJob(job, session, root);
-  withStoreRuntime((runtime) => runStoreRequest(work, 'server', runtime), {
-    globalRoot: job.globalRoot,
-  })
+  withStoreRuntime((runtime) => runStoreRequest(work, 'server', runtime))
     .then((result): SleepReply<JobResult> => ({ ok: true, result }), failureReply)
     // Exit only once the reply is written, or the parent could see the process end first.
     .then(async (reply) => {

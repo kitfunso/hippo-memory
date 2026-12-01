@@ -9,7 +9,7 @@ import { failureTarget } from '../_helpers/failure-target.js';
 import { failureHash, failureReport } from '../../src/surface/capture/failure-reading.js';
 import { COMPACTION_ITEM_MAX_CHARS } from '../../src/base/util/compaction-items.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { bindSessionOwner, captureFailureForCaller, saveCompactionItemsForCaller } from '../../src/server.js';
 import {
   ITEMS,

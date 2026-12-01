@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileS
 import { join } from 'node:path';
 import { currentMachine } from '../../src/infra/machine.js';
 import { sqliteServerRuntime } from '../../src/store/sqlite/runtime/server-runtime.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { globalStoresFor, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { globalStoresFor, workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { makeRoot, makeStore, type MadeStore } from '../_helpers/make-root.js';
 import { onDb } from '../_helpers/store-worker-server.js';
 import { trySymlink } from '../_helpers/symlink.js';

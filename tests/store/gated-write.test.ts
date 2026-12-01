@@ -12,7 +12,8 @@ import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js'
 import { normalizeValueForRejection, rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import { initProject, removeScratch, runHippo, scratch, type Scratch } from '../_helpers/compaction-hooks.js';
 import { loadAllEntries, readEntry } from '../_helpers/root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 let s: Scratch;

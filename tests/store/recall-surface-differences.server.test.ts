@@ -27,7 +27,7 @@ import {
   type Templates,
 } from '../_helpers/recall-golden-seed.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';

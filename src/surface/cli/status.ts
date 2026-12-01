@@ -36,6 +36,7 @@ import type { StatusCounts } from '../../base/ports/store/reports.js';
 import type { ParticleStats, StoredVectorSummary } from '../../base/ports/store.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { defaultDiagnostics } from '../open-store.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 import { errorCode, errorMessage, log, errorFields } from '../../base/util/log.js';
 import { printError } from './output.js';
@@ -423,7 +424,7 @@ export async function handleDoctor({ tenantId, flags }: CommandContext): Promise
   const report = await runDoctor({
     version: readPackageVersion(),
     tenantId,
-    diagnosticsBodies: defaultDiagnostics,
+    diagnosticsBodies: (root) => defaultDiagnostics(root, cliGlobalRoot()),
   });
   console.log(boolFlag(flags, 'json') ? JSON.stringify(report, null, 2) : formatDoctor(report));
   if (!report.ok) throw new CliExit(1);
@@ -444,7 +445,7 @@ export async function handleSupportBundle({ tenantId, flags }: CommandContext): 
     tenantId,
     includeLogs,
     now,
-    diagnosticsBodies: defaultDiagnostics,
+    diagnosticsBodies: (root) => defaultDiagnostics(root, cliGlobalRoot()),
   });
   const stamp = now.toISOString().replace(/[:.]/g, '-');
   const file = outFlag ?? path.join(process.cwd(), `hippo-support-${stamp}.json`);

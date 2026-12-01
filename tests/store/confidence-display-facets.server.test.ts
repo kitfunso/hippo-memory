@@ -11,7 +11,7 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { serveDashboard } from '../../src/surface/server/dashboard-listener.js';
 import type { ServerHandle } from '../../src/surface/server/types.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { runCli } from '../../src/cli.js';
 import { withHookStdin } from '../_helpers/hook-stdin.js';
 import { runInProcess } from '../_helpers/run-in-process.js';

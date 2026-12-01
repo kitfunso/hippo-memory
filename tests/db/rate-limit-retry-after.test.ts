@@ -10,7 +10,7 @@ import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { createRateLimiter } from '../../src/surface/server/rate-limit.js';
 import { heartbeatVerdict } from '../../src/surface/server/auth.js';
 import { KeyVerifier } from '../../src/surface/server/api-key.js';
-import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteReach, sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 afterEach(() => {

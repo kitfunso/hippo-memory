@@ -6,7 +6,7 @@ import type { CallerItems, CallerItemsSaved, MemoryEntry } from '../../src/entry
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js';
 import { normalizeValueForRejection, rejectionDigest } from '../../src/base/records/rejection-digest.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
   runOnFixture,

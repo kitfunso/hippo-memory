@@ -11,7 +11,7 @@
  * checkout.
  */
 
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { statSync } from 'node:fs';

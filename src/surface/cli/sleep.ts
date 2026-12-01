@@ -6,6 +6,8 @@ import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import { importForStore } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
+import { cliGlobalRoot } from './cli-runtime.js';
+import { cliHost } from './cli-host.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
@@ -139,7 +141,7 @@ async function learnBeforeSleep(
     }
 
     printAgentImport(
-      await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine())),
+      await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
       '',
     );
   }
@@ -183,7 +185,7 @@ async function runSleepCommand(
   const refused = sleepWasRefused(result);
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {
-    await saveVectorGraphFile(hippoRoot, {
+    await saveVectorGraphFile(hippoRoot, cliGlobalRoot(), {
       maxVectors: ctx.config.vectorGraph.maxVectors,
     });
   }

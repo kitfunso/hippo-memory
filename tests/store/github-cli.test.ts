@@ -17,7 +17,7 @@ import { hostMismatch, parseGitHubEnterpriseUrl } from '../../src/surface/connec
 import { GitHubPayloadParseError, handleGitHub, parseParkedPayload } from '../../src/surface/cli/github.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { TenantRoute } from '../../src/base/ports/store/connectors.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { runConnectorCommand } from '../../src/server.js';

@@ -8,6 +8,10 @@ import { grantFor } from '../runtime/grant.js';
 
 /** Builds and saves the store's vector graph file when it is missing or has drifted; never
  * throws. */
-export function saveVectorGraphFile(hippoRoot: string, opts: GraphFileOptions): Promise<void> {
-  return saveOnGrant(grantFor({}), hippoRoot, opts);
+export function saveVectorGraphFile(
+  hippoRoot: string,
+  globalRoot: string,
+  opts: GraphFileOptions,
+): Promise<void> {
+  return saveOnGrant(grantFor({ globalRoot }), hippoRoot, opts);
 }

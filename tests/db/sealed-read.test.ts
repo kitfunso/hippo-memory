@@ -6,7 +6,8 @@ import { StoreBusyError } from '../../src/base/util/store-blocked.js';
 import { connectWithFacts, immutableFileUri } from '../../src/db/connect.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
@@ -16,7 +17,7 @@ function countOn(db: DatabaseSyncLike): number {
 }
 
 function sealedCount(root: string, runtime: StoreRuntime): number {
-  const { db } = connectWithFacts({ hippoRoot: root, runtime });
+  const { db } = connectWithFacts({ hippoRoot: root, runtime, globalRoot: hippoHomeDir() });
   try {
     return countOn(db);
   } finally {

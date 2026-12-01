@@ -24,7 +24,7 @@ import type { RequestStores } from '../../../db/index.js';
 import type { RequestLimits } from '../../../base/util/request-scope.js';
 import { log } from '../../../base/util/log.js';
 
-export interface ServerRuntimeOptions extends ExecutorOptions {
+export interface ServerRuntimeOptions extends Omit<ExecutorOptions, 'globalRoot'> {
   /** Served in place of hippo.db's worker store; the caller built it, so close() leaves it open. */
   readonly store?: HippoStore | undefined;
 }
@@ -149,9 +149,9 @@ export function sqliteServerRuntime(
 ): SqliteServerRuntime {
   const { store: given, ...executorOpts } = opts;
   const globalRoot = realpathOfNearest(hippoHomeDir());
-  const runtime = new StoreRuntime({ globalRoot });
+  const runtime = new StoreRuntime();
   const host = createHost(globalRoot);
-  const rules = { ...executorOpts, runtime };
+  const rules = { ...executorOpts, runtime, globalRoot };
   const served = servedStore(hippoRoot, given, rules);
   const { storeDir, store, own } = served;
   const globalStores = globalStoresFor(store, rules);
@@ -159,7 +159,7 @@ export function sqliteServerRuntime(
   const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
   const writerAt = (root: string): HippoStore & StoreGroups =>
     own !== undefined && realpathOfNearest(root) === storeDir ? own : globalStores.open(root);
-  const holder = createStoreHolder(storeDir, store, runtime);
+  const holder = createStoreHolder(storeDir, store, runtime, globalRoot);
   return {
     storeDir,
     globalRoot,

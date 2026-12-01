@@ -8,7 +8,7 @@ import type { ServerHandle } from '../../src/server.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { createReadyProbe } from '../../src/surface/server/ready.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 afterEach(() => {

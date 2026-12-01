@@ -2,15 +2,21 @@
 // loading the verbs' store wiring.
 import type { StoreRuntime } from '../open-store.js';
 import { envReadOnly } from '../../base/util/env.js';
+import { hippoHomeDir } from '../../host/agent-homes.js';
 
 // One command per process, so its runtime is root state as its session is; between commands a store
 // pools nothing.
 let commandRuntime: StoreRuntime | undefined;
+let commandGlobal: string | undefined;
 
 /** The running command's runtime, which every store it builds holds; undefined outside a
  * command. */
 export function cliRuntime(): StoreRuntime | undefined {
   return commandRuntime;
+}
+
+export function cliGlobalRoot(): string {
+  return commandGlobal ?? hippoHomeDir();
 }
 
 export async function runCliCommand<T>(fn: () => Promise<T>): Promise<T> {
@@ -19,10 +25,12 @@ export async function runCliCommand<T>(fn: () => Promise<T>): Promise<T> {
   return withStoreRuntime(
     async (runtime) => {
       commandRuntime = runtime;
+      commandGlobal = hippoHomeDir();
       try {
         return await fn();
       } finally {
         commandRuntime = undefined;
+        commandGlobal = undefined;
       }
     },
     { readOnly: envReadOnly() },

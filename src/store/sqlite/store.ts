@@ -68,7 +68,7 @@ import type {
   VectorWrites,
 } from '../../base/ports/store.js';
 import { asHippoDb, isHippoDbStore } from './runtime/hippo-db-stores.js';
-import { createHost, type Host } from '../../host/host.js';
+import type { Host } from '../../host/host.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { listRecallEntries } from './recall/search-rows.js';
 import { readActiveTaskSnapshot } from './sessions/task-snapshots.js';
@@ -223,15 +223,15 @@ export interface SqliteReachOptions {
   readonly store: HippoStore;
   readonly shared?: boolean;
   readonly openGlobal?: (root: string) => HippoStore & StoreGroups;
-  readonly host?: Host;
+  readonly host: Host;
 }
 
 export function sqliteReach({
   hippoRoot,
   store,
   shared,
-  openGlobal = sqliteStore,
-  host = createHost(),
+  host,
+  openGlobal = (root) => sqliteStore(root, { globalRoot: host.globalRoot() }),
 }: SqliteReachOptions): StoreReach {
   const other = isHippoDbStore(store) ? undefined : store;
   const sharedStore = shared === true || host.isSharedStore(hippoRoot);
@@ -255,8 +255,9 @@ export function sqliteReach({
  * inspects. */
 export function sqliteDiagnosticsStore(
   hippoRoot: string,
+  globalRoot: string,
 ): Pick<StoreGroups, 'diagnostics'> & ProjectTagReads {
-  const handles = handlesOf(hippoRoot);
+  const handles = handlesOf(hippoRoot, { globalRoot });
   const { on } = handles;
   return {
     diagnostics: sqliteDiagnostics(on),
@@ -284,10 +285,7 @@ function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
 
 /** The built-in store on hippo.db under `hippoRoot`, scored by `opts`' rules and opened with its
  * runtime and session. */
-export function sqliteStore(
-  hippoRoot: string,
-  opts: SqliteStoreOptions = {},
-): HippoStore & StoreGroups {
+export function sqliteStore(hippoRoot: string, opts: SqliteStoreOptions): HippoStore & StoreGroups {
   const store = asHippoDb(sqliteStoreOn(handlesOf(hippoRoot, opts)));
   const reopen: Reopenable[typeof REOPEN] = (session) =>
     sqliteStore(hippoRoot, { ...opts, session });

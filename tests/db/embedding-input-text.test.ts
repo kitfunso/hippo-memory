@@ -23,7 +23,7 @@ import {
 } from '../../src/store/sqlite/vectors/vector-index.js';
 import { EMBEDDING_MODEL_META_KEY } from '../../src/db/vector-store.js';
 import { makeStore } from '../_helpers/make-root.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 
 describe('embeddingInputText', () => {
   it('excludes tags starting with path: but keeps other tags', () => {

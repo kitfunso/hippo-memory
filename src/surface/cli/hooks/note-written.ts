@@ -5,6 +5,7 @@ import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../../../base/u
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { processHomes } from '../../../host/agent-homes.js';
 import { currentMachine } from '../../../infra/machine.js';
+import { cliHost } from '../cli-host.js';
 import { defaultNoteWrittenLogPath } from '../../hooks-install/rules/shared.js';
 import { readHookStdin } from '../stdin.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
@@ -32,7 +33,7 @@ export async function handleNoteWritten({ flags }: CommandContext): Promise<void
   try {
     const { text } = await readHookStdin();
     const written = writtenFile(text);
-    if (written === null || !isClaudeMemoryNote(written.file, currentMachine())) return;
+    if (written === null || !isClaudeMemoryNote(written.file, currentMachine(cliHost()))) return;
     startNoteImport({
       from: 'note-written',
       transcriptPath: written.transcriptPath,

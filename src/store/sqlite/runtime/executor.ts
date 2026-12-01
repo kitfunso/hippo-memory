@@ -83,6 +83,7 @@ export interface ExecutorOptions extends StoreRules {
   readonly runtime?: StoreRuntime | undefined;
   readonly readOnly?: boolean;
   readonly sealed?: boolean;
+  readonly globalRoot: string;
 }
 
 export interface SqliteExecutor {
@@ -177,6 +178,7 @@ class WorkerPool implements SqliteExecutor {
   readonly #vectorGraphMaxVectors: number | undefined;
   readonly #rules: StoreRules;
   readonly #runtime: StoreRuntime | undefined;
+  readonly #globalRoot: string;
   readonly #readOnly: boolean;
   readonly #sealed: boolean;
   #nextId = 1;
@@ -194,6 +196,7 @@ class WorkerPool implements SqliteExecutor {
     this.#vectorGraphMaxVectors = opts.vectorGraphMaxVectors;
     this.#rules = { strength: opts.strength, fakeNowMs: opts.fakeNowMs };
     this.#runtime = opts.runtime;
+    this.#globalRoot = opts.globalRoot;
     this.#sealed = opts.sealed === true;
     this.#readOnly = opts.readOnly === true || this.#sealed;
     if (this.#readOnly) this.#setup = 'done';
@@ -437,7 +440,7 @@ class WorkerPool implements SqliteExecutor {
       mode: lane.mode,
       busyWaitMs: this.#busyWaitMs,
       rules: this.#rules,
-      globalRoot: this.#runtime?.globalRoot,
+      globalRoot: this.#globalRoot,
       ...(this.#readOnly && { readOnly: true }),
       ...(this.#sealed && { sealed: true }),
       ...(shared && { commitFlag: shared }),
@@ -509,9 +512,6 @@ class WorkerPool implements SqliteExecutor {
 
 /** Threads for the hippo.db under `hippoRoot`: one writer and two readers. The first call starts
  * the writer for the store's setup; a reader starts at its own first call. */
-export function createSqliteExecutor(
-  hippoRoot: string,
-  opts: ExecutorOptions = {},
-): SqliteExecutor {
+export function createSqliteExecutor(hippoRoot: string, opts: ExecutorOptions): SqliteExecutor {
   return new WorkerPool(hippoRoot, opts);
 }

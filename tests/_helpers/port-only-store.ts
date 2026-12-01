@@ -10,7 +10,7 @@ import {
   type StoreGroups,
   type StoreWith,
 } from '../../src/base/ports/store-index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from './env-global-opens.js';
 
 /** The groups only a store kept as files in a folder serves, which an add-on store holds none of. */
 export const FOLDER_GROUPS = [

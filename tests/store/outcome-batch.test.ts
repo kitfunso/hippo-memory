@@ -21,7 +21,8 @@ import {
 import { readEntriesByIds } from '../../src/store/sqlite/entries/entry-reads.js';
 import { appendAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import type { OutcomeWrite } from '../../src/base/ports/store/entry-writes.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 

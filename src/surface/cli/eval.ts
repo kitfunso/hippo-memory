@@ -120,7 +120,7 @@ async function runCorpusEval(
         }
       : undefined,
     source: vectorSourceOf({
-      store: defaultStore(hippoRoot),
+      store: defaultStore(hippoRoot, { globalRoot }),
       config: cliConfig(hippoRoot),
       onHippoDb: true,
       embedderFor: infra.embedderFor,

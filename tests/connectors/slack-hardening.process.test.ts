@@ -16,7 +16,7 @@ import { verifySlackSignature } from '../../src/surface/connectors/slack/signatu
 import { slackHistoryFetcher } from '../../src/surface/connectors/slack/web-client.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { gateConnectorWrite } from '../_helpers/write-gate.js';
 import { makeRoot } from '../_helpers/make-root.js';

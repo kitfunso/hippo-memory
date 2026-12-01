@@ -13,7 +13,7 @@ import { pragmaDataVersion } from '../../../db/meta.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { tableExists } from '../../../db/tables.js';
 import type { Layer } from '../../../base/memory/entry.js';
-import type { StoreRules } from '../../../base/ports/infra.js';
+import type { SqliteStoreOptions } from '../runtime/grant.js';
 import type { HandleOpener, StoreFiles, StoreModel } from '../runtime/open.js';
 import { layerIndex, LAYER_ORDER } from '../../../base/memory/memory-facts.js';
 import {
@@ -281,7 +281,7 @@ function heldReader(hippoRoot: string, files: StoreFiles, migrate: () => void): 
 /** Reads run on a fresh writable open, which runs any pending migration and legacy import first
  * and carries the dashboard's functions scored by `rules`; memory pages run on the held reader,
  * whose sorted lists outlive a read. While no hippo.db exists they answer empty and create none. */
-export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}): DashboardReads {
+export function sqliteDashboardReads(hippoRoot: string, rules: SqliteStoreOptions): DashboardReads {
   const { on, files } = handlesOf(hippoRoot, rules);
   const open = dashboardOpener(files);
   type Scans = Pick<DashboardReads, 'totals' | 'project' | 'search' | 'openConflictsOf'>;

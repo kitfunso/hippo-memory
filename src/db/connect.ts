@@ -30,6 +30,10 @@ export interface StoreAt {
   readonly runtime: StoreRuntime | undefined;
 }
 
+export interface OpenAt extends StoreAt {
+  readonly globalRoot: string;
+}
+
 /** Runs `step` on the store unless it already ran to the end under the store's runtime; a throw
  * leaves it due, and with no runtime it always runs. */
 export function oncePerStore(
@@ -119,8 +123,8 @@ export function reproveStoreSchema({ hippoRoot, runtime }: StoreAt): void {
 // Once the runtime has proven a store's schema, a new connection re-reads only the two version
 // stamps and the binary floor: a migration by another process moves a stamp and sends the open down
 // the full path.
-function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): OpenFacts | null {
-  const { hippoRoot, runtime } = at;
+function settleSchema(db: DatabaseSyncLike, at: OpenAt, busyWaitMs: number): OpenFacts | null {
+  const { hippoRoot, runtime, globalRoot } = at;
   if (runtime?.hasRun(storeKey(hippoRoot), SCHEMA_STEP)) {
     const settled = settledStoreFacts(db);
     if (settled) {
@@ -129,7 +133,7 @@ function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): Op
       return settled;
     }
   }
-  const facts = runMigrations(db, { hippoRoot, globalRoot: runtime?.globalRoot }, busyWaitMs);
+  const facts = runMigrations(db, { hippoRoot, globalRoot }, busyWaitMs);
   oncePerStore(at, SCHEMA_STEP, () => undefined);
   return facts;
 }
@@ -275,7 +279,7 @@ export interface OpenedDb {
  * it is due; the caller owns and closes it. `busyWaitMs` is the default lock wait when unset. An
  * open with no session takes this path; a session's first open on a store does too.
  */
-export function connectWithFacts(at: StoreAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
+export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
   const { hippoRoot } = at;
   const readOnly = at.runtime?.readOnly === true;
   const settled = readOnly ? readOnlyStore(at, busyWaitMs) : null;

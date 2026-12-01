@@ -455,6 +455,7 @@
   "tests/dashboard/dashboard-local-token.server.test.ts": 5656,
   "tests/dashboard/dashboard-loss-aversion-ratio.server.test.ts": 2151,
   "tests/dashboard/dashboard-memory-lists.server.test.ts": 1631,
+  "tests/dashboard/dashboard-moved-global.server.test.ts": 12000,
   "tests/dashboard/dashboard-page-single-pass.server.test.ts": 941,
   "tests/dashboard/dashboard-reads-bounded.server.test.ts": 5309,
   "tests/dashboard/dashboard-snapshot-cache.server.test.ts": 4977,

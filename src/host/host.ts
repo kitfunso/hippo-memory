@@ -4,8 +4,7 @@
 import * as path from 'node:path';
 import type { ProjectIdentity } from '../base/scope/project-identity.js';
 import { configReader, sharedStoreCheck } from './config-file.js';
-import { isGlobalStoreRoot, walkIdentity, type RemoteRule } from './project-identity.js';
-import { hippoHomeDir } from './agent-homes.js';
+import { walkIdentity, type RemoteRule } from './project-identity.js';
 import { realpathOfNearest } from './real-path.js';
 
 export interface Host {
@@ -26,10 +25,10 @@ const IDENTITY_CACHE_MAX = 1_000;
 
 /** A root's Host: a CLI command, a server, an MCP host or a store object each build one and drop
  * it with themselves. */
-export function createHost(fixedGlobal?: string): Host {
+export function createHost(globalRoot: string): Host {
   const globalConfig = configReader();
-  const globalRoot = fixedGlobal === undefined ? hippoHomeDir : () => fixedGlobal;
-  const remoteOn: RemoteRule = () => globalConfig(globalRoot()).projectIdentity.remote;
+  const globalReal = realpathOfNearest(globalRoot);
+  const remoteOn: RemoteRule = () => globalConfig(globalRoot).projectIdentity.remote;
   const walks = new Map<
     string,
     { readonly identity: ProjectIdentity; readonly remote: boolean | null }
@@ -47,11 +46,19 @@ export function createHost(fixedGlobal?: string): Host {
     },
     projectIdentityNow: (dir) => walkIdentity(path.resolve(dir), undefined, remoteOn).identity,
     isSharedStore: sharedStoreCheck(),
-    globalRoot,
-    isGlobalRoot:
-      fixedGlobal === undefined
-        ? isGlobalStoreRoot
-        : (hippoRoot) => realpathOfNearest(hippoRoot) === fixedGlobal,
+    globalRoot: () => globalRoot,
+    isGlobalRoot: (hippoRoot) => realpathOfNearest(hippoRoot) === globalReal,
+  };
+}
+
+export function hostsByGlobal(): (globalRoot: string) => Host {
+  const hosts = new Map<string, Host>();
+  return (globalRoot) => {
+    const kept = hosts.get(globalRoot);
+    if (kept !== undefined) return kept;
+    const host = createHost(globalRoot);
+    hosts.set(globalRoot, host);
+    return host;
   };
 }
 

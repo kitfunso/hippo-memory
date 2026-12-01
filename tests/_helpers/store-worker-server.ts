@@ -11,13 +11,12 @@ import { serveKeyed } from './keyed-server.js';
 import type { HippoStore, OptionalGroup, StoreGroups } from '../../src/base/ports/store-index.js';
 import {
   type CallOptions,
-  createSqliteExecutor,
   type ExecutorOptions,
   type SqliteExecutor,
 } from '../../src/store/sqlite/runtime/executor.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { handlesOf } from './env-global-opens.js';
+import { createSqliteExecutor, workerSqliteStore } from './env-global-workers.js';
 import { sqliteStoreOn } from '../../src/store/sqlite/store.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { makeRoot } from './make-root.js';
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
@@ -158,7 +157,7 @@ export function watched(inner: SqliteExecutor) {
 }
 
 /** A worker-backed store whose threads wait on the write lock for as long as the test holds it. */
-export function patientStore(root: string, opts: ExecutorOptions = {}) {
+export function patientStore(root: string, opts: Omit<ExecutorOptions, 'globalRoot'> = {}) {
   const { executor, ops, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
   return { executor, ops, sent, store: workerSqliteStore(root, executor) };
 }

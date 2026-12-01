@@ -12,7 +12,7 @@ import { handleMcpRequest, type McpContext, type McpResponse } from '../../src/s
 import { mcpActor, mcpApiContext } from '../../src/surface/mcp/protocol.js';
 import { runLearnTool } from '../../src/surface/mcp/memory-tools.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries, writeEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';

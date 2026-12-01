@@ -21,7 +21,7 @@ import {
   type Templates,
 } from '../_helpers/recall-golden-seed.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 
 type BandCase = readonly [string, RecallOptions, readonly string[]];
 interface CoreSetup {

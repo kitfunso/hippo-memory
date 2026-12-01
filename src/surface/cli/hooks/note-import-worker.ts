@@ -4,6 +4,7 @@ import { importSessionFolder } from '../../../api/agent-memories.js';
 import { summaryLine } from '../../../base/memory/agent-memory-report.js';
 import { isInitialized } from '../../../host/project-identity.js';
 import { currentMachine } from '../../../infra/machine.js';
+import { cliHost } from '../cli-host.js';
 import { cliSyncOptions } from '../api-context.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
 import {
@@ -46,7 +47,7 @@ export async function handleNoteImportWorker({
   // A hook fires in every folder, and none may create a store.
   if (transcript === undefined || !isInitialized(store)) return;
   try {
-    const sync = cliSyncOptions(tenantId, currentMachine());
+    const sync = cliSyncOptions(tenantId, currentMachine(cliHost()));
     const report = await importSessionFolder(
       store,
       transcript,

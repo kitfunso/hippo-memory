@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { SECRET } from '../_helpers/github-webhook-route.js';
 import { startFakeGitHub, type FakeCommits, type FakeGitHub } from '../_helpers/fake-github-server.js';
 import { makeStore } from '../_helpers/make-root.js';

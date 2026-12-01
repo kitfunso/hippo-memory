@@ -8,6 +8,7 @@ import type { StoreRuntime } from '../../../db/store-runtime.js';
 
 /** How a store opens hippo.db, beside the rules it scores by. */
 export interface SqliteStoreOptions extends StoreRules {
+  readonly globalRoot: string;
   /** The root's runtime, shared by every store it builds: proven schemas, idle handles and held
    * file writes. */
   readonly runtime?: StoreRuntime | undefined;
@@ -25,10 +26,11 @@ export interface HandleOptions extends SqliteStoreOptions {
   readonly workerOnly?: boolean;
 }
 
-export function grantFor({ runtime, session, workerOnly }: HandleOptions): DbGrant {
+export function grantFor({ runtime, session, workerOnly, globalRoot }: HandleOptions): DbGrant {
   return mintDbGrant({
     runtime: session?.runtime ?? runtime,
     session,
     workerOnly: workerOnly === true,
+    globalRoot,
   });
 }

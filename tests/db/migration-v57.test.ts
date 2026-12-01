@@ -74,7 +74,7 @@ describe('schema v57', () => {
       const sql = indexSql(db);
       expect(sql).toContain(DECAY_KEY_INDEX);
       expect(db.prepare('SELECT id FROM memories').all()).toEqual([{ id: 'mem_v56_row' }]);
-      v57.up(db, {});
+      v57.up(db);
       expect(indexSql(db)).toBe(sql);
     });
   });

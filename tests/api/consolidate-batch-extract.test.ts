@@ -11,7 +11,7 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { makeOkFetcher, makeScriptedFetcher, rejectValue } from '../_helpers/dag-rebuild.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';

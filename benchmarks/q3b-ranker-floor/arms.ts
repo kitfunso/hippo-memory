@@ -35,7 +35,7 @@ export async function rankWith(arm: Arm, q: EvalQuery): Promise<Ranked> {
     hippoRoot,
     tenantId: resolveTenantId({}),
     actor: adminActor('cli'),
-    store: sqliteStore(hippoRoot),
+    store: sqliteStore(hippoRoot, { globalRoot: getGlobalRoot() }),
     config: loadConfig(hippoRoot),
   };
   if (arm === 'A') return cliCore(ctx, q);
@@ -71,7 +71,7 @@ async function cliCore(ctx: SqliteContext, q: EvalQuery): Promise<Ranked> {
       },
       // The CLI searches the global store as a second source whenever one exists beside the local store.
       sources: globalRoot !== ctx.hippoRoot && isInitialized(globalRoot)
-        ? { root: globalRoot, store: sqliteStore(globalRoot), config: loadConfig(globalRoot) }
+        ? { root: globalRoot, store: sqliteStore(globalRoot, { globalRoot }), config: loadConfig(globalRoot) }
         : undefined,
       lastRecall: ctx.store.lastRecall,
       show: (ranking) => {

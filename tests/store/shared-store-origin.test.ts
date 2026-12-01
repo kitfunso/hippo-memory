@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stampOriginProjectForImport } from '../../src/store/sqlite/entries/entry-row.js';
 import { createHost } from '../../src/host/host.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { getGlobalRoot } from '../../src/host/global-store.js';
 import { shareMemory } from '../../src/domain/sharing/share.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
@@ -23,7 +24,7 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { originFromSource } from '../../src/host/project-identity.js';
 import { projectNameRepairOnce } from '../../src/api/objects/projects.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
-import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteReach, sqliteStore } from '../_helpers/env-global-opens.js';
 import { saveCompaction } from '../../src/surface/capture/compaction-record.js';
 import { COMPACTION_MEMORY_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -121,10 +122,10 @@ describe('shared store origin stamp', () => {
   it('the import stamp gives NULL with no source evidence and keeps the source evidence', () => {
     for (const { store } of layouts(true)) {
       expect(
-        stampOriginProjectForImport(createHost(), store, createMemory('an imported row')).originProject,
+        stampOriginProjectForImport(createHost(hippoHomeDir()), store, createMemory('an imported row')).originProject,
       ).toBeNull();
       const shared = createMemory('an imported shared row', { source: 'shared:proj:2026-01-01T00:00:00Z' });
-      expect(stampOriginProjectForImport(createHost(), store, shared).originProject).toBe('proj');
+      expect(stampOriginProjectForImport(createHost(hippoHomeDir()), store, shared).originProject).toBe('proj');
     }
   });
 

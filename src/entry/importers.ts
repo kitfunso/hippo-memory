@@ -19,11 +19,13 @@ import {
 } from '../surface/open-store.js';
 import { entryInfra } from '../surface/entry-infra.js';
 import { evalClock } from '../infra/eval-switches.js';
+import { hippoHomeDir } from '../host/agent-homes.js';
 
 function targeted(options: ImportOptions): TargetedImport {
   const root = importRoot(options);
+  const globalRoot = hippoHomeDir();
   const batch = <T>(run: (files: ImportFiles) => T): T =>
-    runStoreBatch((session) => run(defaultImportFiles(root, { session })));
+    runStoreBatch((session) => run(defaultImportFiles(root, { session, globalRoot })));
   return { ...options, target: { root, batch, clock: evalClock() } };
 }
 
@@ -63,10 +65,14 @@ export function importMarkdown(filePath: string, options: ImportOptions): Import
  * the in-memory `existing` Map loaded once, so two concurrent runs over one vault can
  * double-insert. */
 export function importVault(folderPath: string, options: ImportOptions): Promise<ImportResult> {
+  const globalRoot = hippoHomeDir();
   const batch: VaultTarget['batch'] = (run) =>
-    runStoreRequest((session) => run(defaultStore(options.hippoRoot, { session })), 'cli');
+    runStoreRequest(
+      (session) => run(defaultStore(options.hippoRoot, { session, globalRoot })),
+      'cli',
+    );
   return importVaultInto(folderPath, options, {
-    store: defaultStore(options.hippoRoot),
+    store: defaultStore(options.hippoRoot, { globalRoot }),
     batch,
     infra: entryInfra(),
   });

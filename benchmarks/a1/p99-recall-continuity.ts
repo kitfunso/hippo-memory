@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../../dist/host/config-file.js';
 import { initStore } from '../../dist/entry/testing.js';
 import { sqliteStore } from '../../dist/store/sqlite/store.js';
+import { getGlobalRoot } from '../../dist/host/global-store.js';
 import { remember as apiRemember, retrieve as apiRetrieve } from '../../dist/entry/eval-scripts.js';
 
 interface CliArgs {
@@ -224,7 +225,7 @@ async function measure(
   const warmup = Math.max(5, Math.floor(iterations * 0.1));
   for (let i = 0; i < warmup; i++) {
     await apiRetrieve(
-      { tenantId: 'default', actor: { subject: 'bench', role: 'admin' }, store: sqliteStore(home), config },
+      { tenantId: 'default', actor: { subject: 'bench', role: 'admin' }, store: sqliteStore(home, { globalRoot: getGlobalRoot() }), config },
       { query: queries[i % queries.length]!, window: { includeContinuity } },
     );
   }
@@ -234,7 +235,7 @@ async function measure(
     const q = queries[i % queries.length]!;
     const t0 = performance.now();
     await apiRetrieve(
-      { tenantId: 'default', actor: { subject: 'bench', role: 'admin' }, store: sqliteStore(home), config },
+      { tenantId: 'default', actor: { subject: 'bench', role: 'admin' }, store: sqliteStore(home, { globalRoot: getGlobalRoot() }), config },
       { query: q, window: { includeContinuity } },
     );
     samples.push(performance.now() - t0);
@@ -258,7 +259,7 @@ async function main(): Promise<void> {
     const cluster = pick(rng, TAG_CLUSTERS);
     const content = buildContent(rng, cluster);
     apiRemember(
-      { tenantId: 'default', actor: { subject: 'bench', role: 'admin' }, store: sqliteStore(home), config },
+      { tenantId: 'default', actor: { subject: 'bench', role: 'admin' }, store: sqliteStore(home, { globalRoot: getGlobalRoot() }), config },
       { content, tags: [cluster.tag] },
     );
     if ((i + 1) % 1000 === 0) {
@@ -271,7 +272,7 @@ async function main(): Promise<void> {
   // three helper paths (snapshot, handoff, events) instead of fast-pathing on
   // null. Continuity-off iterations ignore these rows entirely.
   const sessionId = 'sess-bench';
-  const { sessions } = sqliteStore(home);
+  const { sessions } = sqliteStore(home, { globalRoot: getGlobalRoot() });
   const snapshot = {
     task: 'Benchmark continuity overhead',
     summary: 'Seed continuity so the helper paths actually do work.',

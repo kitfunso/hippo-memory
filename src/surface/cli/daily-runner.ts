@@ -8,6 +8,7 @@ import { isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
+import { cliHost } from './cli-host.js';
 import { cliApiContext, cliStore, cliSyncOptions } from './api-context.js';
 import { lastSleepAt } from '../../api/status.js';
 import { runDailyMaintenance } from './scheduler.js';
@@ -41,7 +42,7 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
   // into it.
   if (isInitialized(globalRoot)) await finishGlobalCompactions(globalRoot, tenantId);
   printAgentImport(
-    await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine())),
+    await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
     '',
   );
   const workspaces = listRegisteredWorkspaces(globalRoot);

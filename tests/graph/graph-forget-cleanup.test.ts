@@ -13,7 +13,7 @@ import { deleteEntry } from '../_helpers/root-forms.js';
 import { savePolicy } from '../../src/entry/testing.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { buildGraphModel } from '../../src/domain/graph/view.js';
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { deleteEntriesInBatches } from '../../src/store/sqlite/entries/delete-and-batch.js';
 import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import { batchWriteAndDeleteInFolder } from '../../src/store/sqlite/fixtures.js';

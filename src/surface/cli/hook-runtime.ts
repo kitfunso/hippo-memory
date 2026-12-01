@@ -22,6 +22,7 @@ import {
 import { importAtSessionEnd } from '../../api/agent-memories.js';
 import type { HeldLog } from '../../api/session-end.js';
 import { currentMachine } from '../../infra/machine.js';
+import { cliHost } from './cli-host.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
 import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
@@ -50,7 +51,7 @@ export async function logSessionEndImport(
   transcriptPath: string | undefined,
 ): Promise<void> {
   try {
-    const sync = cliSyncOptions(tenantId, currentMachine());
+    const sync = cliSyncOptions(tenantId, currentMachine(cliHost()));
     const report = await importAtSessionEnd(process.cwd(), transcriptPath, sync);
     const line = summaryLine(report);
     if (line !== null) appendSessionEndCloseLog(logFile, line);

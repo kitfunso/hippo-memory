@@ -8,7 +8,7 @@ import { markRetrieved } from '../../src/entry/memory.js';
 import { invalidateMatching } from '../../src/domain/learn/invalidation.js';
 import { remember, contextGet } from '../../src/api/index.js';
 import { apiCtx, cwdProject } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 

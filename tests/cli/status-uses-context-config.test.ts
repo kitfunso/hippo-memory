@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleStatus, physicsEnergyText } from '../../src/surface/cli/status.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { HippoConfig } from '../../src/base/config/config.js';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import type { PhysicsParticle } from '../../src/base/rank/physics.js';

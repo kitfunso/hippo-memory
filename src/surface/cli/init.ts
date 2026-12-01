@@ -23,6 +23,7 @@ import {
   importUserMemories,
 } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
+import { cliHost } from './cli-host.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
 import { registerWorkspace } from '../../host/workspace-registry.js';
 import {
@@ -233,7 +234,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
   const embedderAdded = maybeInstallEmbedder(hippoHomeDir(), flags);
   const globalRoot = initGlobalFirst();
   const seedDays = numberFlag(flags, 'days') ?? SEED_DAYS_SCAN;
-  const machine = currentMachine();
+  const machine = currentMachine(cliHost());
   const agentImport = emptyReport();
   const learn = !boolFlag(flags, 'no-learn');
   const scan: RepoScan = { tenantId, globalRoot, seedDays, learn, machine, agentImport };
@@ -273,7 +274,7 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
   }
   if (!boolFlag(flags, 'no-learn')) {
     printAgentImport(
-      await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine())),
+      await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
     );
   }
 }
@@ -339,7 +340,9 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
 
   // Every run, not only the first: an agent's notes change between inits.
   if (learn) {
-    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine())));
+    printAgentImport(
+      await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
+    );
   }
 }
 

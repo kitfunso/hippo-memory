@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { keysetPages } from '../../src/api/pages.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { countMatching, peakRowsRead, recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeStore } from '../_helpers/make-root.js';
 

@@ -67,6 +67,7 @@ export type ReaderReply =
 export interface ReaderInit {
   readonly hippoRoot: string;
   readonly tenantId: string;
+  readonly globalRoot: string;
 }
 
 export interface ReaderClocks {

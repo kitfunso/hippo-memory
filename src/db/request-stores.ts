@@ -49,9 +49,12 @@ export class RequestStores {
 
   /** The session's handle on `hippoRoot`, opened on first use, with the facts of the open's probe
    * (null for a cached handle); `opts.busyWaitMs` overrides the session's lock wait. */
-  [SESSION_OPEN](hippoRoot: string, opts?: { busyWaitMs?: number | undefined }): OpenedDb {
-    const busyWaitMs = opts?.busyWaitMs ?? this.busyWaitMs;
-    const at = { hippoRoot, runtime: this.runtime };
+  [SESSION_OPEN](
+    hippoRoot: string,
+    opts: { busyWaitMs?: number | undefined; globalRoot: string },
+  ): OpenedDb {
+    const busyWaitMs = opts.busyWaitMs ?? this.busyWaitMs;
+    const at = { hippoRoot, runtime: this.runtime, globalRoot: opts.globalRoot };
     // A listener or timer that outlives its request still holds this session, so it gets a
     // connection of its own.
     if (this.#closed) return connectWithFacts(at, busyWaitMs);
