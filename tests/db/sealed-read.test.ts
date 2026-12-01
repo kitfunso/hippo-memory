@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { copyFileSync, existsSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
+import { queryObjects } from 'node:v8';
 import { StoreBusyError } from '../../src/base/util/store-blocked.js';
 import { connectWithFacts, immutableFileUri } from '../../src/db/connect.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
@@ -64,24 +66,30 @@ describe('a sealed read of a closed store', () => {
     await expect(moving).rejects.toBeInstanceOf(StoreBusyError);
   });
 
-  it('leaves the retries to the job read a store worker wraps around a handle call, so two changed runs are busy', async () => {
-    const root = makeRoot('sealed-nested');
-    const runtime = new StoreRuntime({ sealed: true });
-    const { on } = handlesOf(root, { runtime });
-    let runs = 0;
-    const job = runtime.steadyRead(() =>
-      on((db) => {
+  it.each(['on', 'onAsync'] as const)(
+    'leaves the retries to the job read a store worker wraps around %s, so two changed runs are busy',
+    async (call) => {
+      const root = makeRoot('sealed-nested');
+      const runtime = new StoreRuntime({ sealed: true });
+      const { on, onAsync } = handlesOf(root, { runtime });
+      let runs = 0;
+      const changing = (db: DatabaseSyncLike): number => {
         runs += 1;
         const n = countOn(db);
         if (runs <= 2) writeEntry(root, createMemory(`written during run ${runs}`));
         return n;
-      }),
-    );
-    await expect(job).rejects.toBeInstanceOf(StoreBusyError);
-    expect(runs).toBe(2);
-  });
+      };
+      const job = runtime.steadyRead(async () => {
+        const direct = sealedCount(root, runtime);
+        const n = call === 'on' ? on(changing) : await onAsync((db) => Promise.resolve(changing(db)));
+        return Math.min(direct, n);
+      });
+      await expect(job).rejects.toBeInstanceOf(StoreBusyError);
+      expect(runs).toBe(2);
+    },
+  );
 
-  it('keeps a read that starts while another steady read waits on its own checks and retry', async () => {
+  it('keeps two steady reads that run at the same time on one runtime from voiding each other', async () => {
     const root = makeRoot('sealed-apart');
     const runtime = new StoreRuntime({ sealed: true });
     const { on } = handlesOf(root, { runtime });
@@ -89,6 +97,7 @@ describe('a sealed read of a closed store', () => {
     let waits = 0;
     const waiting = runtime.steadyRead(() => {
       waits += 1;
+      if (waits > 1) return Promise.resolve();
       return new Promise<void>((resolve) => {
         release = resolve;
       });
@@ -102,6 +111,42 @@ describe('a sealed read of a closed store', () => {
     release();
     await waiting;
     expect({ runs, waits }).toEqual({ runs: 2, waits: 1 });
+  });
+
+  it("keeps a runtime's checks on its own steady read while another runtime reads inside it", async () => {
+    const root = makeRoot('sealed-outer');
+    const other = makeRoot('sealed-between');
+    const outer = new StoreRuntime({ sealed: true });
+    const between = new StoreRuntime({ sealed: true });
+    const { on } = handlesOf(root, { runtime: outer });
+    const start = sealedCount(root, outer);
+    let runs = 0;
+    const counted = await outer.steadyRead(() =>
+      between.steadyReadNow(() => {
+        runs += 1;
+        sealedCount(other, between);
+        const n = Math.min(sealedCount(root, outer), on(countOn));
+        if (runs === 1) writeEntry(root, createMemory('written after the outer store was read'));
+        return n;
+      }),
+    );
+    expect({ runs, counted }).toEqual({ runs: 2, counted: start + 1 });
+  });
+
+  it('leaves no async scope behind for each runtime that reads and closes', async () => {
+    const root = makeRoot('sealed-many');
+    const scopes = queryObjects(AsyncLocalStorage, { format: 'count' });
+    const closed: StoreRuntime[] = [];
+    for (let i = 0; i < 20; i++) {
+      const runtime = new StoreRuntime({ sealed: true });
+      await runtime.steadyRead(() => sealedCount(root, runtime));
+      runtime.closeNow();
+      closed.push(runtime);
+    }
+    expect({ closed: closed.length, scopes: queryObjects(AsyncLocalStorage, { format: 'count' }) }).toEqual({
+      closed: 20,
+      scopes,
+    });
   });
 
   it('reads a store replaced by a same-size backup as the backup, its older schema included', async () => {

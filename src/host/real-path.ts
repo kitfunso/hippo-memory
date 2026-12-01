@@ -19,6 +19,10 @@ export function realpathOrResolve(p: string): string {
   }
 }
 
+export function sameRealPath(a: string, b: string): boolean {
+  return realpathOrResolve(a) === realpathOrResolve(b);
+}
+
 /** realpathOrResolve of the nearest folder of `p` that exists, with the rest of `p` added, so a
  * path names one place before and after its folders are made. */
 export function realpathOfNearest(p: string): string {

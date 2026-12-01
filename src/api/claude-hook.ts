@@ -7,7 +7,7 @@ import { flushDeliveryRecorder, ledgerReachOf, startDeliveryRecorder } from './l
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
-import { withDeadline } from '../base/util/deadline.js';
+import { DeadlineError, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
@@ -116,7 +116,7 @@ async function recallWithin(
       assembleContext(recall.within({ deadline, signal }), recallOpts),
     );
   } catch (err) {
-    if (Date.now() < deadline.at) {
+    if (!(err instanceof DeadlineError) && Date.now() < deadline.at) {
       log.warn(
         `prompt recall failed, so the turn sends the pins alone: ${errorMessage(err)}`,
         errorFields(err),

@@ -52,7 +52,7 @@ export function budgetedLedger(
   return {
     recordTurn: (turn) => within(books.recordTurn(turn), undefined, 'write', detached),
     lastSent: (tenantId, sessionId, surface) =>
-      within(books.lastSent(tenantId, sessionId, surface), null, 'read', detached),
+      within(reads.lastSent(tenantId, sessionId, surface), null, 'read', detached),
     pilotArm: async (...args) => {
       const stored = await storedArm(reads, args, detached);
       if (stored === undefined) return UNREAD_ARM;

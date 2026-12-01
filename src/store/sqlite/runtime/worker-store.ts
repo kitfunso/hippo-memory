@@ -26,6 +26,7 @@ import {
 } from './worker-ops.js';
 import { asHippoDb } from './hippo-db-stores.js';
 import { handlesOf } from './handles.js';
+import { realpathOrResolve } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
 interface Sender {
@@ -256,10 +257,11 @@ export function globalStoresFor(
   const opened = new Map<string, HippoStore & StoreGroups>();
   return {
     open(root) {
-      const known = opened.get(root);
+      const real = realpathOrResolve(root);
+      const known = opened.get(real);
       if (known !== undefined) return known;
       const made = workerSqliteStore(root, createSqliteExecutor(root, executorOpts), rules);
-      opened.set(root, made);
+      opened.set(real, made);
       return made;
     },
     async close() {

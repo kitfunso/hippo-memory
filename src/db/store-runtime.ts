@@ -53,12 +53,7 @@ function settledNow<T>(read: () => T): () => T {
   }
 }
 
-interface SteadyScope {
-  readonly runtime: StoreRuntime;
-  readonly checks: SnapshotCheck[];
-}
-
-const steadyScopes = new AsyncLocalStorage<SteadyScope>();
+const steadyScopes = new AsyncLocalStorage<ReadonlyMap<StoreRuntime, SnapshotCheck[]>>();
 
 /** The resolved path of a store's hippo.db, the key every per-store record here uses. */
 export function storeKey(hippoRoot: string): string {
@@ -107,9 +102,12 @@ export class StoreRuntime {
   }
 
   #enclosingChecks(): SnapshotCheck[] | undefined {
-    const scope = steadyScopes.getStore();
-    if (scope?.runtime !== this || !this.#steadyReads.has(scope.checks)) return undefined;
-    return scope.checks;
+    const checks = steadyScopes.getStore()?.get(this);
+    return checks !== undefined && this.#steadyReads.has(checks) ? checks : undefined;
+  }
+
+  #scopeWith(checks: SnapshotCheck[]): ReadonlyMap<StoreRuntime, SnapshotCheck[]> {
+    return new Map(steadyScopes.getStore()).set(this, checks);
   }
 
   noteSnapshot(held: SnapshotCheck): void {
@@ -121,7 +119,7 @@ export class StoreRuntime {
     for (let run = 0; run < STEADY_RUNS; run++) {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
-      const answer = await steadyScopes.run({ runtime: this, checks }, () => settled(read));
+      const answer = await steadyScopes.run(this.#scopeWith(checks), () => settled(read));
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }
@@ -133,7 +131,7 @@ export class StoreRuntime {
     for (let run = 0; run < STEADY_RUNS; run++) {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
-      const answer = steadyScopes.run({ runtime: this, checks }, () => settledNow(read));
+      const answer = steadyScopes.run(this.#scopeWith(checks), () => settledNow(read));
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }

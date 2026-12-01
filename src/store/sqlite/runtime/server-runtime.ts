@@ -17,7 +17,7 @@ import {
   storeForRequest,
   workerSqliteStore,
 } from './worker-store.js';
-import { storeKey } from '../../../db/store-runtime.js';
+import { sameRealPath } from '../../../host/real-path.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import type { RequestStores } from '../../../db/index.js';
 import type { RequestLimits } from '../../../base/util/request-scope.js';
@@ -139,7 +139,7 @@ export function sqliteServerRuntime(
   const readers = readerStoresFor(store, rules);
   const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
   const writerAt = (root: string): HippoStore & StoreGroups =>
-    own !== undefined && storeKey(root) === storeKey(hippoRoot) ? own : globalStores.open(root);
+    own !== undefined && sameRealPath(root, hippoRoot) ? own : globalStores.open(root);
   const holder = createStoreHolder(hippoRoot, store, runtime);
   return {
     store,

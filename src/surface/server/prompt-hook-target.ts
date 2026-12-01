@@ -8,7 +8,7 @@ import {
   isGlobalStoreRoot,
   isInitialized,
 } from '../../host/project-identity.js';
-import { realpathOrResolve } from '../../host/real-path.js';
+import { realpathOrResolve, sameRealPath } from '../../host/real-path.js';
 import {
   listRegisteredWorkspaces,
   normalizeWorkspace,
@@ -57,12 +57,8 @@ function listedStore(storeDir: string, globalRoot: string): string {
 const OTHER_FOLDER =
   'only a server on the global store answers a prompt from another folder; this server serves';
 
-function sameFolder(a: string, b: string): boolean {
-  return realpathOrResolve(a) === realpathOrResolve(b);
-}
-
 function servedProject(project: string | null, servedRoot: string, globalRoot: string): HookTarget {
-  if (project !== null && sameFolder(project, servedRoot)) {
+  if (project !== null && sameRealPath(project, servedRoot)) {
     return { root: realpathOrResolve(servedRoot), globalRoot };
   }
   throw new HttpError(403, `${OTHER_FOLDER} ${servedRoot}`);
