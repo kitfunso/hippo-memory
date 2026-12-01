@@ -14,11 +14,11 @@ export async function authCreateHookKey(
   ctx: Context,
   opts: AuthCreateHookKeyOptions,
 ): Promise<AuthCreateResult> {
+  const { plaintext, mint } = adminKeyMint(ctx, { ...opts, role: 'member' });
   const { keyWrites } = ctx.store;
   if (keyWrites.createAudienceKey === undefined) {
     throw new StoreNotPortedError(ctx.store.kind, 'keyWrites.createAudienceKey');
   }
-  const { plaintext, mint } = adminKeyMint(ctx, { ...opts, role: 'member' });
   const audienceMint = {
     ...mint,
     scopes: [HOOK_AUDIENCE] as const,

@@ -2,7 +2,6 @@
 
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { embedCoverage, memoryEmbedMissing } from '../../api/embeddings.js';
 import { importAtSessionEnd, importForStore } from '../../api/agent-memories.js';
 import { detailLines } from '../../base/memory/agent-memory-report.js';
@@ -42,6 +41,7 @@ import {
 } from './flag-values.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
+import { cliGlobalRoot } from './cli-runtime.js';
 
 const MAX_ENTRIES_SHOWN = 10;
 
@@ -91,7 +91,7 @@ export async function handleImport({
   const dryRun = boolFlag(flags, 'dry-run');
   const extraTags = withoutCaptureTags(stringListFlag(flags, 'tag') ?? []);
 
-  const targetRoot = useGlobal ? hippoHomeDir() : hippoRoot;
+  const targetRoot = useGlobal ? cliGlobalRoot() : hippoRoot;
 
   if (boolFlag(flags, 'agents')) {
     return await importAgentMemories(hippoRoot, tenantId, { useGlobal, dryRun });
@@ -233,7 +233,7 @@ async function importFromFile(
   }
 
   const result = importer(filePath, importOptions);
-  const storeLabel = useGlobal ? `global (${hippoHomeDir()})` : targetRoot;
+  const storeLabel = useGlobal ? `global (${cliGlobalRoot()})` : targetRoot;
   printFileImportSummary(result, { importerName, filePath, storeLabel, dryRun });
 
   // The importers' writeEntry sites don't embed, so the new rows are embedded here in one pass.
@@ -290,7 +290,7 @@ async function importAgentMemories(
   // hidden.
   const report =
     useGlobal || isInitialized(hippoRoot)
-      ? await importForStore(useGlobal ? hippoHomeDir() : hippoRoot, opts)
+      ? await importForStore(useGlobal ? cliGlobalRoot() : hippoRoot, opts)
       : await importAtSessionEnd(process.cwd(), undefined, opts);
   for (const line of detailLines(report, dryRun)) console.log(line);
   for (const warning of report.warnings) printError(`hippo: agent memories: ${warning}`);

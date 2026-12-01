@@ -71,6 +71,19 @@ describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
     await expect(authCreate(ctx, { label: 'plain', role: 'member' })).resolves.toMatchObject({ role: 'member' });
   });
 
+  it('refuses a member a prompt hook key as forbidden before it asks whether the store can keep one', async () => {
+    const root = makeRoot('server-hook-key-member-first', { init: false });
+    const sqlite = sqliteStore(root);
+    const { changeApiKey, listApiKeys } = sqlite.keyWrites;
+    const ctx: Context = {
+      store: { ...sqlite, keyWrites: { changeApiKey, listApiKeys } },
+      config: loadConfig(root),
+      tenantId: 'acme',
+      actor: { subject: 'member-key', role: 'member' },
+    };
+    await expect(authCreateHookKey(ctx, { label: 'prompt-hook' })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
   it('refuses an audience key with no audience or another one before it writes', async () => {
     const sqlite = sqliteStore(makeRoot('server-audience-refused', { init: false }));
     const loose: { createAudienceKey?(mint: KeyMint & { readonly scopes: readonly string[] }): Promise<void> } =

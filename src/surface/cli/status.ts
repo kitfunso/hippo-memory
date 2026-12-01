@@ -20,7 +20,6 @@ import { runDoctor, formatDoctor } from './doctor.js';
 import { buildSupportBundle, TAIL_MAX_LINES } from './support-bundle.js';
 import { PACKAGE_VERSION } from '../../base/util/version.js';
 import { FAILURE_LOG_RETENTION_DAYS } from '../../base/records/failure-log-retention.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import * as api from '../../api/index.js';
 import { DEFAULT_REPORT_WINDOW_DAYS } from '../../api/tokens.js';
 import { memoryGet } from '../../api/memories/memories.js';
@@ -308,7 +307,7 @@ export async function handleFailures({
   flags,
 }: CommandContext): Promise<void> {
   // The store the capture-error hook writes to; a report never creates one.
-  const root = boolFlag(flags, 'global') ? hippoHomeDir() : hookStoreRoot(hippoRoot);
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(hippoRoot);
   requireInit(root);
   const ctx = cliApiContext(root, tenantId);
   const days = parseCountFlag(flags, 'days');
