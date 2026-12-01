@@ -83,8 +83,13 @@ function evidenceRows(session = 's1'): EvidenceRow[] {
 const book = (evidence: SessionEvidence, session = 's1', ctx = apiCtx(dir)) =>
   bookSessionEvidence(ctx, { sessionId: session, runtime: 'claude-code' }, evidence);
 
-const sent = (session: string, emittedHash: string | null, over: Parameters<typeof event>[1] = {}) =>
-  write(event(session, { emittedHash, candidates: [row(`m-${emittedHash ?? 'none'}`)], ...over }));
+let sentTick = 0;
+
+const sent = (session: string, emittedHash: string | null, over: Parameters<typeof event>[1] = {}) => {
+  sentTick += 1;
+  const ts = new Date(Date.now() - 3_600_000 + sentTick * 10_000).toISOString();
+  return write(event(session, { ts, emittedHash, candidates: [row(`m-${emittedHash ?? 'none'}`)], ...over }));
+};
 
 describe('bookSessionEvidence', () => {
   it('books one session-link row per pull request, and a replay adds only duplicate rows', async () => {

@@ -14,6 +14,7 @@ import {
   requireGroup,
   sqliteStore,
   type Attribution,
+  type BetterSqliteReadHandle,
   type DeliveryCandidateRecord,
   type DeliveryEventRecord,
   type DeliveryEvidence,
@@ -34,6 +35,7 @@ import type { StoreRules } from '../../src/base/ports/infra.js';
 type OutcomeRules = { lossAversionRatio?: number; now?: Date };
 
 declare const store: HippoStore;
+declare const nodeHandle: DatabaseSync;
 
 describe('hippo-memory/store-kit entry types', () => {
   it('sqliteStore takes a root path and the ratio its root read, and returns a store with every group', () => {
@@ -117,18 +119,27 @@ describe('hippo-memory/store-kit entry types', () => {
     expectTypeOf<InstanceType<typeof RejectedValueError>>().toMatchTypeOf<Error>();
   });
 
-  it('a plain node:sqlite DatabaseSync is a LedgerReadHandle, and a handle that cannot say whether it is in a transaction is not', () => {
+  it('a node:sqlite DatabaseSync is a LedgerReadHandle, a better-sqlite3 Database is a BetterSqliteReadHandle, and a handle that cannot say whether it is in a transaction is neither', () => {
     expectTypeOf<DatabaseSync>().toMatchTypeOf<LedgerReadHandle>();
     type BetterSqliteLike = {
       prepare(sql: string): { all(...params: unknown[]): unknown[] };
       exec(sql: string): BetterSqliteLike;
       readonly inTransaction: boolean;
     };
-    expectTypeOf<BetterSqliteLike>().toMatchTypeOf<LedgerReadHandle>();
+    expectTypeOf<BetterSqliteLike>().toMatchTypeOf<BetterSqliteReadHandle>();
+    expectTypeOf<LedgerReadHandle['isTransaction']>().toEqualTypeOf<boolean>();
+    expectTypeOf<BetterSqliteReadHandle['inTransaction']>().toEqualTypeOf<boolean>();
+    interface ExtendedHandle extends LedgerReadHandle {
+      readonly label: string;
+    }
+    expectTypeOf<ExtendedHandle>().toMatchTypeOf<LedgerReadHandle>();
     expectTypeOf(readDeliveryEvidence).parameters.toEqualTypeOf<
-      [handle: LedgerReadHandle, tenantId: string, sessionId: string]
+      [handle: LedgerReadHandle | BetterSqliteReadHandle, tenantId: string, sessionId: string]
     >();
     expectTypeOf(readDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
+    const betterHandle = { prepare: () => ({ all: () => [] }), exec: () => undefined, inTransaction: false };
+    typeOnly(() => readDeliveryEvidence(nodeHandle, 'default', 's1'));
+    typeOnly(() => readDeliveryEvidence(betterHandle, 'default', 's1'));
     const silent = { prepare: () => ({ all: () => [] }), exec: () => undefined };
     // @ts-expect-error the handle must report isTransaction or inTransaction, since an unreported one skips the read snapshot
     typeOnly(() => readDeliveryEvidence(silent, 'default', 's1'));

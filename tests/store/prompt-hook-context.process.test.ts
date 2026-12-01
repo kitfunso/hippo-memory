@@ -11,6 +11,7 @@ import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { hashArm } from '../../src/base/session/pilot-arm.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { buildPromptHookContext, type PromptHookOptions } from '../../src/api/prompt-hook.js';
+import type { LedgerTurn } from '../../src/base/ports/store.js';
 import { HIPPO_PINNED_INJECT_COMMAND } from '../../src/surface/hooks-install/rules/shared.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { hippoRun } from '../_helpers/spawn-hippo.js';
@@ -77,6 +78,18 @@ function pin(store: string, content: string, origin: string): void {
 }
 
 const ctxFor = (store: string): FullContext => apiCtx(store, 'default', adminActor('prompt-hook-test'));
+
+function refusingDelivery(ctx: FullContext): FullContext {
+  const { reach } = ctx;
+  if (reach?.ledger === undefined) throw new Error('apiCtx gives a reach with the store as its ledger home');
+  const { ledger } = reach.ledger;
+  const refusing = {
+    ...ledger,
+    recordTurn: (turn: LedgerTurn) =>
+      turn.delivery === undefined ? ledger.recordTurn(turn) : Promise.reject(new Error('refused')),
+  };
+  return { ...ctx, reach: { ...reach, ledger: { ...reach.ledger, ledger: refusing } } };
+}
 
 function ledger(store: string, where: string): LedgerRow[] {
   const db = openHippoDb(store);
@@ -531,6 +544,27 @@ const shownText = (stdout: string): string => {
   return reply.hookSpecificOutput.additionalContext;
 };
 
+const promptRows = (store: string) =>
+  deliveryRows(store)
+    .filter((r) => r.event_type === 'prompt-submit')
+    .map(({ event_type, runtime, session_state, block_state }) => ({
+      event_type,
+      runtime,
+      session_state,
+      block_state,
+    }));
+
+async function forwardedAndLocal(extra: StoreFlags, sessionId: string) {
+  const cliProj = path.join(tmp, 'cli', 'proj');
+  const cliStore = makeProject(cliProj);
+  ledgerOn(cliStore, extra);
+  const srvStore = makeProject(path.join(tmp, 'srv', 'proj'));
+  ledgerOn(srvStore, extra);
+  localHook(cliProj, asked(sessionId));
+  await buildPromptHookContext(ctxFor(srvStore), { sessionId, project: PROJECT_P, payload: asked(sessionId) });
+  return { forwarded: promptRows(srvStore), local: promptRows(cliStore) };
+}
+
 const COMBINED_SCRIPT = `
   const { promptHookContext, sessionEndHandoffForCaller } = await import('hippo-memory/server');
   const { sqliteStore, loadConfig } = await import('hippo-memory/store-kit');
@@ -543,12 +577,12 @@ const COMBINED_SCRIPT = `
     config: loadConfig(root),
   };
   const project = { name: 'p', legacyName: 'p' };
-  const payload = JSON.parse(process.argv[2]);
+  const payload = JSON.parse(process.argv[2]) ?? undefined;
   const reply = await promptHookContext(ctx, { sessionId: 'c1', project, payload }, { sharedStore: true });
   const shown = JSON.parse(reply.stdout).hookSpecificOutput.additionalContext;
   const attachment = { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [shown] };
   const transcript = [
-    { type: 'user', message: { role: 'user', content: payload.prompt } },
+    { type: 'user', message: { role: 'user', content: payload?.prompt ?? 'a prompt' } },
     { type: 'attachment', attachment },
   ].map((line) => JSON.stringify(line)).join(String.fromCharCode(10));
   const seen = seenBlockHashes(transcript).map((block) => block.blockHash);
@@ -578,6 +612,17 @@ describe("promptHookContext books the forwarded prompt's delivery row", () => {
         emitted_hash: blockHash(shownText(reply.stdout)),
       },
     ]);
+  });
+
+  it.each([
+    ['a holdout session', { pilot: { holdoutRateBp: 10000 } }, 'disabled'],
+    ['a store with nothing pinned or stored', {}, 'empty'],
+  ])('books one row for %s, as the local hook does', async (_name, extra, block_state) => {
+    const { forwarded, local } = await forwardedAndLocal(extra, 'nil');
+    expect(forwarded).toEqual([
+      { event_type: 'prompt-submit', runtime: 'claude-code', session_state: 'payload', block_state },
+    ]);
+    expect(local).toEqual(forwarded);
   });
 
   it('books no row for a sub-agent prompt, and none with the ledger off', async () => {
@@ -619,6 +664,39 @@ describe("promptHookContext books the forwarded prompt's delivery row", () => {
     await expect(buildPromptHookContext(faulty, req)).resolves.toEqual({ arm: 'holdout', ...NOTHING });
   });
 
+  it('a ledger that refuses every turn holding a delivery row leaves the reply as it was, on a first render and on a reused block', async () => {
+    const off = makeProject(path.join(tmp, 'off'));
+    pin(off, 'PINNED: always check the rollback plan', 'p');
+    const ok = path.join(tmp, 'ok', '.hippo');
+    const bad = path.join(tmp, 'bad', '.hippo');
+    for (const store of [ok, bad]) {
+      copyTree(off, store);
+      ledgerOn(store);
+    }
+    const refusing = refusingDelivery(ctxFor(bad));
+    const ask = (ctx: FullContext, sessionId: string, printedHash?: string) =>
+      buildPromptHookContext(ctx, { sessionId, project: PROJECT_P, payload: asked(sessionId), printedHash });
+    const written: string[] = [];
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      const base = await ask(ctxFor(off), 'rt1');
+      expect(base.stdout).toContain('rollback plan');
+      await expect(ask(refusing, 'rt1')).resolves.toEqual(base);
+      const printedHash = (await ask(ctxFor(bad), 'rt2')).staticHash ?? undefined;
+      await ask(ctxFor(ok), 'rt2');
+      const reused = await ask(ctxFor(ok), 'rt2', printedHash);
+      expect(reused).toEqual({ arm: null, ...NOTHING });
+      await expect(ask(refusing, 'rt2', printedHash)).resolves.toEqual(reused);
+    } finally {
+      stderr.mockRestore();
+    }
+    expect(written.filter((l) => l.includes('delivery ledger write failed: refused'))).toHaveLength(2);
+    expect(deliveryRows(bad).map((r) => r.session_id)).toEqual(['rt2']);
+  });
+
   it('prints the same bytes, hash and arm with the ledger on, off, or failing its write', async () => {
     const off = makeProject(path.join(tmp, 'off'));
     pin(off, 'PINNED: always check the rollback plan', 'p');
@@ -644,19 +722,34 @@ describe("promptHookContext books the forwarded prompt's delivery row", () => {
     expect([off, on, failing].map((store) => deliveryRows(store).length)).toEqual([0, 1, 0]);
   });
 
-  it('a forwarded session end confirms the row the forwarded prompt booked, through the built server entry', () => {
-    const store = makeProject(path.join(tmp, 'served'));
-    ledgerOn(store, { sharedStore: true });
+  it('a request with no payload, or a payload without hook_event_name, still books a prompt-submit row', async () => {
+    const store = makeProject(path.join(tmp, 'p'));
+    ledgerOn(store);
     pin(store, 'PINNED: always check the rollback plan', 'p');
-    const out = runModuleScript<{ seen: string[]; confirmed: number }>(
-      COMBINED_SCRIPT,
-      store,
-      JSON.stringify(asked('c1')),
-    );
-    const rows = deliveryRows(store).filter((r) => r.event_type === 'prompt-submit');
-    expect(rows.map((r) => [r.session_id, r.block_state])).toEqual([['c1', 'sent']]);
-    expect(out).toEqual({ seen: [rows[0]?.emitted_hash], confirmed: 1 });
+    await buildPromptHookContext(ctxFor(store), { sessionId: 'n1', project: PROJECT_P });
+    const bare = { session_id: 'n2', prompt: 'what do we check before a deploy' };
+    await buildPromptHookContext(ctxFor(store), { sessionId: 'n2', project: PROJECT_P, payload: bare });
+    expect(deliveryRows(store).map((r) => [r.session_id, r.event_type, r.block_state])).toEqual([
+      ['n1', 'prompt-submit', 'sent'],
+      ['n2', 'prompt-submit', 'sent'],
+    ]);
   });
+
+  it.each([
+    ['with its payload', JSON.stringify(asked('c1'))],
+    ['with no payload', 'null'],
+  ])(
+    'a forwarded session end confirms the row the forwarded prompt booked %s, through the built server entry',
+    (_name, sent) => {
+      const store = makeProject(path.join(tmp, 'served'));
+      ledgerOn(store, { sharedStore: true });
+      pin(store, 'PINNED: always check the rollback plan', 'p');
+      const out = runModuleScript<{ seen: string[]; confirmed: number }>(COMBINED_SCRIPT, store, sent);
+      const rows = deliveryRows(store).filter((r) => r.event_type === 'prompt-submit');
+      expect(rows.map((r) => [r.session_id, r.block_state])).toEqual([['c1', 'sent']]);
+      expect(out).toEqual({ seen: [rows[0]?.emitted_hash], confirmed: 1 });
+    },
+  );
 });
 
 describe('subpath exports resolve', () => {

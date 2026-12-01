@@ -1,16 +1,26 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
-import { sharedStoreOf, type ContextWith, type EntryContext } from '../../api/types.js';
+import {
+  sharedStoreOf,
+  type Context,
+  type ContextWith,
+  type EntryContext,
+} from '../../api/types.js';
 import type { HandoffEvidence } from '../../base/session/handoff.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { bindCaller, checkedWorkingState } from './caller-session.js';
 import { snapshotFields, type WorkingState } from '../../base/session/working-state.js';
 import { withEntryInfra } from '../entry-infra.js';
 import { withEntryReach } from '../entry-reach.js';
-import { bookSessionEvidence } from '../../api/session-links.js';
+import {
+  bookSessionEvidence,
+  type EvidenceBooking,
+  type EvidenceSession,
+  type SessionEvidence,
+} from '../../api/session-links.js';
 import { payloadRuntime } from '../../api/delivery/delivery-event.js';
 import type { JsonValue } from '../../base/util/json.js';
 import { FINGERPRINT_HEX_CHARS } from '../../base/util/token-text.js';
-import { log } from '../../base/util/log.js';
+import { errorClassFields, log } from '../../base/util/log.js';
 import {
   githubArtifactRef,
   isGitHubRepoFullName,
@@ -143,12 +153,28 @@ export async function sessionEndHandoffForCaller(
   if (links.items === undefined && seen.items === undefined) {
     return { ...result, linksBooked: 0, confirmed: 0 };
   }
-  const reached = await withEntryReach(ctx, sharedStoreOf(ctx) ? true : undefined);
-  const booked = await bookSessionEvidence(
-    reached,
+  const booked = await bookEvidenceBestEffort(
+    ctx,
     { sessionId: req.sessionId, runtime },
     { links: links.items ?? [], seen: seen.items },
+    dropped,
   );
-  log.info(`caller session end: ${booked.line}, ${dropped} items dropped`);
   return { ...result, linksBooked: booked.linksBooked, confirmed: booked.confirmed };
+}
+
+async function bookEvidenceBestEffort(
+  ctx: Context,
+  session: EvidenceSession,
+  evidence: SessionEvidence,
+  dropped: number,
+): Promise<Pick<EvidenceBooking, 'linksBooked' | 'confirmed'>> {
+  try {
+    const reached = await withEntryReach(ctx, sharedStoreOf(ctx) ? true : undefined);
+    const booked = await bookSessionEvidence(reached, session, evidence);
+    log.info(`caller session end: ${booked.line}, ${dropped} items dropped`);
+    return booked;
+  } catch (error) {
+    log.warn('caller session end: session evidence not booked', errorClassFields(error));
+    return { linksBooked: 0, confirmed: 0 };
+  }
 }

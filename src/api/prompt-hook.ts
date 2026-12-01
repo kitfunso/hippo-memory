@@ -286,22 +286,24 @@ async function skipUnchangedStatic({
   const last = await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
   if (!shouldSkipUnchanged(last, staticHash, injectCfg.refreshTurns)) return false;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
-  await bookLedgerTurn(
-    {
-      uses: [
-        {
-          tenantId: view.tenantId,
-          sessionId: payloadSessionId,
-          surface,
-          event: 'skip',
-          items: staticCount,
-          tokens: estimateTokens(staticBlock),
-          hash: staticHash,
-        },
-      ],
-      delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
-    },
-    view.reach,
+  await bestEffortBooking(() =>
+    bookLedgerTurn(
+      {
+        uses: [
+          {
+            tenantId: view.tenantId,
+            sessionId: payloadSessionId,
+            surface,
+            event: 'skip',
+            items: staticCount,
+            tokens: estimateTokens(staticBlock),
+            hash: staticHash,
+          },
+        ],
+        delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
+      },
+      view.reach,
+    ),
   );
   return true;
 }
@@ -328,15 +330,17 @@ async function recordAdditionalContextRows(
     tokens: estimateTokens(part.text),
     hash: blockHash(part.text),
   });
-  await bookLedgerTurnPerRow(
-    {
-      uses: [
-        ...(staticPart.text ? [row(staticPart, surface)] : []),
-        ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
-      ],
-      delivery: takeDelivery(view.rec),
-    },
-    view.reach,
+  await bestEffortBooking(() =>
+    bookLedgerTurnPerRow(
+      {
+        uses: [
+          ...(staticPart.text ? [row(staticPart, surface)] : []),
+          ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
+        ],
+        delivery: takeDelivery(view.rec),
+      },
+      view.reach,
+    ),
   );
 }
 
@@ -436,14 +440,19 @@ async function forwardedRecorder(
   return startDeliveryRecorder(ctx, {
     stdinText,
     runtime: 'claude-code',
+    eventType: 'prompt-submit',
     envSessionId: sessionId,
     shared,
   });
 }
 
 async function flushForwardedDelivery(rec: DeliveryRecorder | null): Promise<void> {
+  await bestEffortBooking(() => flushDeliveryRecorder(rec));
+}
+
+async function bestEffortBooking(book: () => Promise<void>): Promise<void> {
   try {
-    await flushDeliveryRecorder(rec);
+    await book();
   } catch (error) {
     log.warn(`delivery ledger write failed: ${errorMessage(error)}`, errorFields(error));
   }

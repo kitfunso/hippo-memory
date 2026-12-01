@@ -116,6 +116,8 @@ function withLedger<T>(fn: (db: DatabaseSyncLike) => T): T {
   }
 }
 
+const sentAt = (seq: number): string => new Date(Date.now() - 300_000 + seq * 1000).toISOString();
+
 function sent(text: string, seq: number): number {
   return withLedger((db) =>
     Number(
@@ -125,7 +127,7 @@ function sent(text: string, seq: number): number {
              write_store, session_id, session_state, block_state, turn_seq, emitted_hash)
            VALUES (?, ?, 'default', 'claude-code', 'prompt-submit', 'hook', 'h', 'local', 's1', 'payload', 'sent', ?, ?)`,
         )
-        .run(`2026-10-01T00:00:0${seq}.000Z`, DELIVERY_LEDGER_VERSION, seq, blockHash(text)).lastInsertRowid,
+        .run(sentAt(seq), DELIVERY_LEDGER_VERSION, seq, blockHash(text)).lastInsertRowid,
     ),
   );
 }
@@ -171,16 +173,9 @@ const confirm = (id: number): EvidenceRow => ({
 });
 
 describe('the session-end worker books session evidence through its own wiring', () => {
-  it("books the main transcript's links and confirmations, and a sub-agent file's pull request for the parent session", async () => {
-    const main = sent(MAIN_BLOCK, 1);
-    sent(SUBAGENT_BLOCK, 2);
-    const text = await worker(writeTranscripts(ownRows()));
-    expect(evidenceRows()).toEqual([link(REF_MAIN), link(REF_SUBAGENT), confirm(main)]);
-    expect(text).toContain(BOOKED);
-  });
-
   it('the SessionEnd hook hands the worker its runtime, so a Claude Code session end books its evidence', async () => {
     const main = sent(MAIN_BLOCK, 1);
+    sent(SUBAGENT_BLOCK, 2);
     const transcript = writeTranscripts(ownRows());
     const payload = { session_id: 's1', transcript_path: transcript, cwd: repo, hook_event_name: 'SessionEnd' };
     const hook = hippoRun(['session-end', '--log-file', log], { cwd: repo, env, input: JSON.stringify(payload) });

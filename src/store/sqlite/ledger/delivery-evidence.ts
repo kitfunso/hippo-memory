@@ -10,14 +10,24 @@ import {
 } from '../../../base/session/delivery-evidence.js';
 
 /** What `readDeliveryEvidence` reads through: a node:sqlite `DatabaseSync`, which reports
- * `isTransaction`, fits, and so does a better-sqlite3 `Database`, which reports `inTransaction`. */
-export type LedgerReadHandle = {
+ * `isTransaction`, fits. A better-sqlite3 `Database` reports `inTransaction` instead and fits
+ * {@link BetterSqliteReadHandle}. */
+export interface LedgerReadHandle {
   prepare(sql: string): { all(...params: unknown[]): unknown[] };
   exec(sql: string): void;
-} & ({ readonly isTransaction: boolean } | { readonly inTransaction: boolean });
+  readonly isTransaction: boolean;
+}
+
+/** The better-sqlite3 shape `readDeliveryEvidence` also reads through: a `Database`, which
+ * reports `inTransaction` where a {@link LedgerReadHandle} reports `isTransaction`. */
+export interface BetterSqliteReadHandle {
+  prepare(sql: string): { all(...params: unknown[]): unknown[] };
+  exec(sql: string): void;
+  readonly inTransaction: boolean;
+}
 
 function snapshotHandle(
-  handle: LedgerReadHandle,
+  handle: LedgerReadHandle | BetterSqliteReadHandle,
 ): Pick<DatabaseSyncLike, 'exec' | 'isTransaction'> {
   return {
     exec: (sql) => handle.exec(sql),
@@ -63,7 +73,7 @@ const CANDIDATES_SQL = `
 `;
 
 function rowsOf<Row>(
-  handle: LedgerReadHandle,
+  handle: LedgerReadHandle | BetterSqliteReadHandle,
   sql: string,
   tenantId: string,
   sessionId: string,
@@ -77,10 +87,11 @@ function rowsOf<Row>(
  * snapshot and never written. A store without the ledger, or a session without rows, answers an
  * empty evidence that names the gap. A store from before schema 55 has no tool call columns and
  * lists no tool failure. `delivery-confirm` rows give the confirmations and `session-link` rows the
- * links; a store from before schema 66 has neither.
+ * links; a store from before schema 66 has neither. The handle is a node:sqlite
+ * {@link LedgerReadHandle} or a better-sqlite3 {@link BetterSqliteReadHandle}.
  */
 export function readDeliveryEvidence(
-  handle: LedgerReadHandle,
+  handle: LedgerReadHandle | BetterSqliteReadHandle,
   tenantId: string,
   sessionId: string,
 ): DeliveryEvidence {

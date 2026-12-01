@@ -308,6 +308,7 @@ const STORE_KIT_TYPES = [
   'DeliveryTurn',
   'DroppedReason',
   'Label',
+  'BetterSqliteReadHandle',
   'LedgerReadHandle',
   'OutcomeEvidence',
   'OutcomeSignal',

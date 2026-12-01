@@ -78,6 +78,8 @@ function withLedger<T>(fn: (db: DatabaseSyncLike) => T): T {
   }
 }
 
+const sentAt = (seq: number): string => new Date(Date.now() - 300_000 + seq * 1000).toISOString();
+
 function sent(text: string, seq: number): number {
   return withLedger((db) =>
     Number(
@@ -87,7 +89,7 @@ function sent(text: string, seq: number): number {
              write_store, session_id, session_state, block_state, turn_seq, emitted_hash)
            VALUES (?, 4, ?, 'claude-code', 'prompt-submit', 'hook', 'h', 'local', 's1', 'payload', 'sent', ?, ?)`,
         )
-        .run(`2026-10-01T00:00:0${seq}.000Z`, TENANT, seq, blockHash(text)).lastInsertRowid,
+        .run(sentAt(seq), TENANT, seq, blockHash(text)).lastInsertRowid,
     ),
   );
 }

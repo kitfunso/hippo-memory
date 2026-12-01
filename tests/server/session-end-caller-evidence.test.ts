@@ -45,7 +45,7 @@ afterEach(() => {
 
 let tick = 0;
 
-const at = (n: number): string => new Date(Date.parse('2026-10-01T00:00:00.000Z') + n * 10_000).toISOString();
+const at = (n: number): string => new Date(Date.now() - 3_600_000 + n * 10_000).toISOString();
 
 function sent(emittedHash: string, sessionId = 'sA'): number {
   tick += 1;
@@ -236,6 +236,39 @@ describe('sessionEndHandoffForCaller with links and seen blocks', () => {
     await end(owned('alice'), { links: [REF_1], payload: { session_id: 'sA', hook_event_name: 'SessionEnd' } });
     await end(owned('alice'), { links: ['github://acme/api/pull/7'] });
     expect(evidenceRuntimes()).toEqual(['claude-code', 'unknown']);
+  });
+
+  it('a folder lookup that rejects logs one line and still returns the close result', async () => {
+    sent(BLOCK_A);
+    const { reach: _reach, ...ctx } = owned('alice');
+    const folderFiles = { ...ctx.store.folderFiles, home: () => Promise.reject(new Error('no home')) };
+    const faulty = { ...ctx, store: { ...ctx.store, folderFiles } };
+    await expect(end(faulty, { links: [REF_1], seen: [BLOCK_A] })).resolves.toEqual({
+      handoffWritten: true,
+      snapshotsClosed: 0,
+      linksBooked: 0,
+      confirmed: 0,
+      dropped: 0,
+    });
+    expect(evidenceRows()).toEqual([]);
+    expect(stderr.filter((l) => l.includes('caller session end'))).toHaveLength(1);
+    expect(stderr.filter((l) => l.includes('caller session end: session evidence not booked'))).toHaveLength(1);
+  });
+
+  it('a folder config that cannot be read logs one line and still returns the close result', async () => {
+    sent(BLOCK_A);
+    const { reach: _reach, ...ctx } = owned('alice');
+    fs.writeFileSync(path.join(root, 'config.json'), '{ not json');
+    await expect(end(ctx, { links: [REF_1], seen: [BLOCK_A] })).resolves.toEqual({
+      handoffWritten: true,
+      snapshotsClosed: 0,
+      linksBooked: 0,
+      confirmed: 0,
+      dropped: 0,
+    });
+    expect(evidenceRows()).toEqual([]);
+    expect(stderr.filter((l) => l.includes('caller session end'))).toHaveLength(1);
+    expect(stderr.filter((l) => l.includes('caller session end: session evidence not booked'))).toHaveLength(1);
   });
 
   it('an entry context with no reach books in the store its own folder and config name', async () => {

@@ -7,7 +7,11 @@ import {
   type DeliveryEventRecord,
 } from '../../src/base/session/delivery-evidence.js';
 import { attributeOutcome, type OutcomeEvidence } from '../../src/base/session/outcome-evidence.js';
-import { readDeliveryEvidence, type LedgerReadHandle } from '../../src/store/sqlite/ledger/delivery-evidence.js';
+import {
+  readDeliveryEvidence,
+  type BetterSqliteReadHandle,
+  type LedgerReadHandle,
+} from '../../src/store/sqlite/ledger/delivery-evidence.js';
 import { dir, event, row, useExitReaderStore, write } from '../_helpers/delivery-exit-reader.js';
 
 useExitReaderStore();
@@ -226,7 +230,7 @@ describe('readDeliveryEvidence', () => {
     write(event('s1', { candidates: [row('m1')] }));
     const real = openLedger();
     const seen: boolean[] = [];
-    const spied: LedgerReadHandle = {
+    const spied: BetterSqliteReadHandle = {
       prepare: (sql) => ({
         all: (...params: string[]) => {
           seen.push(real.isTransaction);
