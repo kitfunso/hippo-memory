@@ -140,8 +140,12 @@ function allPostings(
   work: Work,
 ): Postings[] | null {
   const known = phrases.map((phrase) => keptHit(kept, phrase));
-  const least = known.reduce<number>((sum, k) => sum + rowsOf(k), 0);
-  let longest = Math.max(0, ...known.map(rowsOf));
+  let least = 0;
+  let longest = 0;
+  for (const k of known) {
+    least += rowsOf(k);
+    longest = Math.max(longest, rowsOf(k));
+  }
   if (least + Math.min(work.asked, longest) > work.left) return null;
   let reserved = least;
   const found: Postings[] = [];
