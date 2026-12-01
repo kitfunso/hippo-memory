@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
-import { Seeder } from '../_helpers/schema-fill.js';
+import { insertSql, layoutOf, Seeder } from '../_helpers/schema-fill.js';
 import { attempt, onStore, rolledBack, storesOfEveryKind, type SqlParam } from '../_helpers/schema-stores.js';
 import { given, insertInto, OTHER_TENANT } from '../_helpers/trigger-model.js';
 
@@ -103,6 +103,29 @@ const STEPS: readonly Step[] = [
     name: 'move the whole chain in one write',
     lands: false,
     write: update('tenant_id = ?', moved, (c) => [c.old, c.next]),
+  },
+  {
+    name: 'insert two rows in one write, the first superseded by the second, which is of another tenant',
+    lands: false,
+    write: (db, seeder, table) => {
+      const layout = layoutOf(db, table);
+      const later = seeder.values(
+        table,
+        given([
+          ['memory_id', null],
+          ['tenant_id', OTHER_TENANT],
+        ]),
+      );
+      const first = seeder.values(
+        table,
+        given([
+          ['memory_id', null],
+          ['superseded_by', later.get('id')!],
+        ]),
+      );
+      const values = [first, later].flatMap((row) => layout.columns.map((column) => row.get(column.name) ?? null));
+      return attempt(db, `${insertSql(layout)}, (${layout.columns.map(() => '?').join(', ')})`, values);
+    },
   },
 ];
 

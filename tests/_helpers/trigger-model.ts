@@ -121,7 +121,7 @@ export function updateOf(db: DatabaseSyncLike, table: string, row: Row, set: Row
   const where = whereKey(layoutOf(db, table), row);
   const names = [...set.keys()].map((name) => `"${name}" = ?`).join(', ');
   const error = attempt(db, `UPDATE "${table}" SET ${names} WHERE ${where.sql}`, [...set.values(), ...where.values]);
-  return { error, landed: error === null && oneRowChanged(db) && present(db, table, row, set) };
+  return { error, landed: error === null && oneRowChanged(db) && present(db, table, new Map([...row, ...set]), set) };
 }
 
 export function deleteOf(db: DatabaseSyncLike, table: string, row: Row): Write {

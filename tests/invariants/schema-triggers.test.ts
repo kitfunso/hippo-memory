@@ -11,6 +11,7 @@ import {
   graphReferencedGuard,
   noTenantMoveWhenReferenced,
   rawAppendOnly,
+  supersedeSuccessorTenant,
   supersedeTenant,
   supersedeTenantInsert,
   tenantMatchInsert,
@@ -63,6 +64,7 @@ const MODELS = new Map<string, () => TriggerModel>([
   ...VERSIONED.flatMap((table): [string, () => TriggerModel][] => [
     [`trg_${table}_supersede_tenant_match_insert`, () => supersedeTenantInsert(table)],
     [`trg_${table}_supersede_tenant_match_update`, () => supersedeTenant(table)],
+    [`trg_${table}_supersede_successor_tenant_update`, () => supersedeSuccessorTenant(table)],
   ]),
 ]);
 

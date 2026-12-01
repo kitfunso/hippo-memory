@@ -1,5 +1,6 @@
-import { TENANT, type Row, type Seeder } from './schema-fill.js';
-import type { SqlParam } from './schema-stores.js';
+import { insertSql, layoutOf, present, TENANT, type Row, type Seeder } from './schema-fill.js';
+import type { DatabaseSyncLike } from '../../src/db/index.js';
+import { attempt, type SqlParam } from './schema-stores.js';
 import {
   deleteOf,
   given,
@@ -9,6 +10,7 @@ import {
   product,
   updateOf,
   type TriggerModel,
+  type Write,
 } from './trigger-model.js';
 
 export type WriteOp = 'insert' | 'update';
@@ -166,8 +168,11 @@ const SINGULAR = new Map([
 
 const successorMessage = (table: string): string =>
   `${table}.superseded_by must reference a ${SINGULAR.get(table)!} in the same tenant`;
+const supersededMessage = (table: string): string =>
+  `${table}.tenant_id must match the tenant of each ${SINGULAR.get(table)!} it supersedes`;
 const SUPERSEDED = 'superseded';
 const SUCCESSORS = ['null', 'same', 'other', 'missing'] as const;
+const AHEAD = 'ahead';
 
 const unlinked = (pairs: readonly (readonly [string, SqlParam])[] = []): Row => given([['memory_id', null], ...pairs]);
 
@@ -186,12 +191,29 @@ function successorsOf(seeder: Seeder, table: string): Map<string, Owned> {
 const crosses = (successor: Owned, tenant: string): boolean =>
   successor.id !== null && successor.tenant !== undefined && successor.tenant !== tenant;
 
+function insertAhead(db: DatabaseSyncLike, seeder: Seeder, table: string, tenant: string): Write {
+  const layout = layoutOf(db, table);
+  const successor = seeder.values(table, unlinked([['tenant_id', tenant]]));
+  const first = seeder.values(table, unlinked([['superseded_by', successor.get('id')!]]));
+  const marks = `(${layout.columns.map(() => '?').join(', ')})`;
+  const values = [first, successor].flatMap((row) => layout.columns.map((column) => row.get(column.name) ?? null));
+  const error = attempt(db, `${insertSql(layout)}, ${marks}`, values);
+  const landed = error === null && [first, successor].every((row) => present(db, table, row, row));
+  return { error, landed };
+}
+
 export function supersedeTenantInsert(table: string): TriggerModel {
   return guard({
-    messages: new Map([[RAISE, successorMessage(table)]]),
-    cases: product(SUCCESSORS, TENANTS),
+    messages: new Map([
+      [RAISE, successorMessage(table)],
+      [SUPERSEDED, supersededMessage(table)],
+    ]),
+    cases: product([...SUCCESSORS, AHEAD] as const, TENANTS),
     setup: none,
     run: (db, seeder, _world, [target, tenant]) => {
+      if (target === AHEAD) {
+        return { reason: tenant === TENANT ? null : SUPERSEDED, write: insertAhead(db, seeder, table, tenant) };
+      }
       const successor = successorsOf(seeder, table).get(target)!;
       const row = seeder.values(
         table,
@@ -207,20 +229,14 @@ export function supersedeTenantInsert(table: string): TriggerModel {
 }
 
 export function supersedeTenant(table: string): TriggerModel {
-  const superseded = `${table}.tenant_id must match the tenant of each ${SINGULAR.get(table)!} it supersedes`;
-  const moves = product(product(['none', 'same'] as const, [...SUCCESSORS, KEEP]), [OTHER_TENANT, KEEP] as const);
   return guard({
-    messages: new Map([
-      [RAISE, successorMessage(table)],
-      [SUPERSEDED, superseded],
-    ]),
-    cases: product(moves, [false, true] as const),
+    messages: new Map([[RAISE, successorMessage(table)]]),
+    cases: product(product(['none', 'same'] as const, [...SUCCESSORS, KEEP]), [OTHER_TENANT, KEEP] as const),
     setup: none,
-    run: (db, seeder, _world, [[[start, target], setTenant], pointedAt]) => {
+    run: (db, seeder, _world, [[start, target], setTenant]) => {
       const rows = successorsOf(seeder, table);
       const old = rows.get(start)!;
       const base = seeder.row(table, unlinked([['superseded_by', old.id]]));
-      if (pointedAt) seeder.row(table, unlinked([['superseded_by', base.get('id')!]]));
       const set = new Map<string, SqlParam>();
       if (target !== KEEP) set.set('superseded_by', rows.get(target)!.id);
       if (setTenant !== KEEP) set.set('tenant_id', setTenant);
@@ -228,8 +244,27 @@ export function supersedeTenant(table: string): TriggerModel {
       const next = target === KEEP ? old : rows.get(target)!;
       const tenant = setTenant === KEEP ? TENANT : setTenant;
       const fires = next.id !== old.id || tenant !== TENANT;
-      const strands = fires && pointedAt && tenant !== TENANT;
-      const reason = fires && crosses(next, tenant) ? RAISE : strands ? SUPERSEDED : target === 'missing' ? 'fk' : null;
+      const reason = fires && crosses(next, tenant) ? RAISE : target === 'missing' ? 'fk' : null;
+      return { reason, write: updateOf(db, table, base, set) };
+    },
+  });
+}
+
+const MOVED_ID = 987_654_320;
+
+export function supersedeSuccessorTenant(table: string): TriggerModel {
+  return guard({
+    messages: new Map([[SUPERSEDED, supersededMessage(table)]]),
+    cases: product([false, true] as const, ['touch', 'tenant', 'id'] as const),
+    setup: none,
+    run: (db, seeder, _world, [pointedAt, change]) => {
+      const base = seeder.row(table, unlinked());
+      if (pointedAt) seeder.row(table, unlinked([['superseded_by', base.get('id')!]]));
+      const set =
+        change === 'touch'
+          ? given([['created_at', 'touched']])
+          : given([change === 'tenant' ? ['tenant_id', OTHER_TENANT] : ['id', MOVED_ID]]);
+      const reason = !pointedAt || change === 'touch' ? null : change === 'tenant' ? SUPERSEDED : 'fk';
       return { reason, write: updateOf(db, table, base, set) };
     },
   });

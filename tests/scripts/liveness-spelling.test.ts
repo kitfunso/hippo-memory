@@ -129,6 +129,7 @@ const KEPT_READS = {
   },
   'store/sqlite/entries/entry-row.ts': { reads: 1, why: 'the row writer passes the stored link through' },
   'store/sqlite/recall/candidates.ts': { reads: 1, why: 'search row to entry mapper' },
+  'store/sqlite/maintenance/diagnostics.ts': { reads: 1, why: `doctor count of cross-tenant links: ${RECORD}` },
   'store/sqlite/records/object-rows.ts': { reads: 2, why: `object rows: ${RECORD}` },
   'store/sqlite/records/objects.ts': { reads: 2, why: `join text on a policy row: ${RECORD}` },
   'store/sqlite/reports/reports.ts': { reads: 1, why: 'join text: a blank link never matches a successor id' },
