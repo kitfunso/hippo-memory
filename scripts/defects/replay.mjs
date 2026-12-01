@@ -333,15 +333,13 @@ function withWrappedOwner(ts, dest, plant, log, act) {
   const file = join(dest, plant.owner);
   const text = readFileSync(file, 'utf8');
   const runWrap = join(dest, RUN_WRAP);
-  copyFileSync(WRAP, runWrap);
   const from = relative(dirname(file), runWrap).replaceAll('\\', '/');
   const wrap = (context, body) =>
     `__replayWrap(${JSON.stringify(log)}, ${JSON.stringify(plant.id)}, ${context}, ${body})`;
-  writeFileSync(
-    file,
-    `${wrapPinnedTest(ts, file, plant.assertion, wrap)}\nimport { __replayWrap } from './${from}';\n`,
-  );
+  const wrapped = `${wrapPinnedTest(ts, file, plant.assertion, wrap)}\nimport { __replayWrap } from './${from}';\n`;
   try {
+    copyFileSync(WRAP, runWrap);
+    writeFileSync(file, wrapped);
     return act();
   } finally {
     writeFileSync(file, text);

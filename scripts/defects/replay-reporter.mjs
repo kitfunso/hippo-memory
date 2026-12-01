@@ -56,7 +56,7 @@ export default class ReplayReporter {
       title: test.name,
       state: result.state,
       errors: textsOf(result.errors),
-      messages: (result.errors ?? []).map((error) => error.message),
+      messages: (result.errors ?? []).map((error) => error?.message),
       reruns: (runs?.retryCount ?? 0) + (runs?.repeatCount ?? 0),
       neverRan: result.state === 'skipped' && test.task !== undefined && test.task.result?.pending !== true,
     };
