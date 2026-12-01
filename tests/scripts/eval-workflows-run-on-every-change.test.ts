@@ -5,10 +5,14 @@ import { parse } from 'yaml';
 
 const WORKFLOWS = '.github/workflows';
 
+interface EvalStep {
+  name?: string;
+  if?: unknown;
+}
 interface EvalJob {
   if?: unknown;
   needs?: string | string[];
-  steps?: { if?: unknown }[];
+  steps?: EvalStep[];
 }
 interface Trigger {
   paths?: string[];
@@ -18,10 +22,21 @@ interface EvalWorkflow {
   on: { pull_request?: Trigger | null; push?: Trigger | null };
   jobs: Record<string, EvalJob>;
 }
+interface Exception {
+  readonly job: string;
+  readonly step?: string;
+  readonly condition: unknown;
+}
 
-const EVAL_WORKFLOWS: { file: string; only?: string; allowed: unknown[] }[] = [
+const EVAL_WORKFLOWS: { file: string; only?: string; allowed: Exception[] }[] = [
   { file: 'ci.yml', only: 'micro-eval', allowed: [] },
-  { file: 'token-eval.yml', allowed: ["runner.os == 'Linux'", "runner.os == 'Windows'"] },
+  {
+    file: 'token-eval.yml',
+    allowed: [
+      { job: 'token-eval', step: 'Temp dir on tmpfs', condition: "runner.os == 'Linux'" },
+      { job: 'token-eval', step: 'Temp dir on the D drive', condition: "runner.os == 'Windows'" },
+    ],
+  },
   { file: 'token-eval-hooks-windows.yml', allowed: [] },
 ];
 const load = (file: string): EvalWorkflow => parse(readFileSync(join(WORKFLOWS, file), 'utf8'));
@@ -34,13 +49,21 @@ function reachable(jobs: Record<string, EvalJob>, from: string): string[] {
   return seen;
 }
 
-function unreviewed(jobs: Record<string, EvalJob>, only: string | undefined, allowed: unknown[]): string[] {
+function unreviewed(jobs: Record<string, EvalJob>, only: string | undefined, allowed: Exception[]): string[] {
   const names = only ? reachable(jobs, only) : Object.keys(jobs);
-  return names.flatMap((name) =>
-    [jobs[name], ...(jobs[name]?.steps ?? [])]
-      .filter((owner) => owner !== undefined && Object.hasOwn(owner, 'if') && !allowed.includes(owner.if))
-      .map((owner) => `${name}: ${JSON.stringify(owner?.if)}`),
-  );
+  return names.flatMap((job) => {
+    const places: { step?: string; owner: EvalJob | EvalStep }[] = [
+      { owner: jobs[job] ?? {} },
+      ...(jobs[job]?.steps ?? []).map((step) => ({ step: step.name, owner: step })),
+    ];
+    return places
+      .filter(
+        ({ step, owner }) =>
+          Object.hasOwn(owner, 'if') &&
+          !allowed.some((a) => a.job === job && a.step === step && Object.is(a.condition, owner.if)),
+      )
+      .map(({ step, owner }) => `${job}${step === undefined ? '' : ` / ${step}`}: ${JSON.stringify(owner.if)}`);
+  });
 }
 
 describe('the micro-eval job and both token-eval workflows', () => {
@@ -73,6 +96,7 @@ describe('the allowed list of if conditions', () => {
     const workflow: EvalWorkflow = parse(text);
     return workflow.jobs;
   };
+  const LINUX: Exception = { job: 'top', step: 'Temp', condition: "runner.os == 'Linux'" };
 
   it('flags if: false, and any other value that is not a string, on a job or a step', () => {
     const jobs = jobsOf(
@@ -106,9 +130,37 @@ describe('the allowed list of if conditions', () => {
     expect(unreviewed(jobs, 'top', [])).toEqual(['base: "needs.x.outputs.run"']);
   });
 
-  it('accepts only the exact value on the list, and a job outside the needs chain is not read', () => {
-    const jobs = jobsOf(['jobs:', '  top:', "    if: runner.os == 'Linux'", '  other:', '    if: false'].join('\n'));
-    expect(unreviewed(jobs, 'top', ["runner.os == 'Linux'"])).toEqual([]);
-    expect(unreviewed(jobs, 'top', ["runner.os == 'linux'"])).toEqual(['top: "runner.os == \'Linux\'"']);
+  it('accepts a condition only at its exact job, step and text', () => {
+    const jobs = jobsOf(
+      ['jobs:', '  top:', '    steps:', '      - name: Temp', "        if: runner.os == 'Linux'"].join('\n'),
+    );
+    expect(unreviewed(jobs, 'top', [LINUX])).toEqual([]);
+    expect(unreviewed(jobs, 'top', [{ ...LINUX, condition: "runner.os == 'linux'" }])).toEqual([
+      'top / Temp: "runner.os == \'Linux\'"',
+    ]);
+  });
+
+  it('rejects the text of an exception on another step, another job or the job itself', () => {
+    const jobs = jobsOf(
+      [
+        'jobs:',
+        '  top:',
+        "    if: runner.os == 'Linux'",
+        '    steps:',
+        '      - name: Temp',
+        "        if: runner.os == 'Linux'",
+        '      - name: Vitest',
+        "        if: runner.os == 'Linux'",
+        '  other:',
+        '    steps:',
+        '      - name: Temp',
+        "        if: runner.os == 'Linux'",
+      ].join('\n'),
+    );
+    expect(unreviewed(jobs, undefined, [LINUX])).toEqual([
+      'top: "runner.os == \'Linux\'"',
+      'top / Vitest: "runner.os == \'Linux\'"',
+      'other / Temp: "runner.os == \'Linux\'"',
+    ]);
   });
 });
