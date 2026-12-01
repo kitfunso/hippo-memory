@@ -1,6 +1,8 @@
 export interface MicroEvalStep {
   kind: 'vitest' | 'python' | 'node' | 'untraced';
   files: string[];
+  dir: string;
+  configured?: boolean;
   command: string;
 }
 export interface MicroEvalTrace {

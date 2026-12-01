@@ -3,12 +3,7 @@ name: Token eval hooks on Windows
 on:
   pull_request:
     paths:
-      - 'src/surface/hooks-install/**'
-      - 'src/surface/cli/hook.ts'
-      - 'src/surface/cli/init.ts'
-      - 'src/surface/cli/hook-runtime.ts'
-      - 'src/surface/cli/hooks/**'
-      - 'src/entry/json-hooks.ts'
+      - 'src/**'
       - 'extensions/claude-code-plugin/hooks/**'
       - 'extensions/claude-code-plugin/scripts/**'
       - 'scripts/ci/hook-harness.mjs'
@@ -21,8 +16,11 @@ on:
       - 'scripts/lib/ts-facts.mjs'
       - 'scripts/token-eval/**'
       - 'scripts/z7-sidechain-lib.mjs'
-      - 'src/host/private-dir.ts'
       - 'bin/**'
+      - 'benchmarks/e1.3/**'
+      - 'extensions/openclaw-plugin/index.ts'
+      - 'scripts/checks/check-cli-start.mjs'
+      - 'scripts/lib/cli-load-trace.mjs'
       - 'tests/eval/token-eval-*.test.ts'
       - 'tests/fixtures/fake-claude.mjs'
       - 'tests/fixtures/z0-contract.ts'
@@ -33,6 +31,9 @@ on:
       - 'vitest.eval.config.ts'
       - 'package.json'
       - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'tsconfig.benchmarks.json'
+      - 'tsconfig.extensions.json'
       - '.github/workflows/token-eval-hooks-windows.yml'
 
 permissions:

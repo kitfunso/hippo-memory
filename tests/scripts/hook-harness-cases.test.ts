@@ -40,15 +40,10 @@ describe('the Windows hook lane of a PR', () => {
     expect(runs.join('\n')).not.toMatch(/token-eval-shard|--project|vitest/);
   });
 
-  it('starts on a change to each place the hooks are installed, to its runner and its case list', () => {
+  it('starts on a change to src, which the built CLI loads, to its runner and its case list', () => {
     const { paths } = workflow.on.pull_request;
     for (const path of [
-      'src/surface/hooks-install/**',
-      'src/surface/cli/init.ts',
-      'src/surface/cli/hook.ts',
-      'src/surface/cli/hook-runtime.ts',
-      'src/surface/cli/hooks/**',
-      'src/entry/json-hooks.ts',
+      'src/**',
       'scripts/ci/hook-harness.mjs',
       'scripts/ci/hook-harness-cases.json',
       '.github/workflows/token-eval-hooks-windows.yml',

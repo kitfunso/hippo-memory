@@ -232,5 +232,14 @@
     "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
     "failure": "] to deeply equal []",
     "build": "none"
+  },
+  {
+    "id": "DI-0005",
+    "patch": "tests/property/plants/DI-0005.patch",
+    "files": [".github/workflows/token-eval-hooks-windows.yml"],
+    "owner": "tests/scripts/workflow-path-filters.process.test.ts",
+    "assertion": "runs the Windows hooks workflow for a change to src/base/util/agent-homes.ts, which the built init and import load",
+    "failure": "[ 'src/base/util/agent-homes.ts' ] to deeply equal []",
+    "build": "dist"
   }
 ]

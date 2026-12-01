@@ -154,9 +154,5 @@
   {
     "file": "tests/eval/token-eval-z0-codex-session.process.test.ts",
     "reason": "process"
-  },
-  {
-    "file": "tests/eval/token-eval-z0-samples.process.test.ts",
-    "reason": "junction"
   }
 ]

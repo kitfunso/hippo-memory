@@ -1740,6 +1740,18 @@
       "state": "proved",
       "test": "tests/invariants/sort-total-order.test.ts",
       "plant": "tests/property/plants/DI-0004.patch"
+    },
+    {
+      "id": "DI-0005",
+      "behaviour": "A PR that changes only a file a token-eval workflow loads, such as src/base/util/agent-homes.ts for the Windows hooks job, skips that job because no `paths:` glob names the file.",
+      "sources": [
+        "9c92ffc5e",
+        "#1376",
+        "changelog.d/ci-neon-coverage.md: A PR's Windows lane runs 18 more test files, and the path filters name every file their jobs load."
+      ],
+      "state": "proved",
+      "test": "tests/scripts/workflow-path-filters.process.test.ts",
+      "plant": "tests/property/plants/DI-0005.patch"
     }
   ]
 }

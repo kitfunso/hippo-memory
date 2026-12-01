@@ -91,7 +91,7 @@ describe('stepsOf', () => {
       { kind: 'node', files: ['preload.mjs', 'app.mjs'] },
       { kind: 'node', files: ['.env', 'tracer.cjs', 'app.mjs'] },
       { kind: 'vitest', files: ['vitest.x.ts', 'tests/a.test.ts'] },
-      { kind: 'node', files: [] },
+      { kind: 'untraced', files: [] },
     ]);
   });
 
@@ -260,6 +260,86 @@ describe('microEvalTrace for a step with an odd entry file', () => {
     expect(traceOf('node --test').untraced).toEqual(['node --test']);
     expect(traceOf('node -e "console.log(1)"').untraced).toEqual(['node -e "console.log(1)"']);
     expect(traceOf('node scripts/retrieval.mjs').untraced).toEqual([]);
+  });
+
+  it('keeps a command untraced when it finds its own tests, whatever preload or config it names', () => {
+    writeFileSync(join(root, 'scripts/preload.mjs'), 'export {};\n');
+    writeFileSync(join(root, 'vitest.custom.ts'), 'export default {};\n');
+    for (const command of [
+      'node --test',
+      'node --import=./scripts/preload.mjs --test',
+      'node --import ./scripts/preload.mjs --test',
+      'npx vitest run',
+      'npx vitest run --config=./vitest.custom.ts',
+      'npx vitest run --config vitest.custom.ts',
+    ]) {
+      expect(traceOf(command).untraced, command).toEqual([command]);
+    }
+  });
+
+  it('traces the test files a node --test or vitest command lists, and reads a --test flag after the script as its own', () => {
+    writeFileSync(join(root, 'scripts/preload.mjs'), 'export {};\n');
+    writeFileSync(join(root, 'scripts/second.mjs'), 'export {};\n');
+    const listed = traceOf('node --import=./scripts/preload.mjs --test scripts/retrieval.mjs scripts/second.mjs');
+    expect(listed.untraced).toEqual([]);
+    expect(listed.files).toEqual(
+      expect.arrayContaining(['scripts/preload.mjs', 'scripts/retrieval.mjs', 'scripts/second.mjs']),
+    );
+    const script = traceOf('node scripts/retrieval.mjs --test');
+    expect(script.untraced).toEqual([]);
+    expect(script.files).not.toContain('scripts/second.mjs');
+  });
+
+  describe('the Vitest config of a step', () => {
+    const traceIn = (dir: string, run: string) => {
+      const lines = [
+        'jobs:',
+        '  micro-eval:',
+        '    steps:',
+        `      - working-directory: ${dir}`,
+        `        run: ${run}`,
+        '',
+      ];
+      writeFileSync(join(root, '.github/workflows/ci.yml'), lines.join('\n'));
+      return microEvalTrace(root);
+    };
+    beforeAll(() => {
+      for (const file of [
+        'bench/a.test.mjs',
+        'bench/vitest.config.mjs',
+        'tools/b.test.mjs',
+        'tools/vite.config.ts',
+        'lone/c.test.mjs',
+        'vitest.config.ts',
+      ]) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), 'export default {};\n');
+      }
+    });
+
+    it('is the one in the working-directory, so a change to it runs the job and the one at the root does not', () => {
+      const trace = traceIn('bench', 'npx vitest run a.test.mjs');
+      expect(trace.untraced).toEqual([]);
+      expect(trace.files).toEqual(expect.arrayContaining(['bench/a.test.mjs', 'bench/vitest.config.mjs']));
+      expect(trace.files).not.toContain('vitest.config.ts');
+      expect(retrievalReasons([change('M', 'bench/vitest.config.mjs')], trace)).not.toEqual([]);
+      expect(retrievalReasons([change('M', 'vitest.config.ts')], trace)).toEqual([]);
+    });
+
+    it('falls back to vite.config, and is none when the working-directory has neither', () => {
+      expect(traceIn('tools', 'npx vitest run b.test.mjs').files).toContain('tools/vite.config.ts');
+      const none = traceIn('lone', 'npx vitest run c.test.mjs');
+      expect(none.untraced).toEqual([]);
+      expect(none.files.filter((file) => /config/.test(file))).toEqual([]);
+    });
+
+    it('is the one --config names, and the step stays untraced when --root moves the search', () => {
+      const named = traceIn('.', 'npx vitest run --config bench/vitest.config.mjs bench/a.test.mjs');
+      expect(named.files).toEqual(expect.arrayContaining(['bench/vitest.config.mjs', 'bench/a.test.mjs']));
+      expect(named.files).not.toContain('vitest.config.ts');
+      const command = 'npx vitest run --root bench a.test.mjs';
+      expect(traceIn('.', command).untraced).toEqual([command]);
+    });
   });
 });
 
