@@ -21,7 +21,7 @@ function paragraphsOf(text) {
   const paragraphs = [];
   let open;
   let fence;
-  text.split('\n').forEach((raw, index) => {
+  text.split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim();
     const marker = fenceOf(raw);
     if (fence ? closes(fence, marker) : marker) {

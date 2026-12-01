@@ -75,6 +75,10 @@ describe('each schema runner fails on a connection that does not enforce its con
     CREATE UNIQUE INDEX full_calls_tool ON full_calls(sess, tool);
     CREATE TABLE named (id INTEGER PRIMARY KEY, name TEXT);
     CREATE UNIQUE INDEX named_lower ON named(lower(name));
+    CREATE TABLE requests (id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, request TEXT);
+    CREATE UNIQUE INDEX full_requests ON requests(tenant, request);
+    CREATE TABLE lengths (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE UNIQUE INDEX name_length ON lengths(length(name));
   `;
   const BLOCK_OPEN = '/'.concat('*');
   const BLOCK_CLOSE = '*'.concat('/');
@@ -104,6 +108,20 @@ describe('each schema runner fails on a connection that does not enforce its con
       expect(checkUnique(db, partial).outside).toBeGreaterThan(0);
       const full = uniqueKeyOf(db, parseSchemaKey('schema:full_calls:unique-index:full_calls_tool'));
       expect(() => checkUnique(db, { ...full, where: claimed })).toThrow();
+    });
+  });
+
+  it('fails when the live index has no WHERE, though NULL keys look like rows outside the claimed one', () => {
+    withDb(CALLS, (db) => {
+      const full = uniqueKeyOf(db, parseSchemaKey('schema:requests:unique-index:full_requests'));
+      expect(() => checkUnique(db, { ...full, where: 'request IS NOT NULL' })).toThrow(/full_requests/);
+    });
+  });
+
+  it('parks the update row on a key whose evaluated value no pair writes', () => {
+    withDb(CALLS, (db) => {
+      const key = uniqueKeyOf(db, parseSchemaKey('schema:lengths:unique-index:name_length'));
+      expect(checkUnique(db, key).refused).toBeGreaterThan(0);
     });
   });
 

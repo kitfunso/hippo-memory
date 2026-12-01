@@ -46,6 +46,23 @@ describe('the sort lister finds every form of a sort call', () => {
   });
 });
 
+describe('the sort lister follows a bound sort to its declaration', () => {
+  it('takes the comparator bind supplies, with its locals, over the call arguments', () => {
+    const source =
+      'function f(rows, cmp) { const order = rows.sort.bind(rows, cmp); order(); rows.sort.bind(rows, cmp)(); }';
+    expect(sitesOf(source).map((site) => [site.text, site.local])).toEqual([
+      ['sort(cmp)', ['cmp']],
+      ['sort(cmp)', ['cmp']],
+    ]);
+  });
+
+  it('does not take a same-named parameter in another function for the alias', () => {
+    const source =
+      'function a(rows) { const run = rows.sort.bind(rows); run((x, y) => x - y); }\nfunction b(run) { run(); }';
+    expect(sitesOf(source).map((site) => site.text)).toEqual(['sort((x, y) => x - y)']);
+  });
+});
+
 describe('the sort lister names what the sort call uses from an enclosing function', () => {
   it('finds none when the comparator is declared at module level', () => {
     expect(localsOf('const byId = (a, b) => a - b;\nexport function f(rows) { return rows.sort(byId); }')).toEqual([
@@ -125,6 +142,23 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
         ['Order.descending', 1],
         ['reversed', 1],
       ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a comparator the module writes again after the sort call', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
+    try {
+      const site = [
+        'let cmp = (a: number, b: number): number => a - b;',
+        'export const sorted = [2, 1].sort(cmp);',
+        'cmp = (a: number, b: number): number => b - a;',
+      ];
+      writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
+      await expect(sourceExpression({ file: join(dir, 'site.ts'), argument: 'cmp', local: [] })).rejects.toThrow(
+        'written more than once',
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

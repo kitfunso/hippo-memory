@@ -73,6 +73,47 @@ function closureOf(declarations: readonly Declaration[], seeds: ReadonlySet<stri
   return wanted;
 }
 
+const ASSIGNS = new Set([
+  ts.SyntaxKind.EqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
+function declaresInside(scope: ts.SignatureDeclaration, name: string): boolean {
+  let found = scope.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name);
+  const walk = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name) found = true;
+    if (!found && !ts.isFunctionLike(n)) ts.forEachChild(n, walk);
+  };
+  const body = 'body' in scope ? scope.body : undefined;
+  if (body) ts.forEachChild(body, walk);
+  return found;
+}
+
+function shadowed(node: ts.Node, name: string): boolean {
+  for (let up = node.parent; up && !ts.isSourceFile(up); up = up.parent) {
+    if (ts.isFunctionLike(up) && declaresInside(up, name)) return true;
+  }
+  return false;
+}
+
+function writesTo(sf: ts.SourceFile, name: string): number {
+  let writes = 0;
+  const walk = (node: ts.Node): void => {
+    const top = node.parent === sf || node.parent?.parent?.parent === sf;
+    if (ts.isVariableDeclaration(node) && top && ts.isIdentifier(node.name) && node.name.text === name) {
+      writes += node.initializer ? 1 : 0;
+    }
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && top && node.name?.text === name) writes += 1;
+    const target = ts.isBinaryExpression(node) && ASSIGNS.has(node.operatorToken.kind) ? node.left : undefined;
+    if (target && ts.isIdentifier(target) && target.text === name && !shadowed(node, name)) writes += 1;
+    ts.forEachChild(node, walk);
+  };
+  walk(sf);
+  return writes;
+}
+
 async function importedValue(file: string, { spec, imported }: Import): Promise<object> {
   if (!spec.startsWith('.')) throw new Error(`${file} imports ${spec}, which a test cannot rebuild from source`);
   const target = resolve(dirname(resolve(ROOT, file)), spec.replace(/\.js$/, '.ts'));
@@ -97,6 +138,12 @@ export async function sourceExpression<F>({ file, argument: expression, local }:
   const asked = ts.createSourceFile('expression.ts', `const site = (${expression});`, ts.ScriptTarget.Latest, true);
   const declarations = declarationsOf(sf);
   const wanted = closureOf(declarations, usedNames(asked));
+  const rewritten = [...wanted].filter((name) => writesTo(sf, name) > 1);
+  if (rewritten.length > 0) {
+    throw new Error(
+      `${file}: ${rewritten.join(', ')} is written more than once at module level, so the value the sort call sees is not known`,
+    );
+  }
   const included = declarations.filter(({ names }) => names.some((n) => wanted.has(n)));
   const used = new Set([...usedNames(asked), ...included.flatMap(({ node }) => [...usedNames(node)])]);
   const imports = [...importsOf(sf)].filter(([name]) => used.has(name) && !wanted.has(name));

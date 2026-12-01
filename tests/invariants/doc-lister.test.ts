@@ -27,6 +27,11 @@ describe('the doc lister lists every always or never sentence outside code', () 
     expect(textsOf(text)).toEqual(['Rows never move.', 'Outside always counts.']);
   });
 
+  it('reads fences in a file with CRLF line ends', () => {
+    const text = ['Outside never moves.', FENCE, 'Inside never counts.', FENCE, 'It always ends.'].join('\r\n');
+    expect(textsOf(text)).toEqual(['Outside never moves.', 'It always ends.']);
+  });
+
   it('does not close a fence on a line that carries an info string', () => {
     const text = ['~~~ts', 'never here', '~~~ts', 'never here either', '~~~', 'It always ends.'].join('\n');
     expect(textsOf(text)).toEqual(['It always ends.']);

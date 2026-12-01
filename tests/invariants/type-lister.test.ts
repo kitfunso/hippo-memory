@@ -13,9 +13,13 @@ describe('the type lister lists every assert function and every nominal type', (
     expect(keysOf(source)).toEqual(['type:brand:fixture.ts:Id', 'type:brand:fixture.ts:TAG']);
   });
 
-  it('lists a const set to Symbol(), whose type is a unique symbol, and not a let or Symbol.for', () => {
+  it('lists a const set to Symbol() or Symbol.for(), whose type is a unique symbol, and not a let', () => {
     const source = "const OPEN = Symbol('open');\nlet loose = Symbol('loose');\nconst SHARED = Symbol.for('shared');";
-    expect(keysOf(source)).toEqual(['type:brand:fixture.ts:OPEN']);
+    expect(keysOf(source)).toEqual(['type:brand:fixture.ts:OPEN', 'type:brand:fixture.ts:SHARED']);
+  });
+
+  it('does not list a class whose only #private member is static, since its instances stay structural', () => {
+    expect(keysOf('class Registry { static #all = 1; name = 1; }')).toEqual([]);
   });
 
   it('lists a class with a #private member, which no other shape is assignable to, and not a plain class', () => {

@@ -89,6 +89,23 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     expect(roleProblem(sites[2]!, 'memory scratch')).toMatch(/:memory:/);
   });
 
+  it('counts readOnly only when no later spread or property can turn it off', () => {
+    const source = `
+      import { DatabaseSync } from 'node:sqlite';
+      function spreadAfter(path, options) { return new DatabaseSync(path, { readOnly: true, ...options }); }
+      function spreadBefore(path, options) { return new DatabaseSync(path, { ...options, readOnly: true }); }
+      function setAgain(path) { return new DatabaseSync(path, { readOnly: true, readOnly: false }); }
+      function computed(path) { return new DatabaseSync(path, { readOnly: true, ['readOnly']: false }); }
+    `;
+    const sites = connectionSitesIn(parse(source), 'probe.ts');
+    expect(sites.map((site) => [site.key, site.readOnly])).toEqual([
+      ['probe.ts:spreadAfter#1', false],
+      ['probe.ts:spreadBefore#1', true],
+      ['probe.ts:setAgain#1', false],
+      ['probe.ts:computed#1', false],
+    ]);
+  });
+
   it('reads every statement form a connection runs, and marks one it cannot read', () => {
     const source = `
       db.exec('PRAGMA a = 1');

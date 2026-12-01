@@ -105,25 +105,64 @@ const sortMember = (node) => (SORTS.has(memberName(node)) ? memberName(node) : u
 
 function boundSort(node) {
   const inner = unwrapped(node);
-  const bind = ts.isCallExpression(inner) && memberName(inner.expression) === 'bind';
-  return bind ? sortMember(unwrapped(inner.expression).expression) : sortMember(inner);
+  if (!ts.isCallExpression(inner) || memberName(inner.expression) !== 'bind') {
+    const method = sortMember(inner);
+    return method ? { method } : undefined;
+  }
+  const method = sortMember(unwrapped(inner.expression).expression);
+  return method ? { method, bound: inner.arguments[1], at: inner } : undefined;
+}
+
+function bindsName(name, text) {
+  if (ts.isIdentifier(name)) return name.text === text;
+  return name.elements.some((element) => ts.isBindingElement(element) && bindsName(element.name, text));
+}
+
+function declarationIn(scope, text) {
+  const parameter = ts.isFunctionLike(scope) ? scope.parameters.find((p) => bindsName(p.name, text)) : undefined;
+  if (parameter) return parameter;
+  let found;
+  const walk = (node) => {
+    if (found) return;
+    const named = ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? node.name : undefined;
+    if ((ts.isVariableDeclaration(node) && bindsName(node.name, text)) || named?.text === text) found = node;
+    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, walk);
+  };
+  ts.forEachChild(ts.isFunctionLike(scope) && scope.body ? scope.body : scope, walk);
+  return found;
+}
+
+function declarationOf(identifier) {
+  for (let up = identifier.parent; up; up = up.parent) {
+    if (!ts.isFunctionLike(up) && !ts.isSourceFile(up)) continue;
+    const found = declarationIn(up, identifier.text);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 function sortAliases(sf) {
   const aliases = new Map();
   visit(sf, (node) => {
     if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return;
-    const method = boundSort(node.initializer);
-    if (method) aliases.set(node.name.text, method);
+    const sort = boundSort(node.initializer);
+    if (sort) aliases.set(node, sort);
   });
   return aliases;
+}
+
+function calledSort(callee, aliases) {
+  const direct = boundSort(callee);
+  if (direct || !ts.isIdentifier(callee)) return direct;
+  return aliases.get(declarationOf(callee));
 }
 
 function sortCall(node, aliases) {
   if (!ts.isCallExpression(node)) return undefined;
   const callee = unwrapped(node.expression);
-  const direct = boundSort(callee) ?? (ts.isIdentifier(callee) ? aliases.get(callee.text) : undefined);
-  if (direct) return { method: direct, arg: node.arguments[0] };
+  const direct = calledSort(callee, aliases);
+  if (direct?.bound) return { method: direct.method, arg: direct.bound, at: direct.at };
+  if (direct) return { method: direct.method, arg: node.arguments[0] };
   const via = memberName(callee);
   const method = via === 'call' || via === 'apply' ? sortMember(callee.expression) : undefined;
   if (!method) return undefined;
@@ -157,7 +196,7 @@ export function sortsInSource(sf, file) {
       text: `${call.method}(${comparator})`,
       file,
       argument: arg?.getText(sf),
-      local: localNames(node, arg),
+      local: localNames(call.at ?? node, arg),
     });
   });
   return found;

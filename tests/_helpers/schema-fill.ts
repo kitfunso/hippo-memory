@@ -170,7 +170,7 @@ export function valueOf(layout: TableLayout, column: Column, n: number): SqlPara
 
 export function insertSql(layout: TableLayout): string {
   const names = layout.columns.map((column) => `"${column.name}"`).join(', ');
-  return `INSERT INTO "${layout.name}" (${names}) VALUES (${layout.columns.map(() => '?').join(', ')})`;
+  return `INSERT INTO main."${layout.name}" (${names}) VALUES (${layout.columns.map(() => '?').join(', ')})`;
 }
 
 export interface KeyFilter {
@@ -191,7 +191,7 @@ export function present(db: DatabaseSyncLike, table: string, key: Row, values: R
   const named = [...values.keys()].map((name) => ` AND "${name}" IS ?`).join('');
   // SAFETY: the SELECT names one count column, n.
   const found = db
-    .prepare(`SELECT count(*) AS n FROM "${table}" WHERE ${where.sql}${named}`)
+    .prepare(`SELECT count(*) AS n FROM main."${table}" WHERE ${where.sql}${named}`)
     .get(...where.values, ...values.values()) as { n: number };
   return found.n === 1;
 }

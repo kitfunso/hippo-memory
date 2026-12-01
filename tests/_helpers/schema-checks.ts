@@ -50,7 +50,10 @@ function insertRow(db: DatabaseSyncLike, layout: TableLayout, row: Row): string 
 function updateRow(db: DatabaseSyncLike, layout: TableLayout, row: Row, set: Row): string | null {
   const where = whereKey(layout, row);
   const names = [...set.keys()].map((name) => `"${name}" = ?`).join(', ');
-  return attempt(db, `UPDATE "${layout.name}" SET ${names} WHERE ${where.sql}`, [...set.values(), ...where.values]);
+  return attempt(db, `UPDATE main."${layout.name}" SET ${names} WHERE ${where.sql}`, [
+    ...set.values(),
+    ...where.values,
+  ]);
 }
 
 function countOf(db: DatabaseSyncLike, sql: string, values: readonly SqlParam[] = []): number {
@@ -69,7 +72,7 @@ export function checkNotNull(db: DatabaseSyncLike, table: string, column: string
     expect(insertRow(db, layout, seeder.values(table))).toBeNull();
     expect(updateRow(db, layout, base, new Map([[column, null]]))).toBe(refused);
     expect(updateRow(db, layout, base, new Map([[column, base.get(column)!]]))).toBeNull();
-    expect(countOf(db, `SELECT count(*) AS n FROM "${table}" WHERE "${column}" IS NULL`)).toBe(0);
+    expect(countOf(db, `SELECT count(*) AS n FROM main."${table}" WHERE "${column}" IS NULL`)).toBe(0);
   });
 }
 
@@ -77,7 +80,7 @@ type Tuple = readonly SqlParam[];
 
 interface Pool {
   readonly values: readonly SqlParam[];
-  readonly parked: SqlParam;
+  readonly make: (n: number) => SqlParam;
 }
 
 const KEY_BASE = 10_000_000;
@@ -91,7 +94,7 @@ function partPool(db: DatabaseSyncLike, layout: TableLayout, column: Column, see
     return `${column.name}-k${n}`;
   };
   const nullable = !column.notnull && layout.rowidAlias !== column.name && !(layout.withoutRowid && column.pk > 0);
-  return { values: [make(1), make(2), ...(nullable ? [null] : [])], parked: make(3) };
+  return { values: [make(1), make(2), ...(nullable ? [null] : [])], make };
 }
 
 function keyPairs(pools: readonly Pool[]): [Tuple, Tuple][] {
@@ -154,7 +157,7 @@ function duplicateGroups(db: DatabaseSyncLike, layout: TableLayout, { table, par
   const present = parts.map((part) => `${partSql(layout, part)} IS NOT NULL`).join(' AND ');
   return countOf(
     db,
-    `SELECT count(*) AS n FROM (SELECT 1 FROM "${table}" WHERE (${where}) AND ${present} GROUP BY ${names} HAVING count(*) > 1)`,
+    `SELECT count(*) AS n FROM (SELECT 1 FROM main."${table}" WHERE (${where}) AND ${present} GROUP BY ${names} HAVING count(*) > 1)`,
   );
 }
 
@@ -163,11 +166,28 @@ function refusalText(layout: TableLayout, key: UniqueKey): string {
   return `UNIQUE constraint failed: ${key.parts.map((part) => `${key.table}.${part}`).join(', ')}`;
 }
 
-function inputsOf(db: DatabaseSyncLike, layout: TableLayout, key: UniqueKey): string[] {
-  // SAFETY: indexKeyOf returns the WHERE text of a partial index, or undefined.
-  const live = key.index === undefined ? undefined : (indexKeyOf(db, key.index) as { where?: string }).where;
+function inputsOf(layout: TableLayout, key: UniqueKey): string[] {
   const names = layout.columns.map((column) => column.name);
-  return columnsNamed(names, ...key.parts, key.where, live ?? '');
+  return columnsNamed(names, ...key.parts, key.where);
+}
+
+function expectLiveWhere(db: DatabaseSyncLike, key: UniqueKey): void {
+  if (key.index === undefined) return;
+  // SAFETY: indexKeyOf returns the WHERE text of a partial index, or undefined.
+  const live = (indexKeyOf(db, key.index) as { where?: string }).where ?? '1';
+  expect({ index: key.index, where: flatSql(live) }).toEqual({ index: key.index, where: flatSql(key.where) });
+}
+
+const PARKED_TRIES = 1000;
+
+function parkedOf(run: PairRun, pools: readonly Pool[]): Tuple {
+  const written = keyPairs(pools).flatMap((pair) => pair.map((tuple) => placeOf(run, tuple)));
+  for (let n = 3; n < PARKED_TRIES; n += 1) {
+    const tuple = pools.map((pool) => pool.make(n));
+    const placed = placeOf(run, tuple);
+    if (written.every((other) => !refusedPair(other, placed))) return tuple;
+  }
+  throw new Error(`${run.key.table}: no parked key is free of every key the pairs write`);
 }
 
 function secondWrite(run: PairRun, viaUpdate: boolean, b: Tuple): string | null {
@@ -201,15 +221,16 @@ function pairsOf(run: PairRun, pools: readonly Pool[], viaUpdate: boolean, tally
 
 export function checkUnique(db: DatabaseSyncLike, key: UniqueKey): UniqueTally {
   const layout = layoutOf(db, key.table);
-  const inputs = inputsOf(db, layout, key);
+  expectLiveWhere(db, key);
+  const inputs = inputsOf(layout, key);
   const columns = inputs.map((name) => layout.columns.find((column) => column.name === name)!);
   let tally: UniqueTally = { pairs: 0, refused: 0, outside: 0 };
   for (const viaUpdate of [false, true]) {
     rolledBack(db, () => {
       const seeder = new Seeder(db);
       const pools = columns.map((column) => partPool(db, layout, column, seeder));
-      const run: PairRun = { db, layout, key, inputs, seeder, parked: pools.map((pool) => pool.parked) };
-      tally = pairsOf(run, pools, viaUpdate, tally);
+      const probe: PairRun = { db, layout, key, inputs, seeder, parked: [] };
+      tally = pairsOf({ ...probe, parked: parkedOf(probe, pools) }, pools, viaUpdate, tally);
     });
   }
   expect(tally.refused).toBeGreaterThan(0);
@@ -320,7 +341,7 @@ export function checkCheck(db: DatabaseSyncLike, table: string, hash: string): n
   let refusedByOwn = 0;
   rolledBack(db, () => {
     dropTriggersOn(db, table);
-    db.exec(`CREATE TEMP TABLE "${oracle}" AS SELECT * FROM "${table}" WHERE 0`);
+    db.exec(`CREATE TEMP TABLE "${oracle}" AS SELECT * FROM main."${table}" WHERE 0`);
     const seeder = new Seeder(db);
     const base = seeder.row(table);
     for (const values of product(columns.map(() => poolFor(expr)))) {
@@ -336,7 +357,7 @@ export function checkCheck(db: DatabaseSyncLike, table: string, hash: string): n
           const expected = refusalOf(db, oracle, layout, row, checks);
           if (expected === own) refusedByOwn += 1;
           expect({ values, error: plain(write()) }).toEqual({ values, error: expected });
-          expect(countOf(db, `SELECT count(*) AS n FROM "${table}" WHERE NOT (${expr})`)).toBe(0);
+          expect(countOf(db, `SELECT count(*) AS n FROM main."${table}" WHERE NOT (${expr})`)).toBe(0);
         });
       }
     }

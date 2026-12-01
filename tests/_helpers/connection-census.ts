@@ -73,15 +73,16 @@ function holderOf(node: ts.Node): string {
   return ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name) ? holder.name.text : 'embedded';
 }
 
+function readOnlyAfter(readOnly: boolean, property: ts.ObjectLiteralElementLike): boolean {
+  if (ts.isSpreadAssignment(property) || (property.name && ts.isComputedPropertyName(property.name))) return false;
+  if (property.name?.getText() !== 'readOnly') return readOnly;
+  return ts.isPropertyAssignment(property) && property.initializer.kind === ts.SyntaxKind.TrueKeyword;
+}
+
 function readOnlyOption(call: ts.NewExpression): boolean {
   const options = call.arguments?.[1];
   if (options === undefined || !ts.isObjectLiteralExpression(options)) return false;
-  return options.properties.some(
-    (property) =>
-      ts.isPropertyAssignment(property) &&
-      property.name.getText() === 'readOnly' &&
-      property.initializer.kind === ts.SyntaxKind.TrueKeyword,
-  );
+  return options.properties.reduce(readOnlyAfter, false);
 }
 
 interface Found {

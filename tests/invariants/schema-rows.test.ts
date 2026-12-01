@@ -81,6 +81,17 @@ describe('the schema lister and the schema fill read the same columns and keys',
     expect(layoutOf(db, 'shadowed').columns.map((column) => column.name)).toEqual(['k']);
   });
 
+  it('writes and reads the main table when a temp table of the same name exists', () => {
+    db.exec('SAVEPOINT shadowed_seed');
+    try {
+      const row = new Seeder(db).row('shadowed');
+      expect(db.prepare('SELECT k FROM main.shadowed').all()).toEqual([{ k: row.get('k') }]);
+    } finally {
+      db.exec('ROLLBACK TO shadowed_seed');
+      db.exec('RELEASE shadowed_seed');
+    }
+  });
+
   it('lists a generated column, which the fill knows but never writes', () => {
     expect(statements).toContain('gen.g is never NULL');
     const layout = layoutOf(db, 'gen');

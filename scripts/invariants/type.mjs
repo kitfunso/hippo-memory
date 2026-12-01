@@ -25,8 +25,11 @@ function hasBrandMember(type) {
   );
 }
 
-const isSymbolCall = (node) =>
-  node && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Symbol';
+const isSymbolName = (node) => ts.isIdentifier(node) && node.text === 'Symbol';
+const isSymbolMaker = (node) =>
+  isSymbolName(node) ||
+  (ts.isPropertyAccessExpression(node) && isSymbolName(node.expression) && node.name.text === 'for');
+const isSymbolCall = (node) => node && ts.isCallExpression(node) && isSymbolMaker(node.expression);
 const isConst = (node) => ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
 
 function symbolName(node) {
@@ -35,7 +38,9 @@ function symbolName(node) {
   return isUniqueSymbol(node.type) || inferred ? node.name.text : undefined;
 }
 
-const hasPrivateMember = (node) => node.members.some((member) => member.name && ts.isPrivateIdentifier(member.name));
+const isStatic = (member) => (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0;
+const hasPrivateMember = (node) =>
+  node.members.some((member) => member.name && ts.isPrivateIdentifier(member.name) && !isStatic(member));
 
 function brandName(node) {
   if (ts.isTypeAliasDeclaration(node) && hasBrandMember(node.type)) return node.name.text;
