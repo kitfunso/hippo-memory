@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import {
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import TimingsReporter, {
   moduleKey,
   moduleMs,
   predictionLine,
@@ -57,5 +60,57 @@ describe('timings reporter', () => {
     expect(predictionLine({ 'tests/a.test.ts': 4000, 'tests/b.test.ts': 1000 }, 2)).toBe(
       'predicted for 2 shards: 4.0, 1.0 s, max/mean 1.600',
     );
+  });
+});
+
+describe('timings reporter at the end of a run', () => {
+  let root: string;
+  let lines: string[];
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'timings-reporter-'));
+    lines = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      lines.push(line);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const finish = () => {
+    const reporter = new TimingsReporter();
+    reporter.onInit({ config: { root } });
+    reporter.onTestRunEnd([
+      timed(join(root, 'tests/b.test.ts'), 3000),
+      timed(join(root, 'tests/a.test.ts'), 1000),
+      timed(join(root, 'tests/b.test.ts'), 1000),
+    ]);
+  };
+
+  it('writes the sorted timings to .vitest/timings.json under the root and reports the count and total', () => {
+    vi.stubEnv('TIMINGS_SHARDS', '');
+    finish();
+    const written = readFileSync(join(root, '.vitest', 'timings.json'), 'utf8');
+    expect(written).toBe('{\n  "tests/a.test.ts": 1000,\n  "tests/b.test.ts": 4000\n}\n');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('(2 files, 5.0 s summed)');
+  });
+
+  it('adds the predicted shard totals to the log and the step summary when TIMINGS_SHARDS is set', () => {
+    const summary = join(root, 'summary.md');
+    vi.stubEnv('TIMINGS_SHARDS', '2');
+    vi.stubEnv('GITHUB_STEP_SUMMARY', summary);
+    finish();
+    const line = 'predicted for 2 shards: 4.0, 1.0 s, max/mean 1.600';
+    expect(lines.at(-1)).toBe(`timings-reporter: ${line} (report only)`);
+    expect(readFileSync(summary, 'utf8')).toBe(`### Predicted shard times from this run\n\n${line}\n`);
+  });
+
+  it('prints no prediction when TIMINGS_SHARDS is not a shard count', () => {
+    vi.stubEnv('TIMINGS_SHARDS', 'many');
+    finish();
+    expect(lines).toHaveLength(1);
   });
 });
