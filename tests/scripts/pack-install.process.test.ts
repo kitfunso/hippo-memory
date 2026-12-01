@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { packAndInstall, runNpm } from '../../scripts/lib/pack-install.mjs';
+import { packAndExtract, packAndInstall, runNpm } from '../../scripts/lib/pack-install.mjs';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
 
@@ -21,7 +21,12 @@ describe('scripts/lib/pack-install.mjs', () => {
   });
 
   it('stops before the next npm command once the deadline has passed', () => {
-    expect(() => packAndInstall(REPO_ROOT, { deadlineMs: 0 })).toThrow('stopped before npm pack');
+    expect(() => packAndInstall(REPO_ROOT, { deadlineMs: 0 })).toThrow(
+      'pack and install did not finish in 0 ms; stopped before npm pack',
+    );
+    expect(() => packAndExtract(REPO_ROOT, { deadlineMs: 0 })).toThrow(
+      'pack and extract did not finish in 0 ms; stopped before npm pack',
+    );
   });
 
   describe('with an npm-cli.js beside npm_execpath', () => {
