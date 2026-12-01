@@ -65,6 +65,7 @@ function work(over: Partial<Work> = {}): Work {
     },
     workingState: () => null,
     evidence: () => ({}),
+    runtime: 'claude-code',
     ...over,
   };
 }

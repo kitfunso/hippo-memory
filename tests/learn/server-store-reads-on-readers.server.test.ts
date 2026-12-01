@@ -51,7 +51,6 @@ const GITHUB_CURSOR = {
 /** Ids the extra seed makes, read by the rows below once it has run. */
 const made = { handoffId: 0, cardId: '' };
 
-/** The rows the moved-reads seed lacks, written through the in-process store: connector state, working memory, a claimed card, a failure, a token row, a rejection, a conflict and a dormant memory. */
 async function seedSessionAndAdmin(root: string): Promise<void> {
   const s = sqliteStore(root);
   await s.connectorEvents.markEventSeen(SLACK_EVENT);
@@ -106,6 +105,11 @@ async function seedSessionAndAdmin(root: string): Promise<void> {
     db.prepare(
       "INSERT INTO memory_conflicts (memory_a_id, memory_b_id, reason, score, status, detected_at, updated_at, tenant_id) VALUES ('mem_p_plain', 'mem_p_noise', 'seeded contradiction', 0.9, 'open', ?, ?, ?)",
     ).run(FAKE_NOW, FAKE_NOW, TENANT);
+    db.prepare(
+      `INSERT INTO delivery_events (ts, ledger_version, tenant_id, runtime, event_type, surface, store_hash, write_store,
+         session_id, session_state, block_state, turn_seq, emitted_hash)
+       VALUES (?, 5, ?, 'claude-code', 'prompt-submit', 'hook', 'h', 'local', ?, 'payload', 'sent', 1, 'emitted-seeded')`,
+    ).run(FAKE_NOW, TENANT, SESSION);
     const faded = {
       ...createMemory('the old staging hostname was stg-1', {
         tenantId: TENANT,
@@ -247,10 +251,10 @@ const SESSION_AND_ADMIN_READS: readonly Read[] = [
   read('sharing.sourceTallies', (s) => s.sharing.sourceTallies(TENANT), /count: [1-9]/),
 ];
 
-/** The groups that were the local files: the ledger, the folder and sharing; the index's sessions run on the writer. */
 const FOLDER_GROUP_READS: readonly Read[] = [
   read('folderFiles.home', (s) => s.folderFiles.home(), /folderName: '/),
   read('ledger.lastSent', (s) => s.ledger.lastSent(TENANT, SESSION, 'http_recall'), "hash: 'block-seeded'"),
+  read('ledger.emittedBlocks', (s) => s.ledger.emittedBlocks!(TENANT, SESSION), "emittedHash: 'emitted-seeded'"),
   read(
     'sharing.entriesWithSignals',
     (s) =>
