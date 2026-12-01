@@ -46,8 +46,6 @@ export async function fetchLatest() {
   return latest;
 }
 
-// Guarded so importing this module (e.g. from the test) does not hit the
-// network or process.exit.
 if (isMainModule(import.meta.url)) {
   const version = process.argv[2];
   if (!version) {

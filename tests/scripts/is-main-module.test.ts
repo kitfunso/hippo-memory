@@ -9,6 +9,7 @@ describe('isMainModule', () => {
   let dir: string;
   let real: string;
   let link: string;
+  const originalArgv = process.argv;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'is-main-module-'));
     real = join(dir, 'real');
@@ -19,6 +20,7 @@ describe('isMainModule', () => {
     symlinkSync(real, link, 'junction');
   });
   afterEach(() => {
+    process.argv = originalArgv;
     unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   });
@@ -39,5 +41,16 @@ describe('isMainModule', () => {
     expect(isMainModule(moduleUrl, join(link, 'other.mjs'))).toBe(false);
     expect(isMainModule(moduleUrl, join(link, 'missing.mjs'))).toBe(false);
     expect(isMainModule(moduleUrl, '')).toBe(false);
+  });
+
+  it('is false, and does not throw, when the process has no argv[1]', () => {
+    process.argv = [originalArgv[0]];
+    expect(process.argv[1]).toBeUndefined();
+    expect(isMainModule(pathToFileURL(join(real, 'entry.mjs')).href)).toBe(false);
+  });
+
+  it('reads argv[1] when no entry is given', () => {
+    process.argv = [originalArgv[0], join(link, 'entry.mjs')];
+    expect(isMainModule(pathToFileURL(join(real, 'entry.mjs')).href)).toBe(true);
   });
 });

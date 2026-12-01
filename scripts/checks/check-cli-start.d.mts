@@ -1,3 +1,22 @@
+export interface StartPathLoads {
+  flags: Record<string, string[]>;
+  verbs: Record<string, string[]>;
+}
+
+export interface StartPathBaseline {
+  flags: Record<string, number>;
+  core: string[];
+  beyondCore: string[];
+  verbs: Record<string, number>;
+}
+
+export interface FlagMeasure {
+  flag: string;
+  loaded: string[];
+  ceiling: number;
+  over: boolean;
+}
+
 export interface VerbMeasure {
   verb: string;
   extra: string[];
@@ -5,10 +24,15 @@ export interface VerbMeasure {
   over: boolean;
 }
 
+export interface FreshModule {
+  name: string;
+  verbs: string[];
+}
+
 export interface StartPathMeasure {
-  core: string[];
-  added: string[];
+  flags: FlagMeasure[];
   verbs: VerbMeasure[];
+  fresh: FreshModule[];
 }
 
 export interface StartPathReport {
@@ -17,9 +41,8 @@ export interface StartPathReport {
 }
 
 export function sharedCore(loadsByVerb: Record<string, string[]>): string[];
-export function measureStartPath(
-  loadsByVerb: Record<string, string[]>,
-  recordedCore: readonly string[],
-  verbCeilings: Record<string, number>,
-): StartPathMeasure;
+export function recordBaseline(loads: StartPathLoads): StartPathBaseline;
+export function serializeBaseline(baseline: StartPathBaseline): string;
+export function parseBaseline(text: string): StartPathBaseline;
+export function measureStartPath(loads: StartPathLoads, baseline: StartPathBaseline): StartPathMeasure;
 export function reportStartPath(measure: StartPathMeasure): StartPathReport;

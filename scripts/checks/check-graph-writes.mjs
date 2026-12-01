@@ -83,8 +83,6 @@ export function findGraphWriteViolations(srcDir) {
   return violations;
 }
 
-// CLI main. Guarded so importing this module (e.g. from the test) does NOT run the
-// check or process.exit.
 if (isMainModule(import.meta.url)) {
   const srcDir = process.argv[2] ?? 'src';
   const violations = findGraphWriteViolations(srcDir);

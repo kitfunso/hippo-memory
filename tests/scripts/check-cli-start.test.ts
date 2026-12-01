@@ -1,132 +1,202 @@
 import { describe, expect, it } from 'vitest';
-import { measureStartPath, reportStartPath } from '../../scripts/checks/check-cli-start.mjs';
+import {
+  measureStartPath,
+  parseBaseline,
+  recordBaseline,
+  reportStartPath,
+  serializeBaseline,
+} from '../../scripts/checks/check-cli-start.mjs';
+
+type Loads = { flags: Record<string, string[]>; verbs: Record<string, string[]> };
 
 const modules = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `dist/${prefix}${i}.js`);
 
 const CORE = modules('core', 5);
-const ROWS = { remember: 2, recall: 3, hook: 0 };
+const API = modules('api', 4);
+const NEW = 'dist/new-module.js';
 
-function probes() {
+function loads(): Loads {
   return {
-    remember: [...CORE, ...modules('remember', 2)],
-    recall: [...CORE, ...modules('recall', 3)],
-    hook: [...CORE],
+    flags: { '--version': modules('version', 1), '--help': modules('help', 2) },
+    verbs: {
+      remember: [...CORE, ...API, ...modules('remember', 2)],
+      recall: [...CORE, ...API, ...modules('recall', 3)],
+      status: [...CORE, ...API, ...modules('status', 1)],
+      hook: [...CORE, ...modules('hook', 1)],
+    },
   };
 }
 
-function inEveryVerb(loads: Record<string, string[]>, name: string) {
-  return Object.fromEntries(Object.entries(loads).map(([verb, loaded]) => [verb, [...loaded, name]]));
+function withModule(base: Loads, name: string, verbs: string[]): Loads {
+  const grown = Object.fromEntries(
+    Object.entries(base.verbs).map(([verb, loaded]) => [verb, verbs.includes(verb) ? [...loaded, name] : loaded]),
+  );
+  return { flags: base.flags, verbs: grown };
 }
 
-function failures(loads: Record<string, string[]>, recorded: string[] = CORE, rows: Record<string, number> = ROWS) {
-  const { added, verbs } = measureStartPath(loads, recorded, rows);
-  const failing = verbs.filter((row) => row.over);
-  return { core: added, verbs: Object.fromEntries(failing.map((row) => [row.verb, row.extra])) };
+function failingRows(current: Loads, baseline: ReturnType<typeof recordBaseline>) {
+  const measure = measureStartPath(current, baseline);
+  return [
+    ...measure.flags.filter((row) => row.over).map((row) => row.flag),
+    ...measure.verbs.filter((row) => row.over).map((row) => row.verb),
+  ];
 }
 
-describe('measureStartPath', () => {
-  it('passes at the recorded core and the verb ceilings, and counts each verb beyond the core', () => {
-    const { core, added, verbs } = measureStartPath(probes(), CORE, ROWS);
-    expect(core).toEqual(CORE);
-    expect(added).toEqual([]);
-    expect(verbs.map((row) => [row.verb, row.extra.length])).toEqual([
-      ['remember', 2],
-      ['recall', 3],
-      ['hook', 0],
-    ]);
-    expect(failures(probes())).toEqual({ core: [], verbs: {} });
-  });
-
-  it('fails only the core row, naming the module, for a module added to every verb', () => {
-    const loads = inEveryVerb(probes(), 'dist/new-shared.js');
-    expect(failures(loads)).toEqual({ core: ['dist/new-shared.js'], verbs: {} });
-    expect(failures(loads, [...CORE, 'dist/new-shared.js'])).toEqual({ core: [], verbs: {} });
-  });
-
-  it('fails only that verb row, naming the module, for a module added to one verb', () => {
-    const loads = { ...probes(), recall: [...probes().recall, 'dist/new-recall.js'] };
-    expect(failures(loads)).toEqual({ core: [], verbs: { recall: [...modules('recall', 3), 'dist/new-recall.js'] } });
-    expect(failures(loads, CORE, { ...ROWS, recall: ROWS.recall + 1 })).toEqual({ core: [], verbs: {} });
-  });
-
-  it('fails the core row and one verb row together when the core grows and a verb adds its own module', () => {
-    const loads = inEveryVerb(probes(), 'dist/new-shared.js');
-    loads.remember.push('dist/new-remember.js');
-    expect(failures(loads)).toEqual({
-      core: ['dist/new-shared.js'],
-      verbs: { remember: [...modules('remember', 2), 'dist/new-remember.js'] },
-    });
-  });
-
-  it('names only the new module when a verb drops a shared module and another is then added to every verb', () => {
-    const shifted = { ...probes(), hook: CORE.slice(1) };
-    expect(failures(shifted)).toEqual({ core: [], verbs: {} });
-    expect(failures(inEveryVerb(shifted, 'dist/new-shared.js'))).toEqual({
-      core: ['dist/new-shared.js'],
-      verbs: {},
-    });
-  });
-
-  it('names the module and no verb row when an existing module reaches the last verb that lacked it', () => {
-    const before = {
-      remember: [...probes().remember, 'dist/spread.js'],
-      recall: [...probes().recall, 'dist/spread.js'],
-      hook: [...CORE],
+function rowsThatFailOnePlus(base: Loads, baseline: ReturnType<typeof recordBaseline>) {
+  const all = [...Object.keys(base.flags), ...Object.keys(base.verbs)];
+  return all.map((row) => {
+    const grown = {
+      flags: Object.fromEntries(
+        Object.entries(base.flags).map(([flag, loaded]) => [flag, flag === row ? [...loaded, NEW] : loaded]),
+      ),
+      verbs: withModule(base, NEW, [row]).verbs,
     };
-    const rows = { remember: 3, recall: 4, hook: 0 };
-    expect(failures(before, CORE, rows)).toEqual({ core: [], verbs: {} });
-    expect(failures({ ...before, hook: [...CORE, 'dist/spread.js'] }, CORE, rows)).toEqual({
-      core: ['dist/spread.js'],
-      verbs: {},
-    });
+    return [row, failingRows(grown, baseline)];
+  });
+}
+
+describe('recordBaseline and measureStartPath', () => {
+  it('passes at the recorded baseline, and a module added to any one row fails exactly that row', () => {
+    const baseline = recordBaseline(loads());
+    expect(baseline.core).toEqual(CORE);
+    expect(baseline.verbs).toEqual({ hook: 1, recall: 7, remember: 6, status: 5 });
+    expect(baseline.flags).toEqual({ '--help': 2, '--version': 1 });
+    expect(failingRows(loads(), baseline)).toEqual([]);
+    for (const [row, failing] of rowsThatFailOnePlus(loads(), baseline)) expect(failing).toEqual([row]);
   });
 
-  it('never fails for a module that a verb stopped loading', () => {
-    const loads = { remember: probes().remember.slice(1), recall: probes().recall.slice(0, -1), hook: CORE.slice(2) };
-    expect(failures(loads)).toEqual({ core: [], verbs: {} });
+  it('fails the verb that imports a module group the others already load, names it, and --write leaves no free room', () => {
+    const baseline = recordBaseline(loads());
+    const grown = loads();
+    grown.verbs.hook = [...grown.verbs.hook, ...API];
+    expect(failingRows(grown, baseline)).toEqual(['hook']);
+    const { lines } = reportStartPath(measureStartPath(grown, baseline));
+    const hookAt = lines.findIndex((line) => line.includes('FAIL hippo hook loads 5 dist modules'));
+    expect(hookAt).toBeGreaterThan(-1);
+    expect(lines.slice(hookAt + 1, hookAt + 1 + 5)).toEqual([...modules('hook', 1), ...API].map((name) => `  ${name}`));
+
+    const written = recordBaseline(grown);
+    expect(failingRows(grown, written)).toEqual([]);
+    expect(written.verbs.remember).toBe(2);
+    const recallGrew = withModule(grown, NEW, ['recall']);
+    expect(failingRows(recallGrew, written)).toEqual(['recall']);
+    for (const [row, failing] of rowsThatFailOnePlus(grown, written)) expect(failing).toEqual([row]);
   });
 
-  it('throws, naming the verb, when a verb has no ceiling row or a row has no verb', () => {
-    const { remember, recall } = ROWS;
-    expect(() => measureStartPath(probes(), CORE, { remember, recall })).toThrow(/one row per verb.*"hook"/);
-    expect(() => measureStartPath(probes(), CORE, { ...ROWS, dedup: 1 })).toThrow(/one row per verb.*"dedup"/);
+  it('fails every verb row for a module added to every verb, with one grouped line naming it', () => {
+    const baseline = recordBaseline(loads());
+    const grown = withModule(loads(), NEW, ['remember', 'recall', 'status', 'hook']);
+    expect(failingRows(grown, baseline)).toEqual(['remember', 'recall', 'status', 'hook']);
+    const { lines, failed } = reportStartPath(measureStartPath(grown, baseline));
+    expect(failed).toBe(true);
+    expect(lines.filter((line) => line.includes(NEW))).toEqual([`  ${NEW}: new in all 4 verbs`]);
+    expect(lines.filter((line) => line.startsWith('  dist/'))).toHaveLength(1);
+    expect(lines.filter((line) => line.includes('dist modules are new to the start path'))).toHaveLength(1);
+    expect(lines.some((line) => line.includes('--write'))).toBe(true);
+    expect(lines.some((line) => line.includes('lazy'))).toBe(true);
+    expect(failingRows(grown, recordBaseline(grown))).toEqual([]);
+  });
+
+  it('fails the verbs that load a module added to all but one verb, with one line listing them', () => {
+    const baseline = recordBaseline(loads());
+    const grown = withModule(loads(), NEW, ['remember', 'recall', 'status']);
+    expect(failingRows(grown, baseline)).toEqual(['remember', 'recall', 'status']);
+    const { lines } = reportStartPath(measureStartPath(grown, baseline));
+    expect(lines.filter((line) => line.includes(NEW))).toEqual([`  ${NEW}: new in remember, recall, status`]);
+    expect(failingRows(grown, recordBaseline(grown))).toEqual([]);
+  });
+
+  it('fails only that verb for a module added to one verb', () => {
+    const baseline = recordBaseline(loads());
+    const grown = withModule(loads(), NEW, ['recall']);
+    expect(failingRows(grown, baseline)).toEqual(['recall']);
+    const { lines } = reportStartPath(measureStartPath(grown, baseline));
+    expect(lines.filter((line) => line.includes(NEW))).toEqual([`  ${NEW}: new in recall`]);
+    expect(lines.filter((line) => line.startsWith('  dist/'))).toEqual([`  ${NEW}: new in recall`]);
+  });
+
+  it('passes when a verb drops a shared module, and after --write every row is exact with no free room', () => {
+    const baseline = recordBaseline(loads());
+    const dropped = loads();
+    dropped.verbs.hook = CORE.slice(1);
+    expect(failingRows(dropped, baseline)).toEqual([]);
+    const written = recordBaseline(dropped);
+    expect(written.core).toEqual(CORE.slice(1));
+    expect(written.verbs.remember).toBe(baseline.verbs.remember + 1);
+    expect(failingRows(dropped, written)).toEqual([]);
+    for (const [row, failing] of rowsThatFailOnePlus(dropped, written)) expect(failing).toEqual([row]);
+  });
+
+  it('never fails for modules a verb stopped loading', () => {
+    const baseline = recordBaseline(loads());
+    const trimmed = loads();
+    trimmed.verbs.remember = trimmed.verbs.remember.slice(2);
+    trimmed.verbs.recall = trimmed.verbs.recall.slice(0, -2);
+    expect(failingRows(trimmed, baseline)).toEqual([]);
+  });
+
+  it('throws, naming the row, when a verb or a flag has no baseline row or a row has no verb', () => {
+    const baseline = recordBaseline(loads());
+    const { hook, ...withoutHook } = baseline.verbs;
+    expect(() => measureStartPath(loads(), { ...baseline, verbs: withoutHook })).toThrow(/one row per verb.*"hook"/);
+    expect(() => measureStartPath(loads(), { ...baseline, verbs: { ...baseline.verbs, dedup: hook } })).toThrow(
+      /one row per verb.*"dedup"/,
+    );
+    expect(() => measureStartPath(loads(), { ...baseline, flags: { '--help': 2 } })).toThrow(
+      /one row per flag.*"--version"/,
+    );
+  });
+});
+
+describe('the baseline file', () => {
+  it('is the same bytes for the same measurement in any order, sorted, and reads back whole', () => {
+    const base = loads();
+    const shuffled: Loads = {
+      flags: Object.fromEntries(Object.entries(base.flags).reverse()),
+      verbs: Object.fromEntries(
+        Object.entries(base.verbs)
+          .reverse()
+          .map(([verb, loaded]) => [verb, [...loaded].reverse()]),
+      ),
+    };
+    const text = serializeBaseline(recordBaseline(base));
+    expect(serializeBaseline(recordBaseline(shuffled))).toBe(text);
+    expect(serializeBaseline(recordBaseline(base))).toBe(text);
+    expect(text.endsWith('}\n')).toBe(true);
+    const parsed = parseBaseline(text);
+    expect(parsed).toEqual(recordBaseline(base));
+    expect(parsed.core).toEqual([...parsed.core].sort());
+    expect(parsed.beyondCore).toEqual([...parsed.beyondCore].sort());
+    expect(Object.keys(parsed.verbs)).toEqual(Object.keys(parsed.verbs).sort());
+  });
+
+  it('rejects text that is not a baseline and says how to write one', () => {
+    for (const text of ['[]', '{}', 'null', '{"core": [], "beyondCore": [], "flags": {}}']) {
+      expect(() => parseBaseline(text)).toThrow(/--write/);
+    }
   });
 });
 
 describe('reportStartPath', () => {
-  const listedUnder = (lines: string[], headline: RegExp) => {
-    const at = lines.findIndex((line) => headline.test(line));
-    const names: string[] = [];
-    for (const line of lines.slice(at + 1)) {
-      if (!line.startsWith('  ')) break;
-      names.push(line);
-    }
-    return { count: Number(headline.exec(lines[at])?.[1]), names };
-  };
-
-  it('states the number of modules it lists, even after another verb shrank the core', () => {
-    const loads = { ...probes(), hook: CORE.slice(1), remember: [...probes().remember, 'dist/new-remember.js'] };
-    const { lines, failed } = reportStartPath(measureStartPath(loads, CORE, ROWS));
-    const { count, names } = listedUnder(lines, /FAIL hippo remember loads (\d+) dist modules beyond the shared core/);
-    expect(failed).toBe(true);
-    expect(count).toBe(3);
-    expect(names).toEqual([...modules('remember', 2), 'dist/new-remember.js'].map((name) => `  ${name}`));
-  });
-
-  it('states the number of shared modules it lists and says how to record them', () => {
-    const loads = inEveryVerb(inEveryVerb(probes(), 'dist/shared-a.js'), 'dist/shared-b.js');
-    const { lines } = reportStartPath(measureStartPath(loads, CORE, ROWS));
-    const { count, names } = listedUnder(lines, /FAIL (\d+) dist modules load in every verb but are not recorded/);
-    expect(count).toBe(2);
-    expect(names).toEqual(['  dist/shared-a.js', '  dist/shared-b.js']);
-    expect(lines.join('\n')).toContain('--write');
-  });
-
-  it('prints one ok line per row and does not fail at the recorded core', () => {
-    const { lines, failed } = reportStartPath(measureStartPath(probes(), CORE, ROWS));
+  it('prints one ok line per row and does not fail at the baseline', () => {
+    const { lines, failed } = reportStartPath(measureStartPath(loads(), recordBaseline(loads())));
     expect(failed).toBe(false);
-    expect(lines).toHaveLength(4);
+    expect(lines).toHaveLength(6);
     expect(lines.every((line) => line.startsWith('check-cli-start: ok '))).toBe(true);
+  });
+
+  it('states the measured count on each failing row and lists the same number of modules under it', () => {
+    const baseline = recordBaseline(loads());
+    const grown = loads();
+    grown.verbs.hook = [...grown.verbs.hook, ...API];
+    const { lines } = reportStartPath(measureStartPath(grown, baseline));
+    const hookAt = lines.findIndex((line) => /FAIL hippo hook loads (\d+) dist modules/.test(line));
+    const count = Number(/loads (\d+) dist modules/.exec(lines[hookAt])?.[1]);
+    const names = lines
+      .slice(hookAt + 1)
+      .filter((line, i, rest) => rest.slice(0, i + 1).every((l) => l.startsWith('  ')));
+    expect(count).toBe(5);
+    expect(names).toHaveLength(count);
   });
 });

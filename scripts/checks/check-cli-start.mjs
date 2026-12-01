@@ -8,102 +8,17 @@ import { isMainModule } from '../lib/is-main-module.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
-const CORE_FILE = path.join(HERE, 'cli-start-core.json');
-const CORE_FILE_LABEL = 'scripts/checks/cli-start-core.json';
+const BASELINE_FILE = path.join(HERE, 'cli-start-baseline.json');
+const BASELINE_LABEL = 'scripts/checks/cli-start-baseline.json';
 const BIN = path.join(ROOT, 'bin', 'hippo.js');
 const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()}/`;
 const VERB_ROW = pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verb-row.js')).href;
 const VERB_LOADED_EXIT = 64;
-const LAZY_ADVICE = 'Make the new import lazy (a dynamic import in the code path that needs it).';
+const WRITE_COMMAND = 'node scripts/checks/check-cli-start.mjs --write';
+const WRITE_HINT = `Run ${WRITE_COMMAND}.`;
+const ADVICE = `Make the new import lazy (a dynamic import in the code path that needs it), or accept a module the command truly needs with ${WRITE_COMMAND}, which rewrites ${BASELINE_LABEL} from this run.`;
 
-const CEILINGS = [
-  { args: ['--version'], ceiling: 4 },
-  { args: ['--help'], ceiling: 40 },
-];
-
-const VERB_CEILINGS = {
-  init: 259,
-  remember: 216,
-  supersede: 216,
-  recall: 252,
-  explain: 214,
-  trace: 215,
-  refine: 216,
-  eval: 218,
-  context: 253,
-  sleep: 243,
-  'daily-runner': 239,
-  dedup: 216,
-  status: 270,
-  audit: 214,
-  github: 235,
-  slack: 225,
-  provenance: 270,
-  dag: 212,
-  drill: 212,
-  assemble: 212,
-  'correction-latency': 270,
-  outcome: 213,
-  conflicts: 215,
-  resolve: 215,
-  reject: 212,
-  rejections: 212,
-  unreject: 212,
-  dormant: 212,
-  projects: 212,
-  quarantine: 212,
-  'capture-error': 248,
-  doctor: 270,
-  'support-bundle': 270,
-  tokens: 270,
-  failures: 270,
-  snapshot: 215,
-  session: 215,
-  handoff: 215,
-  card: 213,
-  current: 215,
-  forget: 213,
-  inspect: 270,
-  embed: 216,
-  watch: 215,
-  learn: 215,
-  promote: 215,
-  share: 215,
-  peers: 215,
-  sync: 215,
-  import: 236,
-  export: 215,
-  capture: 251,
-  setup: 252,
-  'last-sleep': 253,
-  'session-rules': 254,
-  'session-end': 277,
-  '__session-end-worker': 266,
-  'pre-compact': 244,
-  'compact-resume': 247,
-  'post-compact': 245,
-  'note-written': 245,
-  '__note-import-worker': 243,
-  'codex-run': 270,
-  '__codex-session-end-worker': 257,
-  hook: 28,
-  predict: 213,
-  decide: 219,
-  incident: 219,
-  process: 219,
-  policy: 219,
-  skill: 219,
-  brief: 219,
-  note: 218,
-  graph: 217,
-  invalidate: 213,
-  wm: 215,
-  dashboard: 214,
-  mcp: 214,
-  serve: 214,
-  goal: 223,
-  auth: 212,
-};
+const FLAGS = ['--version', '--help'];
 
 const LOAD_RECORDER = `
 import { registerHooks } from 'node:module';
@@ -178,114 +93,144 @@ async function inPool(items, size, work) {
   return results;
 }
 
-function assertOneRowPerVerb(verbs, verbCeilings) {
-  const missing = verbs.filter((verb) => !Object.hasOwn(verbCeilings, verb));
-  const gone = Object.keys(verbCeilings).filter((verb) => !verbs.includes(verb));
+function assertOneRow(section, unit, names, rows) {
+  const missing = names.filter((name) => !Object.hasOwn(rows, name));
+  const gone = Object.keys(rows).filter((name) => !names.includes(name));
   if (missing.length === 0 && gone.length === 0) return;
   throw new Error(
-    `VERB_CEILINGS must hold one row per verb: add ${JSON.stringify(missing)} at the count this check prints, remove ${JSON.stringify(gone)}`,
+    `${BASELINE_LABEL} "${section}" must hold one row per ${unit}: add ${JSON.stringify(missing)}, remove ${JSON.stringify(gone)}. ${WRITE_HINT}`,
   );
 }
 
 async function verbProbes(scratch) {
   const { COMMANDS } = await import(pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verbs.js')).href);
-  const verbs = Object.keys(COMMANDS);
-  assertOneRowPerVerb(verbs, VERB_CEILINGS);
   const home = path.join(scratch, 'home');
   const cwd = path.join(scratch, 'cwd');
   mkdirSync(home);
   mkdirSync(cwd);
   const sandbox = { HIPPO_HOME: home, HIPPO_LOAD_STOP_AT: VERB_ROW, HOME: home, USERPROFILE: home };
-  return verbs.map((verb) => ({ args: [verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
+  return Object.keys(COMMANDS).map((verb) => ({ args: [verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
 }
+
+const inSortedOrder = (record) =>
+  Object.fromEntries(
+    Object.keys(record)
+      .sort()
+      .map((key) => [key, record[key]]),
+  );
 
 export function sharedCore(loadsByVerb) {
   const loadSets = Object.values(loadsByVerb).map((loaded) => new Set(loaded));
   return [...(loadSets[0] ?? [])].filter((name) => loadSets.every((loaded) => loaded.has(name))).sort();
 }
 
-export function measureStartPath(loadsByVerb, recordedCore, verbCeilings) {
-  assertOneRowPerVerb(Object.keys(loadsByVerb), verbCeilings);
-  const core = sharedCore(loadsByVerb);
-  const recorded = new Set(recordedCore);
-  const shared = new Set([...recorded, ...core]);
-  const verbs = Object.entries(loadsByVerb).map(([verb, loaded]) => {
-    const extra = loaded.filter((name) => !shared.has(name));
-    return { verb, extra, ceiling: verbCeilings[verb], over: extra.length > verbCeilings[verb] };
+export function recordBaseline({ flags, verbs }) {
+  const core = sharedCore(verbs);
+  const inCore = new Set(core);
+  const outside = Object.entries(verbs).map(([verb, loaded]) => [verb, loaded.filter((name) => !inCore.has(name))]);
+  return {
+    flags: inSortedOrder(Object.fromEntries(Object.entries(flags).map(([flag, loaded]) => [flag, loaded.length]))),
+    core,
+    beyondCore: [...new Set(outside.flatMap(([, names]) => names))].sort(),
+    verbs: inSortedOrder(Object.fromEntries(outside.map(([verb, names]) => [verb, names.length]))),
+  };
+}
+
+export const serializeBaseline = (baseline) => `${JSON.stringify(baseline, null, 2)}\n`;
+
+export function parseBaseline(text) {
+  const baseline = JSON.parse(text);
+  const isBaseline =
+    Array.isArray(baseline?.core) && Array.isArray(baseline.beyondCore) && baseline.flags && baseline.verbs;
+  if (!isBaseline) throw new Error(`${BASELINE_LABEL} is not a start-path baseline. ${WRITE_HINT}`);
+  return baseline;
+}
+
+export function measureStartPath({ flags, verbs }, baseline) {
+  assertOneRow('flags', 'flag', Object.keys(flags), baseline.flags);
+  assertOneRow('verbs', 'verb', Object.keys(verbs), baseline.verbs);
+  const core = new Set(baseline.core);
+  const known = new Set([...baseline.core, ...baseline.beyondCore]);
+  const flagRows = Object.entries(flags).map(([flag, loaded]) => {
+    const ceiling = baseline.flags[flag];
+    return { flag, loaded, ceiling, over: loaded.length > ceiling };
   });
-  return { core, added: core.filter((name) => !recorded.has(name)), verbs };
+  const verbRows = Object.entries(verbs).map(([verb, loaded]) => {
+    const extra = loaded.filter((name) => !core.has(name));
+    return { verb, extra, ceiling: baseline.verbs[verb], over: extra.length > baseline.verbs[verb] };
+  });
+  const loaders = new Map();
+  for (const { verb, extra } of verbRows) {
+    for (const name of extra.filter((extraName) => !known.has(extraName))) {
+      loaders.set(name, [...(loaders.get(name) ?? []), verb]);
+    }
+  }
+  const fresh = [...loaders.keys()].sort().map((name) => ({ name, verbs: loaders.get(name) }));
+  return { flags: flagRows, verbs: verbRows, fresh };
 }
 
 const listed = (names) => names.map((name) => `  ${name}`);
+const status = (over) => `check-cli-start: ${over ? 'FAIL' : 'ok'}`;
 
-function flagReport({ args, ceiling }, loaded) {
-  const over = loaded.length > ceiling;
-  const lines = [
-    `check-cli-start: ${over ? 'FAIL' : 'ok'} hippo ${args.join(' ')} loads ${loaded.length} dist modules (ceiling ${ceiling})`,
-  ];
-  if (over) {
-    lines.push(...listed(loaded), `${LAZY_ADVICE} Raise the ceiling only for a module the command truly needs.`);
-  }
-  return { lines, failed: over };
-}
-
-export function reportStartPath({ core, added, verbs }) {
+export function reportStartPath({ flags, verbs, fresh }) {
+  const freshNames = new Set(fresh.map((row) => row.name));
   const lines = [];
-  if (added.length === 0) {
-    lines.push(
-      `check-cli-start: ok ${core.length} dist modules load in every verb, all recorded in ${CORE_FILE_LABEL}`,
-    );
-  } else {
-    lines.push(
-      `check-cli-start: FAIL ${added.length} dist modules load in every verb but are not recorded in ${CORE_FILE_LABEL}`,
-      ...listed(added),
-      `${LAZY_ADVICE} Run node scripts/checks/check-cli-start.mjs --write only for a module every command truly needs.`,
-    );
+  for (const { flag, loaded, ceiling, over } of flags) {
+    lines.push(`${status(over)} hippo ${flag} loads ${loaded.length} dist modules (ceiling ${ceiling})`);
+    if (over) lines.push(...listed(loaded));
   }
   for (const { verb, extra, ceiling, over } of verbs) {
     lines.push(
-      `check-cli-start: ${over ? 'FAIL' : 'ok'} hippo ${verb} loads ${extra.length} dist modules beyond the shared core (ceiling ${ceiling})`,
+      `${status(over)} hippo ${verb} loads ${extra.length} dist modules beyond the recorded core (ceiling ${ceiling})`,
     );
-    if (over) {
-      lines.push(
-        ...listed(extra),
-        `${LAZY_ADVICE} Raise the ${verb} row of VERB_CEILINGS only for a module that command truly needs.`,
-      );
+    const explained = extra.filter((name) => freshNames.has(name)).length;
+    if (over && extra.length - ceiling > explained) {
+      lines.push(...listed(extra.filter((name) => !freshNames.has(name))));
     }
   }
-  return { lines, failed: added.length > 0 || verbs.some((row) => row.over) };
+  const failed = flags.some((row) => row.over) || verbs.some((row) => row.over);
+  if (!failed) return { lines, failed };
+  if (fresh.length > 0) {
+    const where = (loaders) => (loaders.length === verbs.length ? `all ${verbs.length} verbs` : loaders.join(', '));
+    lines.push(
+      `check-cli-start: ${fresh.length} dist modules are new to the start path:`,
+      ...fresh.map(({ name, verbs: loaders }) => `  ${name}: new in ${where(loaders)}`),
+    );
+  }
+  lines.push(ADVICE);
+  return { lines, failed };
 }
 
-function readRecordedCore() {
-  const fix = `run node scripts/checks/check-cli-start.mjs --write`;
-  if (!existsSync(CORE_FILE)) throw new Error(`${CORE_FILE_LABEL} is missing: ${fix}`);
-  const names = JSON.parse(readFileSync(CORE_FILE, 'utf8'));
-  if (!Array.isArray(names)) throw new Error(`${CORE_FILE_LABEL} must be a JSON array of dist module paths: ${fix}`);
-  return names;
+function readBaseline() {
+  if (!existsSync(BASELINE_FILE)) throw new Error(`${BASELINE_LABEL} is missing. ${WRITE_HINT}`);
+  return parseBaseline(readFileSync(BASELINE_FILE, 'utf8'));
 }
 
-function writeRecordedCore(names) {
-  writeFileSync(CORE_FILE, `${JSON.stringify(names, null, 2)}\n`);
-  console.log(`check-cli-start: wrote ${names.length} dist modules to ${CORE_FILE_LABEL}`);
-  return names;
+function writeBaseline(baseline) {
+  writeFileSync(BASELINE_FILE, serializeBaseline(baseline));
+  const counts = `${baseline.core.length} core modules, ${Object.keys(baseline.verbs).length} verbs`;
+  console.log(`check-cli-start: wrote ${counts} and ${Object.keys(baseline.flags).length} flags to ${BASELINE_LABEL}`);
+  return baseline;
 }
 
 async function main(write) {
-  const recordedBefore = write ? [] : readRecordedCore();
+  const baselineBefore = write ? null : readBaseline();
   const scratch = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
-    const flags = CEILINGS.map((row) => ({ ...row, exit: 0 }));
-    const verbs = await verbProbes(scratch);
-    const probes = [...flags, ...verbs].map((probe, id) => ({ ...probe, id }));
+    const flagProbes = FLAGS.map((flag) => ({ args: [flag], exit: 0 }));
+    const verbProbeList = await verbProbes(scratch);
+    const verbNames = verbProbeList.map((probe) => probe.args[0]);
+    if (baselineBefore) assertOneRow('verbs', 'verb', verbNames, baselineBefore.verbs);
+    const probes = [...flagProbes, ...verbProbeList].map((probe, id) => ({ ...probe, id }));
     const loaded = await inPool(probes, availableParallelism(), (probe) => distModulesLoaded(probe, scratch));
-    const loadsByVerb = Object.fromEntries(verbs.map((probe, i) => [probe.args[0], loaded[flags.length + i]]));
-    const recorded = write ? writeRecordedCore(sharedCore(loadsByVerb)) : recordedBefore;
-    const reports = [
-      ...flags.map((row, i) => flagReport(row, loaded[i])),
-      reportStartPath(measureStartPath(loadsByVerb, recorded, VERB_CEILINGS)),
-    ];
-    for (const { lines } of reports) console.log(lines.join('\n'));
-    if (reports.some((report) => report.failed)) process.exitCode = 1;
+    const loads = {
+      flags: Object.fromEntries(FLAGS.map((flag, i) => [flag, loaded[i]])),
+      verbs: Object.fromEntries(verbNames.map((verb, i) => [verb, loaded[FLAGS.length + i]])),
+    };
+    const baseline = write ? writeBaseline(recordBaseline(loads)) : baselineBefore;
+    const report = reportStartPath(measureStartPath(loads, baseline));
+    console.log(report.lines.join('\n'));
+    if (report.failed) process.exitCode = 1;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
