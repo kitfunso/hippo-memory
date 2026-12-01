@@ -250,6 +250,16 @@ Answered 10 Nov 2026 (founder: "go" on the plan page; every default kept):
 - **Why this cannot pick a result.** The rule depends only on process state, the boot time, Windows events and ledger events. The session that wrote this amendment has read no round 4 verdict, record or test.
 - **What does not change.** The tests, their levels and thresholds, the seed rules, the primary read, Amendment I's reads, the hold rule, the width rules and the price file. Without a host event, Amendment L stands as written.
 
+**Amendment N (1 Dec 2026, written in step 6 before any test is read and while `gr3-w2-a5` runs): Amendment M's resume after any stop that the operator or the founder did not make.**
+- **Why.** During a usage-limit wait, the runner calls `resetTask` (`task.mjs:156`) before each new attempt, every 15 minutes. `resetTask` runs the task setup again (`python -m pip install -q uv && python -m uv sync --extra dev --active`, which uses the network). If the setup fails twice in one reset, `resetTask` throws and the run stops (`task.mjs:159`). Token 1 can be at its weekly limit from 1 Dec to 04:00 UTC on 7 Dec, which is approximately 500 resets. A network outage of a few minutes at one reset can stop `gr3-w2-a5` with no fault in the run.
+- **Founder.** On 1 Dec the operator asked the founder to widen Amendment M to any stop that the operator or the founder did not make, with at most 2 resumes and the same exact replay. The founder answered "yes". The question named this rule, and no result.
+- **Rule.** Amendment M's resume also applies when the `gr3-w2-a5` runner stops for any cause other than a stop by the operator or the founder: a host event, a thrown runner error (for example a setup failure on the usage-limit rerun, a network error, a git or disk error), or the end of the limit waits. The operator writes the stop's evidence (the error text in `exit.txt` or the runner's last log line, the watchdog log and the process list) into the run record before any test is read. The operator does not read records, verdicts or tests to decide.
+- **Limits.** At most 2 resumes. If a resumed run stops again at the same plan step with the same error, it is not resumed again, because the stop then comes from that step and not from a passing event.
+- **Gate.** Amendment M's gate applies: the resume mode on a new freeze tag, the crash test on dummy data with the fake agent, the exact rebuild of every carried state (else no resume), and the Astra and Neon reviews.
+- **If the rule does not apply.** A stop by the operator or the founder, a third stop, a repeat stop at the same step, or a failed gate: Amendment L governs, `gr3-w2-a5` is spent, and the read leaves gr3 out.
+- **Why this cannot pick a result.** The rule depends only on the stop's cause, the process state and ledger events. The session that wrote this amendment has read no round 4 verdict, record or test.
+- **What does not change.** The tests, their levels and thresholds, the seed rules, the primary read, Amendment I's reads, the hold rule, the width rules and the price file.
+
 ## Operator notes
 
 These notes change no rule. They record how the operator ran steps that the driver also runs. The full log is `C:/z0-runs/scored/r4-run.md`, as round 3's `r3-restart.md`.
