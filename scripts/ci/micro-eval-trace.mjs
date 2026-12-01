@@ -91,7 +91,7 @@ function resolveSpec(root, from, spec, dist) {
   const target = spec.startsWith('.') ? posix.join(posix.dirname(from), spec) : posix.normalize(spec);
   if (target.startsWith('dist/') && !dist) return null;
   const base = target.startsWith('dist/') ? `src/${target.slice('dist/'.length)}` : target;
-  const isFile = (p) => existsSync(`${root}/${p}`) && statSync(`${root}/${p}`).isFile();
+  const isFile = (p) => statSync(`${root}/${p}`, { throwIfNoEntry: false })?.isFile() === true;
   return [base, base.replace(/\.js$/, '.ts'), `${base}.ts`, `${base}/index.ts`].find(isFile) ?? null;
 }
 
@@ -105,10 +105,14 @@ function stringsOf(file, text) {
   return found;
 }
 
-function loadsOf(root, file, dist) {
+function loadsOf(root, file, dist, known) {
   const found = new Set();
+  const dir = posix.dirname(file);
   for (const spec of stringsOf(file, readFileSync(`${root}/${file}`, 'utf8'))) {
-    const resolved = PATH_TEXT.test(spec) && NAMES_A_FILE.test(spec) ? resolveSpec(root, file, spec, dist) : null;
+    if (!PATH_TEXT.test(spec) || !NAMES_A_FILE.test(spec)) continue;
+    const key = `${dir}\0${spec}`;
+    if (!known.has(key)) known.set(key, resolveSpec(root, file, spec, dist));
+    const resolved = known.get(key);
     if (resolved) found.add(resolved);
   }
   return found;
@@ -142,9 +146,10 @@ function entriesOf(root, steps) {
 export function closureOf(root, entries, { dist = true, into = () => true } = {}) {
   const seen = new Set(entries);
   const queue = [...seen];
+  const known = new Map();
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
     if (!SOURCE.test(next) || !into(next)) continue;
-    for (const dep of loadsOf(root, next, dist)) {
+    for (const dep of loadsOf(root, next, dist, known)) {
       if (seen.has(dep)) continue;
       seen.add(dep);
       queue.push(dep);

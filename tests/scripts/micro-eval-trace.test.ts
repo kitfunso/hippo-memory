@@ -361,6 +361,13 @@ describe('microEvalTrace on this repo', () => {
     expect(trace.folders).not.toContain('docs');
     expect(trace.folders).not.toContain('ui');
   });
+
+  it('runs the job for a CLI or fixture change and skips it for a docs change', () => {
+    expect(trace.untraced).toEqual([]);
+    expect(retrievalReasons([change('M', 'docs/ARCHITECTURE.md'), change('A', 'docs/new.md')], trace)).toEqual([]);
+    expect(retrievalReasons([change('M', 'src/cli.ts')], trace)).not.toEqual([]);
+    expect(retrievalReasons([change('M', 'benchmarks/micro/fixtures/recall_basic.json')], trace)).not.toEqual([]);
+  });
 });
 
 describe('parseNameStatus', () => {
@@ -437,13 +444,5 @@ describe('retrievalReasons', () => {
     expect(retrievalReasons([], { ...trace, untraced: ['bash x.sh'] })).toEqual([
       'micro-eval runs "bash x.sh", which the trace cannot follow',
     ]);
-  });
-
-  it('holds on this repo: a docs change skips the job and a CLI change runs it', () => {
-    const real = microEvalTrace('.');
-    expect(real.untraced).toEqual([]);
-    expect(retrievalReasons([change('M', 'docs/ARCHITECTURE.md'), change('A', 'docs/new.md')], real)).toEqual([]);
-    expect(retrievalReasons([change('M', 'src/cli.ts')], real)).not.toEqual([]);
-    expect(retrievalReasons([change('M', 'benchmarks/micro/fixtures/recall_basic.json')], real)).not.toEqual([]);
   });
 });
