@@ -86,9 +86,13 @@ describe('migration v67 on a v66 store that already holds a cross-tenant superse
   it('upgrades without touching the old link, keeps same-tenant supersedes working, and refuses a new cross link', () => {
     withDb((db) => {
       expect(getSchemaVersion(db)).toBe(67);
-      // SAFETY: the SELECT names one INTEGER column, superseded_by.
-      const old = db.prepare('SELECT superseded_by FROM decisions WHERE id = 1').get() as { superseded_by: number };
-      expect(old.superseded_by).toBe(2);
+      const link = db
+        .prepare('SELECT id, tenant_id, superseded_by FROM decisions WHERE id IN (1, 2) ORDER BY id')
+        .all();
+      expect(link).toEqual([
+        { id: 1, tenant_id: 'default', superseded_by: 2 },
+        { id: 2, tenant_id: 'other', superseded_by: null },
+      ]);
       expect(supersede(db, 2, 3, 'other')).toBe(1);
       expect(() =>
         db

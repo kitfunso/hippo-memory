@@ -7521,5 +7521,19 @@
     "observes": "the error each write returns, set against the message the model in the test pins, the row after each accepted write, and the RAISE texts of the trigger on both stores",
     "covers": "each write the rule refuses fails with the message the model pins, each write it allows is accepted and its change reads back, a write the foreign key or NOT NULL refuses gets that message, every RAISE message in the trigger text is hit, and both stores hold the same trigger text",
     "proof": "tests/invariants/schema-triggers.test.ts > every trigger refuses exactly the writes its rule names, on a fresh store and on a store migrated from v1 > trigger:trg_skills_supersede_successor_tenant_update"
+  },
+  {
+    "id": "I-0515",
+    "statement": "Opening a store stamped v66 that holds a superseded_by link across tenants migrates it to v67 and keeps that link and the tenant of both its rows; after the upgrade a supersede inside one tenant is accepted, and a write that would make a new link across tenants is refused.",
+    "source": "transition",
+    "where": "src/db/migrations/v67.ts:44",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "one store rewound to v66 that holds decision 1 of the default tenant superseded by decision 2 of another tenant; then one open, one supersede of decision 2 by a new decision of its own tenant, one insert whose superseded_by names a decision of another tenant, and one move to another tenant of a decision that a row names",
+    "boundWhy": "The upgrade reads no row, so one link across tenants on one table stands for any number of them on the six tables; the trigger rows pin each refusal on every table on a fresh store and on a store migrated from v1. Links on the other five tables, and stores that a released v66 binary wrote rather than this rewind, stay open.",
+    "initial": "a store that makeRoot copied, with the v67 triggers and the superseded_by indexes dropped, the v66 supersede triggers of v30 and v32 to v36 restored, the link across tenants written, and meta schema_version and user_version set to 66",
+    "observes": "the schema version after the open, the id, tenant_id and superseded_by of both rows of the old link, the change count of the supersede, and the error of each refused write",
+    "covers": "the open migrates the store to 67; both rows keep their tenant and the old link stays; the supersede inside one tenant changes one row; the insert fails with the superseded_by message and the move fails with the tenant_id message",
+    "proof": "tests/db/v67-migration.test.ts > migration v67 on a v66 store that already holds a cross-tenant supersede link > upgrades without touching the old link, keeps same-tenant supersedes working, and refuses a new cross link"
   }
 ]
