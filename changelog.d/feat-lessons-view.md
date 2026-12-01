@@ -5,4 +5,4 @@
 
 ### Changed
 
-- **The failure signature and the rated outcomes moved to `src/base`.** `failureSignature` and `failureHash` now live in `src/base/records/failure-signature.ts`, and `RATED_OUTCOMES` in `src/base/records/failure-repeats.ts`, so the dashboard read and the failure log count a repeat by one definition. `scripts/z10-reconstruct.mjs` loads `dist/base/records/failure-signature.js`. No behaviour change.
+- **The failure signature and the rated outcomes moved to `src/base`.** `failureSignature`, `failureHash` and `RATED_OUTCOMES` now live in `src/base/records/failure-repeats.ts`, so the dashboard read and the failure log count a repeat by one definition. `scripts/z10-reconstruct.mjs` loads `dist/base/records/failure-repeats.js`. The dashboard loads its Lessons read only when a Lessons page is asked for, so no CLI command loads more modules. No behaviour change.

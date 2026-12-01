@@ -7,7 +7,7 @@ import { summarizeFailures } from '../../src/store/sqlite/capture/failure-log.js
 import { failuresPerSession } from '../../src/base/records/failure-repeats.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { failureSignature } from '../../src/base/records/failure-signature.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
 import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js';

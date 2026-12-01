@@ -1,9 +1,9 @@
-import type { DatabaseSyncLike } from '../../../db/index.js';
+import type { DatabaseSyncLike, SqlValue } from '../../../db/index.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { kindIn, liveIn } from '../../../db/sql-predicates.js';
 import { USER_RULE_TAG } from '../../../base/memory/entry.js';
-import { RATED_OUTCOMES } from '../../../base/records/failure-repeats.js';
+import { RATED_OUTCOMES, failureHash } from '../../../base/records/failure-repeats.js';
 import {
   LESSON_ORIGINS,
   type LessonListed,
@@ -15,6 +15,7 @@ import {
 import { DAY_MS } from '../../../base/util/time.js';
 import type { StoreModel } from '../runtime/open.js';
 import { tagsOf } from '../runtime/rule-sql.js';
+import { isSqlText } from './dashboard-functions.js';
 import { PLAIN_CREATED, rankBy, rowsByIds } from './dashboard-lists.js';
 
 const USER_TAGGED = tagsOf('m.tags_json');
@@ -101,6 +102,16 @@ function bindsOf(tenantId: string, query: LessonQuery, nowMs: number) {
   };
 }
 
+const hashing = new WeakSet<DatabaseSyncLike>();
+
+export function useLessonFunctions(db: DatabaseSyncLike): void {
+  if (hashing.has(db)) return;
+  db.function('hippo_failure_hash', { deterministic: true }, (content: SqlValue) =>
+    isSqlText(content) ? failureHash(content) : null,
+  );
+  hashing.add(db);
+}
+
 export function lessons(
   db: DatabaseSyncLike,
   rules: StoreModel,
@@ -108,6 +119,7 @@ export function lessons(
   query: LessonQuery,
   nowMs: number,
 ): LessonRead {
+  useLessonFunctions(db);
   return withReadSnapshot(db, () => {
     // SAFETY: the outer SELECT has no FROM, so it answers one row: the flag and two JSON columns.
     const read = cachedStatement(db, LESSONS_SQL).get(bindsOf(tenantId, query, nowMs)) as {

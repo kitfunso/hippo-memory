@@ -22,7 +22,6 @@ import {
   strengthBucket,
 } from '../../../base/memory/memory-facts.js';
 import { AT_RISK_BELOW } from '../../../base/memory/strength-bands.js';
-import { failureHash } from '../../../base/records/failure-signature.js';
 import { SCATTER_COLS, SCATTER_ROWS } from '../../../base/ports/store/dashboard-reads.js';
 import { type MemoryRow, parseJsonArray } from '../runtime/rows.js';
 import { isFtsAvailable } from '../../../db/meta.js';
@@ -87,7 +86,7 @@ function factsOf(v: readonly SqlValue[]): FactInputs {
   return factInputs(row);
 }
 
-function isSqlText(v: SqlValue): v is string {
+export function isSqlText(v: SqlValue): v is string {
   return typeof v === 'string';
 }
 
@@ -299,9 +298,6 @@ export function useDashboardFunctions(db: DatabaseSyncLike, rules: StoreModel): 
     daysBetween(text(iso), Number(nowMs)),
   );
   db.function('hippo_holds_text', fixed, holdsText);
-  db.function('hippo_failure_hash', fixed, (content: SqlValue) =>
-    isSqlText(content) ? failureHash(content) : null,
-  );
   db.function('hippo_head_key', fixed, (content: SqlValue) =>
     utf16Key(listHead(text(content)).head.toLowerCase()),
   );

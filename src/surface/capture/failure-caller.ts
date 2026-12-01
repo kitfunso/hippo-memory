@@ -6,7 +6,7 @@ import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { assertRequestId, bindCaller } from './caller-session.js';
-import { failureHash } from '../../base/records/failure-signature.js';
+import { failureHash } from '../../base/records/failure-repeats.js';
 import { FAILURE_TEXT_MAX_CHARS } from './failure-reading.js';
 import type {
   CaptureErrorOutcome,

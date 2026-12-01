@@ -21,6 +21,7 @@ import {
   type DashboardReads,
   type DashboardTotals,
   type ExcludedCounts,
+  type LessonQuery,
   type LessonRead,
   type Origin,
   type ProjectTally,
@@ -37,7 +38,7 @@ import {
   tallyOf,
   useDashboardFunctions,
 } from './dashboard-functions.js';
-import { lessons } from './dashboard-lessons.js';
+import type { lessons } from './dashboard-lessons.js';
 import { MemoryLists } from './dashboard-lists.js';
 import { IN_PROJECT, LIVE, OPEN_PAIRS } from './dashboard-sql.js';
 import {
@@ -282,19 +283,41 @@ function heldReader(hippoRoot: string, files: StoreFiles, migrate: () => void): 
   };
 }
 
+type Scans = Pick<DashboardReads, 'totals' | 'project' | 'lessons' | 'search' | 'openConflictsOf'>;
+
+interface LessonModule {
+  readonly scan: (
+    db: DatabaseSyncLike,
+    tenantId: string,
+    query: LessonQuery,
+    nowMs: number,
+  ) => LessonRead;
+  readonly load: () => Promise<void>;
+}
+
+function lessonModule(files: StoreModel): LessonModule {
+  let read: typeof lessons | null = null;
+  return {
+    scan: (db, tenantId, query, nowMs) => {
+      if (read === null) throw new Error('the lessons read ran before its module loaded');
+      return read(db, files, tenantId, query, nowMs);
+    },
+    load: async () => {
+      read ??= (await import('./dashboard-lessons.js')).lessons;
+    },
+  };
+}
+
 export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}): DashboardReads {
   const { on, files } = handlesOf(hippoRoot, rules);
   const open = dashboardOpener(files);
-  type Scans = Pick<
-    DashboardReads,
-    'totals' | 'project' | 'lessons' | 'search' | 'openConflictsOf'
-  >;
+  const lessonsOf = lessonModule(files);
   const scans = bound<Scans>(
     on,
     {
       totals,
       project,
-      lessons: (db, tenantId, query, nowMs) => lessons(db, files, tenantId, query, nowMs),
+      lessons: lessonsOf.scan,
       search,
       openConflictsOf: openConflictsNaming,
     },
@@ -315,7 +338,9 @@ export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}):
     project: (tenantId, origin, nowMs) =>
       stored() ? scans.project(tenantId, origin, nowMs) : Promise.resolve(null),
     lessons: (tenantId, query, nowMs) =>
-      stored() ? scans.lessons(tenantId, query, nowMs) : Promise.resolve(NO_LESSONS),
+      stored()
+        ? lessonsOf.load().then(() => scans.lessons(tenantId, query, nowMs))
+        : Promise.resolve(NO_LESSONS),
     memoryPage: (tenantId, query, nowMs) =>
       answered(() => {
         const db = reader();

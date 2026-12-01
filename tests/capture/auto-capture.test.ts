@@ -14,7 +14,7 @@ import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { failureSignature } from '../../src/base/records/failure-signature.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
 import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';

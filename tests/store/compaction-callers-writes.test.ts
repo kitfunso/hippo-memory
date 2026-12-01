@@ -6,7 +6,7 @@ import { isStoreBusy } from '../../src/base/ports/store.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { failureHash } from '../../src/base/records/failure-signature.js';
+import { failureHash } from '../../src/base/records/failure-repeats.js';
 import { failureReport } from '../../src/surface/capture/failure-reading.js';
 import { COMPACTION_ITEM_MAX_CHARS } from '../../src/base/util/compaction-items.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';

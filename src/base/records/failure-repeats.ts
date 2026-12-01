@@ -1,5 +1,19 @@
 // The repeat-error rule: a rated failure repeats when another session hit its signature first.
 import type { FailureOutcome } from '../ports/store/rejections.js';
+import { blockHash } from '../util/token-text.js';
+
+export function failureSignature(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[0-9a-f]{7,}/g, '#')
+    .replace(/\d+/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function failureHash(text: string): string {
+  return blockHash(failureSignature(text));
+}
 
 export const RATED_OUTCOMES = [
   'stored',
