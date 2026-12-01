@@ -239,6 +239,7 @@ export {
   type DeliveryConfirmation,
   type DeliveryEventRecord,
   type DeliveryEvidence,
+  type DeliveryEvidenceOptions,
   type DeliveryGap,
   type DeliveryToolFailure,
   type DeliveryTurn,

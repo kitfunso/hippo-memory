@@ -17,7 +17,9 @@ import {
   type DeliveryCandidateRecord,
   type DeliveryEventRecord,
   type DeliveryEvidence,
+  type DeliveryEvidenceOptions,
   type HippoStore,
+  type SessionLink,
   type Label,
   type LedgerReadHandle,
   type MemoryEntry,
@@ -132,7 +134,14 @@ describe('hippo-memory/store-kit entry types', () => {
     expectTypeOf(assembleDeliveryEvidence).parameter(0).toEqualTypeOf<{ tenantId: string; sessionId: string }>();
     expectTypeOf(assembleDeliveryEvidence).parameter(1).toEqualTypeOf<readonly DeliveryEventRecord[]>();
     expectTypeOf(assembleDeliveryEvidence).parameter(2).toEqualTypeOf<readonly DeliveryCandidateRecord[]>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(3).toEqualTypeOf<DeliveryEvidenceOptions | undefined>();
+    expectTypeOf<DeliveryEvidenceOptions>().toEqualTypeOf<{
+      confirms?: readonly number[];
+      links?: readonly SessionLink[];
+    }>();
     expectTypeOf(assembleDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
+    // @ts-expect-error confirms and links are named in an options object, not passed by position
+    typeOnly(() => assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, [], [], [1]));
     expectTypeOf<DeliveryEvidence['tenantId']>().toEqualTypeOf<string>();
     expectTypeOf<OutcomeEvidence['tenantId']>().toEqualTypeOf<string>();
     expectTypeOf<'other-tenant'>().toMatchTypeOf<Attribution['reason']>();

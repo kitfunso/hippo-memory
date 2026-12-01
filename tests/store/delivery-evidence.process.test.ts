@@ -29,7 +29,7 @@ const count = (db: DatabaseSync, sql: string): number => Number(Object.values(db
 
 describe('readDeliveryEvidence', () => {
   it('lists the emitted and reused ids of a turn and leaves the rejected ones out', () => {
-    write(
+    const turn = write(
       event('s1', {
         candidates: [
           row('m-emitted'),
@@ -42,8 +42,22 @@ describe('readDeliveryEvidence', () => {
     expect(got.turns).toHaveLength(1);
     const deliveredAt = got.turns[0]?.ts;
     expect(got.turns[0]?.ids).toEqual([
-      { memoryId: 'm-emitted', outcome: 'emitted', sourceStore: 'local', confirmation: 'emitted', deliveredAt },
-      { memoryId: 'm-reused', outcome: 'reused', sourceStore: 'local', confirmation: 'emitted', deliveredAt },
+      {
+        memoryId: 'm-emitted',
+        outcome: 'emitted',
+        sourceStore: 'local',
+        confirmation: 'emitted',
+        eventId: turn,
+        deliveredAt,
+      },
+      {
+        memoryId: 'm-reused',
+        outcome: 'reused',
+        sourceStore: 'local',
+        confirmation: 'emitted',
+        eventId: turn,
+        deliveredAt,
+      },
     ]);
     expect(got.gaps).toEqual([]);
   });
@@ -83,7 +97,9 @@ describe('readDeliveryEvidence', () => {
         candidates: [row('m1', { outcome: 'reused' })],
       }),
     );
-    write(event('s1', { promptHash, ts: new Date(base + 500).toISOString(), candidates: [row('m1')] }));
+    const duplicate = write(
+      event('s1', { promptHash, ts: new Date(base + 500).toISOString(), candidates: [row('m1')] }),
+    );
     const got = readSession('s1');
     expect(got.turns.map((t) => t.eventId)).toEqual([numbered]);
     expect(got.turns[0]?.ids).toEqual([
@@ -92,6 +108,7 @@ describe('readDeliveryEvidence', () => {
         outcome: 'emitted',
         sourceStore: 'local',
         confirmation: 'emitted',
+        eventId: duplicate,
         deliveredAt: new Date(base + 500).toISOString(),
       },
     ]);
@@ -314,11 +331,25 @@ describe('assembleDeliveryEvidence', () => {
       { tenantId: 'default', sessionId: 's1' },
       events,
       [candidate(1, 'fresh', 'emitted'), candidate(1, 'again', 'reused'), candidate(2, 'later', 'emitted')],
-      [1],
+      { confirms: [1] },
     );
     expect(got.turns[0]?.ids).toEqual([
-      { memoryId: 'fresh', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed', deliveredAt: T1 },
-      { memoryId: 'again', outcome: 'reused', sourceStore: 'local', confirmation: 'emitted', deliveredAt: T1 },
+      {
+        memoryId: 'fresh',
+        outcome: 'emitted',
+        sourceStore: 'local',
+        confirmation: 'confirmed',
+        eventId: 1,
+        deliveredAt: T1,
+      },
+      {
+        memoryId: 'again',
+        outcome: 'reused',
+        sourceStore: 'local',
+        confirmation: 'emitted',
+        eventId: 1,
+        deliveredAt: T1,
+      },
     ]);
     expect(got.turns[1]?.ids.map((i) => i.confirmation)).toEqual(['emitted']);
   });
@@ -338,12 +369,26 @@ describe('assembleDeliveryEvidence', () => {
         candidate(2, 'extra', 'reused'),
         candidate(3, 'next', 'emitted'),
       ],
-      [2],
+      { confirms: [2] },
     );
     expect(got.turns.map((t) => t.eventId)).toEqual([1, 3]);
     expect(got.turns[0]?.ids).toEqual([
-      { memoryId: 'shared', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed', deliveredAt: T2 },
-      { memoryId: 'extra', outcome: 'reused', sourceStore: 'local', confirmation: 'emitted', deliveredAt: T2 },
+      {
+        memoryId: 'shared',
+        outcome: 'emitted',
+        sourceStore: 'local',
+        confirmation: 'confirmed',
+        eventId: 2,
+        deliveredAt: T2,
+      },
+      {
+        memoryId: 'extra',
+        outcome: 'reused',
+        sourceStore: 'local',
+        confirmation: 'emitted',
+        eventId: 2,
+        deliveredAt: T2,
+      },
     ]);
     expect(got.turns[1]?.ids.map((i) => i.confirmation)).toEqual(['emitted']);
     expect(got.gaps).toEqual([]);
@@ -358,7 +403,7 @@ describe('assembleDeliveryEvidence', () => {
       { tenantId: 'default', sessionId: 's1' },
       rows,
       [candidate(1, 'own', 'emitted'), candidate(2, 'dup-only', 'emitted')],
-      [1],
+      { confirms: [1] },
     );
     expect(got.turns[0]?.ids.map((i) => [i.memoryId, i.confirmation])).toEqual([
       ['own', 'confirmed'],
@@ -382,7 +427,7 @@ describe('assembleDeliveryEvidence', () => {
         candidate(2, 'again', 'reused'),
         candidate(2, 'both', 'emitted'),
       ],
-      [2],
+      { confirms: [2] },
     );
     expect(got.turns[0]?.ids.map((i) => [i.memoryId, i.confirmation, i.deliveredAt])).toEqual([
       ['own', 'emitted', T1],
@@ -422,7 +467,7 @@ describe('assembleDeliveryEvidence', () => {
       { tenantId: 'default', sessionId: 's1' },
       rows,
       [candidate(1, 'm1', 'emitted'), candidate(2, 'm2', 'emitted')],
-      [1, 2],
+      { confirms: [1, 2] },
     );
     expect(got.turns[0]?.ids.map((i) => i.deliveredAt)).toEqual([
       '2026-11-01T00:00:00.000Z',
@@ -448,9 +493,16 @@ describe('assembleDeliveryEvidence', () => {
     ];
     const session = { tenantId: 'default', sessionId: 's1' };
     const both = [candidate(1, 'a', 'emitted'), candidate(2, 'a', 'emitted')];
-    const dupOnly = assembleDeliveryEvidence(session, rows, both, [2]);
+    const dupOnly = assembleDeliveryEvidence(session, rows, both, { confirms: [2] });
     expect(dupOnly.turns[0]?.ids).toEqual([
-      { memoryId: 'a', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed', deliveredAt: duplicate },
+      {
+        memoryId: 'a',
+        outcome: 'emitted',
+        sourceStore: 'local',
+        confirmation: 'confirmed',
+        eventId: 2,
+        deliveredAt: duplicate,
+      },
     ]);
     const between = attributeOutcome(resolvedAt('2026-11-01T00:00:01.000Z'), dupOnly, {
       memoryIds: ['a'],
@@ -467,7 +519,7 @@ describe('assembleDeliveryEvidence', () => {
       application: 'observed',
     });
     expect(after).toMatchObject({ status: 'linked', creditedIds: ['a'] });
-    const bothConfirmed = assembleDeliveryEvidence(session, rows, both, [1, 2]);
+    const bothConfirmed = assembleDeliveryEvidence(session, rows, both, { confirms: [1, 2] });
     expect(bothConfirmed.turns[0]?.ids.map((i) => [i.confirmation, i.deliveredAt])).toEqual([['confirmed', numbered]]);
   });
 
@@ -480,10 +532,17 @@ describe('assembleDeliveryEvidence', () => {
       { tenantId: 'default', sessionId: 's1' },
       rows,
       [{ ...candidate(1, 'a', 'emitted'), sourceStore: 'global' }, candidate(2, 'a', 'emitted')],
-      [2],
+      { confirms: [2] },
     );
     expect(got.turns[0]?.ids).toEqual([
-      { memoryId: 'a', outcome: 'emitted', sourceStore: 'local', confirmation: 'confirmed', deliveredAt: T2 },
+      {
+        memoryId: 'a',
+        outcome: 'emitted',
+        sourceStore: 'local',
+        confirmation: 'confirmed',
+        eventId: 2,
+        deliveredAt: T2,
+      },
     ]);
   });
 
@@ -530,9 +589,9 @@ describe('assembleDeliveryEvidence', () => {
 
   it('carries the links it is given and lists none by default', () => {
     const link = { eventId: 3, ts: '2026-10-01T00:00:03.000Z', artifactRef: 'github://github.com/acme/app/pull/7' };
-    expect(assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, events, [], [], [link]).links).toEqual([
-      link,
-    ]);
+    expect(
+      assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, events, [], { links: [link] }).links,
+    ).toEqual([link]);
     expect(assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, events, []).links).toEqual([]);
   });
 });

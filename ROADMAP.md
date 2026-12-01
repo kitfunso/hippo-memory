@@ -2418,6 +2418,8 @@ Slice 3 [built, off by default]: schema v55 adds `tool_use_id` and `failure_id` 
 
 Delivery evidence reader [built]: `readDeliveryEvidence` in `hippo-memory/store-kit` returns one session's delivered memory ids, tool failures and gaps from the ledger on one read snapshot, with no write. Every id reads `emitted` until a later slice books the host's confirmation; the writer, the Ledger port and the recorder are unchanged.
 
+Session evidence writer [built, off by default]: a full `hippo session-end` reads the main transcript and its `subagents/*.jsonl` files and writes, at `ledger_version` 5 with no schema change (v66 holds `artifact_ref` and `confirms_event_id`), one `session-link` row per pull request the session or a sub-agent opened and one `delivery-confirm` row per block the main transcript shows, matched by block hash to the oldest unconfirmed `prompt-submit` or `context` row; a forwarded session end takes the same evidence as `links` and `seen`. `readDeliveryEvidence` reads confirm rows as confirmations and link rows as links, and neither as a turn.
+
 ### Z1d. Trigger-then-gate [experiment; after Z10]
 
 Register a new arm using the current prompt, bounded recent conversational context and task state, alongside scoped path, error class, test identity or command-family triggers. Include indirect references such as continuing a previously agreed approach; do not require an explicit file or error to qualify. A path match alone is not relevance. Freeze query construction, allowed context sources and bounds before scoring. Retrieve a small set and admit it only when the registered gate clears; otherwise inject no additional claims. Applicable pins remain.

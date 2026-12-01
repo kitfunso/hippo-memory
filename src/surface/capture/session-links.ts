@@ -40,23 +40,10 @@ export interface SeenBlock {
   readonly blockHash: string;
 }
 
-function* jsonObjects(jsonl: string): Generator<JsonObject> {
-  for (const raw of jsonl.split('\n')) {
-    if (raw.trim() === '') {
-      continue;
-    }
-    const line = tryParseJson(raw);
-    if (isJsonObject(line)) yield line;
-  }
-}
-
-function* contentBlocks(jsonl: string): Generator<JsonObject> {
-  for (const line of jsonObjects(jsonl)) {
-    const message = line.message;
-    const content = isJsonObject(message) ? message.content : undefined;
-    if (!Array.isArray(content)) continue;
-    for (const block of content) if (isJsonObject(block)) yield block;
-  }
+function contentBlocksOf(line: JsonObject): JsonObject[] {
+  const message = line.message;
+  const content = isJsonObject(message) ? message.content : undefined;
+  return Array.isArray(content) ? content.filter(isJsonObject) : [];
 }
 
 function resultText(content: JsonValue | undefined): string {
@@ -367,34 +354,7 @@ function pullRefs(text: string): string[] {
  * host stays in the ref as its host name, lowercased and without a port, the way the GitHub
  * connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
-  const createLimits = new Map<string, number>();
-  const refs = new Set<string>();
-  for (const block of contentBlocks(jsonl)) {
-    if (block.type === 'tool_use') {
-      const input = block.input;
-      if (
-        (block.name === 'Bash' || block.name === 'PowerShell') &&
-        isJsonString(block.id) &&
-        isJsonObject(input) &&
-        isJsonString(input.command)
-      ) {
-        const limit = createLimit(input.command, block.name);
-        if (limit > 0) createLimits.set(block.id, limit);
-      }
-    } else if (
-      block.type === 'tool_result' &&
-      isJsonString(block.tool_use_id) &&
-      createLimits.has(block.tool_use_id) &&
-      block.is_error !== true
-    ) {
-      const text = resultText(block.content);
-      const found = reportsExistingPull(text) ? [] : pullRefs(text);
-      if (found.length > 0 && found.length <= (createLimits.get(block.tool_use_id) ?? 0)) {
-        for (const ref of found) refs.add(ref);
-      }
-    }
-  }
-  return [...refs];
+  return collected(jsonl).pullRefs();
 }
 
 function promptText(content: JsonValue | undefined): string | null {
@@ -407,7 +367,88 @@ function promptText(content: JsonValue | undefined): string | null {
 }
 
 function hookText(content: JsonValue | undefined): string {
-  return Array.isArray(content) ? content.join('\n') : String(content ?? '');
+  return Array.isArray(content)
+    ? content.filter(isJsonString).join('\n')
+    : isJsonString(content)
+      ? content
+      : '';
+}
+
+export class SessionLinkCollector {
+  private readonly createLimits = new Map<string, number>();
+  private readonly refs = new Set<string>();
+  private readonly seen: SeenBlock[] = [];
+  private promptHash: string | null = null;
+
+  add(raw: string): void {
+    if (raw.trim() === '') return;
+    const line = tryParseJson(raw);
+    if (!isJsonObject(line)) return;
+    for (const block of contentBlocksOf(line)) this.addBlock(block);
+    this.addPromptOrBlock(line);
+  }
+
+  pullRefs(): string[] {
+    return [...this.refs];
+  }
+
+  seenBlocks(): SeenBlock[] {
+    return [...this.seen];
+  }
+
+  private addBlock(block: JsonObject): void {
+    if (block.type === 'tool_use') {
+      const input = block.input;
+      if (
+        (block.name === 'Bash' || block.name === 'PowerShell') &&
+        isJsonString(block.id) &&
+        isJsonObject(input) &&
+        isJsonString(input.command)
+      ) {
+        const limit = createLimit(input.command, block.name);
+        if (limit > 0) this.createLimits.set(block.id, limit);
+      }
+    } else if (
+      block.type === 'tool_result' &&
+      isJsonString(block.tool_use_id) &&
+      this.createLimits.has(block.tool_use_id) &&
+      block.is_error !== true
+    ) {
+      const text = resultText(block.content);
+      const found = reportsExistingPull(text) ? [] : pullRefs(text);
+      if (found.length > 0 && found.length <= (this.createLimits.get(block.tool_use_id) ?? 0)) {
+        for (const ref of found) this.refs.add(ref);
+      }
+    }
+  }
+
+  private addPromptOrBlock(line: JsonObject): void {
+    const attached = isJsonObject(line.attachment) ? line.attachment : undefined;
+    if (line.type === 'user' && !line.isMeta && !line.isCompactSummary) {
+      const message = isJsonObject(line.message) ? line.message : undefined;
+      this.setPrompt(promptText(message?.content));
+    } else if (line.type === 'attachment' && attached?.type === 'queued_command') {
+      this.setPrompt(promptText(attached.prompt));
+    } else if (
+      line.type === 'attachment' &&
+      attached?.type === 'hook_additional_context' &&
+      attached.hookEvent === 'UserPromptSubmit' &&
+      this.promptHash !== null
+    ) {
+      const hash = blockHash(hookText(attached.content));
+      this.seen.push({ promptHash: this.promptHash, blockHash: hash });
+    }
+  }
+
+  private setPrompt(text: string | null): void {
+    if (text !== null) this.promptHash = blockHash(text);
+  }
+}
+
+function collected(jsonl: string): SessionLinkCollector {
+  const collector = new SessionLinkCollector();
+  for (const line of jsonl.split('\n')) collector.add(line);
+  return collector;
 }
 
 /** One pair for each UserPromptSubmit `hook_additional_context` attachment of a Claude Code
@@ -415,29 +456,10 @@ function hookText(content: JsonValue | undefined): string {
  * `blockHash` is the ledger's `emitted_hash`. `promptHash` is the hash of the prompt text the
  * transcript saved; it equals the ledger's `prompt_hash` for a text prompt. An image, attachment
  * or slash-command prompt can differ from the prompt the hook received (the transcript saves the
- * `<command-message>` text for a slash command), and then the `blockHash` values, in order, are the
- * match. Attachments of any other hook event, and any before the first prompt, are left out. */
+ * `<command-message>` text for a slash command), so match a pair to its ledger row by `blockHash`,
+ * never by its place in the list: one prompt can carry several attachments. Attachments of any
+ * other hook event, and any before the first prompt, are left out. An attachment's text is its
+ * string content, or the strings of its array content joined by newlines. */
 export function seenBlockHashes(jsonl: string): SeenBlock[] {
-  const seen: SeenBlock[] = [];
-  let prompt: string | null = null;
-  for (const line of jsonObjects(jsonl)) {
-    const attached = isJsonObject(line.attachment) ? line.attachment : undefined;
-    if (line.type === 'user' && !line.isMeta && !line.isCompactSummary) {
-      const message = isJsonObject(line.message) ? line.message : undefined;
-      prompt = promptText(message?.content) ?? prompt;
-    } else if (line.type === 'attachment' && attached?.type === 'queued_command') {
-      prompt = promptText(attached.prompt) ?? prompt;
-    } else if (
-      line.type === 'attachment' &&
-      attached?.type === 'hook_additional_context' &&
-      attached.hookEvent === 'UserPromptSubmit' &&
-      prompt !== null
-    ) {
-      seen.push({
-        promptHash: blockHash(prompt),
-        blockHash: blockHash(hookText(attached.content)),
-      });
-    }
-  }
-  return seen;
+  return collected(jsonl).seenBlocks();
 }

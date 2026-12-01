@@ -610,7 +610,7 @@ describe('tool-failure rows', () => {
     writeDeliveryEventOnHandle(db, failureEvent({ toolUseId: 'toolu_1', failureId: 3 }));
     const [row] = rows();
     expect([row.ledger_version, row.tool_use_id, row.failure_id]).toEqual([DELIVERY_LEDGER_VERSION, 'toolu_1', 3]);
-    expect(DELIVERY_LEDGER_VERSION).toBe(4);
+    expect(DELIVERY_LEDGER_VERSION).toBe(5);
   });
 
   it('the same tool_use_id twice is a duplicate of the first row and unnumbered', () => {

@@ -13,6 +13,7 @@ import {
   scrubForSharing,
   seenBlockHashes,
   sessionTail,
+  type GitHubItem,
   type SeenBlock,
   type SessionTurn,
 } from '../../src/entry/session-text.js';
@@ -56,6 +57,8 @@ describe('hippo-memory/session-text entry types', () => {
     // @ts-expect-error the transcript is the JSONL text, not a turn list
     typeOnly(() => seenBlockHashes([]));
     expect(githubArtifactRef('acme/api', { kind: 'pull', number: 1 }, undefined)).toBe('github://acme/api/pull/1');
+    expectTypeOf(githubArtifactRef).parameter(1).toEqualTypeOf<GitHubItem>();
+    expectTypeOf<{ kind: 'pull'; number: number }>().toMatchTypeOf<GitHubItem>();
   });
 
   it('the caps keep their literal types', () => {

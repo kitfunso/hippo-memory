@@ -1,7 +1,3 @@
-// A session's end: which store it writes to, when it sleeps, which turns it captures, and the store
-// writes after them (handoff, snapshot close, re-read count); plus the compact-resume read. The
-// hook verbs keep stdin, spawning and the log file.
-
 import * as path from 'node:path';
 import type { HandoffEvidence } from '../base/session/handoff.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
@@ -19,6 +15,7 @@ import { newRowsOn } from './callers.js';
 import { snapshotFields, type WorkingState } from '../base/session/working-state.js';
 import type { Context, ContextWith } from './types.js';
 import type { Ledger } from '../base/ports/store.js';
+import { bookSessionEvidence, type SessionEvidence } from './session-links.js';
 
 /** What closing one ended session needs from the host; the two readers run only when the handoff
  * is written. */
@@ -202,34 +199,20 @@ export function heldLog(write: (line: string) => void): HeldLog {
   };
 }
 
-/** What one session-end run needs from its host: the transcript, the sleep and the capture it
- * runs, and the log it writes. This module decides which store the run writes to, whether sleep
- * runs and which turns are captured. */
 export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }> {
   mode: 'turn' | 'full';
   sessionId: string | null;
   transcriptPath: string | undefined;
-  /** One line to the session-end log; `startFresh` restarts the file. */
   log: (line: string, opts?: { startFresh?: boolean; fields?: LogFields }) => void;
-  /** Where the re-read count's lines wait for sleep. */
   held: HeldLog;
-  /** Sleeps the folder's own store; reports its own failure. True when another sleep held the
-   * store's claim, so this one consolidated nothing. */
   sleep: () => Promise<boolean | void>;
-  /** Imports the session's agent notes into the global store, for a folder that does not sleep
-   * here. */
   importAgentNotes: () => Promise<void>;
   readScan: (log: LineLog) => Scan | null;
-  /** This session's saved place in its transcript: the turns after it, and moving it past
-   * `turns`. */
   cursor: {
     after: (sessionId: string, transcriptPath: string, turns: readonly Turn[]) => readonly Turn[];
     save: (sessionId: string, transcriptPath: string, turns: readonly Turn[]) => void;
   };
-  /** The project the session ran in. */
   currentProject: () => ProjectRef;
-  /** Captures `turns`, or the whole transcript when undefined, into `into`; false when it
-   * failed, having said why. */
   capture: (
     into: Context,
     turns: readonly Turn[] | undefined,
@@ -239,6 +222,7 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
   digest: (scan: Scan | null, key: string, log: LineLog) => Promise<void>;
   workingState: (log: LineLog) => ReturnType<SessionClose['workingState']>;
   evidence: () => HandoffEvidence;
+  sessionEvidence?: (sessionId: string, transcriptPath: string) => Promise<SessionEvidence>;
 }
 
 /** A store that is not hippo.db is its own; hippo.db's reach says whether the folder has one. */
@@ -346,8 +330,24 @@ async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] 
   if (await capture(fresh, fromStart)) w.cursor.save(w.sessionId, w.transcriptPath, scan.turns);
 }
 
-/** Books re-reads, sleeps, captures, digests and closes one ended session of the folder `ctx`
- * names, in that order. */
+async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(
+  ctx: Context,
+  w: SessionEndWork<Turn, Scan>,
+): Promise<string[]> {
+  const { sessionId, transcriptPath, sessionEvidence } = w;
+  if (w.mode !== 'full' || !sessionId || !transcriptPath) return [];
+  if (sessionEvidence === undefined) {
+    return ['skip session evidence: this host reads no transcript evidence'];
+  }
+  try {
+    const evidence = await sessionEvidence(sessionId, transcriptPath);
+    return [(await bookSessionEvidence(ctx, sessionId, evidence)).line];
+  } catch (err) {
+    log.warn(`session-end: session evidence failed: ${errorMessage(err)}`, errorFields(err));
+    return [`session evidence failed: ${errorMessage(err)}`];
+  }
+}
+
 export async function sessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }>(
   ctx: ContextWith<'sessions' | 'reports'>,
   w: SessionEndWork<Turn, Scan>,
@@ -356,9 +356,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
     log.warn(`session-end: re-read count failed: ${errorMessage(err)}`, errorFields(err));
     return [`re-read count failed: ${errorMessage(err)}`];
   });
-  // Sleep starts the log file afresh, so the lines go in after it.
-  w.held.hold(rereadLog);
-  // A folder with neither a project nor a global store must not get one made.
+  w.held.hold([...rereadLog, ...(await bookEndEvidence(ctx, w))]);
   const into = endStore(ctx);
   try {
     if (into === null) {
@@ -376,7 +374,6 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
     w.sessionId || path.basename(w.transcriptPath ?? '', '.jsonl'),
     (line, opts) => w.log(line, opts),
   );
-  // Only this session's snapshot, and only after sleep and capture.
   const closeLog: LineLog = (line, opts) => w.log(line, opts);
   await closeEndedSession(into, {
     sessionId: w.sessionId,

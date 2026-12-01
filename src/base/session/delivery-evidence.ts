@@ -1,23 +1,25 @@
-import type {
-  DeliveryBlockState,
-  DeliveryEventType,
-  DeliverySessionState,
-  DeliveryWriteStore,
+import {
+  isSessionEvidenceEvent,
+  type DeliveryBlockState,
+  type DeliveryEventType,
+  type DeliverySessionState,
+  type DeliveryWriteStore,
 } from './delivery.js';
 
 /** `emitted` is hippo's own record that the block was sent; `confirmed` adds the host's record
  * that the model received it. */
 export type DeliveryConfirmation = 'emitted' | 'confirmed';
 
-/** One memory a turn delivered. `deliveredAt` is the `ts` of the ledger row the id was kept from.
- * A confirmed id keeps the earliest row whose own candidate emitted it and whose event id the host
- * confirmed. Any other id keeps the earliest row that emitted it, else the earliest row that
- * reused it. */
+/** One memory a turn delivered. `eventId` and `deliveredAt` are the id and `ts` of the ledger row
+ * the id was kept from, the numbered row or one of its duplicates. A confirmed id keeps the
+ * earliest row whose own candidate emitted it and whose event id the host confirmed. Any other id
+ * keeps the earliest row that emitted it, else the earliest row that reused it. */
 export interface DeliveredId {
   memoryId: string;
   outcome: 'emitted' | 'reused';
   sourceStore: DeliveryWriteStore;
   confirmation: DeliveryConfirmation;
+  eventId: number;
   deliveredAt: string;
 }
 
@@ -81,9 +83,19 @@ export interface DeliveryCandidateRecord {
   outcome: 'emitted' | 'reused';
 }
 
+/** What the host confirmed, and what the session produced: `confirms` are the ledger event ids
+ * whose block the host showed the model, `links` the artifacts the session created. */
+export interface DeliveryEvidenceOptions {
+  confirms?: readonly number[];
+  links?: readonly SessionLink[];
+}
+
+const isTurnRow = (e: DeliveryEventRecord): boolean =>
+  e.sessionState !== 'subagent' &&
+  e.eventType !== 'tool-failure' &&
+  !isSessionEvidenceEvent(e.eventType);
+
 function turnOfEvents(events: readonly DeliveryEventRecord[]): Map<number, number> {
-  const isTurnRow = (e: DeliveryEventRecord) =>
-    e.sessionState !== 'subagent' && e.eventType !== 'tool-failure';
   const turnOf = new Map<number, number>();
   for (const e of events) if (e.duplicateOf === null && isTurnRow(e)) turnOf.set(e.id, e.id);
   for (const e of events) {
@@ -107,25 +119,26 @@ function failureIdsOfDuplicates(events: readonly DeliveryEventRecord[]): Map<num
 function keepId(
   ids: Map<string, DeliveredId>,
   c: DeliveryCandidateRecord,
-  deliveredAt: string,
+  row: Pick<DeliveryEventRecord, 'id' | 'ts'>,
   confirmed: boolean,
 ): void {
   const held = ids.get(c.memoryId);
   const confirmedHere = c.outcome === 'emitted' && confirmed;
+  const kept = { eventId: row.id, deliveredAt: row.ts };
   if (held === undefined || (held.outcome === 'reused' && c.outcome === 'emitted')) {
     ids.set(c.memoryId, {
       memoryId: c.memoryId,
       outcome: c.outcome,
       sourceStore: c.sourceStore,
       confirmation: confirmedHere ? 'confirmed' : 'emitted',
-      deliveredAt,
+      ...kept,
     });
   } else if (confirmedHere && held.outcome === 'emitted' && held.confirmation === 'emitted') {
     ids.set(c.memoryId, {
       ...held,
       sourceStore: c.sourceStore,
       confirmation: 'confirmed',
-      deliveredAt,
+      ...kept,
     });
   }
 }
@@ -147,7 +160,7 @@ function idsByTurn(
     const turn = turnOf.get(e.id);
     if (turn === undefined) continue;
     const ids = idsOf.get(turn) ?? new Map<string, DeliveredId>();
-    for (const c of byEvent.get(e.id) ?? []) keepId(ids, c, e.ts, confirmed.has(e.id));
+    for (const c of byEvent.get(e.id) ?? []) keepId(ids, c, e, confirmed.has(e.id));
     idsOf.set(turn, ids);
   }
   return idsOf;
@@ -160,17 +173,17 @@ function idsByTurn(
  * and each id appears once per turn. A folded turn keeps the `blockState` of its numbered row, so a
  * row that reused its block can list ids a duplicate emitted. `confirms` are ledger event ids: an
  * id is confirmed only when a row whose own candidate emitted it, the numbered row or a duplicate,
- * is in `confirms`; a reused id is never confirmed. `deliveredAt` of a confirmed id is the `ts` of
- * the earliest row that emitted it and is in `confirms`; any other id takes the `ts` of the
- * earliest row that emitted it, else of the earliest row that reused it. A tool failure whose
- * numbered row holds no failure id takes it from the first duplicate that holds one.
+ * is in `confirms`; a reused id is never confirmed. A confirmed id keeps the earliest row that
+ * emitted it and is in `confirms`; any other id keeps the earliest row that emitted it, else the
+ * earliest row that reused it. A tool failure whose numbered row holds no failure id takes it from
+ * the first duplicate that holds one. `session-link` and `delivery-confirm` rows are never turns;
+ * pass what they say as `links` and `confirms`.
  */
 export function assembleDeliveryEvidence(
   session: { tenantId: string; sessionId: string },
   events: readonly DeliveryEventRecord[],
   candidates: readonly DeliveryCandidateRecord[],
-  confirms: readonly number[] = [],
-  links: readonly SessionLink[] = [],
+  { confirms = [], links = [] }: DeliveryEvidenceOptions = {},
 ): DeliveryEvidence {
   const idsOf = idsByTurn(events, turnOfEvents(events), candidates, new Set(confirms));
   const duplicateFailureIds = failureIdsOfDuplicates(events);
@@ -178,7 +191,7 @@ export function assembleDeliveryEvidence(
   const toolFailures: DeliveryToolFailure[] = [];
   let subagentEvents = 0;
   for (const e of events) {
-    if (e.duplicateOf !== null) continue;
+    if (e.duplicateOf !== null || isSessionEvidenceEvent(e.eventType)) continue;
     if (e.sessionState === 'subagent') {
       subagentEvents += 1;
     } else if (e.eventType === 'tool-failure') {
@@ -206,6 +219,8 @@ export function assembleDeliveryEvidence(
     toolFailures,
     links: [...links],
     subagentEvents,
-    gaps: events.every((e) => e.duplicateOf !== null) ? ['no-ledger-rows'] : [],
+    gaps: events.every((e) => e.duplicateOf !== null || isSessionEvidenceEvent(e.eventType))
+      ? ['no-ledger-rows']
+      : [],
   };
 }

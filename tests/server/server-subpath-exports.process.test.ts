@@ -231,7 +231,6 @@ const STORE_KIT_TYPES = [
   'VectorWrite',
   'VectorWriteResult',
   'VectorWrites',
-  // The session and admin groups (store-groups.ts).
   'Card',
   'CardComment',
   'CardCreate',
@@ -303,6 +302,7 @@ const STORE_KIT_TYPES = [
   'DeliveryConfirmation',
   'DeliveryEventRecord',
   'DeliveryEvidence',
+  'DeliveryEvidenceOptions',
   'DeliveryGap',
   'DeliveryToolFailure',
   'DeliveryTurn',

@@ -92,7 +92,6 @@ describe('caller calls under a foreign environment', () => {
   it("each of the five calls writes only to ctx.tenantId and the body's project", async () => {
     const store = sqliteStore(root);
     const config = loadConfig(root);
-    // As a server root sets it: the store keeps a ledger, so session-end re-reads book there.
     const ledger = { ledger: store.ledger, folderFiles: store.folderFiles, config };
     const ctx: CallerContext = {
       store,
@@ -125,6 +124,9 @@ describe('caller calls under a foreign environment', () => {
     expect(await sessionEndHandoffForCaller(ctx, { ...base, workingState: STATE, evidence })).toEqual({
       handoffWritten: true,
       snapshotsClosed: 1,
+      linksBooked: 0,
+      confirmed: 0,
+      dropped: 0,
     });
 
     withDb((db) => {

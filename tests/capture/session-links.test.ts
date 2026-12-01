@@ -3,7 +3,8 @@ import { createDeliveryRecorder } from '../../src/api/delivery/delivery-recorder
 import type { Ledger } from '../../src/base/ports/store.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { blockHash } from '../../src/base/util/token-text.js';
-import { createdPullRefs, githubArtifactRef, seenBlockHashes } from '../../src/entry/session-text.js';
+import { githubArtifactRef } from '../../src/entry/session-text.js';
+import { createdPullRefs, seenBlockHashes } from '../_helpers/session-link-inputs.js';
 import { parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
 
 const NOT_JSON = 'not json\n{"truncated":\n';

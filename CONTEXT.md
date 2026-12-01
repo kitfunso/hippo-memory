@@ -125,7 +125,9 @@ _Avoid_: usage log, telemetry, cost log
 The optional record of the per-prompt hook, an agent's `hippo context` call, the two compaction
 hooks (`pre-compact` and `compact-resume`), `session-end` and each failure `capture-error` logs: one event per call, and for a
 prompt or context call one row per candidate memory, saying whether it was emitted, reused or
-rejected and why. Ids, hashes, counts and reasons only, never the text. Off by default; kept 90 days.
+rejected and why. A full session end adds a `session-link` row for each pull request the session opened
+and a `delivery-confirm` row for each block its transcript shows it was given. Ids, refs, hashes, counts
+and reasons only, never the text. Off by default; kept 90 days.
 _Avoid_: delivery log, trace, telemetry
 
 **Delivery class**:

@@ -1,5 +1,3 @@
-// The delivery ledger writer: one event and its candidates per write, then the retention prune.
-
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type { OnHandle } from '../runtime/open.js';
 import {
@@ -7,6 +5,7 @@ import {
   isBoundaryEvent,
   type DeliveryEventInput,
 } from '../../../base/session/delivery.js';
+import type { EmittedBlock } from '../../../base/ports/store/ledger.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { placeholders, rowsPerStatement, valuesRows } from '../../../db/sql.js';
 import { chunked } from '../../../base/util/chunked.js';
@@ -71,6 +70,8 @@ const DELIVERY_EVENT_COLUMNS = [
   'elapsed_ms',
   'tool_use_id',
   'failure_id',
+  'artifact_ref',
+  'confirms_event_id',
 ] as const;
 
 function readDuplicateBoundary(db: DatabaseSyncLike, input: DeliveryEventInput): number | null {
@@ -104,10 +105,40 @@ function readDuplicateToolFailure(db: DatabaseSyncLike, input: DeliveryEventInpu
   return row?.id ?? null;
 }
 
+const EVIDENCE_DUPLICATE_SQL = {
+  'session-link': `
+    SELECT id FROM delivery_events
+    WHERE tenant_id = ? AND session_id = ? AND artifact_ref = ? AND turn_seq IS NOT NULL
+    ORDER BY id LIMIT 1
+  `,
+  'delivery-confirm': `
+    SELECT id FROM delivery_events
+    WHERE tenant_id = ? AND session_id = ? AND confirms_event_id = ? AND turn_seq IS NOT NULL
+    ORDER BY id LIMIT 1
+  `,
+} as const;
+
+function readDuplicateEvidence(
+  db: DatabaseSyncLike,
+  input: DeliveryEventInput,
+  type: keyof typeof EVIDENCE_DUPLICATE_SQL,
+): number | null {
+  const key = type === 'session-link' ? input.artifactRef : input.confirmsEventId;
+  if (key === undefined || key === null) return null;
+  // SAFETY: each EVIDENCE_DUPLICATE_SQL statement selects id alone.
+  const row = cachedStatement(db, EVIDENCE_DUPLICATE_SQL[type]).get(
+    input.tenantId,
+    input.sessionId,
+    key,
+  ) as { id: number } | undefined;
+  return row?.id ?? null;
+}
+
 function readDuplicateTurn(db: DatabaseSyncLike, input: DeliveryEventInput): number | null {
   if (input.eventType === 'tool-failure') return readDuplicateToolFailure(db, input);
-  // A boundary has no prompt, and two compactions of one session never start within the window, so
-  // time alone decides.
+  if (input.eventType === 'session-link' || input.eventType === 'delivery-confirm') {
+    return readDuplicateEvidence(db, input, input.eventType);
+  }
   if (isBoundaryEvent(input.eventType)) return readDuplicateBoundary(db, input);
   if (input.hostTurnId !== null) {
     const row = cachedStatement(
@@ -136,7 +167,6 @@ function readDuplicateTurn(db: DatabaseSyncLike, input: DeliveryEventInput): num
     ts: string;
   }>;
   const at = Date.parse(input.ts);
-  // Absolute difference: two hook processes can commit out of ts order.
   return (
     rows.find((r) => Math.abs(Date.parse(r.ts) - at) <= DELIVERY_DUPLICATE_WINDOW_MS)?.id ?? null
   );
@@ -197,6 +227,8 @@ function deliveryEventValues(
     Math.round(input.elapsedMs),
     input.toolUseId ?? null,
     input.failureId ?? null,
+    input.artifactRef ?? null,
+    input.confirmsEventId ?? null,
   ];
 }
 
@@ -281,8 +313,30 @@ function pruneExpired(db: DatabaseSyncLike, eventTs: string, nowMs: number): voi
   pruneRecallTraces(db, cutoff, TRACE_PRUNE_BATCH);
 }
 
-/** One event plus its candidates in one write transaction, then a prune when `prune` is due;
- * fail-soft. The caller must not hold a transaction on `db`. */
+interface InsertedEvent {
+  readonly id: number;
+  readonly duplicateOf: number | null;
+}
+
+function insertDeliveryEvent(db: DatabaseSyncLike, input: DeliveryEventInput): InsertedEvent {
+  const isTurn =
+    input.sessionId !== null && (input.sessionState === 'payload' || input.sessionState === 'env');
+  const duplicateOf = isTurn ? readDuplicateTurn(db, input) : null;
+  const turnSeq = isTurn && duplicateOf === null ? nextTurnSeq(db, input) : null;
+  const values = deliveryEventValues(input, turnSeq, duplicateOf);
+  const id = Number(
+    cachedStatement(
+      db,
+      `
+    INSERT INTO delivery_events (${DELIVERY_EVENT_COLUMNS.join(', ')})
+    VALUES (${placeholders(DELIVERY_EVENT_COLUMNS.length)})
+  `,
+    ).run(...values).lastInsertRowid,
+  );
+  insertDeliveryCandidates(db, id, input);
+  return { id, duplicateOf };
+}
+
 function writeDeliveryEvent(
   db: DatabaseSyncLike,
   input: DeliveryEventInput,
@@ -292,28 +346,10 @@ function writeDeliveryEvent(
     const now = Date.now();
     const pruning = prune.due(now);
     const eventId = withWriteScope(db, 'write_delivery_event', () => {
-      // Missing-session and sub-agent events are not turns of a session, so they get no number and
-      // no duplicate check.
-      const isTurn =
-        input.sessionId !== null &&
-        (input.sessionState === 'payload' || input.sessionState === 'env');
-      const duplicateOf = isTurn ? readDuplicateTurn(db, input) : null;
-      const turnSeq = isTurn && duplicateOf === null ? nextTurnSeq(db, input) : null;
-      const values = deliveryEventValues(input, turnSeq, duplicateOf);
-      const id = Number(
-        cachedStatement(
-          db,
-          `
-        INSERT INTO delivery_events (${DELIVERY_EVENT_COLUMNS.join(', ')})
-        VALUES (${placeholders(DELIVERY_EVENT_COLUMNS.length)})
-      `,
-        ).run(...values).lastInsertRowid,
-      );
-      insertDeliveryCandidates(db, id, input);
+      const { id } = insertDeliveryEvent(db, input);
       if (pruning) pruneExpired(db, input.ts, now);
       return id;
     });
-    // Only after the commit, so a rolled-back prune leaves the next write due.
     if (pruning) prune.pruned(now);
     return eventId;
   } catch (error) {
@@ -359,4 +395,35 @@ export function writeDeliveryEventOnHandle(
   } finally {
     db.exec(`PRAGMA busy_timeout = ${prior}`);
   }
+}
+
+export function writeSessionEvidence(
+  db: DatabaseSyncLike,
+  events: readonly DeliveryEventInput[],
+): number {
+  return withWriteScope(db, 'write_session_evidence', () => {
+    let booked = 0;
+    for (const input of events) {
+      const { duplicateOf } = insertDeliveryEvent(db, input);
+      if (duplicateOf === null) booked += 1;
+    }
+    return booked;
+  });
+}
+
+export function readEmittedBlocks(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+): EmittedBlock[] {
+  // SAFETY: the SELECT names EmittedBlock's two keys, eventId and emittedHash.
+  return cachedStatement(
+    db,
+    `
+    SELECT id AS eventId, emitted_hash AS emittedHash FROM delivery_events
+    WHERE tenant_id = ? AND session_id = ? AND event_type IN ('prompt-submit', 'context')
+      AND session_state IN ('payload', 'env') AND emitted_hash IS NOT NULL
+    ORDER BY ts, id
+  `,
+  ).all(tenantId, sessionId) as EmittedBlock[];
 }
