@@ -161,7 +161,7 @@ function skipHunk(lines, start, header, where) {
   let oldLeft = Number(old);
   let newLeft = Number(fresh);
   let at = start;
-  for (; at < lines.length && (oldLeft > 0 || newLeft > 0); at++) {
+  for (; at < lines.length - 1 && (oldLeft > 0 || newLeft > 0); at++) {
     const mark = lines[at][0] ?? ' ';
     if (mark === '\\') continue;
     if (mark !== ' ' && mark !== '-' && mark !== '+') break;
@@ -177,8 +177,9 @@ function skipHunk(lines, start, header, where) {
 export function patchFiles(patchFile) {
   const file = resolve(patchFile);
   const where = `cannot read ${file}`;
-  const text = readFileSync(file, 'utf8');
-  const lines = (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n').map((line) => line.replace(/\r$/, ''));
+  const lines = readFileSync(file, 'utf8')
+    .split('\n')
+    .map((line) => line.replace(/\r$/, ''));
   const names = new Set();
   for (let at = 0; at < lines.length;) {
     const line = lines[at++];

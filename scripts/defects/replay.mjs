@@ -29,6 +29,7 @@ import {
   readPlants,
   writeLedger,
 } from './ledger.mjs';
+import { raisedIn, testBody } from './test-body.mjs';
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
@@ -177,24 +178,25 @@ function readReport(file) {
   }
 }
 
-function judgePlantFailure(failed, plant) {
+function judgePlantFailure(failed, plant, dest) {
   const messages = failed.errors ?? [];
-  if (messages.join('\n').includes(plant.failure)) return { result: 'FAIL', detail: counterexampleOf(messages) };
+  const body = testBody(join(dest, plant.owner), failed.location);
+  if (!body) return setup('setup', `cannot find the body of "${plant.assertion}" in ${plant.owner}`);
+  const own = messages.filter((_, at) => raisedIn(body, failed.frames?.[at], plant.owner));
+  if (own.join('\n').includes(plant.failure)) return { result: 'FAIL', detail: counterexampleOf(own) };
+  const outside = messages.find((message) => message.includes(plant.failure));
+  if (outside) {
+    return setup('unpinned', `"${plant.failure}" came from outside the body of the pinned test: ${firstLine(outside)}`);
+  }
   return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${firstLine(messages[0])}`);
 }
 
 function shutdownFault(report) {
   const unhandled = report.unhandled ?? [];
   if (unhandled.length > 0) return `vitest caught an error outside any test: ${firstLine(unhandled[0])}`;
-  if (!report.closed) return 'vitest wrote its report but did not shut down';
+  if (!report.closed) return 'vitest wrote its report but did not shut down by itself: it was stopped or timed out';
   const closing = report.closed.errors ?? [];
   return closing.length > 0 ? `vitest failed while it shut down: ${firstLine(closing[0])}` : null;
-}
-
-function hookFault(owner) {
-  const hooked = owner.tests.find((test) => (test.brokenHooks ?? []).length > 0);
-  if (!hooked) return null;
-  return `a ${hooked.brokenHooks[0]} hook of "${hooked.title}" threw: ${firstLine(hooked.errors?.[0])}`;
 }
 
 function runFault(report, owner, plant, exit) {
@@ -204,8 +206,6 @@ function runFault(report, owner, plant, exit) {
   const outside = [...(owner.errors ?? []), ...(owner.suiteErrors ?? [])];
   if ((owner.tests ?? []).length === 0) return `owner test did not load: ${firstLine(outside[0])}`;
   if (outside.length > 0) return `${plant.owner} failed outside its tests: ${firstLine(outside[0])}`;
-  const hooked = hookFault(owner);
-  if (hooked) return hooked;
   const red = owner.tests.some((test) => test.state === 'failed');
   const ended = red ? 'failed' : 'passed';
   const fileEnded = owner.state === ended || (!red && owner.state === 'skipped');
@@ -214,7 +214,7 @@ function runFault(report, owner, plant, exit) {
   return `vitest ended ${report.reason} with exit code ${exit} and ${plant.owner} ${owner.state}, but ${tests}`;
 }
 
-function judge(report, plant, phase, exit) {
+function judge(report, plant, phase, exit, dest) {
   const owner = report.modules?.find((entry) => String(entry.id).replaceAll('\\', '/').endsWith(`/${plant.owner}`));
   const fault = runFault(report, owner, plant, exit);
   if (fault) return setup('setup', fault);
@@ -224,7 +224,7 @@ function judge(report, plant, phase, exit) {
   }
   const checked = phase === 'plant' ? pinned : owner.tests;
   const failed = checked.find((test) => test.state === 'failed');
-  if (failed && phase === 'plant') return judgePlantFailure(failed, plant);
+  if (failed && phase === 'plant') return judgePlantFailure(failed, plant, dest);
   if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.errors) };
   const skipped = pinned.find((test) => test.state !== 'passed');
   return skipped ? setup('setup', `test "${skipped.title}" ${skipped.state}, not run`) : { result: 'PASS', detail: '' };
@@ -241,14 +241,14 @@ function runOwner(dest, plant, phase, timeoutMs) {
   const out = join(dest, `.replay-${phase}.json`);
   rmSync(out, { force: true });
   const vitest = join(dest, 'node_modules', 'vitest', 'vitest.mjs');
-  const args = [vitest, 'run', plant.owner, `--reporter=${REPORTER}`, `--outputFile=${out}`];
+  const args = [vitest, 'run', plant.owner, '--includeTaskLocation', `--reporter=${REPORTER}`, `--outputFile=${out}`];
   const done = run(process.execPath, args, dest, timeoutMs);
   const halted = stopped(done, timeoutMs);
   if (halted) return setup('setup', halted);
   const report = readReport(out);
   return report === null
     ? setup('setup', `vitest wrote no report: ${done.tail}`)
-    : judge(report, plant, phase, done.status);
+    : judge(report, plant, phase, done.status, dest);
 }
 
 function runPlantPhase(ctx, plant) {

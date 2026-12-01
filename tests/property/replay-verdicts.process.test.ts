@@ -131,7 +131,7 @@ const out = process.argv.find((arg) => arg.startsWith('--outputFile=')).slice('-
 const planted = out.endsWith('.replay-plant.json');
 const state = planted ? 'failed' : 'passed';
 const errors = planted ? [${JSON.stringify(`expected 'bad' ${FAILURE}`)}] : [];
-const test = { title: ${JSON.stringify(ASSERTION)}, state, errors, brokenHooks: [] };
+const test = { title: ${JSON.stringify(ASSERTION)}, state, errors };
 const owner = { id: process.cwd() + '/${OWNER_FILE}', state, errors: [], suiteErrors: [], tests: [test] };
 writeFileSync(out, JSON.stringify({ reason: state, unhandled: [], modules: [owner], closed: { errors: [] } }));
 ${end}
@@ -140,32 +140,50 @@ ${end}
 const HUNG_VITEST = fakeVitest('setInterval(() => {}, 1000);');
 const EXIT_TWO_VITEST = fakeVitest('process.exitCode = planted ? 2 : 0;');
 
-const hookThrows = (
-  hook: 'beforeEach' | 'afterEach',
-  message: string,
+const PIN_TEXT = JSON.stringify(`expected 'bad' ${FAILURE}`);
+
+const ownerWith = (
+  hooks: string[],
+  setupCode: string,
+  body = "expect(value()).not.toBe('');",
 ): string => `import { readFileSync } from 'node:fs';
-import { ${hook}, expect, it } from 'vitest';
+import { ${[...hooks, 'expect', 'it'].join(', ')} } from 'vitest';
 
 const value = () => readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim();
+const refuse = (message: string): void => {
+  if (value() !== 'good') throw new Error(message);
+};
 
-${hook}(() => {
-  if (value() !== 'good') throw new Error(${JSON.stringify(message)});
-});
+${setupCode}
 
 it('${ASSERTION}', () => {
-  expect(value()).not.toBe('');
+  ${body}
 });
 `;
 
+const SIBLING_SKIPS = ownerBeside(`import { beforeEach, describe } from 'vitest';
+
+describe('on another platform', () => {
+  beforeEach((ctx) => ctx.skip());
+
+  it('runs only there', () => {
+    expect(true).toBe(false);
+  });
+});`);
+
 const TEARDOWN_CONFIG = "export default { test: { globalSetup: ['tests/property/teardown.mjs'] } };\n";
-const TEARDOWN_THROWS = `import { readFileSync } from 'node:fs';
+const TEARDOWN_TIMER_CONFIG =
+  "export default { test: { globalSetup: ['tests/property/teardown.mjs'], teardownTimeout: 1000 } };\n";
+const teardownThat = (act: string): string => `import { readFileSync } from 'node:fs';
 
 export default function setup() {
   return () => {
-    if (readFileSync('src/value.txt', 'utf8').trim() !== 'good') throw new Error('global teardown broke');
+    if (readFileSync('src/value.txt', 'utf8').trim() !== 'good') ${act};
   };
 }
 `;
+const TEARDOWN_THROWS = teardownThat("throw new Error('global teardown broke')");
+const TEARDOWN_LEAVES_TIMER = teardownThat('setInterval(() => {}, 1000)');
 
 const UNBUILT_OWNER = 'tests/property/unbuilt-owner.test.ts';
 const UNBUILT_TEST = `import { existsSync, readFileSync } from 'node:fs';
@@ -360,21 +378,43 @@ describe('a replay verdict', () => {
   });
 
   it.each([
-    ['beforeEach', 'setup refused the value'],
-    ['beforeEach', `expected 'bad' ${FAILURE}`],
-    ['afterEach', `expected 'bad' ${FAILURE}`],
-  ] as const)('reports a %s that throws "%s" under the plant as a setup error, never as proof', (hook, message) => {
-    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: hookThrows(hook, message) });
+    ['a beforeEach with other text', ownerWith(['beforeEach'], "beforeEach(() => refuse('refused the value'));")],
+    ['a beforeEach', ownerWith(['beforeEach'], `beforeEach(() => refuse(${PIN_TEXT}));`)],
+    ['an afterEach', ownerWith(['afterEach'], `afterEach(() => refuse(${PIN_TEXT}));`)],
+    ['a beforeEach cleanup', ownerWith(['beforeEach'], `beforeEach(() => () => refuse(${PIN_TEXT}));`)],
+    [
+      'an aroundEach',
+      ownerWith(['aroundEach'], `aroundEach(async (runTest) => {\n  await runTest();\n  refuse(${PIN_TEXT});\n});`),
+    ],
+    [
+      'an onTestFinished callback written in the body',
+      ownerWith(['onTestFinished'], '', `onTestFinished(() => refuse(${PIN_TEXT}));\n  expect(value()).not.toBe('');`),
+    ],
+  ])('never counts a failure that %s throws under the plant as proof', (_source, ownerTest) => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest });
     const before = ledgerText(root);
     const { status, report } = replay(root, '--json', '--write');
     const [result] = report.results;
     expect(status).toBe(2);
     expect(result?.verdict).toBe('setup');
     expect(result?.clean.result).toBe('PASS');
-    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'setup' });
-    expect(result?.plant?.detail).toContain(`a ${hook} hook of "${ASSERTION}" threw`);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
     expect(result?.restore).toBeNull();
     expect(ledgerText(root)).toBe(before);
+  });
+
+  it('proves a row when the pinned text comes from a helper the body of the pinned test calls', () => {
+    const ownerTest = ownerWith([], '', `refuse(${PIN_TEXT});`);
+    const { status, report } = replay(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }), '--json');
+    expect(status).toBe(0);
+    expect(report.results[0]?.verdict).toBe('proved');
+  });
+
+  it('proves a row when another test in the owner file skips itself on purpose', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: SIBLING_SKIPS });
+    const { status, report } = replay(root, '--json');
+    expect(status).toBe(0);
+    expect(report.results[0]?.verdict).toBe('proved');
   });
 
   it('reports a pinned test that fails without the pinned text as another failure, never as proof', () => {
@@ -527,6 +567,12 @@ describe('a replay that cannot trust the run of its owner test', () => {
     const extra = { 'vitest.config.mjs': TEARDOWN_CONFIG, 'tests/property/teardown.mjs': TEARDOWN_THROWS };
     const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], extra });
     setupOnPlant(replay(root, '--json'), 'global teardown broke');
+  });
+
+  it('reports a vitest that had to force its exit after a teardown left a timer as a setup error', () => {
+    const extra = { 'vitest.config.mjs': TEARDOWN_TIMER_CONFIG, 'tests/property/teardown.mjs': TEARDOWN_LEAVES_TIMER };
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], extra });
+    setupOnPlant(replay(root, '--json'), 'did not shut down by itself');
   });
 
   it('reports a worker killed after the pinned test passed as a setup error', () => {

@@ -298,6 +298,7 @@ describe('a plant entry', () => {
   it.each([
     ['after its file headers', ''],
     ['inside its hunk', '-good\n'],
+    ['inside its last line', ' good\n-fine\n+fi'],
   ])('is refused when its patch is cut %s, as git apply refuses it', (_where, body) => {
     const headers = 'diff --git a/src/value.txt b/src/value.txt\n--- a/src/value.txt\n+++ b/src/value.txt\n';
     const root = scratch({
