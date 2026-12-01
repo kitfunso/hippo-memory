@@ -372,6 +372,7 @@ describe('decisions store (first-class object)', () => {
       for (const [pickIndex, name] of steps) {
         const replaced = pickIndex < 0 || active.length === 0 ? undefined : active[pickIndex % active.length];
         const weakensMemoryId = named[name];
+        const before = counts();
         const outcome = await save(
           { decisionText: 'use SQLite', supersedesDecisionId: replaced?.id, weakensMemoryId },
           tenant,
@@ -388,6 +389,8 @@ describe('decisions store (first-class object)', () => {
           if (weakensMemoryId !== undefined) stale.add(weakensMemoryId);
           active.push({ id: outcome.saved.id, memoryId: outcome.saved.memoryId! });
         }
+        const wrote = counts().some((count, index) => count !== before[index]);
+        const live = (await loadDecisions(objectsAt(home), tenant, { status: 'active' })).map((d) => d.id);
         const db = openHippoDb(home);
         try {
           const rows = allRows<{ id: string }>(
@@ -396,9 +399,16 @@ describe('decisions store (first-class object)', () => {
             tenant,
             foreign.tenantId,
           );
-          expect({ stale: rows.map((row) => row.id), answer: outcome.answer }).toEqual({
+          expect({
+            stale: rows.map((row) => row.id),
+            answer: outcome.answer,
+            wrote,
+            active: live.sort((a, b) => a - b),
+          }).toEqual({
             stale: [...stale].sort(),
             answer: refused ? 'NotFoundError' : 'saved',
+            wrote: !refused,
+            active: active.map((d) => d.id).sort((a, b) => a - b),
           });
         } finally {
           closeHippoDb(db);

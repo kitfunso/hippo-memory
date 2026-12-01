@@ -37,10 +37,16 @@ describe('legacy index.json and stats.json shapes', () => {
   });
 });
 
-const SCALARS = oneOf([just(null), int(-3, 3), str('ab1', 0, 3), pick([true, false])]);
+type LegacyScalar = null | number | string | boolean;
+type LegacyJson = LegacyScalar | LegacyScalar[] | { [key: string]: LegacyScalar };
+const SCALARS = oneOf<LegacyScalar>([just(null), int(-3, 3), str('ab1', 0, 3), pick([true, false])]);
 const LEGACY_KEYS = ['entries', 'last_retrieval_ids', 'last_trace_id', 'total_remembered', 'consolidation_runs'];
 const LEGACY_BODIES = map(
-  oneOf([SCALARS, arr(SCALARS, 0, 3), map(arr(both(pick(LEGACY_KEYS), SCALARS), 0, 3), Object.fromEntries)]),
+  oneOf<LegacyJson>([
+    SCALARS,
+    arr(SCALARS, 0, 3),
+    map(arr(both(pick(LEGACY_KEYS), SCALARS), 0, 3), Object.fromEntries),
+  ]),
   (value) => JSON.stringify(value),
 );
 

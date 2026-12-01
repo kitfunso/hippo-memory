@@ -207,7 +207,7 @@
         "CHANGELOG: An imported row that a decision or another object links to stays live when its note goes."
       ],
       "state": "proved",
-      "test": "tests/store/project-merge.test.ts",
+      "test": "tests/agent-memories/agent-memories-sync-edges.process.test.ts",
       "plant": "tests/property/plants/D-0020.patch"
     },
     {
@@ -270,7 +270,7 @@
     },
     {
       "id": "D-0027",
-      "behaviour": "Store port:",
+      "behaviour": "A member key's supersede into a shared scope that the instruction check flags is stored framed in that scope instead of held for review, because the store port has no write that holds it.",
       "sources": ["e9763749b", "#1278", "CHANGELOG 3.16.0 Security: Store port:"],
       "state": "listed"
     },
@@ -536,7 +536,7 @@
     },
     {
       "id": "D-0054",
-      "behaviour": "Mirror files are written through a temp file and a rename,",
+      "behaviour": "A crash while a mirror file is written can leave that mirror half-written, because mirrors are written in place instead of through a temp file and a rename.",
       "sources": [
         "40acc0cef",
         "#827",
@@ -556,17 +556,17 @@
     },
     {
       "id": "D-0056",
-      "behaviour": "Index mirror:",
+      "behaviour": "`index.json` is truncated to empty before each rewrite, unlike `stats.json`, so a crash during a rewrite can leave it empty.",
       "sources": ["a5131c883", "#804", "CHANGELOG 1.72.0 Fixed: Index mirror:"],
       "state": "listed"
     },
     {
       "id": "D-0057",
-      "behaviour": "A store rebuilt from its markdown mirror now keeps which memories were superseded, when each became valid, where each was extracted from, and its DAG level and parent. Before, the mirror files left th",
+      "behaviour": "A store rebuilt from its markdown mirror brings superseded memories back as current and loses when each became valid, where each was extracted from, and its DAG level and parent, because the mirror files leave these out.",
       "sources": [
         "53eaade2e",
         "#733",
-        "CHANGELOG 1.71.0 Fixed: A store rebuilt from its markdown mirror now keeps which memories were superseded, when each became valid, where each was extracted from, and its DAG level and parent. Before, the mirror files left th"
+        "CHANGELOG 1.71.0 Fixed: A store rebuilt from its markdown mirror now keeps which memories were superseded, when each became valid, where each was extracted from, and its DAG level and parent."
       ],
       "state": "listed"
     },
@@ -655,7 +655,7 @@
     },
     {
       "id": "D-0067",
-      "behaviour": "A memory restored from an audit repair comes back verified,",
+      "behaviour": "A memory restored from an audit repair keeps the confidence it had, so a later repair judges it and can set it aside again.",
       "sources": [
         "924463ab1",
         "#498",
@@ -695,11 +695,11 @@
     },
     {
       "id": "D-0071",
-      "behaviour": "Dead code and stale comments left by the long-function splits: the `--dry-run` value guard in `hippo invalidate`, an unused flag and variable in `hippo hook`, the unused max velocity in `hippo status`",
+      "behaviour": "Dead code and stale comments left by the long-function splits: the `--dry-run` value guard in `hippo invalidate`, an unused flag and variable in `hippo hook`, the unused max velocity in `hippo status`, a duplicate L2 tenant partition in `buildEntityProfiles`, two extra config loads per `getContext` call, and docs that sat above the wrong function or named old line numbers.",
       "sources": [
         "37cf38465",
         "#475",
-        "CHANGELOG 1.63.0 Fixed: Dead code and stale comments left by the long-function splits: the `--dry-run` value guard in `hippo invalidate`, an unused flag and variable in `hippo hook`, the unused max velocity in `hippo status`"
+        "CHANGELOG 1.63.0 Fixed: Dead code and stale comments left by the long-function splits:"
       ],
       "state": "notabug",
       "reason": "Dead code and stale comments left by the long-function splits; no behaviour changed."
@@ -1094,19 +1094,19 @@
     },
     {
       "id": "D-0118",
-      "behaviour": "Cross-tenant authorization:",
+      "behaviour": "`promote()` promotes a memory to global without checking that it belongs to ctx.tenantId, and `authCreate` takes the tenant from the request body, so a caller can act on another tenant.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Cross-tenant authorization:"],
       "state": "listed"
     },
     {
       "id": "D-0119",
-      "behaviour": "Supersede CAS race:",
+      "behaviour": "Two concurrent `supersede()` calls on one memory both succeed and leave a double supersede chain.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Supersede CAS race:"],
       "state": "listed"
     },
     {
       "id": "D-0120",
-      "behaviour": "MCP cross-tenant outcome poisoning:",
+      "behaviour": "An MCP outcome from one client changes the memories another client recalled, because every client shares one `lastRecalledIds` set.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: MCP cross-tenant outcome poisoning:"],
       "state": "listed"
     },
@@ -1347,7 +1347,7 @@
       "behaviour": "trigram substring index, bounded reads, store runtime",
       "sources": ["f47079ad0", "#1077"],
       "state": "notabug",
-      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. Its one behaviour fix, the store folders that writers made with the default mode before the first open, is row D-0207."
     },
     {
       "id": "D-0155",
@@ -1693,6 +1693,12 @@
       "sources": ["237954284", "#483"],
       "state": "notabug",
       "reason": "A feature with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0207",
+      "behaviour": "Hook, capture, session, spool, dashboard-url and backup writes make `~/.hippo` or a project `.hippo` with the default mode before the store's first open, so the open-time mode check warns on every later open.",
+      "sources": ["f47079ad0", "#1077"],
+      "state": "listed"
     }
   ],
   "intake": [
@@ -1722,6 +1728,18 @@
       "sources": ["2dc661779", "#1356"],
       "state": "notabug",
       "reason": "A performance change. The search matched \"fix review findings\" in its body, and its area change moves one import in worker-ops.ts to its own module with no behaviour change."
+    },
+    {
+      "id": "DI-0004",
+      "behaviour": "The duplicate-candidate sort in sleep (`byCreatedThenId` in `listDuplicateCandidates`) returns 1 when a row is compared with itself, so its comparator is not a total order.",
+      "sources": [
+        "cf63f6f3a",
+        "#1368",
+        "changelog.d/fix-created-then-id-order.md: The duplicate-candidate sort in sleep now compares a row with itself as equal, so its comparator is a total order."
+      ],
+      "state": "proved",
+      "test": "tests/invariants/sort-total-order.test.ts",
+      "plant": "tests/property/plants/DI-0004.patch"
     }
   ]
 }

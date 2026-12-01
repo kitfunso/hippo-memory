@@ -34,6 +34,7 @@ import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { objectsAt } from '../_helpers/objects-at.js';
 import { saveDecision } from '../../src/entry/testing.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 const A = 'Run the schema check before this service deploys.';
 const B = 'Run the schema check and the smoke test before each deploy.';
@@ -182,6 +183,46 @@ describe('agent memory sync: the Added list', () => {
     expect(dormantRows(w.local)).toEqual([]);
     const link = withDb(w.local, (db) => db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decision.id));
     expect(link).toEqual({ memory_id: row.id });
+  });
+
+  it('a row that is pinned or a decision links to loses its tag and stays live when its note goes, any other goes dormant, and each link holds, for any notes', async () => {
+    let run = 0;
+    await forAll(0x1252, 6, arr(both(pick([false, true]), pick([false, true])), 1, 3), async (kinds) => {
+      const tag = `r${run++}`;
+      const texts = kinds.map((_, index) => `${tag} note ${index}: ${A}`);
+      const files = texts.map((text, index) => note(dir, `${tag}-${index}.md`, text));
+      await sync();
+      const imported = new Map(liveRows(w.local).map((e) => [e.content, e]));
+      const ids: string[] = [];
+      const links: { decision: number; memory: string }[] = [];
+      for (const [index, [pinned, backed]] of kinds.entries()) {
+        const row = imported.get(texts[index])!;
+        ids.push(row.id);
+        if (pinned) writeEntry(w.local, { ...row, pinned: true });
+        if (!backed) continue;
+        const decision = await saveDecision(objectsAt(w.local), 30, 'default', {
+          decisionText: `${tag} ship ${index}`,
+        });
+        withDb(w.local, (db) => db.prepare('UPDATE decisions SET memory_id = ? WHERE id = ?').run(row.id, decision.id));
+        links.push({ decision: decision.id, memory: row.id });
+      }
+      files.forEach((file) => unlinkSync(file));
+      await sync();
+      const live = new Map(liveRows(w.local).map((e) => [e.id, e]));
+      const dormant = new Set(dormantRows(w.local).map((d) => d.id));
+      const held = withDb(w.local, (db) =>
+        links.map(({ decision }) => db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decision)),
+      );
+      expect({
+        live: ids.map((id) => live.has(id) && !live.get(id)!.tags.includes(TAG)),
+        dormant: ids.map((id) => dormant.has(id)),
+        links: held,
+      }).toEqual({
+        live: kinds.map(([pinned, backed]) => pinned || backed),
+        dormant: kinds.map(([pinned, backed]) => !pinned && !backed),
+        links: links.map(({ memory }) => ({ memory_id: memory })),
+      });
+    });
   });
 
   it('the parts of a long note that turns unreadable stay', async () => {

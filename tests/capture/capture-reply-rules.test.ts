@@ -526,6 +526,29 @@ describe('capture keeps what a person says in reply', () => {
     });
   });
 
+  it('a rule replaces an unpinned held copy of its project, tagged or not, for any copy', async () => {
+    let run = 0;
+    await forAll(0x1024, 8, both(pick([false, true]), pick(['pnpm', 'yarn', 'bun'])), async ([tagged, tool]) => {
+      const rule = `Use \`${tool}${run++}\` instead of \`npm\``;
+      writeEntry(root, {
+        ...createMemory(rule, {
+          source: 'capture',
+          confidence: 'observed',
+          pinned: false,
+          tags: tagged ? [USER_RULE_TAG] : [],
+        }),
+        originProject: 'project',
+      });
+      await capture([done, user(`${rule}.`)], false);
+      const held = rows()
+        .filter((e) => e.content === rule)
+        .map((e) => `${e.originProject} ${e.pinned} ${e.tags.includes(USER_RULE_TAG)} ${e.supersededBy === null}`);
+      expect({ held: held.sort() }).toEqual({
+        held: [`project false ${tagged} false`, 'project true true true'].sort(),
+      });
+    });
+  });
+
   it('a rule repeated in a later turn capture stays one row', async () => {
     await capture([done, user(PREF)], false);
     await capture([done, user(PREF)], false);

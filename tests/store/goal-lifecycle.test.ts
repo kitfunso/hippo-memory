@@ -145,7 +145,7 @@ describe('goal moves from any tenant', () => {
     let run = 0;
     await forAll(0x1159, 25, both(pick(tenants), ops), async ([holder, list]) => {
       const sessionId = `goal-run-${run++}`;
-      const goal = await goals.push(holder, { tenantId: holder, sessionId, goalName: 'ship it' });
+      const goal = await goals.push(holder, { sessionId, goalName: 'ship it' });
       let status: string = 'active';
       for (const [actor, op] of list) {
         if (op === 'complete') await goals.complete(actor, goal.id, {});

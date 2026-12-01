@@ -174,10 +174,10 @@
     "id": "D-0020",
     "patch": "tests/property/plants/D-0020.patch",
     "files": ["src/store/sqlite/entries/set-aside.ts"],
-    "owner": "tests/store/project-merge.test.ts",
-    "assertion": "keeps live each copy that is pinned or backs an object, and sets every other copy aside, for any copies",
+    "owner": "tests/agent-memories/agent-memories-sync-edges.process.test.ts",
+    "assertion": "a row that is pinned or a decision links to loses its tag and stays live when its note goes, any other goes dormant, and each link holds, for any notes",
     "failure": "to deeply equal { live: [",
-    "build": "none"
+    "build": "dist"
   },
   {
     "id": "D-0021",
@@ -211,8 +211,8 @@
     "patch": "tests/property/plants/D-0024.patch",
     "files": ["src/store/sqlite/capture/captures.ts"],
     "owner": "tests/capture/capture-reply-rules.test.ts",
-    "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
-    "failure": "to deeply equal { count: 2",
+    "assertion": "a rule replaces an unpinned held copy of its project, tagged or not, for any copy",
+    "failure": "to deeply equal { held: [",
     "build": "none"
   },
   {
@@ -222,6 +222,15 @@
     "owner": "tests/core/markdown-mirror-rebuild.test.ts",
     "assertion": "rebuilds with each tag read back whole, commas, quotes and scalar lookalikes included",
     "failure": "to deeply equal { tags: [",
+    "build": "none"
+  },
+  {
+    "id": "DI-0004",
+    "patch": "tests/property/plants/DI-0004.patch",
+    "files": ["src/store/sqlite/consolidation/sleep-scans.ts"],
+    "owner": "tests/invariants/sort-total-order.test.ts",
+    "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
+    "failure": "] to deeply equal []",
     "build": "none"
   }
 ]
