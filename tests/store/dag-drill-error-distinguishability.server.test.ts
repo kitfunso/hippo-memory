@@ -9,7 +9,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -22,10 +22,6 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey, grantScope } from '../../src/store/sqlite/keys/auth.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function safeRmSync(p: string): void {
   try {

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,6 +39,7 @@ import * as api from '../../src/api/index.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { sealCursor } from '../../src/api/audit-cursor.js';
 import { withByteChanged } from '../_helpers/sealed-cursor.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const HOST = '__host__';
 const FAR_FUTURE = '2999-01-01T00:00:00.000Z';
@@ -367,10 +368,6 @@ describe('GET /v1/audit over serve()', () => {
     vi.stubEnv('HIPPO_V1_RPS', '0');
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('answers the same on hippo.db and through the port alone', async () => {
     const onHippoDb = await runServed();
     expect(onHippoDb.map((r) => r.status)).toEqual(SERVED.map(([, , status]) => status));
@@ -559,6 +556,8 @@ describe('GET /v1/audit for a member or viewer', () => {
     onHippoDb = await observeMembers();
     onPort = await observeMembers(portOnlyStore);
   });
+
+  restubBeforeEach(...CLEARED_ENV, 'HIPPO_SKIP_AUTO_INTEGRATIONS', 'HIPPO_V1_RPS', 'HIPPO_HOME');
 
   afterAll(() => {
     vi.unstubAllEnvs();

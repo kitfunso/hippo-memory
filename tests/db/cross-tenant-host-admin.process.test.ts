@@ -75,7 +75,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 describe('member keys read only their own tenant on the audit route', () => {

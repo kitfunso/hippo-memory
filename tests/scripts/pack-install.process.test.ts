@@ -45,7 +45,6 @@ describe('scripts/lib/pack-install.mjs', () => {
     });
     afterEach(() => {
       rmSync(dir, { recursive: true, force: true });
-      vi.unstubAllEnvs();
     });
 
     it('runs it through node with each argument as given, so no shell reads them', () => {

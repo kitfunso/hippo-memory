@@ -233,7 +233,6 @@ describe('graph-recall scope parity: CLI e2e', () => {
     await hippo(cliHome, 'init', '--no-hooks', '--no-schedule', '--no-learn');
   });
   afterEach(() => {
-    vi.unstubAllEnvs();
     // Removed once the test is done, after its session has closed its handles.
     const dir = cliHome;
     onTestFinished(() => removeDir(dir));

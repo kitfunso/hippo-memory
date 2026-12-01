@@ -27,10 +27,6 @@ describe('audit op filter', () => {
     vi.stubEnv('HIPPO_HOME', globalHome);
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   function runAuditList(op: string) {
     if (!existsSync(CLI)) throw new Error(`bin/hippo.js not found at ${CLI} - run \`npm run build\` first`);
     const r = hippoRun(['audit', 'list', '--op', op, '--json'], {

@@ -29,10 +29,6 @@ import {
 } from '../_helpers/fts-recall.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // SAFETY: node:sqlite has no bundled types; `all` takes SQL params and returns the rows.
 const { StatementSync } = createRequire(import.meta.url)('node:sqlite') as {
   StatementSync: { prototype: { all(...params: unknown[]): unknown[] } };

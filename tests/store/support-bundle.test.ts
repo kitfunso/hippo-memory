@@ -25,10 +25,6 @@ import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
 pinClock();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const dirs: string[] = [];
 
 afterEach(() => {

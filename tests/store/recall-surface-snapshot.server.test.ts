@@ -2,7 +2,7 @@
 // and every row the recall writes, over one seeded store with vectors, pinned byte for byte: a ranking change on any
 // surface moves this snapshot, while recall-surface-differences.server.test.ts names which difference it touched.
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { handleRecall } from '../../src/surface/cli/recall.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
@@ -182,10 +182,6 @@ describe('recall surface snapshot', () => {
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
     vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
     callers = createCallerState();
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   // A store per surface: a recall rewrites the rows it returns, and that write would move the next surface's ranks.

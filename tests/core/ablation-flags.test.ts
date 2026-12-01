@@ -29,10 +29,6 @@ import { sharingStores } from '../_helpers/sharing-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // Core no longer reads the environment: each call hands it the flags the test just set.
 // The cuts the stubbed env names, as the entry functions take them.
 const ablation = (): StrengthAblation => ({

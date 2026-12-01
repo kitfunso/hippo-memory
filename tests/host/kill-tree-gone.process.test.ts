@@ -98,7 +98,6 @@ describe.skipIf(WIN32)('killTree starts ps by its full path', () => {
   });
   afterEach(() => {
     process.chdir(home);
-    vi.unstubAllEnvs();
     rmSync(project, { recursive: true, force: true });
   });
 

@@ -35,7 +35,6 @@ beforeEach(() => {
 afterEach(() => {
   stderrSpy.mockRestore();
   vi.useRealTimers();
-  vi.unstubAllEnvs();
 });
 
 describe('log level filtering', () => {

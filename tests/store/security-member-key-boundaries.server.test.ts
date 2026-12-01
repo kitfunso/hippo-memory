@@ -25,10 +25,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const PRIVATE_SCOPE = 'slack:private:CSECRET1';
 const PUBLIC_SCOPE = 'slack:public:CGENERAL';
 const PRIVATE_TEXT = 'zanzibar payroll migration happens friday in the private channel';

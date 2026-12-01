@@ -207,7 +207,6 @@ describe('runCli: --flag=value end-to-end guards', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
   });
 
   it.each([

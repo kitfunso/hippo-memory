@@ -561,7 +561,6 @@ describe('project write gate on outcome, when the request ends', () => {
 
 describe('project write gate on hippo_outcome over /mcp, when the request ends', () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

@@ -7,10 +7,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { rawProvenanceAt } from '../_helpers/report-reads.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const SECRET = 'shhh';
 
 function sign(ts: string, body: string): string {

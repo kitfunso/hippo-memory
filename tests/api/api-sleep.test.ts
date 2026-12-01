@@ -18,7 +18,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { Layer } from '../../src/base/memory/entry.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -34,9 +34,6 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { detailLines } from '../_helpers/sleep-lines.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { apiCtx, writeEntry } = sessionPerTest();
 
 // The 'consolidate' audit op's metadata is always the flat scalar phase-counter

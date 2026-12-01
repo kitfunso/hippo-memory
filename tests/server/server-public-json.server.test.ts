@@ -24,7 +24,6 @@ beforeEach(() => {
 afterEach(async () => {
   await handle?.stop();
   handle = null;
-  vi.unstubAllEnvs();
 });
 
 interface Reply {

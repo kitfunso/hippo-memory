@@ -4,7 +4,6 @@ import { log } from '../../src/base/util/log.js';
 import { bootLimiters } from '../../src/surface/server/rate-limits.js';
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 

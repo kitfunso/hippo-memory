@@ -596,10 +596,6 @@ describe('backfillRepo', () => {
   });
 
   describe('with GITHUB_ENTERPRISE_BARE_REFS_HOST set', () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-    });
-
     it('16. an item an unset-URL run stored under its bare key is skipped, not stored again', async () => {
       const plan = (): FakePlan => ({
         issues: [{ items: [issueItem(1, '2026-05-01T10:00:00Z')], next: null, rateLimit: NO_RATE }],

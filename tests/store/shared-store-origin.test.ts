@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stampOriginProjectForImport } from '../../src/store/sqlite/entries/entry-row.js';
@@ -42,10 +42,6 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 import { both, forAll, pick } from '../_helpers/property.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let tmp: string;
 

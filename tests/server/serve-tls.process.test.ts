@@ -13,10 +13,6 @@ import { waitFor } from '../_helpers/wait-for.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const CLI_PATH = join(process.cwd(), 'dist', 'cli.js');
 
 function der(tag: number, ...parts: Buffer[]): Buffer {

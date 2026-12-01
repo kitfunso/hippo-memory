@@ -22,7 +22,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   env.cleanup();
-  vi.unstubAllEnvs();
 });
 
 function seed(): string {

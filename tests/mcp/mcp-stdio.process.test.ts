@@ -9,10 +9,6 @@ import { parseFrame } from '../../src/surface/mcp/framing.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // ─── parseFrame unit tests ───
 
 describe('parseFrame', () => {

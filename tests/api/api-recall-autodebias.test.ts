@@ -13,7 +13,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { retrieve } from '../../src/api/index.js';
 import { savePrediction } from '../_helpers/save-prediction.js';
@@ -21,9 +21,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { closePrediction } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { apiCtx } = sessionPerTest();
 
 function ctxFor(root: string, subject: string = 'cli'): FullContext {

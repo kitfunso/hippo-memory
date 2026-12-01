@@ -1,7 +1,7 @@
 // `hippo recall` keeps the planning-fallacy hint when no memory matches, as HTTP and MCP do.
 // A prediction outlives its mirror memory, so forgetting the mirrors leaves the class resolvable with nothing to recall.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { handleRecall } from '../../src/surface/cli/recall.js';
 import { forget } from '../../src/api/index.js';
@@ -63,10 +63,6 @@ describe('hippo recall with no matching memory keeps the planning-fallacy hint',
     // A global store that does not exist keeps the recall on the local store alone.
     vi.stubEnv('HIPPO_HOME', join(root, 'no-global'));
     for (const name of ['HIPPO_TENANT', 'HIPPO_AUTODEBIAS']) vi.stubEnv(name, '');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('--json returns no results and still carries planningFallacyHint', async () => {

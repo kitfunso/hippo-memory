@@ -1,6 +1,6 @@
 // A by-id write on another person's personal row answers exactly as a missing id does (D6, F13), the owner still gets through, and no reject sweep reaches another person's row.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { reject, remember, supersede, type Actor, type RejectResult } from '../../src/api/index.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { insertDormantRow, readDormantSnapshot } from '../../src/store/sqlite/dormant/dormant-rows.js';
@@ -80,10 +80,6 @@ beforeEach(() => {
   root = makeRoot('personal-by-id', { config: { embeddings: { enabled: false } } });
   globalRoot = makeRoot('personal-by-id-global');
   vi.stubEnv('HIPPO_HOME', globalRoot);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe("by-id writes on someone else's personal row", () => {

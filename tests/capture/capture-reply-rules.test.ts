@@ -1,6 +1,6 @@
 // A person's reply is their rule only with a rule or preference word; other replies stay unpinned notes.
 // Real SQLite stores in tmp dirs, no mocks.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
@@ -50,10 +50,6 @@ describe('capture keeps what a person says in reply', () => {
     const global = join(scratch, 'global');
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('keeps a reply with no rule word as a note, and leaves the request and a thanks out', async () => {

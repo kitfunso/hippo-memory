@@ -13,10 +13,6 @@ import {
   initHippo,
 } from '../_helpers/pre-compact-e2e.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('hippo compact-resume (SessionStart(compact) injector, real store)', () => {
   let dir: string;
   let env: NodeJS.ProcessEnv;

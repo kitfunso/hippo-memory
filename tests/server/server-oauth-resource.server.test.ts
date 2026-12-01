@@ -47,7 +47,6 @@ beforeEach(() => {
 afterEach(async () => {
   await handle?.stop();
   handle = null;
-  vi.unstubAllEnvs();
 });
 
 type Overrides = Partial<Parameters<typeof serve>[0]>;

@@ -29,10 +29,6 @@ import { saveDecision } from '../../src/entry/testing.js';
 
 const { writeEntry } = sessionPerTest();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 let db: DatabaseSyncLike;
 beforeEach(() => {

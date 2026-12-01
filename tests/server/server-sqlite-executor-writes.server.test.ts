@@ -47,10 +47,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 afterEach(async () => {
   vi.useRealTimers();
   await undoAll();

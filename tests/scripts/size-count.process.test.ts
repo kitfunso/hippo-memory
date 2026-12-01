@@ -41,7 +41,6 @@ describe('scripts/size/count.mjs on a worktree with a conflicted path', () => {
   afterEach(() => {
     rmSync(repo, { recursive: true, force: true });
     rmSync(decoys, { recursive: true, force: true });
-    vi.unstubAllEnvs();
   });
 
   it('counts the path once although the index lists it once per stage', () => {
