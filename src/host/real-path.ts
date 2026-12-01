@@ -2,6 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
+import { Lru } from '../base/util/lru.js';
 
 /** True for a regular file, or a symlink to one; false when the path is missing. */
 export function isFile(p: string): boolean {
@@ -29,4 +30,26 @@ export function realpathOfNearest(p: string): string {
     at = path.dirname(at);
   }
   return path.join(realpathOrResolve(at), ...missing);
+}
+
+interface ResolvedPath {
+  readonly found: string;
+  readonly identity: string;
+}
+
+function folderIdentity(p: string): string {
+  const stat = fs.statSync(p, { throwIfNoEntry: false, bigint: true });
+  return stat === undefined ? '' : `${stat.dev}:${stat.ino}`;
+}
+
+export function checkedRealpaths(capacity: number): (p: string) => string {
+  const seen = new Lru<ResolvedPath>(capacity);
+  return (p) => {
+    const identity = folderIdentity(p);
+    const known = seen.get(p);
+    if (known !== undefined && identity !== '' && known.identity === identity) return known.found;
+    const found = realpathOfNearest(p);
+    seen.set(p, { found, identity });
+    return found;
+  };
 }

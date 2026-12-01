@@ -14,10 +14,11 @@ import {
   type GlobalStores,
   globalStoresFor,
   readerStoresFor,
+  STORE_PATHS_KEPT,
   storeForRequest,
   workerSqliteStore,
 } from './worker-store.js';
-import { realpathOfNearest } from '../../../host/real-path.js';
+import { checkedRealpaths, realpathOfNearest } from '../../../host/real-path.js';
 import { hippoHomeDir } from '../../../host/agent-homes.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import type { RequestStores } from '../../../db/index.js';
@@ -157,8 +158,9 @@ export function sqliteServerRuntime(
   const globalStores = globalStoresFor(store, rules);
   const readers = readerStoresFor(store, rules);
   const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
+  const folderOf = checkedRealpaths(STORE_PATHS_KEPT);
   const writerAt = (root: string): HippoStore & StoreGroups =>
-    own !== undefined && realpathOfNearest(root) === storeDir ? own : globalStores.open(root);
+    own !== undefined && folderOf(root) === storeDir ? own : globalStores.open(root);
   const holder = createStoreHolder(storeDir, store, runtime);
   return {
     storeDir,
