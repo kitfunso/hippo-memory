@@ -65,7 +65,7 @@ With no id, the replay runs every row that holds a plant. Each run copies the fi
 | restore | Run the owner test again on the clean build.                               | PASS                |
 | ledger  | The verdict.                                                               | proved              |
 
-A patch that does not apply, changes no file or changes a protected file, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. It prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A pinned test that fails without the `failure` text prints as `OTHER FAILURE` with the first line of its message, and never counts either. A plant that leaves the pinned test green is `stuck`.
+A patch that does not apply, changes no file or changes a protected file, a build that fails, a pinned title that is missing or a test file that does not load is a setup error. It prints as `PATCH ERROR`, `BUILD ERROR` or `SETUP ERROR`, apart from FAIL, and never counts as proved. A pinned test that fails without the `failure` text prints as `OTHER FAILURE` with the first line of its message, and never counts either. A plant that leaves the pinned test green is `stuck`. The clean and restore phases fail on any failed test in the owner file. A skipped pinned test is a setup error; another test the file skips, such as one that cannot run on Windows or as root, does not count.
 
 Exit code: 0 when every row is proved, 1 when a row is stuck or not proved, 2 on a setup error.
 

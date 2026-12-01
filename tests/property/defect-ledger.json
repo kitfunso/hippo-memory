@@ -1100,7 +1100,7 @@
     },
     {
       "id": "D-0119",
-      "behaviour": "Two concurrent `supersede()` calls on one memory both succeed and leave a double supersede chain.",
+      "behaviour": "Two concurrent `supersede()` calls that both read the old memory before either writes each store a live replacement, and the last write wins the old memory's one `superseded_by` link, so one replacement stays live outside the chain.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Supersede CAS race:"],
       "state": "listed"
     },

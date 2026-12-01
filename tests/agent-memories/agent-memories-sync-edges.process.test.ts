@@ -213,13 +213,16 @@ describe('agent memory sync: the Added list', () => {
       const held = withDb(w.local, (db) =>
         links.map(({ decision }) => db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decision)),
       );
+      const kept = kinds.map(([pinned, backed]) => pinned || backed);
       expect({
-        live: ids.map((id) => live.has(id) && !live.get(id)!.tags.includes(TAG)),
+        live: ids.map((id) => live.has(id)),
         dormant: ids.map((id) => dormant.has(id)),
+        tagged: ids.filter((_, index) => kept[index]).map((id) => live.get(id)?.tags.includes(TAG)),
         links: held,
       }).toEqual({
-        live: kinds.map(([pinned, backed]) => pinned || backed),
-        dormant: kinds.map(([pinned, backed]) => !pinned && !backed),
+        live: kept,
+        dormant: kept.map((stays) => !stays),
+        tagged: kept.filter(Boolean).map(() => false),
         links: links.map(({ memory }) => ({ memory_id: memory })),
       });
     });

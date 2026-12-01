@@ -33,6 +33,25 @@ it('${ASSERTION}', () => {
 });
 `;
 
+const ownerBeside = (other: string): string => `${OWNER_TEST}
+${other}
+`;
+
+const OTHER_SKIPPED = ownerBeside(`it.skip('runs only on another platform', () => {
+  expect(true).toBe(false);
+});`);
+
+const OTHER_FAILS = ownerBeside(`it('fails on its own', () => {
+  expect('other').toBe('fine');
+});`);
+
+const PINNED_SKIPPED = `import { expect, it } from 'vitest';
+
+it.skip('${ASSERTION}', () => {
+  expect(true).toBe(true);
+});
+`;
+
 const OWNER_LINE = OWNER_TEST.split(/\r?\n/)[4] ?? '';
 
 const EDIT_OWNER = `diff --git a/${OWNER_FILE} b/${OWNER_FILE}
@@ -230,6 +249,36 @@ describe('a replay verdict', () => {
     expect(result?.restore?.result).toBe('PASS');
     const row = JSON.parse(ledgerText(root)).rows[0];
     expect(row).toMatchObject({ state: 'proved', plant: 'tests/property/plants/D-9001.patch' });
+  });
+
+  it('proves a row when the owner file skips another test, as a platform skip does', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: OTHER_SKIPPED });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(0);
+    expect(result?.verdict).toBe('proved');
+    expect([result?.clean.result, result?.plant?.result, result?.restore?.result]).toEqual(['PASS', 'FAIL', 'PASS']);
+  });
+
+  it('reports a skipped pinned test as a setup error and runs no plant', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: PINNED_SKIPPED });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.clean).toMatchObject({ result: 'SETUP', kind: 'setup' });
+    expect(result?.clean.detail).toContain(`test "${ASSERTION}"`);
+    expect(result?.plant).toBeNull();
+  });
+
+  it('fails the clean run when another test in the owner file fails, and runs no plant', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: OTHER_FAILS });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(1);
+    expect(result?.verdict).toBe('fail');
+    expect(result?.clean.result).toBe('FAIL');
+    expect(result?.plant).toBeNull();
   });
 
   it('marks a row stuck when the plant leaves the pinned test green', () => {
