@@ -53,6 +53,13 @@ function settledNow<T>(read: () => T): () => T {
   }
 }
 
+interface SteadyScope {
+  readonly runtime: StoreRuntime;
+  readonly checks: SnapshotCheck[];
+}
+
+const steadyScopes = new AsyncLocalStorage<SteadyScope>();
+
 /** The resolved path of a store's hippo.db, the key every per-store record here uses. */
 export function storeKey(hippoRoot: string): string {
   return path.resolve(hippoRoot, 'hippo.db');
@@ -77,7 +84,6 @@ export class StoreRuntime {
   readonly #stats = new Map<string, StatsCounts>();
   readonly #detached = new DetachedSet();
   readonly #steadyReads = new Set<SnapshotCheck[]>();
-  readonly #steadyChain = new AsyncLocalStorage<SnapshotCheck[]>();
 
   constructor(opts: StoreRuntimeOptions = {}) {
     this.sealed = opts.sealed === true;
@@ -101,8 +107,9 @@ export class StoreRuntime {
   }
 
   #enclosingChecks(): SnapshotCheck[] | undefined {
-    const checks = this.#steadyChain.getStore();
-    return checks !== undefined && this.#steadyReads.has(checks) ? checks : undefined;
+    const scope = steadyScopes.getStore();
+    if (scope?.runtime !== this || !this.#steadyReads.has(scope.checks)) return undefined;
+    return scope.checks;
   }
 
   noteSnapshot(held: SnapshotCheck): void {
@@ -114,7 +121,7 @@ export class StoreRuntime {
     for (let run = 0; run < STEADY_RUNS; run++) {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
-      const answer = await this.#steadyChain.run(checks, () => settled(read));
+      const answer = await steadyScopes.run({ runtime: this, checks }, () => settled(read));
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }
@@ -126,7 +133,7 @@ export class StoreRuntime {
     for (let run = 0; run < STEADY_RUNS; run++) {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
-      const answer = this.#steadyChain.run(checks, () => settledNow(read));
+      const answer = steadyScopes.run({ runtime: this, checks }, () => settledNow(read));
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }
