@@ -23,7 +23,7 @@ interface GateParts {
   open: () => void;
 }
 
-function newGate(): GateParts {
+export function newGate(): GateParts {
   let open = () => {};
   const gate = new Promise<void>((resolve) => {
     open = resolve;

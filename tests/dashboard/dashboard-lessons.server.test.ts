@@ -145,6 +145,7 @@ describe('the origin of a row', () => {
     ['auto', 'git-learn', []],
     ['auto', 'auto-promote', []],
     ['auto', 'a-source-nobody-knows', []],
+    ['written', 'promoted:my-project', []],
   ];
 
   beforeAll(() => {
@@ -158,7 +159,7 @@ describe('the origin of a row', () => {
     const rows = byId(page);
 
     SEEDED.forEach(([origin], i) => expect([i, rows[`mem_o_${i}`].origin]).toEqual([i, origin]));
-    expect(page.counts).toEqual({ rule: 1, mistake: 1, written: 5, teammate: 2, auto: 8 });
+    expect(page.counts).toEqual({ rule: 1, mistake: 1, written: 6, teammate: 2, auto: 8 });
     expect(page.total).toBe(SEEDED.length);
   });
 
@@ -169,7 +170,7 @@ describe('the origin of a row', () => {
     expect(fewer.origins).toEqual(['rule', 'mistake', 'written', 'teammate']);
     expect(fewer.rows.every((row) => row.origin !== 'auto')).toBe(true);
     expect(fewer.counts.auto).toBe(8);
-    expect(fewer.total).toBe(9);
+    expect(fewer.total).toBe(10);
     expect(autos.origins).toEqual(['auto']);
     expect(autos.rows.map((row) => row.origin)).toEqual(Array(8).fill('auto'));
     expect(autos.total).toBe(8);
@@ -188,6 +189,7 @@ describe('the origin of a row', () => {
     expect(rows.mem_o_16.sourceWords).toBe('a-source-nobody-knows');
     expect(rows.mem_o_0.sourceWords).toBeNull();
     expect(rows.mem_o_2.sourceWords).toBeNull();
+    expect(rows.mem_o_17.sourceWords).toBeNull();
   });
 
   it('names the project of each row, and a mistake with no failure record has no came-back count', async () => {

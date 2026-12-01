@@ -25,7 +25,7 @@ const ORIGIN =
   `WHEN m.source = 'capture' AND ${FROM_USER} THEN 'rule' ` +
   `WHEN m.source = 'tool-failure' THEN 'mistake' ` +
   `WHEN m.source IN ('cli', 'cli-global', 'decision') OR m.source LIKE 'agent-memory:%' ` +
-  `OR m.source LIKE 'claude-memory:%' THEN 'written' ELSE 'auto' END`;
+  `OR m.source LIKE 'claude-memory:%' OR m.source LIKE 'promoted:%' THEN 'written' ELSE 'auto' END`;
 
 const PAGE_ORDER = `${rankBy('origin', LESSON_ORIGINS)}, times DESC, retrieval_count DESC, created_key DESC, id`;
 

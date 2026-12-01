@@ -28,7 +28,7 @@ interface Refresh {
 
 function useRefresh(panel: Panel<LessonsPage>, route: LessonsRoute, limit: number, key: string): Refresh {
   const [refreshing, setRefreshing] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const busy = useRef(false);
   const latest = useRef({ key, accept: panel.accept });
   useLayoutEffect(() => {
@@ -45,13 +45,13 @@ function useRefresh(panel: Panel<LessonsPage>, route: LessonsRoute, limit: numbe
       .then((page) => {
         if (latest.current.key === started) latest.current.accept(page);
       })
-      .catch((err: Error) => setFailure(errorMessage(err)))
+      .catch((err: Error) => setFailure({ key: started, message: errorMessage(err) }))
       .finally(() => {
         busy.current = false;
         setRefreshing(false);
       });
   }, [days, origins, limit]);
-  return { refreshing, failure, run };
+  return { refreshing, failure: failure?.key === key ? failure.message : null, run };
 }
 
 function Toolbar({ route, refresh }: { route: LessonsRoute; refresh: Refresh }) {

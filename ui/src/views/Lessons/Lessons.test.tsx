@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { type Handler, json } from "../../testing/fixtures";
 import { makeLesson, makeLessonsPage } from "../../testing/lessons";
 import { makeMemory } from "../../testing/memories";
-import { lessonRow, openLessons } from "../../testing/openLessons";
+import { lessonRow, newGate, openLessons } from "../../testing/openLessons";
 
 const mistake = (id: string, cameBack: { times: number; sessions: number } | null) =>
   makeLesson(id, { origin: "mistake", cameBack });
@@ -256,7 +256,7 @@ describe("Lessons: Pin and Forget", () => {
 
     reload.open();
     await waitFor(() => expect(screen.queryByText("lesson m2")).toBeNull());
-    expect(link("m3")).toHaveFocus();
+    await waitFor(() => expect(link("m3")).toHaveFocus());
     expect(document.querySelectorAll("li.ls-row")).toHaveLength(2);
   });
 
@@ -272,10 +272,10 @@ describe("Lessons: Pin and Forget", () => {
       });
       vi.useRealTimers();
       await waitFor(() => expect(screen.queryByText(`lesson ${id}`)).toBeNull());
-      if (next !== null) expect(link(next)).toHaveFocus();
+      if (next !== null) await waitFor(() => expect(link(next)).toHaveFocus());
     }
     expect(await screen.findByText("No lessons in the last 7 days.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Lessons" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Lessons" })).toHaveFocus());
     expect(view.serverRows()).toEqual([]);
   });
 });
@@ -289,7 +289,7 @@ describe("Lessons: Show more", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(screen.getByRole("button", { name: "Loading…" })).toBeEnabled();
     await screen.findByText("lesson m100");
-    expect(link("m51")).toHaveFocus();
+    await waitFor(() => expect(link("m51")).toHaveFocus());
     expect(view.calls.filter((c) => c.startsWith("/api/lessons")).map((c) => /limit=(\d+)/.exec(c)?.[1])).toEqual(["50", "100"]);
 
     within(lessonRow("m60")).getByRole("button", { name: "Forget" }).focus();
@@ -305,7 +305,7 @@ describe("Lessons: Show more", () => {
     const ids = [...document.querySelectorAll("[data-lesson-id]")].map((el) => el.getAttribute("data-lesson-id"));
     expect(ids).toHaveLength(100);
     expect(new Set(ids).size).toBe(100);
-    expect(link("m61")).toHaveFocus();
+    await waitFor(() => expect(link("m61")).toHaveFocus());
   });
 
   it("hides Show more when every row shows and at 500, where it says how to see the rest", async () => {
@@ -417,6 +417,22 @@ describe("Lessons: Refresh", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Refresh failed: boom");
     expect(screen.getByText("lesson w1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+  });
+
+  it("a Refresh that fails after the window changed shows no alert over the new window", async () => {
+    const failing = newGate();
+    const fresh: Handler = (url) =>
+      url.searchParams.has("fresh") ? failing.gate.then(() => json({ error: "boom" }, 500)) : json(makeLessonsPage(fixture()));
+    openLessons(fixture(), { extra: { "/api/lessons": fresh } });
+    await screen.findByText("lesson w1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByRole("button", { name: "Refreshing…" });
+    fireEvent.change(screen.getByLabelText("Window"), { target: { value: "30" } });
+    await waitFor(() => expect(hashNow()).toBe("#/lessons?days=30"));
+    failing.open();
+    await screen.findByRole("button", { name: "Refresh" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("reads again when the tab turns visible and the data is over 30 s old", async () => {
