@@ -2,8 +2,14 @@ import type { MutationReport } from './kill-matrix.mjs';
 
 export interface PlanRow {
   file: string;
+  line: number;
   status: string | null;
-  tests: string[];
+  tests: string[] | null;
+}
+
+export interface Plan {
+  allTests: string[];
+  mutants: PlanRow[];
 }
 
 export interface FolderForecast {
@@ -23,4 +29,4 @@ export interface Forecast {
 
 export function secondsPerFileRun(report: MutationReport): number;
 export function folderOf(file: string): string;
-export function forecast(plan: PlanRow[], options: { perFileSeconds: number; concurrency: number }): Forecast;
+export function forecast(plan: Plan, options: { perFileSeconds: number; concurrency: number }): Forecast;

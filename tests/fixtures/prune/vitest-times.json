@@ -1,14 +1,26 @@
 {
   "testResults": [
     {
+      "name": "C:/work/hippo/tests/store/a.test.ts",
+      "assertionResults": [
+        { "ancestorTitles": ["a"], "title": "one", "duration": 20 },
+        { "ancestorTitles": ["a"], "title": "two", "duration": 30 }
+      ]
+    },
+    {
       "name": "C:/work/hippo/tests/api/b.test.ts",
       "assertionResults": [
         { "ancestorTitles": ["b"], "title": "three", "duration": 50 },
         { "ancestorTitles": ["b"], "title": "four", "duration": 10 },
         { "ancestorTitles": ["b"], "title": "five", "duration": 1 },
+        { "ancestorTitles": ["b"], "title": "six", "duration": 5 },
         { "ancestorTitles": ["b"], "title": "seven", "duration": 2 },
         { "ancestorTitles": ["b"], "title": "seven", "duration": 3 }
       ]
+    },
+    {
+      "name": "C:/work/hippo/tests/store/c.test.ts",
+      "assertionResults": [{ "ancestorTitles": ["c"], "title": "eight", "duration": 40 }]
     }
   ]
 }

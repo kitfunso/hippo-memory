@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  },
+  "projectRoot": "D:/other/hippo",
+  "config": {
+    "ignoreStatic": false,
+    "testFiles": [],
+    "coverageAnalysis": "perTest",
+    "vitest": {
+      "related": false
+    }
+  },
+  "files": {
+    "src/store/sqlite/records/card-rows.ts": {
+      "language": "typescript",
+      "source": "",
+      "mutants": [
+        {
+          "id": "150",
+          "mutatorName": "ArrowFunction",
+          "replacement": "() => undefined",
+          "statusReason": "undefined",
+          "status": "Killed",
+          "static": true,
+          "testsCompleted": 191,
+          "duration": 10173.7848,
+          "killedBy": [
+            "78"
+          ],
+          "coveredBy": [],
+          "location": {
+            "end": {
+              "column": 86,
+              "line": 9
+            },
+            "start": {
+              "column": 28,
+              "line": 9
+            }
+          }
+        }
+      ]
+    }
+  },
+  "testFiles": {
+    "tests/store/cards-goals-conformance.test.ts": {
+      "tests": [
+        {
+          "id": "78",
+          "name": "Cards > creates, claims, beats, blocks, reviews and completes, promoting children whose parents are all done"
+        }
+      ]
+    }
+  }
+}
