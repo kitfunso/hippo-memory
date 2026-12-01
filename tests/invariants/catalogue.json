@@ -6421,11 +6421,11 @@
     "where": "src/store/sqlite/consolidation/sleep-scans.ts:84",
     "status": "bounded",
     "runsOn": "the code",
-    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
-    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order. The grid holds well-formed text. byBytes gives 0 for two different strings that differ only in a lone surrogate, but the store turns a lone surrogate into U+FFFD when it writes a row, so no row read from a store holds one; the same test file pins both facts.",
+    "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs), on a grid of text ids and on a grid where one id of the three is NULL",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater, and the six rows share each tie key in pairs. The check cannot show that the comparator reads a key only through its order. The comparator compares created and id with < and >, which order UTF-16 code units, where SQLite orders the bytes of the text; the two orders differ only when a character above U+FFFF meets one from U+E000 to U+FFFF. memories.id has no NOT NULL, so a NULL id sorts first, as it does in SQLite. Two rows with the same created and a NULL id compare 0, as SQLite ties them; the NULL grid holds one NULL id for each created.",
     "initial": "no store: plain rows built from the grid values and handed to the comparator",
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
-    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit, on both grids, and a NULL id against each text id at the same created",
     "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1"
   },
   {
