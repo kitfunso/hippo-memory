@@ -38,9 +38,24 @@ interface RawTaskState {
 
 const NO_TASK_STATE: RawTaskState = { snapshot: null, handoff: null, events: [] };
 
+export interface SharedTaskState {
+  read?: Promise<RawTaskState>;
+}
+
+function loadRawTaskState(
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+): Promise<RawTaskState> {
+  const shared = opts.sharedTaskState;
+  if (shared === undefined) return readRawTaskState(ctx, opts, plan);
+  shared.read ??= readRawTaskState(ctx, opts, plan);
+  return shared.read;
+}
+
 // Keyed on the RAW snapshot: a scope-hidden active session must not fall through to another
 // session's ambient handoff.
-async function loadRawTaskState(
+async function readRawTaskState(
   ctx: Context,
   opts: ContextOptions,
   plan: ContextPlan,

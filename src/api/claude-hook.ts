@@ -3,6 +3,7 @@ import { strengthOf } from './types.js';
 import type { ContextOptions, ContextResult } from './context/context-types.js';
 import { assembleContext, DEFAULT_CONTEXT_BUDGET } from './context/context.js';
 import { contextCost } from './context/context-render.js';
+import type { SharedTaskState } from './context/context-task-state.js';
 import { flushDeliveryRecorder, ledgerReachOf, startDeliveryRecorder } from './ledger-db.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
@@ -77,8 +78,11 @@ async function hookText(
     return '';
   }
   const now = ctx.infra.clock();
-  const options = (prompt: string | undefined): ContextOptions =>
-    hookOptions(turn, session, now, prompt);
+  const sharedTaskState: SharedTaskState = {};
+  const options = (prompt: string | undefined): ContextOptions => ({
+    ...hookOptions(turn, session, now, prompt),
+    sharedTaskState,
+  });
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
   const recallOn =
     turn.recall.on &&
