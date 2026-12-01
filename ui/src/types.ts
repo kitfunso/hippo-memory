@@ -157,6 +157,28 @@ export interface ForgetResult {
   id: string;
 }
 
+export type LessonOrigin = 'rule' | 'mistake' | 'written' | 'teammate' | 'auto';
+
+export interface LessonRow extends MemoryRow {
+  origin: LessonOrigin;
+  sourceWords: string | null;
+  projectKey: string;
+  projectName: string;
+  created: string;
+  cameBack: { times: number; sessions: number } | null;
+}
+
+export interface LessonsPage {
+  snapshotId: number;
+  days: 7 | 30;
+  origins: LessonOrigin[];
+  counts: Record<LessonOrigin, number>;
+  mistakes: { total: number; linked: number; cameBack: number };
+  rows: LessonRow[];
+  total: number;
+  limit: number;
+}
+
 // W2c board view: mirrors src/base/records/card.ts field for field, same nullability.
 export type CardStatus = "backlog" | "ready" | "running" | "blocked" | "review" | "done" | "shelved";
 

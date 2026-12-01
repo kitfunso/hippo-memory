@@ -1,10 +1,10 @@
-import { type ReactNode, type RefObject, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { type Chip, errorMessage, fetchOverview } from "../../api/client";
 import type { Overview } from "../../types";
 import { HOME_CAMERA } from "./canvas/camera";
 import type { TipHandle } from "./Tip";
 import type { TreemapMemory } from "./Treemap";
-import { type Panel, type SnapshotClock, usePanelCore, useSnapshotClockState } from "./usePanel";
+import { type Panel, type SnapshotClock, usePanelCore, useSnapshotClockState, useStaleRefetch } from "./usePanel";
 import { type SearchState, useSearch } from "./useSearch";
 
 export type Range = 7 | 30 | 90;
@@ -14,9 +14,6 @@ export interface Intent {
   key: string;
   chip: Chip;
 }
-
-/** Visible-tab refetch threshold: data older than this is reloaded when the tab returns. */
-export const STALE_MS = 30_000;
 
 export interface HealthValue {
   clock: SnapshotClock;
@@ -66,21 +63,7 @@ export function HealthProvider({ enabled, children }: { enabled: boolean; childr
       });
   }, [accept]);
 
-  const stamp = useRef(fetchedAt);
-  // Layout effect, so the stamp is current before a visibility event can follow the paint that showed the data.
-  useLayoutEffect(() => {
-    stamp.current = fetchedAt;
-  }, [fetchedAt]);
-  useEffect(() => {
-    if (!enabled) return;
-    const stale = () => stamp.current > 0 && Date.now() - stamp.current > STALE_MS;
-    if (stale()) reload();
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && stale()) reload();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [enabled, reload]);
+  useStaleRefetch(fetchedAt, reload, enabled);
 
   const value = useMemo<HealthValue>(
     () => ({ clock, overview, range, setRange, refresh, refreshing, search, notice, setNotice, tip, treemap, intent }),
