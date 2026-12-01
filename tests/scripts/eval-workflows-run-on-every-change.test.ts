@@ -101,7 +101,9 @@ function unpinned(jobs: Record<string, EvalJob>, allowed: Exception[]): string[]
     const found = (jobs[job].steps ?? []).filter((s) => s.id === step.id);
     if (found.length !== 1) return [`${job} / id ${step.id}: found ${found.length} times, expected once`];
     if (isDeepStrictEqual(found[0], step)) return [];
-    return [`${job} / id ${step.id}: differs from the approved step, which is ${JSON.stringify(found[0])}`];
+    return [
+      `${job} / id ${step.id}: differs from the approved step; approved ${JSON.stringify(step)}, actual ${JSON.stringify(found[0])}`,
+    ];
   });
 }
 
@@ -256,6 +258,13 @@ describe('the allowed list of if conditions', () => {
     const jobs = jobsOf('jobs:', '  top:', '    steps:', ...lines);
     expect(unpinned(jobs, [LINUX])).toEqual([expect.stringContaining('top / id temp: differs from the approved step')]);
     expect(unreviewed(jobs, 'top', [LINUX]).length).toBe(lines.some((line) => line.includes('if:')) ? 1 : 0);
+  });
+
+  it('shows the approved step and the actual step, each under its own label', () => {
+    const jobs = jobsOf('jobs:', '  top:', '    steps:', ...tempStep('        shell: bash'));
+    expect(unpinned(jobs, [LINUX])).toEqual([
+      `top / id temp: differs from the approved step; approved ${JSON.stringify(APPROVED)}, actual ${JSON.stringify({ ...APPROVED, shell: 'bash' })}`,
+    ]);
   });
 
   it('pins a step that uses an action to its with values', () => {
