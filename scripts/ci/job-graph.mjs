@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { isMainModule } from '../lib/is-main-module.mjs';
 
@@ -8,12 +8,28 @@ const UNKNOWN = Symbol('unknown');
 const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|(\d+(?:\.\d+)?))/y;
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
+const MATRIX_REF = /^\s*matrix((?:\.[\w-]+)+)\s*$/;
+const BY_EVENT =
+  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
+const BY_EVENT_FORM = "${{ fromJSON(github.event_name == '<event>' && '<json>' || '<json>') }}";
 const LITERALS = { true: true, false: false, null: null };
-const KEEPS_RUNNING = /\b(?:always|failure|cancelled)\(\)/;
+const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
+const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
+const STRATEGY_KEYS = ['fail-fast', 'matrix'];
+const NO_STATUS = Object.freeze({ called: false, values: {} });
 
 const known = (v) => v !== UNKNOWN;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const truthy = (v) => v !== false && v !== 0 && v !== '' && v != null;
+const isMap = (v) => v instanceof Object && !Array.isArray(v);
+
+function within(where, fn) {
+  try {
+    return fn();
+  } catch (error) {
+    throw new Error(`${where}: ${error.message}`, { cause: error });
+  }
+}
 
 const SCENARIOS = {
   pull_request: { event: 'pull_request', fires: (on) => 'pull_request' in on },
@@ -45,14 +61,28 @@ function tokenize(source) {
   return tokens;
 }
 
-function call(name, args) {
-  const fn = name.toLowerCase();
-  if (fn === 'always' || fn === 'success') return true;
-  if (fn === 'fromjson' && known(args[0])) return JSON.parse(String(args[0]));
-  return UNKNOWN;
+function statusChecks(needs) {
+  const states = needs.map((need) => need.status);
+  const success = states.includes('skipped') ? false : states.includes('conditional') ? UNKNOWN : true;
+  const failure = needs.some((need) => need.live) ? UNKNOWN : false;
+  return { called: false, values: { always: true, success, failure, cancelled: UNKNOWN } };
 }
 
-function evaluate(source, lookup) {
+function call(name, args, status) {
+  const fn = name.toLowerCase();
+  if (Object.hasOwn(status.values, fn)) {
+    if (args.length) throw new Error(`${name}() takes no argument`);
+    status.called = true;
+    return status.values[fn];
+  }
+  if (fn === 'fromjson') {
+    if (args.length !== 1 || !known(args[0])) throw new Error('fromJSON needs one value that the file knows');
+    return JSON.parse(String(args[0]));
+  }
+  throw new Error(`the function ${name} is outside what this script reads`);
+}
+
+function evaluate(source, lookup, status = NO_STATUS) {
   const tokens = tokenize(source);
   let at = 0;
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
@@ -72,13 +102,13 @@ function evaluate(source, lookup) {
     }
     if (t.op === '!') return ((v) => (known(v) ? !truthy(v) : UNKNOWN))(primary());
     if (!t.id) throw new Error(`the expression ${source} has a stray ${t.op}`);
-    if (!op('(')) return t.id in LITERALS ? LITERALS[t.id] : lookup(t.id);
+    if (!op('(')) return Object.hasOwn(LITERALS, t.id) ? LITERALS[t.id] : lookup(t.id);
     const args = [];
     while (!op(')')) {
       args.push(orExpr());
       op(',');
     }
-    return call(t.id, args);
+    return call(t.id, args, status);
   };
   const eq = () => {
     let left = primary();
@@ -103,72 +133,178 @@ function evaluate(source, lookup) {
   return value;
 }
 
-function evaluateField(field, lookup) {
-  const wrapped = WRAPPED.exec(String(field));
-  return wrapped ? evaluate(wrapped[1], lookup) : field;
+function matrixPath(template, expr) {
+  const path = MATRIX_REF.exec(expr)?.[1];
+  if (!path) throw new Error(`the name ${template} holds ${expr.trim()}, and a name reads only matrix.<key>`);
+  return path;
 }
 
-function render(template, lookup) {
+function checkName(template) {
+  for (const [, expr] of template.matchAll(TEMPLATE)) matrixPath(template, expr);
+}
+
+function renderName(template, combo) {
   return template.replace(TEMPLATE, (whole, expr) => {
-    const v = evaluate(expr, lookup);
-    return known(v) ? String(v) : whole;
+    const path = matrixPath(template, expr);
+    const v = path
+      .slice(1)
+      .split('.')
+      .reduce((o, k) => (isMap(o) ? o[k] : undefined), combo);
+    if (v === undefined || v instanceof Object) {
+      throw new Error(`the name ${template} reads matrix${path}, which is not a plain value of the matrix`);
+    }
+    return String(v);
   });
 }
 
-function contextOf(event, combo) {
+function contextOf(event, needs) {
   return (path) => {
     if (path === 'github.event_name') return event;
-    const [root, ...rest] = path.split('.');
-    if (root !== 'matrix' || !combo) return UNKNOWN;
-    const v = rest.reduce((o, k) => (o instanceof Object ? o[k] : undefined), combo);
-    return v === undefined ? UNKNOWN : v;
+    if (path === 'github.ref') return UNKNOWN;
+    const need = NEEDS_VALUE.exec(path)?.[1];
+    if (need !== undefined && needs.includes(need)) return UNKNOWN;
+    throw new Error(`the context ${path} is outside what this script reads here`);
   };
 }
 
-function axisValues(value, lookup, key) {
-  const list = evaluateField(value, lookup);
-  if (!Array.isArray(list)) throw new Error(`matrix axis ${key} does not resolve to a list`);
+const NO_LIST = Object.freeze({ list: [] });
+
+function matrixSource(matrix, key, what) {
+  const raw = matrix[key];
+  const byEvent = Array.isArray(raw) ? null : BY_EVENT.exec(WRAPPED.exec(String(raw))?.[1] ?? '');
+  if (byEvent) return { what, parts: byEvent.slice(1).map((part) => part.replaceAll("''", "'")) };
+  if (JSON.stringify(raw).includes('${{')) {
+    throw new Error(`${what} holds an expression, and this script reads only a list or ${BY_EVENT_FORM}`);
+  }
+  if (!Array.isArray(raw)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
+  return { what, list: raw };
+}
+
+function matrixList({ what, list, parts }, event) {
+  if (!parts) return list;
+  const [on, first, second] = parts;
+  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event ? first : second));
+  if (!Array.isArray(decoded)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
+  return decoded;
+}
+
+function checkMaps(list, what) {
+  if (!list.every(isMap)) throw new Error(`${what} holds an entry that is not a map`);
   return list;
 }
 
-function expandMatrix(strategy, event) {
-  const lookup = contextOf(event, null);
-  const matrix = evaluateField(strategy?.matrix, lookup);
-  if (!matrix) return [null];
-  if (!(matrix instanceof Object)) throw new Error('a matrix does not resolve to an object');
+function matrixMaps(source, event) {
+  return checkMaps(matrixList(source, event), source.what);
+}
+
+function readMatrix(strategy) {
+  if (strategy === undefined) return null;
+  if (!isMap(strategy)) throw new Error('the strategy is not a map');
+  const other = Object.keys(strategy).find((k) => !STRATEGY_KEYS.includes(k));
+  if (other) throw new Error(`the strategy key ${other} is outside what this script reads`);
+  if (strategy.matrix === undefined) return null;
+  const matrix = strategy.matrix;
+  if (!isMap(matrix)) throw new Error('the matrix is not a map');
   const keys = Object.keys(matrix).filter((k) => k !== 'include' && k !== 'exclude');
+  const maps = (key) => {
+    if (!Object.hasOwn(matrix, key)) return NO_LIST;
+    const source = matrixSource(matrix, key, `the matrix ${key}`);
+    if (source.list) checkMaps(source.list, source.what);
+    return source;
+  };
+  return {
+    axes: keys.map((key) => [key, matrixSource(matrix, key, `the matrix axis ${key}`)]),
+    excluded: maps('exclude'),
+    included: maps('include'),
+  };
+}
+
+function resolveMatrix(read, event) {
+  if (!read) return null;
+  return {
+    axes: read.axes.map(([key, source]) => [key, matrixList(source, event)]),
+    excluded: matrixMaps(read.excluded, event),
+    included: matrixMaps(read.included, event),
+  };
+}
+
+function expandMatrix(read) {
+  if (!read) return [null];
+  const keys = read.axes.map(([key]) => key);
   let combos = keys.length ? [{}] : [];
-  for (const key of keys) {
-    const values = axisValues(matrix[key], lookup, key);
+  for (const [key, values] of read.axes) {
+    if (values.length === 0) throw new Error(`the matrix axis ${key} has no value`);
     combos = combos.flatMap((c) => values.map((v) => ({ ...c, [key]: v })));
   }
-  const excluded = evaluateField(matrix.exclude, lookup) ?? [];
-  combos = combos.filter((c) => !excluded.some((ex) => Object.entries(ex).every(([k, v]) => equal(c[k], v))));
+  combos = combos.filter((c) => !read.excluded.some((ex) => Object.entries(ex).every(([k, v]) => equal(c[k], v))));
   const original = [...combos];
-  for (const inc of evaluateField(matrix.include, lookup) ?? []) {
+  for (const inc of read.included) {
     const hits = keys.length ? original.filter((c) => keys.every((k) => !(k in inc) || equal(c[k], inc[k]))) : [];
     if (hits.length === 0) combos.push({ ...inc });
     else for (const hit of hits) Object.assign(hit, inc);
   }
+  if (combos.length === 0) throw new Error('the matrix expands to no job');
   return combos;
 }
 
 const worst = (a, b) =>
   a === 'skipped' || b === 'skipped' ? 'skipped' : a === 'conditional' || b === 'conditional' ? 'conditional' : 'run';
 
-function ifStatus(field, lookup) {
-  if (field === undefined) return 'run';
-  const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup);
-  return !known(v) ? 'conditional' : truthy(v) ? 'run' : 'skipped';
+function ifStatus(field, lookup, needs) {
+  const implicit = needs.map((need) => need.status).reduce(worst, 'run');
+  if (field === undefined) return implicit;
+  const status = statusChecks(needs);
+  const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup, status);
+  const result = !known(v) ? 'conditional' : truthy(v) ? 'run' : 'skipped';
+  return status.called ? result : worst(result, implicit);
 }
 
-function nameOf(id, job, combo, lookup) {
-  if (job.name) return render(String(job.name), lookup);
-  return combo ? `${id} (${Object.values(combo).join(', ')})` : id;
+function localWorkflow(uses, root) {
+  if (uses === undefined) return null;
+  const file = LOCAL_WORKFLOW.exec(String(uses))?.[1];
+  if (!file) throw new Error(`uses ${uses}, and this script reads only ./${WORKFLOWS}/<file>`);
+  if (!existsSync(`${root}/${WORKFLOWS}/${file}`)) throw new Error(`uses ${uses}, which is not a file`);
+  return file;
 }
+
+function nameOf(id, job, combo) {
+  if (job.name) return renderName(String(job.name), combo);
+  if (!combo) return id;
+  const values = Object.values(combo);
+  if (values.some((v) => v instanceof Object)) throw new Error('a matrix with a list or map value needs a name');
+  return `${id} (${values.join(', ')})`;
+}
+
+function needIdsOf(job, jobs) {
+  const ids = [job.needs ?? []].flat();
+  const missing = ids.find((need) => !Object.hasOwn(jobs, need));
+  if (missing !== undefined) throw new Error(`needs ${missing}, which is not a job of this workflow`);
+  return ids;
+}
+
+function planJob(job, { root, event, needIds, needs, outer, prefix, id }) {
+  const local = localWorkflow(job.uses, root);
+  const status = worst(ifStatus(job.if, contextOf(event, needIds), needs), outer);
+  if (job.name) checkName(String(job.name));
+  const matrix = readMatrix(job.strategy);
+  if (status === 'skipped') return [{ name: prefix + id, status, local }];
+  return expandMatrix(resolveMatrix(matrix, event)).map((combo) => ({
+    name: prefix + nameOf(id, job, combo),
+    status,
+    local,
+  }));
+}
+
+const callStatus = (called) =>
+  called.some((entry) => entry.status === 'run')
+    ? 'run'
+    : called.some((entry) => entry.status === 'conditional')
+      ? 'conditional'
+      : 'skipped';
 
 function workflowJobs(root, file, event, outer = 'run', prefix = '') {
-  const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs ?? {};
+  const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs;
+  if (!isMap(jobs) || Object.keys(jobs).length === 0) throw new Error(`${file} has no jobs`);
   const memo = new Map();
   const resolve = (id) => {
     if (!memo.has(id)) memo.set(id, jobEntries(id));
@@ -176,23 +312,27 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
   };
   const jobEntries = (id) => {
     const job = jobs[id];
-    const needs = [job.needs ?? []].flat().map((need) => resolve(need).status);
-    const gate = KEEPS_RUNNING.test(String(job.if ?? '')) ? 'run' : needs.reduce(worst, 'run');
+    const where = `${file} job ${id}`;
+    const needIds = within(where, () => needIdsOf(job, jobs));
+    const needs = needIds.map((need) => resolve(need));
+    const plan = within(where, () => planJob(job, { root, event, needIds, needs, outer, prefix, id }));
     const statuses = [];
-    const entries = expandMatrix(job.strategy, event).flatMap((combo) => {
-      const lookup = contextOf(event, combo);
-      const status = [ifStatus(job.if, lookup), gate, outer].reduce(worst);
-      const name = prefix + nameOf(id, job, combo, lookup);
-      const local = String(job.uses).startsWith('./') ? job.uses.split('/').pop() : null;
-      statuses.push(status);
-      return local ? workflowJobs(root, local, event, status, `${name} / `) : [{ name, status }];
+    const entries = plan.flatMap(({ name, status, local }) => {
+      if (!local) {
+        statuses.push(status);
+        return [{ name, status }];
+      }
+      const called = workflowJobs(root, local, event, status, `${name} / `);
+      statuses.push(callStatus(called));
+      return called;
     });
-    const status = statuses.every((s) => s === 'run')
-      ? 'run'
-      : statuses.every((s) => s === 'skipped')
-        ? 'skipped'
+    const status = statuses.every((s) => s === 'skipped')
+      ? 'skipped'
+      : statuses.every((s) => s === 'run')
+        ? 'run'
         : 'conditional';
-    return { entries, status };
+    const live = entries.some((entry) => entry.status !== 'skipped') || needs.some((need) => need.live);
+    return { entries, status, live };
   };
   return Object.keys(jobs).flatMap((id) => resolve(id).entries);
 }
@@ -223,7 +363,7 @@ export function jobGraph(root = '.') {
 
 export function missingJobs(expected, runJobs) {
   const byName = new Map(runJobs.map((j) => [j.name, j.conclusion]));
-  return expected.filter((name) => !byName.has(name) || byName.get(name) === 'skipped');
+  return expected.filter((name) => !byName.has(name) || ['skipped', 'cancelled'].includes(byName.get(name)));
 }
 
 function option(name) {
