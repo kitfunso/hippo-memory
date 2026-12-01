@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { currentMachine } from '../../src/infra/machine.js';
 import { sqliteServerRuntime } from '../../src/store/sqlite/runtime/server-runtime.js';
+import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { globalStoresFor, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore, type MadeStore } from '../_helpers/make-root.js';
 import { onDb } from '../_helpers/store-worker-server.js';
 import { trySymlink } from '../_helpers/symlink.js';
 
@@ -24,6 +26,14 @@ function linkTo(root: string, label: string): string | null {
 function retarget(link: string, root: string): void {
   unlinkSync(link);
   trySymlink(root, link, 'junction');
+}
+
+function storeInRepo(label: string, origin: string): MadeStore {
+  const made = makeStore(label);
+  const { base } = made;
+  mkdirSync(join(base, '.git'));
+  writeFileSync(join(base, '.git', 'config'), `[remote "origin"]\n\turl = ${origin}\n`);
+  return made;
 }
 
 function armsIn(root: string, session: string): number {
@@ -77,6 +87,47 @@ describe('the store pools a server opens on one hippo.db', () => {
     try {
       retarget(link, makeRoot('reach-moved-home'));
       expect(runtime.reachOf(false, {}).global?.root).toBe(realpathSync.native(home));
+    } finally {
+      await runtime.close(0);
+    }
+  });
+
+  it('names projects by the remote rule of the global store a server started with after the HIPPO_HOME link moves', async ({
+    skip,
+  }) => {
+    const home = makeRoot('rule-home');
+    const link = linkTo(home, 'rule-home-link');
+    if (link === null) return skip('this machine cannot make a folder link');
+    vi.stubEnv('HIPPO_HOME', link);
+    const { base: project, root } = storeInRepo('rule-served', 'https://github.com/acme/moved-rule');
+    const runtime = sqliteServerRuntime(root);
+    try {
+      retarget(link, makeRoot('rule-moved-home', { config: { projectIdentity: { remote: false } } }));
+      expect({
+        server: runtime.host.projectIdentity(project).name,
+        worker: (await runtime.store.folderFiles?.home())?.project.name,
+        globalRoot: currentMachine(runtime.host).globalRoot(),
+      }).toEqual({
+        server: 'github.com/acme/moved-rule',
+        worker: 'github.com/acme/moved-rule',
+        globalRoot: realpathSync.native(home),
+      });
+    } finally {
+      await runtime.close(0);
+    }
+  });
+
+  it('gives the hook readers of a store the caller gave the remote rule the server started with', async ({ skip }) => {
+    const home = makeRoot('given-rule-home');
+    const link = linkTo(home, 'given-rule-home-link');
+    if (link === null) return skip('this machine cannot make a folder link');
+    vi.stubEnv('HIPPO_HOME', link);
+    const { root } = storeInRepo('given-rule-served', 'https://github.com/acme/given-rule');
+    const runtime = sqliteServerRuntime(root, { store: sqliteStore(root) });
+    try {
+      retarget(link, makeRoot('given-rule-moved-home', { config: { projectIdentity: { remote: false } } }));
+      const { project } = await runtime.hookStores(root, {}).reader.folderFiles.home();
+      expect(project.name).toBe('github.com/acme/given-rule');
     } finally {
       await runtime.close(0);
     }

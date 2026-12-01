@@ -201,7 +201,11 @@ function closeThread({ runtime, stores }: Thread, port: MessagePort): void {
 /** Answers the thread's jobs until 'stop', which closes the connection so the thread ends with
  * no handle on the store's files. */
 export function serveJobs(port: MessagePort, init: WorkerInit): void {
-  const runtime = new StoreRuntime({ readOnly: init.readOnly, sealed: init.sealed });
+  const runtime = new StoreRuntime({
+    readOnly: init.readOnly,
+    sealed: init.sealed,
+    globalRoot: init.globalRoot,
+  });
   const thread: Thread = { runtime, stores: new WorkerStores(init, runtime) };
   const graphs = init.pinned
     ? new VectorGraphs(init.hippoRoot, grantFor({ session: thread.stores }), {

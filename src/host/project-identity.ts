@@ -229,10 +229,3 @@ export function originFromSource(
   }
   return null;
 }
-
-/** The origin to stamp on a memory written from cwd: its project name, or '' (user-global)
- * outside a project. NULL, which ambient context denies, is a shared store's or a legacy row's,
- * never derived here. */
-export function deriveOriginProject(cwd?: string, opts?: ResolveProjectIdentityOptions): string {
-  return resolveProjectIdentity(cwd, opts).name;
-}

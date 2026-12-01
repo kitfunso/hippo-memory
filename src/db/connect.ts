@@ -129,7 +129,7 @@ function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): Op
       return settled;
     }
   }
-  const facts = runMigrations(db, hippoRoot, busyWaitMs);
+  const facts = runMigrations(db, { hippoRoot, globalRoot: runtime?.globalRoot }, busyWaitMs);
   oncePerStore(at, SCHEMA_STEP, () => undefined);
   return facts;
 }

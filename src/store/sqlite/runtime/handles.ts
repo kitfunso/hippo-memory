@@ -51,7 +51,7 @@ export function openStore(
     // Both steps act only on a store with no memory row. A cached request handle has no probe
     // facts, so it asks once for both; a store emptied on that handle is still set up again.
     if (facts?.hasMemories ?? holdsMemory(db)) return db;
-    const bootstrapped = bootstrapLegacyStore(db, hippoRoot);
+    const bootstrapped = bootstrapLegacyStore(db, hippoRoot, createHost(grant.runtime?.globalRoot));
     if (bootstrapped) {
       syncMirrorFiles(at, db);
     }
@@ -111,7 +111,7 @@ export function storeFilesOf(hippoRoot: string, opts: HandleOptions = {}): Store
     opens: { grant, busyWaitMs: opts.busyWaitMs },
     strength,
     clock: hostClock(opts.fakeNowMs ?? null),
-    host: createHost(),
+    host: createHost(grant.runtime?.globalRoot),
   };
 }
 

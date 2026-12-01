@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { claudeFolderName } from '../../src/domain/agent-memories/claude-code.js';
-import { deriveOriginProject, isInitialized } from '../../src/host/project-identity.js';
+import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { removeDirOfWorker } from '../_helpers/remove-dir.js';
@@ -276,7 +276,7 @@ describe('hippo import --agents', () => {
         .filter((e) => e.source?.startsWith('agent-memory:'))
         .map((e) => [e.content, e.originProject]),
     );
-    expect(byText.get(PROJECT_NOTE)).toBe(deriveOriginProject(b.project));
+    expect(byText.get(PROJECT_NOTE)).toBe(resolveProjectIdentity(b.project).name);
     expect(byText.get(USER_NOTE)).toBe('');
     expect(isInitialized(join(b.project, '.hippo'))).toBe(false);
   });
@@ -307,7 +307,7 @@ describe('hooks in a folder without a store', () => {
     });
     const rows = importedRows();
     expect(rows.map((e) => e.content)).toEqual([transcriptNote]);
-    const origin = deriveOriginProject(b.project);
+    const origin = resolveProjectIdentity(b.project).name;
     expect(origin).not.toBe('');
     expect(rows[0].originProject).toBe(origin);
   });
@@ -328,7 +328,7 @@ describe('hooks in a folder without a store', () => {
     await hippo(b, sub, ['__session-end-worker', '--transcript', transcript, '--session-id', 's1']);
 
     const rows = loadAllEntries(b.global, 'default').filter((e) => e.source?.startsWith('agent-memory:'));
-    const origin = deriveOriginProject(b.project);
+    const origin = resolveProjectIdentity(b.project).name;
     const byText = new Map(rows.map((e) => [e.content, e.originProject]));
     expect([...byText.keys()].sort()).toEqual([PROJECT_NOTE, USER_NOTE, transcriptNote].sort());
     expect(byText.get(PROJECT_NOTE)).toBe(origin);
@@ -346,7 +346,7 @@ describe('hooks in a folder without a store', () => {
     const worktree = join(tmp(), 'feature-wt');
     git(b.project, 'worktree', 'add', '-q', worktree);
     note(projectNotes(b), 'schema.md', PROJECT_NOTE);
-    const [main, wt] = [deriveOriginProject(b.project), deriveOriginProject(worktree)];
+    const [main, wt] = [resolveProjectIdentity(b.project).name, resolveProjectIdentity(worktree).name];
     expect(wt).toBe(main);
 
     await hippo(b, b.project, ['import', '--agents']);

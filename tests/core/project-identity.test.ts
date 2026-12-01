@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { assertCallerProject, MAX_PROJECT_ALIASES } from '../../src/base/scope/project-identity.js';
-import { resolveProjectIdentity, deriveOriginProject } from '../../src/host/project-identity.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
@@ -183,17 +183,17 @@ describe('resolveProjectIdentity', () => {
   });
 });
 
-describe('deriveOriginProject', () => {
+describe('the project name a write stamps as its origin', () => {
   it('returns the project name inside a project', () => {
     const proj = mkdirs('home', 'origin-app');
     fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
-    expect(deriveOriginProject(proj, { homeDir: home })).toBe('origin-app');
+    expect(resolveProjectIdentity(proj, { homeDir: home }).name).toBe('origin-app');
   });
 
   it('returns the empty string (user-global) at or under home with no markers', () => {
-    expect(deriveOriginProject(home, { homeDir: home })).toBe('');
+    expect(resolveProjectIdentity(home, { homeDir: home }).name).toBe('');
     const misc = mkdirs('home', 'downloads');
-    expect(deriveOriginProject(misc, { homeDir: home })).toBe('');
+    expect(resolveProjectIdentity(misc, { homeDir: home }).name).toBe('');
   });
 });
 

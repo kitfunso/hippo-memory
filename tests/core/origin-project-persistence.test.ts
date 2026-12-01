@@ -1,4 +1,7 @@
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { compactionOrigin } from '../../src/store/sqlite/capture/compactions-record.js';
+import { StoreRuntime } from '../../src/db/store-runtime.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -7,7 +10,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { serializeEntry, deserializeEntry } from '../../src/base/memory/markdown.js';
 import { stampOriginProject } from '../../src/store/sqlite/entries/entry-row.js';
 import { openHippoDb, closeHippoDb, getSchemaVersion } from '../../src/db/index.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { loadAllEntries, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
@@ -27,6 +30,10 @@ function makeProjectStore(projectName: string): string {
   fs.mkdirSync(storeRoot, { recursive: true });
   initTestStore(storeRoot);
   return storeRoot;
+}
+
+function fixedRuntime(globalRoot: string): StoreRuntime {
+  return new StoreRuntime({ globalRoot: fs.realpathSync.native(globalRoot) });
 }
 
 beforeEach(() => {
@@ -239,6 +246,20 @@ describe('v39 migration backfill', () => {
     expect(entry.originProject).toBe('');
   });
 
+  it('backfills a global store user-global under the global folder its runtime fixed, after HIPPO_HOME moves', () => {
+    const dotfiles = path.join(tmpRoot, 'dotfiles-fixed');
+    fs.mkdirSync(path.join(dotfiles, '.git'), { recursive: true });
+    const globalRoot = path.join(dotfiles, 'hippo-global');
+    initTestStore(globalRoot);
+    writeEntry(globalRoot, { ...createMemory('a user-global lesson kept by the fixed folder'), originProject: '' });
+    regressStoreToV38(globalRoot);
+    vi.stubEnv('HIPPO_HOME', makeRoot('origin-moved-home'));
+    const runtime = fixedRuntime(globalRoot);
+    initStore(globalRoot, { runtime });
+    runtime.closeNow();
+    expect(loadAllEntries(globalRoot, 'default').map((e) => e.originProject)).toEqual(['']);
+  });
+
   it('is idempotent: a second migration pass changes nothing', () => {
     const storeRoot = makeProjectStore('proj-a');
     writeEntry(storeRoot, createMemory('row for idempotency check'));
@@ -248,5 +269,33 @@ describe('v39 migration backfill', () => {
     closeHippoDb(openHippoDb(storeRoot));
     const second = loadAllEntries(storeRoot, 'default').map((e) => [e.id, e.originProject]);
     expect(second).toEqual(first);
+  });
+});
+
+describe('a store under a runtime that fixed the global folder, after HIPPO_HOME moves', () => {
+  it("names a bootstrapped legacy row's project by the fixed global store's remote rule", () => {
+    vi.stubEnv('HIPPO_HOME', makeRoot('origin-moved-home', { config: { projectIdentity: { remote: false } } }));
+    const projectDir = path.join(tmpRoot, 'proj-legacy-remote');
+    fs.mkdirSync(path.join(projectDir, '.git'), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectDir, '.git', 'config'),
+      '[remote "origin"]\n\turl = https://github.com/acme/legacy-rule\n',
+    );
+    const storeRoot = path.join(projectDir, '.hippo');
+    fs.mkdirSync(path.join(storeRoot, 'episodic'), { recursive: true });
+    const row = createMemory('markdown row written before the store had a database');
+    fs.writeFileSync(path.join(storeRoot, 'episodic', `${row.id}.md`), serializeEntry(row));
+    const runtime = fixedRuntime(makeRoot('origin-fixed-home'));
+    initStore(storeRoot, { runtime });
+    runtime.closeNow();
+    expect(loadAllEntries(storeRoot, 'default').map((e) => e.originProject)).toEqual(['github.com/acme/legacy-rule']);
+  });
+
+  it("records a compaction in the fixed global store under the session's project", () => {
+    const globalRoot = makeRoot('origin-compaction-global');
+    vi.stubEnv('HIPPO_HOME', makeRoot('origin-moved-home'));
+    const runtime = fixedRuntime(globalRoot);
+    const cwd = makeStore('origin-compaction-cwd').base;
+    expect(compactionOrigin(storeFilesOf(globalRoot, { runtime }), cwd)).toBe(resolveProjectIdentity(cwd).name);
   });
 });

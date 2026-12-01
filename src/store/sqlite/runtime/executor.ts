@@ -437,6 +437,7 @@ class WorkerPool implements SqliteExecutor {
       mode: lane.mode,
       busyWaitMs: this.#busyWaitMs,
       rules: this.#rules,
+      globalRoot: this.#runtime?.globalRoot,
       ...(this.#readOnly && { readOnly: true }),
       ...(this.#sealed && { sealed: true }),
       ...(shared && { commitFlag: shared }),

@@ -14,7 +14,7 @@ import type { ImportReport } from '../../src/base/memory/agent-memory-report.js'
 import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { deriveOriginProject, isInitialized } from '../../src/host/project-identity.js';
+import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { removeEntryMirrors } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import {
@@ -365,7 +365,7 @@ describe('agent memory sync', () => {
         }),
       ).imported,
     ).toBe(2);
-    const origin = deriveOriginProject(cwd);
+    const origin = resolveProjectIdentity(cwd).name;
     expect(origin).not.toBe('');
     expect(liveTexts(w.global)).toEqual([DEPLOY, QUEUE].sort());
     expect(liveRows(w.global).map((e) => e.originProject)).toEqual([origin, origin]);

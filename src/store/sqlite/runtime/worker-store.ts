@@ -277,7 +277,11 @@ export function readerStoresFor(
   executorOpts: ExecutorOptions = {},
 ): GlobalStores {
   if (runsOffLoop(served)) return globalStoresFor(served, { ...executorOpts, readOnly: true });
-  const runtime = new StoreRuntime({ readOnly: true, sealed: executorOpts.sealed });
+  const runtime = new StoreRuntime({
+    readOnly: true,
+    sealed: executorOpts.sealed,
+    globalRoot: executorOpts.runtime?.globalRoot,
+  });
   const { strength, lossAversionRatio, fakeNowMs } = executorOpts;
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, busyWaitMs: SERVER_DB_WAIT_MS };
   return {

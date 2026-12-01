@@ -19,7 +19,7 @@ export type SleepJob =
       readonly opts: SleepOptions;
       readonly shared?: boolean;
     }
-  | { readonly kind: 'consolidate'; readonly hippoRoot: string };
+  | { readonly kind: 'consolidate'; readonly hippoRoot: string; readonly globalRoot: string };
 
 /** A job as the child receives it, with the epoch ms at which the server stops it, so work after
  * the sleep stops first. */
@@ -209,7 +209,7 @@ export function createSleepQueue(
     },
     consolidate: async () => {
       await inTurn<unknown>(
-        () => runInChild({ kind: 'consolidate', hippoRoot }),
+        () => runInChild({ kind: 'consolidate', hippoRoot, globalRoot }),
         MAX_SLEEPS_IN_LINE,
       );
     },

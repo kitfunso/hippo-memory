@@ -112,7 +112,6 @@ function hookContext(
   };
   const reach = defaultReach({
     hippoRoot: target.root,
-    globalRoot: promptHook.globalRoot,
     store: reader,
     openGlobal: readerAt,
     host: promptHook.host,

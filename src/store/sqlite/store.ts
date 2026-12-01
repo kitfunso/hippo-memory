@@ -69,8 +69,7 @@ import type {
 } from '../../base/ports/store.js';
 import { asHippoDb, isHippoDbStore } from './runtime/hippo-db-stores.js';
 import { createHost, type Host } from '../../host/host.js';
-import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
+import { isInitialized } from '../../host/project-identity.js';
 import { listRecallEntries } from './recall/search-rows.js';
 import { readActiveTaskSnapshot } from './sessions/task-snapshots.js';
 import { entriesWithoutVector, writeVectors } from './vectors/vector-index.js';
@@ -225,7 +224,6 @@ export interface SqliteReachOptions {
   readonly shared?: boolean;
   readonly openGlobal?: (root: string) => HippoStore & StoreGroups;
   readonly host?: Host;
-  readonly globalRoot?: string;
 }
 
 export function sqliteReach({
@@ -234,17 +232,16 @@ export function sqliteReach({
   shared,
   openGlobal = sqliteStore,
   host = createHost(),
-  globalRoot: fixedGlobal,
 }: SqliteReachOptions): StoreReach {
   const other = isHippoDbStore(store) ? undefined : store;
   const sharedStore = shared === true || host.isSharedStore(hippoRoot);
-  const globalRoot = fixedGlobal ?? hippoHomeDir();
+  const globalRoot = host.globalRoot();
   const ownsGlobal = !sharedStore && other === undefined;
   const canReadGlobal = ownsGlobal && isInitialized(globalRoot);
   const globalTarget = ownsGlobal ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
   const reach: StoreReach = {
     hasLocal: other !== undefined || isInitialized(hippoRoot),
-    isGlobal: fixedGlobal === undefined ? isGlobalStoreRoot(hippoRoot) : hippoRoot === fixedGlobal,
+    isGlobal: host.isGlobalRoot(hippoRoot),
     shared: sharedStore,
     isHippoDb: other === undefined,
     globalTarget,

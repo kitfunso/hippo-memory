@@ -841,6 +841,7 @@
   "tests/server/serve-command.test.ts": 1222,
   "tests/server/serve-local-key.process.test.ts": 7395,
   "tests/server/serve-localhost-lookup.server.test.ts": 929,
+  "tests/server/serve-moved-link.process.test.ts": 11304,
   "tests/server/serve-nonloopback-auth.server.test.ts": 2175,
   "tests/server/serve-tls.process.test.ts": 3149,
   "tests/server/server-addon-routes.server.test.ts": 7166,

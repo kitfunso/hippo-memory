@@ -27,8 +27,6 @@ import { log } from '../../../base/util/log.js';
 export interface ServerRuntimeOptions extends ExecutorOptions {
   /** Served in place of hippo.db's worker store; the caller built it, so close() leaves it open. */
   readonly store?: HippoStore | undefined;
-  /** The server root's Host, which every request's reach probes through. */
-  readonly host?: Host | undefined;
 }
 
 export interface HookStores {
@@ -95,7 +93,6 @@ async function settleDetached(runtime: StoreRuntime, withinMs: number): Promise<
 
 interface ServedStore {
   readonly storeDir: string;
-  readonly globalRoot: string;
   readonly store: HippoStore;
   readonly own?: HippoStore & StoreGroups;
 }
@@ -106,21 +103,19 @@ function servedStore(
   rules: ExecutorOptions,
 ): ServedStore {
   const storeDir = realpathOfNearest(hippoRoot);
-  const globalRoot = realpathOfNearest(hippoHomeDir());
-  if (given !== undefined) return { storeDir, globalRoot, store: given };
+  if (given !== undefined) return { storeDir, store: given };
   const own = workerSqliteStore(storeDir, createSqliteExecutor(storeDir, rules), rules);
-  return { storeDir, globalRoot, store: own, own };
+  return { storeDir, store: own, own };
 }
 
 function reachOfServed(
-  { storeDir, globalRoot, store }: ServedStore,
+  { storeDir, store }: ServedStore,
   globalStores: GlobalStores,
   host: Host,
 ): SqliteServerRuntime['reachOf'] {
   return (shared, limits, session) =>
     sqliteReach({
       hippoRoot: storeDir,
-      globalRoot,
       store,
       shared,
       openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
@@ -152,10 +147,10 @@ export function sqliteServerRuntime(
   hippoRoot: string,
   opts: ServerRuntimeOptions = {},
 ): SqliteServerRuntime {
-  const { store: given, host = createHost(), ...executorOpts } = opts;
-  // The server's own, even under `hippo serve`: the executor, the holder and the global stores
-  // share its checkpoint state, and a CLI root's runtime ends with its command.
-  const runtime = new StoreRuntime();
+  const { store: given, ...executorOpts } = opts;
+  const globalRoot = realpathOfNearest(hippoHomeDir());
+  const runtime = new StoreRuntime({ globalRoot });
+  const host = createHost(globalRoot);
   const rules = { ...executorOpts, runtime };
   const served = servedStore(hippoRoot, given, rules);
   const { storeDir, store, own } = served;
@@ -167,7 +162,7 @@ export function sqliteServerRuntime(
   const holder = createStoreHolder(storeDir, store, runtime);
   return {
     storeDir,
-    globalRoot: served.globalRoot,
+    globalRoot,
     store,
     host,
     onHippoDb: isHippoDbStore(store),
