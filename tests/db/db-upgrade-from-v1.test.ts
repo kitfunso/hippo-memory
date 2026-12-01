@@ -5,27 +5,7 @@ import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';
 import { dumpSchema } from '../_helpers/schema-dump.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, readEntry } from '../_helpers/root-forms.js';
-
-// Frozen copy of migration v1's DDL: the oldest store shape a user can still have on disk.
-const V1_DDL = `
-  CREATE TABLE memories (
-    id TEXT PRIMARY KEY, created TEXT NOT NULL, last_retrieved TEXT NOT NULL,
-    retrieval_count INTEGER NOT NULL, strength REAL NOT NULL, half_life_days REAL NOT NULL,
-    layer TEXT NOT NULL, tags_json TEXT NOT NULL, emotional_valence TEXT NOT NULL,
-    schema_fit REAL NOT NULL, source TEXT NOT NULL, outcome_score REAL,
-    conflicts_with_json TEXT NOT NULL, pinned INTEGER NOT NULL, confidence TEXT NOT NULL,
-    content TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE INDEX idx_memories_layer_created ON memories(layer, created);
-  CREATE INDEX idx_memories_last_retrieved ON memories(last_retrieved);
-  CREATE TABLE consolidation_runs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL,
-    decayed INTEGER NOT NULL, merged INTEGER NOT NULL, removed INTEGER NOT NULL
-  );
-  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  INSERT INTO meta (key, value) VALUES ('schema_version', '1');
-  PRAGMA user_version = 1;
-`;
+import { V1_DDL } from '../_helpers/schema-stores.js';
 
 describe('upgrading a populated v1 store to the latest schema', () => {
   let root: string;
