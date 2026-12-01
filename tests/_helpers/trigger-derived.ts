@@ -60,13 +60,13 @@ interface Path {
 
 function rowidOf(db: DatabaseSyncLike, id: SqlParam): number {
   // SAFETY: the SELECT names one INTEGER column, rowid.
-  return (db.prepare('SELECT rowid FROM memories WHERE id = ?').get(id) as { rowid: number }).rowid;
+  return (db.prepare('SELECT rowid FROM main.memories WHERE id = ?').get(id) as { rowid: number }).rowid;
 }
 
 function matched(db: DatabaseSyncLike, column: string, probe: string): number[] {
   const phrase = `${column}: "${probe.replaceAll('"', '""')}"`;
   // SAFETY: the SELECT names one INTEGER column, rowid.
-  const rows = db.prepare('SELECT rowid FROM memories_trigram WHERE memories_trigram MATCH ?').all(phrase) as {
+  const rows = db.prepare('SELECT rowid FROM main.memories_trigram WHERE memories_trigram MATCH ?').all(phrase) as {
     rowid: number;
   }[];
   return rows.map((row) => row.rowid).sort((a, b) => a - b);
@@ -81,7 +81,10 @@ function holding(live: Live, column: string, probe: string): number[] {
 
 function checkIndex(db: DatabaseSyncLike, path: Path): void {
   const { steps } = path;
-  const integrity = attempt(db, `INSERT INTO memories_trigram(memories_trigram, rank) VALUES ('integrity-check', 1)`);
+  const integrity = attempt(
+    db,
+    `INSERT INTO main.memories_trigram(memories_trigram, rank) VALUES ('integrity-check', 1)`,
+  );
   expect({ steps, integrity }).toEqual({ steps, integrity: null });
   for (const row of path.live) {
     for (const column of ['content', 'tags_json']) {
@@ -113,7 +116,7 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
   const row = live[step.at % Math.max(live.length, 1)];
   if (row === undefined) return { ...path, steps };
   if (step.op === 'delete') {
-    expect(attempt(db, 'DELETE FROM memories WHERE id = ?', [row.get('id')!])).toBeNull();
+    expect(attempt(db, 'DELETE FROM main.memories WHERE id = ?', [row.get('id')!])).toBeNull();
     return { steps, live: live.filter((kept) => kept !== row), fixture: path.fixture };
   }
   const set = new Map<string, SqlParam>();
@@ -130,7 +133,7 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
 
 function existing(db: DatabaseSyncLike): Live {
   // SAFETY: the SELECT names three columns: rowid, content and tags_json.
-  const rows = db.prepare('SELECT rowid, content, tags_json FROM memories').all() as {
+  const rows = db.prepare('SELECT rowid, content, tags_json FROM main.memories').all() as {
     rowid: number;
     content: string;
     tags_json: string;
@@ -194,8 +197,9 @@ const WRITTEN = ['unset', 'old', null, 9] as const;
 
 function hashOf(db: DatabaseSyncLike, id: SqlParam): number | null {
   // SAFETY: the SELECT names one INTEGER column, duplicate_hash.
-  return (db.prepare('SELECT duplicate_hash FROM memories WHERE id = ?').get(id) as { duplicate_hash: number | null })
-    .duplicate_hash;
+  return (
+    db.prepare('SELECT duplicate_hash FROM main.memories WHERE id = ?').get(id) as { duplicate_hash: number | null }
+  ).duplicate_hash;
 }
 
 export function duplicateHashStale(): TriggerModel {
@@ -227,9 +231,9 @@ export function vectorsFollowDelete(): TriggerModel {
     const orphan = `no-such-memory-${seeder.next()}`;
     for (const id of [...ids, orphan]) seeder.row('memory_vectors', given([['memory_id', id]]));
     const gone = new Set(chosen.map((i) => ids[i]!));
-    for (const id of gone) expect(attempt(db, 'DELETE FROM memories WHERE id = ?', [id])).toBeNull();
+    for (const id of gone) expect(attempt(db, 'DELETE FROM main.memories WHERE id = ?', [id])).toBeNull();
     // SAFETY: the SELECT names one TEXT column, memory_id.
-    const kept = db.prepare('SELECT memory_id FROM memory_vectors ORDER BY memory_id').all() as {
+    const kept = db.prepare('SELECT memory_id FROM main.memory_vectors ORDER BY memory_id').all() as {
       memory_id: string;
     }[];
     const expected = [...ids.filter((id) => !gone.has(id)), orphan].map(String).sort();

@@ -24,6 +24,29 @@ describe('the type lister lists every assert function and every nominal type', (
     expect([...keysOf(local), ...keysOf(imported)]).toEqual([]);
   });
 
+  it('reads the built-in Symbol through parentheses, an assertion and globalThis', () => {
+    const source = [
+      'declare const A: unique symbol;',
+      "const PAREN = (Symbol)('paren');",
+      "const CAST = Symbol('cast') as typeof A;",
+      "const GLOBAL = globalThis.Symbol('global');",
+      "const SHARED = (Symbol.for)('shared');",
+    ].join('\n');
+    const brands = ['A', 'PAREN', 'CAST', 'GLOBAL', 'SHARED'].map((name) => `type:brand:fixture.ts:${name}`);
+    expect(keysOf(source)).toEqual(brands);
+  });
+
+  it('lists each use of the built-in Symbol it does not read as unsupported, and not a well-known symbol or a type', () => {
+    const unread = [
+      'const S = Symbol;',
+      "class C { static readonly K = Symbol('k'); }",
+      "register(Symbol('passed'));",
+      "const KEY = Symbol.keyFor(Symbol.for('k'));",
+    ];
+    const read = ['const it = Symbol.iterator;', 'type Maker = typeof Symbol;', "let loose = Symbol('loose');"];
+    expect(keysOf([...unread, ...read].join('\n'))).toEqual(Array(5).fill('type:unsupported:fixture.ts:Symbol'));
+  });
+
   it('does not list a class whose only #private member is static, since its instances stay structural', () => {
     expect(keysOf('class Registry { static #all = 1; name = 1; }')).toEqual([]);
   });

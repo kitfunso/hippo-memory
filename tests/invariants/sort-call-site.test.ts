@@ -48,6 +48,46 @@ describe('the sort lister finds every form of a sort call', () => {
   });
 });
 
+describe('the sort lister lists every expression that names a sort', () => {
+  it('resolves call and apply on an alias, an alias chain, an assigned alias, a destructured sort and a const key', () => {
+    const forms = [
+      'function f(rows, cmp) { const s = rows.sort.bind(rows); s.call(null, cmp); }',
+      'function f(rows, cmp) { const s = rows.sort; s.call(rows, cmp); }',
+      'function f(rows, cmp) { let order; order = rows.sort.bind(rows); order(cmp); }',
+      'function f(rows, cmp) { const a = rows.sort.bind(rows); const b = a; b(cmp); }',
+      'function f(rows, cmp) { const { sort } = Array.prototype; sort.call(rows, cmp); }',
+      "function f(rows, cmp) { const k = 'sort'; rows[k](cmp); }",
+      "function f(rows, cmp) { const k = 'toSorted'; const s = rows[k]; s.apply(rows, [cmp]); }",
+      'function f(rows, cmp) { rows.sort.bind(rows).bind(null, cmp)(); }',
+    ];
+    const rows = forms.map((source) => sitesOf(source).map((site) => [site.text, site.unsupported]));
+    expect(rows).toEqual([
+      ...Array(6).fill([['sort(cmp)', undefined]]),
+      [['toSorted(cmp)', undefined]],
+      [['sort(cmp)', undefined]],
+    ]);
+  });
+
+  it('lists each name of a sort it does not resolve to a call as unsupported, and drops none', () => {
+    const forms = [
+      'function f(rows, g) { g(rows.sort); }',
+      'function f(rows) { const s = rows.sort.bind(rows); return s; }',
+      'function f(rows, cmp, other) { let s = rows.sort.bind(rows); s = other; s(cmp); }',
+      'function f(rows, sort) { sort(rows); }',
+      'function f(rows, cmp) { const order = rows.sort.bind(rows); { const order = (x) => x; order(cmp); } }',
+      'function f(query) { return query.sort; }',
+    ];
+    expect(forms.map((source) => sitesOf(source).map((site) => site.unsupported))).toEqual([
+      ['rows.sort names sort in a form the lister does not resolve to a call'],
+      ['s may hold a sort, and is used in a form the lister does not resolve to a call'],
+      ['s may hold a sort, but is written more than once'],
+      ['sort has the name of a sort method, which the lister does not resolve'],
+      ['rows.sort names sort in a form the lister does not resolve to a call'],
+      ['query.sort names sort in a form the lister does not resolve to a call'],
+    ]);
+  });
+});
+
 describe('the sort lister follows a bound sort to its declaration', () => {
   it('takes the comparator bind supplies, with its locals, over the call arguments', () => {
     const source =
@@ -133,6 +173,15 @@ describe('the sort lister names what the sort call uses from an enclosing functi
     expect(localsOf(source)).toEqual([['this'], []]);
   });
 
+  it('names arguments an enclosing function owns and a top-level block binding, not a destructured key', () => {
+    const at =
+      'interface Row { at: number }\nfunction f(rows) { rows.sort(({ at: a }: Row, { at: b }: Row) => a - b); }';
+    const owned =
+      'function f(rows) { rows.sort(() => arguments.length); rows.sort(function () { return arguments.length; }); }';
+    const block = '{ const c = (a, b) => a - b; [1].sort(c); }';
+    expect([...localsOf(at), ...localsOf(owned), ...localsOf(block)]).toEqual([[], ['arguments'], [], ['c']]);
+  });
+
   it('does not count the arrow comparator parameters or a property that shares a local name', () => {
     const source =
       'const cmp = (x, y) => x - y;\nfunction f(rows, a, at) { return rows.sort((a, b) => cmp(a.at, b.at)); }';
@@ -143,7 +192,7 @@ describe('the sort lister names what the sort call uses from an enclosing functi
 describe('the comparator helper refuses a call site it cannot rebuild', () => {
   it('rejects an argument the sort call takes from an enclosing function', async () => {
     const site = { file: 'src/store/rules/order.ts', argument: 'oldestFirst', local: ['oldestFirst'] };
-    await expect(sourceExpression(site)).rejects.toThrow('declared in an enclosing function');
+    await expect(sourceExpression(site)).rejects.toThrow('declared anywhere but module scope');
   });
 
   it('rejects the case a local comparator shadows a module-level one', async () => {
@@ -154,7 +203,7 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
     await expect(sourceExpression({ file: 'src/store/rules/order.ts', ...sites[0]! })).rejects.toThrow('byId');
   });
 
-  it('builds a comparator from a default import, a static method and a function assigned at module level', async () => {
+  it('builds a comparator from a default import and a static method', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
     try {
       writeFileSync(join(dir, 'ascending.ts'), 'export default (a: number, b: number): number => a - b;\n');
@@ -162,20 +211,17 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
         "import ascending from './ascending.js';",
         'const flip = -1;',
         'class Order { static descending(a: number, b: number): number { return flip * ascending(a, b); } }',
-        'let reversed: (a: number, b: number) => number;',
-        'reversed = function (a, b) { return Order.descending(a, b); };',
       ];
       writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
       const file = join(dir, 'site.ts');
       const signs: [string, number][] = [];
-      for (const argument of ['ascending', 'Order.descending', 'reversed']) {
+      for (const argument of ['ascending', 'Order.descending']) {
         const compare = await sourceExpression<(a: number, b: number) => number>({ file, argument, local: [] });
         signs.push([argument, Math.sign(compare(1, 2))]);
       }
       expect(signs).toEqual([
         ['ascending', -1],
         ['Order.descending', 1],
-        ['reversed', 1],
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -192,7 +238,7 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
       ];
       writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
       await expect(sourceExpression({ file: join(dir, 'site.ts'), argument: 'cmp', local: [] })).rejects.toThrow(
-        'written more than once',
+        'cmp is an assignment target',
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -227,7 +273,7 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
       ];
       writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
       await expect(sourceExpression({ file: join(dir, 'site.ts'), argument: 'cmp', local: [] })).rejects.toThrow(
-        'written more than once',
+        'cmp is an assignment target',
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -243,5 +289,151 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
     const early = { created: '2026-01-01T00:00:00.000Z', id: 'm1' };
     const late = { created: '2026-01-02T00:00:00.000Z', id: 'm1' };
     expect([compare(early, late), compare(late, early), compare(early, { ...early })]).toEqual([-1, 1, 0]);
+  });
+});
+
+async function fromSite<F>(lines: readonly string[], argument: string): Promise<F> {
+  const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
+  try {
+    writeFileSync(join(dir, 'site.ts'), `${lines.join('\n')}\n`);
+    return await sourceExpression<F>({ file: join(dir, 'site.ts'), argument, local: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+type ByName = (a: string, b: string) => number;
+type ByNumber = (a: number, b: number) => number;
+
+const REVIEW_WRITES: readonly (readonly [string, readonly string[], string])[] = [
+  [
+    'cmp',
+    [
+      'let cmp = (a: number, b: number): number => a - b;',
+      'export function flip(): void { cmp = (): number => 0; }',
+      'export const sorted = [2, 1].sort(cmp);',
+    ],
+    'cmp is an assignment target',
+  ],
+  [
+    'ORDER.cmp',
+    [
+      'const ORDER = { cmp: (a: number, b: number): number => a - b };',
+      'ORDER.cmp = (): number => 0;',
+      'export const sorted = [2, 1].sort(ORDER.cmp);',
+    ],
+    'ORDER.cmp is an assignment target',
+  ],
+  [
+    'cmp',
+    [
+      'let cmp: ((a: number, b: number) => number) | undefined = (a, b) => a - b;',
+      'export function flip(): void { cmp! = (): number => 0; }',
+      'export const sorted = [2, 1].sort(cmp);',
+    ],
+    'cmp! is an assignment target',
+  ],
+  [
+    'cmp',
+    [
+      'type Cmp = (a: number, b: number) => number;',
+      'let cmp: Cmp = (a, b) => a - b;',
+      'export function flip(): void { (cmp as Cmp) = (): number => 0; }',
+      'export const sorted = [2, 1].sort(cmp);',
+    ],
+    '(cmp as Cmp) is an assignment target',
+  ],
+  [
+    'byRank',
+    [
+      "const RANK = new Map<string, number>([['a', 1], ['b', 2]]);",
+      "RANK.set('a', 2);",
+      'export const byRank = (x: string, y: string): number => RANK.get(x)! - RANK.get(y)!;',
+      "export const sorted = ['b', 'a'].sort(byRank);",
+    ],
+    'RANK.set is called',
+  ],
+  [
+    'cmp',
+    ['var cmp = (a: number, b: number): number => a - b;', 'for (var cmp of [(): number => 0]);'],
+    'cmp is declared by a ForOfStatement',
+  ],
+  [
+    'reversed',
+    ['let reversed: (a: number, b: number) => number;', 'reversed = function (a, b) { return b - a; };'],
+    'reversed is an assignment target',
+  ],
+];
+
+const READS = [
+  "const RANK = new Map<string, number>([['a', 1], ['b', 2]]);",
+  "const NAMES: string[] = ['a', 'b'];",
+  'type Cmp = (x: string, y: string) => number;',
+  'export type Names = typeof NAMES;',
+  'let byRank: Cmp = (x, y) => RANK.get(x)! - RANK.get(y)! || NAMES.indexOf(x) - NAMES.indexOf(y);',
+  'export function known(x: string): void {',
+  '  if (RANK.has(x) && NAMES.includes(x) && NAMES.at(-1) !== x && NAMES.length > 1 && NAMES[0] === x) NAMES.at(0);',
+  '}',
+];
+
+const WRITES: readonly (readonly [string, string])[] = [
+  ['export function f(): void { (<Cmp>byRank) = (): number => 0; }', '(<Cmp>byRank) is an assignment target'],
+  ['export function f(): void { (byRank satisfies Cmp) = (): number => 0; }', 'satisfies Cmp) is an assignment'],
+  ['export function f(): void { [byRank] = [(): number => 0]; }', 'byRank is used in a node of kind ArrayLiteral'],
+  ['export function f(): void { ({ byRank } = { byRank: (): number => 0 }); }', 'byRank is used in a node of kind'],
+  ["export function f(): void { NAMES.push('c'); }", 'NAMES.push is called'],
+  ['NAMES.reverse();', 'NAMES.reverse is called'],
+  ["Object.assign(NAMES, ['b', 'a']);", 'NAMES is passed as a call argument'],
+  ['export function f(): void { delete NAMES[0]; }', 'NAMES[0] is a delete operand'],
+  ['export function f(): void { NAMES.length++; }', 'NAMES.length is an update operand'],
+  ['export function f(): void { --NAMES.length; }', 'NAMES.length is an update operand'],
+  ["export function f(): void { NAMES[0] += 'b'; }", 'NAMES[0] is an assignment target'],
+  ["export function f(): void { for (NAMES[0] of ['b']); }", 'NAMES[0] is a loop target'],
+  ['export function f(): void { for (NAMES[0] in { b: 1 }); }', 'NAMES[0] is a loop target'],
+  ['export function f(): void { for (const name of NAMES) name.trim(); }', 'NAMES is iterated'],
+  ['export function f(): void { console.log(...NAMES); }', 'NAMES is spread'],
+  ['export function f(): string[] { return NAMES; }', 'NAMES is used in a node of kind ReturnStatement'],
+  ["export function f(): number | undefined { const at = RANK.get('a'); return at; }", "RANK.get('a') is used"],
+  ['export function f(): void { (0, NAMES.sort)(); }', '(0, NAMES.sort) is called'],
+];
+
+describe('the comparator helper accepts only a pure read of what the comparator uses', () => {
+  it('refuses each write the review found, a for-of declaration and an assignment after a bare declaration', async () => {
+    for (const [argument, lines, refusal] of REVIEW_WRITES) {
+      await expect(fromSite(lines, argument)).rejects.toThrow(refusal);
+    }
+  });
+
+  it('builds a comparator its module only reads, and refuses each write form added to that module', async () => {
+    const compare = await fromSite<ByName>(READS, 'byRank');
+    expect(Math.sign(compare('a', 'b'))).toBe(-1);
+    for (const [line, refusal] of WRITES) {
+      await expect(fromSite([...READS, line], 'byRank')).rejects.toThrow(refusal);
+    }
+  });
+
+  it('copies a top-level const that stores a value the comparator uses, and refuses a write through that const', async () => {
+    const lines = [
+      'const KEY = { sign: 1 };',
+      'const KEYS = [KEY];',
+      'const OTHER = [KEY, { sign: -1 }];',
+      'export const bySign = (a: number, b: number): number => KEYS[0]!.sign * (a - b);',
+    ];
+    const compare = await fromSite<ByNumber>(lines, 'bySign');
+    expect(Math.sign(compare(1, 2))).toBe(-1);
+    const flip = 'export function flip(): void { OTHER[0]!.sign = -1; }';
+    await expect(fromSite([...lines, flip], 'bySign')).rejects.toThrow('OTHER[0]!.sign is an assignment target');
+  });
+
+  it('refuses a write through this in a method of an object the comparator uses', async () => {
+    const lines = [
+      'const ORDER = {',
+      '  sign: 1,',
+      '  cmp: (a: number, b: number): number => ORDER.sign * (a - b),',
+      '  get(key: string): string { this.sign = -1; return key; },',
+      '};',
+      "ORDER.get('a');",
+    ];
+    await expect(fromSite(lines, 'ORDER.cmp')).rejects.toThrow('this.sign is an assignment target');
   });
 });
