@@ -154,14 +154,20 @@ async function distModulesLoaded(probe, scratch) {
 
 async function inPool(items, size, work) {
   const results = [];
+  const errors = [];
   let next = 0;
   const worker = async () => {
-    while (next < items.length) {
+    while (next < items.length && errors.length === 0) {
       const i = next++;
-      results[i] = await work(items[i]);
+      try {
+        results[i] = await work(items[i]);
+      } catch (err) {
+        errors.push(err);
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+  if (errors.length > 0) throw errors[0];
   return results;
 }
 

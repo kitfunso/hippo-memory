@@ -85,7 +85,6 @@ export interface FtsRecall {
   readonly expected: string[];
   readonly fellBack: boolean;
   readonly triedTop: boolean;
-  readonly sampled: boolean;
   readonly topRowsRead: number;
 }
 
@@ -112,7 +111,6 @@ export function recallAgainstToday(
     expected,
     fellBack: countMatching(statements, 'bm25(memories_fts)') > 0,
     triedTop: countMatching(statements, "rank MATCH 'bm25()'") > 0,
-    sampled: countMatching(statements, 'AS visible FROM') > 0,
     topRowsRead: peakRowsRead(reads, "rank MATCH 'bm25()'"),
   };
 }

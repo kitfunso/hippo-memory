@@ -1,9 +1,5 @@
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import type { SqlFragment } from '../../../db/sql.js';
-import { cachedStatement } from '../../../db/statement-cache.js';
 
-export const FTS_TOP_ROWS_PER_LIMIT = 3;
-const VISIBLE_SAMPLE_ROWS = 32;
 const FIRST_SKIP = 16;
 const LONGEST_SKIP = 256;
 const KEYS_PER_HANDLE = 256;
@@ -25,7 +21,6 @@ interface TopSkip {
 interface HandleSkips {
   readonly filtered: Map<string, TopSkip>;
   readonly tied: Map<string, TopSkip>;
-  readonly dense: Set<string>;
 }
 
 const skipsByHandle = new WeakMap<DatabaseSyncLike, HandleSkips>();
@@ -56,11 +51,7 @@ function note(byKey: Map<string, TopSkip>, key: string, unproven: boolean): void
 function skipsOf(db: DatabaseSyncLike): HandleSkips {
   const known = skipsByHandle.get(db);
   if (known !== undefined) return known;
-  const fresh = {
-    filtered: new Map<string, TopSkip>(),
-    tied: new Map<string, TopSkip>(),
-    dense: new Set<string>(),
-  };
+  const fresh = { filtered: new Map<string, TopSkip>(), tied: new Map<string, TopSkip>() };
   skipsByHandle.set(db, fresh);
   return fresh;
 }
@@ -79,33 +70,4 @@ export function noteFtsTop(
   const skips = skipsOf(db);
   note(skips.filtered, filterKey, outcome === 'filtered');
   note(skips.tied, tieKey, outcome === 'tied');
-}
-
-export function fewNewestMatchesVisible(
-  db: DatabaseSyncLike,
-  ftsQuery: string,
-  admitted: SqlFragment,
-): boolean {
-  // SAFETY: the SELECT names both keys of the row.
-  const sample = cachedStatement(
-    db,
-    `SELECT count(*) AS seen, count(*) FILTER (WHERE 1=1${admitted.sql}) AS visible FROM (SELECT id AS sid ` +
-      `FROM memories_fts WHERE memories_fts MATCH ? ORDER BY rowid DESC LIMIT ${VISIBLE_SAMPLE_ROWS}) ` +
-      `CROSS JOIN memories m ON m.id = sid`,
-  ).get(...admitted.params, ftsQuery) as { seen: number; visible: number };
-  return (
-    sample.seen === VISIBLE_SAMPLE_ROWS && sample.visible * 2 * FTS_TOP_ROWS_PER_LIMIT < sample.seen
-  );
-}
-
-export function ftsTopDense(db: DatabaseSyncLike, filterKey: string): boolean {
-  return skipsByHandle.get(db)?.dense.has(filterKey) === true;
-}
-
-export function noteFtsTopDense(db: DatabaseSyncLike, filterKey: string, dense: boolean): void {
-  const { dense: keys } = skipsOf(db);
-  keys.delete(filterKey);
-  if (!dense) return;
-  keys.add(filterKey);
-  if (keys.size > KEYS_PER_HANDLE) keys.delete(keys.values().next().value!);
 }

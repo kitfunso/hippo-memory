@@ -359,16 +359,16 @@ const cases = [
     withoutGlobal(inHook((c) => contextGet(c, { q: 'kafka redis', currentProject: 'proj' }))),
     [46, 393, 2],
   ],
-  ['hook FTS replay, one store', withoutGlobal(promptHookAt(replayRoots.one, replayStores.one)), [234, 1677, 13]],
+  ['hook FTS replay, one store', withoutGlobal(promptHookAt(replayRoots.one, replayStores.one)), [221, 1664, 13]],
   [
     'hook FTS replay, two stores',
     withHome(replayRoots.global, promptHookAt(replayRoots.one, replayStores.one)),
-    [416, 3328, 26],
+    [390, 3302, 26],
   ],
   [
     'hook FTS replay, mixed tenant and scope',
     withoutGlobal(promptHookAt(replayRoots.mixed, replayStores.mixed)),
-    [236, 1419, 13],
+    [223, 1406, 13],
   ],
   [
     'hook FTS replay, 5% visible',

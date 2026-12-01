@@ -380,7 +380,7 @@ describe('FTS candidates read the top rows first', () => {
     expect(plan.filter((detail) => detail.includes('AUTOMATIC'))).toEqual([]);
   });
 
-  it('short rows ranked first and long rows past the limit: the top rows answer, and the content sort reads only rows the edge admits', () => {
+  it('short rows ranked first and long rows past the limit: the top rows answer, and only the limit reaches the content sort', () => {
     const longTail = 'tail '.repeat(4000).trim();
     seedRows(db, [
       ...byLength('alpha', 5),
@@ -391,10 +391,10 @@ describe('FTS candidates read the top rows first', () => {
     expect(run.ids).toHaveLength(5);
     expect(run.fellBack).toBe(false);
     expect(run.topRowsRead).toBe(5);
-    const { statements } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
-    const top = statements.find((sql) => sql.includes("rank MATCH 'bm25()'"));
+    const { reads } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
+    const top = reads.find(({ sql }) => sql.includes("rank MATCH 'bm25()'"));
     if (top === undefined) throw new Error('the top rows statement did not run');
-    const plan = queryPlan(db, top);
+    const plan = queryPlan(db, top.sql);
     const readsBeside = (sort: PlanRow): string[] =>
       plan
         .filter((row) => row.parent === sort.parent && /^(SCAN|SEARCH) /.test(row.detail))
@@ -404,6 +404,15 @@ describe('FTS candidates read the top rows first', () => {
       ['SCAN ranked'],
       ['SCAN ranked', 'SCAN edge', 'SEARCH m USING INDEX sqlite_autoindex_memories_1 (id=?)'],
     ]);
+    let sorted = 0;
+    db.function('content_sorted', {}, (text) => {
+      sorted += 1;
+      return text;
+    });
+    const counted = top.sql.replace(/m\.content ASC(?=, m\.id ASC\) AS pick_ord)/, 'content_sorted(m.content) ASC');
+    expect(counted).not.toBe(top.sql);
+    db.prepare(counted).all(...top.params);
+    expect(sorted).toBe(5);
   });
 
   it('a fallback costs the top statement one row, not the rows it would have kept', () => {
@@ -488,7 +497,7 @@ describe('FTS candidates read the top rows first', () => {
   });
 
   const hiddenTopRows = (): SeededRow[] => [
-    ...byLength('alpha', 20, { tenant: 'other' }),
+    ...byLength('alpha', 60, { tenant: 'other' }),
     ...worseThan(byLength('alpha', 3)),
   ];
   const tagWeightedRows = (): SeededRow[] => [
@@ -620,27 +629,6 @@ describe('FTS candidates read the top rows first', () => {
     closeHippoDb(db);
     db = openHippoDb(root);
     expect(recallAgainstToday(db, ['alpha'], 5).triedTop).toBe(true);
-  });
-
-  it('the newest matches mostly hidden: a new handle skips the top rows and the full sort answers', () => {
-    seedRows(db, [...byLength('alpha', 8), ...byLength('alpha', 100, { tenant: 'other' })]);
-    const first = recallAgainstToday(db, ['alpha'], 5);
-    expect(first.ids).toEqual(first.expected);
-    expect(first.ids).toHaveLength(5);
-    expect([first.sampled, first.triedTop, first.fellBack]).toEqual([true, false, true]);
-    const next = recallAgainstToday(db, ['alpha'], 5);
-    expect([next.sampled, next.triedTop, next.fellBack]).toEqual([false, false, true]);
-    expect(recallAgainstToday(db, ['alpha'], 5, undefined, 'other').triedTop).toBe(true);
-  });
-
-  it('the newest matches mostly visible: the top rows answer, and the next query of that key reads no sample', () => {
-    seedRows(db, [...worseThan(byLength('alpha', 100, { tenant: 'other' })), ...byLength('alpha', 120)]);
-    const first = recallAgainstToday(db, ['alpha'], 5);
-    expect(first.ids).toEqual(first.expected);
-    expect([first.sampled, first.triedTop, first.fellBack]).toEqual([true, true, false]);
-    const next = recallAgainstToday(db, ['alpha'], 5);
-    expect(next.ids).toEqual(next.expected);
-    expect([next.sampled, next.triedTop, next.fellBack]).toEqual([false, true, false]);
   });
 
   const NEVER_RETRIED = 400;
