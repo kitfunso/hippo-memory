@@ -239,6 +239,13 @@ describe('jobGraph on a small repo', () => {
         '    needs: [pr-call, solo]',
         '    if: failure()',
         '    runs-on: u',
+        '  notify-not-ok:',
+        '    needs: pr-call',
+        '    if: failure() || !success()',
+        '    runs-on: u',
+        '  after-pr-call:',
+        '    needs: pr-call',
+        '    runs-on: u',
         '',
       ].join('\n'),
     );
@@ -339,11 +346,19 @@ describe('jobGraph on a small repo', () => {
       expect(listed('push_master').map(bare)).not.toContain('on-failure-dead');
     });
 
-    it('counts the jobs a called workflow expands to: a failure handler after only skipped ones is dropped', () => {
+    describe('after a called workflow whose jobs are all skipped on a push', () => {
+      const HANDLERS = ['notify', 'notify-mixed', 'notify-not-ok', 'after-pr-call'];
+      const bareName = (name: string) => (name.endsWith('?') ? name.slice(0, -1) : name);
       const handlers = (scenario: 'push_master' | 'pull_request') =>
-        jobGraph(root)[scenario]['main.yml'].filter((name) => name.startsWith('notify'));
-      expect(handlers('push_master')).toEqual(['notify-mixed?']);
-      expect(handlers('pull_request')).toEqual(['notify?', 'notify-mixed?']);
+        jobGraph(root)[scenario]['main.yml'].filter((name) => HANDLERS.includes(bareName(name)));
+
+      it('drops a failure handler, lists !success() as certain, and skips a plain dependent', () => {
+        expect(handlers('push_master')).toEqual(['notify-mixed?', 'notify-not-ok']);
+      });
+
+      it('lists the same jobs after the call as conditional or certain once its jobs run', () => {
+        expect(handlers('pull_request')).toEqual(['notify?', 'notify-mixed?', 'notify-not-ok?', 'after-pr-call']);
+      });
     });
   });
 

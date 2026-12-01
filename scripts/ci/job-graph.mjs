@@ -189,6 +189,13 @@ function nameOf(id, job, combo, lookup) {
   return combo ? `${id} (${Object.values(combo).join(', ')})` : id;
 }
 
+const callStatus = (called) =>
+  called.some((entry) => entry.status === 'run')
+    ? 'run'
+    : called.some((entry) => entry.status === 'conditional')
+      ? 'conditional'
+      : 'skipped';
+
 function workflowJobs(root, file, event, outer = 'run', prefix = '') {
   const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs ?? {};
   const memo = new Map();
@@ -205,16 +212,20 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
       const status = worst(ifStatus(job.if, lookup, needs), outer);
       const name = prefix + nameOf(id, job, combo, lookup);
       const local = localWorkflow(job.uses, `${file} job ${id}`);
-      statuses.push(status);
-      return local ? workflowJobs(root, local, event, status, `${name} / `) : [{ name, status }];
+      if (!local) {
+        statuses.push(status);
+        return [{ name, status }];
+      }
+      const called = workflowJobs(root, local, event, status, `${name} / `);
+      statuses.push(callStatus(called));
+      return called;
     });
     const status = statuses.every((s) => s === 'run')
       ? 'run'
       : statuses.every((s) => s === 'skipped')
         ? 'skipped'
         : 'conditional';
-    const live = entries.some((entry) => entry.status !== 'skipped') || needs.some((need) => need.live);
-    return { entries, status, live };
+    return { entries, status, live: status !== 'skipped' || needs.some((need) => need.live) };
   };
   return Object.keys(jobs).flatMap((id) => resolve(id).entries);
 }
