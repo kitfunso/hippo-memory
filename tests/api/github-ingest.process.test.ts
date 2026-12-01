@@ -24,12 +24,16 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import type { Overrides } from '../_helpers/factory-overrides.js';
 
-const gitHubRepository = <O extends Partial<Omit<GitHubRepository, 'full_name' | 'private' | 'owner'>>>({
+export const gitHubRepository = <
+  O extends Pick<GitHubRepository, 'full_name' | 'owner'> & { private: GitHubRepository['private'] } & Partial<
+      Omit<GitHubRepository, 'full_name' | 'private' | 'owner'>
+    >,
+>({
   full_name,
   private: privateValue,
   owner,
   ...o
-}: Pick<GitHubRepository, 'full_name' | 'private' | 'owner'> & Overrides<GitHubRepository, O>): GitHubRepository => ({
+}: Overrides<GitHubRepository, O>): GitHubRepository => ({
   full_name,
   private: privateValue,
   owner,
