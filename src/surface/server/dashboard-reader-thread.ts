@@ -40,13 +40,10 @@ function readerStore(
 function serveReads(port: MessagePort, { hippoRoot, tenantId }: ReaderInit): void {
   const loadConfig = configReader(envRuntimeSettings);
   const infra = rootInfra();
-  // Set from each call, so each read is dated and aged by the clocks the server read when the
-  // request came in.
   const clock = { nowMs: 0, wallMs: 0 };
   const { store, view } = readerStore(hippoRoot, clock);
   const { reads } = view;
   const stamp = (fresh: boolean) => view.clock.at(tenantId, fresh);
-  // A fresh Context per call, so a config edit shows on the next request.
   const context = (): Context => ({
     tenantId,
     actor: adminActor(DASHBOARD_ACTOR),

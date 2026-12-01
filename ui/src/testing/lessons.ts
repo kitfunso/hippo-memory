@@ -37,6 +37,7 @@ export function makeLessonsPage(all: readonly LessonRow[], over: Partial<Lessons
   const limit = over.limit ?? 50;
   return {
     snapshotId: 1,
+    storeEmpty: false,
     days: 7,
     origins,
     counts: countsOf(all),
@@ -48,12 +49,16 @@ export function makeLessonsPage(all: readonly LessonRow[], over: Partial<Lessons
   };
 }
 
-export function lessonsHandler(all: () => readonly LessonRow[], snapshot: () => number = () => 1): Handler {
+export function lessonsHandler(
+  all: () => readonly LessonRow[],
+  snapshot: () => number = () => 1,
+  storeEmpty: () => boolean = () => false,
+): Handler {
   return (url) => {
     const wanted = (url.searchParams.get("origins") ?? "").split(",");
     const origins = LESSON_ORIGINS.filter((o) => wanted.includes(o));
     const days = url.searchParams.get("days") === "30" ? 30 : 7;
     const limit = Number(url.searchParams.get("limit") ?? 50);
-    return json(makeLessonsPage(all(), { snapshotId: snapshot(), days, origins, limit }));
+    return json(makeLessonsPage(all(), { snapshotId: snapshot(), storeEmpty: storeEmpty(), days, origins, limit }));
   };
 }

@@ -60,8 +60,8 @@ export function windowCount(page: LessonsPage): number {
   return Object.values(page.counts).reduce((sum, n) => sum + n, 0);
 }
 
-export function emptyText(page: LessonsPage, storeEmpty: boolean): string {
-  if (storeEmpty) return EMPTY_STORE;
+export function emptyText(page: LessonsPage): string {
+  if (page.storeEmpty) return EMPTY_STORE;
   const kinds = windowCount(page) === 0 ? "lessons" : "lessons of these kinds";
   return `No ${kinds} in the last ${page.days} days.`;
 }

@@ -53,7 +53,7 @@ const EMBEDDED = 'EXISTS (SELECT 1 FROM memory_vectors v WHERE v.memory_id = mem
 // First-seen order: the project whose first live row comes first by created, then id.
 const SEEN = `MIN(created || char(1) || id) AS seen`;
 
-const NO_LESSONS: LessonRead = { tally: [], rows: [] };
+const NO_LESSONS: LessonRead = { storeEmpty: true, tally: [], rows: [] };
 
 const noneExcluded = (): ExcludedCounts => ({
   superseded: 0,
@@ -282,9 +282,6 @@ function heldReader(hippoRoot: string, files: StoreFiles, migrate: () => void): 
   };
 }
 
-/** Reads run on a fresh writable open, which runs any pending migration and legacy import first
- * and carries the dashboard's functions scored by `rules`; memory pages run on the held reader,
- * whose sorted lists outlive a read. While no hippo.db exists they answer empty and create none. */
 export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}): DashboardReads {
   const { on, files } = handlesOf(hippoRoot, rules);
   const open = dashboardOpener(files);

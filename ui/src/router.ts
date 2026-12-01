@@ -58,7 +58,6 @@ export function parseHash(hash: string): Route {
   return OVERVIEW;
 }
 
-/** Builds the hash for a route; project keys and ids are always encoded. */
 export function routeHash(route: Route): string {
   if (route.view === "board") return "#/board";
   if (route.view === "lessons") return lessonsHash(route);

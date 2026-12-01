@@ -3,7 +3,7 @@
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
-import type { LessonsQuery } from '../../api/dashboard/lessons.js';
+import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
 import { SORT_KEYS, type MemoryQuery } from '../../api/dashboard/queries.js';
 import type { LessonOrigin } from '../../api/dashboard/types.js';
 import { LESSON_ORIGINS } from '../../base/ports/store/dashboard-reads.js';
@@ -122,8 +122,7 @@ function lessonOriginsParam(params: URLSearchParams): LessonOrigin[] {
   return LESSON_ORIGINS.filter((origin) => picked.has(origin));
 }
 
-/** Parses and validates the query of `GET /api/lessons`. */
-export function parseLessonsQuery(params: URLSearchParams): LessonsQuery {
+export function parseLessonsQuery(params: URLSearchParams): LessonQuery {
   const days = choiceParam(params, 'days', LESSON_DAYS, '7');
   return {
     days: days === '30' ? 30 : 7,

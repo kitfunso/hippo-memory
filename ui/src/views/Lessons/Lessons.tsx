@@ -113,15 +113,14 @@ function Chips({ route, counts }: { route: LessonsRoute; counts: LessonsPage["co
 
 interface EmptyProps {
   page: LessonsPage;
-  storeEmpty: boolean;
   onWiden: () => void;
 }
 
-function Empty({ page, storeEmpty, onWiden }: EmptyProps) {
-  const widen = page.days === 7 && windowCount(page) === 0 && !storeEmpty;
+function Empty({ page, onWiden }: EmptyProps) {
+  const widen = page.days === 7 && windowCount(page) === 0 && !page.storeEmpty;
   return (
     <div className="ls-empty">
-      <p>{emptyText(page, storeEmpty)}</p>
+      <p>{emptyText(page)}</p>
       {widen && (
         <button type="button" className="btn" onClick={onWiden}>
           Show the last 30 days
@@ -134,7 +133,7 @@ function Empty({ page, storeEmpty, onWiden }: EmptyProps) {
 function Notes({ panel, refresh }: { panel: Panel<LessonsPage>; refresh: Refresh }) {
   return (
     <>
-      {panel.loading && (
+      {(panel.loading || refresh.refreshing) && (
         <p className="ls-status" role="status">
           Loading lessons…
         </p>
@@ -181,7 +180,6 @@ function More({ page, limit, loading, onMore }: MoreProps) {
   );
 }
 
-
 interface LessonsData {
   panel: Panel<LessonsPage>;
   key: string;
@@ -194,6 +192,7 @@ function useLessonsData(route: LessonsRoute): LessonsData {
   const { clock } = useHealth();
   const routeKey = `${days}|${origins.join()}`;
   const [more, setMore] = useState({ routeKey, limit: MORE_STEP });
+  if (more.routeKey !== routeKey) setMore({ routeKey, limit: MORE_STEP });
   const limit = more.routeKey === routeKey ? more.limit : MORE_STEP;
   const key = `${routeKey}|${limit}`;
   const load = ({ signal }: LoadOptions) => fetchLessons({ days, origins, limit, signal });
@@ -205,17 +204,18 @@ function useLessonsData(route: LessonsRoute): LessonsData {
 interface ResultsProps {
   page: LessonsPage;
   loading: boolean;
+  busy: boolean;
   limit: number;
   overlay: ActionsValue["overlay"];
   onMore: () => void;
 }
 
-function Results({ page, loading, limit, overlay, onMore }: ResultsProps) {
+function Results({ page, loading, busy, limit, overlay, onMore }: ResultsProps) {
   return (
     <>
       <p className="ls-help">Pin a lesson to approve it. {PIN_HELP}</p>
       <p className="ls-help">{FORGET_HELP}</p>
-      <ul className="ls-list" aria-busy={loading || undefined}>
+      <ul className="ls-list" aria-busy={busy || undefined}>
         {page.rows.map((row) => (
           <LessonRowItem key={row.id} row={row} overlay={overlay.get(row.id)} onOpen={rememberOpened} />
         ))}
@@ -226,7 +226,6 @@ function Results({ page, loading, limit, overlay, onMore }: ResultsProps) {
 }
 
 export function Lessons({ route }: { route: LessonsRoute }) {
-  const { overview } = useHealth();
   const { overlay } = useActions();
   const { panel, key, limit, raise } = useLessonsData(route);
   const refresh = useRefresh(panel, route, limit, key);
@@ -253,14 +252,17 @@ export function Lessons({ route }: { route: LessonsRoute }) {
         {summary !== null && <p className="ls-sum">{summary}</p>}
         <Notes panel={panel} refresh={refresh} />
         {page && page.rows.length === 0 && !panel.loading && (
-          <Empty
-            page={page}
-            storeEmpty={overview.data?.total === 0}
-            onWiden={() => navigate({ ...route, days: 30 }, { replace: true })}
-          />
+          <Empty page={page} onWiden={() => navigate({ ...route, days: 30 }, { replace: true })} />
         )}
         {page && page.rows.length > 0 && (
-          <Results page={page} loading={panel.loading} limit={limit} overlay={overlay} onMore={showMore} />
+          <Results
+            page={page}
+            loading={panel.loading}
+            busy={panel.loading || refresh.refreshing}
+            limit={limit}
+            overlay={overlay}
+            onMore={showMore}
+          />
         )}
       </div>
     </>

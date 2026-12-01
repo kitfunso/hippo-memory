@@ -156,29 +156,23 @@ export interface SearchResult {
 
 export type LessonOrigin = 'rule' | 'mistake' | 'written' | 'teammate' | 'auto';
 
-/** One lesson of the Lessons view: a memory row, where it came from and, for a failed command, how
- * often its failure came back in a later session. */
 export interface LessonRow extends MemoryRow {
   origin: LessonOrigin;
-  /** Auto rows only: the source named in words. */
   sourceWords: string | null;
   projectKey: string;
   projectName: string;
-  /** ISO, UTC. */
   created: string;
-  /** Mistakes only; null when the log holds no failure record or the lesson is not a mistake. */
   cameBack: { times: number; sessions: number } | null;
 }
 
 export interface LessonsPage {
   snapshotId: number;
+  storeEmpty: boolean;
   days: 7 | 30;
   origins: LessonOrigin[];
-  /** All five origins, whatever `origins` asks for. */
   counts: Record<LessonOrigin, number>;
   mistakes: { total: number; linked: number; cameBack: number };
   rows: LessonRow[];
-  /** Rows under the chosen origins. */
   total: number;
   limit: number;
 }

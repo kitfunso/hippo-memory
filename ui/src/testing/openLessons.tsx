@@ -63,7 +63,7 @@ function writeRoutes(server: Server, ids: readonly string[], pinSticks: boolean)
 
 function readRoutes(server: Server, total: number) {
   const hippo = makeProject("hippo", { live: total });
-  const list = lessonsHandler(() => server.rows, () => server.snapshot);
+  const list = lessonsHandler(() => server.rows, () => server.snapshot, () => total === 0);
   return {
     "/api/overview": async () => {
       await server.overviewGate;

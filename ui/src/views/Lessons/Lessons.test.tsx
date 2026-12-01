@@ -368,12 +368,17 @@ describe("Lessons: states", () => {
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
-  it("an empty store says so once the overview is known", async () => {
-    openLessons([], { hash: "#/", overviewTotal: 0 });
-    await screen.findByText(/^No memories yet\. Run/);
-    fireEvent.click(screen.getByRole("radio", { name: "Lessons" }));
+  it("an empty store says so when Lessons opens directly, before any overview read", async () => {
+    const view = openLessons([], { overviewTotal: 0 });
     expect(await screen.findByText("No memories yet. Lessons show up here as your agents work.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show the last 30 days" })).toBeNull();
+    expect(view.calls.some((c) => c.startsWith("/api/overview"))).toBe(false);
+  });
+
+  it("lessons hidden by the chips are not an empty store", async () => {
+    openLessons([makeLesson("a1", { origin: "auto" })]);
+    expect(await screen.findByText("No lessons of these kinds in the last 7 days.")).toBeInTheDocument();
+    expect(screen.queryByText(/^No memories yet/)).toBeNull();
   });
 
   it("kinds that match nothing say so and offer no wider window", async () => {
@@ -435,15 +440,29 @@ describe("Lessons: focus after the drawer", () => {
 
     fireEvent.click(link("m3"));
     await waitFor(() => expect(hashNow()).toBe("#/p/p%3Ahippo/m/m3"));
-    window.location.hash = "#/lessons";
+    window.history.back();
     await waitFor(() => expect(link("m3")).toHaveFocus());
 
     fireEvent.click(link("m2"));
     await waitFor(() => expect(hashNow()).toBe("#/p/p%3Ahippo/m/m2"));
     view.setRows([makeLesson("m1")]);
-    window.location.hash = "#/lessons";
+    window.history.back();
     await screen.findByText("lesson m1");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Lessons" })).toHaveFocus());
+  });
+
+  it("leaves focus on the view switch when a lesson was opened and Lessons comes back through the switch", async () => {
+    openLessons(manyRows(3), { extra: drawerRoutes });
+    await screen.findByText("lesson m3");
+    fireEvent.click(link("m3"));
+    await waitFor(() => expect(hashNow()).toBe("#/p/p%3Ahippo/m/m3"));
+    await screen.findByRole("radio", { name: "Lessons" });
+
+    const radio = screen.getByRole("radio", { name: "Lessons" });
+    radio.focus();
+    fireEvent.click(radio);
+    await screen.findByText("lesson m3");
+    expect(radio).toHaveFocus();
   });
 
   it("leaves focus alone when Lessons opens from the view switch", async () => {

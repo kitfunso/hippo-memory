@@ -7,7 +7,8 @@ import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { failureHash } from '../../src/base/records/failure-signature.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import type { JsonValue } from '../../src/base/util/json.js';
-import { buildLessons, type LessonsQuery } from '../../src/api/dashboard/lessons.js';
+import { buildLessons } from '../../src/api/dashboard/lessons.js';
+import type { LessonQuery } from '../../src/base/ports/store/dashboard-reads.js';
 import type { LessonOrigin, LessonRow, LessonsPage } from '../../src/api/dashboard/types.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { useDashboardFunctions } from '../../src/store/sqlite/reports/dashboard-functions.js';
@@ -270,7 +271,7 @@ describe('a failed command that came back', () => {
 
   it('runs both joins on an automatic index, and never scans the rated rows', async () => {
     const { reads, clock } = dashboardOf(dash.root(), () => Date.now());
-    const query: LessonsQuery = { days: 30, origins: ALL, limit: 500 };
+    const query: LessonQuery = { days: 30, origins: ALL, limit: 500 };
     const log = await recordStatementsAsync(async () => buildLessons(reads, await clock.at('default'), query));
     await reads.close();
     const read = log.reads.find(({ sql }) => sql.includes('WITH rated AS MATERIALIZED'))!;
@@ -345,7 +346,7 @@ describe('order and limit', () => {
 describe('another tenant', () => {
   const dash = lessonsDashboard();
 
-  it('lists none of the first tenant lessons and counts none of its failures', async () => {
+  it('lists none of the first tenant lessons, counts none of its failures and sees a tenant with no rows as empty', async () => {
     const root = dash.root();
     expect(await captureToolFailure(failureTarget(root), failed('A', 'Cannot find module vue'))).toBe('stored');
     seed(root, 'a default tenant note', { id: 'mem_t_default', created: ago(1) });
@@ -355,7 +356,7 @@ describe('another tenant', () => {
     seed(root, 'an other tenant note', { id: 'mem_t_other', tenantId: 'other', created: ago(1) });
 
     const { reads, clock } = dashboardOf(root, () => Date.now());
-    const query: LessonsQuery = { days: 7, origins: ALL, limit: 50 };
+    const query: LessonQuery = { days: 7, origins: ALL, limit: 50 };
     try {
       const mine = await buildLessons(reads, await clock.at('default'), query);
       const theirs = await buildLessons(reads, await clock.at('other'), query);
@@ -367,6 +368,8 @@ describe('another tenant', () => {
       expect(idsOf(theirs)).not.toContain('mem_t_default');
       expect(contentOf(theirs, 'Cannot find module vue')?.cameBack).toEqual({ times: 2, sessions: 2 });
       expect(mine.counts.written + theirs.counts.written).toBe(2);
+      expect(mine.storeEmpty).toBe(false);
+      expect((await buildLessons(reads, await clock.at('third'), query)).storeEmpty).toBe(true);
     } finally {
       await reads.close();
     }
@@ -409,6 +412,7 @@ describe('a store with nothing in it', () => {
 
   it('answers an empty page', async () => {
     expect(await dash.read()).toMatchObject({
+      storeEmpty: true,
       days: 7,
       origins: ['rule', 'mistake', 'written', 'teammate'],
       counts: COUNTS,
@@ -423,10 +427,10 @@ describe('a store with nothing in it', () => {
     const bare = mkdtempSync(join(tmpdir(), 'hippo-dash-lessons-none-'));
     const { reads, clock } = dashboardOf(bare, () => Date.now());
     try {
-      const query: LessonsQuery = { days: 7, origins: ['rule'], limit: 50 };
+      const query: LessonQuery = { days: 7, origins: ['rule'], limit: 50 };
       const page = await buildLessons(reads, await clock.at('default'), query);
 
-      expect(page).toMatchObject({ counts: COUNTS, mistakes: MISTAKES, rows: [], total: 0 });
+      expect(page).toMatchObject({ storeEmpty: true, counts: COUNTS, mistakes: MISTAKES, rows: [], total: 0 });
       expect(existsSync(join(bare, 'hippo.db'))).toBe(false);
     } finally {
       await reads.close();

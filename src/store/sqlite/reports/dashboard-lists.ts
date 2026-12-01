@@ -73,12 +73,9 @@ const PLAIN_LAST_MS = Date.parse('9999-12-31T23:59:59.999Z');
 // Bounds no plain created text reaches: one below every digit, one above.
 const BEFORE_ALL = '';
 const AFTER_ALL = '~';
-// strftime keeps an hour of 24 as written, where Date.parse moves it to the next day.
 export const PLAIN_CREATED = (t: string): string =>
   `strftime('%Y-%m-%dT%H:%M:%fZ', ${t}created) = ${t}created AND substr(${t}created, 12, 2) < '24'`;
 
-// The brush's age test as daysBetween makes it: as text on a plain created, by hippo_days on any
-// other.
 const AGE_KEPT =
   `CASE WHEN :anyAge THEN 1 WHEN ${PLAIN_CREATED('')} THEN created >= :createdFrom AND created <= :createdTo ` +
   `ELSE hippo_days(created, :now) BETWEEN :minAgeDays AND :maxAgeDays END`;

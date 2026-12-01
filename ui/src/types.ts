@@ -170,6 +170,7 @@ export interface LessonRow extends MemoryRow {
 
 export interface LessonsPage {
   snapshotId: number;
+  storeEmpty: boolean;
   days: 7 | 30;
   origins: LessonOrigin[];
   counts: Record<LessonOrigin, number>;

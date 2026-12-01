@@ -121,14 +121,12 @@ export type TimerState =
   | { kind: "running"; left: number; startedAt: number }
   | { kind: "paused"; left: number };
 
-/** Everything the controller knows; changes only through `reduce`. */
 export interface ControllerState {
   entries: readonly OverlayEntry[];
   toast: ToastState | null;
   slot: Slot | null;
   queue: readonly string[];
   timer: TimerState;
-  /** One counter for job owners and toast ids, so each is unique. */
   seq: number;
   drawerId: string | null;
   listIds: ReadonlySet<string>;
@@ -136,7 +134,6 @@ export interface ControllerState {
 
 type Ev<T extends ActionEvent["type"]> = Extract<ActionEvent, { type: T }>;
 
-/** Everything that can happen to the controller. */
 export type ActionEvent =
   | { type: "defer"; request: Exclude<ActionRequest, { kind: "pin" }>; projectKey: string; undoKey: string }
   | { type: "pin"; id: string; pinned: boolean; projectKey: string; undoKey: string }
@@ -166,7 +163,6 @@ const OFF: TimerState = { kind: "off" };
 const NONE: readonly Effect[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 
-/** The controller before anything happened. */
 export const INITIAL_STATE: ControllerState = {
   entries: [],
   toast: null,
@@ -292,7 +288,6 @@ function onFailed(state: ControllerState, e: Ev<"failed">, now: number): Reducti
   return noEffects(e.message === null ? dropped : notify(dropped, e.message, now));
 }
 
-// A row on the shown memory waits for the drawer's fresh detail, so Keep and Mark wrong never re-enable on stale data.
 function onSettled(state: ControllerState, e: Ev<"settled">, now: number): Reduction {
   const { job, snapshotId } = e;
   const shown = actionsOf(job.request).some(([id]) => id === state.drawerId || state.listIds.has(id));
@@ -347,7 +342,6 @@ function unreachable(event: never): never {
   throw new Error(`Unhandled action event: ${JSON.stringify(event)}`);
 }
 
-/** The one pure transition; `now` is a parameter so the clock stays outside, and a no-op returns the same state. */
 export function reduce(state: ControllerState, event: ActionEvent, now: number): Reduction {
   switch (event.type) {
     case "defer":

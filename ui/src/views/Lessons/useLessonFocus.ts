@@ -1,14 +1,18 @@
 import { type FocusEvent, type RefObject, useEffect, useRef } from "react";
 
-let openedId: string | null = null;
+interface OpenedEntry {
+  readonly lessonOpened?: string;
+}
 
 export function rememberOpened(id: string): void {
-  openedId = id;
+  const entry: OpenedEntry = { lessonOpened: id };
+  window.history.replaceState(entry, "", window.location.href);
 }
 
 function takeOpened(): string | null {
-  const id = openedId;
-  openedId = null;
+  const entry: OpenedEntry | null = window.history.state;
+  const id = entry?.lessonOpened ?? null;
+  if (id !== null) window.history.replaceState(null, "", window.location.href);
   return id;
 }
 

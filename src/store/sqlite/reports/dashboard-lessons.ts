@@ -27,6 +27,8 @@ const ORIGIN =
   `WHEN m.source IN ('cli', 'cli-global', 'decision') OR m.source LIKE 'agent-memory:%' ` +
   `OR m.source LIKE 'claude-memory:%' THEN 'written' ELSE 'auto' END`;
 
+const PAGE_ORDER = `${rankBy('origin', LESSON_ORIGINS)}, times DESC, retrieval_count DESC, created_key DESC, id`;
+
 const LESSONS_SQL = `
 WITH rated AS MATERIALIZED (
   SELECT id, ts, session_id, sig_hash FROM failure_log
@@ -51,11 +53,13 @@ scored AS (
   WHERE l.created_key >= :since
   GROUP BY l.id)
 SELECT
+  NOT EXISTS (SELECT 1 FROM memories m WHERE m.tenant_id = :tenant AND ${liveIn('m.')}) AS store_empty,
   (SELECT json_group_array(json_array(origin, n, linked, back)) FROM
      (SELECT origin, COUNT(*) n, SUM(linked) linked, SUM(times > 0) back FROM scored GROUP BY origin)) AS tally,
-  (SELECT json_group_array(json_array(id, origin, times, sessions, linked, created_key)) FROM
+  (SELECT json_group_array(json_array(id, origin, times, sessions, linked, created_key)
+      ORDER BY ${PAGE_ORDER}) FROM
      (SELECT * FROM scored WHERE origin IN (SELECT value FROM json_each(:origins))
-      ORDER BY ${rankBy('origin', LESSON_ORIGINS)}, times DESC, retrieval_count DESC, created_key DESC, id
+      ORDER BY ${PAGE_ORDER}
       LIMIT :limit)) AS page`;
 
 type TallyCell = [LessonOrigin, number, number, number];
@@ -105,14 +109,16 @@ export function lessons(
   nowMs: number,
 ): LessonRead {
   return withReadSnapshot(db, () => {
-    // SAFETY: the outer SELECT has no FROM, so it answers one row of the two JSON columns.
+    // SAFETY: the outer SELECT has no FROM, so it answers one row: the flag and two JSON columns.
     const read = cachedStatement(db, LESSONS_SQL).get(bindsOf(tenantId, query, nowMs)) as {
+      store_empty: number;
       tally: string;
       page: string;
     };
     // SAFETY: the page column is json_group_array of [id, origin, times, sessions, linked, created_key].
     const cells = JSON.parse(read.page) as PageCell[];
     return {
+      storeEmpty: read.store_empty === 1,
       tally: tallyRows(read.tally),
       rows: pageRows(db, { tenantId, nowMs, rules, cells }),
     };

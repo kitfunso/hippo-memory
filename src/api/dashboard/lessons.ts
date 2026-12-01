@@ -1,14 +1,12 @@
-import type { DashboardReads, LessonListed } from '../../base/ports/store/dashboard-reads.js';
+import type {
+  DashboardReads,
+  LessonListed,
+  LessonQuery,
+} from '../../base/ports/store/dashboard-reads.js';
 import { projectIdentity } from './live.js';
 import { toRow } from './queries.js';
 import type { Stamp } from './snapshot-clock.js';
 import type { LessonOrigin, LessonRow, LessonsPage } from './types.js';
-
-export interface LessonsQuery {
-  days: 7 | 30;
-  origins: LessonOrigin[];
-  limit: number;
-}
 
 const COMPACTION_SOURCE = 'compaction:';
 
@@ -42,12 +40,10 @@ function lessonRow(row: LessonListed): LessonRow {
   };
 }
 
-/** One page of the window's lessons under the query's origins, with the tally of every origin
- * and the failed-command summary. */
 export async function buildLessons(
   reads: Pick<DashboardReads, 'lessons'>,
   stamp: Stamp,
-  query: LessonsQuery,
+  query: LessonQuery,
 ): Promise<LessonsPage> {
   const read = await reads.lessons(stamp.tenantId, query, stamp.nowMs);
   const counts = { rule: 0, mistake: 0, written: 0, teammate: 0, auto: 0 } satisfies Record<
@@ -58,8 +54,9 @@ export async function buildLessons(
   const mistakes = read.tally.find((t) => t.origin === 'mistake');
   return {
     snapshotId: stamp.id,
+    storeEmpty: read.storeEmpty,
     days: query.days,
-    origins: query.origins,
+    origins: [...query.origins],
     counts,
     mistakes: {
       total: mistakes?.total ?? 0,

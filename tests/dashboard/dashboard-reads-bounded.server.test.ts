@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { buildOverview, buildProjectDetail } from '../../src/api/dashboard/overview.js';
-import { buildLessons, type LessonsQuery } from '../../src/api/dashboard/lessons.js';
+import { buildLessons } from '../../src/api/dashboard/lessons.js';
+import type { LessonQuery } from '../../src/base/ports/store/dashboard-reads.js';
 import { buildMemoryPage, buildSearch, type MemoryQuery } from '../../src/api/dashboard/queries.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
@@ -31,7 +32,7 @@ const QUERY: MemoryQuery = {
   q: null,
 };
 
-const LESSONS: LessonsQuery = { days: 30, origins: ['rule', 'mistake', 'written', 'teammate'], limit: 25 };
+const LESSONS: LessonQuery = { days: 30, origins: ['rule', 'mistake', 'written', 'teammate'], limit: 25 };
 
 let store: TmpStore;
 
@@ -65,7 +66,6 @@ function growAlphaTo(root: string, copies: number): void {
   }
 }
 
-/** Rows each read handed JavaScript, keyed by read. */
 async function rowsReadPerRead(): Promise<Record<string, number>> {
   const { reads, clock } = dashboardOf(store.hippoRoot, () => NOW);
   try {
