@@ -1,16 +1,20 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
-import type { ContextWith, EntryContext } from '../../api/types.js';
+import { sharedStoreOf, type ContextWith, type EntryContext } from '../../api/types.js';
 import type { HandoffEvidence } from '../../base/session/handoff.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { bindCaller, checkedWorkingState } from './caller-session.js';
 import { snapshotFields, type WorkingState } from '../../base/session/working-state.js';
 import { withEntryInfra } from '../entry-infra.js';
+import { withEntryReach } from '../entry-reach.js';
 import { bookSessionEvidence } from '../../api/session-links.js';
+import { payloadRuntime } from '../../api/delivery/delivery-event.js';
+import type { JsonValue } from '../../base/util/json.js';
 import { FINGERPRINT_HEX_CHARS } from '../../base/util/token-text.js';
 import { log } from '../../base/util/log.js';
 import {
   githubArtifactRef,
   isGitHubRepoFullName,
+  isPlainGitHubHost,
   parseGitHubArtifactRef,
 } from '../connectors/github/ref.js';
 
@@ -30,6 +34,9 @@ export interface CallerSessionEndRequest {
   /** The `blockHash` of each UserPromptSubmit block the transcript showed, in transcript order;
    * the first 1000 good ones confirm the ledger rows that sent those blocks. */
   readonly seen?: readonly string[];
+  /** The session-end hook payload the caller received; the runtime it shows is stamped on the
+   * booked rows, as on a forwarded prompt's row. */
+  readonly payload?: Readonly<Record<string, JsonValue>>;
 }
 
 export interface CallerSessionEndResult {
@@ -58,6 +65,7 @@ function isPullRef(item: string): boolean {
   return (
     ref !== null &&
     ref.item.kind === 'pull' &&
+    (ref.host === undefined || isPlainGitHubHost(ref.host)) &&
     Number.isSafeInteger(ref.item.number) &&
     isGitHubRepoFullName(ref.repoFullName) &&
     githubArtifactRef(ref.repoFullName, ref.item, ref.host) === item
@@ -117,6 +125,9 @@ export async function sessionEndHandoffForCaller(
   const evidence = checkedEvidence(req.evidence);
   const links = keptItems(req.links, LINKS_CAP, isPullRef, true);
   const seen = keptItems(req.seen, SEEN_CAP, isBlockHash, false);
+  const runtime = payloadRuntime(
+    req.payload === undefined ? undefined : JSON.stringify(req.payload),
+  );
   const key = await bindCaller(ctx, req.sessionId, req.project);
   const { sessions } = ctx.store;
   const sessionEnd = {
@@ -132,10 +143,12 @@ export async function sessionEndHandoffForCaller(
   if (links.items === undefined && seen.items === undefined) {
     return { ...result, linksBooked: 0, confirmed: 0 };
   }
-  const booked = await bookSessionEvidence(ctx, req.sessionId, {
-    links: links.items ?? [],
-    seen: seen.items,
-  });
+  const reached = await withEntryReach(ctx, sharedStoreOf(ctx) ? true : undefined);
+  const booked = await bookSessionEvidence(
+    reached,
+    { sessionId: req.sessionId, runtime },
+    { links: links.items ?? [], seen: seen.items },
+  );
   log.info(`caller session end: ${booked.line}, ${dropped} items dropped`);
   return { ...result, linksBooked: booked.linksBooked, confirmed: booked.confirmed };
 }

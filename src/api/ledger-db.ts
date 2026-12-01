@@ -10,8 +10,10 @@ import {
 import type {
   DeliveryEventInput,
   DeliveryEventType,
+  DeliveryRuntime,
   DeliveryWriteStore,
 } from '../base/session/delivery.js';
+import { payloadRuntime } from './delivery/delivery-event.js';
 import type { HookRuntime } from '../base/session/capture-contract.js';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
 
@@ -94,6 +96,13 @@ export interface DeliveryStart {
   envSessionId: string | undefined;
   /** Passed through to the recorder; only tests set it. */
   fault?: DeliveryFault;
+  shared?: boolean;
+}
+
+export function deliveryRuntimeOf(
+  start: Pick<DeliveryStart, 'stdinText' | 'runtime'>,
+): DeliveryRuntime {
+  return start.runtime === 'copilot' ? 'copilot' : payloadRuntime(start.stdinText);
 }
 
 export interface DeliveryHome {
@@ -101,9 +110,9 @@ export interface DeliveryHome {
   readonly writeStore: DeliveryWriteStore;
 }
 
-export function deliveryHome(ctx: Context): DeliveryHome | null {
+export function deliveryHome(ctx: Context, shared?: boolean): DeliveryHome | null {
   if (readOnlyOf(ctx)) return null;
-  const reach = ledgerReachOf(ctx);
+  const reach = ledgerReachOf(ctx, shared);
   const home = ledgerHome(reach);
   if (home === null || !home.config.deliveryLedger.enabled) return null;
   const writeStore = home !== reach.local || ctx.reach?.isGlobal === true ? 'global' : 'local';
@@ -115,7 +124,7 @@ export async function startDeliveryRecorder(
   start: DeliveryStart,
 ): Promise<DeliveryRecorder | null> {
   try {
-    const delivery = deliveryHome(ctx);
+    const delivery = deliveryHome(ctx, start.shared);
     if (delivery === null) return null;
     const { home, writeStore } = delivery;
     return createDeliveryRecorder({
@@ -125,7 +134,7 @@ export async function startDeliveryRecorder(
       tenantId: ctx.tenantId,
       stdinText: start.stdinText,
       envSessionId: start.envSessionId,
-      runtime: start.runtime === 'copilot' ? 'copilot' : undefined,
+      runtime: deliveryRuntimeOf(start),
       eventType: start.eventType,
       fault: start.fault,
       now: ctx.infra.clock(),

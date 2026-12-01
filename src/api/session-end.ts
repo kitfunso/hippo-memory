@@ -15,7 +15,12 @@ import { newRowsOn } from './callers.js';
 import { snapshotFields, type WorkingState } from '../base/session/working-state.js';
 import type { Context, ContextWith } from './types.js';
 import type { Ledger } from '../base/ports/store.js';
-import { bookSessionEvidence, type SessionEvidence } from './session-links.js';
+import type { DeliveryRuntime } from '../base/session/delivery.js';
+import {
+  bookSessionEvidence,
+  type SessionEvidence,
+  type SessionTranscript,
+} from './session-links.js';
 
 /** What closing one ended session needs from the host; the two readers run only when the handoff
  * is written. */
@@ -222,7 +227,8 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
   digest: (scan: Scan | null, key: string, log: LineLog) => Promise<void>;
   workingState: (log: LineLog) => ReturnType<SessionClose['workingState']>;
   evidence: () => HandoffEvidence;
-  sessionEvidence?: (sessionId: string, transcriptPath: string) => Promise<SessionEvidence>;
+  runtime: DeliveryRuntime;
+  sessionEvidence?: (transcript: SessionTranscript) => Promise<SessionEvidence>;
 }
 
 /** A store that is not hippo.db is its own; hippo.db's reach says whether the folder has one. */
@@ -334,14 +340,18 @@ async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Tur
   ctx: Context,
   w: SessionEndWork<Turn, Scan>,
 ): Promise<string[]> {
-  const { sessionId, transcriptPath, sessionEvidence } = w;
+  const { sessionId, transcriptPath, sessionEvidence, runtime } = w;
   if (w.mode !== 'full' || !sessionId || !transcriptPath) return [];
   if (sessionEvidence === undefined) {
     return ['skip session evidence: this host reads no transcript evidence'];
   }
+  if (runtime !== 'claude-code') {
+    return [`skip session evidence: a ${runtime} transcript is not read for evidence`];
+  }
   try {
-    const evidence = await sessionEvidence(sessionId, transcriptPath);
-    return [(await bookSessionEvidence(ctx, sessionId, evidence)).line];
+    const evidence = await sessionEvidence({ sessionId, transcriptPath });
+    const { warnings, line } = await bookSessionEvidence(ctx, { sessionId, runtime }, evidence);
+    return [...warnings, line];
   } catch (err) {
     log.warn(`session-end: session evidence failed: ${errorMessage(err)}`, errorFields(err));
     return [`session evidence failed: ${errorMessage(err)}`];

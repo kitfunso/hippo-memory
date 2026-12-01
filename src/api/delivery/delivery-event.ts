@@ -56,7 +56,9 @@ export interface PayloadFacts {
   sessionState: DeliverySessionState;
 }
 
-export function readPayload(init: DeliveryRecorderInit): PayloadFacts {
+export function readPayload(
+  init: Pick<DeliveryRecorderInit, 'stdinText' | 'envSessionId'>,
+): PayloadFacts {
   const payloadSession = hookPayloadSessionId(init.stdinText);
   const subagent = isSubagentPayload(init.stdinText);
   const envSession =
@@ -168,6 +170,10 @@ function inferRuntime(payload: PayloadFacts): DeliveryRuntime {
     : payload.hookEvent !== null
       ? 'claude-code'
       : 'unknown';
+}
+
+export function payloadRuntime(stdinText: string | undefined): DeliveryRuntime {
+  return inferRuntime(readPayload({ stdinText }));
 }
 
 function promptFields(

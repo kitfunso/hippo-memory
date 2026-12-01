@@ -7,7 +7,11 @@ import {
 } from '../../base/util/json.js';
 import { tryParseUrl } from '../../base/util/net.js';
 import { blockHash } from '../../base/util/token-text.js';
-import { githubArtifactRef, isGitHubRepoFullName } from '../connectors/github/ref.js';
+import {
+  githubArtifactRef,
+  isGitHubRepoFullName,
+  isPlainGitHubHost,
+} from '../connectors/github/ref.js';
 
 const SEPARATOR = /^(?:&&|\|\||\r\n|[;|\r\n(])/;
 const HEREDOC = /<<(-?)[ \t]*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|\\?([^\s;&|()<>'"]+))/y;
@@ -320,7 +324,7 @@ function pullRefs(text: string): string[] {
     if (
       url.username === '' &&
       url.password === '' &&
-      /[.:]/.test(url.hostname) &&
+      isPlainGitHubHost(url.hostname) &&
       isGitHubRepoFullName(repo) &&
       Number.isSafeInteger(number)
     ) {
@@ -383,7 +387,10 @@ export class SessionLinkCollector {
   add(raw: string): void {
     if (raw.trim() === '') return;
     const line = tryParseJson(raw);
-    if (!isJsonObject(line)) return;
+    if (isJsonObject(line)) this.addLine(line);
+  }
+
+  addLine(line: JsonObject): void {
     for (const block of contentBlocksOf(line)) this.addBlock(block);
     this.addPromptOrBlock(line);
   }

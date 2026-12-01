@@ -122,11 +122,12 @@ tokens, and whether it was sent or skipped as unchanged. Counts only, never the 
 _Avoid_: usage log, telemetry, cost log
 
 **Delivery ledger**:
-The optional record of the per-prompt hook, an agent's `hippo context` call, the two compaction
+The optional record of the per-prompt hook, run locally or forwarded to a server, an agent's `hippo context` call, the two compaction
 hooks (`pre-compact` and `compact-resume`), `session-end` and each failure `capture-error` logs: one event per call, and for a
 prompt or context call one row per candidate memory, saying whether it was emitted, reused or
-rejected and why. A full session end adds a `session-link` row for each pull request the session opened
-and a `delivery-confirm` row for each block its transcript shows it was given. Ids, refs, hashes, counts
+rejected and why. A full Claude Code session end adds a `session-link` row for each pull request the session
+opened and a `delivery-confirm` row for each block its transcript shows it was given, read only from lines that
+carry that session's id or none. Ids, refs, hashes, counts
 and reasons only, never the text. Off by default; kept 90 days.
 _Avoid_: delivery log, trace, telemetry
 

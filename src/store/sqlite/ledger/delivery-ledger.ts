@@ -397,18 +397,37 @@ export function writeDeliveryEventOnHandle(
   }
 }
 
+function pruneAfterEvidence(
+  db: DatabaseSyncLike,
+  eventTs: string,
+  prune: DeliveryPruneSchedule,
+): void {
+  const now = Date.now();
+  if (!prune.due(now)) return;
+  try {
+    withWriteScope(db, 'prune_delivery_events', () => pruneExpired(db, eventTs, now));
+    prune.pruned(now);
+  } catch (error) {
+    log.error(`delivery ledger prune failed: ${errorMessage(error)}`, errorFields(error));
+  }
+}
+
 export function writeSessionEvidence(
   db: DatabaseSyncLike,
   events: readonly DeliveryEventInput[],
+  prune: DeliveryPruneSchedule = deliveryPruneSchedule(),
 ): number {
-  return withWriteScope(db, 'write_session_evidence', () => {
-    let booked = 0;
+  const booked = withWriteScope(db, 'write_session_evidence', () => {
+    let fresh = 0;
     for (const input of events) {
       const { duplicateOf } = insertDeliveryEvent(db, input);
-      if (duplicateOf === null) booked += 1;
+      if (duplicateOf === null) fresh += 1;
     }
-    return booked;
+    return fresh;
   });
+  const first = events[0];
+  if (first !== undefined) pruneAfterEvidence(db, first.ts, prune);
+  return booked;
 }
 
 export function readEmittedBlocks(

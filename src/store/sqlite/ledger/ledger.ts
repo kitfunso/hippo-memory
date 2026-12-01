@@ -240,10 +240,10 @@ export function sqliteLedger(on: OnHandle, session?: RequestStores): Ledger {
           () => hashArm(sessionId, rateBp),
         ),
       ),
-    ...bound<Pick<Ledger, 'replaceRereads' | 'emittedBlocks' | 'recordEvidence'>>(on, {
+    ...bound<Required<Pick<Ledger, 'replaceRereads' | 'emittedBlocks' | 'recordEvidence'>>>(on, {
       replaceRereads: recordRereads,
       emittedBlocks: readEmittedBlocks,
-      recordEvidence: writeSessionEvidence,
+      recordEvidence: (db, events) => writeSessionEvidence(db, events, wiring.prune),
     }),
   };
 }

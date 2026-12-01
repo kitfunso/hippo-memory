@@ -1,6 +1,10 @@
-import type { EmittedBlock } from '../base/ports/store/ledger.js';
-import type { DeliveryEventInput, DeliveryWriteStore } from '../base/session/delivery.js';
-import { errorClassFields, log } from '../base/util/log.js';
+import type { EmittedBlock, Ledger } from '../base/ports/store/ledger.js';
+import type {
+  DeliveryEventInput,
+  DeliveryRuntime,
+  DeliveryWriteStore,
+} from '../base/session/delivery.js';
+import { errorClassFields, formatFields, log } from '../base/util/log.js';
 import { deliveryHome } from './ledger-db.js';
 import type { Context } from './types.js';
 
@@ -9,9 +13,20 @@ export interface SessionEvidence {
   readonly seen?: readonly string[];
 }
 
+export interface SessionTranscript {
+  readonly sessionId: string;
+  readonly transcriptPath: string;
+}
+
+export interface EvidenceSession {
+  readonly sessionId: string;
+  readonly runtime: DeliveryRuntime;
+}
+
 export interface EvidenceBooking {
   readonly linksBooked: number;
   readonly confirmed: number;
+  readonly warnings: readonly string[];
   readonly line: string;
 }
 
@@ -19,9 +34,15 @@ interface EvidenceRow {
   readonly ts: string;
   readonly tenantId: string;
   readonly sessionId: string;
+  readonly runtime: DeliveryRuntime;
   readonly storeHash: string;
   readonly writeStore: DeliveryWriteStore;
 }
+
+type EvidenceLedger = Ledger & Required<Pick<Ledger, 'emittedBlocks' | 'recordEvidence'>>;
+
+const booksEvidence = (ledger: Ledger): ledger is EvidenceLedger =>
+  ledger.emittedBlocks !== undefined && ledger.recordEvidence !== undefined;
 
 function evidenceEvent(
   row: EvidenceRow,
@@ -30,7 +51,6 @@ function evidenceEvent(
   return {
     ...row,
     ...link,
-    runtime: 'claude-code',
     surface: 'hook',
     projectHash: null,
     sessionState: 'payload',
@@ -75,47 +95,85 @@ function matchSeen(emitted: readonly EmittedBlock[], seen: readonly string[]): n
   return confirms;
 }
 
+interface Booked {
+  linksBooked: number;
+  confirmed: number;
+  readonly warnings: string[];
+}
+
+function warn(booked: Booked, line: string): void {
+  log.warn(line);
+  booked.warnings.push(line);
+}
+
+async function writeEvidence(
+  ledger: EvidenceLedger,
+  row: EvidenceRow,
+  { links, seen }: SessionEvidence,
+  booked: Booked,
+): Promise<void> {
+  const linkEvents = links.map((artifactRef) =>
+    evidenceEvent(row, { eventType: 'session-link', artifactRef }),
+  );
+  if (linkEvents.length > 0) booked.linksBooked = await ledger.recordEvidence(linkEvents);
+  const emitted = seen === undefined ? [] : await ledger.emittedBlocks(row.tenantId, row.sessionId);
+  if (seen !== undefined && seen.length === 0 && emitted.length > 0) {
+    const rows = `${emitted.length} ledger rows that sent a block`;
+    warn(
+      booked,
+      `session evidence: session ${row.sessionId} has ${rows} but its transcript shows none`,
+    );
+  }
+  const confirmEvents = matchSeen(emitted, seen ?? []).map((confirmsEventId) =>
+    evidenceEvent(row, { eventType: 'delivery-confirm', confirmsEventId }),
+  );
+  if (confirmEvents.length > 0) booked.confirmed = await ledger.recordEvidence(confirmEvents);
+}
+
+const skipped = (line: string): EvidenceBooking => ({
+  linksBooked: 0,
+  confirmed: 0,
+  warnings: [],
+  line,
+});
+
 export async function bookSessionEvidence(
   ctx: Context,
-  sessionId: string,
-  { links, seen }: SessionEvidence,
+  { sessionId, runtime }: EvidenceSession,
+  evidence: SessionEvidence,
 ): Promise<EvidenceBooking> {
-  const counts = `${links.length} links, ${seen?.length ?? 0} seen blocks`;
+  const counts = `${evidence.links.length} links, ${evidence.seen?.length ?? 0} seen blocks`;
   const delivery = deliveryHome(ctx);
   if (delivery === null) {
-    return {
-      linksBooked: 0,
-      confirmed: 0,
-      line: `skip session evidence: no delivery ledger is on for this store (${counts})`,
-    };
+    return skipped(`skip session evidence: no delivery ledger is on for this store (${counts})`);
   }
   const { ledger, folderFiles } = delivery.home;
-  let linksBooked = 0;
-  let confirmed = 0;
+  if (!booksEvidence(ledger)) {
+    return skipped(`skip session evidence: this store's ledger books no evidence rows (${counts})`);
+  }
+  const booked: Booked = { linksBooked: 0, confirmed: 0, warnings: [] };
   try {
     const row: EvidenceRow = {
       ts: ctx.infra.clock().toISOString(),
       tenantId: ctx.tenantId,
       sessionId,
+      runtime,
       storeHash: (await folderFiles.home()).hash,
       writeStore: delivery.writeStore,
     };
-    const linkEvents = links.map((artifactRef) =>
-      evidenceEvent(row, { eventType: 'session-link', artifactRef }),
-    );
-    if (linkEvents.length > 0) linksBooked = await ledger.recordEvidence(linkEvents);
-    const emitted = seen === undefined ? [] : await ledger.emittedBlocks(ctx.tenantId, sessionId);
-    if (seen !== undefined && seen.length === 0 && emitted.length > 0) {
-      const rows = `${emitted.length} ledger rows that sent a block`;
-      log.warn(`session evidence: session ${sessionId} has ${rows} but its transcript shows none`);
-    }
-    const confirmEvents = matchSeen(emitted, seen ?? []).map((confirmsEventId) =>
-      evidenceEvent(row, { eventType: 'delivery-confirm', confirmsEventId }),
-    );
-    if (confirmEvents.length > 0) confirmed = await ledger.recordEvidence(confirmEvents);
+    await writeEvidence(ledger, row, evidence, booked);
   } catch (err) {
     log.warn('session evidence: a ledger write failed', errorClassFields(err));
+    booked.warnings.push(
+      `session evidence: a ledger write failed:${formatFields(errorClassFields(err))}`,
+    );
   }
-  const booked = `${linksBooked} link rows and ${confirmed} delivery confirmations`;
-  return { linksBooked, confirmed, line: `booked ${booked} for session ${sessionId} (${counts})` };
+  const { linksBooked, confirmed, warnings } = booked;
+  const rows = `${linksBooked} link rows and ${confirmed} delivery confirmations`;
+  return {
+    linksBooked,
+    confirmed,
+    warnings,
+    line: `booked ${rows} for session ${sessionId} (${counts})`,
+  };
 }

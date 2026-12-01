@@ -254,7 +254,7 @@ const SESSION_AND_ADMIN_READS: readonly Read[] = [
 const FOLDER_GROUP_READS: readonly Read[] = [
   read('folderFiles.home', (s) => s.folderFiles.home(), /folderName: '/),
   read('ledger.lastSent', (s) => s.ledger.lastSent(TENANT, SESSION, 'http_recall'), "hash: 'block-seeded'"),
-  read('ledger.emittedBlocks', (s) => s.ledger.emittedBlocks(TENANT, SESSION), "emittedHash: 'emitted-seeded'"),
+  read('ledger.emittedBlocks', (s) => s.ledger.emittedBlocks!(TENANT, SESSION), "emittedHash: 'emitted-seeded'"),
   read(
     'sharing.entriesWithSignals',
     (s) =>

@@ -27,10 +27,10 @@ export interface Ledger {
   replaceRereads(tenantId: string, sessionId: string, calls: readonly ApiCall[]): Promise<number>;
   /** The session's prompt-submit and context rows that sent a block, oldest first. Rejects when
    * the read fails. */
-  emittedBlocks(tenantId: string, sessionId: string): Promise<EmittedBlock[]>;
+  emittedBlocks?(tenantId: string, sessionId: string): Promise<EmittedBlock[]>;
   /** Books `session-link` and `delivery-confirm` rows in one write; a row that repeats a booked
    * one is kept as its duplicate. The rows that were not duplicates. Rejects when the write fails. */
-  recordEvidence(events: readonly DeliveryEventInput[]): Promise<number>;
+  recordEvidence?(events: readonly DeliveryEventInput[]): Promise<number>;
 }
 
 /** A ledger row that sent a block, and the hash of the block it sent. */

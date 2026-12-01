@@ -827,6 +827,7 @@ exports[`surface a caller can see > pins each CLI verb with its aliases and the 
       ],
       "values": [
         "log-file",
+        "runtime",
         "session-id",
         "transcript",
       ],

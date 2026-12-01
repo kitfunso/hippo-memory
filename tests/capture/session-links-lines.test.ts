@@ -7,8 +7,7 @@ import { SessionLinkCollector } from '../../src/surface/capture/session-links.js
 import { createdPullRefs, seenBlockHashes } from '../../src/entry/session-text.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { sessionLinkInputs } from '../_helpers/session-link-inputs.js';
-import './session-links.test.js';
+import { SESSION_LINK_TRANSCRIPTS } from '../_helpers/session-link-transcripts.js';
 
 async function fedFromFile(file: string): Promise<SessionLinkCollector> {
   const collector = new SessionLinkCollector();
@@ -17,8 +16,8 @@ async function fedFromFile(file: string): Promise<SessionLinkCollector> {
 }
 
 describe('the line feeder', () => {
-  it('gives the same refs and hashes as the string functions on every session-links fixture', async () => {
-    const given = [...new Set(sessionLinkInputs)];
+  it('gives the same refs and hashes as the string functions on every shared session-links transcript', async () => {
+    const given = SESSION_LINK_TRANSCRIPTS;
     expect(given.length).toBeGreaterThan(80);
     const folder = makeRoot('session-links-lines', { init: false });
     fs.mkdirSync(folder, { recursive: true });
@@ -29,10 +28,12 @@ describe('the line feeder', () => {
       const pairs = seenBlockHashes(jsonl);
       const fed = await fedFromFile(file);
       expect([fed.pullRefs(), fed.seenBlocks()], `fixture ${i}`).toEqual([refs, pairs]);
-      expect(await readTranscriptEvidence(file, `fixture-${i}`), `fixture ${i}`).toEqual({
-        links: refs,
-        seen: pairs.map((p) => p.blockHash),
-      });
+      expect(await readTranscriptEvidence({ sessionId: `fixture-${i}`, transcriptPath: file }), `fixture ${i}`).toEqual(
+        {
+          links: refs,
+          seen: pairs.map((p) => p.blockHash),
+        },
+      );
     }
   });
 });
@@ -54,5 +55,27 @@ describe('seenBlockHashes on hostile hook content', () => {
     expect(seenBlockHashes(attachment('["a",{"toString":1},7,"b"]'))).toEqual([
       { promptHash: blockHash('p'), blockHash: blockHash('a\nb') },
     ]);
+  });
+});
+
+describe('pull refs from a tool result', () => {
+  const created = (url: string): string =>
+    `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"gh pr create"}}]}}
+` +
+    `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":${JSON.stringify(url)}}]}}
+`;
+
+  it('keep a host only when it is a plain host name, as the GitHub connector names one', () => {
+    expect(createdPullRefs(created('https://GHE.Example.com:8443/acme/api/pull/3'))).toEqual([
+      'github://ghe.example.com/acme/api/pull/3',
+    ]);
+    for (const url of [
+      'https://ghe_x.example.com/acme/api/pull/3',
+      'https://a,b;c=d.example.com/acme/api/pull/3',
+      'https://ex*ample.com/acme/api/pull/3',
+      'https://[::1]/acme/api/pull/3',
+    ]) {
+      expect(createdPullRefs(created(url)), url).toEqual([]);
+    }
   });
 });

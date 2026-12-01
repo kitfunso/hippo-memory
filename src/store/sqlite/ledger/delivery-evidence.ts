@@ -1,4 +1,4 @@
-import { withReadSnapshot } from '../../../db/index.js';
+import { withReadSnapshot, type DatabaseSyncLike } from '../../../db/index.js';
 import { tableColumns } from '../../../db/tables.js';
 import {
   assembleDeliveryEvidence,
@@ -9,11 +9,20 @@ import {
   type SessionLink,
 } from '../../../base/session/delivery-evidence.js';
 
-/** What `readDeliveryEvidence` reads through: a node:sqlite `DatabaseSync` fits. */
-export interface LedgerReadHandle {
+/** What `readDeliveryEvidence` reads through: a node:sqlite `DatabaseSync`, which reports
+ * `isTransaction`, fits, and so does a better-sqlite3 `Database`, which reports `inTransaction`. */
+export type LedgerReadHandle = {
   prepare(sql: string): { all(...params: unknown[]): unknown[] };
   exec(sql: string): void;
-  readonly isTransaction: boolean;
+} & ({ readonly isTransaction: boolean } | { readonly inTransaction: boolean });
+
+function snapshotHandle(
+  handle: LedgerReadHandle,
+): Pick<DatabaseSyncLike, 'exec' | 'isTransaction'> {
+  return {
+    exec: (sql) => handle.exec(sql),
+    isTransaction: 'isTransaction' in handle ? handle.isTransaction : handle.inTransaction,
+  };
 }
 
 const LEDGER_TABLE_SQL = `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'delivery_events'`;
@@ -75,7 +84,7 @@ export function readDeliveryEvidence(
   tenantId: string,
   sessionId: string,
 ): DeliveryEvidence {
-  return withReadSnapshot(handle, () => {
+  return withReadSnapshot(snapshotHandle(handle), () => {
     if (handle.prepare(LEDGER_TABLE_SQL).all().length === 0) {
       const gaps: DeliveryGap[] = ['no-ledger-table'];
       return { ...assembleDeliveryEvidence({ tenantId, sessionId }, [], []), gaps };

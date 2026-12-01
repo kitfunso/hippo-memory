@@ -80,7 +80,8 @@ function evidenceRows(session = 's1'): EvidenceRow[] {
   }
 }
 
-const book = (evidence: SessionEvidence, session = 's1') => bookSessionEvidence(apiCtx(dir), session, evidence);
+const book = (evidence: SessionEvidence, session = 's1', ctx = apiCtx(dir)) =>
+  bookSessionEvidence(ctx, { sessionId: session, runtime: 'claude-code' }, evidence);
 
 const sent = (session: string, emittedHash: string | null, over: Parameters<typeof event>[1] = {}) =>
   write(event(session, { emittedHash, candidates: [row(`m-${emittedHash ?? 'none'}`)], ...over }));
@@ -168,9 +169,58 @@ describe('bookSessionEvidence', () => {
     expect(booked).toEqual({
       linksBooked: 0,
       confirmed: 0,
+      warnings: [],
       line: 'skip session evidence: no delivery ledger is on for this store (1 links, 1 seen blocks)',
     });
     expect(evidenceRows()).toEqual([]);
+  });
+
+  it("books nothing and says so with the counts when the store's ledger has no evidence methods", async () => {
+    sent('s1', BLOCK_A);
+    const ctx = apiCtx(dir);
+    const { emittedBlocks: _read, recordEvidence: _write, ...bare } = ctx.store.ledger;
+    const reach = { ...ctx.reach!, ledger: { ...ctx.reach!.ledger!, ledger: bare } };
+    const booked = await book({ links: [REF_1], seen: [BLOCK_A] }, 's1', { ...ctx, reach });
+    expect(booked).toEqual({
+      linksBooked: 0,
+      confirmed: 0,
+      warnings: [],
+      line: "skip session evidence: this store's ledger books no evidence rows (1 links, 1 seen blocks)",
+    });
+    expect(evidenceRows()).toEqual([]);
+  });
+
+  it('stamps each row with the runtime of the session it books for', async () => {
+    sent('s1', BLOCK_A);
+    await bookSessionEvidence(apiCtx(dir), { sessionId: 's1', runtime: 'codex' }, { links: [REF_1], seen: [BLOCK_A] });
+    // SAFETY: the SELECT names runtime alone.
+    const rows = withLedger((db) =>
+      db
+        .prepare(
+          `SELECT runtime FROM delivery_events WHERE event_type IN ('session-link', 'delivery-confirm') ORDER BY id`,
+        )
+        .all(),
+    ) as Array<{ runtime: string }>;
+    expect(rows.map((r) => r.runtime)).toEqual(['codex', 'codex']);
+  });
+
+  it('prunes rows past the retention window on an evidence-only write', async () => {
+    const old = withLedger((db) =>
+      Number(
+        db
+          .prepare(
+            `INSERT INTO delivery_events (ts, ledger_version, tenant_id, runtime, event_type, surface, store_hash,
+               write_store, session_id, session_state, block_state)
+             VALUES ('2020-01-01T00:00:00.000Z', 4, 'default', 'claude-code', 'prompt-submit', 'hook', 'h', 'local',
+               's0', 'payload', 'sent')`,
+          )
+          .run().lastInsertRowid,
+      ),
+    );
+    expect((await book({ links: [REF_1] })).linksBooked).toBe(1);
+    const left = withLedger((db) => db.prepare('SELECT id FROM delivery_events WHERE id = ?').all(old));
+    expect(left).toEqual([]);
+    expect(evidenceRows().map((r) => r.artifact_ref)).toEqual([REF_1]);
   });
 
   it('warns once with the session id and row count when the transcript shows no block the session was sent', async () => {
@@ -182,6 +232,9 @@ describe('bookSessionEvidence', () => {
     const warns = stderr.filter((l) => l.includes('warn: session evidence:'));
     expect(warns).toHaveLength(1);
     expect(warns[0]).toContain('session s1 has 2 ledger rows that sent a block but its transcript shows none');
+    expect(booked.warnings).toEqual([
+      'session evidence: session s1 has 2 ledger rows that sent a block but its transcript shows none',
+    ]);
     expect(evidenceRows().map((r) => r.event_type)).toEqual(['session-link']);
   });
 
@@ -193,10 +246,14 @@ describe('bookSessionEvidence', () => {
          BEGIN SELECT RAISE(ABORT, 'refused'); END`,
       ),
     );
-    await expect(book({ links: [REF_1], seen: [BLOCK_A] })).resolves.toMatchObject({ linksBooked: 1, confirmed: 0 });
+    const booked = await book({ links: [REF_1], seen: [BLOCK_A] });
+    expect(booked).toMatchObject({ linksBooked: 1, confirmed: 0 });
     const warns = stderr.filter((l) => l.includes('session evidence: a ledger write failed'));
     expect(warns).toHaveLength(1);
     expect(warns[0]).toMatch(/errorClass=\w+/);
+    expect(booked.warnings).toEqual([
+      expect.stringMatching(/^session evidence: a ledger write failed: errorClass=\w+/),
+    ]);
   });
 });
 

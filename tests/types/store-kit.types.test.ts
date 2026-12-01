@@ -119,13 +119,31 @@ describe('hippo-memory/store-kit entry types', () => {
 
   it('a plain node:sqlite DatabaseSync is a LedgerReadHandle, and a handle that cannot say whether it is in a transaction is not', () => {
     expectTypeOf<DatabaseSync>().toMatchTypeOf<LedgerReadHandle>();
+    type BetterSqliteLike = {
+      prepare(sql: string): { all(...params: unknown[]): unknown[] };
+      exec(sql: string): BetterSqliteLike;
+      readonly inTransaction: boolean;
+    };
+    expectTypeOf<BetterSqliteLike>().toMatchTypeOf<LedgerReadHandle>();
     expectTypeOf(readDeliveryEvidence).parameters.toEqualTypeOf<
       [handle: LedgerReadHandle, tenantId: string, sessionId: string]
     >();
     expectTypeOf(readDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
     const silent = { prepare: () => ({ all: () => [] }), exec: () => undefined };
-    // @ts-expect-error the handle must report isTransaction, since an unreported one skips the read snapshot
+    // @ts-expect-error the handle must report isTransaction or inTransaction, since an unreported one skips the read snapshot
     typeOnly(() => readDeliveryEvidence(silent, 'default', 's1'));
+  });
+
+  it('a ledger group without emittedBlocks and recordEvidence is still a store ledger', () => {
+    expectTypeOf<Omit<StoreGroups['ledger'], 'emittedBlocks' | 'recordEvidence'>>().toMatchTypeOf<
+      StoreGroups['ledger']
+    >();
+    typeOnly((): StoreGroups['ledger'] => ({
+      recordTurn: async () => {},
+      lastSent: async () => null,
+      pilotArm: async () => 'hippo',
+      replaceRereads: async () => 0,
+    }));
   });
 
   it('attributeOutcome takes the outcome, the delivery evidence and an optional label, and assembleDeliveryEvidence builds that evidence from rows', () => {

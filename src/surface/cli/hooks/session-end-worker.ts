@@ -11,6 +11,7 @@ import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
 import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
 import type { SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
+import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
   loadTurnPosition,
   runSessionWorker,
@@ -77,6 +78,13 @@ function transcriptReads(transcriptPath: string | undefined) {
   };
 }
 
+const WORKER_RUNTIMES: readonly DeliveryRuntime[] = ['claude-code', 'codex', 'copilot'];
+
+function workerRuntime(flags: CliFlags): DeliveryRuntime {
+  const named = stringFlag(flags, 'runtime');
+  return WORKER_RUNTIMES.find((runtime) => runtime === named) ?? 'unknown';
+}
+
 function runSessionEndWork({
   hippoRoot,
   tenantId,
@@ -122,6 +130,7 @@ function runSessionEndWork({
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
+    runtime: workerRuntime(flags),
     sessionEvidence: readTranscriptEvidence,
   });
 }

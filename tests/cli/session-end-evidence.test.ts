@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { heldLog, sessionEndWork, type SessionEndWork } from '../../src/api/session-end.js';
-import type { JsonValue } from '../../src/base/util/json.js';
+import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { readTranscriptEvidence } from '../../src/surface/capture/transcript-evidence.js';
@@ -22,14 +22,12 @@ const REF_SUBAGENT = 'github://acme/api/pull/2';
 let root: string;
 let projects: string;
 let lines: string[];
-let reads: number;
 
 beforeEach(() => {
   root = makeRoot('session-end-evidence', { config: { deliveryLedger: { enabled: true } } });
   projects = path.join(root, 'projects');
   fs.mkdirSync(projects, { recursive: true });
   lines = [];
-  reads = 0;
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 });
 
@@ -39,12 +37,12 @@ afterEach(() => {
 
 const jsonl = (...rows: readonly JsonValue[]): string => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 
-const prompt = (text: string): JsonValue => ({ type: 'user', message: { role: 'user', content: text } });
-const shown = (text: string): JsonValue => ({
+const prompt = (text: string): JsonObject => ({ type: 'user', message: { role: 'user', content: text } });
+const shown = (text: string): JsonObject => ({
   type: 'attachment',
   attachment: { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [text] },
 });
-const created = (id: string, url: string): JsonValue[] => [
+const created = (id: string, url: string): JsonObject[] => [
   {
     type: 'assistant',
     message: {
@@ -133,10 +131,8 @@ function work(over: Partial<Work> = {}): Work {
     digest: async () => {},
     workingState: () => null,
     evidence: () => ({}),
-    sessionEvidence: async (sessionId, transcriptPath) => {
-      reads += 1;
-      return readTranscriptEvidence(transcriptPath, sessionId);
-    },
+    runtime: 'claude-code',
+    sessionEvidence: readTranscriptEvidence,
     ...over,
   };
 }
@@ -159,7 +155,16 @@ describe('sessionEndWork session evidence', () => {
     const transcriptPath = writeTranscripts();
     sent(MAIN_BLOCK, 1);
     await sessionEndWork(cliApiContext(root, TENANT), work({ mode: 'turn', transcriptPath }));
-    expect([reads, evidenceRows()]).toEqual([0, []]);
+    expect(evidenceRows()).toEqual([]);
+    expect(lines.filter((line) => line.includes('session evidence'))).toEqual([]);
+  });
+
+  it('reads no transcript evidence for a session another runtime ended', async () => {
+    const transcriptPath = writeTranscripts();
+    sent(MAIN_BLOCK, 1);
+    await sessionEndWork(cliApiContext(root, TENANT), work({ runtime: 'copilot', transcriptPath }));
+    expect(evidenceRows()).toEqual([]);
+    expect(lines).toContain('skip session evidence: a copilot transcript is not read for evidence');
   });
 
   it('a store with no ledger group still writes the handoff and closes the snapshot', async () => {
@@ -178,7 +183,7 @@ describe('sessionEndWork session evidence', () => {
 describe('readTranscriptEvidence', () => {
   it('takes seen blocks from the main transcript only and links from every file', async () => {
     const transcriptPath = writeTranscripts();
-    expect(await readTranscriptEvidence(transcriptPath, 's1')).toEqual({
+    expect(await readTranscriptEvidence({ sessionId: 's1', transcriptPath })).toEqual({
       links: [REF_MAIN, REF_SUBAGENT],
       seen: [blockHash(MAIN_BLOCK)],
     });
@@ -186,10 +191,32 @@ describe('readTranscriptEvidence', () => {
 
   it('a missing, unreadable or malformed file never throws', async () => {
     const empty = { links: [], seen: [] };
-    expect(await readTranscriptEvidence(path.join(projects, 'missing.jsonl'), 's1')).toEqual(empty);
-    expect(await readTranscriptEvidence(projects, 's1')).toEqual(empty);
+    const read = (transcriptPath: string, sessionId = 's1') => readTranscriptEvidence({ sessionId, transcriptPath });
+    expect(await read(path.join(projects, 'missing.jsonl'))).toEqual(empty);
+    expect(await read(projects)).toEqual(empty);
     const torn = path.join(projects, 'torn.jsonl');
     fs.writeFileSync(torn, '\u0000\u0001garbage\n{"type":\n[]\n');
-    expect(await readTranscriptEvidence(torn, '../escape')).toEqual(empty);
+    expect(await read(torn, '../escape')).toEqual(empty);
+  });
+
+  it("skips the lines another session's id names, in the main file and in a sub-agent file", async () => {
+    const transcriptPath = writeTranscripts();
+    const copied = (row: JsonObject): JsonObject => ({ ...row, sessionId: 'the-forked-from-session' });
+    const own = (row: JsonObject): JsonObject => ({ ...row, sessionId: 's1' });
+    fs.writeFileSync(
+      transcriptPath,
+      jsonl(
+        ...[prompt('old'), shown(SUBAGENT_BLOCK), ...created('t0', 'https://github.com/acme/api/pull/9')].map(copied),
+        ...[prompt('ship it'), shown(MAIN_BLOCK), ...created('t1', 'https://github.com/acme/api/pull/1')].map(own),
+      ),
+    );
+    fs.writeFileSync(
+      path.join(projects, 's1', 'subagents', 'agent-b.jsonl'),
+      jsonl(...created('t3', 'https://github.com/acme/api/pull/3').map(copied)),
+    );
+    expect(await readTranscriptEvidence({ sessionId: 's1', transcriptPath })).toEqual({
+      links: [REF_MAIN, REF_SUBAGENT],
+      seen: [blockHash(MAIN_BLOCK)],
+    });
   });
 });

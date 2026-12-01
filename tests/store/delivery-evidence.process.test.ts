@@ -73,7 +73,7 @@ describe('readDeliveryEvidence', () => {
     expect([got.tenantId, readSession('s1', 'other').tenantId]).toEqual(['default', 'other']);
   });
 
-  it('skips a row the writer marked as the duplicate of another', () => {
+  it('folds a row the writer marked as a duplicate into its numbered turn, never a turn of its own', () => {
     const base = Date.parse('2026-10-01T00:00:00.000Z');
     const first = write(event('s1', { promptHash: 'aaaaaaaaaaaaaaaa', ts: new Date(base).toISOString() }));
     write(event('s1', { promptHash: 'aaaaaaaaaaaaaaaa', ts: new Date(base + 1000).toISOString() }));
@@ -216,6 +216,32 @@ describe('readDeliveryEvidence', () => {
       const candidates = seen.find((s) => /FROM delivery_candidates/.test(s.sql));
       expect(events?.inTransaction).toBe(true);
       expect(candidates?.inTransaction).toBe(true);
+      expect(real.isTransaction).toBe(false);
+    } finally {
+      real.close();
+    }
+  });
+
+  it('reads inside one snapshot through a handle that reports inTransaction, as better-sqlite3 does', () => {
+    write(event('s1', { candidates: [row('m1')] }));
+    const real = openLedger();
+    const seen: boolean[] = [];
+    const spied: LedgerReadHandle = {
+      prepare: (sql) => ({
+        all: (...params: string[]) => {
+          seen.push(real.isTransaction);
+          return real.prepare(sql).all(...params);
+        },
+      }),
+      exec: (sql) => real.exec(sql),
+      get inTransaction() {
+        return real.isTransaction;
+      },
+    };
+    try {
+      expect(readDeliveryEvidence(spied, 'default', 's1').turns).toHaveLength(1);
+      expect(seen.length).toBeGreaterThan(2);
+      expect(seen.every(Boolean)).toBe(true);
       expect(real.isTransaction).toBe(false);
     } finally {
       real.close();

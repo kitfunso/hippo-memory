@@ -4,7 +4,8 @@ import type { Ledger } from '../../src/base/ports/store.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { githubArtifactRef } from '../../src/entry/session-text.js';
-import { createdPullRefs, seenBlockHashes } from '../_helpers/session-link-inputs.js';
+import { createdPullRefs, seenBlockHashes, sessionLinkInputs } from '../_helpers/session-link-inputs.js';
+import { SESSION_LINK_TRANSCRIPTS, SHARED_TRANSCRIPT_MAX_CHARS } from '../_helpers/session-link-transcripts.js';
 import { parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
 
 const NOT_JSON = 'not json\n{"truncated":\n';
@@ -756,5 +757,13 @@ describe('seenBlockHashes', () => {
     expect(pairs).toEqual([{ promptHash: event!.promptHash, blockHash: event!.emittedHash }]);
     expect(event!.promptHash).not.toBeNull();
     expect(event!.emittedHash).not.toBeNull();
+  });
+});
+
+describe('the shared transcript fixture', () => {
+  it('holds every transcript under the size cap this suite reads, for the line feeder test', () => {
+    const shared = new Set(SESSION_LINK_TRANSCRIPTS);
+    const missing = sessionLinkInputs.filter((t) => t.length < SHARED_TRANSCRIPT_MAX_CHARS && !shared.has(t));
+    expect(missing).toEqual([]);
   });
 });

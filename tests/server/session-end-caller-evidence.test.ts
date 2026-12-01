@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { sessionEndHandoffForCaller } from '../../src/server.js';
+import { sessionEndHandoffForCaller, type JsonValue } from '../../src/server.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import {
@@ -81,14 +81,32 @@ const evidenceRows = (): LinkRow[] =>
         .all() as LinkRow[],
   );
 
-const end = (ctx: Parameters<typeof sessionEndHandoffForCaller>[0], extra: { links?: unknown; seen?: unknown } = {}) =>
+interface RuntimeRow {
+  runtime: string;
+}
+
+const evidenceRuntimes = (): string[] =>
+  withDb((db: DatabaseSyncLike) =>
+    // SAFETY: the SELECT names exactly RuntimeRow's one column.
+    (
+      db
+        .prepare(
+          `SELECT runtime FROM delivery_events WHERE event_type IN ('session-link', 'delivery-confirm') ORDER BY id`,
+        )
+        .all() as RuntimeRow[]
+    ).map((r) => r.runtime),
+  );
+
+type EndExtra = { links?: unknown; seen?: unknown; payload?: Record<string, JsonValue> };
+
+const end = (ctx: Parameters<typeof sessionEndHandoffForCaller>[0], extra: EndExtra = {}) =>
   // SAFETY: a forwarded body is JSON a sender built, so a test sends the fields as any sender might.
   sessionEndHandoffForCaller(ctx, {
     sessionId: 'sA',
     project: PROJECT,
     workingState: STATE,
     evidence: null,
-    ...(extra as { links?: string[]; seen?: string[] }),
+    ...(extra as { links?: string[]; seen?: string[]; payload?: Record<string, JsonValue> }),
   });
 
 describe('sessionEndHandoffForCaller with links and seen blocks', () => {
@@ -200,5 +218,33 @@ describe('sessionEndHandoffForCaller with links and seen blocks', () => {
     });
     expect(evidenceRows()).toEqual([]);
     expect(stderr.join('')).not.toContain('session evidence');
+  });
+
+  it('drops and counts a ref whose host is not a plain host name', async () => {
+    const odd = [
+      'github://ghe_x.example.com/acme/api/pull/3',
+      'github://ghe.example.com:8443/acme/api/pull/4',
+      'github://ghe example.com/acme/api/pull/5',
+      'github://GHE.example.com/acme/api/pull/6',
+    ];
+    const result = await end(owned('alice'), { links: [REF_2, ...odd] });
+    expect(result).toMatchObject({ linksBooked: 1, dropped: odd.length });
+    expect(evidenceRows().map((r) => r.artifact_ref)).toEqual([REF_2]);
+  });
+
+  it('stamps the runtime the session-end payload shows, and unknown with no payload', async () => {
+    await end(owned('alice'), { links: [REF_1], payload: { session_id: 'sA', hook_event_name: 'SessionEnd' } });
+    await end(owned('alice'), { links: ['github://acme/api/pull/7'] });
+    expect(evidenceRuntimes()).toEqual(['claude-code', 'unknown']);
+  });
+
+  it('an entry context with no reach books in the store its own folder and config name', async () => {
+    const b = sent(BLOCK_B);
+    const { reach: _reach, ...ctx } = owned('alice');
+    expect(await end(ctx, { links: [REF_1], seen: [BLOCK_B] })).toMatchObject({ linksBooked: 1, confirmed: 1 });
+    expect(evidenceRows()).toEqual([
+      { event_type: 'session-link', artifact_ref: REF_1, confirms_event_id: null, duplicate_of: null },
+      { event_type: 'delivery-confirm', artifact_ref: null, confirms_event_id: b, duplicate_of: null },
+    ]);
   });
 });
