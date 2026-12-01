@@ -261,14 +261,25 @@ describe('automatic quality does not govern manual or trusted import storage', (
     ).toEqual([stored, 'Never backfill them']);
   });
 
-  it('capture stores no copy of a rule a pinned row holds with a bare leading "** "', async () => {
-    const stored = '** Never backfill them';
+  it.each([
+    [
+      'capture stores no copy of a rule a pinned row holds with a bare leading "** "',
+      '** Never backfill them',
+      '- **Volume data.** Never backfill them.',
+    ],
+    [
+      'capture adds no row beside a pinned rule whose bold label the old capture kept as a rule',
+      '**Decision:** We will always use SQLite for offline storage',
+      '- **Decision:** We will always use SQLite for offline storage.',
+    ],
+  ] as const)('%s', async (_title, pinnedContent, text) => {
+    const stored = pinnedContent;
     const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
     writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
     await runCapture(captureTarget(root), {
       tenantId: 'default',
       source: 'last-session',
-      sessionTurns: [{ role: 'user', text: '- **Volume data.** Never backfill them.' }],
+      sessionTurns: [{ role: 'user', text }],
       dryRun: false,
       global: false,
     });
@@ -389,20 +400,6 @@ describe('automatic quality does not govern manual or trusted import storage', (
       global: false,
     });
     expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([stored, 'Never push to master']);
-  });
-
-  it('capture adds no row beside a pinned rule whose bold label the old capture kept as a rule', async () => {
-    const stored = '**Decision:** We will always use SQLite for offline storage';
-    const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
-    writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
-    await runCapture(captureTarget(root), {
-      tenantId: 'default',
-      source: 'last-session',
-      sessionTurns: [{ role: 'user', text: '- **Decision:** We will always use SQLite for offline storage.' }],
-      dryRun: false,
-      global: false,
-    });
-    expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([stored]);
   });
 
   it('capture pairs a held spec bullet with its spec twin, not with the rule from the same lines', async () => {
