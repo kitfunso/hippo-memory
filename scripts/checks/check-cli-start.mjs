@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..');
+const CORE_FILE = path.join(HERE, 'cli-start-core.json');
+const CORE_FILE_LABEL = 'scripts/checks/cli-start-core.json';
 const BIN = path.join(ROOT, 'bin', 'hippo.js');
 const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()}/`;
 const VERB_ROW = pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verb-row.js')).href;
 const VERB_LOADED_EXIT = 64;
-
-const SHARED_CORE_CEILING = 388;
+const LAZY_ADVICE = 'Make the new import lazy (a dynamic import in the code path that needs it).';
 
 const CEILINGS = [
   { args: ['--version'], ceiling: 4 },
@@ -141,6 +144,8 @@ function exitOf(args, env, cwd) {
   });
 }
 
+const moduleName = (url) => url.slice(DIST_PREFIX.length - 'dist/'.length);
+
 async function distModulesLoaded(probe, scratch) {
   const label = probe.args.join(' ');
   const logFile = path.join(scratch, `${probe.id}.json`);
@@ -151,7 +156,7 @@ async function distModulesLoaded(probe, scratch) {
   }
   const urls = JSON.parse(readFileSync(logFile, 'utf8'));
   const dist = urls.filter((url) => url.toLowerCase().startsWith(DIST_PREFIX));
-  return [...new Set(dist.map((url) => url.split('?')[0]))];
+  return [...new Set(dist.map((url) => moduleName(url.split('?')[0])))];
 }
 
 async function inPool(items, size, work) {
@@ -173,16 +178,19 @@ async function inPool(items, size, work) {
   return results;
 }
 
+function assertOneRowPerVerb(verbs, verbCeilings) {
+  const missing = verbs.filter((verb) => !Object.hasOwn(verbCeilings, verb));
+  const gone = Object.keys(verbCeilings).filter((verb) => !verbs.includes(verb));
+  if (missing.length === 0 && gone.length === 0) return;
+  throw new Error(
+    `VERB_CEILINGS must hold one row per verb: add ${JSON.stringify(missing)} at the count this check prints, remove ${JSON.stringify(gone)}`,
+  );
+}
+
 async function verbProbes(scratch) {
   const { COMMANDS } = await import(pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verbs.js')).href);
   const verbs = Object.keys(COMMANDS);
-  const missing = verbs.filter((verb) => !Object.hasOwn(VERB_CEILINGS, verb));
-  const gone = Object.keys(VERB_CEILINGS).filter((verb) => !verbs.includes(verb));
-  if (missing.length > 0 || gone.length > 0) {
-    throw new Error(
-      `VERB_CEILINGS must hold one row per verb: add ${JSON.stringify(missing)} at the count this check prints, remove ${JSON.stringify(gone)}`,
-    );
-  }
+  assertOneRowPerVerb(verbs, VERB_CEILINGS);
   const home = path.join(scratch, 'home');
   const cwd = path.join(scratch, 'cwd');
   mkdirSync(home);
@@ -191,65 +199,79 @@ async function verbProbes(scratch) {
   return verbs.map((verb) => ({ args: [verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
 }
 
-export function measureStartPath(loadsByVerb, coreCeiling, verbCeilings) {
+export function sharedCore(loadsByVerb) {
   const loadSets = Object.values(loadsByVerb).map((loaded) => new Set(loaded));
-  const core = [...(loadSets[0] ?? [])].filter((url) => loadSets.every((loaded) => loaded.has(url)));
-  const inCore = new Set(core);
-  const coreBelowCeiling = Math.max(0, coreCeiling - core.length);
+  return [...(loadSets[0] ?? [])].filter((name) => loadSets.every((loaded) => loaded.has(name))).sort();
+}
+
+export function measureStartPath(loadsByVerb, recordedCore, verbCeilings) {
+  assertOneRowPerVerb(Object.keys(loadsByVerb), verbCeilings);
+  const core = sharedCore(loadsByVerb);
+  const recorded = new Set(recordedCore);
+  const shared = new Set([...recorded, ...core]);
   const verbs = Object.entries(loadsByVerb).map(([verb, loaded]) => {
-    const extra = loaded.filter((url) => !inCore.has(url));
-    const count = extra.length - coreBelowCeiling;
-    const ceiling = verbCeilings[verb];
-    return { verb, extra, count, ceiling, over: count > ceiling };
+    const extra = loaded.filter((name) => !shared.has(name));
+    return { verb, extra, ceiling: verbCeilings[verb], over: extra.length > verbCeilings[verb] };
   });
-  return { core, coreOver: core.length > coreCeiling, verbs };
+  return { core, added: core.filter((name) => !recorded.has(name)), verbs };
 }
 
-function listModules(urls) {
-  for (const url of urls) console.log(`  ${url.slice(DIST_PREFIX.length - 'dist/'.length)}`);
+const listed = (names) => names.map((name) => `  ${name}`);
+
+function flagReport({ args, ceiling }, loaded) {
+  const over = loaded.length > ceiling;
+  const lines = [
+    `check-cli-start: ${over ? 'FAIL' : 'ok'} hippo ${args.join(' ')} loads ${loaded.length} dist modules (ceiling ${ceiling})`,
+  ];
+  if (over) {
+    lines.push(...listed(loaded), `${LAZY_ADVICE} Raise the ceiling only for a module the command truly needs.`);
+  }
+  return { lines, failed: over };
 }
 
-function reportFlag({ args, ceiling }, loaded) {
-  const verdict = loaded.length > ceiling ? 'FAIL' : 'ok';
-  console.log(
-    `check-cli-start: ${verdict} hippo ${args.join(' ')} loads ${loaded.length} dist modules (ceiling ${ceiling})`,
-  );
-  if (loaded.length <= ceiling) return false;
-  listModules(loaded);
-  console.log(
-    'Make the new import lazy (a dynamic import in the code path that needs it). Raise the ceiling only for a module the command truly needs.',
-  );
-  return true;
+export function reportStartPath({ core, added, verbs }) {
+  const lines = [];
+  if (added.length === 0) {
+    lines.push(
+      `check-cli-start: ok ${core.length} dist modules load in every verb, all recorded in ${CORE_FILE_LABEL}`,
+    );
+  } else {
+    lines.push(
+      `check-cli-start: FAIL ${added.length} dist modules load in every verb but are not recorded in ${CORE_FILE_LABEL}`,
+      ...listed(added),
+      `${LAZY_ADVICE} Run node scripts/checks/check-cli-start.mjs --write only for a module every command truly needs.`,
+    );
+  }
+  for (const { verb, extra, ceiling, over } of verbs) {
+    lines.push(
+      `check-cli-start: ${over ? 'FAIL' : 'ok'} hippo ${verb} loads ${extra.length} dist modules beyond the shared core (ceiling ${ceiling})`,
+    );
+    if (over) {
+      lines.push(
+        ...listed(extra),
+        `${LAZY_ADVICE} Raise the ${verb} row of VERB_CEILINGS only for a module that command truly needs.`,
+      );
+    }
+  }
+  return { lines, failed: added.length > 0 || verbs.some((row) => row.over) };
 }
 
-function reportCore(core, coreOver, verbCount) {
-  const verdict = coreOver ? 'FAIL' : 'ok';
-  console.log(
-    `check-cli-start: ${verdict} all ${verbCount} verbs load the same ${core.length} dist modules (ceiling ${SHARED_CORE_CEILING})`,
-  );
-  if (!coreOver) return false;
-  console.log(`The shared core is ${core.length - SHARED_CORE_CEILING} over. The new modules are among these:`);
-  listModules(core);
-  console.log(
-    'Make the new import lazy (a dynamic import in the code path that needs it). Raise SHARED_CORE_CEILING only for a module every command truly needs.',
-  );
-  return true;
+function readRecordedCore() {
+  const fix = `run node scripts/checks/check-cli-start.mjs --write`;
+  if (!existsSync(CORE_FILE)) throw new Error(`${CORE_FILE_LABEL} is missing: ${fix}`);
+  const names = JSON.parse(readFileSync(CORE_FILE, 'utf8'));
+  if (!Array.isArray(names)) throw new Error(`${CORE_FILE_LABEL} must be a JSON array of dist module paths: ${fix}`);
+  return names;
 }
 
-function reportVerb({ verb, extra, count, ceiling, over }) {
-  const verdict = over ? 'FAIL' : 'ok';
-  console.log(
-    `check-cli-start: ${verdict} hippo ${verb} loads ${count} dist modules beyond the shared core (ceiling ${ceiling})`,
-  );
-  if (!over) return false;
-  listModules(extra);
-  console.log(
-    `Make the new import lazy (a dynamic import in the code path that needs it). Raise the ${verb} row of VERB_CEILINGS only for a module that command truly needs.`,
-  );
-  return true;
+function writeRecordedCore(names) {
+  writeFileSync(CORE_FILE, `${JSON.stringify(names, null, 2)}\n`);
+  console.log(`check-cli-start: wrote ${names.length} dist modules to ${CORE_FILE_LABEL}`);
+  return names;
 }
 
-async function main() {
+async function main(write) {
+  const recordedBefore = write ? [] : readRecordedCore();
   const scratch = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
     const flags = CEILINGS.map((row) => ({ ...row, exit: 0 }));
@@ -257,16 +279,21 @@ async function main() {
     const probes = [...flags, ...verbs].map((probe, id) => ({ ...probe, id }));
     const loaded = await inPool(probes, availableParallelism(), (probe) => distModulesLoaded(probe, scratch));
     const loadsByVerb = Object.fromEntries(verbs.map((probe, i) => [probe.args[0], loaded[flags.length + i]]));
-    const start = measureStartPath(loadsByVerb, SHARED_CORE_CEILING, VERB_CEILINGS);
-    const failed = [
-      ...flags.map((row, i) => reportFlag(row, loaded[i])),
-      reportCore(start.core, start.coreOver, verbs.length),
-      ...start.verbs.map(reportVerb),
-    ].some(Boolean);
-    if (failed) process.exitCode = 1;
+    const recorded = write ? writeRecordedCore(sharedCore(loadsByVerb)) : recordedBefore;
+    const reports = [
+      ...flags.map((row, i) => flagReport(row, loaded[i])),
+      reportStartPath(measureStartPath(loadsByVerb, recorded, VERB_CEILINGS)),
+    ];
+    for (const { lines } of reports) console.log(lines.join('\n'));
+    if (reports.some((report) => report.failed)) process.exitCode = 1;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isMainModule(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const unknown = args.filter((arg) => arg !== '--write');
+  if (unknown.length > 0) throw new Error(`unknown argument ${JSON.stringify(unknown)}; the only flag is --write`);
+  await main(args.includes('--write'));
+}

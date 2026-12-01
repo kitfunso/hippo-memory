@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readdirSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const WORKFLOWS = '.github/workflows';
 const UNKNOWN = Symbol('unknown');
@@ -264,4 +264,4 @@ function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMainModule(import.meta.url)) main();

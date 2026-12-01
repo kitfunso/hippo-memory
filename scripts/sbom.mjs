@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from './lib/is-main-module.mjs';
 
 const DEV_PROPERTY = 'cdx:npm:package:development';
 
@@ -89,7 +89,7 @@ function main() {
 }
 
 // CLI main. Guarded so importing this module (e.g. from the test) does NOT run it.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   try {
     main();
   } catch (err) {

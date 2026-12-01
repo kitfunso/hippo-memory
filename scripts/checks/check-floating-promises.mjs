@@ -3,8 +3,8 @@
 // turns a clean exit into an unhandled rejection. No lint rule here has type information, so this uses tsc's checker.
 
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 /** Handled: a `.catch`, a two-argument `.then`, or `p.then.call(p, ok, no)` (p not a call, no not `undefined`); `.finally` and a one-argument `.then` inherit. */
 export function isHandled(expr) {
@@ -75,7 +75,7 @@ export function programFromConfig(configPath) {
 }
 
 // Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const hits = findFloatingPromises(programFromConfig('tsconfig.json'), 'src');
   if (hits.length > 0) {
     console.error('\nPromise calls in src/ that nothing awaits or handles:');

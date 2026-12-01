@@ -2,9 +2,9 @@
 // Fails when src/ or tests/ casts a SQLite read to a row shape nothing proves. The SAFETY note sits once on the
 // row type, so this check proves each cast instead: the SQL must name every key of the row it is cast to.
 
-import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { programFromConfig } from './check-floating-promises.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const READS = new Set(['get', 'all', 'iterate']);
 const STATEMENT_TYPES = new Set(['StatementSyncLike', 'StatementSync']);
@@ -357,7 +357,7 @@ export function findRowCasts(program, srcDir) {
 }
 
 // Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   // The tests program holds src too, so one program covers both trees.
   const program = programFromConfig('tsconfig.tests.json');
   const casts = ['src', 'tests'].flatMap((dir) =>

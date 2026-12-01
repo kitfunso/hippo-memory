@@ -7,8 +7,8 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const STORE_OPENERS = new Set(['initStore', 'initTestStore', 'openStore', 'openHippoDb', 'sqliteStore']);
 // These open a store somebody else made, so a parameter holding its dir is fine; only a mkdtempSync dir is a hand-built store.
@@ -166,7 +166,7 @@ export function findHandBuiltStores(dir) {
 }
 
 // Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const dir = process.argv[2] ?? 'tests';
   const hits = findHandBuiltStores(dir);
   if (hits.length > 0) {
