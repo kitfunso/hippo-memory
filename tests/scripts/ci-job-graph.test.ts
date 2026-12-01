@@ -765,7 +765,7 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
   });
 
   it('does not decode the include of a skipped job, which a fromJSON form may give as scalars', () => {
-    jobX(['if: false', ...matrix('os: [a]', `include: ${byEvent('[{"os":"b"}]', '[1]')}`)]);
+    jobX(['if: false', ...matrix('os: [a]', `include: ${byEvent('[1]', '[{"os":"b"}]')}`)]);
     expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a']);
   });
 
