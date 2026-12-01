@@ -76,6 +76,10 @@
     "reason": "process"
   },
   {
+    "file": "tests/scripts/pack-install.process.test.ts",
+    "reason": "process"
+  },
+  {
     "file": "tests/db/server-shutdown-bound.process.test.ts",
     "reason": "process"
   },
