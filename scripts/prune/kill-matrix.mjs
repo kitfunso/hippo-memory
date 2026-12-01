@@ -2,18 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { mergeReports, mutantKey, relativeTo } from './report.mjs';
 
 const BLOCKING = new Set(['Timeout', 'RuntimeError', 'CompileError']);
 const IMPORT_SPEC = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 
 const caseKey = (file, name) => `${file}#${name}`;
-const slash = (path) => path.replaceAll('\\', '/');
-
-function relativeTo(root, path) {
-  const p = slash(path);
-  const r = slash(root ?? '').replace(/\/?$/, '/');
-  return r !== '/' && p.startsWith(r) ? p.slice(r.length) : p;
-}
 
 function importsArea(testFile, source, inArea) {
   for (const [, spec] of (source ?? '').matchAll(IMPORT_SPEC)) {
@@ -59,7 +53,7 @@ function tally(report, byId) {
   for (const [file, { mutants }] of Object.entries(report.files)) {
     for (const m of mutants) {
       status[m.status] = (status[m.status] ?? 0) + 1;
-      const id = `${relativeTo(report.projectRoot, file)}@${m.location.start.line}:${m.location.start.column}#${m.id}`;
+      const id = mutantKey(relativeTo(report.projectRoot, file), m);
       const covering = (m.coveredBy ?? []).map((t) => byId.get(t)).filter((c) => c !== undefined);
       for (const c of covering) c.covers += 1;
       if (BLOCKING.has(m.status) && covering.length > 0) blocking.push({ status: m.status, covering });
@@ -155,17 +149,17 @@ export function killMatrix(report, { times = {}, duplicates = [], keep = [], are
 }
 
 function parseArgs(argv) {
-  const args = { report: null, times: null, keep: [], area: null, json: false };
+  const args = { reports: [], times: null, keep: [], area: null, json: false };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (flag === '--json') args.json = true;
-    else if (flag === '--report' && value) args.report = argv[++i];
+    else if (flag === '--report' && value) args.reports.push(argv[++i]);
     else if (flag === '--times' && value) args.times = argv[++i];
     else if (flag === '--area' && value) args.area = argv[++i];
     else if (flag === '--keep' && value) args.keep.push(argv[++i]);
     else return null;
   }
-  return args.report ? args : null;
+  return args.reports.length > 0 ? args : null;
 }
 
 function format({ status, killed, uncovered, cases }) {
@@ -190,11 +184,11 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
     console.error(
-      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json> [--times <vitest.json>] [--area <path prefix>] [--keep <file prefix | file#case title>]... [--json]',
+      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json>... [--times <vitest.json>] [--area <path prefix>] [--keep <file prefix | file#case title>]... [--json]',
     );
     return 2;
   }
-  const report = JSON.parse(readFileSync(args.report, 'utf8'));
+  const report = mergeReports(args.reports.map((path) => JSON.parse(readFileSync(path, 'utf8'))));
   const timing = args.times
     ? readCaseTimes(JSON.parse(readFileSync(args.times, 'utf8')), report.projectRoot)
     : { times: {}, duplicates: [] };

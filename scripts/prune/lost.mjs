@@ -1,22 +1,16 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { mergeReports, mutantKey, relativeTo } from './report.mjs';
 
 const DETECTED = new Set(['Killed', 'Timeout', 'RuntimeError', 'CompileError']);
 const MISSED = new Set(['Survived', 'NoCoverage']);
 
-const slash = (path) => path.replaceAll('\\', '/');
-
 function statuses(report) {
-  const root = slash(report.projectRoot ?? '').replace(/\/?$/, '/');
   const out = new Map();
   for (const [file, { mutants }] of Object.entries(report.files)) {
-    const rel = slash(file).startsWith(root) ? slash(file).slice(root.length) : slash(file);
-    for (const m of mutants) {
-      const { start, end } = m.location;
-      const key = `${rel}@${start.line}:${start.column}-${end.line}:${end.column} ${m.mutatorName} ${m.replacement ?? ''}`;
-      out.set(key, m.status);
-    }
+    const rel = relativeTo(report.projectRoot, file);
+    for (const m of mutants) out.set(mutantKey(rel, m), m.status);
   }
   return out;
 }
@@ -42,10 +36,12 @@ export function lostMutants(before, after) {
 function main() {
   const [before, after] = process.argv.slice(2);
   if (!before || !after) {
-    console.error('usage: node scripts/prune/lost.mjs <mutation.json before the cut> <mutation.json after the cut>');
+    console.error(
+      'usage: node scripts/prune/lost.mjs <mutation.json before the cut>[,<more>] <mutation.json after the cut>[,<more>]',
+    );
     return 2;
   }
-  const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+  const read = (paths) => mergeReports(paths.split(',').map((path) => JSON.parse(readFileSync(path, 'utf8'))));
   const { moves, lost, missing } = lostMutants(read(before), read(after));
   for (const [move, n] of Object.entries(moves).sort()) console.log(`${String(n).padStart(7)}  ${move}`);
   for (const l of lost) console.log(`lost ${l.from} -> ${l.to}  ${l.key}`);
