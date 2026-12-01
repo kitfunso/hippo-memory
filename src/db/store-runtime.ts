@@ -2,6 +2,7 @@
 // request sessions still open, idle read handles, and file writes held back. A composition root
 // makes one, hands it to the stores it builds, and disposes it from its own exit hook; an open
 // given no runtime starts fresh.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { DatabaseSyncLike } from './sqlite.js';
@@ -76,6 +77,7 @@ export class StoreRuntime {
   readonly #stats = new Map<string, StatsCounts>();
   readonly #detached = new DetachedSet();
   readonly #steadyReads = new Set<SnapshotCheck[]>();
+  readonly #steadyChain = new AsyncLocalStorage<SnapshotCheck[]>();
 
   constructor(opts: StoreRuntimeOptions = {}) {
     this.sealed = opts.sealed === true;
@@ -98,30 +100,33 @@ export class StoreRuntime {
     else this.#settled.get(key)?.delete(step);
   }
 
-  /** Hands `held` to each read steadyRead is running, which voids its run when `held` turns false. */
-  noteSnapshot(held: SnapshotCheck): void {
-    for (const checks of this.#steadyReads) checks.push(held);
+  #enclosingChecks(): SnapshotCheck[] | undefined {
+    const checks = this.#steadyChain.getStore();
+    return checks !== undefined && this.#steadyReads.has(checks) ? checks : undefined;
   }
 
-  /** Runs `read`, and once more when a snapshot it opened changed under it; busy when the store
-   * changed under that run too. */
+  noteSnapshot(held: SnapshotCheck): void {
+    this.#enclosingChecks()?.push(held);
+  }
+
   async steadyRead<T>(read: () => T | Promise<T>): Promise<T> {
+    if (this.#enclosingChecks() !== undefined) return read();
     for (let run = 0; run < STEADY_RUNS; run++) {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
-      const answer = await settled(read);
+      const answer = await this.#steadyChain.run(checks, () => settled(read));
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }
     throw new StoreBusyError();
   }
 
-  /** steadyRead for a read that answers without a promise. */
   steadyReadNow<T>(read: () => T): T {
+    if (this.#enclosingChecks() !== undefined) return read();
     for (let run = 0; run < STEADY_RUNS; run++) {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
-      const answer = settledNow(read);
+      const answer = this.#steadyChain.run(checks, () => settledNow(read));
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }

@@ -64,6 +64,46 @@ describe('a sealed read of a closed store', () => {
     await expect(moving).rejects.toBeInstanceOf(StoreBusyError);
   });
 
+  it('leaves the retries to the job read a store worker wraps around a handle call, so two changed runs are busy', async () => {
+    const root = makeRoot('sealed-nested');
+    const runtime = new StoreRuntime({ sealed: true });
+    const { on } = handlesOf(root, { runtime });
+    let runs = 0;
+    const job = runtime.steadyRead(() =>
+      on((db) => {
+        runs += 1;
+        const n = countOn(db);
+        if (runs <= 2) writeEntry(root, createMemory(`written during run ${runs}`));
+        return n;
+      }),
+    );
+    await expect(job).rejects.toBeInstanceOf(StoreBusyError);
+    expect(runs).toBe(2);
+  });
+
+  it('keeps a read that starts while another steady read waits on its own checks and retry', async () => {
+    const root = makeRoot('sealed-apart');
+    const runtime = new StoreRuntime({ sealed: true });
+    const { on } = handlesOf(root, { runtime });
+    let release = (): void => undefined;
+    let waits = 0;
+    const waiting = runtime.steadyRead(() => {
+      waits += 1;
+      return new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    let runs = 0;
+    on((db) => {
+      runs += 1;
+      if (runs === 1) writeEntry(root, createMemory('written while another read waits'));
+      return countOn(db);
+    });
+    release();
+    await waiting;
+    expect({ runs, waits }).toEqual({ runs: 2, waits: 1 });
+  });
+
   it('reads a store replaced by a same-size backup as the backup, its older schema included', async () => {
     const root = makeRoot('sealed-replace');
     const file = join(root, 'hippo.db');
