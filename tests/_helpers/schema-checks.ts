@@ -130,13 +130,55 @@ interface Placed {
 const isColumn = (layout: TableLayout, part: string): boolean => layout.columns.some((column) => column.name === part);
 const partSql = (layout: TableLayout, part: string): string => (isColumn(layout, part) ? `"${part}"` : part);
 
+type Same = (a: SqlParam, b: SqlParam, part: number) => boolean;
+
 interface PairRun {
   readonly db: DatabaseSyncLike;
   readonly layout: TableLayout;
   readonly key: UniqueKey;
   readonly inputs: readonly string[];
   readonly seeder: Seeder;
-  readonly parked: Tuple;
+  readonly pools: readonly Pool[];
+  readonly collations: readonly string[];
+  readonly same: Same;
+}
+
+const quotedName = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+function partNames(db: DatabaseSyncLike, index: string): string[] {
+  // SAFETY: the SELECT names one column, name.
+  const parts = db
+    .prepare(`SELECT name FROM pragma_index_xinfo(?, 'main') WHERE key = 1 ORDER BY seqno`)
+    .all(index) as { name: string | null }[];
+  return parts.map((part) => part.name ?? '<expression>');
+}
+
+function keyIndex(db: DatabaseSyncLike, layout: TableLayout, key: UniqueKey): string | undefined {
+  if (key.index !== undefined) return key.index;
+  // SAFETY: the SELECT names one TEXT column, name.
+  const indexes = db
+    .prepare(`SELECT name FROM pragma_index_list(?, 'main') WHERE origin IN ('pk', 'u')`)
+    .all(key.table) as { name: string }[];
+  const found = indexes.find(({ name }) => partNames(db, name).join(',') === key.parts.join(','));
+  const rowid = key.parts.length === 1 && key.parts[0] === layout.rowidAlias;
+  if (found === undefined && !rowid) throw new Error(`${key.table}: no index holds the key (${key.parts.join(', ')})`);
+  return found?.name;
+}
+
+function collationsOf(db: DatabaseSyncLike, layout: TableLayout, key: UniqueKey): string[] {
+  const index = keyIndex(db, layout, key);
+  if (index === undefined) return key.parts.map(() => 'BINARY');
+  // SAFETY: the SELECT names one TEXT column, coll.
+  const parts = db
+    .prepare(`SELECT coll FROM pragma_index_xinfo(?, 'main') WHERE key = 1 ORDER BY seqno`)
+    .all(index) as { coll: string }[];
+  return parts.map((part) => part.coll);
+}
+
+function samenessOf(db: DatabaseSyncLike, collations: readonly string[]): Same {
+  const tests = collations.map((coll) => db.prepare(`SELECT (? IS ? COLLATE ${quotedName(coll)}) AS same`));
+  // SAFETY: each SELECT names one INTEGER column, same.
+  return (a, b, part) => (tests[part]!.get(a, b) as { same: number }).same === 1;
 }
 
 function placeOf({ db, layout, key, inputs }: PairRun, row: Tuple): Placed {
@@ -148,12 +190,14 @@ function placeOf({ db, layout, key, inputs }: PairRun, row: Tuple): Placed {
   return { inside: found.inside === 1, key: key.parts.map((_, i) => found[`k${i}`] ?? null) };
 }
 
-const sameValues = (a: Placed, b: Placed): boolean => a.key.every((v, i) => v === b.key[i]);
-const refusedPair = (a: Placed, b: Placed): boolean =>
-  a.inside && b.inside && sameValues(a, b) && a.key.every((v) => v !== null);
+const sameValues = ({ same }: PairRun, a: Placed, b: Placed): boolean =>
+  a.key.every((v, i) => same(v, b.key[i] ?? null, i));
+const refusedPair = (run: PairRun, a: Placed, b: Placed): boolean =>
+  a.inside && b.inside && a.key.every((v) => v !== null) && sameValues(run, a, b);
 
-function duplicateGroups(db: DatabaseSyncLike, layout: TableLayout, { table, parts, where }: UniqueKey): number {
-  const names = parts.map((part) => partSql(layout, part)).join(', ');
+function duplicateGroups({ db, layout, key, collations }: PairRun): number {
+  const { table, parts, where } = key;
+  const names = parts.map((part, i) => `${partSql(layout, part)} COLLATE ${quotedName(collations[i]!)}`).join(', ');
   const present = parts.map((part) => `${partSql(layout, part)} IS NOT NULL`).join(' AND ');
   return countOf(
     db,
@@ -180,41 +224,43 @@ function expectLiveWhere(db: DatabaseSyncLike, key: UniqueKey): void {
 
 const PARKED_TRIES = 1000;
 
-function parkedOf(run: PairRun, pools: readonly Pool[]): Tuple {
-  const written = keyPairs(pools).flatMap((pair) => pair.map((tuple) => placeOf(run, tuple)));
-  for (let n = 3; n < PARKED_TRIES; n += 1) {
-    const tuple = pools.map((pool) => pool.make(n));
-    const placed = placeOf(run, tuple);
-    if (written.every((other) => !refusedPair(other, placed))) return tuple;
-  }
-  throw new Error(`${run.key.table}: no parked key is free of every key the pairs write`);
+function* parkingSpots(pools: readonly Pool[]): Generator<Tuple> {
+  for (let n = 3; n < PARKED_TRIES; n += 1) yield pools.map((pool) => pool.make(n));
+  yield* product(pools.map((pool) => pool.values));
 }
 
-function secondWrite(run: PairRun, viaUpdate: boolean, b: Tuple): string | null {
+function parkedFor(run: PairRun, first: Placed): Tuple {
+  for (const tuple of parkingSpots(run.pools)) {
+    if (!refusedPair(run, first, placeOf(run, tuple))) return tuple;
+  }
+  throw new Error(`${run.key.table}: no parked key is free of the key the first row holds`);
+}
+
+function secondWrite(run: PairRun, first: Placed, b: Tuple, viaUpdate: boolean): string | null {
   const { db, layout, key, inputs, seeder } = run;
   if (!viaUpdate) return insertRow(db, layout, seeder.values(key.table, withKey(inputs, b)));
-  const parked = seeder.values(key.table, withKey(inputs, run.parked));
+  const parked = seeder.values(key.table, withKey(inputs, parkedFor(run, first)));
   expect(insertRow(db, layout, parked)).toBeNull();
   return updateRow(db, layout, parked, withKey(inputs, b));
 }
 
-function pairsOf(run: PairRun, pools: readonly Pool[], viaUpdate: boolean, tally: UniqueTally): UniqueTally {
+function pairsOf(run: PairRun, viaUpdate: boolean, tally: UniqueTally): UniqueTally {
   const { db, layout, key, inputs, seeder } = run;
   const refused = refusalText(layout, key);
   let { pairs, refused: refusals, outside } = tally;
-  for (const [a, b] of keyPairs(pools)) {
+  for (const [a, b] of keyPairs(run.pools)) {
     const [first, second] = [placeOf(run, a), placeOf(run, b)];
-    const shared = refusedPair(first, second);
+    const shared = refusedPair(run, first, second);
     db.exec('SAVEPOINT pair');
     expect(insertRow(db, layout, seeder.values(key.table, withKey(inputs, a)))).toBeNull();
-    const written = secondWrite(run, viaUpdate, b);
+    const written = secondWrite(run, first, b, viaUpdate);
     expect({ a, b, second: written }).toEqual({ a, b, second: shared ? refused : null });
-    expect(duplicateGroups(db, layout, key)).toBe(0);
+    expect(duplicateGroups(run)).toBe(0);
     db.exec('ROLLBACK TO pair');
     db.exec('RELEASE pair');
     pairs += 1;
     if (shared) refusals += 1;
-    else if (sameValues(first, second) && !(first.inside && second.inside)) outside += 1;
+    else if (sameValues(run, first, second) && !(first.inside && second.inside)) outside += 1;
   }
   return { pairs, refused: refusals, outside };
 }
@@ -224,13 +270,14 @@ export function checkUnique(db: DatabaseSyncLike, key: UniqueKey): UniqueTally {
   expectLiveWhere(db, key);
   const inputs = inputsOf(layout, key);
   const columns = inputs.map((name) => layout.columns.find((column) => column.name === name)!);
+  const collations = collationsOf(db, layout, key);
+  const same = samenessOf(db, collations);
   let tally: UniqueTally = { pairs: 0, refused: 0, outside: 0 };
   for (const viaUpdate of [false, true]) {
     rolledBack(db, () => {
       const seeder = new Seeder(db);
       const pools = columns.map((column) => partPool(db, layout, column, seeder));
-      const probe: PairRun = { db, layout, key, inputs, seeder, parked: [] };
-      tally = pairsOf({ ...probe, parked: parkedOf(probe, pools) }, pools, viaUpdate, tally);
+      tally = pairsOf({ db, layout, key, inputs, seeder, pools, collations, same }, viaUpdate, tally);
     });
   }
   expect(tally.refused).toBeGreaterThan(0);

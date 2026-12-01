@@ -74,7 +74,7 @@ export function firstOpen(sql) {
   return i;
 }
 
-function tokensOf(sql) {
+export function tokensOf(sql) {
   const found = [];
   for (let i = 0; i < sql.length;) {
     if (sql[i] === ' ') {

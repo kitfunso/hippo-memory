@@ -1,6 +1,6 @@
 import { checkExpressions } from './check-expressions.mjs';
 import { hash8, withOrdinals } from './lib.mjs';
-import { firstOpen, flatSql, groupEnd, topLevelParts } from './sql-text.mjs';
+import { firstOpen, flatSql, groupEnd, tokensOf, topLevelParts } from './sql-text.mjs';
 
 const row = (table, kind, id, text) => ({
   key: `schema:${table}:${kind}:${id}`,
@@ -21,19 +21,42 @@ function columnsOf(db, table) {
   return new Map(tableColumns(db, table).map((column) => [column.name, column]));
 }
 
-const bareExpression = (part) => part.replace(/\s+(?:ASC|DESC)$/i, '').replace(/\s+COLLATE\s+\S+$/i, '');
+function bareExpression(part) {
+  const tokens = tokensOf(part);
+  let end = tokens.length;
+  if (['ASC', 'DESC'].includes(tokens[end - 1]?.upper)) end -= 1;
+  if (tokens[end - 2]?.upper === 'COLLATE') end -= 2;
+  return end === tokens.length ? part : part.slice(0, tokens[end].start).trimEnd();
+}
+
+function whereOf(name, tail) {
+  const tokens = tokensOf(tail);
+  if (tokens.length === 0) return undefined;
+  if (tokens[0].upper !== 'WHERE' || tokens.length === 1) {
+    throw new Error(`index ${name}: the text after its column list is not a WHERE clause: ${tail}`);
+  }
+  return tail.slice(tokens[0].end).trim();
+}
 
 export function indexKeyOf(db, name) {
   const names = db
     .prepare(`SELECT name FROM pragma_index_xinfo(?, 'main') WHERE key = 1 ORDER BY seqno`)
     .all(name)
     .map((part) => part.name);
-  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").get(name)?.sql;
-  if (sql === undefined || sql === null) return { parts: names, where: undefined };
+  const found = db.prepare("SELECT sql, tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?").get(name);
+  if (found?.sql === undefined || found.sql === null) return { parts: names, where: undefined };
+  const { sql } = found;
   const open = firstOpen(sql);
   const close = groupEnd(sql, open);
   const list = topLevelParts(sql.slice(open + 1, close));
-  const where = /^WHERE\s+([\s\S]+)$/i.exec(flatSql(sql.slice(close + 1)))?.[1];
+  const where = whereOf(name, flatSql(sql.slice(close + 1)));
+  const { partial } = db
+    .prepare("SELECT partial FROM pragma_index_list(?, 'main') WHERE name = ?")
+    .get(found.tbl_name, name);
+  if ((partial === 1) !== (where !== undefined)) {
+    const read = where === undefined ? 'no WHERE' : `the WHERE ${where}`;
+    throw new Error(`index ${name}: SQLite says partial = ${partial}, but the lister read ${read}`);
+  }
   return { parts: names.map((part, i) => part ?? bareExpression(list[i])), where };
 }
 

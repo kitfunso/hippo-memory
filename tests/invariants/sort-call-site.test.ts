@@ -125,6 +125,37 @@ describe('the sort lister lists every expression that names a sort', () => {
       ["sort(not resolved: 'sort')", "'sort' destructures sort, which the lister does not follow"],
     ]);
   });
+
+  it('lists a sort that an assignment pattern, a for-of pattern or an import takes under another name', () => {
+    const forms = [
+      'function f(rows, cmp) { let run; ({ sort: run } = Array.prototype); run.call(rows, cmp); }',
+      "function f(rows, cmp) { let run; ({ ['sort']: run } = Array.prototype); run.call(rows, cmp); }",
+      'function f(rows, cmp, protos) { let run; for ({ sort: run } of protos); run.call(rows, cmp); }',
+      "import { sort as run } from './arr.js';\nexport const sorted = run([2, 1]);",
+      "import sort from './arr.js';\nexport const sorted = [2, 1];",
+    ];
+    expect(forms.map((source) => sitesOf(source).map((site) => site.unsupported))).toEqual([
+      ['sort destructures sort, which the lister does not follow'],
+      ["'sort' destructures sort, which the lister does not follow"],
+      ['sort destructures sort, which the lister does not follow'],
+      ['sort has the name of a sort method, which the lister does not resolve'],
+      ['sort has the name of a sort method, which the lister does not resolve'],
+    ]);
+  });
+
+  it('drops a name only where it declares a member, a variable or a label, or names a property it reads', () => {
+    const source = [
+      'class Box { sort(): void {} }',
+      'interface Sorted { toSorted: number }',
+      'const ORDER = { sort: 1 };',
+      'function sort(): void {}',
+      'sort: for (;;) break sort;',
+      'export const n = ORDER.sort;',
+    ].join('\n');
+    expect(sitesOf(source).map((site) => site.unsupported)).toEqual([
+      'ORDER.sort names sort in a form the lister does not resolve to a call',
+    ]);
+  });
 });
 
 describe('the sort lister follows a bound sort to its declaration', () => {
@@ -143,15 +174,26 @@ describe('the sort lister follows a bound sort to its declaration', () => {
     expect(sitesOf(source).map((site) => site.text)).toEqual(['sort(cmp)']);
   });
 
-  it('reads a bound spread of a const tuple, and marks a spread it cannot read as unsupported for proof', async () => {
-    const source =
-      'const none = [] as const;\nfunction f(rows, cmp, extra) { rows.sort.bind(rows, ...none)(cmp); rows.sort.bind(rows, ...extra)(cmp); }';
+  it('reads a spread of an array literal, and marks a spread of any name unsupported, a const tuple too', async () => {
+    const source = [
+      'const none = [] as const;',
+      'const args = [(a: number, b: number): number => a - b] as const;',
+      'Object.assign(args, [(): number => 0]);',
+      'function f(rows, cmp, extra) {',
+      '  rows.sort.bind(rows, ...[])(cmp);',
+      '  rows.sort.bind(rows, ...none)(cmp);',
+      '  rows.sort.bind(rows, ...extra)(cmp);',
+      '  rows.sort(...args);',
+      '}',
+    ].join('\n');
     const sites = sitesOf(source);
     expect(sites.map((site) => [site.text, site.unsupported !== undefined])).toEqual([
       ['sort(cmp)', false],
+      ['sort(...none)', true],
       ['sort(...extra)', true],
+      ['sort(...args)', true],
     ]);
-    const site = { file: 'src/store/rules/order.ts', argument: 'cmp', local: [], unsupported: sites[1]!.unsupported };
+    const site = { file: 'src/store/rules/order.ts', argument: 'cmp', local: [], unsupported: sites[3]!.unsupported };
     await expect(sourceExpression(site)).rejects.toThrow('a spread whose items are not known');
   });
 
@@ -319,15 +361,17 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
     }
   });
 
-  it('builds the comparator when the call site uses only module-level names', async () => {
+  it('builds the comparator a call site imports, and refuses the module that makes it with a call', async () => {
     const compare = await sourceExpression<(a: Stamped, b: Stamped) => number>({
-      file: 'src/store/rules/order.ts',
+      file: 'src/store/sqlite/entries/entry-mentions.ts',
       argument: 'oldestFirst',
       local: [],
     });
     const early = { created: '2026-01-01T00:00:00.000Z', id: 'm1' };
     const late = { created: '2026-01-02T00:00:00.000Z', id: 'm1' };
     expect([compare(early, late), compare(late, early), compare(early, { ...early })]).toEqual([-1, 1, 0]);
+    const maker = { file: 'src/store/rules/order.ts', argument: 'oldestFirst', local: [] };
+    await expect(sourceExpression(maker)).rejects.toThrow('STORE_ORDER is passed as a call argument');
   });
 });
 
@@ -480,6 +524,25 @@ describe('the comparator helper accepts only a pure read of what the comparator 
       ['const later = SIGN.splice(0, 1, 1);', 'SIGN.splice is called, a method that is not a read'],
     ] as const;
     for (const [line, refusal] of writes) await expect(fromSite([...lines, line], 'cmp')).rejects.toThrow(refusal);
+  });
+
+  it('refuses a call in an initializer it copies that takes a value the comparator uses', async () => {
+    const lines = [
+      'const STATE = [0];',
+      'let cmp = (a: number, b: number): number => STATE[0]! * (a - b);',
+      'export const sorted = [2, 1].sort(cmp);',
+    ];
+    const adjust = 'function adjust(state: number[]): number { state[0] = 1; return 0; }';
+    const calls = [
+      [adjust, 'const later = adjust(STATE);'],
+      ['const later = Object.assign(STATE, [1]);'],
+      ['const later = new Set(STATE);'],
+    ];
+    for (const added of calls) {
+      await expect(fromSite([...lines, ...added], 'cmp')).rejects.toThrow('the value the sort call sees is not known');
+    }
+    const stored = ['const KEEP = [STATE, { state: STATE }, ...[STATE]] as const;', 'const COPY = { ...STATE };'];
+    expect([2, 1].sort(await fromSite<ByNumber>([...lines, ...stored], 'cmp'))).toEqual([2, 1]);
   });
 
   it('refuses a write through this in a method of an object the comparator uses', async () => {

@@ -43,6 +43,20 @@ describe('the type lister lists every assert function and every nominal type', (
     expect(keysOf("register(globalThis['Symbol']('tag'));")).toEqual(['type:unsupported:fixture.ts:Symbol']);
   });
 
+  it('marks every use of the global object other than a named member read unsupported', () => {
+    const forms = [
+      'const { Symbol: S } = globalThis;',
+      'let S; ({ Symbol: S } = globalThis);',
+      "const { ['Symbol']: S } = globalThis;",
+      "const { Symbol } = globalThis;\nconst TAG = Symbol('tag');",
+      'const g = global;',
+      'const S = globalThis[name];',
+      "const S = Reflect.get(globalThis, 'Symbol');",
+    ];
+    expect(forms.map(keysOf)).toEqual(Array(forms.length).fill(['type:unsupported:fixture.ts:Symbol']));
+    expect(keysOf('const url = globalThis.URL;\nconst f = global.fetch;')).toEqual([]);
+  });
+
   it('drops only a read of a well-known symbol, and marks every other Symbol property unsupported', () => {
     const source = 'const make = Symbol.prototype.constructor;\nconst it = Symbol.iterator;';
     expect(keysOf(source)).toEqual(['type:unsupported:fixture.ts:Symbol']);
@@ -85,6 +99,20 @@ describe('the type lister lists every assert function and every nominal type', (
       'type:assert:fixture.ts:assertRow',
       'type:assert:fixture.ts:assertHost',
       'type:assert:fixture.ts:assertPair',
+    ]);
+  });
+
+  it('lists an assert function whose property name is quoted or a literal computed key', () => {
+    const source = [
+      "const quoted = { 'assertRow': (row: unknown): void => {} };",
+      "const method = { 'assertCell'(cell: unknown): void {} };",
+      "const computed = { ['assertKey']: function (key: unknown): void {} };",
+      'const named = { [name]: (value: unknown): void => {} };',
+    ].join('\n');
+    expect(keysOf(source)).toEqual([
+      'type:assert:fixture.ts:assertRow',
+      'type:assert:fixture.ts:assertCell',
+      'type:assert:fixture.ts:assertKey',
     ]);
   });
 });

@@ -97,28 +97,19 @@ const isConst = (declaration) => (ts.getCombinedNodeFlags(declaration) & ts.Node
 
 const NOTHING = { items: [] };
 
-function constTuple(identifier, seen) {
-  const declaration = bindingOf(identifier)?.valueDeclaration;
-  if (!declaration || !ts.isVariableDeclaration(declaration) || !isConst(declaration)) return undefined;
-  const value = declaration.initializer;
-  const tuple = value && ts.isAsExpression(value) && ts.isConstTypeReference(value.type);
-  return tuple && !seen.has(declaration) ? spreadItems(value.expression, new Set([...seen, declaration])) : undefined;
-}
-
-function spreadItems(node, seen = new Set()) {
+function spreadItems(node) {
   const inner = unwrapped(node);
-  if (ts.isArrayLiteralExpression(inner)) return argumentList(inner.elements, seen);
-  return ts.isIdentifier(inner) ? constTuple(inner, seen) : undefined;
+  return ts.isArrayLiteralExpression(inner) ? argumentList(inner.elements) : undefined;
 }
 
-function argumentList(nodes, seen = new Set()) {
+function argumentList(nodes) {
   const items = [];
   for (const node of nodes) {
     if (!ts.isSpreadElement(node)) {
       items.push(node);
       continue;
     }
-    const spread = spreadItems(node.expression, seen);
+    const spread = spreadItems(node.expression);
     if (spread === undefined) return { items, open: node };
     items.push(...spread.items);
     if (spread.open) return { items, open: spread.open };
@@ -230,20 +221,55 @@ function outermost(node) {
   return outer;
 }
 
+const PATTERN_PARTS = new Set([
+  ...WRAPPERS,
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+  ts.SyntaxKind.SpreadElement,
+  ts.SyntaxKind.SpreadAssignment,
+]);
+
+function isPattern(literal) {
+  let target = literal;
+  while (PATTERN_PARTS.has(target.parent.kind)) target = target.parent;
+  const up = target.parent;
+  const assigned = ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+  if (assigned) return up.left === target;
+  return (ts.isForInStatement(up) || ts.isForOfStatement(up)) && up.initializer === target;
+}
+
 const definesMember = (holder, key) =>
   holder.name === key &&
   !ts.isShorthandPropertyAssignment(holder) &&
   (ts.isClassElement(holder) ||
     ts.isTypeElement(holder) ||
-    ts.isObjectLiteralElementLike(holder) ||
-    ts.isEnumMember(holder));
+    ts.isEnumMember(holder) ||
+    (ts.isObjectLiteralElementLike(holder) && !isPattern(holder.parent)));
+
+const DECLARED_BY = new Set([
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.PropertyAccessExpression,
+]);
+const LABELS = new Set([ts.SyntaxKind.LabeledStatement, ts.SyntaxKind.BreakStatement, ts.SyntaxKind.ContinueStatement]);
+
+const isNamePart = (node) =>
+  (DECLARED_BY.has(node.parent.kind) && node.parent.name === node) ||
+  (LABELS.has(node.parent.kind) && node.parent.label === node);
 
 function nameWhy(node, ctx) {
   const outer = outermost(node);
   const key = ts.isStringLiteralLike(node) && ts.isComputedPropertyName(outer.parent) ? outer.parent : outer;
   const holder = key.parent;
   const text = node.getText();
-  if (ts.isBindingElement(holder) && (holder.name === key || holder.propertyName === key)) {
+  const destructured = ts.isBindingElement(holder) || (ts.isObjectLiteralElementLike(holder) && isPattern(holder));
+  if (destructured && (holder.name === key || holder.propertyName === key)) {
     return `${text} destructures ${node.text}, which the lister does not follow`;
   }
   if (definesMember(holder, key)) return undefined;
@@ -251,7 +277,7 @@ function nameWhy(node, ctx) {
     const keyed = ts.isElementAccessExpression(holder) && holder.argumentExpression === key;
     return keyed ? undefined : `${text} names ${node.text} in a value the lister does not follow`;
   }
-  if (!isReference(node) || aliasAt(node, ctx)) return undefined;
+  if (isNamePart(node) || aliasAt(node, ctx)) return undefined;
   return `${text} has the name of a sort method, which the lister does not resolve`;
 }
 

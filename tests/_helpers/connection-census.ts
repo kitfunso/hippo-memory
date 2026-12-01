@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { filesUnder, isSourceFile, lineOf, parseTs, ROOT, visit } from '../../scripts/invariants/lib.mjs';
 import { scopeNames } from '../../scripts/invariants/sort.mjs';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 
 export type ConnectionRole = 'writes a store' | 'read-only' | 'memory scratch' | 'lock probe' | 'checkpoint';
 
@@ -24,42 +25,213 @@ export interface ConnectionSite {
   readonly where: string;
   readonly memory: boolean;
   readonly readOnly: boolean;
+  readonly unresolved?: string;
 }
 
 const SITE_CLASS = 'DatabaseSync';
+const MODULE = 'node:sqlite';
 const STATEMENT_CALLS = new Set(['exec', 'prepare']);
-
-function bare(node: ts.Expression): ts.Expression {
-  let inner = node;
-  while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isNonNullExpression(inner)) {
-    inner = inner.expression;
+function connectionMethods(): ReadonlySet<string> {
+  const probe = new DatabaseSync(':memory:');
+  try {
+    return new Set(Object.getOwnPropertyNames(Object.getPrototypeOf(probe)).filter((name) => name !== 'close'));
+  } finally {
+    probe.close();
   }
+}
+
+const CONNECTION_METHODS = connectionMethods();
+
+const WRAPPERS = new Set([
+  ts.SyntaxKind.ParenthesizedExpression,
+  ts.SyntaxKind.AsExpression,
+  ts.SyntaxKind.NonNullExpression,
+  ts.SyntaxKind.SatisfiesExpression,
+  ts.SyntaxKind.TypeAssertionExpression,
+]);
+
+function outermost(node: ts.Node): ts.Node {
+  let outer = node;
+  while (WRAPPERS.has(outer.parent.kind)) outer = outer.parent;
+  return outer;
+}
+
+type Wrapper =
+  | ts.ParenthesizedExpression
+  | ts.AsExpression
+  | ts.NonNullExpression
+  | ts.SatisfiesExpression
+  | ts.TypeAssertion;
+
+const isWrapper = (node: ts.Node): node is Wrapper => WRAPPERS.has(node.kind);
+
+function unwrapped(node: ts.Expression): ts.Expression {
+  let inner = node;
+  while (isWrapper(inner)) inner = inner.expression;
   return inner;
 }
 
-function namesSiteClass(node: ts.Expression, aliases: ReadonlySet<string>): boolean {
-  const inner = bare(node);
-  if (ts.isIdentifier(inner)) return aliases.has(inner.text);
-  if (ts.isPropertyAccessExpression(inner)) return inner.name.text === SITE_CLASS;
-  return ts.isElementAccessExpression(inner) && ts.isStringLiteralLike(inner.argumentExpression)
-    ? inner.argumentExpression.text === SITE_CLASS
-    : false;
+function memberKey(node: ts.Node): string | undefined {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  if (!ts.isElementAccessExpression(node)) return undefined;
+  const key = unwrapped(node.argumentExpression);
+  return ts.isStringLiteralLike(key) || ts.isNumericLiteral(key) ? key.text : undefined;
 }
 
-function aliasesIn(sf: ts.SourceFile, known: ReadonlySet<string>): Set<string> {
-  const aliases = new Set(known);
-  visit(sf, (node: ts.Node) => {
-    if (!ts.isImportSpecifier(node) && !ts.isExportSpecifier(node) && !ts.isBindingElement(node)) return;
-    const renamed = node.propertyName;
-    if (renamed && ts.isIdentifier(renamed) && aliases.has(renamed.text) && ts.isIdentifier(node.name)) {
-      aliases.add(node.name.text);
-    }
-  });
-  visit(sf, (node: ts.Node) => {
-    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.initializer === undefined) return;
-    if (namesSiteClass(node.initializer, aliases)) aliases.add(node.name.text);
-  });
-  return aliases;
+function literalName(name: ts.Node): string | undefined {
+  const key = ts.isComputedPropertyName(name) ? unwrapped(name.expression) : name;
+  if (ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)) return key.text;
+  return ts.isIdentifier(key) && key === name ? key.text : undefined;
+}
+
+const isClassBase = (node: ts.ExpressionWithTypeArguments): boolean =>
+  ts.isHeritageClause(node.parent) &&
+  node.parent.token === ts.SyntaxKind.ExtendsKeyword &&
+  ts.isClassLike(node.parent.parent);
+
+function inType(node: ts.Node): boolean {
+  for (let up = node.parent; up !== undefined; up = up.parent) {
+    if (ts.isExpressionWithTypeArguments(up)) return !isClassBase(up);
+    if (ts.isTypeNode(up)) return true;
+  }
+  return false;
+}
+
+function declares(holder: ts.Node, node: ts.Node): boolean {
+  if (ts.isBindingElement(holder) || ts.isImportSpecifier(holder) || ts.isExportSpecifier(holder)) {
+    return holder.name === node || holder.propertyName === node;
+  }
+  const named =
+    ts.isVariableDeclaration(holder) ||
+    ts.isParameter(holder) ||
+    ts.isFunctionDeclaration(holder) ||
+    ts.isClassDeclaration(holder) ||
+    ts.isImportClause(holder) ||
+    ts.isNamespaceImport(holder) ||
+    ts.isPropertyAssignment(holder) ||
+    ts.isPropertyAccessExpression(holder) ||
+    ts.isClassElement(holder) ||
+    ts.isTypeElement(holder);
+  return named && holder.name === node;
+}
+
+const isReference = (node: ts.Identifier): boolean => !inType(node) && !declares(node.parent, node);
+
+type Outcome =
+  | { readonly kind: 'site'; readonly call: ts.NewExpression }
+  | { readonly kind: 'alias' | 'namespace'; readonly name: string }
+  | { readonly kind: 'unresolved'; readonly node: ts.Node; readonly why: string };
+
+const unresolved = (node: ts.Node, why: string): Outcome => ({
+  kind: 'unresolved',
+  node,
+  why: `${node.getText()} ${why}`,
+});
+
+function elementOutcome(element: ts.BindingElement, from: string): Outcome[] {
+  const key = element.dotDotDotToken === undefined ? literalName(element.propertyName ?? element.name) : undefined;
+  if (key === undefined) return [unresolved(element, `takes a member of ${from} the census cannot name`)];
+  if (key !== SITE_CLASS) return [];
+  if (ts.isIdentifier(element.name)) return [{ kind: 'alias', name: element.name.text }];
+  return [unresolved(element, `takes ${SITE_CLASS} into a pattern the census does not follow`)];
+}
+
+function valuePlace(value: ts.Node): Outcome[] {
+  const outer = outermost(value);
+  const holder = outer.parent;
+  if (ts.isVariableDeclaration(holder) && holder.initializer === outer) {
+    if (ts.isIdentifier(holder.name)) return [{ kind: 'namespace', name: holder.name.text }];
+    if (ts.isObjectBindingPattern(holder.name)) return holder.name.elements.flatMap((e) => elementOutcome(e, MODULE));
+  }
+  const member =
+    (ts.isPropertyAccessExpression(holder) || ts.isElementAccessExpression(holder)) && holder.expression === outer;
+  if (member && memberKey(holder) !== undefined) return [];
+  if (member) return [unresolved(holder, `reads a member of ${MODULE} the census cannot name`)];
+  return [unresolved(outer, `holds ${MODULE} in a form the census does not resolve`)];
+}
+
+function importOutcomes({ importClause: clause }: ts.ImportDeclaration): Outcome[] {
+  if (clause === undefined || clause.isTypeOnly) return [];
+  const found: Outcome[] = clause.name ? [{ kind: 'namespace', name: clause.name.text }] : [];
+  const bindings = clause.namedBindings;
+  if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
+    return [...found, { kind: 'namespace', name: bindings.name.text }];
+  }
+  const named = (bindings?.elements ?? []).filter(
+    (spec) => !spec.isTypeOnly && (spec.propertyName ?? spec.name).text === SITE_CLASS,
+  );
+  return [...found, ...named.map((spec): Outcome => ({ kind: 'alias', name: spec.name.text }))];
+}
+
+function exportOutcomes(declaration: ts.ExportDeclaration): Outcome[] {
+  const clause = declaration.exportClause;
+  if (clause === undefined || declaration.isTypeOnly) return [];
+  if (ts.isNamespaceExport(clause)) {
+    return [unresolved(declaration, 'exports the module under a name the census does not follow')];
+  }
+  return clause.elements
+    .filter((spec) => !spec.isTypeOnly && (spec.propertyName ?? spec.name).text === SITE_CLASS)
+    .map((spec): Outcome => ({ kind: 'alias', name: spec.name.text }));
+}
+
+function modulePlace(literal: ts.StringLiteralLike): Outcome[] {
+  const outer = outermost(literal);
+  const holder = outer.parent;
+  if (ts.isImportDeclaration(holder)) return importOutcomes(holder);
+  if (ts.isExportDeclaration(holder)) return exportOutcomes(holder);
+  if (ts.isCallExpression(holder) && holder.arguments[0] === outer) return valuePlace(holder);
+  return [unresolved(holder, `names ${MODULE} in a form the census does not resolve`)];
+}
+
+function classPlace(expression: ts.Node): Outcome[] {
+  const outer = outermost(expression);
+  const holder = outer.parent;
+  if (ts.isNewExpression(holder) && holder.expression === outer) return [{ kind: 'site', call: holder }];
+  if (ts.isVariableDeclaration(holder) && holder.initializer === outer && ts.isIdentifier(holder.name)) {
+    return [{ kind: 'alias', name: holder.name.text }];
+  }
+  return [unresolved(outer, `uses ${SITE_CLASS} in a form the census does not resolve`)];
+}
+
+interface Names {
+  readonly aliases: ReadonlySet<string>;
+  readonly namespaces: ReadonlySet<string>;
+}
+
+function renamed(node: ts.Node, { aliases }: Names): Outcome[] {
+  if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
+    const from = node.propertyName;
+    return from !== undefined && aliases.has(from.text) ? [{ kind: 'alias', name: node.name.text }] : [];
+  }
+  if (!ts.isBindingElement(node)) return [];
+  const key = literalName(node.propertyName ?? node.name);
+  if (key === undefined || !aliases.has(key)) return [];
+  if (ts.isIdentifier(node.name)) return [{ kind: 'alias', name: node.name.text }];
+  return [unresolved(node, `takes ${key} into a pattern the census does not follow`)];
+}
+
+function outcomesAt(node: ts.Node, names: Names): Outcome[] {
+  if (ts.isStringLiteralLike(node) && node.text === MODULE) return modulePlace(node);
+  if (ts.isIdentifier(node) && isReference(node)) {
+    if (names.namespaces.has(node.text)) return valuePlace(node);
+    if (names.aliases.has(node.text)) return classPlace(node);
+  }
+  const member = (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !inType(node);
+  if (member && memberKey(node) === SITE_CLASS) return classPlace(node);
+  return renamed(node, names);
+}
+
+function isKey(node: ts.Node): boolean {
+  const outer = outermost(node);
+  const up = outer.parent;
+  const keyed = ts.isElementAccessExpression(up) && up.argumentExpression === outer;
+  return keyed || ts.isComputedPropertyName(up) || declares(up, node) || inType(node);
+}
+
+function embeddedSource(node: ts.Node): string | undefined {
+  const text = embeddedText(node);
+  const source = text !== undefined && text !== MODULE && (text.includes(SITE_CLASS) || text.includes(MODULE));
+  return source && !isKey(node) ? text : undefined;
 }
 
 function embeddedText(node: ts.Node): string | undefined {
@@ -67,6 +239,9 @@ function embeddedText(node: ts.Node): string | undefined {
   if (!ts.isTemplateExpression(node)) return undefined;
   return node.head.text + node.templateSpans.map((span) => `<value>${span.literal.text}`).join('');
 }
+
+const parseEmbedded = (text: string): ts.SourceFile =>
+  ts.createSourceFile('embedded.js', text, ts.ScriptTarget.Latest, true);
 
 function holderOf(node: ts.Node): string {
   const holder = node.parent;
@@ -97,24 +272,48 @@ function readOnlyOption(call: ts.NewExpression): boolean {
 interface Found {
   readonly scope: readonly string[];
   readonly line: number;
-  readonly call: ts.NewExpression;
+  readonly outcome: Outcome;
+}
+
+function namesIn(sf: ts.SourceFile, known: ReadonlySet<string>): Names {
+  const aliases = new Set(known);
+  const namespaces = new Set<string>();
+  for (let size = -1; size !== aliases.size + namespaces.size;) {
+    size = aliases.size + namespaces.size;
+    visit(sf, (node: ts.Node) => {
+      for (const outcome of outcomesAt(node, { aliases, namespaces })) {
+        if (outcome.kind === 'alias') aliases.add(outcome.name);
+        if (outcome.kind === 'namespace') namespaces.add(outcome.name);
+      }
+    });
+  }
+  return { aliases, namespaces };
 }
 
 function sitesOf(sf: ts.SourceFile, outer: readonly string[], line: number, known: ReadonlySet<string>): Found[] {
-  const aliases = aliasesIn(sf, known);
+  const names = namesIn(sf, known);
   const found: Found[] = [];
   visit(sf, (node: ts.Node) => {
-    if (ts.isNewExpression(node) && namesSiteClass(node.expression, aliases)) {
-      found.push({ scope: [...outer, ...scopeNames(node)], line: line + lineOf(sf, node) - 1, call: node });
+    const at = { scope: [...outer, ...scopeNames(node)], line: line + lineOf(sf, node) - 1 };
+    for (const outcome of outcomesAt(node, names)) {
+      if (outcome.kind === 'site' || outcome.kind === 'unresolved') found.push({ ...at, outcome });
     }
-    const embedded = embeddedText(node);
-    if (embedded?.includes(SITE_CLASS)) {
-      const inner = ts.createSourceFile('embedded.js', embedded, ts.ScriptTarget.Latest, true);
-      const scope = [...outer, ...scopeNames(node), holderOf(node)];
-      found.push(...sitesOf(inner, scope, line + lineOf(sf, node) - 1, known));
+    const embedded = embeddedSource(node);
+    if (embedded !== undefined) {
+      found.push(...sitesOf(parseEmbedded(embedded), [...at.scope, holderOf(node)], at.line, known));
     }
   });
   return found;
+}
+
+function siteOf({ outcome }: Found): Pick<ConnectionSite, 'memory' | 'readOnly' | 'unresolved'> {
+  if (outcome.kind !== 'site') {
+    const why = outcome.kind === 'unresolved' ? outcome.why : outcome.kind;
+    return { memory: false, readOnly: false, unresolved: why };
+  }
+  const path = outcome.call.arguments?.[0];
+  const memory = path !== undefined && ts.isStringLiteralLike(path) && path.text === ':memory:';
+  return { memory, readOnly: readOnlyOption(outcome.call) };
 }
 
 export function connectionSitesIn(
@@ -123,18 +322,11 @@ export function connectionSitesIn(
   known: ReadonlySet<string> = new Set([SITE_CLASS]),
 ): ConnectionSite[] {
   const perScope = new Map<string, number>();
-  return sitesOf(sf, [], 1, known).map(({ scope, line, call }) => {
-    const name = scope.length === 0 ? '<module>' : scope.join('>');
+  return sitesOf(sf, [], 1, known).map((found) => {
+    const name = found.scope.length === 0 ? '<module>' : found.scope.join('>');
     const n = (perScope.get(name) ?? 0) + 1;
     perScope.set(name, n);
-    const path = call.arguments?.[0];
-    return {
-      key: `${file}:${name}#${n}`,
-      file,
-      where: `${file}:${line}`,
-      memory: path !== undefined && ts.isStringLiteralLike(path) && path.text === ':memory:',
-      readOnly: readOnlyOption(call),
-    };
+    return { key: `${file}:${name}#${n}`, file, where: `${file}:${found.line}`, ...siteOf(found) };
   });
 }
 
@@ -142,12 +334,12 @@ export function connectionSitesIn(
 const treeOf = (file: string): ts.SourceFile => parseTs(file) as ts.SourceFile;
 
 const mentions = (text: string, names: ReadonlySet<string>): boolean =>
-  [...names].some((name) => new RegExp(`\\b${name}\\b`).test(text));
+  text.includes(MODULE) || [...names].some((name) => new RegExp(`\\b${name}\\b`).test(text));
 
 export function connectionSites(): ConnectionSite[] {
   const files = [...sourceFiles()];
   const named = files.filter(([, text]) => mentions(text, new Set([SITE_CLASS])));
-  const aliases = new Set(named.flatMap(([file]) => [...aliasesIn(treeOf(file), new Set([SITE_CLASS]))]));
+  const aliases = new Set(named.flatMap(([file]) => [...namesIn(treeOf(file), new Set([SITE_CLASS])).aliases]));
   return files
     .filter(([, text]) => mentions(text, aliases))
     .flatMap(([file]) => connectionSitesIn(treeOf(file), file, aliases));
@@ -158,18 +350,61 @@ function statementText(argument: ts.Expression | undefined): string {
   return embeddedText(argument) ?? `<not a literal: ${argument.getText()}>`;
 }
 
+const PATTERN_PARTS = new Set([
+  ...WRAPPERS,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+  ts.SyntaxKind.SpreadElement,
+  ts.SyntaxKind.SpreadAssignment,
+]);
+
+function isAssignedPattern(start: ts.Node): boolean {
+  let target = start;
+  while (PATTERN_PARTS.has(target.parent.kind)) target = target.parent;
+  const up = target.parent;
+  if (ts.isBinaryExpression(up)) return up.left === target && up.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+  return (ts.isForOfStatement(up) || ts.isForInStatement(up)) && up.initializer === target;
+}
+
+function isPatternKey(node: ts.Node): boolean {
+  const holder = node.parent;
+  if (ts.isBindingElement(holder)) {
+    return holder.propertyName === node || (holder.propertyName === undefined && holder.name === node);
+  }
+  const property = ts.isPropertyAssignment(holder) || ts.isShorthandPropertyAssignment(holder);
+  return property && holder.name === node && isAssignedPattern(holder);
+}
+
+function methodUse(node: ts.Node): string | undefined {
+  const access = ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
+  const name = access ? memberKey(node) : undefined;
+  if (access && name === undefined) return `<a member the census cannot name: ${node.getText()}>`;
+  if (!access) {
+    const text = ts.isIdentifier(node) || ts.isStringLiteralLike(node) ? node.text : undefined;
+    const keyed = ts.isStringLiteralLike(node) && ts.isElementAccessExpression(outermost(node).parent);
+    const taken = text !== undefined && CONNECTION_METHODS.has(text) && !keyed;
+    const named = ts.isIdentifier(node) ? isPatternKey(node) : true;
+    return taken && named
+      ? `<takes ${text} in a form the census does not resolve: ${node.parent.getText()}>`
+      : undefined;
+  }
+  if (name === undefined || !CONNECTION_METHODS.has(name)) return undefined;
+  if (!STATEMENT_CALLS.has(name)) return `<calls ${name}, a connection method other than exec, prepare and close>`;
+  const outer = outermost(node);
+  const call = outer.parent;
+  const called = ts.isCallExpression(call) && call.expression === outer;
+  return called ? statementText(call.arguments[0]) : `<${name} is used but not called: ${outer.getText()}>`;
+}
+
 export function statementsInSource(sf: ts.SourceFile): string[] {
   const found: string[] = [];
   visit(sf, (node: ts.Node) => {
-    const call = ts.isCallExpression(node) ? node : undefined;
-    const callee = call ? bare(call.expression) : undefined;
-    if (call && callee && ts.isPropertyAccessExpression(callee) && STATEMENT_CALLS.has(callee.name.text)) {
-      found.push(statementText(call.arguments[0]));
-    }
-    const embedded = embeddedText(node);
-    if (embedded?.includes(SITE_CLASS)) {
-      found.push(...statementsInSource(ts.createSourceFile('embedded.js', embedded, ts.ScriptTarget.Latest, true)));
-    }
+    const used = methodUse(node);
+    if (used !== undefined) found.push(used);
+    const embedded = embeddedSource(node);
+    if (embedded !== undefined) found.push(...statementsInSource(parseEmbedded(embedded)));
   });
   return found;
 }
@@ -177,6 +412,7 @@ export function statementsInSource(sf: ts.SourceFile): string[] {
 const PRAGMA_OR_BEGIN = /^(PRAGMA|BEGIN)\b/i;
 
 export function roleProblem(site: ConnectionSite, role: ConnectionRole | undefined): string | undefined {
+  if (site.unresolved !== undefined) return site.unresolved;
   if (role === undefined) return 'no role: add the site to CONNECTION_ROLES';
   if (role === 'memory scratch' && !site.memory) return "a memory scratch site opens a path other than ':memory:'";
   if (role === 'read-only' && !site.readOnly) return 'a read-only site does not pass { readOnly: true }';

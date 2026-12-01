@@ -79,6 +79,10 @@ describe('each schema runner fails on a connection that does not enforce its con
     CREATE UNIQUE INDEX full_requests ON requests(tenant, request);
     CREATE TABLE lengths (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
     CREATE UNIQUE INDEX name_length ON lengths(length(name));
+    CREATE TABLE flags (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE UNIQUE INDEX one_set ON flags(name IS NOT NULL);
+    CREATE TABLE blobs (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE UNIQUE INDEX blob_name ON blobs(CAST(name AS BLOB));
   `;
   const BLOCK_OPEN = '/'.concat('*');
   const BLOCK_CLOSE = '*'.concat('/');
@@ -121,6 +125,20 @@ describe('each schema runner fails on a connection that does not enforce its con
   it('parks the update row on a key whose evaluated value no pair writes', () => {
     withDb(CALLS, (db) => {
       const key = uniqueKeyOf(db, parseSchemaKey('schema:lengths:unique-index:name_length'));
+      expect(checkUnique(db, key).refused).toBeGreaterThan(0);
+    });
+  });
+
+  it('parks each update row on a key free of the first row, for an index with only two key values', () => {
+    withDb(CALLS, (db) => {
+      const key = uniqueKeyOf(db, parseSchemaKey('schema:flags:unique-index:one_set'));
+      expect(checkUnique(db, key)).toEqual({ pairs: 18, refused: 10, outside: 0 });
+    });
+  });
+
+  it('compares BLOB keys by their bytes, as the index does', () => {
+    withDb(CALLS, (db) => {
+      const key = uniqueKeyOf(db, parseSchemaKey('schema:blobs:unique-index:blob_name'));
       expect(checkUnique(db, key).refused).toBeGreaterThan(0);
     });
   });

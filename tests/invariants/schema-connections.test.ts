@@ -89,6 +89,48 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     expect(roleProblem(sites[2]!, 'memory scratch')).toMatch(/:memory:/);
   });
 
+  it('finds a connection site through a quoted or literal computed key that destructures the module', () => {
+    const source = `
+      const { ['DatabaseSync']: Computed } = require('node:sqlite');
+      const { 'DatabaseSync': Quoted } = require('node:sqlite');
+      const { DatabaseSync: Plain, constants } = require('node:sqlite');
+      function viaComputed(path) { return new Computed(path); }
+      function viaQuoted(path) { return new Quoted(path); }
+      function viaPlain(path) { return new Plain(path, { readOnly: true }); }
+    `;
+    const sites = connectionSitesIn(parse(source), 'probe.ts');
+    expect(sites.map((site) => [site.key, site.readOnly, site.unresolved])).toEqual([
+      ['probe.ts:viaComputed#1', false, undefined],
+      ['probe.ts:viaQuoted#1', false, undefined],
+      ['probe.ts:viaPlain#1', true, undefined],
+    ]);
+  });
+
+  it('fails on each binding of the module and each use of the class it does not resolve, and names the site', () => {
+    const forms = [
+      "const { [key]: Db } = require('node:sqlite');",
+      "const { ...all } = require('node:sqlite');",
+      "const sqlite = require('node:sqlite'); open(sqlite);",
+      "import * as sqlite from 'node:sqlite'; const Db = sqlite[key];",
+      "async function load() { return await import('node:sqlite'); }",
+      "export * as sqlite from 'node:sqlite';",
+      "import { DatabaseSync } from 'node:sqlite'; Reflect.construct(DatabaseSync, [path]);",
+      "import { DatabaseSync } from 'node:sqlite'; let Db; Db = DatabaseSync;",
+      "import { DatabaseSync } from 'node:sqlite'; class Mine extends DatabaseSync {}",
+      "import { DatabaseSync } from 'node:sqlite'; export default DatabaseSync;",
+      "const { DatabaseSync: { prototype } } = require('node:sqlite');",
+    ];
+    const found = forms.map((source) => connectionSitesIn(parse(source), 'probe.ts'));
+    expect(found.map((sites) => sites.length > 0 && sites.every((site) => site.unresolved !== undefined))).toEqual(
+      forms.map(() => true),
+    );
+    const site = found[2]![0]!;
+    expect([site.where, roleProblem(site, 'writes a store')]).toEqual([
+      'probe.ts:1',
+      'sqlite holds node:sqlite in a form the census does not resolve',
+    ]);
+  });
+
   it('counts readOnly only when no later spread or property can turn it off', () => {
     const source = `
       import { DatabaseSync } from 'node:sqlite';
@@ -131,6 +173,30 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
       'BEGIN IMMEDIATE',
       'PRAGMA b(<value>)',
       '<not a literal: sql>',
+    ]);
+  });
+
+  it('reads exec and prepare by any member syntax, and marks every other way to reach a connection method', () => {
+    const source = `
+      db['exec']('SELECT 1');
+      db[\`prepare\`]("DELETE FROM t");
+      db.close();
+      db[method]('PRAGMA x');
+      const { exec } = db;
+      ({ prepare: run } = db);
+      db.exec.call(db, 'SELECT 2');
+      db.createTagStore();
+      Reflect.get(db, 'loadExtension');
+    `;
+    expect(statementsInSource(parse(source))).toEqual([
+      'SELECT 1',
+      'DELETE FROM t',
+      '<a member the census cannot name: db[method]>',
+      '<takes exec in a form the census does not resolve: exec>',
+      '<takes prepare in a form the census does not resolve: prepare: run>',
+      '<exec is used but not called: db.exec>',
+      '<calls createTagStore, a connection method other than exec, prepare and close>',
+      "<takes loadExtension in a form the census does not resolve: Reflect.get(db, 'loadExtension')>",
     ]);
   });
 

@@ -8,12 +8,17 @@ const isUniqueSymbol = (type) => type && ts.isTypeOperatorNode(type) && type.ope
 
 const isAmbient = (node) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Ambient) !== 0;
 
+function literalName(name) {
+  const key = name && ts.isComputedPropertyName(name) ? name.expression : name;
+  const literal = key && (ts.isStringLiteralLike(key) || ts.isNumericLiteral(key));
+  return literal || (key && ts.isIdentifier(key) && key === name) ? key.text : undefined;
+}
+
 function assertName(node) {
   if (ts.isFunctionDeclaration(node) && (node.body || isAmbient(node)) && node.name) return node.name.text;
-  if (ts.isMethodDeclaration(node) && node.body && ts.isIdentifier(node.name)) return node.name.text;
+  if (ts.isMethodDeclaration(node) && node.body) return literalName(node.name);
   const holdsFunction = ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node);
-  if (holdsFunction && isFunctionValue(node.initializer) && ts.isIdentifier(node.name)) return node.name.text;
-  return undefined;
+  return holdsFunction && isFunctionValue(node.initializer) ? literalName(node.name) : undefined;
 }
 
 function hasBrandMember(type) {
@@ -77,12 +82,27 @@ function memberKey(node) {
   return key && ts.isStringLiteralLike(key) ? key.text : undefined;
 }
 
-function isSymbolReference(node) {
-  if (memberKey(node) === 'Symbol') return isNamed(unwrapped(node.expression), 'globalThis');
-  if (!ts.isIdentifier(node) || node.text !== 'Symbol' || isTypeName(node)) return false;
+const GLOBAL_OBJECTS = new Set(['globalThis', 'global']);
+
+function isGlobalReference(node, names) {
+  if (!ts.isIdentifier(node) || !names.has(node.text) || isTypeName(node)) return false;
   const holder = node.parent;
   const named = (holder.name === node && !ts.isShorthandPropertyAssignment(holder)) || holder.propertyName === node;
   return !named && isGlobal(node);
+}
+
+const isGlobalObject = (node) => GLOBAL_OBJECTS.has(node.text) && isGlobalReference(node, GLOBAL_OBJECTS);
+
+function isSymbolReference(node) {
+  if (memberKey(node) === 'Symbol') return isGlobalObject(unwrapped(node.expression));
+  return isGlobalReference(node, new Set(['Symbol']));
+}
+
+function isMemberRead(reference) {
+  const outer = outermost(reference);
+  const holder = outer.parent;
+  if (!(ts.isPropertyAccessExpression(holder) || ts.isElementAccessExpression(holder))) return false;
+  return holder.expression === outer && memberKey(holder) !== undefined;
 }
 
 const isConst = (node) => ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
@@ -150,6 +170,10 @@ export function typesInSource(sf, file) {
     if (assert && ASSERT_NAME.test(assert)) add('assert', assert, node, `${assert} throws on an input it refuses`);
     const brand = brandName(node);
     if (brand) add('brand', brand, node, `${brand} is a nominal type: no value of another type is assignable to it`);
+    if (isGlobalObject(node) && !isMemberRead(node)) {
+      const why = `${node.text} is used in a form the type lister does not read, so a Symbol taken from it is not followed`;
+      add('unsupported', 'Symbol', node, why, why);
+    }
     if (!isSymbolReference(node) || isWellKnown(node) || makesBrand(node)) return;
     const why = `${node.getText(sf)} is used in a form the type lister does not read, so a brand it makes is not listed`;
     add('unsupported', 'Symbol', node, why, why);

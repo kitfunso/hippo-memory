@@ -186,11 +186,36 @@ function isWritten(node: ts.Node): boolean {
   return ts.isPostfixUnaryExpression(up) || ts.isDeleteExpression(up);
 }
 
-function writeRefusal(reference: ts.Node): string | undefined {
+const STORE_PARTS = new Set([
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.SpreadElement,
+  ts.SyntaxKind.SpreadAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+]);
+
+function storePart(up: ts.Node, node: ts.Node): boolean {
+  if (STORE_PARTS.has(up.kind)) return true;
+  if (ts.isPropertyAssignment(up)) return up.initializer === node;
+  if (ts.isConditionalExpression(up)) return up.condition !== node;
+  if (!ts.isBinaryExpression(up)) return false;
+  const operator = up.operatorToken.kind;
+  return FLOWS.has(operator) || (operator === ts.SyntaxKind.CommaToken && up.right === node);
+}
+
+function isStored(start: ts.Node): boolean {
+  let node = start;
+  while (storePart(node.parent, node)) node = outermost(node.parent);
+  const up = node.parent;
+  return ts.isVariableDeclaration(up) && up.initializer === node;
+}
+
+function loadingRefusal(reference: ts.Node, site: ts.Node): string | undefined {
   if (inType(reference)) return undefined;
   const read = readOf(reference);
   if (read.why !== undefined) return read.why;
-  return isWritten(read.node) ? `${read.node.getText()} is written in an initializer the helper copies` : undefined;
+  if (isWritten(read.node)) return `${read.node.getText()} is written in an initializer the helper copies`;
+  return isStored(read.node) ? undefined : readRefusal(read, site);
 }
 
 function variableOf(declaration: ts.Node): ts.VariableDeclaration | undefined {
@@ -277,7 +302,7 @@ function useRefusal(node: ts.Node, { bindings, statements }: Closure, site: ts.N
   const { statement, loading } = statementAt(node);
   const copied = statements.has(statement);
   if (self && (!copied || loading)) return undefined;
-  const why = copied && loading ? writeRefusal(node) : referenceRefusal(node, site);
+  const why = copied && loading ? loadingRefusal(node, site) : referenceRefusal(node, site);
   return why === undefined ? undefined : { at: node, why };
 }
 

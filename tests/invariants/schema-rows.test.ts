@@ -31,6 +31,9 @@ db.exec(`
   CREATE TABLE named (id INTEGER PRIMARY KEY, name TEXT, at INTEGER);
   CREATE UNIQUE INDEX named_lower ON named(lower(name) COLLATE NOCASE DESC, at);
   CREATE UNIQUE INDEX named_open ON named(name) WHERE at IS NOT NULL;
+  CREATE UNIQUE INDEX named_paren ON named(at) WHERE(at > 0);
+  CREATE UNIQUE INDEX named_text ON named(name || 'a COLLATE b');
+  CREATE UNIQUE INDEX named_folded ON named(name || 'x' COLLATE NOCASE DESC);
 `);
 
 const statements = rowsOfDb(db).map((row: { text: string }) => row.text);
@@ -106,5 +109,18 @@ describe('the schema lister and the schema fill read the same columns and keys',
       'named holds at most one row for each key (name) that has no NULL part, among the rows where at IS NOT NULL',
     );
     expect([...layoutOf(db, 'named').uniqueColumns].sort()).toEqual(['at', 'name']);
+  });
+
+  it('reads a WHERE written with no space before its parenthesis', () => {
+    expect(statements).toContain(
+      'named holds at most one row for each key (at) that has no NULL part, among the rows where (at > 0)',
+    );
+  });
+
+  it('strips an order or COLLATE suffix only when SQLite would read it as one, and not from inside a string', () => {
+    expect(statements).toContain(
+      "named holds at most one row for each key (name || 'a COLLATE b') that has no NULL part",
+    );
+    expect(statements).toContain("named holds at most one row for each key (name || 'x') that has no NULL part");
   });
 });
