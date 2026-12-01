@@ -67,6 +67,7 @@ describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
       actor: { subject: 'addon:install', role: 'admin', hostAdmin: true },
     };
     await expect(authCreateHookKey(ctx, { label: 'prompt-hook' })).rejects.toBeInstanceOf(StoreNotPortedError);
+    await expect(authCreateHookKey(ctx, { label: 'bad-ttl', ttlDays: -1 })).rejects.toBeInstanceOf(StoreNotPortedError);
     expect(await listApiKeys({ tenantId: 'acme', active: false })).toEqual([]);
     await expect(authCreate(ctx, { label: 'plain', role: 'member' })).resolves.toMatchObject({ role: 'member' });
   });

@@ -65,6 +65,10 @@ export function hostsByGlobal(): (globalRoot: string) => Host {
   };
 }
 
+export function hostOnRealPath(globalRoot: string): Host {
+  return createHost(realpathOfNearest(requireGlobalRoot('hostOnRealPath', globalRoot)));
+}
+
 /** The origin for a write that names none: NULL on a shared store, whose folder is no caller's
  * project, else the folder's project. */
 export function fallbackOrigin(host: Host, hippoRoot: string): string | null {

@@ -32,7 +32,7 @@ import {
   type StoreSession,
 } from '../open-store.js';
 import { cliGlobalRoot, cliRuntime } from './cli-runtime.js';
-import { createHost, hostsByGlobal, type Host } from '../../host/host.js';
+import { hostOnRealPath, hostsByGlobal, type Host } from '../../host/host.js';
 import { currentMachine } from '../../infra/machine.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import {
@@ -61,7 +61,7 @@ export function cliHost(): Host {
 }
 
 export function cliMachine(): Machine {
-  return currentMachine(createHost(cliGlobalRoot()));
+  return currentMachine(hostOnRealPath(cliGlobalRoot()));
 }
 
 /** The CLI process's config reader: the stdio MCP server lives as long as its host, so each call

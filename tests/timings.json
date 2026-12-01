@@ -248,7 +248,6 @@
   "tests/cli/daily-runner-global-sleep.process.test.ts": 4166,
   "tests/cli/decide-predict-cli.test.ts": 948,
   "tests/cli/eval-baseline-shape.test.ts": 906,
-  "tests/cli/failures-global-root.test.ts": 26,
   "tests/cli/global-read.process.test.ts": 23661,
   "tests/cli/goal-cli.test.ts": 1072,
   "tests/cli/graph-view-open-failure.test.ts": 87,

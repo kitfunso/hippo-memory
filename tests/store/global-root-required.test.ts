@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { mintDbGrant } from '../../src/db/grant.js';
-import { createHost, hostsByGlobal } from '../../src/host/host.js';
+import { createHost, hostOnRealPath, hostsByGlobal } from '../../src/host/host.js';
 import { createSqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
 import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
@@ -23,6 +23,8 @@ const CALLS: readonly (readonly [string, (root: string) => void])[] = [
   ['createHost', () => createHost(undefined)],
   // @ts-expect-error a JavaScript caller passes no global folder
   ['hostsByGlobal', () => hostsByGlobal()(undefined)],
+  // @ts-expect-error a JavaScript caller passes no global folder
+  ['hostOnRealPath', () => hostOnRealPath(undefined)],
   // @ts-expect-error a JavaScript caller passes a scope with no globalRoot
   ['mintDbGrant', () => mintDbGrant({ runtime: undefined, session: undefined, workerOnly: false })],
 ];
