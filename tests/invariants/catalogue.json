@@ -7333,7 +7333,7 @@
     "key": "sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1",
     "statement": "byScoreThenRowid is a total order on the rows lowestScores sorts: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",
-    "where": "src/store/sqlite/recall/fts-phrase.ts:189",
+    "where": "src/store/sqlite/recall/fts-phrase.ts:239",
     "status": "bounded",
     "runsOn": "the code",
     "bound": "every pair and triple of 9 rows (3 values on each of the 2 keys score and rowid) and every ordered selection of up to 6 of them (1,956 inputs)",

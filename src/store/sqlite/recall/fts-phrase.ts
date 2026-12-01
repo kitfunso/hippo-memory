@@ -23,6 +23,7 @@ const BYTES_PER_POSTING = 16;
 const BYTES_PER_PHRASE = 128;
 const BYTES_PER_KEY_CHAR = 2;
 const SUM_ERROR_PER_TERM = 2 * Number.EPSILON;
+const MAX_CERTIFIED_TOKENS = 100_000;
 
 interface Postings {
   readonly rowids: Float64Array;
@@ -142,16 +143,41 @@ function allPostings(
   return found;
 }
 
-function summedScores(phrases: readonly Postings[]): Map<number, number> {
-  const sums = new Map<number, number>();
-  for (const { rowids, scores } of phrases) {
-    for (let i = 0; i < rowids.length; i++) {
-      const rowid = rowids[i]!;
-      const before = sums.get(rowid);
-      sums.set(rowid, before === undefined ? scores[i]! : before + scores[i]!);
+interface Tally {
+  readonly rowids: number[];
+  readonly sums: number[];
+  readonly parts: number[];
+  readonly phrases: number;
+}
+
+interface Ranked extends ScoredRowid {
+  readonly slot: number;
+}
+
+function tally(phrases: readonly Postings[]): Tally {
+  const slots = new Map<number, number>();
+  const rowids: number[] = [];
+  const sums: number[] = [];
+  const parts: number[] = [];
+  const width = phrases.length;
+  phrases.forEach(({ rowids: ids, scores }, phrase) => {
+    for (let i = 0; i < ids.length; i++) {
+      const rowid = ids[i]!;
+      const score = scores[i]!;
+      let slot = slots.get(rowid);
+      if (slot === undefined) {
+        slot = rowids.length;
+        slots.set(rowid, slot);
+        rowids.push(rowid);
+        sums.push(score);
+        for (let k = 0; k < width; k++) parts.push(0);
+      } else {
+        sums[slot] = sums[slot]! + score;
+      }
+      parts[slot * width + phrase] = score;
     }
-  }
-  return sums;
+  });
+  return { rowids, sums, parts, phrases: width };
 }
 
 function byScoreThenRowid(a: ScoredRowid, b: ScoredRowid): number {
@@ -159,7 +185,7 @@ function byScoreThenRowid(a: ScoredRowid, b: ScoredRowid): number {
   return a.rowid === b.rowid ? 0 : a.rowid < b.rowid ? -1 : 1;
 }
 
-function siftDown(heap: ScoredRowid[], from: number): void {
+function siftDown(heap: Ranked[], from: number): void {
   let at = from;
   for (;;) {
     const left = 2 * at + 1;
@@ -173,7 +199,7 @@ function siftDown(heap: ScoredRowid[], from: number): void {
   }
 }
 
-function siftUp(heap: ScoredRowid[], from: number): void {
+function siftUp(heap: Ranked[], from: number): void {
   let at = from;
   while (at > 0) {
     const parent = (at - 1) >> 1;
@@ -183,10 +209,14 @@ function siftUp(heap: ScoredRowid[], from: number): void {
   }
 }
 
-function lowestScores(sums: Map<number, number>, count: number): ScoredRowid[] {
-  const heap: ScoredRowid[] = [];
-  for (const [rowid, score] of sums) {
-    const row = { rowid, score };
+function sumError(score: number, terms: number): number {
+  return terms * (SUM_ERROR_PER_TERM * Math.abs(score) + 2 * Number.MIN_VALUE);
+}
+
+function cutoffOf(t: Tally, count: number): number {
+  const heap: Ranked[] = [];
+  for (let slot = 0; slot < t.sums.length; slot++) {
+    const row = { rowid: t.rowids[slot]!, score: t.sums[slot]!, slot };
     if (heap.length < count) {
       heap.push(row);
       siftUp(heap, heap.length - 1);
@@ -195,39 +225,84 @@ function lowestScores(sums: Map<number, number>, count: number): ScoredRowid[] {
       siftDown(heap, 0);
     }
   }
-  return heap.sort(byScoreThenRowid);
+  return heap.length < count ? Infinity : heap[0]!.score;
 }
 
-function termsOf(phrases: readonly Postings[], rowid: number): number[] {
-  return phrases.map(({ rowids, scores }) => {
-    const at = rowids.indexOf(rowid);
-    return at < 0 ? 0 : scores[at]!;
-  });
+function lowestScores(t: Tally, count: number): Ranked[] {
+  const cutoff = cutoffOf(t, count);
+  const reach = cutoff + 2 * sumError(cutoff, t.phrases);
+  const near: Ranked[] = [];
+  for (let slot = 0; slot < t.sums.length; slot++) {
+    const score = t.sums[slot]!;
+    if (score <= reach) near.push({ rowid: t.rowids[slot]!, score, slot });
+  }
+  return near.sort(byScoreThenRowid);
 }
 
-function sameTerms(phrases: readonly Postings[], a: number, b: number): boolean {
-  const left = termsOf(phrases, a);
-  const right = termsOf(phrases, b);
-  return left.every((score, i) => Object.is(score, right[i]));
-}
-
-function sumError(score: number, terms: number): number {
-  return terms * (SUM_ERROR_PER_TERM * Math.abs(score) + 2 * Number.MIN_VALUE);
-}
-
-function orderIsExact(rows: readonly ScoredRowid[], phrases: readonly Postings[]): boolean {
-  for (let i = 1; i < rows.length; i++) {
-    const a = rows[i - 1]!;
-    const b = rows[i]!;
-    const room = sumError(a.score, phrases.length) + sumError(b.score, phrases.length);
-    if (b.score - a.score <= room && !sameTerms(phrases, a.rowid, b.rowid)) return false;
+function sameParts(t: Tally, a: Ranked, b: Ranked): boolean {
+  for (let k = 0; k < t.phrases; k++) {
+    if (!Object.is(t.parts[a.slot * t.phrases + k], t.parts[b.slot * t.phrases + k])) return false;
   }
   return true;
 }
 
-function exactLowest(phrases: readonly Postings[], count: number): ScoredRowid[] | null {
-  const rows = lowestScores(summedScores(phrases), count + 1);
-  return orderIsExact(rows, phrases) ? rows.slice(0, count) : null;
+function closePairs(t: Tally, rows: readonly Ranked[]): Array<[Ranked, Ranked]> | null {
+  const pairs: Array<[Ranked, Ranked]> = [];
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1]!;
+    const b = rows[i]!;
+    if (b.score - a.score > sumError(a.score, t.phrases) + sumError(b.score, t.phrases)) continue;
+    if (!sameParts(t, a, b)) return null;
+    pairs.push([a, b]);
+  }
+  return pairs;
+}
+
+function totalTokens(size: Uint8Array): number {
+  let total = 0;
+  let value = 0;
+  for (const byte of size) {
+    value = value * 128 + (byte & 0x7f);
+    if (byte < 0x80) {
+      total += value;
+      value = 0;
+    }
+  }
+  return value === 0 ? total : Infinity;
+}
+
+function docSizes(db: DatabaseSyncLike, rowids: readonly number[]): Map<number, Uint8Array> {
+  // SAFETY: the SELECT names both keys of each row; sz is the FTS5 docsize blob.
+  const rows = cachedStatement(
+    db,
+    'SELECT d.id AS id, d.sz AS sz FROM json_each(?) j JOIN memories_fts_docsize d ON d.id = j.value',
+  ).all(JSON.stringify(rowids)) as Array<{ id: number; sz: Uint8Array }>;
+  return new Map(rows.map((row) => [row.id, row.sz]));
+}
+
+function sameInputs(a: Uint8Array | undefined, b: Uint8Array | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  const tokens = totalTokens(a);
+  return tokens === totalTokens(b) && tokens < MAX_CERTIFIED_TOKENS;
+}
+
+function orderIsExact(db: DatabaseSyncLike, t: Tally, rows: readonly Ranked[]): boolean {
+  const pairs = closePairs(t, rows);
+  if (pairs === null) return false;
+  if (pairs.length === 0) return true;
+  const sizes = docSizes(db, [...new Set(pairs.flatMap(([a, b]) => [a.rowid, b.rowid]))]);
+  return pairs.every(([a, b]) => sameInputs(sizes.get(a.rowid), sizes.get(b.rowid)));
+}
+
+function exactLowest(
+  db: DatabaseSyncLike,
+  phrases: readonly Postings[],
+  count: number,
+): ScoredRowid[] | null {
+  const t = tally(phrases);
+  const rows = lowestScores(t, count);
+  if (!orderIsExact(db, t, rows)) return null;
+  return rows.slice(0, count).map(({ rowid, score }) => ({ rowid, score }));
 }
 
 export function keptPhraseRows(
@@ -239,5 +314,5 @@ export function keptPhraseRows(
   const kept = keptAt(db, stampOf(db));
   if (kept === null) return null;
   const phrases = allPostings(db, kept, terms.map(ftsPhrase), limits);
-  return phrases === null ? null : exactLowest(phrases, count);
+  return phrases === null ? null : exactLowest(db, phrases, count);
 }
