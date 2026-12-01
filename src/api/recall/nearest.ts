@@ -9,8 +9,9 @@ import type { VectorCandidateSpec } from '../../base/ports/store/vectors.js';
 import { sharedStoreOf, type ContextWith } from '../types.js';
 
 /** The ids of the rows nearest `vector` that pass `spec`, nearest first. Refuses a spec for
- * another tenant, a scope the caller may not request, and on a shared store a spec that names no
- * project, as recall refuses them. */
+ * another tenant, a scope the caller may not request, a spec that names no scope unless the caller
+ * holds the local key, and on a shared store a spec that names no project, as recall refuses
+ * them. */
 export async function nearestMemoryIds(
   ctx: ContextWith<'vectors'>,
   vector: readonly number[],
@@ -20,6 +21,9 @@ export async function nearestMemoryIds(
     throw new ForbiddenError("a nearest-row read reaches only the caller's tenant");
   }
   for (const scope of namedScopes(spec.scope)) assertScopeRequestAllowed(ctx.actor, scope);
+  if (spec.scope === undefined && ctx.actor.localKey !== true) {
+    throw new BadRequestError('a nearest-row read must name a scope');
+  }
   if (sharedStoreOf(ctx) && spec.origin === undefined) {
     throw new BadRequestError(
       "a nearest-row read on a shared store must name the caller's project",

@@ -504,7 +504,7 @@ describe('ConnectorEvents.route', () => {
       { tenantId: TENANT_A },
       routes(1),
       { tenantId: TENANT_A },
-      routes(1),
+      routes(4),
       // Two tenants registered acme/shared, and nothing in an event without an installation id says which one sent it.
       routes(4),
       { tenantId: TENANT_B },

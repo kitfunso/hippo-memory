@@ -76,10 +76,17 @@ describe('POST /v1/vectors/nearest', () => {
   });
 
   it.skipIf(needsHippoDb('team'))("answers the caller's tenant's nearest ids, and 403 for another tenant", async () => {
-    expect(await post({ vector: [1, 0, 0], spec: { ...SPEC, limit: 2 } })).toEqual({
+    expect(await post({ vector: [1, 0, 0], spec: { ...SPEC, limit: 2, scope: { mode: 'default-deny' } } })).toEqual({
       status: 200,
       json: { ids: ['nearest', 'near'] },
     });
     expect((await post({ vector: [1, 0, 0], spec: { ...SPEC, tenantId: 'other' } })).status).toBe(403);
+  });
+
+  it('answers 400 to an admin key whose read names no scope', async () => {
+    expect(await post({ vector: [1, 0, 0], spec: { ...SPEC, limit: 2 } })).toEqual({
+      status: 400,
+      json: { error: 'a nearest-row read must name a scope' },
+    });
   });
 });

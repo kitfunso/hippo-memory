@@ -87,7 +87,10 @@ const SENDS = {
   'POST /v1/outcome': { body: { good: true } },
   'GET /v1/context': { path: '/v1/context?q=deploy&project=p' },
   'POST /v1/vectors/nearest': {
-    body: { vector: [0.1, 0.2, 0.3], spec: { tenantId: 'acme', includeSuperseded: false, origin: 'p' } },
+    body: {
+      vector: [0.1, 0.2, 0.3],
+      spec: { tenantId: 'acme', includeSuperseded: false, scope: { mode: 'default-deny' }, origin: 'p' },
+    },
   },
   'POST /v1/sleep': { body: { dry_run: true } },
   'POST /v1/auth/keys': { body: { label: 'probe' } },

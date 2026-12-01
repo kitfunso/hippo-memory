@@ -92,7 +92,7 @@ export function githubRoute(
     ).get(installationId) as { tenant_id?: string } | undefined;
     return row?.tenant_id
       ? { tenantId: row.tenant_id }
-      : { tenantId: null, routes: rowCount(db, 'installations') };
+      : { tenantId: null, routes: rowCount(db, 'installations') + rowCount(db, 'repositories') };
   }
   const tenants = repoFullName ? repoTenants(db, repoFullName) : [];
   if (tenants.length === 1) return { tenantId: tenants[0]! };
