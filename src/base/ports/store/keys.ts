@@ -1,4 +1,5 @@
 // The KeyWrites group: minting, listing, granting and revoking API keys.
+import type { HookAudience } from '../../scope/hook-audience.js';
 import type { JsonValue } from '../../util/json.js';
 import type { KeysetPosition } from '../../util/keyset.js';
 import type { TenantId } from '../../util/tenant.js';
@@ -29,9 +30,9 @@ export interface KeyMint {
   readonly metadata: Readonly<Record<string, JsonValue>>;
 }
 
-/** A mint whose key opens only the routes its audience scopes name. */
+/** A mint whose key opens only the prompt hook route. */
 export interface AudienceKeyMint extends KeyMint {
-  readonly scopes: readonly string[];
+  readonly scopes: readonly [HookAudience];
 }
 
 export interface SelfKeyMint extends KeyMint {

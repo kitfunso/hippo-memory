@@ -140,11 +140,13 @@ function vectorGroups(sender: Sender, inProcess: VectorReads): Pick<StoreGroups,
 // A probe must not create the store, and a worker's first job sets it up, so a root with no
 // hippo.db is ready before any thread starts.
 function probing(hippoRoot: string, served: Readiness): Readiness {
-  return {
-    ping: async () => {
-      if (existsSync(getHippoDbPath(hippoRoot))) await served.ping();
-    },
+  const ping = async (): Promise<void> => {
+    if (existsSync(getHippoDbPath(hippoRoot))) await served.ping();
   };
+  const rebind: Rebindable[typeof REBIND] = (limits) =>
+    probing(hippoRoot, { ping: rebound(served.ping, limits) }).ping;
+  Object.defineProperty(ping, REBIND, { value: rebind });
+  return { ping };
 }
 
 /** The groups with a body of their own below: base sits on the store itself, vectors rebuild a

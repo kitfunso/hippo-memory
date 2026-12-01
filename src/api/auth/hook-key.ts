@@ -19,8 +19,11 @@ export async function authCreateHookKey(
     throw new StoreNotPortedError(ctx.store.kind, 'keyWrites.createAudienceKey');
   }
   const { plaintext, mint } = adminKeyMint(ctx, { ...opts, role: 'member' });
-  const scopes = [HOOK_AUDIENCE];
-  const audienceMint = { ...mint, scopes, metadata: { ...mint.metadata, scopes } };
+  const audienceMint = {
+    ...mint,
+    scopes: [HOOK_AUDIENCE] as const,
+    metadata: { ...mint.metadata, scopes: [HOOK_AUDIENCE] },
+  };
   await keyWrites.createAudienceKey(audienceMint);
   return createResult(audienceMint, plaintext);
 }

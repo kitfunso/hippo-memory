@@ -24,6 +24,7 @@ import { bound, type Bodies } from '../runtime/bound.js';
 import { readApiKeyOwner } from '../runtime/tenant-lookup.js';
 import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
 import { ConflictError, NotFoundError } from '../../../base/errors/api-errors.js';
+import { assertHookAudience } from '../../../base/scope/hook-audience.js';
 
 // A key write's checks: an unknown key and another tenant's key fail alike, so a caller learns
 // nothing about keys it does not own, and a grant on a revoked key is refused since it would never
@@ -61,6 +62,7 @@ function createKey(db: DatabaseSyncLike, mint: KeyMint): void {
 }
 
 function createAudienceKey(db: DatabaseSyncLike, mint: AudienceKeyMint): void {
+  assertHookAudience(mint.scopes);
   withWriteScope(db, 'create_audience_api_key', () => {
     insertApiKey(db, mint.key);
     for (const scope of mint.scopes) grantScope(db, mint.key.keyId, scope);

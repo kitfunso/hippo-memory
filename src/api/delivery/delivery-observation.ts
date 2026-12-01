@@ -193,7 +193,7 @@ export function addRecalled(state: RecorderState, items: readonly DeliverySelect
 export function dropUnsent(state: RecorderState, ids: readonly string[]): void {
   for (const id of ids) {
     if (!state.picked.delete(id)) continue;
-    rejectId(state, id, { stage: 'final', reason: 'duplicate', score: null, tokens: null });
+    rejectId(state, id, { stage: 'final', reason: 'render-omitted', score: null, tokens: null });
   }
   let rank = 0;
   for (const [id, pick] of state.picked) state.picked.set(id, { ...pick, rank: ++rank });

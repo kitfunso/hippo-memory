@@ -25,7 +25,7 @@ describe('budgetedLedger pilotArm', () => {
     }
   });
 
-  it('skips context when the stored arm read is late, read-only or not', async () => {
+  it('skips context when the stored arm read is late, read-only or not, and books nothing for a quick writer', async () => {
     const store = sqliteStore(makeRoot('budgeted-arm-late'));
     try {
       expect(hashArm('s-new', 1)).toBe('hippo');
@@ -34,6 +34,17 @@ describe('budgetedLedger pilotArm', () => {
         const ledger = budgetedLedger(both, new StoreRuntime(), readOnly);
         expect(await ledger.pilotArm('default', 's-new', 1, { write: !readOnly })).toBe('holdout');
       }
+      let booked = 0;
+      const quick: Ledger = {
+        ...store.ledger,
+        pilotArm: (...args) => {
+          booked += 1;
+          return store.ledger.pilotArm(...args);
+        },
+      };
+      const ledger = budgetedLedger({ books: quick, reads: stalled(store.ledger) }, new StoreRuntime(), false);
+      expect(await ledger.pilotArm('default', 's-new', 1, { write: true })).toBe('holdout');
+      expect(booked).toBe(0);
     } finally {
       await store.close();
     }

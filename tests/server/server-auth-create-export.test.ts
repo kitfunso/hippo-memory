@@ -8,6 +8,9 @@ import { recordStatements } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
+import { BadRequestError } from '../../src/base/errors/api-errors.js';
+import { mintApiKey } from '../../src/base/scope/api-key.js';
+import type { KeyMint } from '../../src/entry/store-kit.js';
 
 // hippo-enterprise's `key create --store` mints through this subpath export.
 describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
@@ -66,6 +69,29 @@ describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
     await expect(authCreateHookKey(ctx, { label: 'prompt-hook' })).rejects.toBeInstanceOf(StoreNotPortedError);
     expect(await listApiKeys({ tenantId: 'acme', active: false })).toEqual([]);
     await expect(authCreate(ctx, { label: 'plain', role: 'member' })).resolves.toMatchObject({ role: 'member' });
+  });
+
+  it('refuses an audience key with no audience or another one before it writes', async () => {
+    const sqlite = sqliteStore(makeRoot('server-audience-refused', { init: false }));
+    const loose: { createAudienceKey?(mint: KeyMint & { readonly scopes: readonly string[] }): Promise<void> } =
+      sqlite.keyWrites;
+    for (const scopes of [[], ['route:other'], [HOOK_AUDIENCE, 'route:other']]) {
+      const { keyId, keyHash } = mintApiKey();
+      const key = {
+        keyId,
+        keyHash,
+        tenantId: 'acme',
+        label: 'hook',
+        role: 'member' as const,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        ownerSubject: null,
+        expiresAt: null,
+      };
+      await expect(loose.createAudienceKey?.({ key, actor: 'test', metadata: {}, scopes })).rejects.toBeInstanceOf(
+        BadRequestError,
+      );
+    }
+    expect(await sqlite.keyWrites.listApiKeys({ tenantId: 'acme', active: false })).toEqual([]);
   });
 
   it('builds a sqlite store for no folder without opening a database, which is how the add-on probes for keyWrites', () => {

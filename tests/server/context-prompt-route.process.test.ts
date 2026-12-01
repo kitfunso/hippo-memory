@@ -168,6 +168,19 @@ function walWithoutShm(root: string, content: string): void {
   writeFileSync(`${file}-wal`, wal);
 }
 
+function shmWithoutWal(root: string, content: string): void {
+  const file = join(root, 'hippo.db');
+  const holder = heldOpen(file);
+  let shm: Buffer;
+  try {
+    pin(root, content);
+    shm = readFileSync(`${file}-shm`);
+  } finally {
+    holder.close();
+  }
+  writeFileSync(`${file}-shm`, shm);
+}
+
 function walAndShm(root: string, content: string): void {
   const holder = heldOpen(join(root, 'hippo.db'));
   cleanups.push(() => {
@@ -179,6 +192,17 @@ function walAndShm(root: string, content: string): void {
 async function statusOf(res: Response): Promise<number> {
   await res.arrayBuffer();
   return res.status;
+}
+
+async function bookHoldout(w: World, cwd: string, session: string): Promise<void> {
+  const root = join(cwd, '.hippo');
+  await waitFor(
+    async () => {
+      expect(await statusOf(await turn(w, payload(cwd, session)))).toBe(204);
+      return JSON.stringify(ledgerRows(root, session)).includes('"block_hash":"holdout"');
+    },
+    { what: `the holdout arm of ${session} in the ledger`, intervalMs: WARM_GAP_MS },
+  );
 }
 
 async function lateJobs(w: World): Promise<number> {
@@ -478,20 +502,22 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(storeFileHashes(root)).toEqual(before);
   });
 
-  it('x-hippo-read-only leaves the store folder with the same files with no -wal, a -wal alone, or both', async () => {
+  it('x-hippo-read-only leaves the store folder with the same files, and is busy with one of -wal and -shm alone', async () => {
     const w = await world();
     const states = [
-      ['closed', (root: string, content: string) => pin(root, content)],
-      ['wal-alone', walWithoutShm],
-      ['wal-and-shm', walAndShm],
+      ['closed', (root: string, content: string) => pin(root, content), 200],
+      ['wal-alone', walWithoutShm, 503],
+      ['shm-alone', shmWithoutWal, 503],
+      ['wal-and-shm', walAndShm, 200],
     ] as const;
-    for (const [label, lay] of states) {
+    for (const [label, lay, status] of states) {
       const cwd = project(w, `read-only-${label}`);
       const root = join(cwd, '.hippo');
       lay(root, `the ${label} pin`);
       const before = readdirSync(root).sort();
-      const text = await contextOf(await turn(w, payload(cwd, `ro-${label}`), { 'x-hippo-read-only': '1' }));
-      expect(text, label).toContain(`the ${label} pin`);
+      const res = await refusal(await turn(w, payload(cwd, `ro-${label}`), { 'x-hippo-read-only': '1' }));
+      expect(res.status, `${label}: ${res.text}`).toBe(status);
+      if (status === 200) expect(res.text, label).toContain(`the ${label} pin`);
       expect(readdirSync(root).sort(), label).toEqual(before);
     }
   });
@@ -511,9 +537,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const cwd = project(w, 'tenants', { pilot: { holdoutRateBp: 10_000 } });
     const root = join(cwd, '.hippo');
     pin(root, 'the acme project pin', { tenantId: 'acme' });
-    expect(await statusOf(await turn(w, payload(cwd, 's-shared')))).toBe(204);
-    const booked = (): boolean => JSON.stringify(ledgerRows(root, 's-shared')).includes('"block_hash":"holdout"');
-    await waitFor(booked, { what: 'the default tenant holdout in the ledger' });
+    await bookHoldout(w, cwd, 's-shared');
     writeFileSync(join(root, 'config.json'), JSON.stringify({ pilot: { holdoutRateBp: 1 } }));
     const acme = await mintKey(w.home, true, 'acme');
     const text = await contextOf(await turn(w, payload(cwd, 's-shared'), { 'x-hippo-tenant': 'acme' }, acme));
@@ -533,6 +557,31 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(refused).toEqual({ status: 403, text: expect.stringContaining('only a server on the global store') });
     expect(refused.text).not.toContain('the other project pin');
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'a server on a folder named with a backslash refuses the folder whose path reads the same with slashes',
+    async () => {
+      const w = await world();
+      const parent = within(w, 'posix-names');
+      const named = join(parent, 'a\\b');
+      const nested = join(parent, 'a', 'b');
+      for (const dir of [named, nested]) {
+        initTestStore(join(dir, '.hippo'));
+        registerWorkspace(w.home, dir);
+      }
+      pin(join(named, '.hippo'), 'the backslash folder pin');
+      pin(join(nested, '.hippo'), 'the nested folder pin');
+      const served = {
+        ...w,
+        server: await start(join(named, '.hippo')),
+        hookKey: await mintKey(join(named, '.hippo'), true),
+      };
+      expect(await contextOf(await turn(served, payload(named)))).toContain('the backslash folder pin');
+      const refused = await refusal(await turn(served, payload(nested, 's-2')));
+      expect(refused.status, refused.text).toBe(403);
+      expect(refused.text).not.toContain('the nested folder pin');
+    },
+  );
 
   it('a store with its own key lookup keeps it for the hook key', async () => {
     const w = await world((home) => ({ ...sqliteStore(home), findApiKey: async () => null }));
@@ -561,9 +610,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const cwd = project(w, 'held', { pilot: { holdoutRateBp: 10_000 } });
     const root = join(cwd, '.hippo');
     pin(root, 'the held project pin');
-    expect(await statusOf(await turn(w, payload(cwd, 's-held')))).toBe(204);
-    const booked = (): boolean => JSON.stringify(ledgerRows(root, 's-held')).includes('"block_hash":"holdout"');
-    await waitFor(booked, { what: 'the holdout arm in the ledger' });
+    await bookHoldout(w, cwd, 's-held');
     writeFileSync(join(root, 'config.json'), JSON.stringify({ pilot: { holdoutRateBp: 1 } }));
     expect(await statusOf(await turn(w, payload(cwd, 's-held')))).toBe(204);
     expect(await statusOf(await turn(w, payload(cwd, 's-held'), { 'x-hippo-read-only': '1' }))).toBe(204);
@@ -609,10 +656,10 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(text).toContain('the delivered project pin');
     expect(text).not.toContain('the user rule the hook block leaves out');
     const outcomes = (id: string): unknown[] =>
-      onDb(root, (db) => db.prepare('SELECT outcome FROM delivery_candidates WHERE memory_id = ?').all(id));
+      onDb(root, (db) => db.prepare('SELECT outcome, reason FROM delivery_candidates WHERE memory_id = ?').all(id));
     await waitFor(() => outcomes(kept.id).length > 0, { what: 'the delivered pin in the delivery ledger' });
-    expect(outcomes(kept.id)).toEqual([{ outcome: 'emitted' }]);
-    expect(outcomes(rule.id)).not.toContainEqual({ outcome: 'emitted' });
+    expect(outcomes(kept.id)).toEqual([{ outcome: 'emitted', reason: null }]);
+    expect(outcomes(rule.id)).toEqual([{ outcome: 'rejected', reason: 'render-omitted' }]);
   });
 
   it('a late recall with both readers busy gives up its reader jobs, and each turn still gets its pins', async () => {

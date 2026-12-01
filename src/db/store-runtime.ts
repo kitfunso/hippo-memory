@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { HeldWrites } from './held-writes.js';
-import { SealedCopies } from './sealed-copy.js';
+import { StoreBusyError } from '../base/util/store-blocked.js';
 import { DetachedSet } from '../base/util/detached-set.js';
 
 /** The lifetime counter increments a store write adds. */
@@ -25,6 +25,22 @@ interface OpenSession {
 // handle back.
 const IDLE_PER_KEY = 4;
 
+const STEADY_RUNS = 2;
+
+/** Whether a snapshot open still reads the file as it stood when the open stamped it. */
+export type SnapshotCheck = () => boolean;
+
+async function settled<T>(read: () => T | Promise<T>): Promise<() => T> {
+  try {
+    const value = await read();
+    return () => value;
+  } catch (err) {
+    return () => {
+      throw err;
+    };
+  }
+}
+
 /** The resolved path of a store's hippo.db, the key every per-store record here uses. */
 export function storeKey(hippoRoot: string): string {
   return path.resolve(hippoRoot, 'hippo.db');
@@ -42,14 +58,13 @@ export class StoreRuntime {
   readonly held = new HeldWrites();
   readonly readOnly: boolean;
   readonly sealed: boolean;
-  /** The private store copies a sealed runtime reads; empty on any other. */
-  readonly sealedCopies = new SealedCopies();
   readonly #settled = new Map<string, Set<string>>();
   readonly #open = new Set<OpenSession>();
   readonly #idle = new Map<string, DatabaseSyncLike[]>();
   readonly #background = new Set<string>();
   readonly #stats = new Map<string, StatsCounts>();
   readonly #detached = new DetachedSet();
+  readonly #steadyReads = new Set<SnapshotCheck[]>();
 
   constructor(opts: StoreRuntimeOptions = {}) {
     this.sealed = opts.sealed === true;
@@ -70,6 +85,24 @@ export class StoreRuntime {
   forget(key: string, step?: string): void {
     if (step === undefined) this.#settled.delete(key);
     else this.#settled.get(key)?.delete(step);
+  }
+
+  /** Hands `held` to each read steadyRead is running, which voids its run when `held` turns false. */
+  noteSnapshot(held: SnapshotCheck): void {
+    for (const checks of this.#steadyReads) checks.push(held);
+  }
+
+  /** Runs `read`, and once more when a snapshot it opened changed under it; busy when the store
+   * changed under that run too. */
+  async steadyRead<T>(read: () => T | Promise<T>): Promise<T> {
+    for (let run = 0; run < STEADY_RUNS; run++) {
+      const checks: SnapshotCheck[] = [];
+      this.#steadyReads.add(checks);
+      const answer = await settled(read);
+      this.#steadyReads.delete(checks);
+      if (checks.every((held) => held())) return answer();
+    }
+    throw new StoreBusyError();
   }
 
   track(session: OpenSession): void {
@@ -163,7 +196,6 @@ export class StoreRuntime {
       this.#settled.clear();
       this.#background.clear();
       this.#stats.clear();
-      this.sealedCopies.clear();
     }
   }
 }

@@ -58,7 +58,7 @@ const OTHER_FOLDER =
   'only a server on the global store answers a prompt from another folder; this server serves';
 
 function sameFolder(a: string, b: string): boolean {
-  return normalizeWorkspace(realpathOrResolve(a)) === normalizeWorkspace(realpathOrResolve(b));
+  return path.relative(realpathOrResolve(a), realpathOrResolve(b)) === '';
 }
 
 function servedProject(project: string | null, servedRoot: string, globalRoot: string): HookTarget {

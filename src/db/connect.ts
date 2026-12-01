@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ConflictError } from '../base/errors/api-errors.js';
 import { cleanupArchivedMirrors } from './raw-archive-mirror-cleanup.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
@@ -13,8 +14,8 @@ import {
   settledStoreFacts,
 } from './migrate.js';
 import { autoCheckpointPages } from './wal-checkpointer.js';
-import { storeKey, type StoreRuntime } from './store-runtime.js';
-import type { SealedCopies } from './sealed-copy.js';
+import { storeKey, type SnapshotCheck, type StoreRuntime } from './store-runtime.js';
+import { StoreBusyError } from '../base/util/store-blocked.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
 import { ensureKeyGitignored } from '../host/key-gitignore.js';
 
@@ -185,27 +186,52 @@ export function isSnapshotHandle(db: DatabaseSyncLike): boolean {
   return snapshots.has(db);
 }
 
-function foldCopy(file: string): void {
-  const db = new DatabaseSync(file);
-  try {
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    db.exec('PRAGMA journal_mode = DELETE');
-  } finally {
-    db.close();
-  }
+interface FileStamp {
+  readonly size: bigint;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+  readonly dev: bigint;
+  readonly ino: bigint;
 }
 
-function sealedStore(hippoRoot: string, copies: SealedCopies, busyWaitMs: number): OpenedDb {
+function stampOf(file: string): FileStamp | undefined {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  if (stat === undefined) return undefined;
+  const { size, mtimeNs, ctimeNs, dev, ino } = stat;
+  return { size, mtimeNs, ctimeNs, dev, ino };
+}
+
+function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
+  return (
+    b !== undefined &&
+    a.size === b.size &&
+    a.mtimeNs === b.mtimeNs &&
+    a.ctimeNs === b.ctimeNs &&
+    a.dev === b.dev &&
+    a.ino === b.ino
+  );
+}
+
+function heldStill(file: string, before: FileStamp): SnapshotCheck {
+  return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
+}
+
+function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
   const file = getHippoDbPath(hippoRoot);
-  if (!fs.existsSync(file)) return emptyReadOnlyStore(busyWaitMs);
-  const source = copies.sourceFor(file, foldCopy);
-  const db = new DatabaseSync(source.file, { readOnly: true });
+  const before = stampOf(file);
+  if (before === undefined) return emptyReadOnlyStore(busyWaitMs);
+  const live = fs.existsSync(`${file}-wal`);
+  if (live !== fs.existsSync(`${file}-shm`)) throw new StoreBusyError();
+  if (!live) runtime.noteSnapshot(heldStill(file, before));
+  const db = new DatabaseSync(live ? file : `${pathToFileURL(file).href}?immutable=1`, {
+    readOnly: true,
+  });
   try {
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
     const facts = currentStoreFacts(db);
     if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
-    if (source.copy) snapshots.add(db);
+    if (!live) snapshots.add(db);
     return closeGate(db, facts);
   } catch (error) {
     db.close();
@@ -217,7 +243,7 @@ function sealedStore(hippoRoot: string, copies: SealedCopies, busyWaitMs: number
 // for the runtime, since its read-write connection makes the WAL a later open would find.
 function readOnlyStore(at: StoreAt, busyWaitMs: number): OpenedDb | null {
   const { hippoRoot, runtime } = at;
-  if (runtime?.sealed) return sealedStore(hippoRoot, runtime.sealedCopies, busyWaitMs);
+  if (runtime?.sealed) return sealedStore(hippoRoot, runtime, busyWaitMs);
   if (!fs.existsSync(getHippoDbPath(hippoRoot))) return emptyReadOnlyStore(busyWaitMs);
   if (runtime?.hasRun(storeKey(hippoRoot), READ_WRITE_GATE)) return null;
   const opened = walReadOnlyStore(hippoRoot, busyWaitMs);

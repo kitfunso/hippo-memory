@@ -35,10 +35,13 @@ function storedArm(
   reads: Ledger,
   args: Parameters<Ledger['pilotArm']>,
   detached: DetachedWork,
-): Promise<PilotArm> {
+): Promise<PilotArm | undefined> {
   const [tenantId, sessionId, rateBp, opts] = args;
-  const read = reads.pilotArm(tenantId, sessionId, rateBp, { ...opts, write: false });
-  return within(read, UNREAD_ARM, 'arm read', detached);
+  const read: Promise<PilotArm | undefined> = reads.pilotArm(tenantId, sessionId, rateBp, {
+    ...opts,
+    write: false,
+  });
+  return within(read, undefined, 'arm read', detached);
 }
 
 export function budgetedLedger(
@@ -52,6 +55,7 @@ export function budgetedLedger(
       within(books.lastSent(tenantId, sessionId, surface), null, 'read', detached),
     pilotArm: async (...args) => {
       const stored = await storedArm(reads, args, detached);
+      if (stored === undefined) return UNREAD_ARM;
       if (readOnly || !args[3].write) return stored;
       return within(books.pilotArm(...args), stored, 'arm', detached);
     },

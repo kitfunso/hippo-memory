@@ -133,7 +133,12 @@ interface Thread {
   readonly stores: WorkerStores;
 }
 
-async function answer(ops: Ops, { stores }: Thread, hippoRoot: string, job: Job): Promise<Reply> {
+async function answer(
+  ops: Ops,
+  { runtime, stores }: Thread,
+  hippoRoot: string,
+  job: Job,
+): Promise<Reply> {
   const failuresBefore = auditWriteFailureCount();
   stores.walPages = job.walPages;
   stores.jobId = job.id;
@@ -141,7 +146,9 @@ async function answer(ops: Ops, { stores }: Thread, hippoRoot: string, job: Job)
     const value = await runWithRequestId(job.requestId, () =>
       job.op === STORE_SETUP_OP
         ? initStore(hippoRoot, { session: stores })
-        : runOp(ops, job.op, restoreAllTenants(job.args, job.allTenants)),
+        : runtime.steadyRead<unknown>(() =>
+            runOp(ops, job.op, restoreAllTenants(job.args, job.allTenants)),
+          ),
     );
     return {
       id: job.id,
