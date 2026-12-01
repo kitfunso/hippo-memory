@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { microEvalTrace } from './micro-eval-trace.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const LOCKFILE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock)$/;
 const MIGRATIONS = 'src/db/migrations/';
@@ -82,7 +82,7 @@ function decide(event) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const { retrieval, reasons } = decide(process.env.GITHUB_EVENT_NAME ?? '');
   for (const reason of reasons) console.log(`retrieval=${retrieval}: ${reason}`);
   const line = `retrieval=${retrieval}\n`;

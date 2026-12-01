@@ -15,6 +15,12 @@ const FAKE_NPM = [
   '}',
 ].join('\n');
 
+interface PackageExtra {
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional: boolean }>;
+}
+
 describe('scripts/lib/pack-install.mjs', () => {
   it('kills an npm command that outlives its timeout and names the command', () => {
     expect(() => runNpm(['--version'], REPO_ROOT, 1)).toThrow('npm --version did not finish in 1 ms and was killed');
@@ -62,7 +68,7 @@ describe('scripts/lib/pack-install.mjs', () => {
       rmSync(dir, { recursive: true, force: true });
     });
 
-    const writePackage = (extra: { dependencies?: Record<string, string> }): string => {
+    const writePackage = (extra: PackageExtra): string => {
       const repo = join(dir, 'repo');
       mkdirSync(repo);
       writeFileSync(
@@ -89,6 +95,20 @@ describe('scripts/lib/pack-install.mjs', () => {
     it('refuses a package that declares dependencies, because an extract places none', () => {
       const repo = writePackage({ dependencies: { 'left-pad': '1.3.0' } });
       expect(() => packAndExtract(repo, { deadlineMs: 60_000 })).toThrow(/places no dependencies.*left-pad/);
+    });
+
+    it('refuses a required peer dependency, because npm install would fetch it', () => {
+      const repo = writePackage({ peerDependencies: { 'left-pad': '>=1.0.0' } });
+      expect(() => packAndExtract(repo, { deadlineMs: 60_000 })).toThrow(/places no dependencies.*left-pad/);
+    });
+
+    it('accepts an optional peer dependency, because npm install skips it', () => {
+      const repo = writePackage({
+        peerDependencies: { 'left-pad': '>=1.0.0' },
+        peerDependenciesMeta: { 'left-pad': { optional: true } },
+      });
+      const pack = packAndExtract(repo, { deadlineMs: 60_000 });
+      pack.cleanup();
     });
   });
 });

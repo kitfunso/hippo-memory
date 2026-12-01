@@ -65,17 +65,17 @@ const fresh = (world: World, word: string): SqlParam => {
 };
 
 function parentHas(world: World, key: SqlParam): boolean {
-  return count(world.db, `SELECT count(*) AS n FROM "${world.parent.name}" WHERE "${world.to}" IS ?`, [key]) > 0;
+  return count(world.db, `SELECT count(*) AS n FROM main."${world.parent.name}" WHERE "${world.to}" IS ?`, [key]) > 0;
 }
 
 function refsTo(world: World, key: SqlParam): number {
-  return count(world.db, `SELECT count(*) AS n FROM "${world.child.name}" WHERE "${world.link.from}" IS ?`, [key]);
+  return count(world.db, `SELECT count(*) AS n FROM main."${world.child.name}" WHERE "${world.link.from}" IS ?`, [key]);
 }
 
 function childCount(world: World, where: string, keys: readonly SqlParam[]): number {
   const self = world.child.name === world.parent.name;
   const beside = self ? ` AND "${world.to}" IS NOT ? AND "${world.to}" IS NOT ?` : '';
-  const sql = `SELECT count(*) AS n FROM "${world.child.name}" WHERE (${where})${beside}`;
+  const sql = `SELECT count(*) AS n FROM main."${world.child.name}" WHERE (${where})${beside}`;
   return count(world.db, sql, self ? keys : []);
 }
 
@@ -90,10 +90,10 @@ function soleKeyOf(db: DatabaseSyncLike, table: string, column: string): boolean
   // SAFETY: the SELECT names one count column, n.
   const found = db
     .prepare(
-      `SELECT count(*) AS n FROM pragma_index_list(?) l
+      `SELECT count(*) AS n FROM pragma_index_list(?, 'main') l
        WHERE l."unique" = 1 AND l.partial = 0
-         AND (SELECT count(*) FROM pragma_index_info(l.name)) = 1
-         AND (SELECT name FROM pragma_index_info(l.name)) = ?`,
+         AND (SELECT count(*) FROM pragma_index_info(l.name, 'main')) = 1
+         AND (SELECT name FROM pragma_index_info(l.name, 'main')) = ?`,
     )
     .get(table, column) as { n: number };
   return found.n > 0;
@@ -101,7 +101,7 @@ function soleKeyOf(db: DatabaseSyncLike, table: string, column: string): boolean
 
 function childExists(world: World): boolean {
   const where = whereKey(world.child, world.c0);
-  return count(world.db, `SELECT count(*) AS n FROM "${world.child.name}" WHERE ${where.sql}`, where.values) > 0;
+  return count(world.db, `SELECT count(*) AS n FROM main."${world.child.name}" WHERE ${where.sql}`, where.values) > 0;
 }
 
 function writeChild(world: World, op: 'insert' | 'repoint', value: SqlParam): string | null {
@@ -116,7 +116,7 @@ function writeChild(world: World, op: 'insert' | 'repoint', value: SqlParam): st
     return error;
   }
   const where = whereKey(world.child, world.c0);
-  const error = attempt(world.db, `UPDATE "${world.child.name}" SET "${world.link.from}" = ? WHERE ${where.sql}`, [
+  const error = attempt(world.db, `UPDATE main."${world.child.name}" SET "${world.link.from}" = ? WHERE ${where.sql}`, [
     value,
     ...where.values,
   ]);
@@ -156,9 +156,9 @@ function pointAt(world: World, op: 'insert' | 'repoint', target: Target): void {
 function parentWrite(world: World, op: 'delete-parent' | 'rekey-parent', next: SqlParam): string | null {
   const where = whereKey(world.parent, world.p1);
   if (op === 'delete-parent') {
-    return attempt(world.db, `DELETE FROM "${world.parent.name}" WHERE ${where.sql}`, where.values);
+    return attempt(world.db, `DELETE FROM main."${world.parent.name}" WHERE ${where.sql}`, where.values);
   }
-  return attempt(world.db, `UPDATE "${world.parent.name}" SET "${world.to}" = ? WHERE ${where.sql}`, [
+  return attempt(world.db, `UPDATE main."${world.parent.name}" SET "${world.to}" = ? WHERE ${where.sql}`, [
     next,
     ...where.values,
   ]);
@@ -192,7 +192,7 @@ function changeParent(world: World, op: 'delete-parent' | 'rekey-parent'): void 
 }
 
 function orphans(world: World): number {
-  return count(world.db, 'SELECT count(*) AS n FROM pragma_foreign_key_check(?) WHERE fkid = ?', [
+  return count(world.db, "SELECT count(*) AS n FROM pragma_foreign_key_check(?, 'main') WHERE fkid = ?", [
     world.child.name,
     world.link.id,
   ]);
