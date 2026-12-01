@@ -58,27 +58,31 @@ describe('capture retains complete supported assertions', () => {
   });
 
   it.each([
-    [
-      'excludes fenced and quoted output while retaining inline code',
-      '```text',
-      'Error: migrate users to the production database.',
-      '```',
-      '> Never touch the generated config, because the deploy step rewrites it.',
-      'Never call `write(a, b)` before validating the tenant.',
-      'Never call `write(a, b)` before validating the tenant',
-    ],
-    [
-      'joins wrapped reasons and conditions without mining a wrapped error log',
-      'The API must retry after HTTP 429',
-      'because the provider enforces a per-account quota.',
-      '',
-      'LegacyDbPushMissingRemoteError: Found local migration files to be',
-      'inserted before the last migration on remote database.',
-      'The API must retry after HTTP 429 because the provider enforces a per-account quota',
-    ],
-  ] as const)('%s', (_title, p0, p1, p2, p3, p4, p6) => {
-    const text = [p0, p1, p2, p3, p4].join('\n');
-    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([p6]);
+    {
+      title: 'excludes fenced and quoted output while retaining inline code',
+      lines: [
+        '```text',
+        'Error: migrate users to the production database.',
+        '```',
+        '> Never touch the generated config, because the deploy step rewrites it.',
+        'Never call `write(a, b)` before validating the tenant.',
+      ],
+      expected: 'Never call `write(a, b)` before validating the tenant',
+    },
+    {
+      title: 'joins wrapped reasons and conditions without mining a wrapped error log',
+      lines: [
+        'The API must retry after HTTP 429',
+        'because the provider enforces a per-account quota.',
+        '',
+        'LegacyDbPushMissingRemoteError: Found local migration files to be',
+        'inserted before the last migration on remote database.',
+      ],
+      expected: 'The API must retry after HTTP 429 because the provider enforces a per-account quota',
+    },
+  ] as const)('$title', ({ lines, expected }) => {
+    const text = lines.join('\n');
+    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([expected]);
   });
 
   it('does not manufacture a source assertion by clipping a transcript turn', () => {
