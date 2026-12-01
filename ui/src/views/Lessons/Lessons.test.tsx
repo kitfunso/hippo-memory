@@ -465,6 +465,21 @@ describe("Lessons: focus after the drawer", () => {
     expect(radio).toHaveFocus();
   });
 
+  it("remembers a plain click on a row link, but not a click with a modifier key", async () => {
+    openLessons(manyRows(2));
+    await screen.findByText("lesson m2");
+    const stay = (e: Event) => e.preventDefault();
+    document.addEventListener("click", stay, true);
+    try {
+      fireEvent.click(link("m1"), { ctrlKey: true });
+      expect(window.history.state).toBeNull();
+      fireEvent.click(link("m1"));
+      expect(window.history.state).toEqual({ lessonOpened: "m1" });
+    } finally {
+      document.removeEventListener("click", stay, true);
+    }
+  });
+
   it("leaves focus alone when Lessons opens from the view switch", async () => {
     openLessons(manyRows(2), { hash: "#/" });
     await screen.findByText(/^Updated /);

@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { routeHash } from "../../router";
 import type { LessonRow } from "../../types";
 import { type RowOverlay, isForgetting } from "../Health/actionState";
@@ -27,6 +28,8 @@ function Meta({ row }: { row: LessonRow }) {
   );
 }
 
+const opensHere = (e: MouseEvent): boolean => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+
 export function LessonRowItem({ row, overlay, onOpen }: LessonRowItemProps) {
   const forgetting = isForgetting(overlay);
   const href = routeHash({ view: "health", projectKey: row.projectKey, memoryId: row.id });
@@ -35,7 +38,7 @@ export function LessonRowItem({ row, overlay, onOpen }: LessonRowItemProps) {
       <div className="ls-body">
         <span className="ls-tag">{TAG_LABEL[row.origin]}</span>
         {forgetting && <span className="flag wr">forgetting</span>}
-        <a className="ls-text" href={href} data-link-id={row.id} onClick={() => onOpen(row.id)}>
+        <a className="ls-text" href={href} data-link-id={row.id} onClick={(e) => opensHere(e) && onOpen(row.id)}>
           {row.content}
           {row.truncated && "…"}
         </a>

@@ -1,5 +1,3 @@
-/** Wire types of the Health view: mirrors src/dashboard-types.ts field for field. */
-
 export type Layer = 'buffer' | 'episodic' | 'semantic' | 'trace';
 export type Band = 'pinned' | 'strong' | 'fading' | 'atRisk';
 export type ProjectKind = 'project' | 'global' | 'unassigned';
