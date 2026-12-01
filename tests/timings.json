@@ -1004,6 +1004,7 @@
   "tests/store/entry-writes-together.test.ts": 642,
   "tests/store/failure-log-repeat-rate.test.ts": 1043,
   "tests/store/failure-report-parity.test.ts": 593,
+  "tests/store/fts-phrase-postings.test.ts": 4300,
   "tests/store/fts-phrase.test.ts": 39,
   "tests/store/fts-row-sync.test.ts": 914,
   "tests/store/fts-sync-check-count.test.ts": 1409,

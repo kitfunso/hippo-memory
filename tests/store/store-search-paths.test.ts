@@ -26,6 +26,7 @@ import {
   type PlanRow,
   type Retried,
   type SeededRow,
+  TOP_ROWS_SQL,
 } from '../_helpers/fts-recall.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -369,7 +370,7 @@ describe('FTS candidates read the top rows first', () => {
   it('the top statement looks each ranked row up by id and builds no index', () => {
     seedRows(db, [...byLength('alpha', 60), ...byLength('beta', 60, { tenant: 'other' })]);
     const { statements } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
-    const top = statements.find((sql) => sql.includes("rank MATCH 'bm25()'"));
+    const top = statements.find((sql) => sql.includes(TOP_ROWS_SQL));
     if (top === undefined) throw new Error('the top rows statement did not run');
     // SAFETY: every row of EXPLAIN QUERY PLAN carries a detail column.
     const plan = (db.prepare(`EXPLAIN QUERY PLAN ${top}`).all() as Array<{ detail: string }>).map((row) => row.detail);
@@ -392,7 +393,7 @@ describe('FTS candidates read the top rows first', () => {
     expect(run.fellBack).toBe(false);
     expect(run.topRowsRead).toBe(5);
     const { reads } = recordStatements(() => listRecallEntries(db, 'alpha', { limit: 5, tenantId: 'default' }));
-    const top = reads.find(({ sql }) => sql.includes("rank MATCH 'bm25()'"));
+    const top = reads.find(({ sql }) => sql.includes(TOP_ROWS_SQL));
     if (top === undefined) throw new Error('the top rows statement did not run');
     const plan = queryPlan(db, top.sql);
     const readsBeside = (sort: PlanRow): string[] =>
