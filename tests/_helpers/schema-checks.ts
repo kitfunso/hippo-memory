@@ -355,7 +355,8 @@ function refusalOf(
   const unset = layout.columns.find((column) => column.notnull && (row.get(column.name) ?? null) === null);
   if (unset !== undefined) return `NOT NULL constraint failed: ${layout.name}.${unset.name}`;
   db.exec(`DELETE FROM temp."${oracle}"`);
-  db.prepare(`INSERT INTO temp."${oracle}" VALUES (${layout.columns.map(() => '?').join(', ')})`).run(
+  const names = layout.columns.map((column) => quotedName(column.name)).join(', ');
+  db.prepare(`INSERT INTO temp."${oracle}" (${names}) VALUES (${layout.columns.map(() => '?').join(', ')})`).run(
     ...layout.columns.map((column) => row.get(column.name) ?? null),
   );
   const broken = checks.find(

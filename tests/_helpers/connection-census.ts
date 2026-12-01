@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { bindingOf, filesUnder, isSourceFile, lineOf, parseTs, ROOT, visit } from '../../scripts/invariants/lib.mjs';
 import { scopeNames } from '../../scripts/invariants/sort.mjs';
+import { tokensOf } from '../../scripts/invariants/sql-text.mjs';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 
 export type ConnectionRole = 'writes a store' | 'read-only' | 'memory scratch' | 'lock probe' | 'checkpoint';
@@ -373,9 +374,18 @@ export function connectionSites(): ConnectionSite[] {
     .flatMap(([file]) => connectionSitesIn(treeOf(file), file, aliases));
 }
 
-function statementText(argument: ts.Expression | undefined): string {
-  if (argument === undefined) return '<no statement>';
-  return embeddedText(argument) ?? `<not a literal: ${argument.getText()}>`;
+function statementsOf(text: string): string[] {
+  const cuts: number[] = tokensOf(text)
+    .filter((token: { text: string }) => token.text === ';')
+    .map((token: { start: number }) => token.start);
+  const starts = [0, ...cuts.map((cut) => cut + 1)];
+  return [...cuts, text.length].map((end, i) => text.slice(starts[i], end).trim()).filter((sql) => sql.length > 0);
+}
+
+function statementTexts(argument: ts.Expression | undefined): string[] {
+  if (argument === undefined) return ['<no statement>'];
+  const text = embeddedText(argument);
+  return text === undefined ? [`<not a literal: ${argument.getText()}>`] : statementsOf(text);
 }
 
 const PATTERN_PARTS = new Set([
@@ -408,32 +418,29 @@ function isPatternKey(node: ts.Node): boolean {
   return property && holder.name === node && isAssignedPattern(holder);
 }
 
-function methodUse(node: ts.Node): string | undefined {
+function methodUse(node: ts.Node): readonly string[] {
   const access = ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
   const name = access ? memberKey(node) : undefined;
-  if (access && name === undefined) return `<a member the census cannot name: ${node.getText()}>`;
+  if (access && name === undefined) return [`<a member the census cannot name: ${node.getText()}>`];
   if (!access) {
     const text = ts.isIdentifier(node) || ts.isStringLiteralLike(node) ? node.text : undefined;
     const keyed = ts.isStringLiteralLike(node) && ts.isElementAccessExpression(outermost(node).parent);
     const taken = text !== undefined && CONNECTION_METHODS.has(text) && !keyed;
     const named = ts.isIdentifier(node) ? isPatternKey(node) : true;
-    return taken && named
-      ? `<takes ${text} in a form the census does not resolve: ${node.parent.getText()}>`
-      : undefined;
+    return taken && named ? [`<takes ${text} in a form the census does not resolve: ${node.parent.getText()}>`] : [];
   }
-  if (name === undefined || !CONNECTION_METHODS.has(name)) return undefined;
-  if (!STATEMENT_CALLS.has(name)) return `<calls ${name}, a connection method other than exec, prepare and close>`;
+  if (name === undefined || !CONNECTION_METHODS.has(name)) return [];
+  if (!STATEMENT_CALLS.has(name)) return [`<calls ${name}, a connection method other than exec, prepare and close>`];
   const outer = outermost(node);
   const call = outer.parent;
   const called = ts.isCallExpression(call) && call.expression === outer;
-  return called ? statementText(call.arguments[0]) : `<${name} is used but not called: ${outer.getText()}>`;
+  return called ? statementTexts(call.arguments[0]) : [`<${name} is used but not called: ${outer.getText()}>`];
 }
 
 export function statementsInSource(sf: ts.SourceFile): string[] {
   const found: string[] = [];
   visit(sf, (node: ts.Node) => {
-    const used = methodUse(node);
-    if (used !== undefined) found.push(used);
+    found.push(...methodUse(node));
     const embedded = embeddedSource(node);
     if (embedded !== undefined) found.push(...statementsInSource(parseEmbedded(embedded)));
   });

@@ -179,6 +179,17 @@ describe('each schema runner fails on a connection that does not enforce its con
     });
   });
 
+  it('passes the CHECK runner on a table whose generated column comes before the checked one', () => {
+    const scaled = `CREATE TABLE scaled (
+      id INTEGER PRIMARY KEY,
+      twice INTEGER GENERATED ALWAYS AS (level * 2),
+      level INTEGER CHECK (level BETWEEN 0 AND 2)
+    )`;
+    withDb(scaled, (db) => {
+      expect(checkCheck(db, 'scaled', hash8('level BETWEEN 0 AND 2'))).toBeGreaterThan(0);
+    });
+  });
+
   it('probes the main tables when temp tables of the same names shadow the parent and the child', () => {
     withDb(LOOSE, (db) => {
       db.exec(`CREATE TEMP TABLE parent (id TEXT);

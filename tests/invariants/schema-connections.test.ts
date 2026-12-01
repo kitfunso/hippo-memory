@@ -210,6 +210,14 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     ]);
   });
 
+  it('reads each statement of a string that holds more than one, so the role check sees the second', () => {
+    const source = `
+      db.exec('PRAGMA a = 1; DELETE FROM t');
+      db.exec("BEGIN; PRAGMA b = 'x;y';");
+    `;
+    expect(statementsInSource(parse(source))).toEqual(['PRAGMA a = 1', 'DELETE FROM t', 'BEGIN', "PRAGMA b = 'x;y'"]);
+  });
+
   it('reads exec and prepare by any member syntax, and marks every other way to reach a connection method', () => {
     const source = `
       db['exec']('SELECT 1');
