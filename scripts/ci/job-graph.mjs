@@ -133,10 +133,19 @@ function evaluate(source, lookup, status = NO_STATUS) {
   return value;
 }
 
+function matrixPath(template, expr) {
+  const path = MATRIX_REF.exec(expr)?.[1];
+  if (!path) throw new Error(`the name ${template} holds ${expr.trim()}, and a name reads only matrix.<key>`);
+  return path;
+}
+
+function checkName(template) {
+  for (const [, expr] of template.matchAll(TEMPLATE)) matrixPath(template, expr);
+}
+
 function renderName(template, combo) {
   return template.replace(TEMPLATE, (whole, expr) => {
-    const path = MATRIX_REF.exec(expr)?.[1];
-    if (!path) throw new Error(`the name ${template} holds ${expr.trim()}, and a name reads only matrix.<key>`);
+    const path = matrixPath(template, expr);
     const v = path
       .slice(1)
       .split('.')
@@ -180,25 +189,33 @@ function matrixMaps(matrix, key, event) {
   return list;
 }
 
-function expandMatrix(strategy, event) {
-  if (strategy === undefined) return [null];
+function readMatrix(strategy, event) {
+  if (strategy === undefined) return null;
   if (!isMap(strategy)) throw new Error('the strategy is not a map');
   const other = Object.keys(strategy).find((k) => !STRATEGY_KEYS.includes(k));
   if (other) throw new Error(`the strategy key ${other} is outside what this script reads`);
-  if (strategy.matrix === undefined) return [null];
+  if (strategy.matrix === undefined) return null;
   const matrix = strategy.matrix;
   if (!isMap(matrix)) throw new Error('the matrix is not a map');
   const keys = Object.keys(matrix).filter((k) => k !== 'include' && k !== 'exclude');
+  return {
+    axes: keys.map((key) => [key, matrixList(matrix, key, event, `the matrix axis ${key}`)]),
+    excluded: matrixMaps(matrix, 'exclude', event),
+    included: matrixMaps(matrix, 'include', event),
+  };
+}
+
+function expandMatrix(read) {
+  if (!read) return [null];
+  const keys = read.axes.map(([key]) => key);
   let combos = keys.length ? [{}] : [];
-  for (const key of keys) {
-    const values = matrixList(matrix, key, event, `the matrix axis ${key}`);
+  for (const [key, values] of read.axes) {
     if (values.length === 0) throw new Error(`the matrix axis ${key} has no value`);
     combos = combos.flatMap((c) => values.map((v) => ({ ...c, [key]: v })));
   }
-  const excluded = matrixMaps(matrix, 'exclude', event);
-  combos = combos.filter((c) => !excluded.some((ex) => Object.entries(ex).every(([k, v]) => equal(c[k], v))));
+  combos = combos.filter((c) => !read.excluded.some((ex) => Object.entries(ex).every(([k, v]) => equal(c[k], v))));
   const original = [...combos];
-  for (const inc of matrixMaps(matrix, 'include', event)) {
+  for (const inc of read.included) {
     const hits = keys.length ? original.filter((c) => keys.every((k) => !(k in inc) || equal(c[k], inc[k]))) : [];
     if (hits.length === 0) combos.push({ ...inc });
     else for (const hit of hits) Object.assign(hit, inc);
@@ -245,8 +262,10 @@ function needIdsOf(job, jobs) {
 function planJob(job, { root, event, needIds, needs, outer, prefix, id }) {
   const local = localWorkflow(job.uses, root);
   const status = worst(ifStatus(job.if, contextOf(event, needIds), needs), outer);
+  if (job.name) checkName(String(job.name));
+  const matrix = readMatrix(job.strategy, event);
   if (status === 'skipped') return [{ name: prefix + id, status, local }];
-  return expandMatrix(job.strategy, event).map((combo) => ({
+  return expandMatrix(matrix).map((combo) => ({
     name: prefix + nameOf(id, job, combo),
     status,
     local,

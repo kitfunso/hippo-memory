@@ -642,6 +642,26 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
       ['needs: ghost', 'runs-on: u'],
       /bad\.yml job x: needs ghost, which is not a job of this workflow/,
     ],
+    [
+      'a skipped job whose name reads a step output',
+      ['if: false', 'runs-on: u', 'name: ${{ steps.build.outputs.label }}'],
+      /bad\.yml job x: the name .* holds steps\.build\.outputs\.label/,
+    ],
+    [
+      'a skipped job with a strategy key beyond fail-fast and matrix',
+      ['if: false', 'runs-on: u', 'strategy:', '  max-parallel: 2', '  matrix: { os: [a] }'],
+      /bad\.yml job x: the strategy key max-parallel is outside what this script reads/,
+    ],
+    [
+      'a skipped job whose matrix axis holds an expression',
+      ['if: false', ...matrix('os: ${{ fromJSON(\'["a"]\') }}')],
+      /bad\.yml job x: the matrix axis os holds an expression/,
+    ],
+    [
+      'a skipped job whose matrix include is not a list',
+      ['if: false', ...matrix('os: [a]', 'include:')],
+      /bad\.yml job x: the matrix include is not a list/,
+    ],
   ];
 
   it.each(CASES)('stops on %s, naming the file and the job', (_label, lines, message) => {
@@ -652,6 +672,11 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
   it('stops on a workflow with no job', () => {
     writeFileSync(join(root, WORKFLOWS, 'bad.yml'), 'on: pull_request\n');
     expect(() => jobGraph(root)).toThrow(/^bad\.yml has no jobs/);
+  });
+
+  it('reads the name and the matrix of a skipped job but does not expand or render them', () => {
+    jobX(['if: false', 'name: x ${{ matrix.os }}', ...matrix('os: []')]);
+    expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a']);
   });
 
   it('reads the same job once its construct is one it reads', () => {
