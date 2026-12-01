@@ -1,0 +1,148 @@
+import { spawn } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+
+const USAGE =
+  'usage: node benchmarks/speed/http-prompt-hook-pairs.mjs <base repo> <head repo> <stores dir> [pairs] [steady turns]\n' +
+  '  Runs http-prompt-hook.mjs on each built repo as adjacent pairs in balanced order (base-head, head-base, ...),\n' +
+  '  one run at a time, and records the CPU load of each run (Windows typeperf). A run with a failed turn or a\n' +
+  '  dropped recall is void, and its pair is left out of the medians. Parity compares every turn (status and\n' +
+  '  reply hash) and the ordered ledger rows of head against base in each pair; base against base across pairs\n' +
+  '  shows how much differs from timing alone.';
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SCRIPT = 'http-prompt-hook.pairs-run.mjs';
+const PHASES = ['steady', 'fresh', 'recallOff'];
+
+function loadMeter() {
+  if (process.platform !== 'win32') return { stop: async () => null };
+  const meter = spawn('typeperf', ['\\Processor(_Total)\\% Processor Time', '-si', '1'], { windowsHide: true });
+  let csv = '';
+  meter.stdout.on('data', (chunk) => {
+    csv += chunk.toString('utf8');
+  });
+  return {
+    stop: async () => {
+      const exited = new Promise((done) => meter.once('exit', done));
+      meter.kill();
+      await exited;
+      const loads = csv
+        .split('\n')
+        .map((line) => Number(/"[^"]*","([\d.]+)"/.exec(line)?.[1]))
+        .filter((n) => Number.isFinite(n));
+      return loads.length === 0 ? null : Number((loads.reduce((a, b) => a + b, 0) / loads.length).toFixed(1));
+    },
+  };
+}
+
+async function runOnce(repo, storesDir, steady, file) {
+  const meter = loadMeter();
+  const child = spawn(
+    process.execPath,
+    [join(repo, 'benchmarks', 'speed', SCRIPT), storesDir, String(steady), '--record', file],
+    {
+      cwd: repo,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    },
+  );
+  let stderr = '';
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk.toString('utf8');
+  });
+  const code = await new Promise((done) => child.once('exit', done));
+  const load = await meter.stop();
+  if (code !== 0) throw new Error(`bench on ${repo} exited ${code}: ${stderr.slice(-2000)}`);
+  return { ...JSON.parse(readFileSync(file, 'utf8')), load };
+}
+
+function turnDiffs(a, b) {
+  const key = (t) => `${t.phase}:${t.i}`;
+  const other = new Map(b.turns.map((t) => [key(t), t]));
+  return a.turns.filter((t) => {
+    const u = other.get(key(t));
+    return u === undefined || u.status !== t.status || u.sha !== t.sha;
+  }).length;
+}
+
+function parity(a, b) {
+  return { turnsDiffer: turnDiffs(a, b), ledgerSame: isDeepStrictEqual(a.ledger, b.ledger) };
+}
+
+function median(xs) {
+  const s = [...xs].sort((x, y) => x - y);
+  return s.length === 0 ? null : s[Math.floor((s.length - 1) / 2)];
+}
+
+function pairStats(pairs, phase) {
+  const kept = pairs.filter((p) => !p.base.result.void && !p.head.result.void);
+  const base = kept.map((p) => (phase === 'first' ? p.base.result.firstTurnMs : p.base.result[phase].median));
+  const head = kept.map((p) => (phase === 'first' ? p.head.result.firstTurnMs : p.head.result[phase].median));
+  const ratios = kept.map((_, i) => Number((head[i] / base[i]).toFixed(3)));
+  return {
+    pairs: kept.length,
+    base: { median: median(base), min: Math.min(...base), max: Math.max(...base) },
+    head: { median: median(head), min: Math.min(...head), max: Math.max(...head) },
+    headOverBase: { median: median(ratios), min: Math.min(...ratios), max: Math.max(...ratios) },
+  };
+}
+
+function args(argv) {
+  const [baseRepo, headRepo, storesDir, pairsArg = '3', steadyArg = '60'] = argv;
+  if (!baseRepo || !headRepo || !storesDir) {
+    process.stderr.write(`${USAGE}\n`);
+    process.exit(2);
+  }
+  return {
+    repos: { base: resolve(baseRepo), head: resolve(headRepo) },
+    storesDir: resolve(storesDir),
+    pairs: Number(pairsArg),
+    steady: Number(steadyArg),
+  };
+}
+
+async function runPairs({ repos, storesDir, pairs, steady }, work) {
+  const done = [];
+  for (let k = 0; k < pairs; k++) {
+    const order = k % 2 === 0 ? ['base', 'head'] : ['head', 'base'];
+    const pair = {};
+    for (const side of order) {
+      pair[side] = await runOnce(repos[side], storesDir, steady, join(work, `${side}-${k}.json`));
+      const { result, load } = pair[side];
+      process.stderr.write(
+        `pair ${k} ${side}: steady ${result.steady.median} ms, load ${load}%, void ${result.void}\n`,
+      );
+    }
+    done.push(pair);
+  }
+  return done;
+}
+
+async function main() {
+  const opts = args(process.argv.slice(2));
+  const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-pairs-'));
+  for (const repo of Object.values(opts.repos))
+    copyFileSync(join(HERE, 'http-prompt-hook.mjs'), join(repo, 'benchmarks', 'speed', SCRIPT));
+  try {
+    const pairs = await runPairs(opts, work);
+    const report = {
+      runs: pairs.map((p, k) => ({
+        pair: k,
+        base: { ...p.base.result, load: p.base.load },
+        head: { ...p.head.result, load: p.head.load },
+        headVsBase: parity(p.base, p.head),
+      })),
+      baseVsBase: pairs.slice(1).map((p) => parity(pairs[0].base, p.base)),
+      voidRuns: pairs.flatMap((p) => [p.base, p.head]).filter((r) => r.result.void).length,
+      stats: Object.fromEntries(['first', ...PHASES].map((phase) => [phase, pairStats(pairs, phase)])),
+    };
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } finally {
+    for (const repo of Object.values(opts.repos)) rmSync(join(repo, 'benchmarks', 'speed', SCRIPT), { force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+await main();
