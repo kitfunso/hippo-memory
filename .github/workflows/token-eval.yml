@@ -6,10 +6,6 @@ on:
   push:
     branches: [master, next/2.0, next/3.0]
   pull_request:
-    paths-ignore:
-      - 'docs/**.md'
-      - 'changelog.d/**'
-      - 'website/**'
   workflow_dispatch:
   workflow_call:
 

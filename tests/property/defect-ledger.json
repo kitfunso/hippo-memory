@@ -1747,10 +1747,10 @@
       "sources": [
         "9c92ffc5e",
         "#1376",
-        "changelog.d/ci-neon-coverage.md: The micro-eval job and both token-eval workflows run on every PR except one that changes only docs markdown, a changelog fragment or the website."
+        "changelog.d/ci-neon-coverage.md: The micro-eval job, `token-eval.yml` and `token-eval-hooks-windows.yml` run on every PR and push, with no path filter."
       ],
       "state": "proved",
-      "test": "tests/scripts/workflow-path-filters.process.test.ts",
+      "test": "tests/scripts/ci-job-graph.test.ts",
       "plant": "tests/property/plants/DI-0005.patch"
     }
   ]

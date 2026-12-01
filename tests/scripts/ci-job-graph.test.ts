@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseDocument } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 import { jobGraph, missingJobs } from '../../scripts/ci/job-graph.mjs';
 
 const WORKFLOWS = '.github/workflows';
@@ -22,14 +22,13 @@ const STEADY = [
   'open-core',
   'server-json',
   'port-only',
-  'paths',
 ];
 const TAIL = ['ui', 'python'];
 const WIN_HERMES = 'hermes-provider (windows-latest, 3.14)';
 const HERMES_LINUX = ['hermes-provider (ubuntu-latest, 3.11)', 'hermes-provider (ubuntu-latest, 3.14)'];
 const FLOOR = ['node-floor (1)', 'node-floor (2)', 'node-floor (3)'];
 const SUITE = ['windows-latest', 'macos-latest'].flatMap((os) => [1, 2, 3].map((shard) => `suite (${os}, ${shard}/3)`));
-const PR_CI = [...STEADY, 'micro-eval?', 'windows-pr', ...TAIL, ...HERMES_LINUX];
+const PR_CI = [...STEADY, 'micro-eval', 'windows-pr', ...TAIL, ...HERMES_LINUX];
 const FULL_CI = [...STEADY, 'micro-eval', ...FLOOR, ...SUITE, ...TAIL, ...HERMES_LINUX, WIN_HERMES];
 const TOKEN_PARTS = ['harness 1/3', 'harness 2/3', 'harness 3/3', 'codex 1/4', 'codex 2/4', 'codex 3/4', 'codex 4/4'];
 const tokenEval = (oses: string[]) => oses.flatMap((os) => TOKEN_PARTS.map((part) => `token-eval (${os}, ${part})`));
@@ -39,7 +38,7 @@ const called = (caller: string, names: string[]) => names.map((name) => `${calle
 describe('jobGraph on this repo', () => {
   const graph = jobGraph('.');
 
-  it('gives a PR the Linux jobs, the micro-eval on a retrieval change and one Windows lane', () => {
+  it('gives a PR the Linux jobs, the micro-eval and one Windows lane', () => {
     expect(graph.pull_request['ci.yml']).toEqual(PR_CI);
     expect(graph.pull_request['token-eval.yml']).toEqual(tokenEval(['ubuntu-latest']));
     expect(graph.pull_request['token-eval-hooks-windows.yml']).toEqual(['harness']);
@@ -95,7 +94,7 @@ describe('scripts/ci/full-matrix.json', () => {
 
   it('lists each job of a rehearsal tag as a literal, with the Windows suites and the Windows token-eval shards', () => {
     expect(rehearsal).toEqual([...called('ci', FULL_CI), ...called('token-eval', FULL_TOKEN_EVAL), 'rehearse']);
-    expect(rehearsal).toHaveLength(40);
+    expect(rehearsal).toHaveLength(39);
     for (const name of SUITE) expect(rehearsal).toContain(`ci / ${name}`);
     expect(rehearsal).toContain(`ci / ${WIN_HERMES}`);
   });
@@ -107,6 +106,52 @@ describe('scripts/ci/full-matrix.json', () => {
 
   it('agrees with what the workflow files resolve for a tag, so a change to either side fails here', () => {
     expect(jobGraph('.').tag['release-rehearsal.yml']).toEqual(rehearsal);
+  });
+});
+
+describe('the micro-eval job and both token-eval workflows', () => {
+  interface EvalJob {
+    if?: string;
+    needs?: string | string[];
+    steps?: { if?: string }[];
+  }
+  interface Trigger {
+    paths?: string[];
+    'paths-ignore'?: string[];
+  }
+  interface EvalWorkflow {
+    on: { pull_request?: Trigger | null; push?: Trigger | null };
+    jobs: Record<string, EvalJob>;
+  }
+  const EVAL_WORKFLOWS: { file: string; only?: string }[] = [
+    { file: 'ci.yml', only: 'micro-eval' },
+    { file: 'token-eval.yml' },
+    { file: 'token-eval-hooks-windows.yml' },
+  ];
+  const READS_CHANGES = /needs\.|steps\.|changed|diff|files|paths|retrieval/i;
+  const load = (file: string): EvalWorkflow => parse(readFileSync(join(WORKFLOWS, file), 'utf8'));
+
+  it('starts on every change: no paths or paths-ignore filter under pull_request or push', () => {
+    for (const { file } of EVAL_WORKFLOWS) {
+      const { on } = load(file);
+      for (const event of ['pull_request', 'push'] as const) {
+        const filters = Object.keys(on[event] ?? {}).filter((key) => key === 'paths' || key === 'paths-ignore');
+        expect(filters, `${file} ${event}`).toEqual([]);
+      }
+    }
+  });
+
+  it('runs every job on every change: no job, step or needed job has an if that reads the changed files', () => {
+    for (const { file, only } of EVAL_WORKFLOWS) {
+      const { jobs } = load(file);
+      if (only) expect(Object.keys(jobs), file).toContain(only);
+      const names = only ? [only, ...[jobs[only]?.needs ?? []].flat()] : Object.keys(jobs);
+      for (const name of names) {
+        const conditions = [jobs[name]?.if, ...(jobs[name]?.steps ?? []).map((step) => step.if)];
+        const reading = conditions.filter((condition) => condition !== undefined && READS_CHANGES.test(condition));
+        expect(reading, `${file} ${name}`).toEqual([]);
+      }
+    }
   });
 });
 

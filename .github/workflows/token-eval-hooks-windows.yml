@@ -2,10 +2,6 @@ name: Token eval hooks on Windows
 
 on:
   pull_request:
-    paths-ignore:
-      - 'docs/**.md'
-      - 'changelog.d/**'
-      - 'website/**'
 
 permissions:
   contents: read

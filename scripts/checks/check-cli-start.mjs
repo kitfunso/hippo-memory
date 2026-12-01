@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { VERB_LOADED_EXIT, distModulesLoaded } from '../lib/cli-load-trace.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const BIN = path.join(ROOT, 'bin', 'hippo.js');
+const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()}/`;
 const VERB_ROW = pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verb-row.js')).href;
+const VERB_LOADED_EXIT = 64;
 
 const CEILINGS = [
   { args: ['--version'], ceiling: 4 },
@@ -97,17 +100,57 @@ const VERB_CEILINGS = {
   auth: 600,
 };
 
-function probeEnv(sandbox) {
+const LOAD_RECORDER = `
+import { registerHooks } from 'node:module';
+import { writeFileSync } from 'node:fs';
+const urls = [];
+const stopAt = process.env.HIPPO_LOAD_STOP_AT?.toLowerCase();
+const loadedOnly =
+  'export function verb(load, handler, row) {' +
+  ' return { ...row, run: async () => { await load(); process.exit(${VERB_LOADED_EXIT}); } }; }';
+registerHooks({
+  load(url, context, next) {
+    urls.push(url);
+    if (url.toLowerCase() !== stopAt) return next(url, context);
+    const source = 'export * from ' + JSON.stringify(url + '?verb-row') + ';\\n' + loadedOnly;
+    return { format: 'module', source, shortCircuit: true };
+  },
+});
+process.on('exit', () => writeFileSync(process.env.HIPPO_LOAD_LOG, JSON.stringify(urls)));
+`;
+const RECORDER = `data:text/javascript,${encodeURIComponent(LOAD_RECORDER)}`;
+
+function probeEnv(logFile, sandbox) {
   const inherited = Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('HIPPO_'));
-  return { ...Object.fromEntries(inherited), HIPPO_SKIP_AUTO_INTEGRATIONS: '1', ...sandbox };
+  return { ...Object.fromEntries(inherited), HIPPO_LOAD_LOG: logFile, HIPPO_SKIP_AUTO_INTEGRATIONS: '1', ...sandbox };
 }
 
-const distModulesOf = (probe) =>
-  distModulesLoaded(probe.args, {
-    env: probeEnv(probe.sandbox),
-    cwd: probe.sandbox ? probe.cwd : ROOT,
-    exit: probe.exit,
+function exitOf(args, env, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--import', RECORDER, BIN, ...args], {
+      env,
+      cwd,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stderr }));
   });
+}
+
+async function distModulesLoaded(probe, scratch) {
+  const label = probe.args.join(' ');
+  const logFile = path.join(scratch, `${probe.id}.json`);
+  const env = probeEnv(logFile, probe.sandbox);
+  const { code, stderr } = await exitOf(probe.args, env, probe.sandbox ? probe.cwd : ROOT);
+  if (code !== probe.exit) {
+    throw new Error(`hippo ${label} exited ${code}, expected ${probe.exit}: ${stderr.trim()}`);
+  }
+  const urls = JSON.parse(readFileSync(logFile, 'utf8'));
+  const dist = urls.filter((url) => url.toLowerCase().startsWith(DIST_PREFIX));
+  return [...new Set(dist.map((url) => url.split('?')[0]))];
+}
 
 async function inPool(items, size, work) {
   const results = [];
@@ -152,7 +195,7 @@ function report({ args, ceiling }, loaded) {
     `check-cli-start: ${verdict} hippo ${args.join(' ')} loads ${loaded.length} dist modules (ceiling ${ceiling})`,
   );
   if (loaded.length <= ceiling) return false;
-  for (const file of loaded) console.log(`  ${file}`);
+  for (const url of loaded) console.log(`  ${url.slice(DIST_PREFIX.length - 'dist/'.length)}`);
   console.log(
     'Make the new import lazy (a dynamic import in the code path that needs it). Raise the ceiling only for a module the command truly needs.',
   );
@@ -163,8 +206,8 @@ async function main() {
   const scratch = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
     const flags = CEILINGS.map((row) => ({ ...row, exit: 0 }));
-    const probes = [...flags, ...(await verbProbes(scratch))];
-    const loaded = await inPool(probes, availableParallelism(), distModulesOf);
+    const probes = [...flags, ...(await verbProbes(scratch))].map((probe, id) => ({ ...probe, id }));
+    const loaded = await inPool(probes, availableParallelism(), (probe) => distModulesLoaded(probe, scratch));
     const failed = probes.map((probe, i) => report(probe, loaded[i])).some(Boolean);
     if (failed) process.exitCode = 1;
   } finally {
