@@ -12,6 +12,7 @@ import {
   statSync,
   symlinkSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -29,11 +30,17 @@ import {
   readPlants,
   writeLedger,
 } from './ledger.mjs';
-import { raisedIn, testBody } from './test-body.mjs';
+import { pinnedTestProblem } from './pinned-test.mjs';
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
 const REPORTER = fileURLToPath(new URL('./replay-reporter.mjs', import.meta.url));
+const RUNNER = fileURLToPath(new URL('./replay-runner.mjs', import.meta.url));
+const RUN_RUNNER = '.replay-runner.mjs';
+const RUN_CONFIG = '.replay-vitest.config.mjs';
+const CONFIG_FILES = ['vitest.config', 'vite.config'].flatMap((name) =>
+  ['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs'].map((ext) => `${name}${ext}`),
+);
 const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const BUILD_STEPS = {
   none: [],
@@ -178,25 +185,39 @@ function readReport(file) {
   }
 }
 
-function judgePlantFailure(failed, plant, dest) {
-  const messages = failed.errors ?? [];
-  const body = testBody(join(dest, plant.owner), failed.location);
-  if (!body) return setup('setup', `cannot find the body of "${plant.assertion}" in ${plant.owner}`);
-  const own = messages.filter((_, at) => raisedIn(body, failed.frames?.[at], plant.owner));
-  if (own.join('\n').includes(plant.failure)) return { result: 'FAIL', detail: counterexampleOf(own) };
-  const outside = messages.find((message) => message.includes(plant.failure));
-  if (outside) {
-    return setup('unpinned', `"${plant.failure}" came from outside the body of the pinned test: ${firstLine(outside)}`);
+function judgePlant(pin, plant) {
+  if (pin.state === 'passed') return { result: 'PASS', detail: '' };
+  if (pin.state !== 'failed') return setup('setup', `test "${pin.title}" ${pin.state}, not run`);
+  const errors = pin.errors ?? [];
+  const first = firstLine(errors[0]);
+  const hooks = pin.brokenHooks ?? [];
+  if (hooks.length > 0) return setup('unpinned', `a ${hooks[0]} hook of the pinned test failed: ${first}`);
+  if (pin.body !== 'threw') {
+    return setup(
+      'unpinned',
+      `the pinned test failed, but its body did not throw (${pin.body ?? 'no run seen'}): ${first}`,
+    );
   }
-  return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${firstLine(messages[0])}`);
+  if (errors.length !== 1) {
+    return setup(
+      'unpinned',
+      `the pinned test holds ${errors.length} errors, not only the one its body threw: ${first}`,
+    );
+  }
+  if (!errors[0].includes(plant.failure)) {
+    return setup('unpinned', `the pinned test failed, but not with "${plant.failure}": ${first}`);
+  }
+  return { result: 'FAIL', detail: counterexampleOf(errors) };
 }
 
 function shutdownFault(report) {
   const unhandled = report.unhandled ?? [];
   if (unhandled.length > 0) return `vitest caught an error outside any test: ${firstLine(unhandled[0])}`;
-  if (!report.closed) return 'vitest wrote its report but did not shut down by itself: it was stopped or timed out';
+  if (!report.closed) return 'vitest wrote its report but never reached its exit: it was stopped';
   const closing = report.closed.errors ?? [];
-  return closing.length > 0 ? `vitest failed while it shut down: ${firstLine(closing[0])}` : null;
+  if (closing.length > 0) return `vitest recorded an error after its report: ${firstLine(closing[0])}`;
+  if (report.closed.forced) return 'vitest did not shut down by itself: its close timed out and it forced the exit';
+  return report.closed.drained ? null : 'vitest did not shut down by itself: the process exited before it drained';
 }
 
 function runFault(report, owner, plant, exit) {
@@ -206,6 +227,8 @@ function runFault(report, owner, plant, exit) {
   const outside = [...(owner.errors ?? []), ...(owner.suiteErrors ?? [])];
   if ((owner.tests ?? []).length === 0) return `owner test did not load: ${firstLine(outside[0])}`;
   if (outside.length > 0) return `${plant.owner} failed outside its tests: ${firstLine(outside[0])}`;
+  const hook = (owner.brokenHooks ?? [])[0];
+  if (hook) return `the ${hook} hook failed`;
   const red = owner.tests.some((test) => test.state === 'failed');
   const ended = red ? 'failed' : 'passed';
   const fileEnded = owner.state === ended || (!red && owner.state === 'skipped');
@@ -214,7 +237,7 @@ function runFault(report, owner, plant, exit) {
   return `vitest ended ${report.reason} with exit code ${exit} and ${plant.owner} ${owner.state}, but ${tests}`;
 }
 
-function judge(report, plant, phase, exit, dest) {
+function judge(report, plant, phase, exit) {
   const owner = report.modules?.find((entry) => String(entry.id).replaceAll('\\', '/').endsWith(`/${plant.owner}`));
   const fault = runFault(report, owner, plant, exit);
   if (fault) return setup('setup', fault);
@@ -222,12 +245,31 @@ function judge(report, plant, phase, exit, dest) {
   if (pinned.length !== 1) {
     return setup('setup', `${pinned.length} tests titled "${plant.assertion}" in ${plant.owner}, expected 1`);
   }
-  const checked = phase === 'plant' ? pinned : owner.tests;
-  const failed = checked.find((test) => test.state === 'failed');
-  if (failed && phase === 'plant') return judgePlantFailure(failed, plant, dest);
+  const [pin] = pinned;
+  const hooked = owner.tests.find((test) => test !== pin && test.state !== 'skipped' && test.brokenHooks?.length > 0);
+  if (hooked) return setup('setup', `a ${hooked.brokenHooks[0]} hook of "${hooked.title}" failed`);
+  if (phase === 'plant') return judgePlant(pin, plant);
+  const failed = owner.tests.find((test) => test.state === 'failed');
   if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.errors) };
-  const skipped = pinned.find((test) => test.state !== 'passed');
-  return skipped ? setup('setup', `test "${skipped.title}" ${skipped.state}, not run`) : { result: 'PASS', detail: '' };
+  return pin.state === 'passed'
+    ? { result: 'PASS', detail: '' }
+    : setup('setup', `test "${pin.title}" ${pin.state}, not run`);
+}
+
+function runConfig(dest) {
+  copyFileSync(RUNNER, join(dest, RUN_RUNNER));
+  const base = CONFIG_FILES.find((name) => existsSync(join(dest, name)));
+  const lines = [
+    "import { mergeConfig } from 'vitest/config';",
+    base ? `import base from './${base}';` : 'const base = {};',
+    'export default async (env) => {',
+    "  const config = typeof base === 'function' ? await base(env) : await base;",
+    '  if (config.test?.runner) throw new Error(`the replay runs its own runner, but the config sets ${config.test.runner}`);',
+    `  return mergeConfig(config, { test: { runner: './${RUN_RUNNER}' } });`,
+    '};',
+    '',
+  ];
+  writeFileSync(join(dest, RUN_CONFIG), lines.join('\n'));
 }
 
 function stopped(done, timeoutMs) {
@@ -241,14 +283,15 @@ function runOwner(dest, plant, phase, timeoutMs) {
   const out = join(dest, `.replay-${phase}.json`);
   rmSync(out, { force: true });
   const vitest = join(dest, 'node_modules', 'vitest', 'vitest.mjs');
-  const args = [vitest, 'run', plant.owner, '--includeTaskLocation', `--reporter=${REPORTER}`, `--outputFile=${out}`];
+  runConfig(dest);
+  const args = [vitest, 'run', plant.owner, '--config', RUN_CONFIG, `--reporter=${REPORTER}`, `--outputFile=${out}`];
   const done = run(process.execPath, args, dest, timeoutMs);
   const halted = stopped(done, timeoutMs);
   if (halted) return setup('setup', halted);
   const report = readReport(out);
   return report === null
     ? setup('setup', `vitest wrote no report: ${done.tail}`)
-    : judge(report, plant, phase, done.status, dest);
+    : judge(report, plant, phase, done.status);
 }
 
 function runPlantPhase(ctx, plant) {
@@ -301,6 +344,8 @@ function replayRow(ctx, { plants, rows }, id) {
   if (!isReplayable(row)) return missing(id, `row ${id} is ${row.state}, which has no plant to replay`);
   const problems = entryProblems(plant, row);
   if (problems.length > 0) return missing(id, problems.join('; '));
+  const unpinned = pinnedTestProblem(join(ctx.root, plant.owner), plant.assertion);
+  if (unpinned) return missing(id, `plant ${id}: ${plant.owner} ${unpinned}`);
   const { behaviour, state } = row;
   return { id, behaviour, state, build: plant.build, owner: plant.owner, ...replayPlant(ctx, plant) };
 }

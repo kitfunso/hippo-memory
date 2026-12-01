@@ -88,6 +88,15 @@ const HIDDEN_TEST_EDIT = [
 
 const PATCH_HEADERS = {
   quoted: HIDDEN_TEST_EDIT,
+  quotedRaw: [
+    'diff --git "a/src/\u{1F600} x.txt" "b/src/\u{1F600} x.txt"',
+    '--- "a/src/\u{1F600} x.txt"',
+    '+++ "b/src/\u{1F600} x.txt"',
+    '@@ -1 +1 @@',
+    '-a',
+    '+b',
+    '',
+  ].join('\n'),
   rename:
     'diff --git a/src/a.ts b/tests/b.test.ts\nsimilarity index 100%\nrename from src/a.ts\nrename to tests/b.test.ts\n',
   copy: 'diff --git a/src/a.ts b/package.json\nsimilarity index 100%\ncopy from src/a.ts\ncopy to package.json\n',
@@ -377,6 +386,7 @@ describe('the files a plant may not change', () => {
     }
     expect(patchFiles(join(root, 'rename.patch'))).toEqual(['src/a.ts', 'tests/b.test.ts']);
     expect(patchFiles(join(root, 'quoted.patch'))).toEqual(['src/value.txt', 'tests/ünï.test.ts']);
+    expect(patchFiles(join(root, 'quotedRaw.patch'))).toEqual(['src/\u{1F600} x.txt']);
     expect(patchFiles(join(root, 'headerLines.patch'))).toEqual(['src/q.sql']);
     expect(protectedFiles(patchFiles(join(root, 'copy.patch')))).toEqual(['package.json']);
   });

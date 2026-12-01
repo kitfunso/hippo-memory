@@ -3,50 +3,82 @@ import { resolve } from 'node:path';
 
 const textOf = (error) => error?.stack || error?.message || String(error);
 const textsOf = (errors) => (errors ?? []).map(textOf);
-const framesOf = (error) => (error?.stacks ?? []).map(({ file, line, column }) => ({ file, line, column }));
-
-function testOf(test) {
-  const result = test.result();
-  const errors = result.errors ?? [];
-  return {
-    title: test.name,
-    state: result.state,
-    location: test.location ?? null,
-    errors: textsOf(errors),
-    frames: errors.map(framesOf),
-  };
-}
-
-function moduleOf(testModule) {
-  return {
-    id: testModule.moduleId,
-    state: testModule.state(),
-    errors: textsOf(testModule.errors()),
-    suiteErrors: [...testModule.children.allSuites()].flatMap((suite) => textsOf(suite.errors())),
-    tests: [...testModule.children.allTests()].map(testOf),
-  };
-}
+const labelOf = (entity) => (entity.type === 'module' ? 'the file' : `"${entity.name}"`);
 
 export default class ReplayReporter {
   onInit(vitest) {
     if (!vitest.config.outputFile) throw new Error('the replay reporter needs --outputFile=<file>');
     this.out = resolve(vitest.config.root, vitest.config.outputFile);
-    this.closeErrors = [];
+    this.hooks = new Map();
     this.report = null;
+    this.closed = { drained: false, forced: false, errors: [] };
     const logError = vitest.logger.error.bind(vitest.logger);
     vitest.logger.error = (...args) => {
-      if (this.report) this.closeErrors.push(args.map(textOf).join(' '));
+      if (this.report) this.closed.errors.push(args.map(textOf).join(' '));
       logError(...args);
     };
-    process.once('beforeExit', () => this.writeClosed());
+    const record = (error) => this.closed.errors.push(textOf(error));
+    process.on('uncaughtExceptionMonitor', record);
+    process.on('unhandledRejection', record);
+    process.on('beforeExit', () => {
+      this.closed.drained = true;
+    });
+    process.once('exit', () => this.writeClosed());
+  }
+
+  onHookStart({ name, entity }) {
+    this.hookStates(entity).set(name, 'run');
+  }
+
+  onHookEnd({ name, entity }) {
+    this.hookStates(entity).set(name, 'pass');
+  }
+
+  onProcessTimeout() {
+    this.closed.forced = true;
   }
 
   onTestRunEnd(testModules, unhandledErrors, reason) {
-    this.report = { reason, unhandled: textsOf(unhandledErrors), modules: testModules.map(moduleOf) };
+    const modules = testModules.map((testModule) => this.moduleOf(testModule));
+    this.report = { reason, unhandled: textsOf(unhandledErrors), modules };
     writeFileSync(this.out, JSON.stringify(this.report));
   }
 
   writeClosed() {
-    if (this.report) writeFileSync(this.out, JSON.stringify({ ...this.report, closed: { errors: this.closeErrors } }));
+    if (this.report) writeFileSync(this.out, JSON.stringify({ ...this.report, closed: this.closed }));
+  }
+
+  hookStates(entity) {
+    if (!this.hooks.has(entity.id)) this.hooks.set(entity.id, new Map());
+    return this.hooks.get(entity.id);
+  }
+
+  broken(entity) {
+    return [...(this.hooks.get(entity.id) ?? [])].filter(([, state]) => state === 'run').map(([name]) => name);
+  }
+
+  testOf(test) {
+    const result = test.result();
+    return {
+      title: test.name,
+      state: result.state,
+      errors: textsOf(result.errors),
+      body: test.meta().replayBody ?? null,
+      brokenHooks: this.broken(test),
+    };
+  }
+
+  moduleOf(testModule) {
+    const suites = [...testModule.children.allSuites()];
+    return {
+      id: testModule.moduleId,
+      state: testModule.state(),
+      errors: textsOf(testModule.errors()),
+      suiteErrors: suites.flatMap((suite) => textsOf(suite.errors())),
+      brokenHooks: [testModule, ...suites]
+        .filter((entity) => entity.state() !== 'skipped')
+        .flatMap((entity) => this.broken(entity).map((name) => `${name} of ${labelOf(entity)}`)),
+      tests: [...testModule.children.allTests()].map((test) => this.testOf(test)),
+    };
   }
 }

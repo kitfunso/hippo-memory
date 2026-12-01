@@ -45,10 +45,10 @@ const OTHER_FAILS = ownerBeside(`it('fails on its own', () => {
   expect('other').toBe('fine');
 });`);
 
-const PINNED_SKIPPED = `import { expect, it } from 'vitest';
+const PINNED_SKIPPED = `import { it } from 'vitest';
 
-it.skip('${ASSERTION}', () => {
-  expect(true).toBe(true);
+it('${ASSERTION}', (ctx) => {
+  ctx.skip();
 });
 `;
 
@@ -133,7 +133,7 @@ const state = planted ? 'failed' : 'passed';
 const errors = planted ? [${JSON.stringify(`expected 'bad' ${FAILURE}`)}] : [];
 const test = { title: ${JSON.stringify(ASSERTION)}, state, errors };
 const owner = { id: process.cwd() + '/${OWNER_FILE}', state, errors: [], suiteErrors: [], tests: [test] };
-writeFileSync(out, JSON.stringify({ reason: state, unhandled: [], modules: [owner], closed: { errors: [] } }));
+writeFileSync(out, JSON.stringify({ reason: state, unhandled: [], modules: [owner], closed: { drained: true, errors: [] } }));
 ${end}
 `;
 
@@ -161,6 +161,34 @@ it('${ASSERTION}', () => {
 });
 `;
 
+const HOOK_RETHROWS = `import { readFileSync } from 'node:fs';
+import { afterEach, expect, it } from 'vitest';
+
+let caught: unknown;
+
+afterEach(() => {
+  if (caught) throw caught;
+});
+
+it('${ASSERTION}', () => {
+  try {
+    expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+  } catch (error) {
+    caught = error;
+  }
+});
+`;
+
+const pinnedAs = (registration: string): string => `import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+const check = (): void => {
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+};
+
+${registration}
+`;
+
 const SIBLING_SKIPS = ownerBeside(`import { beforeEach, describe } from 'vitest';
 
 describe('on another platform', () => {
@@ -184,6 +212,9 @@ export default function setup() {
 `;
 const TEARDOWN_THROWS = teardownThat("throw new Error('global teardown broke')");
 const TEARDOWN_LEAVES_TIMER = teardownThat('setInterval(() => {}, 1000)');
+const TEARDOWN_REJECTS_LATE = teardownThat(
+  "return new Promise((_, reject) => process.once('beforeExit', () => setImmediate(() => reject(new Error('late teardown broke')))))",
+);
 
 const UNBUILT_OWNER = 'tests/property/unbuilt-owner.test.ts';
 const UNBUILT_TEST = `import { existsSync, readFileSync } from 'node:fs';
@@ -403,6 +434,16 @@ describe('a replay verdict', () => {
     expect(ledgerText(root)).toBe(before);
   });
 
+  it('never counts a failure that an afterEach rethrows after the body caught it as proof', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: HOOK_RETHROWS });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('setup');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
+    expect(result?.plant?.detail).toContain('afterEach');
+  });
+
   it('proves a row when the pinned text comes from a helper the body of the pinned test calls', () => {
     const ownerTest = ownerWith([], '', `refuse(${PIN_TEXT});`);
     const { status, report } = replay(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest }), '--json');
@@ -574,6 +615,24 @@ describe('a replay that cannot trust the run of its owner test', () => {
     const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], extra });
     setupOnPlant(replay(root, '--json'), 'did not shut down by itself');
   });
+
+  it('reports a global teardown that rejects after the process first drains as a setup error', () => {
+    const extra = { 'vitest.config.mjs': TEARDOWN_CONFIG, 'tests/property/teardown.mjs': TEARDOWN_REJECTS_LATE };
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], extra });
+    setupOnPlant(replay(root, '--json'), 'late teardown broke');
+  });
+
+  it.each([
+    ['an it.each table', `it.each([1])('${ASSERTION}', () => check());`],
+    ['a skipIf chain', `it.skipIf(false)('${ASSERTION}', () => check());`],
+    ['a named handler', `it('${ASSERTION}', check);`],
+  ])(
+    'refuses a pinned test registered through %s before it runs anything, and names the form it reads',
+    (_form, registration) => {
+      const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: pinnedAs(registration) });
+      setupOnClean(replay(root, '--json'), "it('title', () => {...})");
+    },
+  );
 
   it('reports a worker killed after the pinned test passed as a setup error', () => {
     const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest: WORKER_KILLED });

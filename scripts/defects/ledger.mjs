@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { projectOfName } from '../lib/test-classes.mjs';
+import { pinnedTestProblem } from './pinned-test.mjs';
 
 export const LEDGER_FILE = 'tests/property/defect-ledger.json';
 export const PLANTS_FILE = 'tests/property/plants/index.json';
@@ -114,7 +115,9 @@ function unquote(text, where) {
   let at = 1;
   for (; at < text.length && text[at] !== '"'; at++) {
     if (text[at] !== '\\') {
-      bytes.push(...Buffer.from(text[at], 'utf8'));
+      const char = String.fromCodePoint(text.codePointAt(at));
+      bytes.push(...Buffer.from(char, 'utf8'));
+      at += char.length - 1;
       continue;
     }
     const next = text[++at];
@@ -260,9 +263,8 @@ function plantProblems(root, entry, rowOf) {
     if (!existsSync(join(root, file))) problems.push(`${where}: ${file} does not exist`);
   }
   if (existsSync(join(root, entry.owner)) && isText(entry.assertion)) {
-    if (!readFileSync(join(root, entry.owner), 'utf8').includes(entry.assertion)) {
-      problems.push(`${where}: ${entry.owner} has no test titled ${entry.assertion}`);
-    }
+    const unpinned = pinnedTestProblem(join(root, entry.owner), entry.assertion);
+    if (unpinned) problems.push(`${where}: ${entry.owner} ${unpinned}`);
   }
   if (existsSync(join(root, entry.patch))) {
     problems.push(...patchProblems(where, join(root, entry.patch), entry.files));
