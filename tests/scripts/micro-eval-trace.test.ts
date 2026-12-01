@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
-import { microEvalTrace, stepsOf, type MicroEvalTrace } from '../../scripts/ci/micro-eval-trace.mjs';
+import { closureOf, microEvalTrace, stepsOf, type MicroEvalTrace } from '../../scripts/ci/micro-eval-trace.mjs';
 import { parseNameStatus, retrievalReasons, type Change } from '../../scripts/ci/retrieval-paths.mjs';
 
 const change = (status: string, path: string, from = path): Change => ({ status, path, from });
@@ -76,6 +76,47 @@ describe('stepsOf', () => {
     ]);
   });
 
+  it('skips the value of a flag that takes one and keeps the entry file behind it', () => {
+    const text = [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - run: node --import ./preload.mjs --conditions dev app.mjs',
+      '      - run: node --env-file=.env -r tracer.cjs app.mjs',
+      '      - run: npx vitest run --reporter dot --config vitest.x.ts tests/a.test.ts',
+      '      - run: node -e "process.exit(0)"',
+      '',
+    ];
+    expect(stepsOf(text.join('\n')).map(({ kind, files }) => ({ kind, files }))).toEqual([
+      { kind: 'node', files: ['preload.mjs', 'app.mjs'] },
+      { kind: 'node', files: ['.env', 'tracer.cjs', 'app.mjs'] },
+      { kind: 'vitest', files: ['vitest.x.ts', 'tests/a.test.ts'] },
+      { kind: 'node', files: [] },
+    ]);
+  });
+
+  it('resolves each path against the working-directory of its step, else of the job', () => {
+    const text = [
+      'jobs:',
+      '  micro-eval:',
+      '    defaults:',
+      '      run:',
+      '        working-directory: bench',
+      '    steps:',
+      '      - run: python3 run.py',
+      '      - working-directory: tools/x',
+      '        run: node ../y.mjs',
+      '      - working-directory: .',
+      '        run: npx vitest run tests/a.test.ts',
+      '',
+    ];
+    expect(stepsOf(text.join('\n')).map(({ kind, files }) => ({ kind, files }))).toEqual([
+      { kind: 'python', files: ['bench/run.py'] },
+      { kind: 'node', files: ['tools/y.mjs'] },
+      { kind: 'vitest', files: ['tests/a.test.ts'] },
+    ]);
+  });
+
   it('keeps a command it cannot read as an untraced step', () => {
     const text = [
       'jobs:',
@@ -144,6 +185,13 @@ describe('microEvalTrace on a small tree', () => {
     expect(folders).toEqual(['bench', 'bench/fixtures', 'bin', 'src', 'src/infra', 'tests']);
   });
 
+  it('follows a dist path into src, unless the caller asks for no built output, and stops where it is told', () => {
+    const entry = ['tests/a.process.test.ts'];
+    expect(closureOf(root, entry)).toEqual(['src/infra/embedder.ts', 'src/lazy.ts', 'tests/a.process.test.ts']);
+    expect(closureOf(root, entry, { dist: false })).toEqual(['src/lazy.ts', 'tests/a.process.test.ts']);
+    expect(closureOf(root, ['bin/hippo.js'], { into: () => false })).toEqual(['bin/hippo.js']);
+  });
+
   it('reports a command it cannot trace, and a test file the checkout lacks', () => {
     const ci = join(root, '.github/workflows/ci.yml');
     const before = readFileSync(ci, 'utf8');
@@ -189,10 +237,71 @@ describe('microEvalTrace for a step with an odd entry file', () => {
     ]);
   });
 
+  it('traces both a preload and the entry file behind it, and a file of a step with a working-directory', () => {
+    writeFileSync(join(root, 'scripts/preload.mjs'), 'export {};\n');
+    const direct = traceOf('node --import ./scripts/preload.mjs scripts/retrieval.mjs');
+    expect(direct.untraced).toEqual([]);
+    expect(direct.files).toEqual(expect.arrayContaining(['scripts/preload.mjs', 'scripts/retrieval.mjs']));
+    const lines = [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - working-directory: scripts',
+      '        run: node retrieval.mjs',
+      '',
+    ];
+    writeFileSync(join(root, '.github/workflows/ci.yml'), lines.join('\n'));
+    const inFolder = microEvalTrace(root);
+    expect(inFolder.untraced).toEqual([]);
+    expect(inFolder.files).toContain('scripts/retrieval.mjs');
+  });
+
   it('counts a node command with no entry file (node --test, node -e) as untraced', () => {
     expect(traceOf('node --test').untraced).toEqual(['node --test']);
     expect(traceOf('node -e "console.log(1)"').untraced).toEqual(['node -e "console.log(1)"']);
     expect(traceOf('node scripts/retrieval.mjs').untraced).toEqual([]);
+  });
+});
+
+describe('microEvalTrace reading imports', () => {
+  let root: string;
+  const put = (file: string, lines: string[]) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), `${lines.join('\n')}\n`);
+  };
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'micro-trace-read-'));
+    put('.github/workflows/ci.yml', [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - run: npx vitest run tests/a.test.ts',
+    ]);
+    put('package.json', ['{}']);
+    put('tests/a.test.ts', [
+      "const open = '/*';",
+      "import('../src/after-open.js');",
+      "const close = '*/';",
+      'const cdn = "//cdn.example/x"; import("../src/same-line.js");',
+      'const note = `a // b`; import(`../src/after-template.js`);',
+      "// import('../src/in-line-comment.js');",
+      "/* import('../src/in-block-comment.js'); */",
+    ]);
+    for (const name of ['after-open', 'same-line', 'after-template', 'in-line-comment', 'in-block-comment']) {
+      put(`src/${name}.ts`, ['export {};']);
+    }
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('finds an import after a string that holds // or /*, and none inside a real comment', () => {
+    const { files } = microEvalTrace(root);
+    expect(files.filter((f) => f.startsWith('src/'))).toEqual([
+      'src/after-open.ts',
+      'src/after-template.ts',
+      'src/same-line.ts',
+    ]);
   });
 });
 
@@ -285,6 +394,17 @@ describe('retrievalReasons', () => {
     expect(reasons(change('M', 'python/uv.lock'))).toEqual(['python/uv.lock is a lockfile']);
     expect(reasons(change('A', 'src/db/migrations/v99.ts'))).toEqual(['src/db/migrations/v99.ts is a migration']);
     expect(reasons(change('M', '.github/workflows/ci.yml'))).toEqual(['.github/workflows/ci.yml defines the job']);
+  });
+
+  it('fires on a change to the scripts that decide whether the job runs', () => {
+    for (const file of [
+      'scripts/ci/retrieval-paths.mjs',
+      'scripts/ci/micro-eval-trace.mjs',
+      'scripts/lib/source-text.mjs',
+    ]) {
+      expect(reasons(change('M', file))).toEqual([`${file} decides whether the job runs`]);
+    }
+    expect(reasons(change('R', 'scripts/ci/retrieval-paths.mjs', 'scripts/ci/old-paths.mjs'))).toHaveLength(1);
   });
 
   it('fires on a file added, deleted or renamed in a traced folder, but not on one edited there', () => {

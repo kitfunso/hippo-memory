@@ -21,9 +21,17 @@ describe('the Windows hook lane of a PR', () => {
     for (const { file, title } of cases) {
       const titles = readFileSync(file, 'utf8')
         .split('\n')
-        .filter((line) => /^\s*it(?:\.\w+)?\(\s*['"`]/.test(line) && line.includes(title));
+        .filter((line) => /^\s*it(?:\.\w+(?:\([^)]*\))?)?\(\s*['"`]/.test(line) && line.includes(title));
       expect(titles, `${file}: ${title}`).toHaveLength(1);
     }
+  });
+
+  it('runs the two Windows-only cases of the homes test, which a Linux run skips', () => {
+    const titles = cases.map((c) => c.title);
+    expect(titles).toContain(
+      'A2 on win32: drops repo pieces whatever the case of their names, as NTFS and Git for Windows read them',
+    );
+    expect(titles).toContain('hippo.cmd keeps its fake HOME to itself when called inside a longer cmd script');
   });
 
   it('starts the harness through the script that reads that list, and through no whole-project run', () => {

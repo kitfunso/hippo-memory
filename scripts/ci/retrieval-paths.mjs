@@ -9,6 +9,7 @@ import { microEvalTrace } from './micro-eval-trace.mjs';
 const LOCKFILE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock)$/;
 const MIGRATIONS = 'src/db/migrations/';
 const CI_YML = '.github/workflows/ci.yml';
+const GATE_FILES = ['scripts/ci/retrieval-paths.mjs', 'scripts/ci/micro-eval-trace.mjs', 'scripts/lib/source-text.mjs'];
 
 export function parseNameStatus(text) {
   const parts = text.split('\0');
@@ -30,6 +31,7 @@ function reasonsFor(change, trace, base) {
     if (LOCKFILE.test(file)) reasons.push(`${file} is a lockfile`);
     if (file.startsWith(MIGRATIONS)) reasons.push(`${file} is a migration`);
     if (file === CI_YML) reasons.push(`${file} defines the job`);
+    if (GATE_FILES.includes(file)) reasons.push(`${file} decides whether the job runs`);
   }
   if (trace.files.includes(path)) reasons.push(`${path} is in the micro-eval trace`);
   if ((status === 'D' || status === 'R') && base.files.includes(from)) {

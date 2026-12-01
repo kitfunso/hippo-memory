@@ -82,5 +82,81 @@
   {
     "file": "tests/store/summaries-batch-children.test.ts",
     "reason": "timing"
+  },
+  {
+    "file": "tests/server/server-sleep-route.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/hooks/copilot-setup.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/mcp-config-hosts.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/codex-wrapper-metadata.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/hermes-setup.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/agent-memories/agent-memories-claude-code.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/agent-memories/agent-memories-copilot.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/agent-memories/agent-memories-sync.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/cli/init-embedder-install.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/core/session-digest-text.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/dashboard/dashboard-local-token.server.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/store/support-bundle.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/core/config.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/core/embed-writes-through-store.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/core/project-identity.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/learn/run-watched-stderr-bound.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/util/settings-write.process.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/eval/token-eval-z0-codex-session.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/eval/token-eval-z0-samples.process.test.ts",
+    "reason": "junction"
   }
 ]

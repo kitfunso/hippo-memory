@@ -2,8 +2,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { parse } from 'yaml';
-import { stripComments } from '../lib/source-text.mjs';
 
 const CI_YML = '.github/workflows/ci.yml';
 const JOB = 'micro-eval';
@@ -11,11 +11,22 @@ const CLI_BIN = 'bin/hippo.js';
 const BUILD_INPUTS = ['package.json', 'tsconfig.json', 'tsconfig.benchmarks.json', 'tsconfig.extensions.json'];
 const VITEST_CONFIG = 'vitest.config.ts';
 const SOURCE = /\.(?:ts|mts|mjs|js)$/;
-const PATH_LITERAL = /(['"`])([\w@./-]{3,200})\1/g;
+const PATH_TEXT = /^[\w@./-]{3,200}$/;
 const NAMES_A_FILE = /\/|\.(?:ts|mts|mjs|js|json|py)$/;
 const BUILT_TEST = /\.(?:process|server)\.test\.(?:ts|mjs)$/;
 const NO_TRACE_NEEDED = /^(?:npm ci|npm install\b.*|npm run build)$/;
 const ENV_ASSIGNMENT = /^[A-Za-z_]\w*=\S*$/;
+
+const flags = (files, values) => ({ files: new Set(files), values: new Set(values) });
+const NODE_FLAGS = flags(
+  ['--import', '--require', '-r', '--loader', '--experimental-loader', '--env-file'],
+  ['--conditions', '-C', '--input-type', '--eval', '-e', '--print', '-p', '--title'],
+);
+const VITEST_FLAGS = flags(
+  ['--config', '-c'],
+  ['--reporter', '--project', '--shard', '--root', '-r', '--pool', '--environment', '--outputFile', '--dir', '--mode'],
+);
+const PYTHON_FLAGS = flags([], ['-W', '-X']);
 
 function commandsOf(body) {
   return body
@@ -25,44 +36,79 @@ function commandsOf(body) {
     .filter((c) => c && !c.startsWith('#'));
 }
 
-function stepOf(command) {
+function argsOf(words, from, known) {
+  const positional = [];
+  const named = [];
+  for (let i = from; i < words.length; i++) {
+    const word = words[i];
+    if (!word.startsWith('-')) {
+      positional.push(word);
+      continue;
+    }
+    const equals = word.indexOf('=');
+    const name = equals > 0 ? word.slice(0, equals) : word;
+    const hasFile = known.files.has(name);
+    if (!hasFile && !known.values.has(name)) continue;
+    const value = equals > 0 ? word.slice(equals + 1) : words[++i];
+    if (hasFile && value !== undefined) named.push(value);
+  }
+  return { positional, named };
+}
+
+function stepOf(command, dir) {
   const words = command.split(/\s+/);
   while (ENV_ASSIGNMENT.test(words[0])) words.shift();
-  const args = (from) =>
-    words
-      .slice(from)
-      .filter((w) => !w.startsWith('-'))
-      .map((w) => posix.normalize(w));
+  const here = (list) => list.map((w) => (w.startsWith('/') ? posix.normalize(w) : posix.join(dir, w)));
   if (words[0] === 'npx' && words[1] === 'vitest' && words[2] === 'run') {
-    return { kind: 'vitest', files: args(3), command };
+    const { positional, named } = argsOf(words, 3, VITEST_FLAGS);
+    return { kind: 'vitest', files: here([...named, ...positional]), command };
   }
-  if (/^python3?$/.test(words[0])) return { kind: 'python', files: args(1).slice(0, 1), command };
-  if (words[0] === 'node') return { kind: 'node', files: args(1).slice(0, 1), command };
+  if (/^python3?$/.test(words[0])) {
+    const { positional } = argsOf(words, 1, PYTHON_FLAGS);
+    return { kind: 'python', files: here(positional.slice(0, 1)), command };
+  }
+  if (words[0] === 'node') {
+    const { positional, named } = argsOf(words, 1, NODE_FLAGS);
+    return { kind: 'node', files: here([...named, ...positional.slice(0, 1)]), command };
+  }
   return NO_TRACE_NEEDED.test(words.join(' ')) ? null : { kind: 'untraced', files: [], command };
 }
 
 export function stepsOf(ciText) {
   const job = parse(ciText)?.jobs?.[JOB];
   if (!job) throw new Error(`${CI_YML} has no job named ${JOB}`);
-  const bodies = (job.steps ?? []).map((step) => step.run).filter((run) => run !== undefined);
-  return bodies
-    .flatMap((body) => commandsOf(String(body)))
-    .map(stepOf)
+  const inherited = job.defaults?.run?.['working-directory'];
+  return (job.steps ?? [])
+    .filter((step) => step.run !== undefined)
+    .flatMap((step) => {
+      const dir = String(step['working-directory'] ?? inherited ?? '.');
+      return commandsOf(String(step.run)).map((command) => stepOf(command, dir));
+    })
     .filter(Boolean);
 }
 
-function resolveSpec(root, from, spec) {
+function resolveSpec(root, from, spec, dist) {
   const target = spec.startsWith('.') ? posix.join(posix.dirname(from), spec) : posix.normalize(spec);
+  if (target.startsWith('dist/') && !dist) return null;
   const base = target.startsWith('dist/') ? `src/${target.slice('dist/'.length)}` : target;
   const isFile = (p) => existsSync(`${root}/${p}`) && statSync(`${root}/${p}`).isFile();
   return [base, base.replace(/\.js$/, '.ts'), `${base}.ts`, `${base}/index.ts`].find(isFile) ?? null;
 }
 
-function loadsOf(root, file) {
-  const text = stripComments(readFileSync(`${root}/${file}`, 'utf8'));
+function stringsOf(file, text) {
+  const found = [];
+  const visit = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) found.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest));
+  return found;
+}
+
+function loadsOf(root, file, dist) {
   const found = new Set();
-  for (const [, , spec] of text.matchAll(PATH_LITERAL)) {
-    const resolved = NAMES_A_FILE.test(spec) ? resolveSpec(root, file, spec) : null;
+  for (const spec of stringsOf(file, readFileSync(`${root}/${file}`, 'utf8'))) {
+    const resolved = PATH_TEXT.test(spec) && NAMES_A_FILE.test(spec) ? resolveSpec(root, file, spec, dist) : null;
     if (resolved) found.add(resolved);
   }
   return found;
@@ -93,18 +139,23 @@ function entriesOf(root, steps) {
   return { entries, untraced };
 }
 
-export function microEvalTrace(root = '.') {
-  const { entries: seen, untraced } = entriesOf(root, stepsOf(readFileSync(`${root}/${CI_YML}`, 'utf8')));
+export function closureOf(root, entries, { dist = true, into = () => true } = {}) {
+  const seen = new Set(entries);
   const queue = [...seen];
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    if (!SOURCE.test(next)) continue;
-    for (const dep of loadsOf(root, next)) {
+    if (!SOURCE.test(next) || !into(next)) continue;
+    for (const dep of loadsOf(root, next, dist)) {
       if (seen.has(dep)) continue;
       seen.add(dep);
       queue.push(dep);
     }
   }
-  const files = [...seen].sort();
+  return [...seen].sort();
+}
+
+export function microEvalTrace(root = '.') {
+  const { entries, untraced } = entriesOf(root, stepsOf(readFileSync(`${root}/${CI_YML}`, 'utf8')));
+  const files = closureOf(root, entries);
   const folders = [...new Set(files.map((f) => posix.dirname(f)).filter((d) => d !== '.'))].sort();
   return { files, folders, untraced };
 }
