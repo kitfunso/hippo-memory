@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/capture/compaction-hooks.ts b/src/store/sqlite/capture/compaction-hooks.ts
+index 837f298e5..1a506abc2 100644
+--- a/src/store/sqlite/capture/compaction-hooks.ts
++++ b/src/store/sqlite/capture/compaction-hooks.ts
+@@ -195,7 +195,7 @@ function recordSpooled(
+   spooled: SpooledSummary,
+ ): RecordedCompaction {
+   const { tenantId, payload, importKey } = spooled;
+-  const requestId = importKey === undefined ? undefined : spoolRequestId(importKey);
++  const requestId: string | undefined = undefined;
+   const earlier =
+     requestId === undefined
+       ? null

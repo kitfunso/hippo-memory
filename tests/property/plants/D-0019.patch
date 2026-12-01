@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/store.ts b/src/store/sqlite/store.ts
+index 209c87698..a80d0cace 100644
+--- a/src/store/sqlite/store.ts
++++ b/src/store/sqlite/store.ts
+@@ -239,7 +239,7 @@ export function sqliteReach({
+   const globalRoot = hippoHomeDir();
+   const ownsGlobal = !sharedStore && other === undefined;
+   const canReadGlobal = ownsGlobal && isInitialized(globalRoot);
+-  const globalTarget = ownsGlobal ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
++  const globalTarget = other === undefined ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
+   const reach: StoreReach = {
+     hasLocal: other !== undefined || isInitialized(hippoRoot),
+     isGlobal: isGlobalStoreRoot(hippoRoot),

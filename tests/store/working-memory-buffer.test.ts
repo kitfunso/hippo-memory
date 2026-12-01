@@ -268,6 +268,29 @@ describe('wmClear', () => {
 });
 
 describe('tenant scoping', () => {
+  it('shows each tenant only its own pushes after any pushes and clears in one scope', async () => {
+    const tenants = ['acme', 'globex', 'default'] as const;
+    const ops = arr(both(pick(tenants), pick(['push', 'push', 'clear'] as const)), 1, 10);
+    let run = 0;
+    await forAll(0x0647, 20, ops, async (list) => {
+      const scope = `tenant-run-${run++}`;
+      const model = new Map<string, string[]>(tenants.map((t) => [t, []]));
+      for (const [index, [tenantId, op]] of list.entries()) {
+        if (op === 'clear') {
+          expect(await wmClear(tmpDir, { scope, tenantId })).toBe(model.get(tenantId)!.length);
+          model.set(tenantId, []);
+        } else {
+          await wmPush(tmpDir, { scope, content: `${tenantId}-${index}`, tenantId });
+          model.get(tenantId)!.push(`${tenantId}-${index}`);
+        }
+      }
+      for (const tenantId of tenants) {
+        const seen = await wmRead(tmpDir, { scope, tenantId, limit: 100 });
+        expect(seen.map((item) => item.content).sort()).toEqual([...model.get(tenantId)!].sort());
+      }
+    });
+  });
+
   it("keeps one tenant from reading, clearing or evicting another tenant's rows", async () => {
     await wmPush(tmpDir, { scope: 'shared', content: 'acme note', tenantId: 'acme' });
     for (let i = 0; i < WM_MAX_ENTRIES + 3; i++) {

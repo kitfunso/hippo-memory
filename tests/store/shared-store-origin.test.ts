@@ -41,6 +41,7 @@ import {
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -262,6 +263,28 @@ describe('a shared store and the operator global store', () => {
     const plain = plainStore();
     expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain), shared: true }).globalTarget).toBeUndefined();
     expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain) }).globalTarget).toBeDefined();
+  });
+
+  it('a reach has a global target exactly when neither its config.json nor the transport marks it shared', async () => {
+    const flags = [undefined, true, false] as const;
+    const stores = new Map(
+      flags.map((flag) => {
+        const root = path.join(tmp, `reach-${String(flag)}`, '.hippo');
+        fs.mkdirSync(root, { recursive: true });
+        initTestStore(root);
+        if (flag !== undefined) fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ sharedStore: flag }));
+        return [flag, root] as const;
+      }),
+    );
+    await forAll(0x1340, 20, both(pick(flags), pick(flags)), ([config, transport]) => {
+      const hippoRoot = stores.get(config)!;
+      const reach = sqliteReach({ hippoRoot, store: sqliteStore(hippoRoot), shared: transport });
+      const shared = config === true || transport === true;
+      expect({ globalTarget: reach.globalTarget !== undefined, shared: reach.shared }).toEqual({
+        globalTarget: !shared,
+        shared,
+      });
+    });
   });
 
   it.each([

@@ -12,6 +12,7 @@ import type { RouteQuery, TenantRoute } from '../../src/base/ports/store/connect
 import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 describe('github DLQ', () => {
   let root: string;
@@ -184,6 +185,22 @@ describe('github DLQ', () => {
     expect(await events.deadLetters('github', 'other-tenant', { id })).toEqual([]);
     await events.markDeadLetterRetried('github', 'other-tenant', id);
     expect((await events.deadLetters('github', 'default', { id }))[0]?.retryCount).toBe(0);
+  });
+
+  it('answers and counts a retry on a parked row for its own tenant only, for any rows and callers', async () => {
+    const events = sqliteStore(root).connectorEvents;
+    const tenants = ['default', 'acme', 'globex'];
+    await forAll(0x1015, 20, arr(both(pick(tenants), pick(tenants)), 1, 4), async (list) => {
+      for (const [holder, caller] of list) {
+        const id = await parkInDlq(githubDlq, sqliteStore(root), { tenantId: holder, rawPayload: '{}', error: 'boom' });
+        const own = holder === caller;
+        expect((await events.deadLetters('github', caller, { id })).map((row) => row.id)).toEqual(own ? [id] : []);
+        await events.markDeadLetterRetried('github', caller, id);
+        expect((await events.deadLetters('github', holder, { id })).map((row) => row.retryCount)).toEqual([
+          own ? 1 : 0,
+        ]);
+      }
+    });
   });
 
   it('replayGithubDlqEntry returns not_found for unknown ids', async () => {

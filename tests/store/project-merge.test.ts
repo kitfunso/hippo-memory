@@ -23,6 +23,9 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { objectsAt } from '../_helpers/objects-at.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { saveDecision } from '../../src/entry/testing.js';
 
 const { writeEntry } = sessionPerTest();
 
@@ -110,6 +113,33 @@ describe('hippo projects merge', () => {
     expect(JSON.parse(audit[0].metadata_json).restamped).toEqual(
       expect.arrayContaining([lesson.id, pinned.id, kept.id]),
     );
+  });
+
+  it('keeps live a copy that is pinned or backs a decision, with the link held, and sets the plain copy aside', async () => {
+    open();
+    const copies = [
+      [true, false],
+      [false, true],
+      [false, false],
+    ] as const;
+    const ids: string[] = [];
+    let decisionId = 0;
+    for (const [index, [pinned, backed]] of copies.entries()) {
+      const text = `c${index} the deploy script needs node 22 or newer`;
+      note(text, 'repo');
+      const copy = note(text, 'repo-wt-a', { pinned });
+      ids.push(copy.id);
+      if (!backed) continue;
+      const decision = await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, T, {
+        decisionText: 'ship on tuesdays',
+      });
+      db.prepare('UPDATE decisions SET memory_id = ? WHERE id = ?').run(copy.id, decision.id);
+      decisionId = decision.id;
+    }
+    await projectNameMerge(ctx(), { from: 'repo-wt-a', into: 'repo', dryRun: false });
+    const rows = byId();
+    expect(ids.map((id) => rows.has(id))).toEqual([true, true, false]);
+    expect(db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decisionId)).toEqual({ memory_id: ids[1] });
   });
 
   it('refuses user-global and unknown as either side', async () => {

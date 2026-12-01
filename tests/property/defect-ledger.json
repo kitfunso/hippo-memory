@@ -32,6 +32,1673 @@
       "state": "proved",
       "test": "tests/store/entry-writes-cross-tenant.test.ts",
       "plant": "tests/property/plants/D-0003.patch"
+    },
+    {
+      "id": "D-0004",
+      "behaviour": "A by-id read of more than 500 ids returns only the rows of the first 500, with no error, so a row named later in the list is missing.",
+      "sources": ["fc703d664", "#1035", "CHANGELOG: A by-id read now returns every id it is given."],
+      "state": "proved",
+      "test": "tests/store/base-conformance.test.ts",
+      "plant": "tests/property/plants/D-0004.patch"
+    },
+    {
+      "id": "D-0005",
+      "behaviour": "A connector write held for review, resent with the same event key and memory id, fails on the quarantine row instead of answering duplicate.",
+      "sources": [
+        "a4c877a02",
+        "#1344",
+        "CHANGELOG: A connector write whose event is already logged answers `duplicate` when it is held for review too."
+      ],
+      "state": "proved",
+      "test": "tests/connectors/connector-writes-conformance.test.ts",
+      "plant": "tests/property/plants/D-0005.patch"
+    },
+    {
+      "id": "D-0006",
+      "behaviour": "The delete core removes a memory by id whatever tenant it acts for, so a caller that skipped its own reach check deletes another tenant's row.",
+      "sources": ["05481a707", "#943", "CHANGELOG: The delete core puts the tenant in its DELETE."],
+      "state": "proved",
+      "test": "tests/db/delete-entry-tenant.test.ts",
+      "plant": "tests/property/plants/D-0006.patch"
+    },
+    {
+      "id": "D-0007",
+      "behaviour": "A dead-letter row is read and its retry counted by id alone, so a caller in one tenant reads and marks another tenant's parked event.",
+      "sources": ["3fc505d39", "#1015", "CHANGELOG: A dead-letter row is read and counted per tenant."],
+      "state": "proved",
+      "test": "tests/connectors/github-dlq.test.ts",
+      "plant": "tests/property/plants/D-0007.patch"
+    },
+    {
+      "id": "D-0008",
+      "behaviour": "A legacy index.json or stats.json that holds null, an array or a string fails every open of the store that imports it.",
+      "sources": [
+        "a5131c883",
+        "#804",
+        "CHANGELOG: Legacy store files: (index.json and stats.json holding null, an array or a string no longer fail every open)"
+      ],
+      "state": "proved",
+      "test": "tests/store/store-file-shapes.process.test.ts",
+      "plant": "tests/property/plants/D-0008.patch"
+    },
+    {
+      "id": "D-0009",
+      "behaviour": "A spool file imported again after its first import saved the record, because its claim outlived the save, is saved as a second compactions record.",
+      "sources": ["37361debc", "#1182", "CHANGELOG: A compaction summary saved from the spool is now stored once."],
+      "state": "proved",
+      "test": "tests/core/compaction-spool-reimport.test.ts",
+      "plant": "tests/property/plants/D-0009.patch"
+    },
+    {
+      "id": "D-0010",
+      "behaviour": "An API key the store mints with no role or expiry named is an admin key that never expires, where the API layer mints a member key that expires in 90 days.",
+      "sources": [
+        "e23db558d",
+        "#763",
+        "CHANGELOG 1.x: Store createApiKey defaults to a member key with a 90-day expiry like the API layer (commit body)"
+      ],
+      "state": "proved",
+      "test": "tests/store/store-api-key-defaults.test.ts",
+      "plant": "tests/property/plants/D-0010.patch"
+    },
+    {
+      "id": "D-0011",
+      "behaviour": "Working memory is read and cleared by scope alone, so one tenant reads and deletes another tenant's working memory in the same scope.",
+      "sources": [
+        "9ee0cae94",
+        "#647",
+        "CHANGELOG: Working memory (`hippo wm`, `wmPush`, `wmRead`, `wmClear`, `wmFlush`) is now scoped by tenant."
+      ],
+      "state": "proved",
+      "test": "tests/store/working-memory-buffer.test.ts",
+      "plant": "tests/property/plants/D-0011.patch"
+    },
+    {
+      "id": "D-0012",
+      "behaviour": "A member key forgets, archives, pins or supersedes by id a restricted row it may not read, since by-id writes checked only personal scopes.",
+      "sources": ["28f7f956d", "#1003", "CHANGELOG: A member key acts by id only on rows it may read."],
+      "state": "proved",
+      "test": "tests/entry/entry-writes-conformance.test.ts",
+      "plant": "tests/property/plants/D-0012.patch"
+    },
+    {
+      "id": "D-0013",
+      "behaviour": "A member key forgets, archives, pins or supersedes a team memory another person owns, or one that records no owner.",
+      "sources": ["a334e73ad", "#1060", "CHANGELOG: A member key changes only the team memories it owns."],
+      "state": "proved",
+      "test": "tests/entry/entry-writes-conformance.test.ts",
+      "plant": "tests/property/plants/D-0013.patch"
+    },
+    {
+      "id": "D-0014",
+      "behaviour": "A goal is suspended, resumed or completed by id from any tenant, so one tenant changes another tenant's goal.",
+      "sources": ["a334e73ad", "#1060", "CHANGELOG: Goals act only inside their own tenant."],
+      "state": "proved",
+      "test": "tests/store/goal-lifecycle.test.ts",
+      "plant": "tests/property/plants/D-0014.patch"
+    },
+    {
+      "id": "D-0015",
+      "behaviour": "Forgetting a memory keeps the graph entities and relations only that memory backed, with no memory link, so GET /v1/graph shows them to callers who could not read the memory.",
+      "sources": [
+        "4b0f38993",
+        "#1281",
+        "CHANGELOG: Deleting a memory now deletes the graph rows that only that memory backed."
+      ],
+      "state": "proved",
+      "test": "tests/graph/graph-forget-cleanup.test.ts",
+      "plant": "tests/property/plants/D-0015.patch"
+    },
+    {
+      "id": "D-0016",
+      "behaviour": "A superseding decision saved over HTTP or the SDK never weakens the old decision's memory, and a named memory the tenant does not hold does not refuse the save.",
+      "sources": [
+        "729de1368",
+        "#1196",
+        "CHANGELOG: A superseding decision weakens the memory it replaces in the same write as the save.",
+        "CHANGELOG: A decision superseded over HTTP or the SDK now weakens the old decision's memory."
+      ],
+      "state": "proved",
+      "test": "tests/store/decisions-store.test.ts",
+      "plant": "tests/property/plants/D-0016.patch"
+    },
+    {
+      "id": "D-0017",
+      "behaviour": "Invalidating or superseding a memory that is already stale halves its half-life again on every call, so a rescan drives it down to 1 day.",
+      "sources": [
+        "172cc108a",
+        "#1178",
+        "CHANGELOG: Invalidating or superseding a memory again no longer halves its half-life again."
+      ],
+      "state": "proved",
+      "test": "tests/store/decisions-store.test.ts",
+      "plant": "tests/property/plants/D-0017.patch"
+    },
+    {
+      "id": "D-0018",
+      "behaviour": "A store rebuilt from its markdown mirror casts any confidence text into the stored tier, so a hand-edited or bare confidence line stores a tier that is not verified, observed, inferred or stale.",
+      "sources": [
+        "172cc108a",
+        "#1178",
+        "CHANGELOG: Rebuilding a store from its markdown mirror skips a file whose confidence is not verified, observed, inferred or stale."
+      ],
+      "state": "proved",
+      "test": "tests/core/markdown-mirror-rebuild.test.ts",
+      "plant": "tests/property/plants/D-0018.patch"
+    },
+    {
+      "id": "D-0019",
+      "behaviour": "A store whose config.json or transport marks it shared still gets the operator's global store as its write target, so sleep and share copy its rows into that global store.",
+      "sources": [
+        "43b8f694f",
+        "#1340",
+        "changelog.d/fix-shared-store-no-global-target.md: A shared store no longer copies rows into the operator's own global store."
+      ],
+      "state": "proved",
+      "test": "tests/store/shared-store-origin.test.ts",
+      "plant": "tests/property/plants/D-0019.patch"
+    },
+    {
+      "id": "D-0020",
+      "behaviour": "A set-aside sends a row that backs a decision, incident or other object dormant, and deleting it nulls the object's link, which no restore repairs.",
+      "sources": [
+        "26ea92a43",
+        "#1252",
+        "CHANGELOG: An imported row that a decision or another object links to stays live when its note goes."
+      ],
+      "state": "proved",
+      "test": "tests/agent-memories/agent-memories-sync-edges.process.test.ts",
+      "plant": "tests/property/plants/D-0020.patch"
+    },
+    {
+      "id": "D-0021",
+      "behaviour": "A rule pinned by a release before the from-user tag existed stops capture from storing the same rule again, so it never prints under Rules from the user.",
+      "sources": [
+        "e9e8e1459",
+        "#1156",
+        "CHANGELOG: A rule you state now replaces an older pinned copy of the same text that has no from-user tag."
+      ],
+      "state": "proved",
+      "test": "tests/capture/capture-reply-rules.test.ts",
+      "plant": "tests/property/plants/D-0021.patch"
+    },
+    {
+      "id": "D-0022",
+      "behaviour": "A stated rule supersedes a capture copy of its text from another project, so that project loses the row from its context.",
+      "sources": [
+        "3ff5f1faa",
+        "#1154",
+        "CHANGELOG: A rule replaces a stored preference only in that preference's own project."
+      ],
+      "state": "proved",
+      "test": "tests/capture/capture-reply-rules.test.ts",
+      "plant": "tests/property/plants/D-0022.patch"
+    },
+    {
+      "id": "D-0023",
+      "behaviour": "A plain statement in a later reply, with no rule or preference word, is pinned as the person's rule, so one-off orders fill the rules hippo context prints.",
+      "sources": ["e631297a1", "#1165", "CHANGELOG: A plain statement in a later turn no longer pins as your rule."],
+      "state": "proved",
+      "test": "tests/capture/capture-reply-rules.test.ts",
+      "plant": "tests/property/plants/D-0023.patch"
+    },
+    {
+      "id": "D-0024",
+      "behaviour": "A rule a person states in a later reply is skipped when an unpinned capture copy of its text is held, so the preference never gets the from-user tag and session-rules prints nothing.",
+      "sources": ["a0ac5fa51", "#1143", "CHANGELOG: A preference you repeat in a reply is now stored as your rule."],
+      "state": "proved",
+      "test": "tests/capture/capture-reply-rules.test.ts",
+      "plant": "tests/property/plants/D-0024.patch"
+    },
+    {
+      "id": "D-0025",
+      "behaviour": "A memory tag that holds a comma, a quote or a backslash reads back from the markdown mirror split in two or with its escapes kept.",
+      "sources": ["55d1b3939", "#433", "CHANGELOG: A memory tag that contains a comma now reads back as one tag."],
+      "state": "proved",
+      "test": "tests/core/markdown-mirror-rebuild.test.ts",
+      "plant": "tests/property/plants/D-0025.patch"
+    },
+    {
+      "id": "D-0026",
+      "behaviour": "A member key's flagged write is held for review, and a GitHub item from an outside author is held by rule.",
+      "sources": [
+        "e9763749b",
+        "#1278",
+        "CHANGELOG 3.16.0 Security: A member key's flagged write is held for review, and a GitHub item from an outside author is held by rule."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0027",
+      "behaviour": "A member key's supersede into a shared scope that the instruction check flags is stored framed in that scope instead of held for review, because the store port has no write that holds it.",
+      "sources": ["e9763749b", "#1278", "CHANGELOG 3.16.0 Security: Store port:"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0028",
+      "behaviour": "A reader thread can make the temp tables prompt recall needs.",
+      "sources": [
+        "e3dae20a5",
+        "#1259",
+        "CHANGELOG 3.10.0 Fixed: A reader thread can make the temp tables prompt recall needs."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0029",
+      "behaviour": "A tool-failure lesson now gets a vector.",
+      "sources": ["796654644", "#1218", "CHANGELOG 3.7.0 Fixed: A tool-failure lesson now gets a vector."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0030",
+      "behaviour": "`hippo resolve --forget` and `hippo reject` no longer exit with a busy-store error after they removed the memory.",
+      "sources": [
+        "729de1368",
+        "#1196",
+        "CHANGELOG 3.5.0 Fixed: `hippo resolve --forget` and `hippo reject` no longer exit with a busy-store error after they removed the memory."
+      ],
+      "state": "noprop",
+      "test": "tests/db/raw-archive.test.ts",
+      "reason": "The defect needs SQLITE_BUSY at the mirror stamp after the forget has committed. The example test forces it with a second handle that holds the lock; no generated input reaches that timing."
+    },
+    {
+      "id": "D-0031",
+      "behaviour": "Two sleeps on one store no longer run at once.",
+      "sources": ["48f7ec7cf", "#1197", "CHANGELOG 3.5.0 Fixed: Two sleeps on one store no longer run at once."],
+      "state": "noprop",
+      "test": "tests/consolidate/sleep-one-per-store.process.test.ts",
+      "reason": "The defect needs two sleeps that overlap in time on one store. The example test runs two processes against one lock; a property over inputs does not control that interleaving."
+    },
+    {
+      "id": "D-0032",
+      "behaviour": "A task snapshot clear no longer closes a snapshot that another process closed first.",
+      "sources": [
+        "fe8f7bb45",
+        "#1177",
+        "CHANGELOG 3.4.0 Fixed: A task snapshot clear no longer closes a snapshot that another process closed first."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0033",
+      "behaviour": "The store refuses a task snapshot or conflict status outside its list.",
+      "sources": [
+        "fe8f7bb45",
+        "#1177",
+        "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0034",
+      "behaviour": "Sleep no longer re-sends the same failing work to the model every run.",
+      "sources": [
+        "a6ac7847e",
+        "#1180",
+        "CHANGELOG 3.4.0 Fixed: Sleep no longer re-sends the same failing work to the model every run."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0035",
+      "behaviour": "The next daily run or `hippo sleep` sets the cut rows you already have aside once.",
+      "sources": [
+        "833bef49b",
+        "#1134",
+        "CHANGELOG 3.1.1 Fixed: The next daily run or `hippo sleep` sets the cut rows you already have aside once."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0036",
+      "behaviour": "Recall finds Chinese, Japanese and Korean memories.",
+      "sources": [
+        "445ac793a",
+        "#1135",
+        "CHANGELOG 3.1.1 Fixed: Recall finds Chinese, Japanese and Korean memories.",
+        "CHANGELOG 3.1.1 Fixed: The prompt hook no longer drops the Chinese part of a mixed prompt.",
+        "CHANGELOG 3.1.1 Fixed: Recall finds Russian, Greek, Arabic, Hebrew and Hindi memories."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0037",
+      "behaviour": "`hippo promote`, `hippo share`, `hippo sync`, `hippo learn`, `hippo remember`, `hippo watch` and capture wait for the embeds they start before they return.",
+      "sources": [
+        "f9a5f65ec",
+        "#1110",
+        "cc59e7bd3",
+        "#1133",
+        "CHANGELOG 3.1.0 Fixed: `hippo promote`, `hippo share`, `hippo sync`, `hippo learn`, `hippo remember`, `hippo watch` and capture wait for the embeds they start before they return.",
+        "CHANGELOG 3.1.0 Fixed: `serve()` and `hippo serve` no longer lose the global vector of a memory promoted just before `stop()`.",
+        "CHANGELOG 3.1.0 Fixed: `hippo mcp` waits for the embeds its tool calls started before it exits when stdin closes.",
+        "CHANGELOG 3.1.0 Fixed: `hippo import` waits for its embedding backfill, and reports a failed one, before it returns."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0038",
+      "behaviour": "A store worker or dashboard reader reply that cannot be posted fails its call.",
+      "sources": [
+        "24145b6a0",
+        "#1098",
+        "CHANGELOG 3.0.0 Fixed: A store worker or dashboard reader reply that cannot be posted fails its call."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0039",
+      "behaviour": "Stats counters no longer lose increments when the store is busy.",
+      "sources": [
+        "a6c2cd190",
+        "#915",
+        "CHANGELOG 3.0.0 Fixed: Stats counters no longer lose increments when the store is busy."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0040",
+      "behaviour": "Dashboard memory pages, stale-conflict resolution, pinned context reads, report reads and summary reads do less work per call.",
+      "sources": [
+        "5f23e1cfd",
+        "#1032",
+        "CHANGELOG 3.0.0 Fixed: Dashboard memory pages, stale-conflict resolution, pinned context reads, report reads and summary reads do less work per call."
+      ],
+      "state": "notabug",
+      "reason": "A performance bullet: the calls returned the same answers before and after, with less work per call."
+    },
+    {
+      "id": "D-0041",
+      "behaviour": "A long-lived process reads the vector graph file once, not on every recall.",
+      "sources": [
+        "1bbc6d51f",
+        "#1042",
+        "CHANGELOG 3.0.0 Fixed: A long-lived process reads the vector graph file once, not on every recall."
+      ],
+      "state": "notabug",
+      "reason": "A performance bullet: the vector graph file is read once per process instead of on every recall, with the same results."
+    },
+    {
+      "id": "D-0042",
+      "behaviour": "A graph hop over more than 400 entities now returns at most `limit` relations in total, newest first, not `limit` for each batch of 400.",
+      "sources": [
+        "7178782db",
+        "#1054",
+        "CHANGELOG 3.0.0 Fixed: A graph hop over more than 400 entities now returns at most `limit` relations in total, newest first, not `limit` for each batch of 400."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0043",
+      "behaviour": "A process that makes a store forgets the project names it worked out.",
+      "sources": [
+        "738138844",
+        "#989",
+        "CHANGELOG 3.0.0 Fixed: A process that makes a store forgets the project names it worked out."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0044",
+      "behaviour": "The Slack replay window survives a restart.",
+      "sources": ["d652c4e1a", "#987", "CHANGELOG 3.0.0 Security: The Slack replay window survives a restart."],
+      "state": "noprop",
+      "test": "tests/connectors/delivery-hold-durable.test.ts",
+      "reason": "The defect lived in an in-process replay hold that the fix deleted, so no small plant can bring it back; the example test reopens the store as a restarted server would."
+    },
+    {
+      "id": "D-0045",
+      "behaviour": "A write into a private scope now needs the grant a read of it needs.",
+      "sources": [
+        "f903cd817",
+        "#918",
+        "CHANGELOG 3.0.0 Security: A write into a private scope now needs the grant a read of it needs."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0046",
+      "behaviour": "A member key can only write memories under its own owner.",
+      "sources": [
+        "61370cc3b",
+        "#937",
+        "CHANGELOG 3.0.0 Security: A member key can only write memories under its own owner."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0047",
+      "behaviour": "A replayed Slack request is answered as a duplicate and not acted on.",
+      "sources": [
+        "05481a707",
+        "#943",
+        "CHANGELOG 3.0.0 Security: A replayed Slack request is answered as a duplicate and not acted on."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0048",
+      "behaviour": "A team member's instruction-like write to a shared scope is kept, tagged and framed.",
+      "sources": [
+        "0cf8c59b4",
+        "#980",
+        "CHANGELOG 3.0.0 Security: A team member's instruction-like write to a shared scope is kept, tagged and framed."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0049",
+      "behaviour": "New API key hashes carry their scrypt cost.",
+      "sources": ["3a83bfedf", "#885", "CHANGELOG 2.1.0 Security: New API key hashes carry their scrypt cost."],
+      "state": "notabug",
+      "reason": "A feature: new key hashes carry their scrypt cost; the old three-part hashes used one fixed cost and still verify."
+    },
+    {
+      "id": "D-0050",
+      "behaviour": "A stalled compaction record with unreadable items is logged, and the other stalled records still replay.",
+      "sources": [
+        "091476d39",
+        "#838",
+        "CHANGELOG 2.0.0 Fixed: A stalled compaction record with unreadable items is logged, and the other stalled records still replay."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0051",
+      "behaviour": "A busy or locked database on open no longer turns off full-text search; only a missing fts5 module does.",
+      "sources": [
+        "091476d39",
+        "#838",
+        "CHANGELOG 2.0.0 Fixed: A busy or locked database on open no longer turns off full-text search; only a missing fts5 module does."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0052",
+      "behaviour": "Resolving a conflict no longer fails when a memory's conflict list is damaged; the other side is still cleaned.",
+      "sources": [
+        "091476d39",
+        "#838",
+        "CHANGELOG 2.0.0 Fixed: Resolving a conflict no longer fails when a memory's conflict list is damaged; the other side is still cleaned."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0053",
+      "behaviour": "A fire-and-forget embed no longer re-embeds the whole store under the embed lock after a model change.",
+      "sources": [
+        "40acc0cef",
+        "#827",
+        "CHANGELOG 2.0.0 Fixed: A fire-and-forget embed no longer re-embeds the whole store under the embed lock after a model change."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0054",
+      "behaviour": "A crash while a mirror file is written can leave that mirror half-written, because mirrors are written in place instead of through a temp file and a rename.",
+      "sources": [
+        "40acc0cef",
+        "#827",
+        "CHANGELOG 2.0.0 Fixed: Mirror files are written through a temp file and a rename,"
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0055",
+      "behaviour": "An open that names no lock wait now waits 5 s everywhere.",
+      "sources": [
+        "d0a48391e",
+        "#784",
+        "CHANGELOG 1.72.0 Fixed: An open that names no lock wait now waits 5 s everywhere."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0056",
+      "behaviour": "`index.json` is truncated to empty before each rewrite, unlike `stats.json`, so a crash during a rewrite can leave it empty.",
+      "sources": ["a5131c883", "#804", "CHANGELOG 1.72.0 Fixed: Index mirror:"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0057",
+      "behaviour": "A store rebuilt from its markdown mirror brings superseded memories back as current and loses when each became valid, where each was extracted from, and its DAG level and parent, because the mirror files leave these out.",
+      "sources": [
+        "53eaade2e",
+        "#733",
+        "CHANGELOG 1.71.0 Fixed: A store rebuilt from its markdown mirror now keeps which memories were superseded, when each became valid, where each was extracted from, and its DAG level and parent."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0058",
+      "behaviour": "A revoked API key stops working on the very next request.",
+      "sources": [
+        "1300bccdb",
+        "#625",
+        "CHANGELOG 1.70.0 Fixed: A revoked API key stops working on the very next request."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0059",
+      "behaviour": "Hybrid and physics recall keep their vector arm on a store that runs on another thread.",
+      "sources": [
+        "891536e75",
+        "#677",
+        "CHANGELOG 1.70.0 Fixed: Hybrid and physics recall keep their vector arm on a store that runs on another thread."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0060",
+      "behaviour": "A recall no longer truncates `stats.json`.",
+      "sources": ["5f6b2e908", "#558", "CHANGELOG 1.70.0 Fixed: A recall no longer truncates `stats.json`."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0061",
+      "behaviour": "Recall order no longer depends on arrival order when a score is infinite or not a number.",
+      "sources": [
+        "94cc66a59",
+        "#660",
+        "CHANGELOG 1.70.0 Fixed: Recall order no longer depends on arrival order when a score is infinite or not a number."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0062",
+      "behaviour": "An HTTP recall that fails writes no audit row.",
+      "sources": ["3c75b4817", "#523", "CHANGELOG 1.66.0 Fixed: An HTTP recall that fails writes no audit row."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0063",
+      "behaviour": "`decodeVector` no longer throws on a Node `Buffer` that starts at an odd byte offset.",
+      "sources": [
+        "3c75b4817",
+        "#523",
+        "CHANGELOG 1.66.0 Fixed: `decodeVector` no longer throws on a Node `Buffer` that starts at an odd byte offset."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0064",
+      "behaviour": "Sleep's graph refresh writes only what changed, in short steps.",
+      "sources": [
+        "1c96176ec",
+        "#505",
+        "CHANGELOG 1.64.0 Fixed: Sleep's graph refresh writes only what changed, in short steps."
+      ],
+      "state": "notabug",
+      "reason": "A performance bullet: the graph refresh writes the same rows in smaller steps."
+    },
+    {
+      "id": "D-0065",
+      "behaviour": "A sleep no longer holds the store's write lock for seconds at a time, so a `hippo remember`, a hook or a server request made during a nightly run goes through.",
+      "sources": [
+        "7c3259e77",
+        "#504",
+        "CHANGELOG 1.64.0 Fixed: A sleep no longer holds the store's write lock for seconds at a time, so a `hippo remember`, a hook or a server request made during a nightly run goes through."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0066",
+      "behaviour": "`hippo audit repair --apply` sets aside a derived bundle only when every part has a certain defect and every parent is automatic.",
+      "sources": [
+        "924463ab1",
+        "#498",
+        "CHANGELOG 1.64.0 Fixed: `hippo audit repair --apply` sets aside a derived bundle only when every part has a certain defect and every parent is automatic."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0067",
+      "behaviour": "A memory restored from an audit repair keeps the confidence it had, so a later repair judges it and can set it aside again.",
+      "sources": [
+        "924463ab1",
+        "#498",
+        "CHANGELOG 1.64.0 Fixed: A memory restored from an audit repair comes back verified,"
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0068",
+      "behaviour": "Recent context holds rows hippo wrote to the same check.",
+      "sources": [
+        "d345c69a7",
+        "#493",
+        "CHANGELOG 1.64.0 Fixed: Recent context holds rows hippo wrote to the same check."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0069",
+      "behaviour": "Two hippo processes writing to one store at once now take turns instead of failing with \"database is locked\".",
+      "sources": [
+        "dd1de11fb",
+        "#496",
+        "CHANGELOG 1.64.0 Fixed: Two hippo processes writing to one store at once now take turns instead of failing with \"database is locked\"."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0070",
+      "behaviour": "A memory queued twice for a dormant move binds one value per placeholder.",
+      "sources": [
+        "37cf38465",
+        "#475",
+        "CHANGELOG 1.63.0 Fixed: A memory queued twice for a dormant move binds one value per placeholder."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0071",
+      "behaviour": "Dead code and stale comments left by the long-function splits: the `--dry-run` value guard in `hippo invalidate`, an unused flag and variable in `hippo hook`, the unused max velocity in `hippo status`, a duplicate L2 tenant partition in `buildEntityProfiles`, two extra config loads per `getContext` call, and docs that sat above the wrong function or named old line numbers.",
+      "sources": [
+        "37cf38465",
+        "#475",
+        "CHANGELOG 1.63.0 Fixed: Dead code and stale comments left by the long-function splits:"
+      ],
+      "state": "notabug",
+      "reason": "Dead code and stale comments left by the long-function splits; no behaviour changed."
+    },
+    {
+      "id": "D-0072",
+      "behaviour": "The `Memory state:` line under `hippo context` describes the whole store, not just the rows a bounded read loads.",
+      "sources": [
+        "766ffbfc8",
+        "#440",
+        "CHANGELOG 1.61.0 Fixed: The `Memory state:` line under `hippo context` describes the whole store, not just the rows a bounded read loads."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0073",
+      "behaviour": "A busy store never fails a write that already committed.",
+      "sources": [
+        "ea578178a",
+        "#434",
+        "CHANGELOG 1.61.0 Fixed: A busy store never fails a write that already committed."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0074",
+      "behaviour": "New stores are owner-only on Linux and macOS.",
+      "sources": ["7f6555420", "#432", "CHANGELOG 1.61.0 Security: New stores are owner-only on Linux and macOS."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0075",
+      "behaviour": "A note with an email address no longer imports twice after an upgrade.",
+      "sources": [
+        "c438eec58",
+        "#408",
+        "CHANGELOG 1.59.0 Fixed: A note with an email address no longer imports twice after an upgrade."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0076",
+      "behaviour": "Sleep no longer mixes memories from different projects in a shared store.",
+      "sources": [
+        "b1cddaa13",
+        "#407",
+        "CHANGELOG 1.59.0 Fixed: Sleep no longer mixes memories from different projects in a shared store."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0077",
+      "behaviour": "A corrupt `embeddings.json` no longer wipes every vector.",
+      "sources": [
+        "c0da787f0",
+        "#382",
+        "CHANGELOG 1.58.0 Fixed: A corrupt `embeddings.json` no longer wipes every vector."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0078",
+      "behaviour": "Context recall and CLI recall no longer write query text into the audit log.",
+      "sources": [
+        "77701a661",
+        "#356",
+        "CHANGELOG 1.54.0 Security: Context recall and CLI recall no longer write query text into the audit log."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0079",
+      "behaviour": "Sleep, dedupe and `hippo audit --fix` no longer delete a memory that backs a decision, incident, prediction, process, policy, skill, project brief or customer note.",
+      "sources": [
+        "7342186a0",
+        "#348",
+        "CHANGELOG 1.53.1 Fixed: Sleep, dedupe and `hippo audit --fix` no longer delete a memory that backs a decision, incident, prediction, process, policy, skill, project brief or customer note."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0080",
+      "behaviour": "`hippo supersede` keeps the old memory's project and session.",
+      "sources": [
+        "34f165f9d",
+        "#341",
+        "CHANGELOG 1.53.0 Fixed: `hippo supersede` keeps the old memory's project and session."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0081",
+      "behaviour": "`hippo sleep` keeps both versions of a fact until one is retired.",
+      "sources": [
+        "5732b54da",
+        "#323",
+        "CHANGELOG 1.52.9 Fixed: `hippo sleep` keeps both versions of a fact until one is retired.",
+        "CHANGELOG 1.52.9 Fixed: A retired version leaves the merged rows that hold it.",
+        "CHANGELOG 1.52.9 Fixed: Recall and context show a merged row, not the memories it holds.",
+        "CHANGELOG 1.52.9 Fixed: Merged rows written before this release keep their old text, except a rejected value they hold in full: `hippo reject` takes it out at once, live or dormant, and a value rejected before this release l"
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0082",
+      "behaviour": "Learning, import, capture and sharing no longer skip a changed value as a copy of the old one; only tool-failure capture still does, on purpose.",
+      "sources": [
+        "5732b54da",
+        "#323",
+        "CHANGELOG 1.52.9 Fixed: Learning, import, capture and sharing no longer skip a changed value as a copy of the old one; only tool-failure capture still does, on purpose."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0083",
+      "behaviour": "Decisions, incidents, policies and the other objects no longer fade faster than ordinary memories.",
+      "sources": [
+        "3b8e3be37",
+        "#289",
+        "CHANGELOG 1.52.7 Fixed: Decisions, incidents, policies and the other objects no longer fade faster than ordinary memories."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0084",
+      "behaviour": "A quarantined row can no longer be shared to the global store",
+      "sources": [
+        "68460d5fe",
+        "#251",
+        "CHANGELOG 1.50.0 Security: A quarantined row can no longer be shared to the global store"
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0085",
+      "behaviour": "Derived memories keep the scope of their sources.",
+      "sources": ["a55837675", "#247", "CHANGELOG 1.49.0 Security: Derived memories keep the scope of their sources."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0086",
+      "behaviour": "A private scope written in mixed case (`Slack:Private:C1`) is now hidden everywhere.",
+      "sources": [
+        "a55837675",
+        "#247",
+        "CHANGELOG 1.49.0 Security: A private scope written in mixed case (`Slack:Private:C1`) is now hidden everywhere."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0087",
+      "behaviour": "A member key can no longer read a private scope by naming it.",
+      "sources": [
+        "687abc366",
+        "CHANGELOG 1.46.0 Security: A member key can no longer read a private scope by naming it."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0088",
+      "behaviour": "A recall no longer writes back the copy it read.",
+      "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: A recall no longer writes back the copy it read."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0089",
+      "behaviour": "HTTP recall skips superseded memories.",
+      "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: HTTP recall skips superseded memories."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0090",
+      "behaviour": "Recall finds the current memory even when its old versions match better.",
+      "sources": [
+        "3e0733dba",
+        "#225",
+        "CHANGELOG 1.45.0 Fixed: Recall finds the current memory even when its old versions match better."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0091",
+      "behaviour": "`hippo sleep --dry-run` writes nothing.",
+      "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: `hippo sleep --dry-run` writes nothing."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0092",
+      "behaviour": "Sleep never builds a new memory from a superseded one.",
+      "sources": [
+        "3e0733dba",
+        "#225",
+        "CHANGELOG 1.45.0 Fixed: Sleep never builds a new memory from a superseded one."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0093",
+      "behaviour": "Sleep no longer gets stuck on a decayed raw memory.",
+      "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: Sleep no longer gets stuck on a decayed raw memory."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0094",
+      "behaviour": "Sleep no longer deletes pinned memories.",
+      "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: Sleep no longer deletes pinned memories."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0095",
+      "behaviour": "Sleep's final write no longer undoes changes made while it ran.",
+      "sources": [
+        "3e0733dba",
+        "#225",
+        "CHANGELOG 1.45.0 Fixed: Sleep's final write no longer undoes changes made while it ran."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0096",
+      "behaviour": "`sleep --dry-run` previews every delete.",
+      "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: `sleep --dry-run` previews every delete."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0097",
+      "behaviour": "`remember` honours `defaultHalfLifeDays`.",
+      "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: `remember` honours `defaultHalfLifeDays`."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0098",
+      "behaviour": "Two hippo processes no longer lose each other's embeddings.",
+      "sources": [
+        "6ce7e4dac",
+        "#221",
+        "CHANGELOG 1.45.0 Fixed: Two hippo processes no longer lose each other's embeddings."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0099",
+      "behaviour": "A failed mirror write no longer reports a saved change as failed.",
+      "sources": [
+        "6ce7e4dac",
+        "#221",
+        "CHANGELOG 1.45.0 Fixed: A failed mirror write no longer reports a saved change as failed."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0100",
+      "behaviour": "Reads no longer write files.",
+      "sources": ["6ce7e4dac", "#221", "CHANGELOG 1.45.0 Fixed: Reads no longer write files."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0101",
+      "behaviour": "An older hippo stops when a newer one upgrades the store under it.",
+      "sources": [
+        "6ce7e4dac",
+        "#221",
+        "CHANGELOG 1.45.0 Fixed: An older hippo stops when a newer one upgrades the store under it."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0102",
+      "behaviour": "A broken full-text index says so.",
+      "sources": ["6ce7e4dac", "#221", "CHANGELOG 1.45.0 Fixed: A broken full-text index says so."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0103",
+      "behaviour": "Several processes opening a store that does not exist yet crashed with `database is locked`.",
+      "sources": [
+        "ddf972bd6",
+        "#180",
+        "CHANGELOG 1.38.10 Fixed: Several processes opening a store that does not exist yet crashed with `database is locked`."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0104",
+      "behaviour": "`hippo stats` counters lost increments under concurrency, and a write to one counter could roll back another.",
+      "sources": [
+        "3d723d5bf",
+        "#178",
+        "CHANGELOG 1.38.9 Fixed: `hippo stats` counters lost increments under concurrency, and a write to one counter could roll back another."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0105",
+      "behaviour": "`database is locked` on ordinary opens had two independent causes, and the one named in the 1.38.3 follow-up was not either of the ones we had guessed.",
+      "sources": [
+        "ccfece3c4",
+        "#172",
+        "CHANGELOG 1.38.4 Fixed: `database is locked` on ordinary opens had two independent causes, and the one named in the 1.38.3 follow-up was not either of the ones we had guessed."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0106",
+      "behaviour": "`hippo context` no longer crashes on a store missing a continuity table.",
+      "sources": [
+        "2d6eb0474",
+        "#160",
+        "CHANGELOG 1.38.1 Fixed: `hippo context` no longer crashes on a store missing a continuity table."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0107",
+      "behaviour": "Recall is now deterministic across fresh ingests of identical data.",
+      "sources": [
+        "d325cf1b3",
+        "#127",
+        "CHANGELOG 1.26.0 Fixed: Recall is now deterministic across fresh ingests of identical data.",
+        "CHANGELOG 1.26.0 Fixed: Deterministic tie-breaking in recall ranking"
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0108",
+      "behaviour": "Private rows can no longer starve admitted rows out of the recall candidate window.",
+      "sources": [
+        "f20d9e973",
+        "#123",
+        "CHANGELOG 1.25.0 Fixed: Private rows can no longer starve admitted rows out of the recall candidate window."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0109",
+      "behaviour": "`assemble.totalRaw` is now scope-aware unbounded count when truncated",
+      "sources": [
+        "7f3754b44",
+        "036da6766",
+        "CHANGELOG 1.6.3 Fixed: `assemble.totalRaw` is now scope-aware unbounded count when truncated",
+        "CHANGELOG 1.6.1 Fixed: `assemble.totalRaw` is now post-scope-filter."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0110",
+      "behaviour": "`loadSessionRawMemories` cap returns NEWEST rows.",
+      "sources": ["a9f40d2c5", "CHANGELOG 1.6.2 Fixed: `loadSessionRawMemories` cap returns NEWEST rows."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0111",
+      "behaviour": "`loadSessionRawMemories` row cap.",
+      "sources": ["036da6766", "CHANGELOG 1.6.1 Fixed: `loadSessionRawMemories` row cap."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0112",
+      "behaviour": "P0: Rollback guard now enforced.",
+      "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Rollback guard now enforced."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0113",
+      "behaviour": "P0: Comment-deletion atomicity.",
+      "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Comment-deletion atomicity."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0114",
+      "behaviour": "P0: Idempotency key now bridges backfill and webhook.",
+      "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Idempotency key now bridges backfill and webhook."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0115",
+      "behaviour": "DLQ replay actually replays.",
+      "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: DLQ replay actually replays."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0116",
+      "behaviour": "Backfill HWM stays put on capped streams.",
+      "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: Backfill HWM stays put on capped streams."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0117",
+      "behaviour": "Backfill issues HWM advances past skipped PRs.",
+      "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: Backfill issues HWM advances past skipped PRs."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0118",
+      "behaviour": "`promote()` promotes a memory to global without checking that it belongs to ctx.tenantId, and `authCreate` takes the tenant from the request body, so a caller can act on another tenant.",
+      "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Cross-tenant authorization:"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0119",
+      "behaviour": "Two concurrent `supersede()` calls that both read the old memory before either writes each store a live replacement, and the last write wins the old memory's one `superseded_by` link, so one replacement stays live outside the chain.",
+      "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Supersede CAS race:"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0120",
+      "behaviour": "An MCP outcome from one client changes the memories another client recalled, because every client shares one `lastRecalledIds` set.",
+      "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: MCP cross-tenant outcome poisoning:"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0121",
+      "behaviour": "archiveRaw leaves no orphaned mirrors.",
+      "sources": ["b7df0cc87", "#17", "CHANGELOG 0.37.0 Fixed: archiveRaw leaves no orphaned mirrors."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0122",
+      "behaviour": "Audit-log tenant attribution: `audit()` helper now uses the entry's tenant_id instead of HIPPO_TENANT env (latent bug, exposed during A1 refactor).",
+      "sources": [
+        "ea155d6c4",
+        "#16",
+        "d69d470c3",
+        "#15",
+        "CHANGELOG 0.36.0 Fixed: Audit-log tenant attribution: `audit()` helper now uses the entry's tenant_id instead of HIPPO_TENANT env (latent bug, exposed during A1 refactor).",
+        "CHANGELOG 0.35.0 Fixed: `archiveRawMemory` audit event now uses the row's tenant_id, not the operator's env."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0123",
+      "behaviour": "api.archiveRaw and api.forget now enforce tenant scope: cross-tenant access returns \"memory not found\" rather than affecting another tenant's row.",
+      "sources": [
+        "ea155d6c4",
+        "#16",
+        "CHANGELOG 0.36.0 Fixed: api.archiveRaw and api.forget now enforce tenant scope: cross-tenant access returns \"memory not found\" rather than affecting another tenant's row."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0124",
+      "behaviour": "bigint-safe JSON serialization for audit metadata (mirrors the raw-archive pattern).",
+      "sources": [
+        "d69d470c3",
+        "#15",
+        "CHANGELOG 0.35.0 Fixed: bigint-safe JSON serialization for audit metadata (mirrors the raw-archive pattern)."
+      ],
+      "state": "listed"
+    },
+    {
+      "id": "D-0125",
+      "behaviour": "FTS leak in `archiveRawMemory`.",
+      "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: FTS leak in `archiveRawMemory`."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0126",
+      "behaviour": "NULL-kind trigger bypass.",
+      "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: NULL-kind trigger bypass."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0127",
+      "behaviour": "`archiveRawMemory` transaction safety.",
+      "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: `archiveRawMemory` transaction safety."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0128",
+      "behaviour": "Non-atomic embedding writes.",
+      "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: Non-atomic embedding writes."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0129",
+      "behaviour": "FTS5/LIKE query injection.",
+      "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: FTS5/LIKE query injection."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0130",
+      "behaviour": "Recursive DB open in `appendSessionEvent`.",
+      "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: Recursive DB open in `appendSessionEvent`."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0131",
+      "behaviour": "Legacy import not transactional.",
+      "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: Legacy import not transactional."],
+      "state": "listed"
+    },
+    {
+      "id": "D-0132",
+      "behaviour": "send the LLM passes to your own OpenAI-compatible endpoint",
+      "sources": ["e1f6c833c", "#1290"],
+      "state": "notabug",
+      "reason": "A feature. Its one Security bullet, a key that cannot be a header, names LLM-client behaviour, not store or entry behaviour."
+    },
+    {
+      "id": "D-0133",
+      "behaviour": "let a server gate the project a member writes under",
+      "sources": ["090a5536f", "#1277"],
+      "state": "notabug",
+      "reason": "A feature with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0134",
+      "behaviour": "GitHub Enterprise Server host for the GitHub connector",
+      "sources": ["51c74c33d", "#1275"],
+      "state": "notabug",
+      "reason": "A feature. Its one Security bullet, backfill keeps the token on the configured server, names GitHub connector behaviour, not store or entry behaviour."
+    },
+    {
+      "id": "D-0135",
+      "behaviour": "pinnedInject.excludeTags leaves tagged rows out of the hook",
+      "sources": ["0402d3daa", "#1183"],
+      "state": "notabug",
+      "reason": "A feature with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0136",
+      "behaviour": "Some memory-row readers treat a blank superseded_by as a live row while recall search and the supersede guard treat it as superseded.",
+      "sources": ["e241d7d40", "#1176"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0137",
+      "behaviour": "send taught rules at Claude Code session start",
+      "sources": ["798cee964", "#1141"],
+      "state": "notabug",
+      "reason": "A feature with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0138",
+      "behaviour": "renumber 3.0 migrations v60-v64 to v57-v61 so the line has no gap",
+      "sources": ["1bfac7632"],
+      "state": "notabug",
+      "reason": "Renumbers the five 3.0 migrations and their tests so the line has no gap; it names no wrong behaviour."
+    },
+    {
+      "id": "D-0139",
+      "behaviour": "1020r tail-c lane, twins, shared hash, eval switches",
+      "sources": ["53fa1dbf7", "#1117"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0140",
+      "behaviour": "1020r tail-b lane, probe rows and store seams",
+      "sources": ["4d505c756", "#1115"],
+      "state": "notabug",
+      "reason": "A refactor. The fix in its body is the published-tier walk in the test tooling, not store or entry behaviour."
+    },
+    {
+      "id": "D-0141",
+      "behaviour": "1020r port lane P4-P5, local tier and port cleanup",
+      "sources": ["dc78341e9", "#1109"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0142",
+      "behaviour": "hippo.db local tier on workers, quarantine first (P1-P3)",
+      "sources": ["551802c7c", "#1108"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0143",
+      "behaviour": "1020r rows lane, the 1020h code-quality rows",
+      "sources": ["d0829784b", "#1107"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0144",
+      "behaviour": "remove the physics ranking engine",
+      "sources": ["a354047c9", "#1106"],
+      "state": "notabug",
+      "reason": "Removes the physics ranking engine; the migration runs the same DDL. It names no store or entry defect."
+    },
+    {
+      "id": "D-0145",
+      "behaviour": "Session assemble applied the scope rule after its row cap instead of in SQL before it.",
+      "sources": ["b035eb0de", "#1097"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0146",
+      "behaviour": "split packed api, domain and base files (1020p-size-a, phases A and B)",
+      "sources": ["7832a4aad", "#1086"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0147",
+      "behaviour": "split large surface and store files (1020p-size-b)",
+      "sources": ["396bbe083", "#1087"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0148",
+      "behaviour": "api code names the store groups it uses (1020p-port)",
+      "sources": ["2491358e8", "#1090"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0149",
+      "behaviour": "Spool replay could take over a lock it judged stale instead of holding an OS file lock that dies with its holder.",
+      "sources": ["79d79f003", "#1085"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0150",
+      "behaviour": "gates on standard tools, code off the gate limits (1020n-shape)",
+      "sources": ["cdeaf1846", "#1080"],
+      "state": "notabug",
+      "reason": "Formatting and gate tooling only; no store or entry behaviour changed."
+    },
+    {
+      "id": "D-0151",
+      "behaviour": "every hippo.db open takes explicit inputs (n-db)",
+      "sources": ["9fe724592", "#1082"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0152",
+      "behaviour": "split memory model, one StrengthModel and injected clock",
+      "sources": ["f457ba189", "#1078"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0153",
+      "behaviour": "close the 1020g code-quality and testing sweep",
+      "sources": ["9c23db6c5", "#1076"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0154",
+      "behaviour": "trigram substring index, bounded reads, store runtime",
+      "sources": ["f47079ad0", "#1077"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. Its one behaviour fix, the store folders that writers made with the default mode before the first open, is row D-0207."
+    },
+    {
+      "id": "D-0155",
+      "behaviour": "per-start serve key replaces keyless local mode",
+      "sources": ["1a6fe0953", "#1075"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0156",
+      "behaviour": "one CLI write path, plus the single-reviewer sweep",
+      "sources": ["3f4eb489c", "#1072"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0157",
+      "behaviour": "sleep decides in src/domain, the store reads and writes",
+      "sources": ["9a6fb27af", "#1062"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0158",
+      "behaviour": "surface reaches use cases through api, spool IO moves to infra",
+      "sources": ["14a5984f0", "#1058"],
+      "state": "notabug",
+      "reason": "A refactor. Its one bullet, the OpenCode session-end log, names surface behaviour, not store or entry behaviour."
+    },
+    {
+      "id": "D-0159",
+      "behaviour": "The memory store scored outcomes without its loss-aversion rules, and the two stores audited prediction saves and closes by different rules.",
+      "sources": ["f57389c8c", "#1055"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0160",
+      "behaviour": "1020k reliability and security rows (no API change)",
+      "sources": ["35d6e95e3", "#1053"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0161",
+      "behaviour": "one helper per repeated rule, named constants",
+      "sources": ["6f90f2dd5", "#1043"],
+      "state": "notabug",
+      "reason": "Shared helpers, named constants and stale comment paths; it names no store or entry defect."
+    },
+    {
+      "id": "D-0162",
+      "behaviour": "dashboard lists, static map, contextGet probe, INFO rows",
+      "sources": ["2479a3208", "#1045"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0163",
+      "behaviour": "reliability rows, embed-lock break and per-db embed queue",
+      "sources": ["443e4ac07", "#1031"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0164",
+      "behaviour": "no SQLite names above the store, and the 1020h CQ fixes",
+      "sources": ["9fb61f2b0", "#1027"],
+      "state": "notabug",
+      "reason": "A refactor of SQL helpers and the 1020h code-quality rows; it names no store or entry defect."
+    },
+    {
+      "id": "D-0165",
+      "behaviour": "camelCase every MemoryEntry field",
+      "sources": ["fcb80ece5", "#981"],
+      "state": "notabug",
+      "reason": "Renames every MemoryEntry field to camelCase while each wire format keeps its keys; it names no store or entry defect."
+    },
+    {
+      "id": "D-0166",
+      "behaviour": "batch paths page, reindex stages, mirrors defer (1020d P5)",
+      "sources": ["546b9e54d", "#979"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0167",
+      "behaviour": "1020d hardening, nine classes (R1 to R6, S1, S2, P1)",
+      "sources": ["c74b4118f", "#978"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0168",
+      "behaviour": "error paths and tests check what they claim (1020d L5)",
+      "sources": ["27f8c525c", "#970"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0169",
+      "behaviour": "close duplication, dead-code and label rows (1020r)",
+      "sources": ["45e4ae20b", "#967"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0170",
+      "behaviour": "one typed entry per recall ranker",
+      "sources": ["5573b6efc", "#966"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0171",
+      "behaviour": "format code with oxfmt at width 120 and check it in CI",
+      "sources": ["2e5ff6d0b", "#965"],
+      "state": "notabug",
+      "reason": "Formatting with oxfmt. Its one bullet, an unknown tool name is counted, names agent-memory behaviour, not store or entry behaviour."
+    },
+    {
+      "id": "D-0172",
+      "behaviour": "Context owns config; MCP recall and session end in the api",
+      "sources": ["73370c0c9", "#963"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0173",
+      "behaviour": "built-in routes run their SQLite off the server thread",
+      "sources": ["076679bc2", "#957"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0174",
+      "behaviour": "dashboard through the store port and api, cookie MAC",
+      "sources": ["8b1369aee", "#956"],
+      "state": "notabug",
+      "reason": "A refactor of the dashboard onto the store port, with a cookie MAC for the dashboard; it names no store or entry defect."
+    },
+    {
+      "id": "D-0175",
+      "behaviour": "store port owns its types, one file per group",
+      "sources": ["32445086b", "#951"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0176",
+      "behaviour": "keep the cause of caught errors in reliability paths",
+      "sources": ["569165d5e", "#933"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0177",
+      "behaviour": "domain code takes config from its caller",
+      "sources": ["f3e230a88", "#921"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0178",
+      "behaviour": "DLQ statement helpers stay private to the mapper",
+      "sources": ["ad002867a", "#896"],
+      "state": "notabug",
+      "reason": "Makes four DLQ statement helpers private to their mapper so the test-only export check passes; no behaviour changed."
+    },
+    {
+      "id": "D-0179",
+      "behaviour": "caught errors keep fields; deadline aborts queued work",
+      "sources": ["fe4867c51", "#892"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0180",
+      "behaviour": "named thresholds, one DLQ mapper, one defineRoute return",
+      "sources": ["f16a6426a", "#888"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0181",
+      "behaviour": "FTS candidate reads, one quality-repair read, coalesced stats",
+      "sources": ["bbd41747d", "#887"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0182",
+      "behaviour": "sleep core reads and writes through LocalFiles",
+      "sources": ["ccfdfb8d6", "#889"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0183",
+      "behaviour": "background tasks log their failures",
+      "sources": ["e06e18b22", "#877"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0184",
+      "behaviour": "no silent embed, pidfile or worker failures",
+      "sources": ["bf9e504ed", "#817"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0185",
+      "behaviour": "api, MCP and server code no longer reach into src/db",
+      "sources": ["078f68490", "#792"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0186",
+      "behaviour": "log the failures that were silent",
+      "sources": ["a4db40ca9", "#767"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0187",
+      "behaviour": "test-only export check ignores comments",
+      "sources": ["5904a605c", "#755"],
+      "state": "notabug",
+      "reason": "The defect was in the check-test-only-exports script. The area change removes exports that had no production caller."
+    },
+    {
+      "id": "D-0188",
+      "behaviour": "load the local embedder in test runners and run its tests in CI",
+      "sources": ["f7dc6b8c4", "#724"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0189",
+      "behaviour": "budget the recall's query embedding and surface late failures",
+      "sources": ["6c8fa71f5", "#728"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0190",
+      "behaviour": "page the embedding backfill and prepare card statements once",
+      "sources": ["e15eda8b2", "#727"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0191",
+      "behaviour": "move the last CLI store writes behind the api",
+      "sources": ["cf0f0af10", "#722"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0192",
+      "behaviour": "close five reliability gaps in spawn, fetch, write and logs",
+      "sources": ["7145aa11c", "#719"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0193",
+      "behaviour": "name the raw-row delete refusal with a typed error",
+      "sources": ["e7ac1e620", "#718"],
+      "state": "notabug",
+      "reason": "Names the raw-row delete refusal with a typed error, so callers test instanceof instead of text; the refusal itself did not change."
+    },
+    {
+      "id": "D-0194",
+      "behaviour": "keep the cause when an error is logged or a read fails",
+      "sources": ["876579180", "#700"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0195",
+      "behaviour": "refuse % in the cron path and cap reranker reply size",
+      "sources": ["381b540ce", "#698"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0196",
+      "behaviour": "share the conflict column list and fix stale tool text",
+      "sources": ["92880e604", "#697"],
+      "state": "notabug",
+      "reason": "A refactor. The fix is stale hippo_outcome tool text, which names MCP behaviour, not store or entry behaviour."
+    },
+    {
+      "id": "D-0197",
+      "behaviour": "split the last long src functions, enforce 50 lines",
+      "sources": ["e1f2b268e", "#685"],
+      "state": "notabug",
+      "reason": "Splits long functions under the 50-line limit. Its one bullet, hippo init on Windows, names CLI behaviour, not store or entry behaviour."
+    },
+    {
+      "id": "D-0198",
+      "behaviour": "record compaction boundaries in the delivery ledger (Z10 2a)",
+      "sources": ["b937808b4", "#645"],
+      "state": "notabug",
+      "reason": "A feature with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0199",
+      "behaviour": "read worker error text through errorMessage",
+      "sources": ["6e70725fd", "#638"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0200",
+      "behaviour": "log dropped ledger errors, add /ready, answer malformed MCP frames, bound scheduler calls",
+      "sources": ["5ee55d7ef", "#621"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0201",
+      "behaviour": "bound the write and learn paths' store reads",
+      "sources": ["13545b185", "#542"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0202",
+      "behaviour": "route CLI recall and explain through retrieve",
+      "sources": ["08bc50ff6", "#549"],
+      "state": "notabug",
+      "reason": "A refactor with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0203",
+      "behaviour": "recall reads and writes through HippoStore (E12 steps 1-5)",
+      "sources": ["5e71e6d31", "#515"],
+      "state": "notabug",
+      "reason": "A feature. The fix in its body is an npm audit finding in the ui package, not store or entry behaviour."
+    },
+    {
+      "id": "D-0204",
+      "behaviour": "uninstall removes only hippo's own Claude Code hook handlers",
+      "sources": ["6f2f2238c", "#499"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0205",
+      "behaviour": "skip schema DDL and FTS counts when the store is current",
+      "sources": ["34e3e0dac", "#482"],
+      "state": "notabug",
+      "reason": "A performance change with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0206",
+      "behaviour": "name projects by project file, origin remote, then folder",
+      "sources": ["237954284", "#483"],
+      "state": "notabug",
+      "reason": "A feature with no Fixed or Security bullet that names store or entry behaviour. The frozen search matched a fix word in its body, and its subject and body name no store or entry defect."
+    },
+    {
+      "id": "D-0207",
+      "behaviour": "Hook, capture, session, spool, dashboard-url and backup writes make `~/.hippo` or a project `.hippo` with the default mode before the store's first open, so the open-time mode check warns on every later open.",
+      "sources": ["f47079ad0", "#1077"],
+      "state": "listed"
     }
   ],
   "intake": [
@@ -54,6 +1721,25 @@
         "changelog.d/fix-delivery-hold-in-write.md: A GitHub push whose lesson write fails holds nothing."
       ],
       "state": "listed"
+    },
+    {
+      "id": "DI-0003",
+      "behaviour": "load CLI modules per verb so --version and --help start fast",
+      "sources": ["2dc661779", "#1356"],
+      "state": "notabug",
+      "reason": "A performance change. The search matched \"fix review findings\" in its body, and its area change moves one import in worker-ops.ts to its own module with no behaviour change."
+    },
+    {
+      "id": "DI-0004",
+      "behaviour": "The duplicate-candidate sort in sleep (`byCreatedThenId` in `listDuplicateCandidates`) returns 1 when a row is compared with itself, so its comparator is not a total order.",
+      "sources": [
+        "cf63f6f3a",
+        "#1368",
+        "changelog.d/fix-created-then-id-order.md: The duplicate-candidate sort in sleep now compares a row with itself as equal, so its comparator is a total order."
+      ],
+      "state": "proved",
+      "test": "tests/invariants/sort-total-order.test.ts",
+      "plant": "tests/property/plants/DI-0004.patch"
     }
   ]
 }

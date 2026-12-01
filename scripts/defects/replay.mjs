@@ -184,7 +184,7 @@ function judge(report, plant, phase) {
   const failed = checked.find((test) => test.status === 'failed');
   if (failed && phase === 'plant') return judgePlantFailure(failed, plant);
   if (failed) return { result: 'FAIL', detail: counterexampleOf(failed.failureMessages) };
-  const skipped = checked.find((test) => test.status !== 'passed');
+  const skipped = pinned.find((test) => test.status !== 'passed');
   return skipped
     ? setup('setup', `test "${skipped.title}" ${skipped.status}, not run`)
     : { result: 'PASS', detail: '' };

@@ -25,5 +25,212 @@
     "assertion": "is refused and leaves the holder row as it was, for any two tenants",
     "failure": "expected function to throw an error, but it didn't",
     "build": "none"
+  },
+  {
+    "id": "D-0004",
+    "patch": "tests/property/plants/D-0004.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/base-conformance.test.ts",
+    "assertion": "returns each tenant row a list of any length names, once, in the by-id order",
+    "failure": "expected [] to deeply equal [",
+    "build": "none"
+  },
+  {
+    "id": "D-0005",
+    "patch": "tests/property/plants/D-0005.patch",
+    "files": ["src/store/sqlite/connectors/connector-writes.ts"],
+    "owner": "tests/connectors/connector-writes-conformance.test.ts",
+    "assertion": "answers written to the first write of a key and duplicate with its id to every later one, held or not",
+    "failure": "to deeply equal { outcome: 'duplicate'",
+    "build": "none"
+  },
+  {
+    "id": "D-0006",
+    "patch": "tests/property/plants/D-0006.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/delete-entry-tenant.test.ts",
+    "assertion": "removes a row exactly when the tenant it acts for holds it, for any rows and tenants",
+    "failure": "to deeply equal null",
+    "build": "none"
+  },
+  {
+    "id": "D-0007",
+    "patch": "tests/property/plants/D-0007.patch",
+    "files": ["src/store/sqlite/connectors/dlq.ts"],
+    "owner": "tests/connectors/github-dlq.test.ts",
+    "assertion": "answers and counts a retry on a parked row for its own tenant only, for any rows and callers",
+    "failure": "] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "D-0008",
+    "patch": "tests/property/plants/D-0008.patch",
+    "files": ["src/store/sqlite/runtime/open.ts"],
+    "owner": "tests/store/store-file-shapes.process.test.ts",
+    "assertion": "open a store that is not built yet, twice, with its one legacy memory and the files left as written",
+    "failure": "Cannot read properties of null",
+    "build": "dist"
+  },
+  {
+    "id": "D-0009",
+    "patch": "tests/property/plants/D-0009.patch",
+    "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
+    "owner": "tests/core/compaction-spool-reimport.test.ts",
+    "assertion": "keep one record per key, and each import of a key answers the first record of that key",
+    "failure": "to deeply equal [ 'cmp_",
+    "build": "none"
+  },
+  {
+    "id": "D-0010",
+    "patch": "tests/property/plants/D-0010.patch",
+    "files": ["src/store/sqlite/keys/auth.ts"],
+    "owner": "tests/store/store-api-key-defaults.test.ts",
+    "assertion": "is a member key unless asked for admin, and expires when asked or after the default days",
+    "failure": "expiresAt: null } to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0011",
+    "patch": "tests/property/plants/D-0011.patch",
+    "files": ["src/store/sqlite/sessions/sessions.ts"],
+    "owner": "tests/store/working-memory-buffer.test.ts",
+    "assertion": "shows each tenant only its own pushes after any pushes and clears in one scope",
+    "failure": "] to deeply equal [",
+    "build": "none"
+  },
+  {
+    "id": "D-0012",
+    "patch": "tests/property/plants/D-0012.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/entry/entry-writes-conformance.test.ts",
+    "assertion": "answers missing on exactly the rows the key may not read, whatever their scope and its grants",
+    "failure": "to deeply equal { answer: 'NotFoundError'",
+    "build": "none"
+  },
+  {
+    "id": "D-0013",
+    "patch": "tests/property/plants/D-0013.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/entry/entry-writes-conformance.test.ts",
+    "assertion": "changes a team row only for the member key that owns it, for any owners",
+    "failure": "to deeply equal { answer: 'ForbiddenError'",
+    "build": "none"
+  },
+  {
+    "id": "D-0014",
+    "patch": "tests/property/plants/D-0014.patch",
+    "files": ["src/store/sqlite/sessions/goals.ts"],
+    "owner": "tests/store/goal-lifecycle.test.ts",
+    "assertion": "change a goal only from the goal's own tenant, for any suspend, resume and complete",
+    "failure": "expected 'suspended' to be 'active'",
+    "build": "none"
+  },
+  {
+    "id": "D-0015",
+    "patch": "tests/property/plants/D-0015.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/graph/graph-forget-cleanup.test.ts",
+    "assertion": "a forget leaves exactly the rows a kept memory or an object backs, and the edges between them",
+    "failure": "to deeply equal { entities: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0016",
+    "patch": "tests/property/plants/D-0016.patch",
+    "files": ["src/store/sqlite/records/object-writes.ts"],
+    "owner": "tests/store/decisions-store.test.ts",
+    "assertion": "a save weakens the replaced and the named memory with it, or refuses whole when the name is not held, for any saves",
+    "failure": "to deeply equal { stale: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0017",
+    "patch": "tests/property/plants/D-0017.patch",
+    "files": ["src/base/memory/stale-mark.ts"],
+    "owner": "tests/store/decisions-store.test.ts",
+    "assertion": "a memory named by any number of saves is halved once, from any tier and with or without the tag",
+    "failure": "to deeply equal { halfLifeDays:",
+    "build": "none"
+  },
+  {
+    "id": "D-0018",
+    "patch": "tests/property/plants/D-0018.patch",
+    "files": ["src/base/memory/markdown.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "rebuild with the tier each names, observed for a bare or missing one, and skip the rest",
+    "failure": "to deeply equal { tiers: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0019",
+    "patch": "tests/property/plants/D-0019.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/store/shared-store-origin.test.ts",
+    "assertion": "a reach has a global target exactly when neither its config.json nor the transport marks it shared",
+    "failure": "to deeply equal { globalTarget: false",
+    "build": "none"
+  },
+  {
+    "id": "D-0020",
+    "patch": "tests/property/plants/D-0020.patch",
+    "files": ["src/store/sqlite/entries/set-aside.ts"],
+    "owner": "tests/agent-memories/agent-memories-sync-edges.process.test.ts",
+    "assertion": "a row that is pinned or a decision links to loses its tag and stays live when its note goes, any other goes dormant, and each link holds, for any notes",
+    "failure": "to deeply equal { live: [",
+    "build": "dist"
+  },
+  {
+    "id": "D-0021",
+    "patch": "tests/property/plants/D-0021.patch",
+    "files": ["src/base/memory/rule-replaces.ts"],
+    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
+    "failure": "to deeply equal { count: 2",
+    "build": "none"
+  },
+  {
+    "id": "D-0022",
+    "patch": "tests/property/plants/D-0022.patch",
+    "files": ["src/base/memory/rule-replaces.ts"],
+    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
+    "failure": "to deeply equal { count: 1",
+    "build": "none"
+  },
+  {
+    "id": "D-0023",
+    "patch": "tests/property/plants/D-0023.patch",
+    "files": ["src/surface/capture/extract.ts"],
+    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "assertion": "keeps any reply statement that names code with no rule word as an unpinned note",
+    "failure": "expected [ { pinned: true, rule: true",
+    "build": "none"
+  },
+  {
+    "id": "D-0024",
+    "patch": "tests/property/plants/D-0024.patch",
+    "files": ["src/store/sqlite/capture/captures.ts"],
+    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "assertion": "a rule replaces an unpinned held copy of its project, tagged or not, for any copy",
+    "failure": "to deeply equal { held: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0025",
+    "patch": "tests/property/plants/D-0025.patch",
+    "files": ["src/base/util/yaml.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "rebuilds with each tag read back whole, commas, quotes and scalar lookalikes included",
+    "failure": "to deeply equal { tags: [",
+    "build": "none"
+  },
+  {
+    "id": "DI-0004",
+    "patch": "tests/property/plants/DI-0004.patch",
+    "files": ["src/store/sqlite/consolidation/sleep-scans.ts"],
+    "owner": "tests/invariants/sort-total-order.test.ts",
+    "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
+    "failure": "] to deeply equal []",
+    "build": "none"
   }
 ]

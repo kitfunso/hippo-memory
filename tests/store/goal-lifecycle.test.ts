@@ -17,6 +17,7 @@ import {
 import { onHandle, sqliteStore } from '../_helpers/test-session.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { writeGoalRecallLog } from '../../src/store/sqlite/sessions/goals.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 describe('goal lifecycle', () => {
   let root: string;
@@ -128,5 +129,32 @@ describe('goal lifecycle', () => {
     await pushGoal(root, { ...ctx, goalName: 'd' });
     await resumeGoal(root, a.id);
     expect(await statusesOf()).toEqual(['completed', 'active', 'active', 'active']);
+  });
+});
+
+describe('goal moves from any tenant', () => {
+  it("change a goal only from the goal's own tenant, for any suspend, resume and complete", async () => {
+    const root = makeRoot('goal-tenants');
+    const goals = sqliteStore(root).goals;
+    const tenants = ['default', 'acme', 'globex'] as const;
+    const moves = new Map([
+      ['suspend active', 'suspended'],
+      ['resume suspended', 'active'],
+    ]);
+    const ops = arr(both(pick(tenants), pick(['suspend', 'resume', 'complete'] as const)), 1, 6);
+    let run = 0;
+    await forAll(0x1159, 25, both(pick(tenants), ops), async ([holder, list]) => {
+      const sessionId = `goal-run-${run++}`;
+      const goal = await goals.push(holder, { sessionId, goalName: 'ship it' });
+      let status: string = 'active';
+      for (const [actor, op] of list) {
+        if (op === 'complete') await goals.complete(actor, goal.id, {});
+        else await goals[op](actor, goal.id);
+        if (actor !== holder || status === 'completed') continue;
+        status = op === 'complete' ? 'completed' : (moves.get(`${op} ${status}`) ?? status);
+      }
+      const stored = (await goals.sessionGoals(holder, sessionId)).find((g) => g.id === goal.id);
+      expect(stored?.status).toBe(status);
+    });
   });
 });

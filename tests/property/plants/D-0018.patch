@@ -1,0 +1,22 @@
+diff --git a/src/base/memory/markdown.ts b/src/base/memory/markdown.ts
+index 0e913204f..63b6eef05 100644
+--- a/src/base/memory/markdown.ts
++++ b/src/base/memory/markdown.ts
+@@ -190,16 +190,7 @@ function scoringWireOf(
+ }
+ 
+ function confidenceOf(data: FrontmatterData): ConfidenceLevel {
+-  const given = data['confidence'];
+-  // This parser reads a bare `confidence:` line as '', so it counts as missing like null.
+-  const value = given === undefined || given === null || given === '' ? 'observed' : given;
+-  const text = String(value);
+-  if (isConfidenceLevel(text)) return text;
+-  throw new Error(
+-    `memory ${String(data['id'])}: unknown confidence ${JSON.stringify(value)}; ` +
+-      'use verified, observed, inferred or stale; the file stays on disk, ' +
+-      'and deleting hippo.db to rebuild is safe only before any new write',
+-  );
++  return (data['confidence'] as ConfidenceLevel) ?? 'observed';
+ }
+ 
+ function lineageWireOf(data: FrontmatterData, now: Date): LineageWire {
