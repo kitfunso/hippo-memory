@@ -14,7 +14,7 @@ import {
   cliInfra,
   cliLedgerReach,
   cliSyncOptions,
-  cliHost,
+  cliMachine,
 } from './api-context.js';
 import { detachedEmbedder } from '../../api/embeddings.js';
 import type { CaptureTarget } from '../capture/command.js';
@@ -28,7 +28,6 @@ import {
 } from '../../base/util/hook-payload.js';
 import { importAtSessionEnd } from '../../api/agent-memories.js';
 import type { HeldLog } from '../../api/session-end.js';
-import { currentMachine } from '../../infra/machine.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
 import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
@@ -57,7 +56,7 @@ export async function logSessionEndImport(
   transcriptPath: string | undefined,
 ): Promise<void> {
   try {
-    const sync = cliSyncOptions(tenantId, currentMachine(cliHost()));
+    const sync = cliSyncOptions(tenantId, cliMachine());
     const report = await importAtSessionEnd(process.cwd(), transcriptPath, sync);
     const line = summaryLine(report);
     if (line !== null) appendSessionEndCloseLog(logFile, line);

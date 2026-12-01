@@ -5,13 +5,12 @@ import * as fs from 'node:fs';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import { importForStore } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
 import { cliGlobalRoot } from './cli-runtime.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
 import * as api from '../../api/index.js';
-import { cliConfig, cliApiContext, cliStore, cliSyncOptions, cliHost } from './api-context.js';
+import { cliConfig, cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { saveVectorGraphFile } from '../open-store.js';
 import { sleepResultLines } from './sleep-render.js';
 import { sleepWasRefused } from '../../api/sleep/one-sleep.js';
@@ -139,10 +138,7 @@ async function learnBeforeSleep(
       }
     }
 
-    printAgentImport(
-      await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
-      '',
-    );
+    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())), '');
   }
 }
 

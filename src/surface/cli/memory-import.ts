@@ -5,7 +5,6 @@ import { isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { embedCoverage, memoryEmbedMissing } from '../../api/embeddings.js';
 import { importAtSessionEnd, importForStore } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
 import { detailLines } from '../../base/memory/agent-memory-report.js';
 import { withoutCaptureTags } from '../../base/memory/entry.js';
 import {
@@ -26,7 +25,7 @@ import {
   cliStoreBatch,
   cliSyncOptions,
   type CliContext,
-  cliHost,
+  cliMachine,
 } from './api-context.js';
 import { printError } from './output.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -286,7 +285,7 @@ async function importAgentMemories(
   tenantId: string,
   { useGlobal, dryRun }: { useGlobal: boolean; dryRun: boolean },
 ): Promise<void> {
-  const opts = cliSyncOptions(tenantId, currentMachine(cliHost()), { dryRun });
+  const opts = cliSyncOptions(tenantId, cliMachine(), { dryRun });
   // A folder without a store of its own imports as session end would there, so its notes are not
   // hidden.
   const report =

@@ -7,8 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
-import { cliApiContext, cliStore, cliSyncOptions, cliHost } from './api-context.js';
+import { cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { lastSleepAt } from '../../api/status.js';
 import { runDailyMaintenance } from './scheduler.js';
 import { listRegisteredWorkspaces } from '../../host/workspace-registry.js';
@@ -41,7 +40,7 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
   // into it.
   if (isInitialized(globalRoot)) await finishGlobalCompactions(globalRoot, tenantId);
   printAgentImport(
-    await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
+    await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())),
     '',
   );
   const workspaces = listRegisteredWorkspaces(globalRoot);

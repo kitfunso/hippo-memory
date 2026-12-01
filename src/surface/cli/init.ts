@@ -14,7 +14,7 @@ import { initMemoryStore } from '../../api/store-init.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
-import { cliApiContext, cliInitGlobal, cliSyncOptions, cliHost } from './api-context.js';
+import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import {
@@ -233,7 +233,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
   const embedderAdded = maybeInstallEmbedder(hippoHomeDir(), flags);
   const globalRoot = initGlobalFirst();
   const seedDays = numberFlag(flags, 'days') ?? SEED_DAYS_SCAN;
-  const machine = currentMachine(cliHost());
+  const machine = cliMachine();
   const agentImport = emptyReport();
   const learn = !boolFlag(flags, 'no-learn');
   const scan: RepoScan = { tenantId, globalRoot, seedDays, learn, machine, agentImport };
@@ -272,9 +272,7 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
     console.log('Initialized global Hippo store at', globalRoot);
   }
   if (!boolFlag(flags, 'no-learn')) {
-    printAgentImport(
-      await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
-    );
+    printAgentImport(await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())));
   }
 }
 
@@ -339,9 +337,7 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
 
   // Every run, not only the first: an agent's notes change between inits.
   if (learn) {
-    printAgentImport(
-      await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine(cliHost()))),
-    );
+    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
   }
 }
 

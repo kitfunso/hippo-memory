@@ -8,8 +8,7 @@ import { installOpencodePlugin, resolveOpencodePluginPath } from '../hooks-insta
 import { copilotPaths, installCopilot, isCopilotCliPresent } from '../hooks-install/copilot.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
-import { cliSyncOptions, cliHost } from './api-context.js';
+import { cliSyncOptions, cliMachine } from './api-context.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import {
@@ -96,7 +95,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
     console.log('');
     const imported = await importUserMemories(
       globalRoot,
-      cliSyncOptions(tenantId, currentMachine(cliHost()), { dryRun }),
+      cliSyncOptions(tenantId, cliMachine(), { dryRun }),
     );
     printAgentImport(imported, dryRun ? '[dry-run] ' : '');
   }

@@ -4,12 +4,11 @@ import { isClaudeMemoryNote } from '../../../api/agent-memories.js';
 import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { processHomes } from '../../../host/agent-homes.js';
-import { currentMachine } from '../../../infra/machine.js';
 import { defaultNoteWrittenLogPath } from '../../hooks-install/rules/shared.js';
 import { readHookStdin } from '../stdin.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
 import { startNoteImport } from './note-import-worker.js';
-import { cliHost } from '../api-context.js';
+import { cliMachine } from '../api-context.js';
 
 /** What a Write or Edit payload names: the file written and the session it came from. */
 interface WrittenFile {
@@ -33,7 +32,7 @@ export async function handleNoteWritten({ flags }: CommandContext): Promise<void
   try {
     const { text } = await readHookStdin();
     const written = writtenFile(text);
-    if (written === null || !isClaudeMemoryNote(written.file, currentMachine(cliHost()))) return;
+    if (written === null || !isClaudeMemoryNote(written.file, cliMachine())) return;
     startNoteImport({
       from: 'note-written',
       transcriptPath: written.transcriptPath,
