@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { objectById } from '../../src/domain/objects/lifecycle.js';
+import { closeObject, objectById, listObjects } from '../../src/domain/objects/lifecycle.js';
+import { CLI_ACTOR } from '../../src/base/scope/actor.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import {
   PROCESS,
@@ -45,6 +47,42 @@ describe('processes store (first-class object)', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('loadProcesses status filter; status active excludes non-active', async () => {
+    const a = await cliSave(home, 'default', PROCESS, {
+      processName: 'active-1',
+      steps: ['a'],
+    });
+    const b = await cliSave(home, 'default', PROCESS, {
+      processName: 'to-supersede',
+      steps: ['b'],
+    });
+    const c = await cliSave(home, 'default', PROCESS, {
+      processName: 'to-close',
+      steps: ['c'],
+    });
+    await cliSave(home, 'default', PROCESS, {
+      processName: 'to-supersede',
+      steps: ['b', 'b2'],
+      supersedesProcessId: b.id,
+    });
+    await closeObject(objectsAt(home), PROCESS, { tenantId: 'default', id: c.id, actor: CLI_ACTOR, now: evalNow() });
+
+    const active = await listObjects(objectsAt(home), PROCESS, 'default', { status: 'active' });
+    expect(active.every((x) => x.status === 'active')).toBe(true);
+    expect(active.some((x) => x.id === a.id)).toBe(true);
+    expect(active.some((x) => x.id === b.id)).toBe(false);
+    expect(active.some((x) => x.id === c.id)).toBe(false);
+
+    expect((await listObjects(objectsAt(home), PROCESS, 'default', { status: 'superseded' })).map((x) => x.id)).toEqual(
+      [b.id],
+    );
+    expect((await listObjects(objectsAt(home), PROCESS, 'default', { status: 'closed' })).map((x) => x.id)).toEqual([
+      c.id,
+    ]);
+    // a (active), b (superseded), c (closed), b-v2 (active) = 4 total rows.
+    expect((await listObjects(objectsAt(home), PROCESS, 'default', {})).length).toBe(4);
   });
 
   it('steps validation: rejects non-array / non-string / empty / cap breaches; trims-then-stores', async () => {

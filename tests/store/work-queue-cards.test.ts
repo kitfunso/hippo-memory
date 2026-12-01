@@ -148,6 +148,18 @@ describe('status-transition matrix', () => {
       }
     }
   });
+
+  it('blocked -> running is accepted via claimCard', async () => {
+    const card = await createCard(root, 'default', { title: 'Blocked card' });
+    const db = openHippoDb(root);
+    try {
+      db.prepare(`UPDATE cards SET status = 'blocked' WHERE id = ?`).run(card.id);
+    } finally {
+      closeHippoDb(db);
+    }
+    const claimed = await claimCard(root, 'default', card.id, 'codex');
+    expect(claimed?.status).toBe('running');
+  });
 });
 
 describe('unknown dependsOn pre-check', () => {

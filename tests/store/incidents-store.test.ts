@@ -163,6 +163,35 @@ describe('incidents store (first-class object)', () => {
     expect((await objectById(objectsAt(home), INCIDENT, 'default', inc.id))!.status).toBe('open');
   });
 
+  it('closeIncident flips open -> closed + emits incident_close audit', async () => {
+    const inc = await openIncident(objectsAt(home), {
+      baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,
+      tenantId: 'default',
+      opts: { incidentText: 'close from open' },
+      by: { actor: 'cli', now: evalNow() },
+    });
+    const closed = await closeObject(objectsAt(home), INCIDENT, {
+      tenantId: 'default',
+      id: inc.id,
+      actor: CLI_ACTOR,
+      now: evalNow(),
+    });
+    expect(closed.status).toBe('closed');
+    expect(closed.closedAt).not.toBeNull();
+
+    const db = openHippoDb(home);
+    try {
+      const rows = queryAll<{ metadata_json: string }>(
+        db,
+        `SELECT metadata_json FROM audit_log WHERE op = 'incident_close' AND target_id = ?`,
+        String(inc.id),
+      );
+      expect(rows.length).toBe(1);
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+
   it('closeIncident works from resolved (resolved -> closed)', async () => {
     const inc = await openIncident(objectsAt(home), {
       baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays,

@@ -151,6 +151,43 @@ describe('policies store (bi-temporal first-class object)', () => {
     expect(aprAfter[0].version).toBe(2);
   });
 
+  it('as-of returns a historically-valid superseded version', async () => {
+    // v1 valid Jan-Dec, superseded in May by a successor effective from May.
+    const v1 = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
+      policyName: 'Hist',
+      policyText: 'jan rule',
+      validFrom: '2026-01-01',
+      validTo: '2026-12-01',
+    });
+    await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
+      policyName: 'Hist',
+      policyText: 'may rule',
+      validFrom: '2026-05-01',
+      validTo: '2026-12-01',
+      supersedesPolicyId: v1.id,
+    });
+    // asof March: v1 was in force then; its successor (May) was not yet effective -> v1
+    const march = await policiesAsOf(objectsAt(home), 'default', '2026-03-01', { name: 'Hist' });
+    expect(march.length).toBe(1);
+    expect(march[0].version).toBe(1);
+    expect(march[0].status).toBe('superseded');
+    // asof May 15: successor is now effective -> v2 only (v1 shadowed)
+    const may = await policiesAsOf(objectsAt(home), 'default', '2026-05-15', { name: 'Hist' });
+    expect(may.length).toBe(1);
+    expect(may[0].version).toBe(2);
+    expect(may[0].status).toBe('active');
+  });
+
+  it('as-of excludes closed policies (transaction-time-travel deferred)', async () => {
+    const p = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
+      policyName: 'Cl',
+      policyText: 'x',
+      validFrom: '2026-01-01',
+    });
+    await closeObject(objectsAt(home), POLICY, { tenantId: 'default', id: p.id, actor: CLI_ACTOR, now: evalNow() });
+    expect((await policiesAsOf(objectsAt(home), 'default', '2026-06-01', { name: 'Cl' })).length).toBe(0);
+  });
+
   it('read-side date-only as-of resolves to end-of-day so a same-day policy is in force', async () => {
     const before = new Date().toISOString();
     const p = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {

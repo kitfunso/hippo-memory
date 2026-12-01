@@ -38,9 +38,26 @@ sessionPerTest();
 
 useObjectsConformance();
 
-const only = (...kinds: string[]) => CASES.filter((c) => kinds.includes(c.kind));
+describe.each(CASES)('Objects, the $kind kind', (c) => {
+  // A decision's supersede also weakens the replaced row's mirror: a `superseded` tag and one more remember row.
+  const weakens = c.kind === 'decision';
+  const weakened = (d: ReturnType<typeof saving>) =>
+    weakens ? { ...mirrorView(c, d), tags: [...mirrorView(c, d).tags, 'superseded'] } : mirrorView(c, d);
+  /** The rows saving `next` over row `replaced` appends from audit id `nth`, then the remember row of the weakened `prior` mirror. */
+  const replacing = (
+    nth: number,
+    ids: { replaced: number; id: number },
+    next: ReturnType<typeof saving>,
+    prior: ReturnType<typeof saving>,
+  ) => [
+    superseded(c, nth, ids.replaced, ids.id, next, ids.id),
+    created(c, nth + 1, ids.id, next, ids.id),
+    remembered(nth + 2, next),
+    ...(weakens
+      ? [auditRow(nth + 3, next.save.at, 'remember', prior.save.mirror.id, { kind: 'distilled', scope: null })]
+      : []),
+  ];
 
-describe.each(only('customer_note', 'process', 'project_brief', 'skill'))('Objects, the $kind kind', (c) => {
   it('lists nothing, then the one row a save made, and reads it only inside its tenant; the create row sits ahead of the remember row', async () => {
     const first = saving(c, 1, { changeSummary: 'a first version keeps none' });
     const side = await conforms([
@@ -70,27 +87,6 @@ describe.each(only('customer_note', 'process', 'project_brief', 'skill'))('Objec
     ]);
     expect(added(side)).toEqual([created(c, 0, 1, first), remembered(1, first)]);
   });
-});
-
-describe.each(only('decision', 'policy'))('Objects, the $kind kind', (c) => {
-  // A decision's supersede also weakens the replaced row's mirror: a `superseded` tag and one more remember row.
-  const weakens = c.kind === 'decision';
-  const weakened = (d: ReturnType<typeof saving>) =>
-    weakens ? { ...mirrorView(c, d), tags: [...mirrorView(c, d).tags, 'superseded'] } : mirrorView(c, d);
-  /** The rows saving `next` over row `replaced` appends from audit id `nth`, then the remember row of the weakened `prior` mirror. */
-  const replacing = (
-    nth: number,
-    ids: { replaced: number; id: number },
-    next: ReturnType<typeof saving>,
-    prior: ReturnType<typeof saving>,
-  ) => [
-    superseded(c, nth, ids.replaced, ids.id, next, ids.id),
-    created(c, nth + 1, ids.id, next, ids.id),
-    remembered(nth + 2, next),
-    ...(weakens
-      ? [auditRow(nth + 3, next.save.at, 'remember', prior.save.mirror.id, { kind: 'distilled', scope: null })]
-      : []),
-  ];
 
   it('a successor takes the next version, links the row it replaces and marks it superseded, the supersede row ahead of the create row', async () => {
     const first = saving(c, 1);
@@ -133,10 +129,6 @@ describe.each(only('decision', 'policy'))('Objects, the $kind kind', (c) => {
       ...replacing(weakens ? 6 : 5, { replaced: 2, id: 3 }, third, second),
     ]);
   });
-});
-
-describe.each(only('decision'))('Objects, the $kind kind', (c) => {
-  const weakens = c.kind === 'decision';
 
   it('a save that replaces a missing, a foreign, a superseded or a closed row is refused and keeps no mirror, no row, no audit row and no id', async () => {
     const first = saving(c, 1);
@@ -186,10 +178,6 @@ describe.each(only('decision'))('Objects, the $kind kind', (c) => {
       'remember',
     ]);
   });
-});
-
-describe.each(only('process'))('Objects, the $kind kind', (c) => {
-  const weakens = c.kind === 'decision';
 
   it('close retires an active row once with one close row; a superseded, a closed, a missing and a foreign row are refused and stay as they were', async () => {
     const first = saving(c, 1);
@@ -224,9 +212,7 @@ describe.each(only('process'))('Objects, the $kind kind', (c) => {
     const before = weakens ? 8 : 7;
     expect(added(side).slice(before)).toEqual([auditRow(before, T3, closeOp(c.kind), '2', { [c.idKey]: 2 })]);
   });
-});
 
-describe.each(only('customer_note'))('Objects, the $kind kind', (c) => {
   /** Ids 1 to 8, id 5 in the other tenant: three instants each shared by two of the tenant's rows, then 1 closed and 2 superseded by 8. Odd ids hold the alpha filter value. */
   const seed = (): Call[] => {
     const row = (n: number, at: string, opts: DraftOptions = {}): Call =>
@@ -244,6 +230,42 @@ describe.each(only('customer_note'))('Objects, the $kind kind', (c) => {
     ];
   };
   const SEEDED = 9;
+
+  it('lists newest first with the larger id first on a shared instant, under, at and over the cap, by each status and by the filter column', async () => {
+    const side = await conforms([
+      ...seed(),
+      ids(c.kind, { limit: 10 }),
+      ids(c.kind, { limit: 7 }),
+      ids(c.kind, { limit: 3 }),
+      ids(c.kind, { limit: 1 }),
+      ids(c.kind, { status: 'active', limit: 10 }),
+      ids(c.kind, { status: 'superseded', limit: 10 }),
+      ids(c.kind, { status: 'closed', limit: 10 }),
+      ids(c.kind, { limit: 10 }, TENANT_B),
+      ids(c.kind, { status: 'closed', limit: 10 }, TENANT_B),
+      ids(c.kind, { filter: 'alpha', limit: 10 }),
+      ids(c.kind, { filter: 'beta', limit: 10 }),
+      ids(c.kind, { filter: 'alpha', status: 'active', limit: 10 }),
+      ids(c.kind, { filter: 'gamma', limit: 10 }),
+      ids(c.kind, { filter: 'alpha', limit: 10 }, TENANT_B),
+    ]);
+    const every = [8, 7, 6, 4, 3, 2, 1];
+    const active = [8, 7, 6, 4, 3];
+    // A kind with no filter column ignores the filter.
+    const filtered = c.filtered ? [[7, 3, 1], [8, 6, 4, 2], [7, 3], [], [5]] : [every, every, active, every, [5]];
+    expect(side.outcomes.slice(SEEDED)).toEqual([
+      { value: every },
+      { value: every },
+      { value: [8, 7, 6] },
+      { value: [8] },
+      { value: active },
+      { value: [2] },
+      { value: [1] },
+      { value: [5] },
+      { value: [] },
+      ...filtered.map((value) => ({ value })),
+    ]);
+  });
 
   it('pages across a boundary that splits two rows sharing an instant, without a skip or a repeat', async () => {
     const side = await conforms([
