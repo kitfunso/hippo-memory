@@ -106,4 +106,16 @@ describe('check-timings missing timings', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('tests/timings.json must map each test file to a time in milliseconds');
   });
+
+  const EIGHT: Timings = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`tests/f${i}.test.ts`, 200]));
+
+  it('fails a negative time, which the shard split would weigh as 1 ms', () => {
+    const { status, stderr } = run({ timings: { ...EIGHT, 'tests/z.test.ts': -5000 } });
+    expect(status).toBe(1);
+    expect(stderr).toContain('tests/timings.json must map each test file to a time in milliseconds');
+  });
+
+  it('passes a time of 0', () => {
+    expect(run({ timings: { ...EIGHT, 'tests/z.test.ts': 0 } }).status).toBe(0);
+  });
 });

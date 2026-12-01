@@ -188,10 +188,13 @@ function matrixList({ what, list, parts }, event) {
   return decoded;
 }
 
-function matrixMaps(source, event) {
-  const list = matrixList(source, event);
-  if (!list.every(isMap)) throw new Error(`${source.what} holds an entry that is not a map`);
+function checkMaps(list, what) {
+  if (!list.every(isMap)) throw new Error(`${what} holds an entry that is not a map`);
   return list;
+}
+
+function matrixMaps(source, event) {
+  return checkMaps(matrixList(source, event), source.what);
 }
 
 function readMatrix(strategy) {
@@ -203,7 +206,12 @@ function readMatrix(strategy) {
   const matrix = strategy.matrix;
   if (!isMap(matrix)) throw new Error('the matrix is not a map');
   const keys = Object.keys(matrix).filter((k) => k !== 'include' && k !== 'exclude');
-  const maps = (key) => (Object.hasOwn(matrix, key) ? matrixSource(matrix, key, `the matrix ${key}`) : NO_LIST);
+  const maps = (key) => {
+    if (!Object.hasOwn(matrix, key)) return NO_LIST;
+    const source = matrixSource(matrix, key, `the matrix ${key}`);
+    if (source.list) checkMaps(source.list, source.what);
+    return source;
+  };
   return {
     axes: keys.map((key) => [key, matrixSource(matrix, key, `the matrix axis ${key}`)]),
     excluded: maps('exclude'),

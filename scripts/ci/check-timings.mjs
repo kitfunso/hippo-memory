@@ -24,7 +24,9 @@ function readJson(file, problems) {
 }
 
 const isTimes = (value) =>
-  value instanceof Object && !Array.isArray(value) && Object.values(value).every(Number.isFinite);
+  value instanceof Object &&
+  !Array.isArray(value) &&
+  Object.values(value).every((ms) => Number.isFinite(ms) && ms >= 0);
 
 function inputs() {
   const problems = [];

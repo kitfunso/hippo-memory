@@ -518,29 +518,30 @@ describe('jobGraph on a reusable workflow that its caller skips', () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'job-graph-caller-skip-'));
     mkdirSync(join(root, WORKFLOWS), { recursive: true });
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const write = (callerIf: string, axis: string) => {
     writeFileSync(
       join(root, WORKFLOWS, 'main.yml'),
       [
         'on: [pull_request, push]',
         'jobs:',
         '  call:',
-        '    if: false',
+        `    if: ${callerIf}`,
         '    uses: ./.github/workflows/inner.yml',
         '',
       ].join('\n'),
     );
-  });
-  afterAll(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  const inner = (axis: string) =>
     writeFileSync(
       join(root, WORKFLOWS, 'inner.yml'),
       [
         'on: workflow_call',
         'jobs:',
         '  deep:',
+        "    if: github.event_name != 'workflow_call'",
         '    runs-on: u',
         '    strategy:',
         '      matrix:',
@@ -548,17 +549,21 @@ describe('jobGraph on a reusable workflow that its caller skips', () => {
         '',
       ].join('\n'),
     );
+  };
 
-  it('does not decode the list of a job in the called workflow', () => {
-    inner("${{ fromJSON(github.event_name == 'workflow_call' && '[1]' || 'null') }}");
+  it('decodes the list of a job in the called workflow only in the event where the caller runs', () => {
+    write(
+      "github.event_name == 'pull_request'",
+      "${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || 'null') }}",
+    );
     const graph = jobGraph(root);
-    expect(graph.pull_request['main.yml']).toEqual([]);
+    expect(graph.pull_request['main.yml']).toEqual(['call / deep (1)', 'call / deep (2)']);
     expect(graph.push_master['main.yml']).toEqual([]);
-    expect(graph.workflow_call['inner.yml']).toEqual(['deep (1)']);
+    expect(graph.workflow_call['inner.yml']).toEqual([]);
   });
 
-  it('still checks the form of an axis in the called workflow', () => {
-    inner('${{ fromJSON(\'["a"]\') }}');
+  it('stops on an axis form it does not read in a called workflow that every path skips', () => {
+    write('false', '${{ fromJSON(\'["a"]\') }}');
     expect(() => jobGraph(root)).toThrow(/inner\.yml job deep: the matrix axis part holds an expression/);
   });
 });
@@ -732,6 +737,16 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
       ['if: false', ...matrix('os: [a]', 'include:')],
       /bad\.yml job x: the matrix include is not a list/,
     ],
+    [
+      'a skipped job whose matrix include holds an entry that is not a map',
+      ['if: false', ...matrix('os: [a]', 'include: [1, 2]')],
+      /bad\.yml job x: the matrix include holds an entry that is not a map/,
+    ],
+    [
+      'a skipped job whose matrix exclude holds an entry that is not a map',
+      ['if: false', ...matrix('os: [a]', 'exclude: [a]')],
+      /bad\.yml job x: the matrix exclude holds an entry that is not a map/,
+    ],
   ];
 
   it.each(CASES)('stops on %s, naming the file and the job', (_label, lines, message) => {
@@ -746,6 +761,11 @@ describe('jobGraph on a workflow that holds a construct it does not read', () =>
 
   it('reads the name and the matrix of a skipped job but does not expand or render them', () => {
     jobX(['if: false', 'name: x ${{ matrix.os }}', ...matrix('os: []')]);
+    expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a']);
+  });
+
+  it('does not decode the include of a skipped job, which a fromJSON form may give as scalars', () => {
+    jobX(['if: false', ...matrix('os: [a]', `include: ${byEvent('[{"os":"b"}]', '[1]')}`)]);
     expect(jobGraph(root).pull_request['bad.yml']).toEqual(['a']);
   });
 
