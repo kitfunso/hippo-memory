@@ -75,3 +75,5 @@ benchmarks/public/results/**/answer_prompts/
 benchmarks/public/results/**/judge_prompts/
 __pycache__/
 .vitest/
+/.stryker-tmp/
+/reports/

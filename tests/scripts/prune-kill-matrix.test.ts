@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { killMatrix, readCaseTimes } from '../../scripts/prune/kill-matrix.mjs';
+
+const report = JSON.parse(readFileSync('tests/fixtures/prune/mutation.json', 'utf8'));
+const timing = readCaseTimes(
+  JSON.parse(readFileSync('tests/fixtures/prune/vitest-times.json', 'utf8')),
+  report.projectRoot,
+);
+
+const decisions = (result: ReturnType<typeof killMatrix>) =>
+  Object.fromEntries(result.cases.map((c) => [c.key.split('#')[1], c.reason]));
+
+describe('scripts/prune/kill-matrix.mjs', () => {
+  it('keeps the fewest cases that kill every killed mutant, the faster case on a tie, one case per file, and cuts the rest', () => {
+    const result = killMatrix(report, timing);
+    expect(result.status).toEqual({ Killed: 4, Survived: 1, Timeout: 1, NoCoverage: 1 });
+    expect(result.killed).toBe(4);
+    expect(result.uncovered).toBe(0);
+    expect(decisions(result)).toEqual({
+      'a > one': 'redundant',
+      'a > two': 'cover',
+      'b > three': 'redundant',
+      'b > four': 'cover',
+      'b > five': 'redundant',
+      'b > six': 'covers-Timeout',
+      'b > seven': 'no-area-coverage',
+      'c > eight': 'owner',
+    });
+  });
+
+  it('counts kills and unique kills per case and marks a case whose file reaches the area only through others', () => {
+    const rows = Object.fromEntries(killMatrix(report, timing).cases.map((c) => [c.key, c]));
+    expect(rows['tests/store/a.test.ts#a > two']).toMatchObject({
+      kills: 2,
+      unique: 1,
+      covers: 2,
+      direct: true,
+      keep: true,
+    });
+    expect(rows['tests/api/b.test.ts#b > four']).toMatchObject({
+      kills: 1,
+      unique: 0,
+      ms: 10,
+      direct: false,
+      keep: true,
+    });
+    expect(rows['tests/api/b.test.ts#b > five']).toMatchObject({ kills: 0, covers: 1, keep: false });
+  });
+
+  it('keeps a case a rule names and a case whose name is not unique in its file', () => {
+    const named = decisions(killMatrix(report, { ...timing, keep: [/#a > one$/] }));
+    expect(named['a > one']).toBe('rule');
+    expect(timing.duplicates).toEqual(['tests/api/b.test.ts#b > seven']);
+    const twin = killMatrix(report, { times: timing.times, duplicates: ['tests/api/b.test.ts#b > five'] });
+    expect(decisions(twin)['b > five']).toBe('duplicate-name');
+  });
+});

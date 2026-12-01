@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const BLOCKING = new Set(['Timeout', 'RuntimeError', 'CompileError']);
+const IMPORT_SPEC = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
+
+const caseKey = (file, name) => `${file}#${name}`;
+const slash = (path) => path.replaceAll('\\', '/');
+
+function relativeTo(root, path) {
+  const p = slash(path);
+  const r = slash(root ?? '').replace(/\/?$/, '/');
+  return r !== '/' && p.startsWith(r) ? p.slice(r.length) : p;
+}
+
+function importsMutated(testFile, source, mutated) {
+  for (const [, spec] of (source ?? '').matchAll(IMPORT_SPEC)) {
+    if (!spec.startsWith('.')) continue;
+    const target = posix.normalize(posix.join(posix.dirname(testFile), spec)).replace(/\.(?:m?js|ts)$/, '');
+    if (mutated.has(`${target}.ts`) || mutated.has(`${target}/index.ts`)) return true;
+  }
+  return false;
+}
+
+export function readCaseTimes(report, root) {
+  const times = {};
+  const seen = new Set();
+  const duplicates = new Set();
+  for (const file of report.testResults ?? []) {
+    const rel = relativeTo(root, file.name);
+    for (const a of file.assertionResults ?? []) {
+      const key = caseKey(rel, [...a.ancestorTitles, a.title].join(' > '));
+      if (seen.has(key)) duplicates.add(key);
+      seen.add(key);
+      times[key] = (times[key] ?? 0) + (a.duration ?? 0);
+    }
+  }
+  return { times, duplicates: [...duplicates] };
+}
+
+function readCases(report, mutated) {
+  const byId = new Map();
+  for (const [file, { tests, source }] of Object.entries(report.testFiles ?? {})) {
+    const rel = relativeTo(report.projectRoot, file);
+    const direct = importsMutated(rel, source, mutated);
+    for (const t of tests) {
+      byId.set(t.id, { key: caseKey(rel, t.name), file: rel, direct, kills: new Set(), covers: 0, blocked: null });
+    }
+  }
+  return byId;
+}
+
+function tally(report, byId) {
+  const status = {};
+  const killed = new Map();
+  for (const [file, { mutants }] of Object.entries(report.files)) {
+    for (const m of mutants) {
+      status[m.status] = (status[m.status] ?? 0) + 1;
+      const id = `${relativeTo(report.projectRoot, file)}@${m.location.start.line}:${m.location.start.column}#${m.id}`;
+      for (const t of m.coveredBy ?? []) {
+        const c = byId.get(t);
+        if (!c) continue;
+        c.covers += 1;
+        if (BLOCKING.has(m.status)) c.blocked ??= m.status;
+      }
+      if (m.status !== 'Killed') continue;
+      const by = (m.killedBy ?? []).filter((t) => byId.has(t));
+      killed.set(id, by.length);
+      for (const t of by) byId.get(t).kills.add(id);
+    }
+  }
+  return { status, killed };
+}
+
+function forcedReason(c, keep, duplicates) {
+  if (c.covers === 0) return 'no-area-coverage';
+  if (c.blocked) return `covers-${c.blocked}`;
+  if (duplicates.has(c.key)) return 'duplicate-name';
+  if (keep.some((re) => re.test(c.key))) return 'rule';
+  return null;
+}
+
+function cover(cases, killed) {
+  const uncovered = new Set(killed.keys());
+  for (const c of cases) if (c.reason) for (const m of c.kills) uncovered.delete(m);
+  const open = cases.filter((c) => !c.reason && c.kills.size > 0);
+  while (uncovered.size > 0) {
+    let best = null;
+    let bestGain = 0;
+    for (const c of open) {
+      let gain = 0;
+      for (const m of c.kills) if (uncovered.has(m)) gain += 1;
+      const better =
+        gain > bestGain ||
+        (gain === bestGain && gain > 0 && (c.ms < best.ms || (c.ms === best.ms && c.key < best.key)));
+      if (better) [best, bestGain] = [c, gain];
+    }
+    if (!best) break;
+    best.reason = 'cover';
+    for (const m of best.kills) uncovered.delete(m);
+  }
+  return uncovered.size;
+}
+
+function keepOnePerFile(cases) {
+  const byFile = Map.groupBy(cases, (c) => c.file);
+  for (const group of byFile.values()) {
+    if (group.some((c) => c.reason)) continue;
+    const [owner] = group.toSorted((a, b) => b.kills.size - a.kills.size || a.ms - b.ms || a.key.localeCompare(b.key));
+    owner.reason = 'owner';
+  }
+}
+
+export function killMatrix(report, { times = {}, duplicates = [], keep = [] } = {}) {
+  const mutated = new Set(Object.keys(report.files).map((f) => relativeTo(report.projectRoot, f)));
+  const byId = readCases(report, mutated);
+  const { status, killed } = tally(report, byId);
+  const dup = new Set(duplicates);
+  const cases = [...byId.values()].map((c) => ({ ...c, ms: times[c.key] ?? 0, reason: null }));
+  for (const c of cases) c.reason = forcedReason(c, keep, dup);
+  const uncovered = cover(cases, killed);
+  keepOnePerFile(cases);
+  const rows = cases
+    .map((c) => ({
+      key: c.key,
+      kills: c.kills.size,
+      unique: [...c.kills].filter((m) => killed.get(m) === 1).length,
+      covers: c.covers,
+      ms: Math.round(c.ms),
+      direct: c.direct,
+      keep: c.reason !== null,
+      reason: c.reason ?? 'redundant',
+      killIds: [...c.kills],
+    }))
+    .sort((a, b) => b.unique - a.unique || b.kills - a.kills || a.key.localeCompare(b.key));
+  return { status, killed: killed.size, uncovered, cases: rows };
+}
+
+function parseArgs(argv) {
+  const args = { report: null, times: null, keep: [], json: false };
+  for (let i = 0; i < argv.length; i++) {
+    const [flag, value] = [argv[i], argv[i + 1]];
+    if (flag === '--json') args.json = true;
+    else if (flag === '--report' && value) args.report = argv[++i];
+    else if (flag === '--times' && value) args.times = argv[++i];
+    else if (flag === '--keep' && value) args.keep.push(new RegExp(argv[++i]));
+    else return null;
+  }
+  return args.report ? args : null;
+}
+
+function format({ status, killed, uncovered, cases }) {
+  const scoped = cases.filter((c) => c.reason !== 'no-area-coverage');
+  const cut = scoped.filter((c) => !c.keep);
+  const head = `${'kills'.padStart(6)}${'unique'.padStart(7)}${'ms'.padStart(8)} ${'via'.padEnd(6)} ${'decision'.padEnd(18)} case`;
+  const lines = scoped.map(
+    (c) =>
+      `${String(c.kills).padStart(6)}${String(c.unique).padStart(7)}${String(c.ms).padStart(8)} ${(c.direct ? 'direct' : 'other').padEnd(6)} ${(c.keep ? `keep:${c.reason}` : 'cut').padEnd(18)} ${c.key}`,
+  );
+  const summary = [
+    `mutants ${Object.entries(status)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(', ')}`,
+    `killed mutants ${killed}, left uncovered by kept cases ${uncovered}`,
+    `cases ${cases.length}, covering the area ${scoped.length}, kept ${scoped.length - cut.length}, cut ${cut.length}`,
+  ];
+  return [head, ...lines, ...summary].join('\n');
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args) {
+    console.error(
+      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json> [--times <vitest.json>] [--keep <regex>]... [--json]',
+    );
+    return 2;
+  }
+  const report = JSON.parse(readFileSync(args.report, 'utf8'));
+  const timing = args.times
+    ? readCaseTimes(JSON.parse(readFileSync(args.times, 'utf8')), report.projectRoot)
+    : { times: {}, duplicates: [] };
+  const result = killMatrix(report, { ...timing, keep: args.keep });
+  const out = args.json ? JSON.stringify(result) : format(result);
+  process.stdout.write(`${out}\n`);
+  return result.uncovered === 0 ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();
