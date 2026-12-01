@@ -106,6 +106,19 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     ]);
   });
 
+  it('keeps readOnly past a literal computed key, and drops it at a computed key it cannot read', () => {
+    const source = `
+      import { DatabaseSync } from 'node:sqlite';
+      function literal(path) { return new DatabaseSync(path, { readOnly: true, ['timeout']: 1000 }); }
+      function named(path, key) { return new DatabaseSync(path, { readOnly: true, [key]: false }); }
+    `;
+    const sites = connectionSitesIn(parse(source), 'probe.ts');
+    expect(sites.map((site) => [site.key, site.readOnly])).toEqual([
+      ['probe.ts:literal#1', true],
+      ['probe.ts:named#1', false],
+    ]);
+  });
+
   it('reads every statement form a connection runs, and marks one it cannot read', () => {
     const source = `
       db.exec('PRAGMA a = 1');

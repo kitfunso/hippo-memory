@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { filesUnder, isSourceFile, lineOf, parseTs, printWhenRun, visit, withOrdinals } from './lib.mjs';
+import { bindingOf, filesUnder, isSourceFile, lineOf, parseTs, printWhenRun, visit, withOrdinals } from './lib.mjs';
 
 const ASSERT_NAME = /^assert[A-Z0-9_]/;
 
@@ -25,7 +25,7 @@ function hasBrandMember(type) {
   );
 }
 
-const isSymbolName = (node) => ts.isIdentifier(node) && node.text === 'Symbol';
+const isSymbolName = (node) => ts.isIdentifier(node) && node.text === 'Symbol' && bindingOf(node) === undefined;
 const isSymbolMaker = (node) =>
   isSymbolName(node) ||
   (ts.isPropertyAccessExpression(node) && isSymbolName(node.expression) && node.name.text === 'for');

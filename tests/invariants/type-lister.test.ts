@@ -18,6 +18,12 @@ describe('the type lister lists every assert function and every nominal type', (
     expect(keysOf(source)).toEqual(['type:brand:fixture.ts:OPEN', 'type:brand:fixture.ts:SHARED']);
   });
 
+  it('does not list a const that a local or an imported Symbol makes, since only the built-in gives a unique symbol', () => {
+    const local = "const Symbol = { for: (key: string): number => key.length };\nconst LOCAL = Symbol.for('local');";
+    const imported = "import { Symbol } from './made.js';\nconst IMPORTED = Symbol('imported');";
+    expect([...keysOf(local), ...keysOf(imported)]).toEqual([]);
+  });
+
   it('does not list a class whose only #private member is static, since its instances stay structural', () => {
     expect(keysOf('class Registry { static #all = 1; name = 1; }')).toEqual([]);
   });

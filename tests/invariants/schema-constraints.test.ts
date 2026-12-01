@@ -148,6 +148,14 @@ describe('each schema runner fails on a connection that does not enforce its con
     });
   });
 
+  it('probes the main tables when temp tables of the same names shadow the parent and the child', () => {
+    withDb(LOOSE, (db) => {
+      db.exec(`CREATE TEMP TABLE parent (id TEXT);
+        CREATE TEMP TABLE child (id INTEGER PRIMARY KEY, name TEXT, code TEXT, parent_id TEXT, level INTEGER)`);
+      expect(checkForeignKey(db, 'child', 'parent_id->parent(id)')).toBeGreaterThan(0);
+    });
+  });
+
   it('fails the foreign key runner with foreign keys off, and the CHECK runner with CHECK ignored', () => {
     withDb(LOOSE, (db) => {
       db.exec('PRAGMA foreign_keys = OFF');

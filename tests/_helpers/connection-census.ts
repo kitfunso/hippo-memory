@@ -73,9 +73,18 @@ function holderOf(node: ts.Node): string {
   return ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name) ? holder.name.text : 'embedded';
 }
 
+function keyOf(property: ts.ObjectLiteralElementLike): string | undefined {
+  if (ts.isSpreadAssignment(property)) return undefined;
+  const computed = ts.isComputedPropertyName(property.name);
+  const name = computed ? property.name.expression : property.name;
+  const literal = ts.isStringLiteralLike(name) || ts.isNumericLiteral(name) || (!computed && ts.isIdentifier(name));
+  return literal ? name.text : undefined;
+}
+
 function readOnlyAfter(readOnly: boolean, property: ts.ObjectLiteralElementLike): boolean {
-  if (ts.isSpreadAssignment(property) || (property.name && ts.isComputedPropertyName(property.name))) return false;
-  if (property.name?.getText() !== 'readOnly') return readOnly;
+  const key = keyOf(property);
+  if (key === undefined) return false;
+  if (key !== 'readOnly') return readOnly;
   return ts.isPropertyAssignment(property) && property.initializer.kind === ts.SyntaxKind.TrueKeyword;
 }
 

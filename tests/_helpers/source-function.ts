@@ -1,117 +1,121 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
+import { bindingOf, moduleBindings } from '../../scripts/invariants/lib.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
-
-interface Declaration {
-  readonly names: readonly string[];
-  readonly node: ts.Statement;
-}
 
 interface Import {
   readonly spec: string;
   readonly imported: string;
 }
 
-function assignedName(node: ts.Statement): string | undefined {
-  if (!ts.isExpressionStatement(node) || !ts.isBinaryExpression(node.expression)) return undefined;
-  const { left, operatorToken } = node.expression;
-  return operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(left) ? left.text : undefined;
-}
+const SITE = '__site';
 
-function declarationsOf(sf: ts.SourceFile): Declaration[] {
-  return sf.statements.flatMap<Declaration>((node) => {
-    const named = ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? node.name?.text : assignedName(node);
-    if (named !== undefined) return [{ names: [named], node }];
-    if (!ts.isVariableStatement(node)) return [];
-    const names = node.declarationList.declarations.flatMap((d) => (ts.isIdentifier(d.name) ? [d.name.text] : []));
-    return [{ names, node }];
-  });
-}
+const PATTERN_PARTS = new Set([
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.SpreadElement,
+  ts.SyntaxKind.SpreadAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ParenthesizedExpression,
+]);
+const STEPS = new Set([ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken]);
 
-function importsOf(sf: ts.SourceFile): Map<string, Import> {
-  const found = new Map<string, Import>();
-  for (const node of sf.statements) {
-    if (!ts.isImportDeclaration(node) || !node.importClause || node.importClause.isTypeOnly) continue;
-    if (!ts.isStringLiteral(node.moduleSpecifier)) continue;
-    const spec = node.moduleSpecifier.text;
-    if (node.importClause.name) found.set(node.importClause.name.text, { spec, imported: 'default' });
-    const bindings = node.importClause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) found.set(bindings.name.text, { spec, imported: '*' });
-    if (bindings && ts.isNamedImports(bindings)) {
-      for (const el of bindings.elements) {
-        if (!el.isTypeOnly) found.set(el.name.text, { spec, imported: (el.propertyName ?? el.name).text });
-      }
-    }
+const isAssignment = (kind: ts.SyntaxKind): boolean =>
+  kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+
+function isWritten(identifier: ts.Identifier): boolean {
+  let target: ts.Node = identifier;
+  for (let up = identifier.parent; up !== undefined; target = up, up = up.parent) {
+    if (ts.isBinaryExpression(up) && isAssignment(up.operatorToken.kind)) return up.left === target;
+    if (ts.isPrefixUnaryExpression(up) || ts.isPostfixUnaryExpression(up)) return STEPS.has(up.operator);
+    if (ts.isForOfStatement(up) || ts.isForInStatement(up)) return up.initializer === target;
+    if (!PATTERN_PARTS.has(up.kind)) return false;
+    if (ts.isPropertyAssignment(up) && up.initializer !== target) return false;
+    if (ts.isShorthandPropertyAssignment(up) && up.name !== target) return false;
   }
-  return found;
+  return false;
 }
 
-function usedNames(node: ts.Node): Set<string> {
-  const used = new Set<string>();
+const namesIn = (name: ts.BindingName): ts.Identifier[] =>
+  ts.isIdentifier(name) ? [name] : name.elements.flatMap((e) => (ts.isBindingElement(e) ? namesIn(e.name) : []));
+
+function writesOf(sf: ts.SourceFile): Map<ts.Symbol, ts.Node[]> {
+  const writes = new Map<ts.Symbol, ts.Node[]>();
+  const add = (name: ts.Node | undefined): void => {
+    if (name === undefined || !ts.isIdentifier(name)) return;
+    const binding: ts.Symbol | undefined = bindingOf(name);
+    if (binding !== undefined) writes.set(binding, [...(writes.get(binding) ?? []), name]);
+  };
+  const walk = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && node.initializer) namesIn(node.name).forEach(add);
+    if ((ts.isFunctionDeclaration(node) && node.body) || ts.isClassDeclaration(node)) add(node.name);
+    if (ts.isIdentifier(node) && isWritten(node)) add(node);
+    ts.forEachChild(node, walk);
+  };
+  walk(sf);
+  return writes;
+}
+
+function insideFunction(node: ts.Node): boolean {
+  for (let up = node.parent; up !== undefined; up = up.parent) if (ts.isFunctionLike(up)) return true;
+  return false;
+}
+
+function statementOf(sf: ts.SourceFile, node: ts.Node): ts.Statement | undefined {
+  if (insideFunction(node)) return undefined;
+  return sf.statements.find((statement) => statement.pos <= node.pos && node.end <= statement.end);
+}
+
+function usedBindings(node: ts.Node, modules: ReadonlySet<ts.Symbol>): Set<ts.Symbol> {
+  const used = new Set<ts.Symbol>();
   const walk = (n: ts.Node): void => {
-    if (ts.isIdentifier(n)) used.add(n.text);
+    const binding: ts.Symbol | undefined = ts.isIdentifier(n) ? bindingOf(n) : undefined;
+    if (binding !== undefined && modules.has(binding)) used.add(binding);
     ts.forEachChild(n, walk);
   };
   walk(node);
   return used;
 }
 
-function closureOf(declarations: readonly Declaration[], seeds: ReadonlySet<string>): Set<string> {
-  const wanted = new Set<string>();
-  const queue = [...seeds];
+interface Closure {
+  readonly bindings: ReadonlySet<ts.Symbol>;
+  readonly statements: ReadonlySet<ts.Statement>;
+}
+
+function closureOf(sf: ts.SourceFile, site: ts.Statement, writes: ReadonlyMap<ts.Symbol, ts.Node[]>): Closure {
+  const modules: ReadonlySet<ts.Symbol> = moduleBindings(sf);
+  const bindings = new Set<ts.Symbol>();
+  const statements = new Set<ts.Statement>();
+  const queue: ts.Node[] = [site];
   while (queue.length > 0) {
-    const name = queue.pop()!;
-    const owners = declarations.filter((d) => d.names.includes(name));
-    if (owners.length === 0 || wanted.has(name)) continue;
-    for (const owner of owners) {
-      owner.names.forEach((n) => wanted.add(n));
-      queue.push(...usedNames(owner.node));
+    for (const binding of usedBindings(queue.pop()!, modules)) {
+      if (bindings.has(binding)) continue;
+      bindings.add(binding);
+      for (const owner of [...(binding.declarations ?? []), ...(writes.get(binding) ?? [])]) {
+        const statement = statementOf(sf, owner);
+        if (statement === undefined || statement === site || ts.isImportDeclaration(statement)) continue;
+        if (!statements.has(statement)) queue.push(statement);
+        statements.add(statement);
+      }
     }
   }
-  return wanted;
+  return { bindings, statements };
 }
 
-const ASSIGNS = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
-]);
-
-function declaresInside(scope: ts.SignatureDeclaration, name: string): boolean {
-  let found = scope.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name);
-  const walk = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name) found = true;
-    if (!found && !ts.isFunctionLike(n)) ts.forEachChild(n, walk);
-  };
-  const body = 'body' in scope ? scope.body : undefined;
-  if (body) ts.forEachChild(body, walk);
-  return found;
-}
-
-function shadowed(node: ts.Node, name: string): boolean {
-  for (let up = node.parent; up && !ts.isSourceFile(up); up = up.parent) {
-    if (ts.isFunctionLike(up) && declaresInside(up, name)) return true;
-  }
-  return false;
-}
-
-function writesTo(sf: ts.SourceFile, name: string): number {
-  let writes = 0;
-  const walk = (node: ts.Node): void => {
-    const top = node.parent === sf || node.parent?.parent?.parent === sf;
-    if (ts.isVariableDeclaration(node) && top && ts.isIdentifier(node.name) && node.name.text === name) {
-      writes += node.initializer ? 1 : 0;
-    }
-    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && top && node.name?.text === name) writes += 1;
-    const target = ts.isBinaryExpression(node) && ASSIGNS.has(node.operatorToken.kind) ? node.left : undefined;
-    if (target && ts.isIdentifier(target) && target.text === name && !shadowed(node, name)) writes += 1;
-    ts.forEachChild(node, walk);
-  };
-  walk(sf);
-  return writes;
+function importOf(binding: ts.Symbol): Import | undefined {
+  const declaration = binding.declarations?.[0];
+  if (declaration === undefined) return undefined;
+  const specifier = ts.isImportSpecifier(declaration) ? declaration : undefined;
+  const namespace = ts.isNamespaceImport(declaration);
+  const clause = specifier?.parent.parent ?? (namespace ? declaration.parent : declaration);
+  if (!ts.isImportClause(clause) || clause.isTypeOnly || specifier?.isTypeOnly) return undefined;
+  const spec = clause.parent.moduleSpecifier;
+  if (!ts.isStringLiteral(spec)) return undefined;
+  const imported = specifier ? (specifier.propertyName ?? specifier.name).text : namespace ? '*' : 'default';
+  return { spec: spec.text, imported };
 }
 
 async function importedValue(file: string, { spec, imported }: Import): Promise<object> {
@@ -125,32 +129,37 @@ export interface SortSite {
   readonly file: string;
   readonly argument: string;
   readonly local: readonly string[];
+  readonly unsupported?: string;
 }
 
-export async function sourceExpression<F>({ file, argument: expression, local }: SortSite): Promise<F> {
+export async function sourceExpression<F>({ file, argument, local, unsupported }: SortSite): Promise<F> {
+  if (unsupported !== undefined) throw new Error(`${file}: ${unsupported}, so a test cannot rebuild the comparator`);
   if (local.length > 0) {
     throw new Error(
       `${file}: the sort call uses ${local.join(', ')}, declared in an enclosing function, which a test cannot rebuild from the module`,
     );
   }
   const text = readFileSync(resolve(ROOT, file), 'utf8');
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const asked = ts.createSourceFile('expression.ts', `const site = (${expression});`, ts.ScriptTarget.Latest, true);
-  const declarations = declarationsOf(sf);
-  const wanted = closureOf(declarations, usedNames(asked));
-  const rewritten = [...wanted].filter((name) => writesTo(sf, name) > 1);
+  const sf = ts.createSourceFile(file, `${text}\n;const ${SITE} = (${argument});\n`, ts.ScriptTarget.Latest, true);
+  const site = sf.statements[sf.statements.length - 1]!;
+  const writes = writesOf(sf);
+  const { bindings, statements } = closureOf(sf, site, writes);
+  const rewritten = [...bindings].filter((binding) => (writes.get(binding)?.length ?? 0) > 1);
   if (rewritten.length > 0) {
-    throw new Error(
-      `${file}: ${rewritten.join(', ')} is written more than once at module level, so the value the sort call sees is not known`,
-    );
+    const names = rewritten.map((binding) => binding.name).join(', ');
+    throw new Error(`${file}: ${names} is written more than once, so the value the sort call sees is not known`);
   }
-  const included = declarations.filter(({ names }) => names.some((n) => wanted.has(n)));
-  const used = new Set([...usedNames(asked), ...included.flatMap(({ node }) => [...usedNames(node)])]);
-  const imports = [...importsOf(sf)].filter(([name]) => used.has(name) && !wanted.has(name));
-  const values = await Promise.all(imports.map(([, binding]) => importedValue(file, binding)));
-  const body = included.map(({ node }) => node.getText(sf).replace(/^export\s+(?:default\s+)?/, ''));
-  const source = [...body, `const __site = (${expression});`].join('\n');
-  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const imports = [...bindings].flatMap((binding) => {
+    const found = importOf(binding);
+    return found === undefined ? [] : [{ name: binding.name, found }];
+  });
+  const values = await Promise.all(imports.map(({ found }) => importedValue(file, found)));
+  const body = [...statements]
+    .sort((a, b) => a.pos - b.pos)
+    .map((node) => node.getText(sf).replace(/^export\s+(?:default\s+)?/, ''));
+  const js = ts.transpileModule([...body, site.getText(sf)].join('\n'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
   // SAFETY: the compiled text declares `__site` as the expression the sort call passes in the src file named above.
-  return new Function(...imports.map(([name]) => name), `${js}\nreturn __site;`)(...values) as F;
+  return new Function(...imports.map(({ name }) => name), `${js}\nreturn ${SITE};`)(...values) as F;
 }
