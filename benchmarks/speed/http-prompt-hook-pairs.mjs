@@ -19,13 +19,13 @@ const PHASES = ['steady', 'fresh', 'recallOff'];
 function loadMeter() {
   if (process.platform !== 'win32') return { stop: async () => null };
   const meter = spawn('typeperf', ['\\Processor(_Total)\\% Processor Time', '-si', '1'], { windowsHide: true });
+  const exited = new Promise((done) => meter.once('exit', done));
   let csv = '';
   meter.stdout.on('data', (chunk) => {
     csv += chunk.toString('utf8');
   });
   return {
     stop: async () => {
-      const exited = new Promise((done) => meter.once('exit', done));
       meter.kill();
       await exited;
       const loads = csv

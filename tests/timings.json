@@ -766,6 +766,7 @@
   "tests/scripts/fallback-sites.test.ts": 142,
   "tests/scripts/graph-write-lint.test.ts": 977,
   "tests/scripts/hook-block-hashes-check.process.test.ts": 648,
+  "tests/scripts/http-prompt-hook-pairs.process.test.ts": 3500,
   "tests/scripts/jaccard-overlap.test.ts": 103,
   "tests/scripts/light-subpaths.test.ts": 615,
   "tests/scripts/liveness-spelling.test.ts": 276,
