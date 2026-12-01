@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
+import { ignoredBy } from '../../scripts/ci/skip-paths.mjs';
 
 interface HarnessCase {
   readonly file: string;
   readonly title: string;
 }
 interface HooksWorkflow {
-  on: { pull_request: { paths: string[] } };
+  on: { pull_request: { 'paths-ignore': string[] } };
   jobs: { harness: { steps: { run?: string }[] } };
 }
 
@@ -41,14 +42,14 @@ describe('the Windows hook lane of a PR', () => {
   });
 
   it('starts on a change to src, which the built CLI loads, to its runner and its case list', () => {
-    const { paths } = workflow.on.pull_request;
+    const ignored = workflow.on.pull_request['paths-ignore'];
     for (const path of [
-      'src/**',
+      'src/surface/cli/init.ts',
       'scripts/ci/hook-harness.mjs',
       'scripts/ci/hook-harness-cases.json',
       '.github/workflows/token-eval-hooks-windows.yml',
     ]) {
-      expect(paths, path).toContain(path);
+      expect(ignoredBy(ignored, path), path).toBe(false);
     }
   });
 });

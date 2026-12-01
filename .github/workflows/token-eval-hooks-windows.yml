@@ -2,40 +2,11 @@ name: Token eval hooks on Windows
 
 on:
   pull_request:
-    paths:
-      - 'src/**'
-      - 'extensions/claude-code-plugin/hooks/**'
-      - 'extensions/claude-code-plugin/scripts/**'
-      - 'scripts/ci/hook-harness.mjs'
-      - 'scripts/ci/hook-harness-cases.json'
-      - 'scripts/ci/assign-shards.mjs'
-      - 'scripts/ci/timings-reporter.mjs'
-      - 'scripts/lib/prng.mjs'
-      - 'scripts/lib/test-classes.mjs'
-      - 'scripts/lib/test-env-scrub.mjs'
-      - 'scripts/lib/ts-facts.mjs'
-      - 'scripts/token-eval/**'
-      - 'scripts/z7-sidechain-lib.mjs'
-      - 'bin/**'
-      - 'benchmarks/e1.3/**'
-      - 'extensions/openclaw-plugin/index.ts'
-      - 'extensions/openclaw-plugin/package.json'
-      - 'scripts/checks/check-cli-start.mjs'
-      - 'scripts/lib/cli-load-trace.mjs'
-      - 'tests/eval/token-eval-*.test.ts'
-      - 'tests/fixtures/fake-claude.mjs'
-      - 'tests/fixtures/z0-contract.ts'
-      - 'tests/_helpers/**'
-      - 'tests/_*.ts'
-      - 'tests/timings.json'
-      - 'vitest.config.ts'
-      - 'vitest.eval.config.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.json'
-      - 'tsconfig.benchmarks.json'
-      - 'tsconfig.extensions.json'
-      - '.github/workflows/token-eval-hooks-windows.yml'
+    paths-ignore:
+      - 'docs/**.md'
+      - 'changelog.d/**'
+      - '*.md'
+      - 'website/**'
 
 permissions:
   contents: read

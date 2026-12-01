@@ -313,8 +313,7 @@ export function closureOf(root, entries, { dist = true, into = () => true } = {}
 export function microEvalTrace(root = '.') {
   const { entries, untraced } = entriesOf(root, stepsOf(readFileSync(`${root}/${CI_YML}`, 'utf8')));
   const files = closureOf(root, entries);
-  const folders = [...new Set(files.map((f) => posix.dirname(f)).filter((d) => d !== '.'))].sort();
-  return { files, folders, untraced };
+  return { files, untraced };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

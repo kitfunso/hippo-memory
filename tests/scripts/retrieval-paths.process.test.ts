@@ -5,16 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const SCRIPT = resolve('scripts/ci/retrieval-paths.mjs');
-const CI_STEPS = [
-  'jobs:',
-  '  micro-eval:',
-  '    steps:',
-  '      - run: npx vitest run tests/a.test.ts',
-  '      - run: python3 bench/run.py',
-];
-const CI_YML = [...CI_STEPS, ''].join('\n');
+const FILES_A_TRACE_MISSES = ['ui/package.json', 'bench/shared.json', 'VERSION'];
 
-describe('retrieval-paths on a merge commit', () => {
+describe('retrieval-paths on a PR commit', () => {
   let repo: string;
   let outDir: string;
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', encoding: 'utf8' });
@@ -23,13 +16,11 @@ describe('retrieval-paths on a merge commit', () => {
     writeFileSync(join(repo, file), text);
   };
 
-  const merge = (branch: string, edit: () => void) => {
-    git('checkout', '-q', '-B', branch, 'base');
+  const commit = (edit: () => void) => {
+    git('reset', '-q', '--hard', 'base');
     edit();
     git('add', '-A');
-    git('commit', '-q', '-m', branch);
-    git('checkout', '-q', '-B', `merge-${branch}`, 'base');
-    git('merge', '-q', '--no-ff', '-m', `merge ${branch}`, branch);
+    git('commit', '-q', '--allow-empty', '-m', 'pr');
   };
 
   const run = (event: string, cwd = repo) => {
@@ -50,14 +41,13 @@ describe('retrieval-paths on a merge commit', () => {
     git('config', 'user.name', 'Test User');
     git('config', 'user.email', 'test@example.com');
     git('config', 'commit.gpgsign', 'false');
-    put('.github/workflows/ci.yml', CI_YML);
     put('package.json', '{}\n');
-    put('tests/a.test.ts', "import { x } from '../src/x.js';\n");
     put('src/x.ts', 'export const x = 1;\n');
     put('docs/a.md', 'a\n');
-    put('bin/hippo.js', 'export {};\n');
-    put('bench/run.py', 'print(1)\n');
-    put('bench/fixtures/f.json', '{}\n');
+    put('docs/data.json', '{}\n');
+    put('README.md', 'a\n');
+    put('changelog.d/a.md', 'a\n');
+    put('website/index.html', 'a\n');
     git('add', '-A');
     git('commit', '-q', '-m', 'base');
     git('branch', '-f', 'base');
@@ -72,37 +62,64 @@ describe('retrieval-paths on a merge commit', () => {
     expect(run('schedule').output).toBe('retrieval=true\n');
   });
 
-  it('skips it on a PR that changes only a doc', () => {
-    merge('docs-only', () => put('docs/a.md', 'b\n'));
+  it('reads a merge commit against its first parent, as a PR checkout is built', () => {
+    git('checkout', '-q', '-B', 'feature', 'base');
+    put('docs/a.md', 'feature\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'feature');
+    git('checkout', '-q', '-B', 'merged', 'base');
+    git('merge', '-q', '--no-ff', '-m', 'merge feature', 'feature');
+    expect(run('pull_request').stdout).toContain('all 1 changed files are on the skip list');
+  });
+
+  it('skips it on a PR that changes only docs, a changelog fragment, a root markdown file or the website', () => {
+    commit(() => {
+      put('docs/a.md', 'b\n');
+      put('docs/new/deep/b.md', 'b\n');
+      put('changelog.d/b.md', 'b\n');
+      put('README.md', 'b\n');
+      put('website/index.html', 'b\n');
+    });
     const { stdout, output } = run('pull_request');
     expect(output).toBe('retrieval=false\n');
-    expect(stdout).toContain('no changed file is in the trace');
+    expect(stdout).toContain('all 5 changed files are on the skip list');
   });
 
-  it('runs it on a PR that changes a file the trace holds', () => {
-    merge('edits-trace', () => put('src/x.ts', 'export const x = 2;\n'));
+  it.each(FILES_A_TRACE_MISSES)(
+    'runs it on a PR that changes only %s, which no static trace can be sure to see',
+    (file) => {
+      commit(() => put(file, 'changed\n'));
+      const { stdout, output } = run('pull_request');
+      expect(output).toBe('retrieval=true\n');
+      expect(stdout).toContain(`${file} is not on the skip list`);
+    },
+  );
+
+  it('runs it on a PR that changes a doc and a source file, or a data file under docs', () => {
+    commit(() => {
+      put('docs/a.md', 'c\n');
+      put('src/x.ts', 'export const x = 2;\n');
+    });
+    expect(run('pull_request').output).toBe('retrieval=true\n');
+    commit(() => put('docs/data.json', '{"a":1}\n'));
+    expect(run('pull_request').stdout).toContain('docs/data.json is not on the skip list');
+  });
+
+  it('runs it on a PR that moves a source file into docs, or deletes one', () => {
+    commit(() => {
+      rmSync(join(repo, 'src/x.ts'));
+      put('docs/x.md', 'export const x = 1;\n');
+    });
+    expect(run('pull_request').stdout).toContain('src/x.ts is not on the skip list');
+    commit(() => rmSync(join(repo, 'src/x.ts')));
+    expect(run('pull_request').output).toBe('retrieval=true\n');
+  });
+
+  it('runs it on a PR whose diff names no file', () => {
+    commit(() => undefined);
     const { stdout, output } = run('pull_request');
     expect(output).toBe('retrieval=true\n');
-    expect(stdout).toContain('src/x.ts is in the micro-eval trace');
-  });
-
-  it('runs it on a PR that adds a file beside the traced ones', () => {
-    merge('adds-beside', () => put('src/y.ts', 'export const y = 1;\n'));
-    expect(run('pull_request').stdout).toContain('src/y.ts is added in a traced folder');
-  });
-
-  it('runs it on a PR that deletes the whole folder of fixtures the script reads', () => {
-    merge('drops-fixtures', () => rmSync(join(repo, 'bench/fixtures'), { recursive: true }));
-    const { stdout, output } = run('pull_request');
-    expect(output).toBe('retrieval=true\n');
-    expect(stdout).toContain('bench/fixtures/f.json was in the micro-eval trace before this PR');
-  });
-
-  it('runs it when ci.yml gains a command the trace cannot follow', () => {
-    merge('untraced', () =>
-      put('.github/workflows/ci.yml', [...CI_STEPS, '      - run: bash tools/more.sh', ''].join('\n')),
-    );
-    expect(run('pull_request').stdout).toContain('micro-eval runs "bash tools/more.sh", which the trace cannot follow');
+    expect(stdout).toContain('the diff names no file');
   });
 
   it('runs it, with a warning, when the diff cannot be read', () => {
@@ -110,9 +127,19 @@ describe('retrieval-paths on a merge commit', () => {
     try {
       const { stdout, output } = run('pull_request', bare);
       expect(output).toBe('retrieval=true\n');
-      expect(stdout).toContain('::warning::paths: could not read the diff or a trace');
+      expect(stdout).toContain('::warning::paths: could not read the diff');
     } finally {
       rmSync(bare, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the paths job in ci.yml', () => {
+  it('needs no npm install: its scripts import only node built-ins and each other', () => {
+    const specifiers = ['retrieval-paths.mjs', 'skip-paths.mjs'].flatMap((name) =>
+      [...readFileSync(`scripts/ci/${name}`, 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]),
+    );
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(specifiers.filter((spec) => !spec?.startsWith('node:') && !spec?.startsWith('./'))).toEqual([]);
   });
 });

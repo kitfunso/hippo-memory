@@ -4,12 +4,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { buildInputs, closureOf } from '../../scripts/ci/micro-eval-trace.mjs';
+import { buildInputs, closureOf, microEvalTrace } from '../../scripts/ci/micro-eval-trace.mjs';
+import { SKIP_PATHS, ignoredBy, isSkipped } from '../../scripts/ci/skip-paths.mjs';
 import { distModulesLoaded } from '../../scripts/lib/cli-load-trace.mjs';
 import { EVAL_TESTS } from '../../scripts/lib/test-classes.mjs';
 
 interface Workflow {
-  readonly on: { readonly pull_request: { readonly paths: readonly string[] } };
+  readonly on: {
+    readonly pull_request: { readonly paths?: readonly string[]; readonly 'paths-ignore'?: readonly string[] };
+  };
   readonly jobs: Readonly<Record<string, { readonly steps?: readonly { readonly run?: string }[] }>>;
 }
 interface Manifest {
@@ -35,23 +38,29 @@ const CLI_RUNS: readonly CliRun[] = [
   { name: 'context', args: ['context', '--pinned-only', '--include-recent', '5', '--format', 'additional-context'] },
 ];
 
-const WILD = '\u0001';
-const globToRegExp = (glob: string): RegExp => {
-  const body = glob
-    .replaceAll('**', WILD)
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replaceAll('*', '[^/]*')
-    .replaceAll('?', '[^/]')
-    .replaceAll(WILD, '.*');
-  return new RegExp(`^${body}$`);
-};
+const CODEX_FILES = [
+  'shared/aliased-type.ts',
+  'ui/package.json',
+  'bench/shared.json',
+  'bench/shared/index.js',
+  'tests/scripts/second.test.mjs',
+  'VERSION',
+];
+const SKIPPED_FILES = [
+  'docs/plans/2026-12-01-plan.md',
+  'docs/decisions/nested/a-decision.md',
+  'changelog.d/ci-neon-coverage.md',
+  'README.md',
+  'CHANGELOG.md',
+  'website/src/index.html',
+];
 
 const workflowOf = (name: string): Workflow => parse(readFileSync(`.github/workflows/${name}`, 'utf8'));
 
-const unmatchedBy = (workflow: Workflow, files: readonly string[]): string[] => {
-  const globs = workflow.on.pull_request.paths.map(globToRegExp);
-  return files.filter((file) => !globs.some((glob) => glob.test(file)));
-};
+const ignoreListOf = (workflow: Workflow): readonly string[] => workflow.on.pull_request['paths-ignore'] ?? [];
+
+const ignoredFilesOf = (workflow: Workflow, files: readonly string[]): string[] =>
+  files.filter((file) => ignoredBy(ignoreListOf(workflow), file));
 
 const commandsOf = (workflow: Workflow): string[] =>
   Object.values(workflow.jobs)
@@ -114,13 +123,18 @@ function sourcesLoadedBy(run: CliRun): string[] {
   }
 }
 
-describe.each(FILTERED)('the paths of %s', (name) => {
+describe.each(FILTERED)('the filter of %s', (name) => {
   const workflow = workflowOf(name);
   const entries = entriesOf(commandsOf(workflow));
   const loaded = loadedFiles(entries);
-  const unmatched = (files: readonly string[]) => unmatchedBy(workflow, files);
+  const ignored = (files: readonly string[]) => ignoredFilesOf(workflow, files);
 
-  it('start from the files the job runs: its scripts, its config, its test files and what its build reads', () => {
+  it('is the shared skip list, with no paths list beside it', () => {
+    expect(workflow.on.pull_request.paths).toBeUndefined();
+    expect(ignoreListOf(workflow)).toEqual(SKIP_PATHS);
+  });
+
+  it('starts from the files the job runs: its scripts, its config, its test files and what its build reads', () => {
     expect(entries.length).toBeGreaterThan(1);
     expect(loaded.length).toBeGreaterThan(entries.length);
     expect(loaded).toContain('scripts/token-eval/arms.mjs');
@@ -139,19 +153,48 @@ describe.each(FILTERED)('the paths of %s', (name) => {
     );
   });
 
-  it('match every file those files load', () => {
-    expect(unmatched(loaded)).toEqual([]);
+  it('ignores no file those files load', () => {
+    expect(ignored(loaded)).toEqual([]);
   });
 
-  it.each(CLI_RUNS)('match every src file that the built `hippo $name` loads', (run) => {
+  it.each(CLI_RUNS)('ignores no src file that the built `hippo $name` loads', (run) => {
     const files = sourcesLoadedBy(run);
     expect(files).toContain('src/cli.ts');
     expect(files.filter((file) => !existsSync(file))).toEqual([]);
-    expect(unmatched(files)).toEqual([]);
+    expect(ignored(files)).toEqual([]);
     if (run.name === 'init' || run.name === 'import') expect(files).toContain('src/base/util/agent-homes.ts');
+  });
+
+  it('ignores a docs, changelog, root markdown or website change and runs for the files the build and the tests can read', () => {
+    expect(ignored(SKIPPED_FILES)).toEqual(SKIPPED_FILES);
+    expect(ignored(CODEX_FILES)).toEqual([]);
+  });
+});
+
+describe('the micro-eval job', () => {
+  const trace = microEvalTrace('.');
+
+  it('reads only commands the trace follows, and files the skip list ignores none of', () => {
+    expect(trace.untraced).toEqual([]);
+    expect(trace.files).toEqual(
+      expect.arrayContaining([
+        'benchmarks/micro/run.py',
+        'tests/embeddings/local-cache.process.test.ts',
+        'package.json',
+        'extensions/openclaw-plugin/package.json',
+        'scripts/lib/cli-load-trace.mjs',
+        'bin/hippo.js',
+      ]),
+    );
+    expect(trace.files.filter(isSkipped)).toEqual([]);
+  });
+
+  it('runs for a change to each file the static trace cannot see and skips a docs change', () => {
+    expect(CODEX_FILES.filter(isSkipped)).toEqual([]);
+    expect(SKIPPED_FILES.filter((file) => !isSkipped(file))).toEqual([]);
   });
 });
 
 it('runs the Windows hooks workflow for a change to src/base/util/agent-homes.ts, which the built init and import load', () => {
-  expect(unmatchedBy(workflowOf('token-eval-hooks-windows.yml'), ['src/base/util/agent-homes.ts'])).toEqual([]);
+  expect(ignoredFilesOf(workflowOf('token-eval-hooks-windows.yml'), ['src/base/util/agent-homes.ts'])).toEqual([]);
 });

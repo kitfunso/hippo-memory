@@ -1743,11 +1743,11 @@
     },
     {
       "id": "DI-0005",
-      "behaviour": "A PR that changes only a file a token-eval workflow loads, such as src/base/util/agent-homes.ts for the Windows hooks job, skips that job because no `paths:` glob names the file.",
+      "behaviour": "A PR that changes only a file a token-eval workflow loads, such as src/base/util/agent-homes.ts for the Windows hooks job, skips that job because the workflow's `paths-ignore` list names the file.",
       "sources": [
         "9c92ffc5e",
         "#1376",
-        "changelog.d/ci-neon-coverage.md: A PR's Windows lane runs 18 more test files, and the path filters name every file their jobs load."
+        "changelog.d/ci-neon-coverage.md: The micro-eval job and both token-eval workflows run on every PR except one that changes only docs markdown, a changelog fragment, a root markdown file or the website."
       ],
       "state": "proved",
       "test": "tests/scripts/workflow-path-filters.process.test.ts",

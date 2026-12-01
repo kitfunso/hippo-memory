@@ -1,5 +1,4 @@
 # The slow token-eval harness tests (EVAL_TESTS in vitest.config.ts), kept out of ci.yml's shards because they take a quarter of its Windows time.
-# Every push to master or next/2.0 runs them, and so does a PR that touches src or the harness, so a src change that breaks the harness cannot skip them.
 # npm-publish.yml calls this workflow on the tagged commit and publishes only when it passes.
 name: Token eval
 
@@ -7,44 +6,11 @@ on:
   push:
     branches: [master, next/2.0, next/3.0]
   pull_request:
-    paths:
-      - 'src/**'
-      - 'bin/**'
-      - 'benchmarks/e1.3/**'
-      - 'extensions/openclaw-plugin/index.ts'
-      - 'extensions/openclaw-plugin/package.json'
-      - 'scripts/checks/check-cli-start.mjs'
-      - 'scripts/token-eval/**'
-      - 'scripts/ci/assign-shards.mjs'
-      - 'scripts/ci/timings-reporter.mjs'
-      - 'scripts/lib/cli-load-trace.mjs'
-      - 'scripts/lib/prng.mjs'
-      - 'scripts/lib/test-classes.mjs'
-      - 'scripts/lib/test-env-scrub.mjs'
-      - 'scripts/lib/ts-facts.mjs'
-      - 'scripts/z7-sidechain-lib.mjs'
-      - 'tests/eval/token-eval*'
-      - 'tests/fixtures/fake-claude.mjs'
-      - 'tests/fixtures/fake-codex.mjs'
-      - 'tests/fixtures/z0-checks/**'
-      - 'tests/fixtures/z0-codex-harness.ts'
-      - 'tests/fixtures/z0-contract.ts'
-      - 'tests/fixtures/z0-gen.ts'
-      - 'tests/fixtures/z0-regrade.ts'
-      - 'tests/fixtures/z0-harness.ts'
-      - 'tests/fixtures/z0-turns-harness.ts'
-      - 'vitest.config.ts'
-      - 'vitest.eval.config.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.json'
-      - 'tsconfig.benchmarks.json'
-      - 'tsconfig.extensions.json'
-      - 'tests/_helpers/**'
-      - 'tests/_*.ts'
-      - 'tests/_*.mjs'
-      - 'tests/timings.json'
-      - '.github/workflows/token-eval.yml'
+    paths-ignore:
+      - 'docs/**.md'
+      - 'changelog.d/**'
+      - '*.md'
+      - 'website/**'
   workflow_dispatch:
   workflow_call:
 

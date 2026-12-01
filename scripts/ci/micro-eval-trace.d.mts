@@ -7,7 +7,6 @@ export interface MicroEvalStep {
 }
 export interface MicroEvalTrace {
   files: string[];
-  folders: string[];
   untraced: string[];
 }
 

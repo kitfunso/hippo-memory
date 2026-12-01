@@ -1,12 +1,12 @@
 diff --git a/.github/workflows/token-eval-hooks-windows.yml b/.github/workflows/token-eval-hooks-windows.yml
-index e001c01..7757f40 100644
+index 3c4faac72..e2f9b7e00 100644
 --- a/.github/workflows/token-eval-hooks-windows.yml
 +++ b/.github/workflows/token-eval-hooks-windows.yml
-@@ -3,7 +3,6 @@ name: Token eval hooks on Windows
+@@ -3,6 +3,7 @@ name: Token eval hooks on Windows
  on:
    pull_request:
-     paths:
--      - 'src/**'
-       - 'extensions/claude-code-plugin/hooks/**'
-       - 'extensions/claude-code-plugin/scripts/**'
-       - 'scripts/ci/hook-harness.mjs'
+     paths-ignore:
++      - 'src/**'
+       - 'docs/**.md'
+       - 'changelog.d/**'
+       - '*.md'
