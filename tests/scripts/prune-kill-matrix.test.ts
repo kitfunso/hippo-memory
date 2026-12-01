@@ -46,6 +46,8 @@ describe('scripts/prune/kill-matrix.mjs', () => {
       keep: true,
     });
     expect(rows['tests/api/b.test.ts#b > five']).toMatchObject({ kills: 0, covers: 1, keep: false });
+    const narrow = killMatrix(report, { ...timing, area: 'src/store/sqlite/' }).cases;
+    expect(narrow.find((c) => c.key === 'tests/store/a.test.ts#a > two')?.direct).toBe(false);
   });
 
   it('keeps a case a rule names and a case whose name is not unique in its file', () => {

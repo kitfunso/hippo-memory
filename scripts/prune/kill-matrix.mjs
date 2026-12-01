@@ -15,11 +15,11 @@ function relativeTo(root, path) {
   return r !== '/' && p.startsWith(r) ? p.slice(r.length) : p;
 }
 
-function importsMutated(testFile, source, mutated) {
+function importsArea(testFile, source, inArea) {
   for (const [, spec] of (source ?? '').matchAll(IMPORT_SPEC)) {
     if (!spec.startsWith('.')) continue;
     const target = posix.normalize(posix.join(posix.dirname(testFile), spec)).replace(/\.(?:m?js|ts)$/, '');
-    if (mutated.has(`${target}.ts`) || mutated.has(`${target}/index.ts`)) return true;
+    if (inArea(`${target}.ts`) || inArea(`${target}/index.ts`)) return true;
   }
   return false;
 }
@@ -40,11 +40,11 @@ export function readCaseTimes(report, root) {
   return { times, duplicates: [...duplicates] };
 }
 
-function readCases(report, mutated) {
+function readCases(report, inArea) {
   const byId = new Map();
   for (const [file, { tests, source }] of Object.entries(report.testFiles ?? {})) {
     const rel = relativeTo(report.projectRoot, file);
-    const direct = importsMutated(rel, source, mutated);
+    const direct = importsArea(rel, source, inArea);
     for (const t of tests) {
       byId.set(t.id, { key: caseKey(rel, t.name), file: rel, direct, kills: new Set(), covers: 0, blocked: null });
     }
@@ -113,9 +113,10 @@ function keepOnePerFile(cases) {
   }
 }
 
-export function killMatrix(report, { times = {}, duplicates = [], keep = [] } = {}) {
+export function killMatrix(report, { times = {}, duplicates = [], keep = [], area = null } = {}) {
   const mutated = new Set(Object.keys(report.files).map((f) => relativeTo(report.projectRoot, f)));
-  const byId = readCases(report, mutated);
+  const inArea = (f) => mutated.has(f) && (area === null || f.startsWith(area));
+  const byId = readCases(report, inArea);
   const { status, killed } = tally(report, byId);
   const dup = new Set(duplicates);
   const cases = [...byId.values()].map((c) => ({ ...c, ms: times[c.key] ?? 0, reason: null }));
@@ -139,12 +140,13 @@ export function killMatrix(report, { times = {}, duplicates = [], keep = [] } = 
 }
 
 function parseArgs(argv) {
-  const args = { report: null, times: null, keep: [], json: false };
+  const args = { report: null, times: null, keep: [], area: null, json: false };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (flag === '--json') args.json = true;
     else if (flag === '--report' && value) args.report = argv[++i];
     else if (flag === '--times' && value) args.times = argv[++i];
+    else if (flag === '--area' && value) args.area = argv[++i];
     else if (flag === '--keep' && value) args.keep.push(new RegExp(argv[++i]));
     else return null;
   }
@@ -173,7 +175,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
     console.error(
-      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json> [--times <vitest.json>] [--keep <regex>]... [--json]',
+      'usage: node scripts/prune/kill-matrix.mjs --report <mutation.json> [--times <vitest.json>] [--area <path prefix>] [--keep <regex>]... [--json]',
     );
     return 2;
   }
@@ -181,7 +183,7 @@ function main() {
   const timing = args.times
     ? readCaseTimes(JSON.parse(readFileSync(args.times, 'utf8')), report.projectRoot)
     : { times: {}, duplicates: [] };
-  const result = killMatrix(report, { ...timing, keep: args.keep });
+  const result = killMatrix(report, { ...timing, keep: args.keep, area: args.area });
   const out = args.json ? JSON.stringify(result) : format(result);
   process.stdout.write(`${out}\n`);
   return result.uncovered === 0 ? 0 : 1;
