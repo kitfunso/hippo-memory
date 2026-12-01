@@ -6,6 +6,7 @@
   "arrowParens": "always",
   "overrides": [{ "files": ["src/**"], "options": { "printWidth": 100 } }],
   "ignorePatterns": [
+    "scripts/checks/cli-start-baseline.json",
     "scripts/token-eval/**",
     "tests/eval/token-eval-*",
     "scripts/e1-lifecycle/**",

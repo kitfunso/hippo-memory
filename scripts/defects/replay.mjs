@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   advance,
   isReplayable,
@@ -28,6 +28,7 @@ import {
   readPlants,
   writeLedger,
 } from './ledger.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const PLANT_DIR_NAME = 'plants';
 const PHASE_TIMEOUT_MS = 20 * 60 * 1000;
@@ -386,7 +387,7 @@ function main() {
   process.exitCode = done.results.length === 0 ? 2 : exitCodeOf(done.results);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   try {
     main();
   } catch (err) {

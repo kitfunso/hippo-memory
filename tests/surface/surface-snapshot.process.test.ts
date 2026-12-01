@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { packAndInstall } from '../../scripts/lib/pack-install.mjs';
+import { packAndExtract } from '../../scripts/lib/pack-install.mjs';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
 import { HOST_ROUTES, V1_ROUTES } from '../../src/surface/server/route-table.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
@@ -42,7 +42,7 @@ describe('surface a caller can see', () => {
   it(
     'pins the names each package.json exports entry loads from the packed tarball',
     () => {
-      const pack = packAndInstall(REPO_ROOT, { deadlineMs: PACK_MS });
+      const pack = packAndExtract(REPO_ROOT, { deadlineMs: PACK_MS });
       try {
         expect(runModuleScriptIn<Record<string, string[]>>(pack.installDir, PACKED_EXPORTS)).toMatchSnapshot();
       } finally {

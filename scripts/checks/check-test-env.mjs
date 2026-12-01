@@ -5,7 +5,6 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { ENV_SCRUBBED_IN_TESTS } from '../lib/test-env-scrub.mjs';
 import {
@@ -18,6 +17,7 @@ import {
   UNIT_OWN_TIMEOUT_CEILING_MS,
   reachesChildProcess,
 } from '../lib/test-classes.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 function visit(node, fn) {
   fn(node);
@@ -263,8 +263,7 @@ function report(dir, hits, misnamed, unscrubbed) {
   }
 }
 
-// Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const dir = process.argv[2] ?? 'tests';
   const hits = findEnvLeaks(dir);
   const misnamed = misnamedTests(dir);

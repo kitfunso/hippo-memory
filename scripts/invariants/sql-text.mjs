@@ -47,7 +47,34 @@ export function flatSql(sql) {
   return flat.trimEnd();
 }
 
-function tokensOf(sql) {
+export function topLevelParts(sql) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < sql.length;) {
+    const next = skipTrivia(sql, i);
+    if (next > i) i = next;
+    else if (sql[i] in CLOSERS) i = skipQuoted(sql, i);
+    else {
+      if (sql[i] === '(') depth++;
+      else if (sql[i] === ')') depth--;
+      else if (sql[i] === ',' && depth === 0) {
+        parts.push(sql.slice(start, i));
+        start = i + 1;
+      }
+      i++;
+    }
+  }
+  return [...parts, sql.slice(start)].map(flatSql);
+}
+
+export function firstOpen(sql) {
+  let i = skipTrivia(sql, 0);
+  while (i < sql.length && sql[i] !== '(') i = skipTrivia(sql, sql[i] in CLOSERS ? skipQuoted(sql, i) : i + 1);
+  return i;
+}
+
+export function tokensOf(sql) {
   const found = [];
   for (let i = 0; i < sql.length;) {
     if (sql[i] === ' ') {
