@@ -4,7 +4,7 @@ export interface StartPathLoads {
 }
 
 export interface StartPathBaseline {
-  flags: Record<string, number>;
+  flags: Record<string, string[]>;
   core: string[];
   beyondCore: string[];
   verbs: Record<string, number>;
@@ -13,7 +13,8 @@ export interface StartPathBaseline {
 export interface FlagMeasure {
   flag: string;
   loaded: string[];
-  ceiling: number;
+  recorded: number;
+  added: string[];
   over: boolean;
 }
 
@@ -27,6 +28,7 @@ export interface VerbMeasure {
 export interface FreshModule {
   name: string;
   verbs: string[];
+  flags: string[];
 }
 
 export interface StartPathMeasure {

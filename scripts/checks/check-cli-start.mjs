@@ -129,7 +129,7 @@ export function recordBaseline({ flags, verbs }) {
   const inCore = new Set(core);
   const outside = Object.entries(verbs).map(([verb, loaded]) => [verb, loaded.filter((name) => !inCore.has(name))]);
   return {
-    flags: inSortedOrder(Object.fromEntries(Object.entries(flags).map(([flag, loaded]) => [flag, loaded.length]))),
+    flags: inSortedOrder(Object.fromEntries(Object.entries(flags).map(([flag, loaded]) => [flag, [...loaded].sort()]))),
     core,
     beyondCore: [...new Set(outside.flatMap(([, names]) => names))].sort(),
     verbs: inSortedOrder(Object.fromEntries(outside.map(([verb, names]) => [verb, names.length]))),
@@ -140,8 +140,14 @@ export const serializeBaseline = (baseline) => `${JSON.stringify(baseline, null,
 
 export function parseBaseline(text) {
   const baseline = JSON.parse(text);
+  const isRecord = (value) => value?.constructor === Object;
   const isBaseline =
-    Array.isArray(baseline?.core) && Array.isArray(baseline.beyondCore) && baseline.flags && baseline.verbs;
+    Array.isArray(baseline?.core) &&
+    Array.isArray(baseline.beyondCore) &&
+    isRecord(baseline.flags) &&
+    Object.values(baseline.flags).every(Array.isArray) &&
+    isRecord(baseline.verbs) &&
+    Object.values(baseline.verbs).every(Number.isInteger);
   if (!isBaseline) throw new Error(`${BASELINE_LABEL} is not a start-path baseline. ${WRITE_HINT}`);
   return baseline;
 }
@@ -150,22 +156,29 @@ export function measureStartPath({ flags, verbs }, baseline) {
   assertOneRow('flags', 'flag', Object.keys(flags), baseline.flags);
   assertOneRow('verbs', 'verb', Object.keys(verbs), baseline.verbs);
   const core = new Set(baseline.core);
-  const known = new Set([...baseline.core, ...baseline.beyondCore]);
+  const known = new Set([...baseline.core, ...baseline.beyondCore, ...Object.values(baseline.flags).flat()]);
   const flagRows = Object.entries(flags).map(([flag, loaded]) => {
-    const ceiling = baseline.flags[flag];
-    return { flag, loaded, ceiling, over: loaded.length > ceiling };
+    const recorded = new Set(baseline.flags[flag]);
+    const added = loaded.filter((name) => !recorded.has(name));
+    return { flag, loaded, recorded: recorded.size, added, over: added.length > 0 };
   });
   const verbRows = Object.entries(verbs).map(([verb, loaded]) => {
     const extra = loaded.filter((name) => !core.has(name));
     return { verb, extra, ceiling: baseline.verbs[verb], over: extra.length > baseline.verbs[verb] };
   });
   const loaders = new Map();
+  const loadedBy = (name, kind, row) => {
+    const entry = loaders.get(name) ?? { verbs: [], flags: [] };
+    entry[kind].push(row);
+    loaders.set(name, entry);
+  };
   for (const { verb, extra } of verbRows) {
-    for (const name of extra.filter((extraName) => !known.has(extraName))) {
-      loaders.set(name, [...(loaders.get(name) ?? []), verb]);
-    }
+    for (const name of extra.filter((extraName) => !known.has(extraName))) loadedBy(name, 'verbs', verb);
   }
-  const fresh = [...loaders.keys()].sort().map((name) => ({ name, verbs: loaders.get(name) }));
+  for (const { flag, added } of flagRows) {
+    for (const name of added.filter((addedName) => !known.has(addedName))) loadedBy(name, 'flags', flag);
+  }
+  const fresh = [...loaders.keys()].sort().map((name) => ({ name, ...loaders.get(name) }));
   const loadedAnywhere = new Set(Object.values(verbs).flat());
   const unloadedCore = baseline.core.filter((name) => !loadedAnywhere.has(name));
   return { flags: flagRows, verbs: verbRows, fresh, unloadedCore };
@@ -177,9 +190,9 @@ const status = (over) => `check-cli-start: ${over ? 'FAIL' : 'ok'}`;
 export function reportStartPath({ flags, verbs, fresh, unloadedCore }) {
   const freshNames = new Set(fresh.map((row) => row.name));
   const lines = [];
-  for (const { flag, loaded, ceiling, over } of flags) {
-    lines.push(`${status(over)} hippo ${flag} loads ${loaded.length} dist modules (ceiling ${ceiling})`);
-    if (over) lines.push(...listed(loaded));
+  for (const { flag, loaded, recorded, added, over } of flags) {
+    lines.push(`${status(over)} hippo ${flag} loads ${loaded.length} dist modules (recorded ${recorded})`);
+    lines.push(...listed(added.filter((name) => !freshNames.has(name))));
   }
   for (const { verb, extra, ceiling, over } of verbs) {
     lines.push(
@@ -192,21 +205,25 @@ export function reportStartPath({ flags, verbs, fresh, unloadedCore }) {
   }
   const failed = flags.some((row) => row.over) || verbs.some((row) => row.over) || fresh.length > 0;
   const below = [
-    ...flags.map((row) => [row.loaded.length, row.ceiling]),
+    ...flags.map((row) => [row.loaded.length, row.recorded]),
     ...verbs.map((row) => [row.extra.length, row.ceiling]),
   ];
   const belowCount = below.filter(([count, ceiling]) => count < ceiling).length;
   if (belowCount > 0 || unloadedCore.length > 0) {
+    const lockIn = failed ? '' : ` Run ${WRITE_COMMAND} to lock that in.`;
     lines.push(
-      `check-cli-start: ${belowCount} rows load fewer modules than the baseline records, and ${unloadedCore.length} recorded core modules load in no verb. Run ${WRITE_COMMAND} to lock that in.`,
+      `check-cli-start: ${belowCount} rows load fewer modules than the baseline records, and ${unloadedCore.length} recorded core modules load in no verb.${lockIn}`,
       ...listed(unloadedCore),
     );
   }
   if (fresh.length > 0) {
-    const where = (loaders) => (loaders.length === verbs.length ? `all ${verbs.length} verbs` : loaders.join(', '));
+    const where = ({ verbs: verbLoaders, flags: flagLoaders }) => {
+      const verbPart = verbLoaders.length === verbs.length ? `all ${verbs.length} verbs` : verbLoaders.join(', ');
+      return [...(verbLoaders.length > 0 ? [verbPart] : []), ...flagLoaders].join(', ');
+    };
     lines.push(
       `check-cli-start: ${fresh.length} dist modules are new to the start path:`,
-      ...fresh.map(({ name, verbs: loaders }) => `  ${name}: new in ${where(loaders)}`),
+      ...fresh.map((row) => `  ${row.name}: new in ${where(row)}`),
     );
   }
   if (failed) lines.push(ADVICE);

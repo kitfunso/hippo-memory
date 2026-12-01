@@ -1,5 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -21,7 +30,8 @@ describe('isMainModule', () => {
   });
   afterEach(() => {
     process.argv = originalArgv;
-    unlinkSync(link);
+    vi.restoreAllMocks();
+    if (existsSync(link)) unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -54,6 +64,17 @@ describe('isMainModule', () => {
     expect(isMainModule(moduleUrl, join(real, 'entry.mjs', 'inside-a-file'))).toBe(false);
     expect(isMainModule(moduleUrl, `${join(real, 'entry.mjs')}\u0000`)).toBe(false);
   });
+
+  it.each(['EACCES', 'EPERM', 'EIO', 'ELOOP'])(
+    'rethrows %s from resolving the entry, so a guarded check does not skip itself',
+    (code) => {
+      const failure = Object.assign(new Error(`planted ${code}`), { code });
+      vi.spyOn(realpathSync, 'native').mockImplementation(() => {
+        throw failure;
+      });
+      expect(() => isMainModule(pathToFileURL(join(real, 'entry.mjs')).href, join(real, 'entry.mjs'))).toThrow(failure);
+    },
+  );
 
   it('reads argv[1] when no entry is given', () => {
     process.argv = [originalArgv[0], join(link, 'entry.mjs')];

@@ -62,7 +62,7 @@ describe('recordBaseline and measureStartPath', () => {
     const baseline = recordBaseline(loads());
     expect(baseline.core).toEqual(CORE);
     expect(baseline.verbs).toEqual({ hook: 1, recall: 7, remember: 6, status: 5 });
-    expect(baseline.flags).toEqual({ '--help': 2, '--version': 1 });
+    expect(baseline.flags).toEqual({ '--help': modules('help', 2), '--version': modules('version', 1) });
     expect(failingRows(loads(), baseline)).toEqual([]);
     for (const [row, failing] of rowsThatFailOnePlus(loads(), baseline)) expect(failing).toEqual([row]);
   });
@@ -144,7 +144,7 @@ describe('recordBaseline and measureStartPath', () => {
     expect(() => measureStartPath(loads(), { ...baseline, verbs: { ...baseline.verbs, dedup: hook } })).toThrow(
       /one row per verb.*"dedup"/,
     );
-    expect(() => measureStartPath(loads(), { ...baseline, flags: { '--help': 2 } })).toThrow(
+    expect(() => measureStartPath(loads(), { ...baseline, flags: { '--help': modules('help', 2) } })).toThrow(
       /one row per flag.*"--version"/,
     );
   });
@@ -178,11 +178,26 @@ describe('free room left by a drop', () => {
     dropped.verbs.recall = dropped.verbs.recall.filter((name) => name !== RECALL_ONLY);
     const { lines, failed } = reportOf(dropped, baseline);
     expect(failed).toBe(false);
-    expect(lines.filter((line) => line.includes('load fewer modules than the baseline records'))).toHaveLength(1);
-    expect(lines.some((line) => line.includes('--write'))).toBe(true);
+    const notes = lines.filter((line) => line.includes('load fewer modules than the baseline records'));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('node scripts/checks/check-cli-start.mjs --write');
     const written = reportOf(dropped, recordBaseline(dropped));
     expect(written.lines).toHaveLength(6);
     expect(written.lines.every((line) => line.startsWith('check-cli-start: ok '))).toBe(true);
+  });
+
+  it('reports a drop but does not suggest --write as a lock-in while another row fails', () => {
+    const baseline = recordBaseline(loads());
+    const mixed = loads();
+    mixed.verbs.remember = mixed.verbs.remember.filter((name) => name !== 'dist/remember0.js');
+    mixed.verbs.recall = [...mixed.verbs.recall, NEW];
+    const { lines, failed } = reportOf(mixed, baseline);
+    expect(failed).toBe(true);
+    const notes = lines.filter((line) => line.includes('load fewer modules than the baseline records'));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).not.toContain('--write');
+    expect(notes[0]).toContain('1 rows');
+    expect(lines.filter((line) => line.includes('--write'))).toHaveLength(1);
   });
 
   it('names recorded core modules that no verb loads, without failing', () => {
@@ -211,13 +226,57 @@ describe('flag rows', () => {
       expect(lines.filter((line) => line.startsWith('check-cli-start: FAIL'))).toHaveLength(1);
     }
   });
+
+  it('fail on a never-seen module that takes the place of a module the flag dropped', () => {
+    const baseline = recordBaseline(loads());
+    for (const flag of ['--help', '--version']) {
+      const swapped = loads();
+      swapped.flags[flag] = [...swapped.flags[flag].slice(1), NEW];
+      expect(swapped.flags[flag]).toHaveLength(baseline.flags[flag].length);
+      const { lines, failed } = reportStartPath(measureStartPath(swapped, baseline));
+      expect(failed).toBe(true);
+      expect(lines.filter((line) => line.startsWith('  dist/'))).toEqual([`  ${NEW}: new in ${flag}`]);
+      expect(lines.filter((line) => line.startsWith('check-cli-start: FAIL'))).toHaveLength(1);
+      const written = recordBaseline(swapped);
+      expect(reportStartPath(measureStartPath(swapped, written)).failed).toBe(false);
+    }
+  });
+
+  it('fail on a module other rows already load that takes the place of one the flag dropped', () => {
+    const baseline = recordBaseline(loads());
+    const swapped = loads();
+    swapped.flags['--version'] = [...swapped.flags['--version'].slice(1), API[0]];
+    const { lines, failed } = reportStartPath(measureStartPath(swapped, baseline));
+    expect(failed).toBe(true);
+    expect(lines).toContain(`  ${API[0]}`);
+  });
+
+  it('make a module they loaded known, so a verb that starts to load it is not called new', () => {
+    const baseline = recordBaseline(loads());
+    const grown = withModule(loads(), 'dist/help0.js', ['status']);
+    expect(failingRows(grown, baseline)).toEqual(['status']);
+    expect(measureStartPath(grown, baseline).fresh).toEqual([]);
+  });
+
+  it('do not fail when a flag only drops a module', () => {
+    const baseline = recordBaseline(loads());
+    const dropped = loads();
+    dropped.flags['--help'] = dropped.flags['--help'].slice(1);
+    const { lines, failed } = reportStartPath(measureStartPath(dropped, baseline));
+    expect(failed).toBe(false);
+    expect(lines.some((line) => line.includes('load fewer modules than the baseline records'))).toBe(true);
+  });
 });
 
 describe('the baseline file', () => {
   it('is the same bytes for the same measurement in any order, sorted, and reads back whole', () => {
     const base = loads();
     const shuffled: Loads = {
-      flags: Object.fromEntries(Object.entries(base.flags).reverse()),
+      flags: Object.fromEntries(
+        Object.entries(base.flags)
+          .reverse()
+          .map(([flag, loaded]) => [flag, [...loaded].reverse()]),
+      ),
       verbs: Object.fromEntries(
         Object.entries(base.verbs)
           .reverse()
@@ -233,12 +292,25 @@ describe('the baseline file', () => {
     expect(parsed.core).toEqual([...parsed.core].sort());
     expect(parsed.beyondCore).toEqual([...parsed.beyondCore].sort());
     expect(Object.keys(parsed.verbs)).toEqual(Object.keys(parsed.verbs).sort());
+    expect(Object.keys(parsed.flags)).toEqual(Object.keys(parsed.flags).sort());
+    for (const names of Object.values(parsed.flags)) expect(names).toEqual([...names].sort());
   });
 
   it('rejects text that is not a baseline and says how to write one', () => {
-    for (const text of ['[]', '{}', 'null', '{"core": [], "beyondCore": [], "flags": {}}']) {
-      expect(() => parseBaseline(text)).toThrow(/--write/);
-    }
+    const body = (flags: string, verbs: string) =>
+      `{"core": [], "beyondCore": [], "flags": ${flags}, "verbs": ${verbs}}`;
+    const notBaselines = [
+      '[]',
+      '{}',
+      'null',
+      '{"core": [], "beyondCore": [], "flags": {}}',
+      body('[]', '{}'),
+      body('{}', '[]'),
+      body('{"--help": 2}', '{}'),
+      body('{}', '{"recall": "7"}'),
+    ];
+    for (const text of notBaselines) expect(() => parseBaseline(text)).toThrow(/--write/);
+    expect(parseBaseline(body('{}', '{}')).verbs).toEqual({});
   });
 });
 

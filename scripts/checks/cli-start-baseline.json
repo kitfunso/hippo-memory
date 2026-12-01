@@ -1,7 +1,46 @@
 {
   "flags": {
-    "--help": 35,
-    "--version": 2
+    "--help": [
+      "dist/base/config/package-root.js",
+      "dist/base/errors/read-only.js",
+      "dist/base/ports/store.js",
+      "dist/base/ports/store/dormant.js",
+      "dist/base/ports/store/goals.js",
+      "dist/base/rank/recall-defaults.js",
+      "dist/base/rank/search-types.js",
+      "dist/base/scope/api-key.js",
+      "dist/base/scope/tenant-id.js",
+      "dist/base/util/env.js",
+      "dist/base/util/expected-errors.js",
+      "dist/base/util/json.js",
+      "dist/base/util/limits.js",
+      "dist/base/util/log.js",
+      "dist/base/util/request-scope.js",
+      "dist/base/util/secret-detect.js",
+      "dist/base/util/store-blocked.js",
+      "dist/base/util/tenant.js",
+      "dist/cli.js",
+      "dist/host/json-file.js",
+      "dist/host/package-version.js",
+      "dist/surface/cli/cli-runtime.js",
+      "dist/surface/cli/exit.js",
+      "dist/surface/cli/flag-defaults.js",
+      "dist/surface/cli/flag-values.js",
+      "dist/surface/cli/flags.js",
+      "dist/surface/cli/output.js",
+      "dist/surface/cli/usage.js",
+      "dist/surface/cli/verb-row.js",
+      "dist/surface/cli/verbs.js",
+      "dist/surface/cli/verbs/health.js",
+      "dist/surface/cli/verbs/memory.js",
+      "dist/surface/cli/verbs/objects.js",
+      "dist/surface/cli/verbs/sessions.js",
+      "dist/surface/server/defaults.js"
+    ],
+    "--version": [
+      "dist/base/util/env.js",
+      "dist/base/util/tenant.js"
+    ]
   },
   "core": [
     "dist/base/config/config-keys.js",
