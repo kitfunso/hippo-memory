@@ -23,9 +23,9 @@ describe('parseRateLimit', () => {
   it.each([
     ['returns reason=none on a 200 OK', 200, 0, 'none'],
     ['defaults to 60s on 429 when Retry-After is missing', 429, 60, 'secondary'],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    const info = parseRateLimit({}, p0);
-    expect(info).toEqual({ sleepSeconds: p1, reason: p2 });
+  ] as const)('%s', (_title, status, sleepSeconds, reason) => {
+    const info = parseRateLimit({}, status);
+    expect(info).toEqual({ sleepSeconds, reason });
   });
 
   it('floors to 1s when reset is already in the past (clock skew)', () => {

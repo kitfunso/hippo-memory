@@ -36,11 +36,11 @@ describe('the fts5_available flag on open', () => {
   it.each([
     ['stays 1 when the full-text DDL fails because the database is locked', 'database is locked', '1'],
     ['becomes 0 when the fts5 module is missing', 'no such module: fts5', '0'],
-  ] as const)('%s', (_title, p1, p3) => {
+  ] as const)('%s', (_title, ddlError, expected) => {
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const { db, failFtsWith } = healthyStore();
-    failFtsWith(p1);
+    failFtsWith(ddlError);
     runMigrations(db);
-    expect(getMeta(db, 'fts5_available')).toBe(p3);
+    expect(getMeta(db, 'fts5_available')).toBe(expected);
   });
 });

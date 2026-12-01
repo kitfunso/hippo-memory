@@ -54,9 +54,9 @@ describe('hitRateByPhase with restrictLateTo', () => {
   it.each([
     ['restrictLateTo greater than total returns all traps as late', 30],
     ['restrictLateTo=25 puts all traps in late, early/mid empty -> 0', 25],
-  ] as const)('%s', (_title, p1) => {
+  ] as const)('%s', (_title, restrictLateTo) => {
     const results = buildTrapResults(Array(25).fill(true));
-    const phases = hitRateByPhase(results, p1);
+    const phases = hitRateByPhase(results, restrictLateTo);
     expect(phases.late).toBe(1.0);
     expect(phases.early).toBe(0); // empty slice
     expect(phases.mid).toBe(0);

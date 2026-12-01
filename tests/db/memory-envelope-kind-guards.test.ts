@@ -57,11 +57,11 @@ describe('memory envelope: kind column, delete and update guards, raw_archive, r
       `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES ('upd1','2026-01-01','2026-01-01',0,1.0,7,'episodic','[]','neutral',0.5,'test','[]',0,'observed','c','distilled')`,
       `UPDATE memories SET kind=NULL WHERE id='upd1'`,
     ],
-  ] as const)('%s', (_title, p1, p2) => {
+  ] as const)('%s', (_title, insertSql, updateSql) => {
     const home = makeRoot('a3');
     const db = openHippoDb(home);
-    db.prepare(p1).run();
-    expect(() => db.prepare(p2).run()).toThrow(/invalid kind/i);
+    db.prepare(insertSql).run();
+    expect(() => db.prepare(updateSql).run()).toThrow(/invalid kind/i);
     closeHippoDb(db);
     removeDir(home);
   });

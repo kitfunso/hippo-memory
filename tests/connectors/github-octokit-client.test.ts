@@ -19,8 +19,8 @@ describe('parseNextLink', () => {
     ['ignores rel="last" when no rel="next" is present', '<https://api.github.com/x?page=10>; rel="last"'],
     ['returns null when the header has no rel="next"', '<https://api.github.com/x?page=1>; rel="prev"'],
     ['returns null on an empty header', ''],
-  ] as const)('%s', (_title, p0) => {
-    expect(parseNextLink(p0)).toBe(null);
+  ] as const)('%s', (_title, linkHeader) => {
+    expect(parseNextLink(linkHeader)).toBe(null);
   });
 
   it('extracts rel="next" from a multi-rel header', () => {
@@ -82,14 +82,14 @@ describe('realGitHubFetcher: non-200 must throw', () => {
   it.each([
     ['throws GitHubFetchError on 404 Not Found', 404, 'Not Found', 'https://api.github.com/repos/x/y'],
     ['throws GitHubFetchError on 500 Server Error', 500, 'oops', 'https://api.github.com/repos/x/y/issues'],
-  ] as const)('%s', async (_title, p1, p2, p3) => {
+  ] as const)('%s', async (_title, status, statusText, url) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => makeResponse(p1, p2)),
+      vi.fn(async () => makeResponse(status, statusText)),
     );
     await expect(
       realGitHubFetcher({
-        url: p3,
+        url,
         token: 't',
       }),
     ).rejects.toBeInstanceOf(GitHubFetchError);

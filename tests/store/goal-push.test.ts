@@ -73,8 +73,8 @@ describe('pushGoal + activeGoalsOf', () => {
   it.each([
     ['refuses a parent goal owned by another tenant and writes no new row', 's1', 't2'],
     ['refuses a parent goal sitting in another session and writes no new row', 's2', 'default'],
-  ] as const)('%s', async (_title, p0, p1) => {
-    const parent = await pushGoal(root, { sessionId: p0, tenantId: p1, goalName: 'parent' });
+  ] as const)('%s', async (_title, sessionId, tenantId) => {
+    const parent = await pushGoal(root, { sessionId, tenantId, goalName: 'parent' });
     await expect(
       pushGoal(root, {
         sessionId: 's1',

@@ -193,23 +193,15 @@ describe('fix 1: unfinishedOnly selects the newest revision per session', () => 
 
 describe('fix 2: scopeFilter default-deny admits scope before LIMIT 1', () => {
   it.each([
-    {
-      title: 'skips a newer private-scoped row to return an older public one',
-      publicId: 'sess-pub',
-      skippedId: 'sess-priv',
-      skippedSummary: 'private',
-      skippedScope: 'proj:private:x',
-      expectedId: 'sess-pub',
-    },
-    {
-      title: 'skips an unknown:legacy scoped row',
-      publicId: 'sess-pub2',
-      skippedId: 'sess-legacy',
-      skippedSummary: 'legacy',
-      skippedScope: 'unknown:legacy',
-      expectedId: 'sess-pub2',
-    },
-  ] as const)('$title', ({ publicId, skippedId, skippedSummary, skippedScope, expectedId }) => {
+    [
+      'skips a newer private-scoped row to return an older public one',
+      'sess-pub',
+      'sess-priv',
+      'private',
+      'proj:private:x',
+    ],
+    ['skips an unknown:legacy scoped row', 'sess-pub2', 'sess-legacy', 'legacy', 'unknown:legacy'],
+  ] as const)('%s', (_title, publicId, skippedId, skippedSummary, skippedScope) => {
     initTestStore(root);
     saveSessionHandoff(root, 'default', {
       version: 1,
@@ -230,7 +222,7 @@ describe('fix 2: scopeFilter default-deny admits scope before LIMIT 1', () => {
       unfinishedOnly: true,
       scopeFilter: 'default-deny',
     });
-    expect(admitted!.sessionId).toBe(expectedId);
+    expect(admitted!.sessionId).toBe(publicId);
   });
 });
 

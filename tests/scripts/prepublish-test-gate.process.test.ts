@@ -25,10 +25,10 @@ describe('prepublish test gate (scripts/checks/check-tests-pass.mjs)', () => {
   test.each([
     ['exits 1 when the suite fails and names the counts', 'failing', 'numFailedTests=1'],
     ['refuses to publish when the report is green but a global teardown fails', 'teardown', 'numPassedTests=1'],
-  ] as const)('%s', (_title, p0, p2) => {
-    const r = runGate(p0);
+  ] as const)('%s', (_title, scenario, expected) => {
+    const r = runGate(scenario);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain(p2);
+    expect(r.stderr).toContain(expected);
     expect(r.stderr).toContain('refusing to publish');
   });
 
@@ -54,8 +54,8 @@ describe('prepublish test gate (scripts/checks/check-tests-pass.mjs)', () => {
   test.each([
     ['exits 1 when the suite never collects', 'collect'],
     ['exits 1 when there are no test files', 'no-tests'],
-  ] as const)('%s', (_title, p0) => {
-    const r = runGate(p0);
+  ] as const)('%s', (_title, scenario) => {
+    const r = runGate(scenario);
     expect(r.status).toBe(1);
   });
 

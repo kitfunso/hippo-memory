@@ -182,12 +182,8 @@ describe('hippo stdin: bounded read for the optional hook payload (plan: stdin-i
   describe('case 1: an idle, never-written, never-closed stdin pipe must not hang any of the five commands', () => {
     const fastEnv = () => ({ ...env, HIPPO_STDIN_WAIT_MS: '200' });
 
-    it.each([
-      ['pre-compact', 'pre-compact'],
-      ['compact-resume', 'compact-resume'],
-      ['context', 'context'],
-    ] as const)('%s', async (_title, p0) => {
-      const result = await spawnBounded([p0], dir, fastEnv(), { mode: 'idle' });
+    it.each(['pre-compact', 'compact-resume', 'context'] as const)('%s', async (command) => {
+      const result = await spawnBounded([command], dir, fastEnv(), { mode: 'idle' });
       expect(result.status).toBe(0);
       expect(result.signal).toBeNull();
     });

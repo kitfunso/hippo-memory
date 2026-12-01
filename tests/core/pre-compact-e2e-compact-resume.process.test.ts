@@ -68,16 +68,16 @@ describe('hippo compact-resume (SessionStart(compact) injector, real store)', ()
       'compact',
     ],
     ['source: "startup" -> empty stdout, exit 0 (matcher-defence-in-depth)', 't', 'sess-x', 'sess-x', 'startup'],
-  ] as const)('%s', async (_title, p1, p5, p6, p7) => {
+  ] as const)('%s', async (_title, task, sessionId, payloadSessionId, source) => {
     saveActiveTaskSnapshot(getHippoRoot(dir), 'default', {
-      task: p1,
+      task,
       summary: 's',
       nextStep: 'n',
       source: 'pre-compact',
-      sessionId: p5,
+      sessionId,
     });
 
-    const payload = JSON.stringify({ session_id: p6, source: p7 });
+    const payload = JSON.stringify({ session_id: payloadSessionId, source });
     const result = await runHippo(['compact-resume'], dir, env, payload);
 
     expect(result.status).toBe(0);

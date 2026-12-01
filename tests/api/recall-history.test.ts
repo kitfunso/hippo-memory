@@ -42,8 +42,8 @@ describe('hashQueryText', () => {
     ['is deterministic across calls', 'foo bar baz', 'foo bar baz'],
     ['is case-insensitive', 'FOO bar', 'foo BAR'],
     ['collapses whitespace + ignores punctuation', 'foo,  bar!', 'foo bar'],
-  ] as const)('%s', (_title, p0, p1) => {
-    expect(hashQueryText(p0)).toBe(hashQueryText(p1));
+  ] as const)('%s', (_title, query, variant) => {
+    expect(hashQueryText(query)).toBe(hashQueryText(variant));
   });
 
   it('returns 0 on empty string', () => {

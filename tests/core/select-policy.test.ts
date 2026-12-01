@@ -74,9 +74,9 @@ describe('newestWithin', () => {
   it.each([
     ['keeps the newest rows that fit', 'mid', 10, 20, 'mid'],
     ['skips a row that does not fit and keeps the older ones behind it', 'big', 50, 25, 'old'],
-  ] as const)('%s', (_title, p3, p5, p9, p10) => {
-    const rows = [rule('old', 1, 10), rule(p3, 2, p5), rule('new', 3, 10)];
-    expect(idList(newestWithin(rows, p9, price))).toEqual([p10, 'new']);
+  ] as const)('%s', (_title, middleId, middleTokens, budget, expectedId) => {
+    const rows = [rule('old', 1, 10), rule(middleId, 2, middleTokens), rule('new', 3, 10)];
+    expect(idList(newestWithin(rows, budget, price))).toEqual([expectedId, 'new']);
   });
 
   it('keeps the later row of equal age', () => {

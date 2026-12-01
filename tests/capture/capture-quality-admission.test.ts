@@ -57,32 +57,30 @@ describe('capture retains complete supported assertions', () => {
     expect(extractFromTexts([`Always preserve ${'the original data '.repeat(35)}before changing it.`])).toEqual([]);
   });
 
-  it.each([
-    {
-      title: 'excludes fenced and quoted output while retaining inline code',
-      lines: [
-        '```text',
-        'Error: migrate users to the production database.',
-        '```',
-        '> Never touch the generated config, because the deploy step rewrites it.',
-        'Never call `write(a, b)` before validating the tenant.',
-      ],
-      expected: 'Never call `write(a, b)` before validating the tenant',
-    },
-    {
-      title: 'joins wrapped reasons and conditions without mining a wrapped error log',
-      lines: [
-        'The API must retry after HTTP 429',
-        'because the provider enforces a per-account quota.',
-        '',
-        'LegacyDbPushMissingRemoteError: Found local migration files to be',
-        'inserted before the last migration on remote database.',
-      ],
-      expected: 'The API must retry after HTTP 429 because the provider enforces a per-account quota',
-    },
-  ] as const)('$title', ({ lines, expected }) => {
-    const text = lines.join('\n');
-    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([expected]);
+  it('excludes fenced and quoted output while retaining inline code', () => {
+    const text = [
+      '```text',
+      'Error: migrate users to the production database.',
+      '```',
+      '> Never touch the generated config, because the deploy step rewrites it.',
+      'Never call `write(a, b)` before validating the tenant.',
+    ].join('\n');
+    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([
+      'Never call `write(a, b)` before validating the tenant',
+    ]);
+  });
+
+  it('joins wrapped reasons and conditions without mining a wrapped error log', () => {
+    const text = [
+      'The API must retry after HTTP 429',
+      'because the provider enforces a per-account quota.',
+      '',
+      'LegacyDbPushMissingRemoteError: Found local migration files to be',
+      'inserted before the last migration on remote database.',
+    ].join('\n');
+    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([
+      'The API must retry after HTTP 429 because the provider enforces a per-account quota',
+    ]);
   });
 
   it('does not manufacture a source assertion by clipping a transcript turn', () => {
@@ -274,14 +272,14 @@ describe('automatic quality does not govern manual or trusted import storage', (
       '**Decision:** We will always use SQLite for offline storage',
       '- **Decision:** We will always use SQLite for offline storage.',
     ],
-  ] as const)('%s', async (_title, p0, p6) => {
-    const stored = p0;
+  ] as const)('%s', async (_title, pinnedContent, text) => {
+    const stored = pinnedContent;
     const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
     writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
     await runCapture(captureTarget(root), {
       tenantId: 'default',
       source: 'last-session',
-      sessionTurns: [{ role: 'user', text: p6 }],
+      sessionTurns: [{ role: 'user', text }],
       dryRun: false,
       global: false,
     });

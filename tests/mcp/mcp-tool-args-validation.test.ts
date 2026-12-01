@@ -73,10 +73,10 @@ describe('MCP tool argument validation', () => {
     ['rejects a wrong type', 'lots', 'budget must be a number'],
     ['applies the cap to a numeric string', '999999', 'budget must be <= 100000'],
     ['rejects a string that is only partly numeric', '12abc', 'budget must be a number'],
-  ] as const)('%s', async (_title, p2, p3) => {
-    const r = await call('hippo_recall', { query: 'x', budget: p2 });
+  ] as const)('%s', async (_title, budget, expected) => {
+    const r = await call('hippo_recall', { query: 'x', budget });
     expect(r.isError).toBe(true);
-    expect(r.text).toContain(p3);
+    expect(r.text).toContain(expected);
   });
 
   it('rejects a negative budget', async () => {

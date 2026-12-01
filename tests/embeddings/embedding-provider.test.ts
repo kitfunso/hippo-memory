@@ -305,8 +305,8 @@ describe('EmbeddingProvider', () => {
     it.each([
       ['accepts an https base url', 'https://proxy.example.com/v1'],
       ['allows http for localhost', 'http://localhost:1234/v1'],
-    ] as const)('%s', (_title, p2) => {
-      const root = mkRoot({ provider: 'openai', model: 'm', apiBaseUrl: p2 });
+    ] as const)('%s', (_title, apiBaseUrl) => {
+      const root = mkRoot({ provider: 'openai', model: 'm', apiBaseUrl });
       expect(resolveEmbeddingProvider(loadConfig(root).embeddings).id).toBe('openai:m');
     });
   });

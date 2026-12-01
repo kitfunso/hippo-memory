@@ -78,8 +78,8 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
     ['6. negative-only invariant: env var does NOT affect positive multiplier', 'positive', '0.6', 1.0],
     ['7. negative-only invariant: env var does NOT affect critical multiplier', 'critical', '0.6', 1.0],
     ['8. negative-only invariant: env var does NOT affect neutral multiplier', 'neutral', '0.6', 1.0],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    expect(scaledOverBaseline(p0, p1)).toBeCloseTo(p2, 6);
+  ] as const)('%s', (_title, emotion, ratioEnv, expected) => {
+    expect(scaledOverBaseline(emotion, ratioEnv)).toBeCloseTo(expected, 6);
   });
 
   it('3. env var off (no env set): defaults to 1.0 ratio (negative multiplier intact)', () => {

@@ -74,8 +74,8 @@ describe('check-test-stores', () => {
       'const root = makeRoot(dir);',
       'initStore(root);',
     ],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    const text = [p0, p1, p2].join('\n');
+  ] as const)('%s', (_title, tempDirLine, setupLine, useLine) => {
+    const text = [tempDirLine, setupLine, useLine].join('\n');
     expect(handBuiltStores(text)).toEqual([]);
   });
 

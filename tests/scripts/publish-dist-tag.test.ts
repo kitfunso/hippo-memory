@@ -18,8 +18,8 @@ describe('distTagFor', () => {
     ['compares major.minor.patch numerically, not as strings', '1.10.0', '1.9.9', 'latest'],
     ['publishes a release over its own prerelease left on latest', '2.0.0', '2.0.0-rc.1', 'latest'],
     ['keeps an older line on its maint tag when latest is a newer prerelease', '1.9.0', '2.0.0-rc.1', 'maint-1.9'],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    expect(distTagFor(p0, p1)).toBe(p2);
+  ] as const)('%s', (_title, version, latest, expected) => {
+    expect(distTagFor(version, latest)).toBe(expected);
   });
 
   it('throws on a version that is not x.y.z[-pre]', () => {

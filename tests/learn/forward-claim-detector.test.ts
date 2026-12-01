@@ -15,10 +15,10 @@ describe('detectForwardClaim — positive matches', () => {
   it.each([
     ['matches "will take" verb phrase', 'this migration will take 3 days', 'will take'],
     ['matches "estimate <N>"', 'estimate 5 days for the auth rewrite', 'estimate'],
-  ] as const)('%s', (_title, p0, p1) => {
-    const m = detectForwardClaim(p0);
+  ] as const)('%s', (_title, text, expected) => {
+    const m = detectForwardClaim(text);
     expect(m).not.toBeNull();
-    expect(m!.phrase.toLowerCase()).toContain(p1);
+    expect(m!.phrase.toLowerCase()).toContain(expected);
   });
 
   it.each([
@@ -32,9 +32,9 @@ describe('detectForwardClaim — positive matches', () => {
     ['matches "should finish by"', 'should finish by Tuesday', 'should finish by'],
     ['matches "will take 1 hour"', 'this will take 1 hour', 'will take 1 hour'],
     ['case-insensitive', 'Will Take 3 Days', 'will take'],
-  ] as const)('%s', (_title, p0, p1) => {
-    const m = detectForwardClaim(p0);
-    expect(m?.phrase.toLowerCase()).toContain(p1);
+  ] as const)('%s', (_title, text, expected) => {
+    const m = detectForwardClaim(text);
+    expect(m?.phrase.toLowerCase()).toContain(expected);
   });
 
   // Codex review round 1 caught: \b before ~ requires a word char
@@ -58,8 +58,8 @@ describe('detectForwardClaim — negative cases (no false positives)', () => {
     ['returns null for "should ship by EOD" (no duration unit)', 'should ship by EOD'],
     ['returns null for "ship by close of business" (no duration unit)', 'ship by close of business'],
     ['returns null for "estimate ownership transfer" (no digit after estimate)', 'estimate ownership transfer'],
-  ] as const)('%s', (_title, p0) => {
-    expect(detectForwardClaim(p0)).toBeNull();
+  ] as const)('%s', (_title, text) => {
+    expect(detectForwardClaim(text)).toBeNull();
   });
 
   // Codex round 2 P2: verb-only matches without a quantifier produced
@@ -125,10 +125,10 @@ describe('detectForwardClaim — token extraction', () => {
   it.each([
     ['strips week, month, hour, minute units too', 'auth refactor will take 2 weeks', 'weeks', 'week'],
     ['strips singular and plural duration units', 'this should take 1 hour', 'hour', 'hours'],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    const m = detectForwardClaim(p0);
+  ] as const)('%s', (_title, text, firstToken, secondToken) => {
+    const m = detectForwardClaim(text);
     expect(m).not.toBeNull();
-    expect(m!.classQueryTokens).not.toContain(p1);
-    expect(m!.classQueryTokens).not.toContain(p2);
+    expect(m!.classQueryTokens).not.toContain(firstToken);
+    expect(m!.classQueryTokens).not.toContain(secondToken);
   });
 });

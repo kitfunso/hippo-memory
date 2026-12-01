@@ -106,16 +106,16 @@ describe('multihopSearch', () => {
     });
 
     it.each([
-      ['keeps the minResults floor whatever it costs', 3, 3],
-      ['returns nothing that misses the budget when minResults is 0', 0, 0],
-    ] as const)('%s', (_title, p2, p3) => {
+      ['keeps the minResults floor whatever it costs', 3],
+      ['returns nothing that misses the budget when minResults is 0', 0],
+    ] as const)('%s', (_title, minResults) => {
       const results = rankMultihop(query, loadAllEntries(hippoRoot, 'default'), {
         now: evalNow(),
         budget: 50,
         cost: flat,
-        minResults: p2,
+        minResults,
       });
-      expect(results).toHaveLength(p3);
+      expect(results).toHaveLength(minResults);
     });
 
     it('fits to the memory text when no cost is given', () => {

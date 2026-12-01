@@ -77,10 +77,10 @@ describe('check-expiring-keys-floor.mjs', () => {
   it.each([
     ['passes when the floor is the package version and no release carries that tag yet', '1.1.0', '1.0.0', 52, '1.1.0'],
     ['both floors valid passes', '1.2.0', '1.1.0', 54, 'TASK_OWNER_MIN_BINARY 1.1.0'],
-  ] as const)('%s', (_title, p0, p3, p4, p6) => {
-    const r = runGate(makeRepo(p0, { expiring: '1.1.0', owner: '1.1.0' }, { name: p3, schema: p4 }));
+  ] as const)('%s', (_title, packageVersion, name, schema, expected) => {
+    const r = runGate(makeRepo(packageVersion, { expiring: '1.1.0', owner: '1.1.0' }, { name, schema }));
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain(p6);
+    expect(r.stdout).toContain(expected);
   });
 
   it('passes when the floor names a tagged release that ships v53', () => {
@@ -91,10 +91,10 @@ describe('check-expiring-keys-floor.mjs', () => {
   it.each([
     ['fails when the floor is above the package version', '1.2.0', 'above the package version 1.1.0'],
     ['a checkout with no tags fails', '1.1.0', 'no git tags'],
-  ] as const)('%s', (_title, p1, p4) => {
-    const r = runGate(makeRepo('1.1.0', { expiring: p1, owner: '1.1.0' }));
+  ] as const)('%s', (_title, expiring, expected) => {
+    const r = runGate(makeRepo('1.1.0', { expiring, owner: '1.1.0' }));
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain(p4);
+    expect(r.stderr).toContain(expected);
   });
 
   it('fails when the floor names a tagged release that predates v53', () => {

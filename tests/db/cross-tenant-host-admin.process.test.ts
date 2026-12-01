@@ -134,8 +134,8 @@ describe('hippo_learn needs a host admin', () => {
   it.each([
     ['gives a member key a permission error over HTTP MCP', 'default', 'member'],
     ['gives a tenant admin a permission error over HTTP MCP', 'acme', 'admin'],
-  ] as const)('%s', async (_title, p2, p3) => {
-    const res = await mcpCall('hippo_learn', { days: 1 }, key(p2, p3));
+  ] as const)('%s', async (_title, tenantId, role) => {
+    const res = await mcpCall('hippo_learn', { days: 1 }, key(tenantId, role));
     expect(res.error?.message).toContain('host admin');
   });
 

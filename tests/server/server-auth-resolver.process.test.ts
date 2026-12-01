@@ -321,9 +321,9 @@ describe('auth resolver sanitising', () => {
   it.each([
     ['downgrades an unknown role to member', 'superuser', 403],
     ['keeps an exact admin role', 'admin', 200],
-  ] as const)('%s', async (_title, p0, p2) => {
-    await start(tokenResolver({ role: p0 }));
-    expect((await get('/v1/quarantine', EXT)).status).toBe(p2);
+  ] as const)('%s', async (_title, role, expected) => {
+    await start(tokenResolver({ role }));
+    expect((await get('/v1/quarantine', EXT)).status).toBe(expected);
   });
 
   it.each(['', '   '])('rejects blank tenant %j', async (tenantId) => {

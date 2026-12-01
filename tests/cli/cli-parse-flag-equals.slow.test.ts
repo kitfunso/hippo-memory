@@ -31,9 +31,9 @@ describe('parseArgs: --flag=value (glued form)', () => {
     ['case 3: --reason=a=b splits on the FIRST = only', 'remember', '--reason=a=b', 'reason', 'a=b'],
     ['case 8: --reason=--weird stores the literal value verbatim', 'remember', '--reason=--weird', 'reason', '--weird'],
     ['case 12: --dry-run= (empty) stores an empty string, not boolean true', 'invalidate', '--dry-run=', 'dry-run', ''],
-  ] as const)('%s', (_title, p0, p1, p2, p3) => {
-    const { flags } = parseArgs(argv(p0, p1));
-    expect(flags[p2]).toBe(p3);
+  ] as const)('%s', (_title, command, arg, flagName, expected) => {
+    const { flags } = parseArgs(argv(command, arg));
+    expect(flags[flagName]).toBe(expected);
   });
 
   it('case 4: --tag=a --tag=b (both glued) collects an array', () => {

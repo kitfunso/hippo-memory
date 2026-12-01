@@ -61,11 +61,11 @@ describe('scorerWindow tenant isolation', () => {
     ['FTS path: wide scorerWindow under one tenant does not surface rows from another', 'kappa'],
     ['No-terms path: empty query under one tenant does not surface rows from another', ''],
     ['LIKE-fallback path: a part-word query keeps tenant isolation', 'kapp'],
-  ] as const)('%s', async (_title, p2) => {
+  ] as const)('%s', async (_title, query) => {
     const N = 5;
     const tenantAIds = seedTwoTenants(N);
     const result = await retrieve(ctxFor(root, 'tenant-a'), {
-      query: p2,
+      query,
       window: { limit: 100, scorerWindow: N + 5 },
     });
     expect(result.results.length).toBe(N);

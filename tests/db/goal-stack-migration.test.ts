@@ -46,7 +46,7 @@ describe('schema migration v18', () => {
   it.each([
     ['enforces status CHECK', 0, 'bogus_status'],
     ['enforces level CHECK 0..2', 5, 'active'],
-  ] as const)('%s', (_title, p6, p7) => {
+  ] as const)('%s', (_title, level, status) => {
     const home = makeRoot('b3-mig');
     const db = openHippoDb(home);
     try {
@@ -56,7 +56,7 @@ describe('schema migration v18', () => {
             `INSERT INTO goal_stack (id, session_id, tenant_id, goal_name, level, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
           )
-          .run('g1', 's1', 'default', 'test', p6, p7, new Date().toISOString());
+          .run('g1', 's1', 'default', 'test', level, status, new Date().toISOString());
       expect(insert).toThrow(/CHECK|constraint/i);
     } finally {
       closeHippoDb(db);

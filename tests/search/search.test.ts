@@ -104,8 +104,8 @@ describe('textOverlap (Jaccard)', () => {
     ['returns 1.0 for identical strings', 'hello world', 'hello world', 1.0],
     ['returns 0 for completely different strings', 'apple banana cherry', 'xyz foobar qux', 0],
     ['returns 0 for two different Chinese sentences', '数据库连接池', '部署前运行迁移', 0],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    expect(textOverlap(p0, p1)).toBe(p2);
+  ] as const)('%s', (_title, left, right, expected) => {
+    expect(textOverlap(left, right)).toBe(expected);
   });
 
   it('returns partial overlap for related strings', () => {

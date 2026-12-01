@@ -19,10 +19,10 @@ describe('sampleForReplay', () => {
   it.each([
     ['returns empty when count is zero', 0, 0],
     ['caps sample size at survivors.length', 10, 2],
-  ] as const)('%s', async (_title, p2, p4) => {
+  ] as const)('%s', async (_title, count, expected) => {
     const entries = [fakeEntry({ content: 'a' }), fakeEntry({ content: 'b' })];
-    const sample = await sampleForReplay({ survivors: entries, count: p2, now: new Date(), seed: 42 });
-    expect(sample).toHaveLength(p4);
+    const sample = await sampleForReplay({ survivors: entries, count, now: new Date(), seed: 42 });
+    expect(sample).toHaveLength(expected);
   });
 
   it('returns empty when survivors are empty', async () => {

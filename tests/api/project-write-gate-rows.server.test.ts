@@ -543,9 +543,9 @@ describe('project write gate on outcome, when the request ends', () => {
   it.each([
     ['17b. a request that ends during one gate call starts no second call and no store write', 'beta'],
     ['17c. a request that ends during its last gate call starts no store write', 'alpha'],
-  ] as const)('%s', async (_title, p2) => {
+  ] as const)('%s', async (_title, secondProject) => {
     const root = makeRoot('project-write-gate-outcome-ends');
-    const ids = [rowIn(root, 'alpha'), rowIn(root, p2)];
+    const ids = [rowIn(root, 'alpha'), rowIn(root, secondProject)];
     const { ctx, asked: calls } = endsDuringTheFirstAsk(root);
     await expect(outcome(ctx, ids, true)).rejects.toMatchObject({ name: 'AbortError' });
     expect(calls).toEqual(['alpha']);

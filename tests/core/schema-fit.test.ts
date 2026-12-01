@@ -169,10 +169,10 @@ describe('schema_fit affects half-life', () => {
   it.each([
     ['high schema_fit (>0.7) gives 1.5x half-life', 0.85, 1.5],
     ['low schema_fit (<0.3) gives 0.5x half-life', 0.15, 0.5],
-  ] as const)('%s', (_title, p1, p2) => {
+  ] as const)('%s', (_title, schemaFit, factor) => {
     const base = 7;
-    const hl = deriveHalfLife(base, { tags: [], schemaFit: p1 });
-    expect(hl).toBe(base * p2);
+    const hl = deriveHalfLife(base, { tags: [], schemaFit });
+    expect(hl).toBe(base * factor);
   });
 
   it('neutral schema_fit (0.3-0.7) leaves half-life unchanged', () => {

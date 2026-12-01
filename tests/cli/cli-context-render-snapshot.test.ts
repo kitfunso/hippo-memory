@@ -142,8 +142,8 @@ describe('printContextMarkdown snapshots', () => {
     ['markdown default (framing=observe)', 'observe'],
     ['framing=suggest', 'suggest'],
     ['framing=assert', 'assert'],
-  ] as const)('%s', (_title, p1) => {
-    const out = captureStdout(() => printContextMarkdown(items, 44, p1));
+  ] as const)('%s', (_title, framing) => {
+    const out = captureStdout(() => printContextMarkdown(items, 44, framing));
     expect(out).toMatchSnapshot();
   });
 

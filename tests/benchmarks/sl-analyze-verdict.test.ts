@@ -4,34 +4,19 @@ import { computeVerdict } from '../../benchmarks/sequential-learning/analyze-v1.
 
 describe('computeVerdict', () => {
   it.each([
-    {
-      title: 'returns SUPPORTED when delta >= 0.10 AND ciLow > 0 AND sanity passes AND tiePass',
-      c3Late: 0.05,
-      delta: 0.13,
-      ciLow: 0.04,
-      ciHigh: 0.22,
-      pushFailures: 0,
-      expected: 'SUPPORTED',
-    },
-    {
-      title: 'returns NOT_SUPPORTED when delta < 0.10',
-      c3Late: 0.13,
-      delta: 0.05,
-      ciLow: 0.01,
-      ciHigh: 0.09,
-      pushFailures: 0,
-      expected: 'NOT_SUPPORTED',
-    },
-    {
-      title: 'returns HOOK_FAIL when sanity passes but hook failures > 0',
-      c3Late: 0.05,
-      delta: 0.13,
-      ciLow: 0.04,
-      ciHigh: 0.22,
-      pushFailures: 1,
-      expected: 'HOOK_FAIL',
-    },
-  ] as const)('$title', ({ c3Late, delta, ciLow, ciHigh, pushFailures, expected }) => {
+    [
+      'returns SUPPORTED when delta >= 0.10 AND ciLow > 0 AND sanity passes AND tiePass',
+      { c3Late: 0.05, delta: 0.13, ciLow: 0.04, ciHigh: 0.22, pushFailures: 0, expected: 'SUPPORTED' },
+    ],
+    [
+      'returns NOT_SUPPORTED when delta < 0.10',
+      { c3Late: 0.13, delta: 0.05, ciLow: 0.01, ciHigh: 0.09, pushFailures: 0, expected: 'NOT_SUPPORTED' },
+    ],
+    [
+      'returns HOOK_FAIL when sanity passes but hook failures > 0',
+      { c3Late: 0.05, delta: 0.13, ciLow: 0.04, ciHigh: 0.22, pushFailures: 1, expected: 'HOOK_FAIL' },
+    ],
+  ] as const)('%s', (_title, { c3Late, delta, ciLow, ciHigh, pushFailures, expected }) => {
     expect(
       computeVerdict({
         c2Late: 0.18,

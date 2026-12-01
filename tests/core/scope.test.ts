@@ -30,9 +30,9 @@ describe('envActiveScope', () => {
     ['trims HIPPO_SCOPE whitespace', 'HIPPO_SCOPE', '  qa  ', 'qa'],
     ['returns GSTACK_SKILL when set and no HIPPO_SCOPE', 'GSTACK_SKILL', 'design-review', 'design-review'],
     ['returns OPENCLAW_SKILL when set and no higher-priority vars', 'OPENCLAW_SKILL', 'oc-skill', 'oc-skill'],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    vi.stubEnv(p0, p1);
-    expect(envActiveScope()).toBe(p2);
+  ] as const)('%s', (_title, envVar, value, expected) => {
+    vi.stubEnv(envVar, value);
+    expect(envActiveScope()).toBe(expected);
   });
 
   it('HIPPO_SCOPE takes priority over GSTACK_SKILL', () => {
@@ -55,8 +55,8 @@ describe('scopeMatch', () => {
     ['returns 0 when memory has no scope tags', 'error', 'path:src', 'plan-eng-review', 0],
     ['returns 1 when scope matches', 'scope:plan-eng-review', 'error', 'plan-eng-review', 1],
     ['returns 1 when one of multiple scope tags matches', 'scope:qa', 'scope:plan-eng-review', 'qa', 1],
-  ] as const)('%s', (_title, p0, p1, p2, p3) => {
-    expect(scopeMatch([p0, p1], p2)).toBe(p3);
+  ] as const)('%s', (_title, firstTag, secondTag, scope, expected) => {
+    expect(scopeMatch([firstTag, secondTag], scope)).toBe(expected);
   });
 
   it('returns 0 when memory has no scope tags and no active scope', () => {

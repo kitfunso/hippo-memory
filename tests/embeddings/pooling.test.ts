@@ -20,8 +20,8 @@ describe('embeddings: poolingFor', () => {
     ['returns "cls" for BAAI/bge-base-en-v1.5 (canonical id)', 'BAAI/bge-base-en-v1.5', 'cls'],
     ['returns "mean" for MiniLM (existing default model)', 'Xenova/all-MiniLM-L6-v2', 'mean'],
     ['returns "mean" for paraphrase-multilingual-mpnet', 'Xenova/paraphrase-multilingual-mpnet-base-v2', 'mean'],
-  ] as const)('%s', (_title, p0, p1) => {
-    expect(poolingFor(p0)).toBe(p1);
+  ] as const)('%s', (_title, model, expected) => {
+    expect(poolingFor(model)).toBe(expected);
   });
 
   it('returns "cls" for BGE variants by family-name match', () => {

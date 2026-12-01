@@ -77,8 +77,8 @@ describe('hippo slack workspaces CLI', () => {
   it.each([
     ['add without --team prints usage and exits 1', '--tenant', 'acme'],
     ['add without --tenant prints usage and exits 1', '--team', 'T01'],
-  ] as const)('%s', async (_title, p3, p4) => {
-    const { stderr } = await runCli(root, ['slack', 'workspaces', 'add', p3, p4], { ok: false });
+  ] as const)('%s', async (_title, flag, value) => {
+    const { stderr } = await runCli(root, ['slack', 'workspaces', 'add', flag, value], { ok: false });
     expect(stderr).toMatch(/Usage:.*--team.*--tenant/);
   });
 

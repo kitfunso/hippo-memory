@@ -49,8 +49,8 @@ describe('writeMarkdownMirrors', () => {
   it.each([
     ['lists no layer folder for a small batch, and still moves a mirror that changed layer', 3],
     ['lists no folder for a large batch in one layer, whose own files are replaced in place', 64],
-  ] as const)('%s', (_title, p0) => {
-    const entries = batch(p0);
+  ] as const)('%s', (_title, size) => {
+    const entries = batch(size);
     expect(listedDuring(() => writeMarkdownMirrors(root, entries))).toEqual([]);
     expectMirrored(entries);
   });

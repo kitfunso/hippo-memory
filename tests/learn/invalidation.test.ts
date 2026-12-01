@@ -28,9 +28,9 @@ describe('extractInvalidationTarget', () => {
     ['extracts target in "remove X"', 'chore: remove legacy auth middleware', 'legacy auth middleware', 'removal'],
     ['extracts target in "drop X"', 'breaking: drop Python 3.8 support', 'Python 3.8 support', 'removal'],
     ['extracts target in "deprecate X"', 'chore: deprecate v1 API endpoints', 'v1 API endpoints', 'deprecation'],
-  ] as const)('%s', (_title, p0, p1, p2) => {
-    const result = extractInvalidationTarget(p0);
-    expect(result).toEqual({ from: p1, to: null, type: p2 });
+  ] as const)('%s', (_title, commit, from, type) => {
+    const result = extractInvalidationTarget(commit);
+    expect(result).toEqual({ from, to: null, type });
   });
 
   it('extracts "from X to Y" without verb prefix', () => {
@@ -41,8 +41,8 @@ describe('extractInvalidationTarget', () => {
   it.each([
     ['returns null for normal commits', 'fix: correct off-by-one in pagination'],
     ['returns null for ambiguous removals', 'fix: remove extra whitespace'],
-  ] as const)('%s', (_title, p0) => {
-    const result = extractInvalidationTarget(p0);
+  ] as const)('%s', (_title, commit) => {
+    const result = extractInvalidationTarget(commit);
     expect(result).toBeNull();
   });
 });

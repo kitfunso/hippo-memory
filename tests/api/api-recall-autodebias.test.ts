@@ -94,9 +94,9 @@ describe('api.recall planningFallacyHint', () => {
   it.each([
     ['absent when query has no forward-claim phrase', 'tell me about migration auth flow'],
     ['absent when query is empty', ''],
-  ] as const)('%s', async (_title, p0) => {
+  ] as const)('%s', async (_title, query) => {
     await seedMigrationEffortBaserate(root);
-    const result = await retrieve(ctxFor(root), { query: p0 });
+    const result = await retrieve(ctxFor(root), { query });
     expect(result.planningFallacyHint).toBeUndefined();
   });
 
