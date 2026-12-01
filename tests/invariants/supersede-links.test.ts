@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import type { DatabaseSyncLike } from '../../src/db/index.js';
+import { Seeder } from '../_helpers/schema-fill.js';
+import { attempt, onStore, rolledBack, storesOfEveryKind, type SqlParam } from '../_helpers/schema-stores.js';
+import { given, insertInto, OTHER_TENANT } from '../_helpers/trigger-model.js';
+
+const VERSIONED = ['customer_notes', 'decisions', 'policies', 'processes', 'project_briefs', 'skills'];
+
+interface Chain {
+  readonly old: SqlParam;
+  readonly next: SqlParam;
+  readonly stranger: SqlParam;
+}
+
+type Write = (db: DatabaseSyncLike, seeder: Seeder, table: string, chain: Chain) => string | null;
+
+interface Step {
+  readonly name: string;
+  readonly mustLand: boolean;
+  readonly write: Write;
+}
+
+const update =
+  (set: string, values: (chain: Chain) => SqlParam[], ids: (chain: Chain) => SqlParam[]): Write =>
+  (db, _seeder, table, chain) => {
+    const marks = ids(chain).map(() => '?');
+    return attempt(db, `UPDATE "${table}" SET ${set} WHERE id IN (${marks.join(', ')})`, [
+      ...values(chain),
+      ...ids(chain),
+    ]);
+  };
+
+const insert =
+  (to: keyof Chain): Write =>
+  (db, seeder, table, chain) =>
+    insertInto(
+      db,
+      table,
+      seeder.values(
+        table,
+        given([
+          ['memory_id', null],
+          ['superseded_by', chain[to]],
+        ]),
+      ),
+    ).error;
+
+const moved = (): SqlParam[] => [OTHER_TENANT];
+
+const STEPS: readonly Step[] = [
+  { name: 'insert a row superseded by a row of the same tenant', mustLand: true, write: insert('next') },
+  { name: 'insert a row superseded by a row of another tenant', mustLand: false, write: insert('stranger') },
+  {
+    name: 'move the superseded row to another tenant',
+    mustLand: false,
+    write: update('tenant_id = ?', moved, (c) => [c.old]),
+  },
+  {
+    name: 'move the row it is superseded by to another tenant',
+    mustLand: false,
+    write: update('tenant_id = ?', moved, (c) => [c.next]),
+  },
+  {
+    name: 'point the superseded row at a row of another tenant',
+    mustLand: false,
+    write: update(
+      'superseded_by = ?',
+      (c) => [c.stranger],
+      (c) => [c.old],
+    ),
+  },
+  {
+    name: 'point the superseded row at a row of another tenant and move it there in one write',
+    mustLand: true,
+    write: update(
+      'superseded_by = ?, tenant_id = ?',
+      (c) => [c.stranger, OTHER_TENANT],
+      (c) => [c.old],
+    ),
+  },
+  {
+    name: 'unlink the superseded row and move it to another tenant',
+    mustLand: true,
+    write: update('superseded_by = NULL, tenant_id = ?', moved, (c) => [c.old]),
+  },
+  {
+    name: 'move the whole chain in one write',
+    mustLand: false,
+    write: update('tenant_id = ?', moved, (c) => [c.old, c.next]),
+  },
+];
+
+function crossLinks(db: DatabaseSyncLike, table: string): number[] {
+  // SAFETY: the SELECT names one INTEGER column, id.
+  const rows = db
+    .prepare(
+      `SELECT a.id FROM "${table}" a JOIN "${table}" b ON b.id = a.superseded_by
+       WHERE a.tenant_id IS NOT b.tenant_id ORDER BY a.id`,
+    )
+    .all() as { id: number }[];
+  return rows.map((row) => row.id);
+}
+
+function chainOf(seeder: Seeder, table: string): Chain {
+  const id = (pairs: [string, SqlParam][]): SqlParam =>
+    seeder.row(table, given([['memory_id', null], ...pairs])).get('id')!;
+  const next = id([]);
+  return { next, old: id([['superseded_by', next]]), stranger: id([['tenant_id', OTHER_TENANT]]) };
+}
+
+interface Outcome {
+  readonly table: string;
+  readonly step: string;
+  readonly mustLand: boolean;
+  readonly error: string | null;
+  readonly crossLinks: number[];
+}
+
+function outcomesOn(db: DatabaseSyncLike, table: string): Outcome[] {
+  return rolledBack(db, () => {
+    const seeder = new Seeder(db);
+    const chain = chainOf(seeder, table);
+    expect({ table, start: crossLinks(db, table) }).toEqual({ table, start: [] });
+    return STEPS.map(({ name, mustLand, write }) => {
+      db.exec('SAVEPOINT supersede_case');
+      try {
+        const error = write(db, seeder, table, chain);
+        return { table, step: name, mustLand, error, crossLinks: crossLinks(db, table) };
+      } finally {
+        db.exec('ROLLBACK TO supersede_case');
+        db.exec('RELEASE supersede_case');
+      }
+    });
+  });
+}
+
+const stores = storesOfEveryKind('supersede-links');
+
+describe('a superseded_by link never crosses a tenant, on a fresh store and on a store migrated from v1', () => {
+  it.fails('keeps every superseded_by link inside one tenant after each insert or update of the six versioned tables', async () => {
+    for (const { kind, db } of stores()) {
+      const outcomes = await onStore(kind, () => VERSIONED.flatMap((table) => outcomesOn(db, table)));
+      expect(outcomes.filter((o) => o.crossLinks.length > 0)).toEqual([]);
+      expect(outcomes.filter((o) => o.mustLand && o.error !== null)).toEqual([]);
+    }
+  });
+});

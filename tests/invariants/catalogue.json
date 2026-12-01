@@ -7327,5 +7327,13 @@
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 3 grid rows with itself, every pair and triple of them, and all 15 ordered selections of them",
     "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1"
+  },
+  {
+    "id": "I-0502",
+    "statement": "No row of customer_notes, decisions, policies, processes, project_briefs or skills keeps a superseded_by that names a row of another tenant, after any insert or update of that table.",
+    "source": "crosslayer",
+    "where": "src/db/migrations/v30.ts:62",
+    "status": "broken",
+    "proof": "tests/invariants/supersede-links.test.ts > a superseded_by link never crosses a tenant, on a fresh store and on a store migrated from v1 > keeps every superseded_by link inside one tenant after each insert or update of the six versioned tables"
   }
 ]
