@@ -33,6 +33,7 @@ export interface StartPathMeasure {
   flags: FlagMeasure[];
   verbs: VerbMeasure[];
   fresh: FreshModule[];
+  unloadedCore: string[];
 }
 
 export interface StartPathReport {

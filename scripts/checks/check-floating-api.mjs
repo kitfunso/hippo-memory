@@ -88,7 +88,6 @@ export function findFloatingApiCalls(program, rootDir) {
   return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-// Guarded so the test can import the functions without running the check.
 if (isMainModule(import.meta.url)) {
   const hits = findFloatingApiCalls(programFromConfig('tsconfig.tests.json'), '.');
   if (hits.length > 0) {

@@ -36,7 +36,6 @@ export function describeGap({ after, next }) {
   return `v${after} is followed by v${next}, so ${missing} ${next - after === 2 ? 'is' : 'are'} missing.`;
 }
 
-// Guarded so importing this module (the test) neither runs the check nor exits.
 if (isMainModule(import.meta.url)) {
   const gaps = findMigrationGaps(readMigrationVersions(process.argv[2]));
   if (gaps.length > 0) {

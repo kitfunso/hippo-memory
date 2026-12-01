@@ -166,13 +166,15 @@ export function measureStartPath({ flags, verbs }, baseline) {
     }
   }
   const fresh = [...loaders.keys()].sort().map((name) => ({ name, verbs: loaders.get(name) }));
-  return { flags: flagRows, verbs: verbRows, fresh };
+  const loadedAnywhere = new Set(Object.values(verbs).flat());
+  const unloadedCore = baseline.core.filter((name) => !loadedAnywhere.has(name));
+  return { flags: flagRows, verbs: verbRows, fresh, unloadedCore };
 }
 
 const listed = (names) => names.map((name) => `  ${name}`);
 const status = (over) => `check-cli-start: ${over ? 'FAIL' : 'ok'}`;
 
-export function reportStartPath({ flags, verbs, fresh }) {
+export function reportStartPath({ flags, verbs, fresh, unloadedCore }) {
   const freshNames = new Set(fresh.map((row) => row.name));
   const lines = [];
   for (const { flag, loaded, ceiling, over } of flags) {
@@ -188,8 +190,18 @@ export function reportStartPath({ flags, verbs, fresh }) {
       lines.push(...listed(extra.filter((name) => !freshNames.has(name))));
     }
   }
-  const failed = flags.some((row) => row.over) || verbs.some((row) => row.over);
-  if (!failed) return { lines, failed };
+  const failed = flags.some((row) => row.over) || verbs.some((row) => row.over) || fresh.length > 0;
+  const below = [
+    ...flags.map((row) => [row.loaded.length, row.ceiling]),
+    ...verbs.map((row) => [row.extra.length, row.ceiling]),
+  ];
+  const belowCount = below.filter(([count, ceiling]) => count < ceiling).length;
+  if (belowCount > 0 || unloadedCore.length > 0) {
+    lines.push(
+      `check-cli-start: ${belowCount} rows load fewer modules than the baseline records, and ${unloadedCore.length} recorded core modules load in no verb. Run ${WRITE_COMMAND} to lock that in.`,
+      ...listed(unloadedCore),
+    );
+  }
   if (fresh.length > 0) {
     const where = (loaders) => (loaders.length === verbs.length ? `all ${verbs.length} verbs` : loaders.join(', '));
     lines.push(
@@ -197,7 +209,7 @@ export function reportStartPath({ flags, verbs, fresh }) {
       ...fresh.map(({ name, verbs: loaders }) => `  ${name}: new in ${where(loaders)}`),
     );
   }
-  lines.push(ADVICE);
+  if (failed) lines.push(ADVICE);
   return { lines, failed };
 }
 

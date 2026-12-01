@@ -49,6 +49,12 @@ describe('isMainModule', () => {
     expect(isMainModule(pathToFileURL(join(real, 'entry.mjs')).href)).toBe(false);
   });
 
+  it('is false, and does not throw, for an entry that cannot be resolved', () => {
+    const moduleUrl = pathToFileURL(join(real, 'entry.mjs')).href;
+    expect(isMainModule(moduleUrl, join(real, 'entry.mjs', 'inside-a-file'))).toBe(false);
+    expect(isMainModule(moduleUrl, `${join(real, 'entry.mjs')}\u0000`)).toBe(false);
+  });
+
   it('reads argv[1] when no entry is given', () => {
     process.argv = [originalArgv[0], join(link, 'entry.mjs')];
     expect(isMainModule(pathToFileURL(join(real, 'entry.mjs')).href)).toBe(true);

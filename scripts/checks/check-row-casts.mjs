@@ -356,7 +356,6 @@ export function findRowCasts(program, srcDir) {
   return casts.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-// Guarded so the test can import the functions without running the check.
 if (isMainModule(import.meta.url)) {
   // The tests program holds src too, so one program covers both trees.
   const program = programFromConfig('tsconfig.tests.json');

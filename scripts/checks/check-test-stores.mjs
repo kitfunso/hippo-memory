@@ -165,7 +165,6 @@ export function findHandBuiltStores(dir) {
   );
 }
 
-// Guarded so the test can import the functions without running the check.
 if (isMainModule(import.meta.url)) {
   const dir = process.argv[2] ?? 'tests';
   const hits = findHandBuiltStores(dir);

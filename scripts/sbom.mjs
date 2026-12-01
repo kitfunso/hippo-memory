@@ -88,7 +88,6 @@ function main() {
   else process.stdout.write(json);
 }
 
-// CLI main. Guarded so importing this module (e.g. from the test) does NOT run it.
 if (isMainModule(import.meta.url)) {
   try {
     main();

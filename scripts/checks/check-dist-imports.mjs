@@ -201,7 +201,6 @@ export async function checkDistImports(repo, { roots = SCANNED, allowed = ALLOWE
   return { checked: imports.length, problems };
 }
 
-// Guarded so the test can import the functions without running the check.
 if (isMainModule(import.meta.url)) {
   const repo = resolve(process.argv[2] ?? '.');
   if (!existsSync(join(repo, 'dist', 'index.js'))) {

@@ -263,7 +263,6 @@ function report(dir, hits, misnamed, unscrubbed) {
   }
 }
 
-// Guarded so the test can import the functions without running the check.
 if (isMainModule(import.meta.url)) {
   const dir = process.argv[2] ?? 'tests';
   const hits = findEnvLeaks(dir);

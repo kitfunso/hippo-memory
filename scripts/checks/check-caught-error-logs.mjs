@@ -275,7 +275,6 @@ function readBaseline() {
   }
 }
 
-// Guarded so the test can import the functions without running the check.
 if (isMainModule(import.meta.url)) {
   const counts = Object.fromEntries(Object.entries(countUnfieldedLogs('src')).map(([f, n]) => [`src/${f}`, n]));
   const total = Object.values(counts).reduce((a, b) => a + b, 0);

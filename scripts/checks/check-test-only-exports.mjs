@@ -153,7 +153,6 @@ function main(args) {
   return check(current);
 }
 
-// Guarded so the test can import judgeExports without running the check.
 if (isMainModule(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

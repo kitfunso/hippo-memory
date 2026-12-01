@@ -15,6 +15,7 @@ const modules = (prefix: string, count: number): string[] =>
 const CORE = modules('core', 5);
 const API = modules('api', 4);
 const NEW = 'dist/new-module.js';
+const RECALL_ONLY = 'dist/recall0.js';
 
 function loads(): Loads {
   return {
@@ -146,6 +147,69 @@ describe('recordBaseline and measureStartPath', () => {
     expect(() => measureStartPath(loads(), { ...baseline, flags: { '--help': 2 } })).toThrow(
       /one row per flag.*"--version"/,
     );
+  });
+});
+
+describe('free room left by a drop', () => {
+  const reportOf = (current: Loads, baseline: ReturnType<typeof recordBaseline>) =>
+    reportStartPath(measureStartPath(current, baseline));
+
+  it('fails a never-seen module that lands in the room a dropped module left, in the same change or a later one', () => {
+    const baseline = recordBaseline(loads());
+    const swapped = loads();
+    swapped.verbs.recall = [...swapped.verbs.recall.filter((name) => name !== RECALL_ONLY), NEW];
+    expect(failingRows(swapped, baseline)).toEqual([]);
+    const { lines, failed } = reportOf(swapped, baseline);
+    expect(failed).toBe(true);
+    expect(lines.filter((line) => line.startsWith('  dist/'))).toEqual([`  ${NEW}: new in recall`]);
+    expect(lines.some((line) => line.includes('--write'))).toBe(true);
+
+    const dropped = loads();
+    dropped.verbs.recall = dropped.verbs.recall.filter((name) => name !== RECALL_ONLY);
+    expect(reportOf(dropped, baseline).failed).toBe(false);
+    const later = withModule(dropped, NEW, ['recall']);
+    expect(reportOf(later, baseline).failed).toBe(true);
+    expect(reportOf(later, recordBaseline(later)).failed).toBe(false);
+  });
+
+  it('says that a drop left room, does not fail, and says nothing once --write has run', () => {
+    const baseline = recordBaseline(loads());
+    const dropped = loads();
+    dropped.verbs.recall = dropped.verbs.recall.filter((name) => name !== RECALL_ONLY);
+    const { lines, failed } = reportOf(dropped, baseline);
+    expect(failed).toBe(false);
+    expect(lines.filter((line) => line.includes('load fewer modules than the baseline records'))).toHaveLength(1);
+    expect(lines.some((line) => line.includes('--write'))).toBe(true);
+    const written = reportOf(dropped, recordBaseline(dropped));
+    expect(written.lines).toHaveLength(6);
+    expect(written.lines.every((line) => line.startsWith('check-cli-start: ok '))).toBe(true);
+  });
+
+  it('names recorded core modules that no verb loads, without failing', () => {
+    const baseline = recordBaseline(loads());
+    const gone = loads();
+    gone.verbs = Object.fromEntries(
+      Object.entries(gone.verbs).map(([verb, loaded]) => [verb, loaded.filter((name) => name !== CORE[0])]),
+    );
+    expect(measureStartPath(gone, baseline).unloadedCore).toEqual([CORE[0]]);
+    const { lines, failed } = reportOf(gone, baseline);
+    expect(failed).toBe(false);
+    expect(lines).toContain(`  ${CORE[0]}`);
+    expect(measureStartPath(loads(), baseline).unloadedCore).toEqual([]);
+    expect(reportOf(gone, recordBaseline(gone)).lines).toHaveLength(6);
+  });
+});
+
+describe('flag rows', () => {
+  it('fail the report, which sets the exit code, when --help or --version gains a module', () => {
+    const baseline = recordBaseline(loads());
+    for (const flag of ['--help', '--version']) {
+      const grown = loads();
+      grown.flags[flag] = [...grown.flags[flag], NEW];
+      const { lines, failed } = reportStartPath(measureStartPath(grown, baseline));
+      expect(failed).toBe(true);
+      expect(lines.filter((line) => line.startsWith('check-cli-start: FAIL'))).toHaveLength(1);
+    }
   });
 });
 
