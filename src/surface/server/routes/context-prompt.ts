@@ -112,6 +112,7 @@ function hookContext(
   };
   const reach = defaultReach({
     hippoRoot: target.root,
+    globalRoot: promptHook.globalRoot,
     store: reader,
     openGlobal: readerAt,
     host: promptHook.host,
@@ -135,7 +136,7 @@ async function hookTurnText(
   if (!isJsonString(cwd) || cwd.trim() === '') {
     throw new HttpError(400, 'the hook payload names no cwd');
   }
-  const target = hookTarget(cwd, opts.promptHook.storeDir);
+  const target = hookTarget(cwd, opts.promptHook.storeDir, opts.promptHook.globalRoot);
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
   const hook = hookContext(scope);

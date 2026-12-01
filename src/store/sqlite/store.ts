@@ -225,6 +225,7 @@ export interface SqliteReachOptions {
   readonly shared?: boolean;
   readonly openGlobal?: (root: string) => HippoStore & StoreGroups;
   readonly host?: Host;
+  readonly globalRoot?: string;
 }
 
 export function sqliteReach({
@@ -233,16 +234,17 @@ export function sqliteReach({
   shared,
   openGlobal = sqliteStore,
   host = createHost(),
+  globalRoot: fixedGlobal,
 }: SqliteReachOptions): StoreReach {
   const other = isHippoDbStore(store) ? undefined : store;
   const sharedStore = shared === true || host.isSharedStore(hippoRoot);
-  const globalRoot = hippoHomeDir();
+  const globalRoot = fixedGlobal ?? hippoHomeDir();
   const ownsGlobal = !sharedStore && other === undefined;
   const canReadGlobal = ownsGlobal && isInitialized(globalRoot);
   const globalTarget = ownsGlobal ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
   const reach: StoreReach = {
     hasLocal: other !== undefined || isInitialized(hippoRoot),
-    isGlobal: isGlobalStoreRoot(hippoRoot),
+    isGlobal: fixedGlobal === undefined ? isGlobalStoreRoot(hippoRoot) : hippoRoot === fixedGlobal,
     shared: sharedStore,
     isHippoDb: other === undefined,
     globalTarget,

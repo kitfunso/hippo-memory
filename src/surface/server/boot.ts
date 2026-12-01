@@ -29,6 +29,7 @@ import { JSON_HEADERS, sendJson } from '../http/http-util.js';
 import { isLocalCaller } from './auth.js';
 import { assertClientIpHeaderPinned, enforceRateLimit } from './client-ip.js';
 import { createSleepQueue } from './sleep-offload.js';
+import { realpathOfNearest } from '../../host/real-path.js';
 import { createCallerState, newRowsOn, type CallerState } from '../../api/callers.js';
 import { recallPause } from '../../api/claude-hook.js';
 import {
@@ -254,7 +255,8 @@ export function resolveTenantId(opts: ResolveOptions): string {
  * refuses a non-loopback host unless `tls` or allowCleartext is given, and refuses
  * HIPPO_CLIENT_IP_HEADER without HIPPO_TRUSTED_PROXIES. Use port: 0 in tests for an ephemeral
  * port. See docs/ARCHITECTURE.md#srcserverbootts. */
-export async function serve(opts: ServeOptions): Promise<ServerHandle> {
+export async function serve(given: ServeOptions): Promise<ServerHandle> {
+  const opts = { ...given, hippoRoot: realpathOfNearest(given.hippoRoot) };
   enableRequestTrail();
   const host = opts.host ?? DEFAULT_SERVER_HOST;
   const requestedPort = opts.port ?? Number(envPort() ?? DEFAULT_SERVER_PORT);
@@ -395,7 +397,7 @@ function servedOptsFor(
   const { callerLimiter, failedAuthLimiter } = limiters;
   const { store } = runtime;
   const childSleeps = runtime.onHippoDb && hasGroup(store, 'consolidation');
-  const sleeps = createSleepQueue(opts.hippoRoot, childSleeps, opts.sleep);
+  const sleeps = createSleepQueue(opts.hippoRoot, runtime.globalRoot, childSleeps, opts.sleep);
   const counts: ServerCounts = { handlerDeadlines: 0, autoSleeps: 0 };
   const run = (): Promise<void> => {
     counts.autoSleeps += 1;
@@ -439,6 +441,7 @@ function promptHookOf(
 ): ResolvedServeOptions['promptHook'] {
   return {
     storeDir: runtime.storeDir,
+    globalRoot: runtime.globalRoot,
     storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
     host: runtime.host,
     builtInAuth: runtime.onHippoDb && opts.store === undefined,

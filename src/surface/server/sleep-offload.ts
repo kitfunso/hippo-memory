@@ -13,6 +13,7 @@ export type SleepJob =
   | {
       readonly kind: 'sleep';
       readonly hippoRoot: string;
+      readonly globalRoot: string;
       readonly tenantId: string;
       readonly actor: Actor;
       readonly opts: SleepOptions;
@@ -179,6 +180,7 @@ export interface SleepQueue {
 
 export function createSleepQueue(
   hippoRoot: string,
+  globalRoot: string,
   childSleeps: boolean,
   ownSleep?: ServeOptions['sleep'],
 ): SleepQueue {
@@ -191,6 +193,7 @@ export function createSleepQueue(
             runInChild({
               kind: 'sleep',
               hippoRoot,
+              globalRoot,
               tenantId: ctx.tenantId,
               actor: ctx.actor,
               opts,

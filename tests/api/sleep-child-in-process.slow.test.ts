@@ -53,6 +53,7 @@ describe('sleep child', () => {
     const job: SleepJob = {
       kind: 'sleep',
       hippoRoot: home,
+      globalRoot: home,
       tenantId: 'default',
       actor: ctx.actor,
       opts: { dryRun: true },
@@ -104,6 +105,7 @@ describe('sleep child', () => {
     const job: SleepMessage = {
       kind: 'sleep',
       hippoRoot: home,
+      globalRoot: home,
       tenantId: 'default',
       actor: ctx.actor,
       opts: { noShare: true },

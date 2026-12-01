@@ -2,12 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
-import {
-  findHippoStoreDir,
-  isGlobalStoreRoot,
-  isInitialized,
-} from '../../host/project-identity.js';
+import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import {
   listRegisteredWorkspaces,
@@ -64,12 +59,13 @@ function servedProject(project: string | null, servedDir: string, globalRoot: st
   throw new HttpError(403, `${OTHER_FOLDER} ${servedDir}`);
 }
 
-export function hookTarget(cwd: string, servedDir: string): HookTarget | null {
-  const globalRoot = hippoHomeDir();
+export function hookTarget(cwd: string, servedDir: string, globalRoot: string): HookTarget | null {
   const found = findHippoStoreDir(cwd);
   const project =
-    found !== null && isInitialized(found) && !isGlobalStoreRoot(found) ? found : null;
-  if (!isGlobalStoreRoot(servedDir)) return servedProject(project, servedDir, globalRoot);
+    found !== null && isInitialized(found) && realpathOrResolve(found) !== globalRoot
+      ? found
+      : null;
+  if (servedDir !== globalRoot) return servedProject(project, servedDir, globalRoot);
   if (project !== null) return { root: listedStore(project, globalRoot), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

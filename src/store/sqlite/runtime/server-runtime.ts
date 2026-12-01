@@ -18,6 +18,7 @@ import {
   workerSqliteStore,
 } from './worker-store.js';
 import { realpathOfNearest } from '../../../host/real-path.js';
+import { hippoHomeDir } from '../../../host/agent-homes.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import type { RequestStores } from '../../../db/index.js';
 import type { RequestLimits } from '../../../base/util/request-scope.js';
@@ -40,6 +41,7 @@ export interface HookStores {
  * held connection last. */
 export interface SqliteServerRuntime extends Omit<StoreHolder, 'release'> {
   readonly storeDir: string;
+  readonly globalRoot: string;
   readonly store: HippoStore;
   /** The Host this server root keeps for its life; its ports and every reach share it. */
   readonly host: Host;
@@ -93,6 +95,7 @@ async function settleDetached(runtime: StoreRuntime, withinMs: number): Promise<
 
 interface ServedStore {
   readonly storeDir: string;
+  readonly globalRoot: string;
   readonly store: HippoStore;
   readonly own?: HippoStore & StoreGroups;
 }
@@ -103,9 +106,26 @@ function servedStore(
   rules: ExecutorOptions,
 ): ServedStore {
   const storeDir = realpathOfNearest(hippoRoot);
-  if (given !== undefined) return { storeDir, store: given };
+  const globalRoot = realpathOfNearest(hippoHomeDir());
+  if (given !== undefined) return { storeDir, globalRoot, store: given };
   const own = workerSqliteStore(storeDir, createSqliteExecutor(storeDir, rules), rules);
-  return { storeDir, store: own, own };
+  return { storeDir, globalRoot, store: own, own };
+}
+
+function reachOfServed(
+  { storeDir, globalRoot, store }: ServedStore,
+  globalStores: GlobalStores,
+  host: Host,
+): SqliteServerRuntime['reachOf'] {
+  return (shared, limits, session) =>
+    sqliteReach({
+      hippoRoot: storeDir,
+      globalRoot,
+      store,
+      shared,
+      openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
+      host,
+    });
 }
 
 interface HookPools {
@@ -137,7 +157,8 @@ export function sqliteServerRuntime(
   // share its checkpoint state, and a CLI root's runtime ends with its command.
   const runtime = new StoreRuntime();
   const rules = { ...executorOpts, runtime };
-  const { storeDir, store, own } = servedStore(hippoRoot, given, rules);
+  const served = servedStore(hippoRoot, given, rules);
+  const { storeDir, store, own } = served;
   const globalStores = globalStoresFor(store, rules);
   const readers = readerStoresFor(store, rules);
   const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
@@ -146,18 +167,12 @@ export function sqliteServerRuntime(
   const holder = createStoreHolder(storeDir, store, runtime);
   return {
     storeDir,
+    globalRoot: served.globalRoot,
     store,
     host,
     onHippoDb: isHippoDbStore(store),
     storeFor: boundToRequest,
-    reachOf: (shared, limits, session) =>
-      sqliteReach({
-        hippoRoot: storeDir,
-        store,
-        shared,
-        openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
-        host,
-      }),
+    reachOf: reachOfServed(served, globalStores, host),
     hookStores: hookStoresOf({ readers, sealedReaders, writerAt }),
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,

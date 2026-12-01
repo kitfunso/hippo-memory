@@ -588,6 +588,40 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect([ledgerRows(join(own, '.hippo'), 's-2'), ledgerRows(join(other, '.hippo'), 's-2')]).toEqual([[], []]);
   });
 
+  it('a global server started through a HIPPO_HOME link answers a folder with no store from that store after the link moves', async () => {
+    const home = makeRoot('prompt-hook-linked-home');
+    const moved = makeRoot('prompt-hook-moved-home');
+    const link = join(makeRoot('prompt-hook-home-link', { init: false }), 'home');
+    if (!trySymlink(home, link, 'junction')) return;
+    vi.stubEnv('HIPPO_HOME', link);
+    pin(home, GLOBAL_PIN);
+    pin(moved, 'the moved home pin');
+    const base = makeRoot('prompt-hook', { init: false });
+    const w: World = { base, home, hookKey: await mintKey(home, true), server: await start(link) };
+    unlinkSync(link);
+    expect(trySymlink(moved, link, 'junction')).toBe(true);
+    const text = await contextOf(await turn(w, payload(within(w, 'no-store'))));
+    expect(text).toContain(GLOBAL_PIN);
+    expect(text).not.toContain('the moved home pin');
+  });
+
+  it('a project server keeps the global pins of the home it started with after the HIPPO_HOME link moves', async () => {
+    const w = await world();
+    const own = project(w, 'served-home-moves');
+    const ownRoot = join(own, '.hippo');
+    const moved = makeRoot('prompt-hook-moved-home');
+    pin(moved, 'the moved home pin');
+    const link = join(within(w, 'home-link'), 'home');
+    if (!trySymlink(w.home, link, 'junction')) return;
+    vi.stubEnv('HIPPO_HOME', link);
+    const served = { ...w, server: await start(ownRoot), hookKey: await mintKey(ownRoot, true) };
+    unlinkSync(link);
+    expect(trySymlink(moved, link, 'junction')).toBe(true);
+    const text = await contextOf(await turn(served, payload(own)));
+    expect(text).toContain(GLOBAL_PIN);
+    expect(text).not.toContain('the moved home pin');
+  });
+
   it.skipIf(process.platform === 'win32')(
     'a server on a folder named with a backslash refuses the folder whose path reads the same with slashes',
     async () => {

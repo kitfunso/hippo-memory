@@ -1,11 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { sqliteServerRuntime } from '../../src/store/sqlite/runtime/server-runtime.js';
 import { globalStoresFor, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { onDb } from '../_helpers/store-worker-server.js';
 import { trySymlink } from '../_helpers/symlink.js';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function workerThreads(): number {
   // SAFETY: a process report lists each worker thread of this thread under `workers`.
@@ -59,6 +63,20 @@ describe('the store pools a server opens on one hippo.db', () => {
       retarget(link, other);
       await runtime.hookStores(other, {}).writer.ledger.pilotArm('default', 's-other', 1, { write: true });
       expect([armsIn(real, 's-other'), armsIn(other, 's-other')]).toEqual([0, 1]);
+    } finally {
+      await runtime.close(0);
+    }
+  });
+
+  it('reaches the global store a server started with after the HIPPO_HOME link moves', async ({ skip }) => {
+    const home = makeRoot('reach-home');
+    const link = linkTo(home, 'reach-home-link');
+    if (link === null) return skip('this machine cannot make a folder link');
+    vi.stubEnv('HIPPO_HOME', link);
+    const runtime = sqliteServerRuntime(makeRoot('reach-served'));
+    try {
+      retarget(link, makeRoot('reach-moved-home'));
+      expect(runtime.reachOf(false, {}).global?.root).toBe(realpathSync.native(home));
     } finally {
       await runtime.close(0);
     }

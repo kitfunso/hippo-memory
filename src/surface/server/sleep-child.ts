@@ -44,7 +44,14 @@ function sleepJob(
   const config = loadConfig(hippoRoot);
   const infra = childInfra();
   const reach = contextReach(
-    defaultReach({ hippoRoot, store, shared: job.shared, openGlobal: storeAt, host: childHost }),
+    defaultReach({
+      hippoRoot,
+      globalRoot: job.globalRoot,
+      store,
+      shared: job.shared,
+      openGlobal: storeAt,
+      host: childHost,
+    }),
     loadConfig,
     infra.embedderFor,
     { ledger: store.ledger, folderFiles: store.folderFiles, config },

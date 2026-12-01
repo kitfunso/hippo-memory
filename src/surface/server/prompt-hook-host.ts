@@ -5,6 +5,7 @@ import type { HookStores } from '../open-store.js';
 
 export interface PromptHookHost {
   readonly storeDir: string;
+  readonly globalRoot: string;
   readonly storesAt: (root: string, limits?: RequestLimits) => HookStores;
   readonly host: Host;
   readonly builtInAuth: boolean;
