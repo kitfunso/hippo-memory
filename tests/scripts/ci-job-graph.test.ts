@@ -246,6 +246,19 @@ describe('jobGraph on a small repo', () => {
         '  after-pr-call:',
         '    needs: pr-call',
         '    runs-on: u',
+        '  empty-grid:',
+        "    if: github.event_name == 'pull_request'",
+        '    runs-on: u',
+        '    strategy:',
+        '      matrix:',
+        '        os: []',
+        '  report:',
+        '    needs: empty-grid',
+        '    if: failure()',
+        '    runs-on: u',
+        '  after-empty:',
+        '    needs: empty-grid',
+        '    runs-on: u',
         '',
       ].join('\n'),
     );
@@ -358,6 +371,21 @@ describe('jobGraph on a small repo', () => {
 
       it('lists the same jobs after the call as conditional or certain once its jobs run', () => {
         expect(handlers('pull_request')).toEqual(['notify?', 'notify-mixed?', 'notify-not-ok?', 'after-pr-call']);
+      });
+    });
+
+    describe('after a job whose matrix expands to no combination', () => {
+      const AFTER = ['empty-grid', 'report', 'after-empty'];
+      const bareName = (name: string) => (name.endsWith('?') ? name.slice(0, -1) : name);
+      const after = (scenario: 'push_master' | 'pull_request') =>
+        jobGraph(root)[scenario]['main.yml'].filter((name) => AFTER.includes(bareName(name)));
+
+      it('counts it as skipped, so a failure handler and a plain dependent drop out on a push', () => {
+        expect(after('push_master')).toEqual([]);
+      });
+
+      it('counts it as skipped on a PR too, whatever its if says, since no job exists', () => {
+        expect(after('pull_request')).toEqual([]);
       });
     });
   });
