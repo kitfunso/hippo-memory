@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { projectOfName } from '../lib/test-classes.mjs';
+import { projectOfName } from '../lib/test-project.mjs';
 import { pinnedTestProblem } from './pinned-test.mjs';
 
 export const LEDGER_FILE = 'tests/property/defect-ledger.json';
@@ -100,6 +100,7 @@ export function rowProblems(row) {
 
 const ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
 const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
+const CHANGE_LINES = ['old mode ', 'new mode ', 'new file mode ', 'deleted file mode ', 'rename from ', 'copy from '];
 const NAME_LINES = [
   ['diff --git ', null],
   ['--- ', 1],
@@ -183,21 +184,32 @@ export function patchFiles(patchFile) {
   const lines = readFileSync(file, 'utf8')
     .split('\n')
     .map((line) => line.replace(/\r$/, ''));
-  const names = new Set();
+  const sections = [];
+  let section = null;
   for (let at = 0; at < lines.length;) {
     const line = lines[at++];
     if (HUNK.test(line)) {
       at = skipHunk(lines, at, line, where);
+      if (section) section.changes = true;
       continue;
     }
+    if (line.startsWith('diff --git ') || (line.startsWith('--- ') && (section === null || section.changes))) {
+      section = { names: [], changes: false };
+      sections.push(section);
+    }
+    if (section && CHANGE_LINES.some((start) => line.startsWith(start))) section.changes = true;
     const hit = NAME_LINES.find(([start]) => line.startsWith(start));
-    if (!hit) continue;
+    if (!hit || !section) continue;
     const text = line.slice(hit[0].length);
-    const found = hit[1] === null ? headerNames(text, where) : fileName(text, hit[1] === 1, where);
-    for (const name of found) names.add(name);
+    section.names.push(...(hit[1] === null ? headerNames(text, where) : fileName(text, hit[1] === 1, where)));
   }
-  if (names.size === 0) throw new Error(`${where}: it names no file`);
-  return [...names].sort();
+  const named = sections.filter((entry) => entry.names.length > 0);
+  if (named.length === 0) throw new Error(`${where}: it names no file`);
+  const bare = named.find((entry) => !entry.changes);
+  if (bare) {
+    throw new Error(`${where}: it names ${bare.names[0]} but holds no hunk and no mode, rename or copy line for it`);
+  }
+  return [...new Set(named.flatMap((entry) => entry.names))].sort();
 }
 
 const PROTECTED_PATHS = [
@@ -248,7 +260,7 @@ function patchProblems(where, patchFile, files) {
   return problems;
 }
 
-function plantProblems(root, entry, rowOf) {
+function plantProblems(root, entry, rowOf, ts) {
   const where = `plant ${entry.id}`;
   const problems = [];
   const row = rowOf.get(entry.id);
@@ -263,7 +275,7 @@ function plantProblems(root, entry, rowOf) {
     if (!existsSync(join(root, file))) problems.push(`${where}: ${file} does not exist`);
   }
   if (existsSync(join(root, entry.owner)) && isText(entry.assertion)) {
-    const unpinned = pinnedTestProblem(join(root, entry.owner), entry.assertion);
+    const unpinned = pinnedTestProblem(ts, join(root, entry.owner), entry.assertion);
     if (unpinned) problems.push(`${where}: ${entry.owner} ${unpinned}`);
   }
   if (existsSync(join(root, entry.patch))) {
@@ -275,7 +287,7 @@ function plantProblems(root, entry, rowOf) {
   return problems;
 }
 
-export function ledgerProblems(root, ledger, plants) {
+export function ledgerProblems(root, ledger, plants, ts) {
   const problems = [];
   const rows = [...ledger.rows, ...ledger.intake];
   const seen = new Set();
@@ -303,7 +315,7 @@ export function ledgerProblems(root, ledger, plants) {
   for (const entry of plants) {
     if (ids.has(entry.id)) problems.push(`plant ${entry.id}: listed twice`);
     ids.add(entry.id);
-    problems.push(...plantProblems(root, entry, rowOf));
+    problems.push(...plantProblems(root, entry, rowOf, ts));
   }
   return problems;
 }

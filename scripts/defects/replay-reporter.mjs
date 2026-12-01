@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const textOf = (error) => error?.stack || error?.message || String(error);
@@ -9,64 +9,56 @@ export default class ReplayReporter {
   onInit(vitest) {
     if (!vitest.config.outputFile) throw new Error('the replay reporter needs --outputFile=<file>');
     this.out = resolve(vitest.config.root, vitest.config.outputFile);
-    this.hooks = new Map();
-    this.report = null;
-    this.closed = { drained: false, forced: false, errors: [] };
+    this.events = `${this.out}.events`;
+    writeFileSync(this.events, '');
+    this.note({ type: 'armed' });
     const logError = vitest.logger.error.bind(vitest.logger);
     vitest.logger.error = (...args) => {
-      if (this.report) this.closed.errors.push(args.map(textOf).join(' '));
+      this.fault('vitest logged an error', args.map(textOf).join(' '));
       logError(...args);
     };
-    const record = (error) => this.closed.errors.push(textOf(error));
-    process.on('uncaughtExceptionMonitor', record);
-    process.on('unhandledRejection', record);
-    process.on('beforeExit', () => {
-      this.closed.drained = true;
-    });
-    process.once('exit', () => this.writeClosed());
+    process.on('uncaughtExceptionMonitor', (error) => this.fault('an uncaught exception', textOf(error)));
+    process.on('unhandledRejection', (error) => this.fault('an unhandled rejection', textOf(error)));
+    process.on('beforeExit', () => this.note({ type: 'drained' }));
+    process.on('exit', (code) => this.note({ type: 'exit', code }));
+  }
+
+  note(entry) {
+    appendFileSync(this.events, `${JSON.stringify(entry)}\n`);
+  }
+
+  fault(what, text) {
+    this.note({ type: 'fault', what, text });
   }
 
   onHookStart({ name, entity }) {
-    this.hookStates(entity).set(name, 'run');
+    this.note({ type: 'hook', edge: 'start', name, entity: entity.id, label: labelOf(entity) });
   }
 
   onHookEnd({ name, entity }) {
-    this.hookStates(entity).set(name, 'pass');
+    this.note({ type: 'hook', edge: 'end', name, entity: entity.id, label: labelOf(entity) });
   }
 
   onProcessTimeout() {
-    this.closed.forced = true;
+    this.fault('vitest did not shut down by itself', 'its close timed out and it forced the exit');
   }
 
   onTestRunEnd(testModules, unhandledErrors, reason) {
     const modules = testModules.map((testModule) => this.moduleOf(testModule));
-    this.report = { reason, unhandled: textsOf(unhandledErrors), modules };
-    writeFileSync(this.out, JSON.stringify(this.report));
-  }
-
-  writeClosed() {
-    if (this.report) writeFileSync(this.out, JSON.stringify({ ...this.report, closed: this.closed }));
-  }
-
-  hookStates(entity) {
-    if (!this.hooks.has(entity.id)) this.hooks.set(entity.id, new Map());
-    return this.hooks.get(entity.id);
-  }
-
-  broken(entity) {
-    return [...(this.hooks.get(entity.id) ?? [])].filter(([, state]) => state === 'run').map(([name]) => name);
+    writeFileSync(this.out, JSON.stringify({ reason, unhandled: textsOf(unhandledErrors), modules }));
   }
 
   testOf(test) {
     const result = test.result();
     const runs = test.diagnostic();
     return {
+      id: test.id,
       title: test.name,
       state: result.state,
       errors: textsOf(result.errors),
       messages: (result.errors ?? []).map((error) => error.message),
       reruns: (runs?.retryCount ?? 0) + (runs?.repeatCount ?? 0),
-      brokenHooks: this.broken(test),
+      neverRan: result.state === 'skipped' && test.task !== undefined && test.task.result?.pending !== true,
     };
   }
 
@@ -77,9 +69,6 @@ export default class ReplayReporter {
       state: testModule.state(),
       errors: textsOf(testModule.errors()),
       suiteErrors: suites.flatMap((suite) => textsOf(suite.errors())),
-      brokenHooks: [testModule, ...suites]
-        .filter((entity) => entity.state() !== 'skipped')
-        .flatMap((entity) => this.broken(entity).map((name) => `${name} of ${labelOf(entity)}`)),
       tests: [...testModule.children.allTests()].map((test) => this.testOf(test)),
     };
   }

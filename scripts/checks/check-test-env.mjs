@@ -13,11 +13,11 @@ import {
   RAISES_OWN_TIMEOUT,
   STARTS_A_CHILD,
   STARTS_A_SERVER,
-  projectOfName,
   longestOwnTimeoutMs,
   UNIT_OWN_TIMEOUT_CEILING_MS,
   reachesChildProcess,
 } from '../lib/test-classes.mjs';
+import { projectOfName } from '../lib/test-project.mjs';
 
 function visit(node, fn) {
   fn(node);

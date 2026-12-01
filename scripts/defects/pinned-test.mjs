@@ -1,31 +1,43 @@
 import { existsSync, readFileSync } from 'node:fs';
-import ts from 'typescript';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 
 const PLAIN_FORM = "it('title', () => {...}) or test('title', () => {...})";
 const REGISTERS = ['it', 'test'];
 
-const isTitle = (node, title) =>
-  (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === title;
-const isInline = (node) => ts.isArrowFunction(node) || ts.isFunctionExpression(node);
-const isPlain = (call) =>
-  ts.isIdentifier(call.expression) &&
-  REGISTERS.includes(call.expression.text) &&
-  call.arguments.length === 2 &&
-  isInline(call.arguments[1]);
-
-function rootName(node) {
-  if (ts.isIdentifier(node)) return node.text;
-  const inner = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression;
-  return inner ? rootName(inner) : null;
+export function typescriptIn(modules) {
+  const at = join(modules, 'typescript');
+  try {
+    return createRequire(import.meta.url)(at);
+  } catch (err) {
+    throw new Error(`cannot load TypeScript from ${at}, which reads the pinned tests: ${err.message}`, { cause: err });
+  }
 }
 
-const registers = (node, title) =>
-  ts.isCallExpression(node) &&
-  node.arguments.length > 0 &&
-  isTitle(node.arguments[0], title) &&
-  REGISTERS.includes(rootName(node.expression));
+function parser(ts) {
+  const isTitle = (node, title) =>
+    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === title;
+  const isInline = (node) => ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+  const isPlain = (call) =>
+    ts.isIdentifier(call.expression) &&
+    REGISTERS.includes(call.expression.text) &&
+    call.arguments.length === 2 &&
+    isInline(call.arguments[1]);
+  const rootName = (node) => {
+    if (ts.isIdentifier(node)) return node.text;
+    const inner = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression;
+    return inner ? rootName(inner) : null;
+  };
+  const registers = (node, title) =>
+    ts.isCallExpression(node) &&
+    node.arguments.length > 0 &&
+    isTitle(node.arguments[0], title) &&
+    REGISTERS.includes(rootName(node.expression));
+  return { isPlain, registers };
+}
 
-function pinnedCall(file, title) {
+function pinnedCall(ts, file, title) {
+  const { isPlain, registers } = parser(ts);
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
   const calls = [];
   const visit = (node) => {
@@ -42,12 +54,12 @@ function pinnedCall(file, title) {
   return { source, call: null, problem };
 }
 
-export function pinnedTestProblem(file, title) {
-  return existsSync(file) ? pinnedCall(file, title).problem : 'does not exist';
+export function pinnedTestProblem(ts, file, title) {
+  return existsSync(file) ? pinnedCall(ts, file, title).problem : 'does not exist';
 }
 
-export function wrapPinnedTest(file, title, wrap) {
-  const { source, call, problem } = pinnedCall(file, title);
+export function wrapPinnedTest(ts, file, title, wrap) {
+  const { source, call, problem } = pinnedCall(ts, file, title);
   if (problem) throw new Error(`${file} ${problem}`);
   const fn = call.arguments[1];
   const async = fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ? 'async ' : '';

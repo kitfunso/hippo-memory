@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   FINAL_STATES,
@@ -127,7 +128,7 @@ const PROVED: DefectRow = { ...BASE, state: 'proved', test: TEST, plant: PLANTED
 
 describe('the defect ledger', () => {
   it('holds only valid rows and plants that agree with their files', () => {
-    expect(ledgerProblems(ROOT, readLedger(ROOT), readPlants(ROOT))).toEqual([]);
+    expect(ledgerProblems(ROOT, readLedger(ROOT), readPlants(ROOT), ts)).toEqual([]);
   });
 
   it('is the text the replay runner writes, so a replay leaves no formatting diff', () => {
@@ -241,31 +242,31 @@ describe('a plant entry', () => {
 
   it('is refused when the ledger has no row for it, or the row names another test', () => {
     const orphan = { ...first, id: 'D-0900', patch: 'tests/property/plants/D-0900.patch' };
-    expect(ledgerProblems(ROOT, ledger, [orphan]).join('\n')).toContain('no ledger row has this id');
+    expect(ledgerProblems(ROOT, ledger, [orphan], ts).join('\n')).toContain('no ledger row has this id');
     const other = { ...first, owner: 'tests/property/defect-ledger.process.test.ts' };
-    expect(ledgerProblems(ROOT, ledger, [other]).join('\n')).toContain('is not the owner');
+    expect(ledgerProblems(ROOT, ledger, [other], ts).join('\n')).toContain('is not the owner');
   });
 
   it('is refused when it lists files its patch does not touch', () => {
     const wrong = { ...first, files: ['src/store/sqlite/store.ts'] };
-    expect(ledgerProblems(ROOT, ledger, [wrong]).join('\n')).toContain('differ from the patch');
+    expect(ledgerProblems(ROOT, ledger, [wrong], ts).join('\n')).toContain('differ from the patch');
   });
 
   it('is refused when an owner that runs dist asks for no build', () => {
     const owner = 'tests/api/public-entry-exports.process.test.ts';
     const rows = ledger.rows.map((row) => (row.id === first.id ? { ...row, test: owner } : row));
-    const problems = ledgerProblems(ROOT, { ...ledger, rows }, [{ ...first, owner }]);
+    const problems = ledgerProblems(ROOT, { ...ledger, rows }, [{ ...first, owner }], ts);
     expect(problems.join('\n')).toContain('runs dist, so build cannot be none');
   });
 
   it('is refused when its owner has no test with the pinned title', () => {
     const entry = { ...first, assertion: 'a title nobody wrote' };
-    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('has no test titled');
+    expect(ledgerProblems(ROOT, ledger, [entry], ts).join('\n')).toContain('has no test titled');
   });
 
   it('is refused when it pins no failure message, so any failure of the pinned test would count', () => {
     const entry = { ...first, failure: ' ' };
-    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('failure must be text that is not blank');
+    expect(ledgerProblems(ROOT, ledger, [entry], ts).join('\n')).toContain('failure must be text that is not blank');
   });
 
   it.each([
@@ -282,7 +283,7 @@ describe('a plant entry', () => {
       [file]: 'a\n',
     });
     const entry = { ...first, files: [file] };
-    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
       `the patch changes ${file}, which a plant may not`,
     );
   });
@@ -294,14 +295,14 @@ describe('a plant entry', () => {
       'src/value.txt': 'good\n',
     });
     const entry = { ...first, files: ['src/value.txt'] };
-    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
       'the patch changes tests/ünï.test.ts, which a plant may not',
     );
   });
 
   it('is refused when its patch names no file', () => {
     const root = scratch({ [first.patch]: 'not a patch\n', [first.owner]: `it('${first.assertion}', () => {});` });
-    expect(ledgerProblems(root, ledger, [first]).join('\n')).toContain('it names no file');
+    expect(ledgerProblems(root, ledger, [first], ts).join('\n')).toContain('it names no file');
   });
 
   it.each([
@@ -316,11 +317,26 @@ describe('a plant entry', () => {
       'src/value.txt': 'good\nfine\n',
     });
     const entry = { ...first, files: ['src/value.txt'] };
-    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
       'the hunk at line 4 ends before its 2 old and 2 new lines',
     );
     const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
     expect(() => execFileSync('git', ['apply', '--numstat', first.patch], { cwd: root, env, stdio: 'pipe' })).toThrow();
+  });
+
+  it.each([
+    ['only its diff line', 'diff --git a/src/value.txt b/src/value.txt\n'],
+    ['only its file headers', 'diff --git a/src/value.txt b/src/value.txt\n--- a/src/value.txt\n+++ b/src/value.txt\n'],
+  ])('is refused when its patch holds %s, with no hunk and no mode, rename or copy line', (_what, patch) => {
+    const root = scratch({
+      [first.patch]: patch,
+      [first.owner]: `it('${first.assertion}', () => {});`,
+      'src/value.txt': 'good\n',
+    });
+    const entry = { ...first, files: ['src/value.txt'] };
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
+      'it names src/value.txt but holds no hunk and no mode, rename or copy line for it',
+    );
   });
 });
 
