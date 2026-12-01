@@ -164,48 +164,72 @@ const SINGULAR = new Map([
   ['skills', 'skill'],
 ]);
 
-export function supersedeTenant(table: string): TriggerModel {
-  const targets = ['null', 'same', 'other', 'missing', KEEP] as const;
-  const message = `${table}.superseded_by must reference a ${SINGULAR.get(table)!} in the same tenant`;
+const successorMessage = (table: string): string =>
+  `${table}.superseded_by must reference a ${SINGULAR.get(table)!} in the same tenant`;
+const SUPERSEDED = 'superseded';
+const SUCCESSORS = ['null', 'same', 'other', 'missing'] as const;
+
+const unlinked = (pairs: readonly (readonly [string, SqlParam])[] = []): Row => given([['memory_id', null], ...pairs]);
+
+function successorsOf(seeder: Seeder, table: string): Map<string, Owned> {
+  const same = seeder.row(table, unlinked()).get('id')!;
+  const other = seeder.row(table, unlinked([['tenant_id', OTHER_TENANT]])).get('id')!;
+  return new Map<string, Owned>([
+    ['null', { id: null }],
+    ['none', { id: null }],
+    ['same', { id: same, tenant: TENANT }],
+    ['other', { id: other, tenant: OTHER_TENANT }],
+    ['missing', { id: 987_654_321 }],
+  ]);
+}
+
+const crosses = (successor: Owned, tenant: string): boolean =>
+  successor.id !== null && successor.tenant !== undefined && successor.tenant !== tenant;
+
+export function supersedeTenantInsert(table: string): TriggerModel {
   return guard({
-    messages: new Map([[RAISE, message]]),
-    cases: product(product(['none', 'same'] as const, targets), [OTHER_TENANT, KEEP] as const),
+    messages: new Map([[RAISE, successorMessage(table)]]),
+    cases: product(SUCCESSORS, TENANTS),
     setup: none,
-    run: (db, seeder, _world, [[start, target], setTenant]) => {
-      const same = seeder.row(table, given([['memory_id', null]])).get('id')!;
-      const other = seeder
-        .row(
-          table,
-          given([
-            ['memory_id', null],
-            ['tenant_id', OTHER_TENANT],
-          ]),
-        )
-        .get('id')!;
-      const rows = new Map<string, Owned>([
-        ['null', { id: null }],
-        ['none', { id: null }],
-        ['same', { id: same, tenant: TENANT }],
-        ['other', { id: other, tenant: OTHER_TENANT }],
-        ['missing', { id: 987_654_321 }],
-      ]);
-      const old = rows.get(start)!;
-      const base = seeder.row(
+    run: (db, seeder, _world, [target, tenant]) => {
+      const successor = successorsOf(seeder, table).get(target)!;
+      const row = seeder.values(
         table,
-        given([
-          ['memory_id', null],
-          ['superseded_by', old.id],
+        unlinked([
+          ['superseded_by', successor.id],
+          ['tenant_id', tenant],
         ]),
       );
+      const reason = crosses(successor, tenant) ? RAISE : target === 'missing' ? 'fk' : null;
+      return { reason, write: insertInto(db, table, row) };
+    },
+  });
+}
+
+export function supersedeTenant(table: string): TriggerModel {
+  const superseded = `${table}.tenant_id must match the tenant of each ${SINGULAR.get(table)!} it supersedes`;
+  const moves = product(product(['none', 'same'] as const, [...SUCCESSORS, KEEP]), [OTHER_TENANT, KEEP] as const);
+  return guard({
+    messages: new Map([
+      [RAISE, successorMessage(table)],
+      [SUPERSEDED, superseded],
+    ]),
+    cases: product(moves, [false, true] as const),
+    setup: none,
+    run: (db, seeder, _world, [[[start, target], setTenant], pointedAt]) => {
+      const rows = successorsOf(seeder, table);
+      const old = rows.get(start)!;
+      const base = seeder.row(table, unlinked([['superseded_by', old.id]]));
+      if (pointedAt) seeder.row(table, unlinked([['superseded_by', base.get('id')!]]));
       const set = new Map<string, SqlParam>();
       if (target !== KEEP) set.set('superseded_by', rows.get(target)!.id);
       if (setTenant !== KEEP) set.set('tenant_id', setTenant);
       if (set.size === 0) set.set('created_at', 'touched');
       const next = target === KEEP ? old : rows.get(target)!;
       const tenant = setTenant === KEEP ? TENANT : setTenant;
-      const fires = next.id !== null && next.id !== old.id;
-      const clash = fires && next.tenant !== undefined && next.tenant !== tenant;
-      const reason = clash ? RAISE : target === 'missing' ? 'fk' : null;
+      const fires = next.id !== old.id || tenant !== TENANT;
+      const strands = fires && pointedAt && tenant !== TENANT;
+      const reason = fires && crosses(next, tenant) ? RAISE : strands ? SUPERSEDED : target === 'missing' ? 'fk' : null;
       return { reason, write: updateOf(db, table, base, set) };
     },
   });

@@ -119,6 +119,7 @@ const KEPT_READS = {
   'db/migrations/v34.ts': { reads: 5, why: TRIGGER },
   'db/migrations/v35.ts': { reads: 5, why: TRIGGER },
   'db/migrations/v36.ts': { reads: 5, why: TRIGGER },
+  'db/migrations/v67.ts': { reads: 6, why: TRIGGER },
   'domain/graph/extract.ts': { reads: 4, why: `entity rows: ${RECORD}` },
   'domain/graph/recall.ts': { reads: 2, why: 'successor id lookups, after the isSuperseded check' },
   'domain/search/as-of.ts': { reads: 1, why: 'successor lookup, after the isSuperseded check' },

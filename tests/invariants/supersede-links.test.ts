@@ -16,7 +16,7 @@ type Write = (db: DatabaseSyncLike, seeder: Seeder, table: string, chain: Chain)
 
 interface Step {
   readonly name: string;
-  readonly mustLand: boolean;
+  readonly lands: boolean;
   readonly write: Write;
 }
 
@@ -48,21 +48,21 @@ const insert =
 const moved = (): SqlParam[] => [OTHER_TENANT];
 
 const STEPS: readonly Step[] = [
-  { name: 'insert a row superseded by a row of the same tenant', mustLand: true, write: insert('next') },
-  { name: 'insert a row superseded by a row of another tenant', mustLand: false, write: insert('stranger') },
+  { name: 'insert a row superseded by a row of the same tenant', lands: true, write: insert('next') },
+  { name: 'insert a row superseded by a row of another tenant', lands: false, write: insert('stranger') },
   {
     name: 'move the superseded row to another tenant',
-    mustLand: false,
+    lands: false,
     write: update('tenant_id = ?', moved, (c) => [c.old]),
   },
   {
     name: 'move the row it is superseded by to another tenant',
-    mustLand: false,
+    lands: false,
     write: update('tenant_id = ?', moved, (c) => [c.next]),
   },
   {
     name: 'point the superseded row at a row of another tenant',
-    mustLand: false,
+    lands: false,
     write: update(
       'superseded_by = ?',
       (c) => [c.stranger],
@@ -71,7 +71,7 @@ const STEPS: readonly Step[] = [
   },
   {
     name: 'point the superseded row at a row of another tenant and move it there in one write',
-    mustLand: true,
+    lands: true,
     write: update(
       'superseded_by = ?, tenant_id = ?',
       (c) => [c.stranger, OTHER_TENANT],
@@ -80,12 +80,28 @@ const STEPS: readonly Step[] = [
   },
   {
     name: 'unlink the superseded row and move it to another tenant',
-    mustLand: true,
+    lands: true,
     write: update('superseded_by = NULL, tenant_id = ?', moved, (c) => [c.old]),
   },
   {
+    name: 'point the successor at itself and move it to another tenant in one write',
+    lands: false,
+    write: update('superseded_by = id, tenant_id = ?', moved, (c) => [c.next]),
+  },
+  {
+    name: 'unlink the superseded row, then point the successor at itself and move it to another tenant',
+    lands: true,
+    write: (db, seeder, table, chain) =>
+      update(
+        'superseded_by = NULL',
+        () => [],
+        (c) => [c.old],
+      )(db, seeder, table, chain) ??
+      update('superseded_by = id, tenant_id = ?', moved, (c) => [c.next])(db, seeder, table, chain),
+  },
+  {
     name: 'move the whole chain in one write',
-    mustLand: false,
+    lands: false,
     write: update('tenant_id = ?', moved, (c) => [c.old, c.next]),
   },
 ];
@@ -111,7 +127,7 @@ function chainOf(seeder: Seeder, table: string): Chain {
 interface Outcome {
   readonly table: string;
   readonly step: string;
-  readonly mustLand: boolean;
+  readonly lands: boolean;
   readonly error: string | null;
   readonly crossLinks: number[];
 }
@@ -121,11 +137,11 @@ function outcomesOn(db: DatabaseSyncLike, table: string): Outcome[] {
     const seeder = new Seeder(db);
     const chain = chainOf(seeder, table);
     expect({ table, start: crossLinks(db, table) }).toEqual({ table, start: [] });
-    return STEPS.map(({ name, mustLand, write }) => {
+    return STEPS.map(({ name, lands, write }) => {
       db.exec('SAVEPOINT supersede_case');
       try {
         const error = write(db, seeder, table, chain);
-        return { table, step: name, mustLand, error, crossLinks: crossLinks(db, table) };
+        return { table, step: name, lands, error, crossLinks: crossLinks(db, table) };
       } finally {
         db.exec('ROLLBACK TO supersede_case');
         db.exec('RELEASE supersede_case');
@@ -137,11 +153,11 @@ function outcomesOn(db: DatabaseSyncLike, table: string): Outcome[] {
 const stores = storesOfEveryKind('supersede-links');
 
 describe('a superseded_by link never crosses a tenant, on a fresh store and on a store migrated from v1', () => {
-  it.fails('keeps every superseded_by link inside one tenant after each insert or update of the six versioned tables', async () => {
+  it('keeps every superseded_by link inside one tenant after each insert or update of the six versioned tables', async () => {
     for (const { kind, db } of stores()) {
       const outcomes = await onStore(kind, () => VERSIONED.flatMap((table) => outcomesOn(db, table)));
       expect(outcomes.filter((o) => o.crossLinks.length > 0)).toEqual([]);
-      expect(outcomes.filter((o) => o.mustLand && o.error !== null)).toEqual([]);
+      expect(outcomes.filter((o) => o.lands !== (o.error === null))).toEqual([]);
     }
   });
 });

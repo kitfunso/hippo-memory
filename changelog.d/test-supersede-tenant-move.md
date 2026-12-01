@@ -1,0 +1,3 @@
+### Fixed
+
+- **A `superseded_by` link of a decision, policy, process, skill, project brief or customer note can no longer name a row of another tenant.** Schema v67 replaces the six supersede tenant triggers, which fired only when `superseded_by` changed. An insert with a `superseded_by` of another tenant, and an update that moves either end of a link to another tenant, are now refused. No code in hippo made these writes; a direct SQL write could. `tests/invariants/supersede-links.test.ts` checks every link after each write on all six tables, and catalogue row I-0502 is now bounded. An update that moves a whole supersede chain in one statement is refused: unlink, move each row, then link again.
