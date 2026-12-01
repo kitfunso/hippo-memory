@@ -22,10 +22,13 @@ describe('prepublish test gate (scripts/checks/check-tests-pass.mjs)', () => {
     expect(r.status, r.stderr).toBe(0);
   });
 
-  test('exits 1 when the suite fails and names the counts', () => {
-    const r = runGate('failing');
+  test.each([
+    ['exits 1 when the suite fails and names the counts', 'failing', 'numFailedTests=1'],
+    ['refuses to publish when the report is green but a global teardown fails', 'teardown', 'numPassedTests=1'],
+  ] as const)('%s', (_title, p0, p2) => {
+    const r = runGate(p0);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('numFailedTests=1');
+    expect(r.stderr).toContain(p2);
     expect(r.stderr).toContain('refusing to publish');
   });
 
@@ -48,20 +51,11 @@ describe('prepublish test gate (scripts/checks/check-tests-pass.mjs)', () => {
     expect(r.stderr).not.toContain('WARNING');
   });
 
-  test('refuses to publish when the report is green but a global teardown fails', () => {
-    const r = runGate('teardown');
-    expect(r.status).toBe(1);
-    expect(r.stderr).toContain('numPassedTests=1');
-    expect(r.stderr).toContain('refusing to publish');
-  });
-
-  test('exits 1 when the suite never collects', () => {
-    const r = runGate('collect');
-    expect(r.status).toBe(1);
-  });
-
-  test('exits 1 when there are no test files', () => {
-    const r = runGate('no-tests');
+  test.each([
+    ['exits 1 when the suite never collects', 'collect'],
+    ['exits 1 when there are no test files', 'no-tests'],
+  ] as const)('%s', (_title, p0) => {
+    const r = runGate(p0);
     expect(r.status).toBe(1);
   });
 

@@ -57,30 +57,28 @@ describe('capture retains complete supported assertions', () => {
     expect(extractFromTexts([`Always preserve ${'the original data '.repeat(35)}before changing it.`])).toEqual([]);
   });
 
-  it('excludes fenced and quoted output while retaining inline code', () => {
-    const text = [
+  it.each([
+    [
+      'excludes fenced and quoted output while retaining inline code',
       '```text',
       'Error: migrate users to the production database.',
       '```',
       '> Never touch the generated config, because the deploy step rewrites it.',
       'Never call `write(a, b)` before validating the tenant.',
-    ].join('\n');
-    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([
       'Never call `write(a, b)` before validating the tenant',
-    ]);
-  });
-
-  it('joins wrapped reasons and conditions without mining a wrapped error log', () => {
-    const text = [
+    ],
+    [
+      'joins wrapped reasons and conditions without mining a wrapped error log',
       'The API must retry after HTTP 429',
       'because the provider enforces a per-account quota.',
       '',
       'LegacyDbPushMissingRemoteError: Found local migration files to be',
       'inserted before the last migration on remote database.',
-    ].join('\n');
-    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([
       'The API must retry after HTTP 429 because the provider enforces a per-account quota',
-    ]);
+    ],
+  ] as const)('%s', (_title, p0, p1, p2, p3, p4, p6) => {
+    const text = [p0, p1, p2, p3, p4].join('\n');
+    expect(extractFromTexts([text]).map((item) => item.content)).toEqual([p6]);
   });
 
   it('does not manufacture a source assertion by clipping a transcript turn', () => {
@@ -261,14 +259,25 @@ describe('automatic quality does not govern manual or trusted import storage', (
     ).toEqual([stored, 'Never backfill them']);
   });
 
-  it('capture stores no copy of a rule a pinned row holds with a bare leading "** "', async () => {
-    const stored = '** Never backfill them';
+  it.each([
+    [
+      'capture stores no copy of a rule a pinned row holds with a bare leading "** "',
+      '** Never backfill them',
+      '- **Volume data.** Never backfill them.',
+    ],
+    [
+      'capture adds no row beside a pinned rule whose bold label the old capture kept as a rule',
+      '**Decision:** We will always use SQLite for offline storage',
+      '- **Decision:** We will always use SQLite for offline storage.',
+    ],
+  ] as const)('%s', async (_title, p0, p6) => {
+    const stored = p0;
     const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
     writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
     await runCapture(captureTarget(root), {
       tenantId: 'default',
       source: 'last-session',
-      sessionTurns: [{ role: 'user', text: '- **Volume data.** Never backfill them.' }],
+      sessionTurns: [{ role: 'user', text: p6 }],
       dryRun: false,
       global: false,
     });
@@ -389,20 +398,6 @@ describe('automatic quality does not govern manual or trusted import storage', (
       global: false,
     });
     expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([stored, 'Never push to master']);
-  });
-
-  it('capture adds no row beside a pinned rule whose bold label the old capture kept as a rule', async () => {
-    const stored = '**Decision:** We will always use SQLite for offline storage';
-    const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
-    writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
-    await runCapture(captureTarget(root), {
-      tenantId: 'default',
-      source: 'last-session',
-      sessionTurns: [{ role: 'user', text: '- **Decision:** We will always use SQLite for offline storage.' }],
-      dryRun: false,
-      global: false,
-    });
-    expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([stored]);
   });
 
   it('capture pairs a held spec bullet with its spec twin, not with the rule from the same lines', async () => {

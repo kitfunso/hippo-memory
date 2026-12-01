@@ -55,12 +55,27 @@ describe('check-test-stores', () => {
     expect(lines(text)).toEqual([2, 3, 4]);
   });
 
-  it('passes a temp dir as the cwd of a spawn that is not hippo, and a path inside the dir for HIPPO_HOME', () => {
-    const text = [
+  it.each([
+    [
+      'passes a temp dir as the cwd of a spawn that is not hippo, and a path inside the dir for HIPPO_HOME',
       "const home = mkdtempSync(join(tmpdir(), 'h-'));",
       "spawnSync('git', ['init'], { cwd: home });",
       "vi.stubEnv('HIPPO_HOME', join(home, 'global'));",
-    ].join('\n');
+    ],
+    [
+      'does not follow a value that is only a property of the temp dir name',
+      "const dir = mkdtempSync(join(tmpdir(), 'd-'));",
+      'const made = makeStore("t");',
+      'openHippoDb(made.dir);',
+    ],
+    [
+      'does not follow a name through a call that is not a path function',
+      "const dir = mkdtempSync(join(tmpdir(), 'd-'));",
+      'const root = makeRoot(dir);',
+      'initStore(root);',
+    ],
+  ] as const)('%s', (_title, p0, p1, p2) => {
+    const text = [p0, p1, p2].join('\n');
     expect(handBuiltStores(text)).toEqual([]);
   });
 
@@ -78,23 +93,5 @@ describe('check-test-stores', () => {
   it('passes a store from makeRoot or makeStore and a file with no mkdtempSync', () => {
     expect(handBuiltStores('const { root } = makeStore("t");\nopenHippoDb(root);')).toEqual([]);
     expect(handBuiltStores('const root = makeRoot("t");\ninitStore(root);')).toEqual([]);
-  });
-
-  it('does not follow a value that is only a property of the temp dir name', () => {
-    const text = [
-      "const dir = mkdtempSync(join(tmpdir(), 'd-'));",
-      'const made = makeStore("t");',
-      'openHippoDb(made.dir);',
-    ].join('\n');
-    expect(handBuiltStores(text)).toEqual([]);
-  });
-
-  it('does not follow a name through a call that is not a path function', () => {
-    const text = [
-      "const dir = mkdtempSync(join(tmpdir(), 'd-'));",
-      'const root = makeRoot(dir);',
-      'initStore(root);',
-    ].join('\n');
-    expect(handBuiltStores(text)).toEqual([]);
   });
 });

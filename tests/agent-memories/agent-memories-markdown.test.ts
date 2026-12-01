@@ -248,19 +248,17 @@ describe('slugHeading', () => {
     expect(slugHeading('Q3 2026 Plan')).toBe('q3-2026-plan');
   });
 
-  it('removes leading and trailing dashes', () => {
-    expect(slugHeading('  (Notes)  ')).toBe('notes');
-    expect(slugHeading('--x--')).toBe('x');
+  it.each([
+    ['removes leading and trailing dashes', '  (Notes)  ', 'notes', '--x--', 'x'],
+    ["returns 'top' for an empty heading or one with nothing to keep", '', 'top', '!!! ???', 'top'],
+  ] as const)('%s', (_title, p0, p1, p2, p3) => {
+    expect(slugHeading(p0)).toBe(p1);
+    expect(slugHeading(p2)).toBe(p3);
   });
 
   it('cuts to 40 characters and drops a dash left at the cut', () => {
     expect(slugHeading('x'.repeat(100))).toBe('x'.repeat(40));
     expect(slugHeading(`${'a'.repeat(39)} bbbb`)).toBe('a'.repeat(39));
     expect(slugHeading(`${'a'.repeat(38)} bbbb`)).toBe(`${'a'.repeat(38)}-b`);
-  });
-
-  it("returns 'top' for an empty heading or one with nothing to keep", () => {
-    expect(slugHeading('')).toBe('top');
-    expect(slugHeading('!!! ???')).toBe('top');
   });
 });

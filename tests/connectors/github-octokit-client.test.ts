@@ -15,21 +15,17 @@ describe('parseNextLink', () => {
     expect(parseNextLink('<https://api.github.com/x?page=2>; rel="next"')).toBe('https://api.github.com/x?page=2');
   });
 
-  it('ignores rel="last" when no rel="next" is present', () => {
-    expect(parseNextLink('<https://api.github.com/x?page=10>; rel="last"')).toBe(null);
-  });
-
-  it('returns null when the header has no rel="next"', () => {
-    expect(parseNextLink('<https://api.github.com/x?page=1>; rel="prev"')).toBe(null);
+  it.each([
+    ['ignores rel="last" when no rel="next" is present', '<https://api.github.com/x?page=10>; rel="last"'],
+    ['returns null when the header has no rel="next"', '<https://api.github.com/x?page=1>; rel="prev"'],
+    ['returns null on an empty header', ''],
+  ] as const)('%s', (_title, p0) => {
+    expect(parseNextLink(p0)).toBe(null);
   });
 
   it('extracts rel="next" from a multi-rel header', () => {
     const header = '<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=10>; rel="last"';
     expect(parseNextLink(header)).toBe('https://api.github.com/x?page=2');
-  });
-
-  it('returns null on an empty header', () => {
-    expect(parseNextLink('')).toBe(null);
   });
 });
 
@@ -83,27 +79,17 @@ describe('realGitHubFetcher: non-200 must throw', () => {
     );
   });
 
-  it('throws GitHubFetchError on 404 Not Found', async () => {
+  it.each([
+    ['throws GitHubFetchError on 404 Not Found', 404, 'Not Found', 'https://api.github.com/repos/x/y'],
+    ['throws GitHubFetchError on 500 Server Error', 500, 'oops', 'https://api.github.com/repos/x/y/issues'],
+  ] as const)('%s', async (_title, p1, p2, p3) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => makeResponse(404, 'Not Found')),
+      vi.fn(async () => makeResponse(p1, p2)),
     );
     await expect(
       realGitHubFetcher({
-        url: 'https://api.github.com/repos/x/y',
-        token: 't',
-      }),
-    ).rejects.toBeInstanceOf(GitHubFetchError);
-  });
-
-  it('throws GitHubFetchError on 500 Server Error', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => makeResponse(500, 'oops')),
-    );
-    await expect(
-      realGitHubFetcher({
-        url: 'https://api.github.com/repos/x/y/issues',
+        url: p3,
         token: 't',
       }),
     ).rejects.toBeInstanceOf(GitHubFetchError);

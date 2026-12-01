@@ -57,39 +57,15 @@ describe('scorerWindow tenant isolation', () => {
     return tenantAIds;
   }
 
-  it('FTS path: wide scorerWindow under one tenant does not surface rows from another', async () => {
+  it.each([
+    ['FTS path: wide scorerWindow under one tenant does not surface rows from another', 'kappa'],
+    ['No-terms path: empty query under one tenant does not surface rows from another', ''],
+    ['LIKE-fallback path: a part-word query keeps tenant isolation', 'kapp'],
+  ] as const)('%s', async (_title, p2) => {
     const N = 5;
     const tenantAIds = seedTwoTenants(N);
     const result = await retrieve(ctxFor(root, 'tenant-a'), {
-      query: 'kappa',
-      window: { limit: 100, scorerWindow: N + 5 },
-    });
-    expect(result.results.length).toBe(N);
-    for (const r of result.results) {
-      expect(tenantAIds.has(r.id)).toBe(true);
-      expect(r.content).not.toContain('B-');
-    }
-  });
-
-  it('No-terms path: empty query under one tenant does not surface rows from another', async () => {
-    const N = 5;
-    const tenantAIds = seedTwoTenants(N);
-    const result = await retrieve(ctxFor(root, 'tenant-a'), {
-      query: '',
-      window: { limit: 100, scorerWindow: N + 5 },
-    });
-    expect(result.results.length).toBe(N);
-    for (const r of result.results) {
-      expect(tenantAIds.has(r.id)).toBe(true);
-      expect(r.content).not.toContain('B-');
-    }
-  });
-
-  it('LIKE-fallback path: a part-word query keeps tenant isolation', async () => {
-    const N = 5;
-    const tenantAIds = seedTwoTenants(N);
-    const result = await retrieve(ctxFor(root, 'tenant-a'), {
-      query: 'kapp',
+      query: p2,
       window: { limit: 100, scorerWindow: N + 5 },
     });
     expect(result.results.length).toBe(N);

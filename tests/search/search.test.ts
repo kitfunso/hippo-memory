@@ -100,22 +100,18 @@ describe('estimateTokens', () => {
 });
 
 describe('textOverlap (Jaccard)', () => {
-  it('returns 1.0 for identical strings', () => {
-    expect(textOverlap('hello world', 'hello world')).toBe(1.0);
-  });
-
-  it('returns 0 for completely different strings', () => {
-    expect(textOverlap('apple banana cherry', 'xyz foobar qux')).toBe(0);
+  it.each([
+    ['returns 1.0 for identical strings', 'hello world', 'hello world', 1.0],
+    ['returns 0 for completely different strings', 'apple banana cherry', 'xyz foobar qux', 0],
+    ['returns 0 for two different Chinese sentences', '数据库连接池', '部署前运行迁移', 0],
+  ] as const)('%s', (_title, p0, p1, p2) => {
+    expect(textOverlap(p0, p1)).toBe(p2);
   });
 
   it('returns partial overlap for related strings', () => {
     const o = textOverlap('cache error in pipeline', 'pipeline cache failure');
     // Shared {cache, pipeline} over the union {cache, error, in, pipeline, failure}.
     expect(o).toBe(2 / 5);
-  });
-
-  it('returns 0 for two different Chinese sentences', () => {
-    expect(textOverlap('数据库连接池', '部署前运行迁移')).toBe(0);
   });
 });
 

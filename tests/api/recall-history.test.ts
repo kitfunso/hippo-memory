@@ -38,20 +38,16 @@ function entry(queryHash: number, topMemoryId: string | null, anchoredOn?: strin
 }
 
 describe('hashQueryText', () => {
-  it('is deterministic across calls', () => {
-    expect(hashQueryText('foo bar baz')).toBe(hashQueryText('foo bar baz'));
+  it.each([
+    ['is deterministic across calls', 'foo bar baz', 'foo bar baz'],
+    ['is case-insensitive', 'FOO bar', 'foo BAR'],
+    ['collapses whitespace + ignores punctuation', 'foo,  bar!', 'foo bar'],
+  ] as const)('%s', (_title, p0, p1) => {
+    expect(hashQueryText(p0)).toBe(hashQueryText(p1));
   });
 
   it('returns 0 on empty string', () => {
     expect(hashQueryText('')).toBe(0);
-  });
-
-  it('is case-insensitive', () => {
-    expect(hashQueryText('FOO bar')).toBe(hashQueryText('foo BAR'));
-  });
-
-  it('collapses whitespace + ignores punctuation', () => {
-    expect(hashQueryText('foo,  bar!')).toBe(hashQueryText('foo bar'));
   });
 
   it('collides on token reorder (textual normalization, v1)', () => {

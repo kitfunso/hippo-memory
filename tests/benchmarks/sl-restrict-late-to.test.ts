@@ -51,9 +51,12 @@ describe('hitRateByPhase with restrictLateTo', () => {
     expect(phases.late).toBe(0);
   });
 
-  it('restrictLateTo greater than total returns all traps as late', () => {
+  it.each([
+    ['restrictLateTo greater than total returns all traps as late', 30],
+    ['restrictLateTo=25 puts all traps in late, early/mid empty -> 0', 25],
+  ] as const)('%s', (_title, p1) => {
     const results = buildTrapResults(Array(25).fill(true));
-    const phases = hitRateByPhase(results, 30);
+    const phases = hitRateByPhase(results, p1);
     expect(phases.late).toBe(1.0);
     expect(phases.early).toBe(0); // empty slice
     expect(phases.mid).toBe(0);
@@ -82,14 +85,6 @@ describe('hitRateByPhase with restrictLateTo', () => {
     // n-N=24 so early=ceil(24/2)=12, mid=12. Both all-miss.
     expect(phases.early).toBe(0.0);
     expect(phases.mid).toBe(0.0);
-  });
-
-  it('restrictLateTo=25 puts all traps in late, early/mid empty -> 0', () => {
-    const results = buildTrapResults(Array(25).fill(true));
-    const phases = hitRateByPhase(results, 25);
-    expect(phases.late).toBe(1.0);
-    expect(phases.early).toBe(0); // empty slice
-    expect(phases.mid).toBe(0);
   });
 
   it('parseRestrictLateTo rejects floats and signed numbers', () => {

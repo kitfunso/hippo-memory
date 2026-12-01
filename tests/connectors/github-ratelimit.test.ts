@@ -20,14 +20,12 @@ describe('parseRateLimit', () => {
     expect(info).toEqual({ sleepSeconds: 60, reason: 'primary' });
   });
 
-  it('returns reason=none on a 200 OK', () => {
-    const info = parseRateLimit({}, 200);
-    expect(info).toEqual({ sleepSeconds: 0, reason: 'none' });
-  });
-
-  it('defaults to 60s on 429 when Retry-After is missing', () => {
-    const info = parseRateLimit({}, 429);
-    expect(info).toEqual({ sleepSeconds: 60, reason: 'secondary' });
+  it.each([
+    ['returns reason=none on a 200 OK', 200, 0, 'none'],
+    ['defaults to 60s on 429 when Retry-After is missing', 429, 60, 'secondary'],
+  ] as const)('%s', (_title, p0, p1, p2) => {
+    const info = parseRateLimit({}, p0);
+    expect(info).toEqual({ sleepSeconds: p1, reason: p2 });
   });
 
   it('floors to 1s when reset is already in the past (clock skew)', () => {

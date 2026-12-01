@@ -466,14 +466,24 @@ describe('createdPullRefs', () => {
     }
   });
 
-  it('gives nothing when the result holds two pull URLs', () => {
+  it.each([
+    [
+      'gives nothing when the result holds two pull URLs',
+      'gh pr create --fill && gh pr view 12',
+      'https://github.com/acme/api/pull/42\nhttps://github.com/acme/api/pull/12',
+      'gh pr create --fill',
+      'https://github.com/acme/api/pull/42\nhttps://github.com/acme/web/pull/42',
+    ],
+    [
+      'gives nothing for a pull URL printed by another command',
+      'gh pr view 42 --json url',
+      'https://github.com/acme/api/pull/42',
+      'gh pr list',
+      'https://github.com/acme/api/pull/41',
+    ],
+  ] as const)('%s', (_title, p1, p3, p5, p7) => {
     const refs = createdPullRefs(
-      jsonl(
-        bashCall('t1', 'gh pr create --fill && gh pr view 12'),
-        toolResult('t1', 'https://github.com/acme/api/pull/42\nhttps://github.com/acme/api/pull/12'),
-        bashCall('t2', 'gh pr create --fill'),
-        toolResult('t2', 'https://github.com/acme/api/pull/42\nhttps://github.com/acme/web/pull/42'),
-      ),
+      jsonl(bashCall('t1', p1), toolResult('t1', p3), bashCall('t2', p5), toolResult('t2', p7)),
     );
     expect(refs).toEqual([]);
   });
@@ -499,18 +509,6 @@ describe('createdPullRefs', () => {
           'a pull request for branch "x" into branch "main" already exists:\nhttps://github.com/acme/api/pull/42',
           true,
         ),
-      ),
-    );
-    expect(refs).toEqual([]);
-  });
-
-  it('gives nothing for a pull URL printed by another command', () => {
-    const refs = createdPullRefs(
-      jsonl(
-        bashCall('t1', 'gh pr view 42 --json url'),
-        toolResult('t1', 'https://github.com/acme/api/pull/42'),
-        bashCall('t2', 'gh pr list'),
-        toolResult('t2', 'https://github.com/acme/api/pull/41'),
       ),
     );
     expect(refs).toEqual([]);

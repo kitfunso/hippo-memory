@@ -24,19 +24,13 @@ describe('extractInvalidationTarget', () => {
     expect(result).toEqual({ from: 'Moment.js', to: 'date-fns', type: 'migration' });
   });
 
-  it('extracts target in "remove X"', () => {
-    const result = extractInvalidationTarget('chore: remove legacy auth middleware');
-    expect(result).toEqual({ from: 'legacy auth middleware', to: null, type: 'removal' });
-  });
-
-  it('extracts target in "drop X"', () => {
-    const result = extractInvalidationTarget('breaking: drop Python 3.8 support');
-    expect(result).toEqual({ from: 'Python 3.8 support', to: null, type: 'removal' });
-  });
-
-  it('extracts target in "deprecate X"', () => {
-    const result = extractInvalidationTarget('chore: deprecate v1 API endpoints');
-    expect(result).toEqual({ from: 'v1 API endpoints', to: null, type: 'deprecation' });
+  it.each([
+    ['extracts target in "remove X"', 'chore: remove legacy auth middleware', 'legacy auth middleware', 'removal'],
+    ['extracts target in "drop X"', 'breaking: drop Python 3.8 support', 'Python 3.8 support', 'removal'],
+    ['extracts target in "deprecate X"', 'chore: deprecate v1 API endpoints', 'v1 API endpoints', 'deprecation'],
+  ] as const)('%s', (_title, p0, p1, p2) => {
+    const result = extractInvalidationTarget(p0);
+    expect(result).toEqual({ from: p1, to: null, type: p2 });
   });
 
   it('extracts "from X to Y" without verb prefix', () => {
@@ -44,13 +38,11 @@ describe('extractInvalidationTarget', () => {
     expect(result).toEqual({ from: 'webpack', to: 'vite', type: 'migration' });
   });
 
-  it('returns null for normal commits', () => {
-    const result = extractInvalidationTarget('fix: correct off-by-one in pagination');
-    expect(result).toBeNull();
-  });
-
-  it('returns null for ambiguous removals', () => {
-    const result = extractInvalidationTarget('fix: remove extra whitespace');
+  it.each([
+    ['returns null for normal commits', 'fix: correct off-by-one in pagination'],
+    ['returns null for ambiguous removals', 'fix: remove extra whitespace'],
+  ] as const)('%s', (_title, p0) => {
+    const result = extractInvalidationTarget(p0);
     expect(result).toBeNull();
   });
 });

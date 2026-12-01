@@ -70,21 +70,11 @@ describe('pushGoal + activeGoalsOf', () => {
     expect(goalRowCount()).toBe(0);
   });
 
-  it('refuses a parent goal owned by another tenant and writes no new row', async () => {
-    const parent = await pushGoal(root, { sessionId: 's1', tenantId: 't2', goalName: 'parent' });
-    await expect(
-      pushGoal(root, {
-        sessionId: 's1',
-        tenantId: 'default',
-        goalName: 'child',
-        parentGoalId: parent.id,
-      }),
-    ).rejects.toThrow(new Error(`parent goal ${parent.id} belongs to a different (tenant, session)`));
-    expect(goalRowCount()).toBe(1);
-  });
-
-  it('refuses a parent goal sitting in another session and writes no new row', async () => {
-    const parent = await pushGoal(root, { sessionId: 's2', tenantId: 'default', goalName: 'parent' });
+  it.each([
+    ['refuses a parent goal owned by another tenant and writes no new row', 's1', 't2'],
+    ['refuses a parent goal sitting in another session and writes no new row', 's2', 'default'],
+  ] as const)('%s', async (_title, p0, p1) => {
+    const parent = await pushGoal(root, { sessionId: p0, tenantId: p1, goalName: 'parent' });
     await expect(
       pushGoal(root, {
         sessionId: 's1',

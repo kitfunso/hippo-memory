@@ -71,19 +71,17 @@ describe('newestWithin', () => {
   const price = (r: { tokens: number }): number => r.tokens;
   const idList = (rows: ReadonlyArray<{ id: string }>): string[] => rows.map((r) => r.id);
 
-  it('keeps the newest rows that fit', () => {
-    const rows = [rule('old', 1, 10), rule('mid', 2, 10), rule('new', 3, 10)];
-    expect(idList(newestWithin(rows, 20, price))).toEqual(['mid', 'new']);
+  it.each([
+    ['keeps the newest rows that fit', 'mid', 10, 20, 'mid'],
+    ['skips a row that does not fit and keeps the older ones behind it', 'big', 50, 25, 'old'],
+  ] as const)('%s', (_title, p3, p5, p9, p10) => {
+    const rows = [rule('old', 1, 10), rule(p3, 2, p5), rule('new', 3, 10)];
+    expect(idList(newestWithin(rows, p9, price))).toEqual([p10, 'new']);
   });
 
   it('keeps the later row of equal age', () => {
     const rows = [rule('first', 1, 10), rule('second', 1, 10)];
     expect(idList(newestWithin(rows, 10, price))).toEqual(['second']);
-  });
-
-  it('skips a row that does not fit and keeps the older ones behind it', () => {
-    const rows = [rule('old', 1, 10), rule('big', 2, 50), rule('new', 3, 10)];
-    expect(idList(newestWithin(rows, 25, price))).toEqual(['old', 'new']);
   });
 
   it('returns the kept rows in the order it was given', () => {
