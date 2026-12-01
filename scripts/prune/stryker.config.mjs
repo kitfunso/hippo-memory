@@ -13,4 +13,6 @@ export default {
   jsonReporter: { fileName: 'reports/prune/mutation.json' },
   tempDirName: '.stryker-tmp',
   dryRunTimeoutMinutes: 120,
+  timeoutMS: 60_000,
+  timeoutFactor: 3,
 };
