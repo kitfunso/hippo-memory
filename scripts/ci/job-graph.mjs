@@ -213,7 +213,8 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
       : statuses.every((s) => s === 'skipped')
         ? 'skipped'
         : 'conditional';
-    return { entries, status, live: status !== 'skipped' || needs.some((need) => need.live) };
+    const live = entries.some((entry) => entry.status !== 'skipped') || needs.some((need) => need.live);
+    return { entries, status, live };
   };
   return Object.keys(jobs).flatMap((id) => resolve(id).entries);
 }

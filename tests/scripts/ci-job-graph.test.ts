@@ -229,6 +229,27 @@ describe('jobGraph on a small repo', () => {
         '  solo:',
         "    if: github.event_name != 'pull_request' || github.ref == 'refs/heads/x'",
         '    runs-on: u',
+        '  pr-call:',
+        '    uses: ./.github/workflows/pr-lib.yml',
+        '  notify:',
+        '    needs: pr-call',
+        '    if: failure()',
+        '    runs-on: u',
+        '  notify-mixed:',
+        '    needs: [pr-call, solo]',
+        '    if: failure()',
+        '    runs-on: u',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'pr-lib.yml',
+      [
+        'on: workflow_call',
+        'jobs:',
+        '  only-pr:',
+        "    if: github.event_name == 'pull_request'",
+        '    runs-on: u',
         '',
       ].join('\n'),
     );
@@ -316,6 +337,13 @@ describe('jobGraph on a small repo', () => {
     it('keeps failure() unknown when an ancestor of a skipped need ran, and false when none did', () => {
       expect(listed('push_master')).toContain('on-failure-live?');
       expect(listed('push_master').map(bare)).not.toContain('on-failure-dead');
+    });
+
+    it('counts the jobs a called workflow expands to: a failure handler after only skipped ones is dropped', () => {
+      const handlers = (scenario: 'push_master' | 'pull_request') =>
+        jobGraph(root)[scenario]['main.yml'].filter((name) => name.startsWith('notify'));
+      expect(handlers('push_master')).toEqual(['notify-mixed?']);
+      expect(handlers('pull_request')).toEqual(['notify?', 'notify-mixed?']);
     });
   });
 
