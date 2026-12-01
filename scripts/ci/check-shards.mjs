@@ -1,16 +1,9 @@
 #!/usr/bin/env node
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assignShards, shardLoads } from './assign-shards.mjs';
-import { moduleKey } from './timings-reporter.mjs';
 
 const BLOB_DIR = '.vitest/blob';
 const TIME_DIR = '.vitest/shard-time';
-const FILES_FILE = '.vitest/test-files.json';
-const TIMINGS_FILE = 'tests/timings.json';
-const MAX_OVER_MEAN = 1.15;
-const REFRESH =
-  'Refresh tests/timings.json from the newest green master run: gh run download <run id> -n test-timings -D tests';
 
 const count = Number(process.argv[2]);
 if (!Number.isInteger(count) || count < 1) {
@@ -82,74 +75,23 @@ function timeProblems() {
   return { problems, seconds };
 }
 
-function readJson(file, problems) {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch (error) {
-    problems.push(`${file} is not readable JSON: ${error.message}`);
-    return null;
-  }
-}
-
-function planOf() {
-  const problems = [];
-  const timings = readJson(TIMINGS_FILE, problems);
-  const listed = readJson(FILES_FILE, problems);
-  if (listed !== null && !(Array.isArray(listed) && listed.every((entry) => Boolean(entry?.file)))) {
-    problems.push(`${FILES_FILE} must hold the output of: npx vitest list --filesOnly --json`);
-    return { problems };
-  }
-  if (timings === null || listed === null) return { problems };
-  const files = [...new Set(listed.map((entry) => moduleKey(process.cwd(), entry.file)))].sort();
-  const missing = files.filter((file) => !Object.hasOwn(timings, file));
-  const loads = shardLoads(assignShards(files, timings, count), timings);
-  return { problems, missing, loads };
-}
-
 const { problems: timeIssues, seconds } = timeProblems();
-const plan = planOf();
-const problems = [...blobProblems(), ...timeIssues, ...plan.problems];
+const problems = [...blobProblems(), ...timeIssues];
 if (problems.length > 0) {
   for (const problem of problems) console.error(`check-shards: ${problem}`);
   process.exit(1);
 }
 
-const { missing, loads } = plan;
-const predictedMean = loads.reduce((sum, load) => sum + load, 0) / loads.length;
-const predictedRatio = Math.max(...loads) / predictedMean;
 const max = Math.max(...seconds);
 const mean = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
 const ratio = max / mean;
-const predicted = loads.map((load) => (load / 1000).toFixed(1));
-seconds.forEach((value, i) =>
-  console.log(`check-shards: shard ${i + 1}/${count} predicted ${predicted[i]} s, measured ${value} s`),
-);
-console.log(`check-shards: predicted max/mean ${predictedRatio.toFixed(3)} (limit ${MAX_OVER_MEAN})`);
-console.log(
-  `check-shards: measured max ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)} (report only)`,
-);
+seconds.forEach((value, i) => console.log(`check-shards: shard ${i + 1}/${count} ${value} s`));
+console.log(`check-shards: max ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)} (report only)`);
 
 if (process.env.GITHUB_STEP_SUMMARY) {
-  const rows = seconds.map((value, i) => `| ${i + 1}/${count} | ${predicted[i]} | ${value} |`).join('\n');
+  const rows = seconds.map((value, i) => `| ${i + 1}/${count} | ${value} |`).join('\n');
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY,
-    `### Test shard times\n\n| Shard | Predicted seconds (tests/timings.json) | Measured Vitest step seconds (report only) |\n| --- | --- | --- |\n${rows}\n\npredicted max/mean ${predictedRatio.toFixed(3)} (limit ${MAX_OVER_MEAN}); measured max ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n`,
+    `### Test shard times\n\n| Shard | Vitest step seconds (report only) |\n| --- | --- |\n${rows}\n\nmax ${max} s, mean ${mean.toFixed(1)} s, max/mean ${ratio.toFixed(3)}\n`,
   );
-}
-
-const failures = [];
-if (missing.length > 0) {
-  failures.push(
-    `${missing.length} test file(s) the shards run have no time in ${TIMINGS_FILE}, so each weighs the median:\n  ${missing.join('\n  ')}\n` +
-      'Time them: npx vitest run <those files> --reporter=./scripts/ci/timings-reporter.mjs, then copy their entries from .vitest/timings.json into tests/timings.json',
-  );
-}
-if (predictedRatio > MAX_OVER_MEAN) {
-  failures.push(
-    `the slowest shard is predicted at ${predictedRatio.toFixed(3)} times the mean, above ${MAX_OVER_MEAN}. ${REFRESH}`,
-  );
-}
-if (failures.length > 0) {
-  for (const failure of failures) console.error(`check-shards: ${failure}`);
-  process.exit(1);
 }

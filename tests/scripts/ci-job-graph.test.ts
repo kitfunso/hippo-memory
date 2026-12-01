@@ -149,6 +149,10 @@ describe('jobGraph on a small repo', () => {
         '    needs: prs-only',
         '    if: always()',
         '    runs-on: u',
+        '  keep-going:',
+        '    needs: prs-only',
+        '    if: ${{ !cancelled() }}',
+        '    runs-on: u',
         '  on-failure:',
         '    needs: prs-only',
         '    if: failure()',
@@ -156,6 +160,30 @@ describe('jobGraph on a small repo', () => {
         '  on-cancel:',
         '    needs: prs-only',
         '    if: ${{ cancelled() }}',
+        '    runs-on: u',
+        '  on-success:',
+        '    needs: prs-only',
+        '    if: success()',
+        '    runs-on: u',
+        '  push-cleanup:',
+        '    needs: prs-only',
+        "    if: always() && github.event_name == 'push'",
+        '    runs-on: u',
+        '  pr-keep-going:',
+        '    needs: prs-only',
+        "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}",
+        '    runs-on: u',
+        '  failed-or-push:',
+        '    needs: prs-only',
+        "    if: failure() || github.event_name == 'push'",
+        '    runs-on: u',
+        '  quoted-always:',
+        '    needs: prs-only',
+        "    if: github.event_name != 'always()'",
+        '    runs-on: u',
+        '  plain-push:',
+        '    needs: prs-only',
+        "    if: github.event_name == 'push'",
         '    runs-on: u',
         '  by-output:',
         '    needs: always-on',
@@ -187,18 +215,11 @@ describe('jobGraph on a small repo', () => {
         'jobs:',
         '  lib:',
         '    uses: ./.github/workflows/lib.yml',
-        '  nested:',
-        '    uses: ./.github/workflows/sub/inner.yml',
         '  solo:',
         "    if: github.event_name != 'pull_request' || github.ref == 'refs/heads/x'",
         '    runs-on: u',
         '',
       ].join('\n'),
-    );
-    mkdirSync(join(root, WORKFLOWS, 'sub'), { recursive: true });
-    writeFileSync(
-      join(root, WORKFLOWS, 'sub', 'inner.yml'),
-      ['on: workflow_call', 'jobs:', '  deep:', '    runs-on: u', ''].join('\n'),
     );
     write('tags.yml', ['on:', '  push:', '    tags: ["v*"]', 'jobs:', '  one:', '    runs-on: u', ''].join('\n'));
   });
@@ -215,19 +236,47 @@ describe('jobGraph on a small repo', () => {
     expect(jobGraph(root).pull_request['main.yml']).toContain('lib / after-prs-only');
   });
 
-  it('skips a job with failure() or cancelled() when its need is skipped, since nothing failed or was cancelled', () => {
-    const push = jobGraph(root).push_master['main.yml'];
-    for (const name of ['on-failure', 'on-cancel']) {
-      expect(push).not.toContain(`lib / ${name}`);
-      expect(push).not.toContain(`lib / ${name}?`);
-    }
-    const pr = jobGraph(root).pull_request['main.yml'];
-    expect(pr).toContain('lib / on-failure?');
-    expect(pr).toContain('lib / on-cancel?');
-  });
+  describe('a job that needs a skipped one and holds a status function in its if', () => {
+    const TESTED = [
+      'cleanup',
+      'keep-going',
+      'on-failure',
+      'on-cancel',
+      'on-success',
+      'push-cleanup',
+      'pr-keep-going',
+      'failed-or-push',
+      'quoted-always',
+      'plain-push',
+    ];
+    const ran = (scenario: 'push_master' | 'pull_request') =>
+      TESTED.filter((name) => jobGraph(root)[scenario]['main.yml'].includes(`lib / ${name}`));
 
-  it('keeps the path of a called workflow after .github/workflows/', () => {
-    expect(jobGraph(root).push_master['main.yml']).toContain('nested / deep');
+    it('replaces the success() gate on its needs, so always() and !cancelled() run it', () => {
+      expect(ran('push_master')).toEqual(['cleanup', 'keep-going', 'push-cleanup', 'failed-or-push']);
+    });
+
+    it('is false for failure() and cancelled() when nothing failed or was cancelled, and for success() after a skip', () => {
+      expect(ran('push_master')).not.toContain('on-failure');
+      expect(ran('push_master')).not.toContain('on-cancel');
+      expect(ran('push_master')).not.toContain('on-success');
+      expect(ran('pull_request')).not.toContain('on-failure');
+      expect(ran('pull_request')).not.toContain('on-cancel');
+    });
+
+    it('reads success() as true once its need ran', () => {
+      expect(ran('pull_request')).toEqual(['cleanup', 'keep-going', 'on-success', 'pr-keep-going', 'quoted-always']);
+    });
+
+    it('evaluates a status call inside a larger expression, and reads a quoted always() as text', () => {
+      expect(ran('push_master')).toContain('push-cleanup');
+      expect(ran('push_master')).toContain('failed-or-push');
+      expect(ran('push_master')).not.toContain('pr-keep-going');
+      expect(ran('pull_request')).not.toContain('push-cleanup');
+      expect(ran('pull_request')).not.toContain('failed-or-push');
+      expect(ran('push_master')).not.toContain('quoted-always');
+      expect(ran('push_master')).not.toContain('plain-push');
+    });
   });
 
   it('marks a job conditional when its if reads something only the run knows', () => {
@@ -268,12 +317,55 @@ describe('missingJobs', () => {
     ];
     expect(missingJobs(['a', 'b', 'c', 'd'], run)).toEqual(['b', 'c']);
   });
+});
 
-  it('names a job the run cancelled, as it never finished', () => {
+describe('jobGraph on a called workflow', () => {
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'job-graph-called-'));
+    mkdirSync(join(root, WORKFLOWS, 'sub'), { recursive: true });
+    writeFileSync(
+      join(root, WORKFLOWS, 'sub', 'inner.yml'),
+      ['on: workflow_call', 'jobs:', '  deep:', '    runs-on: u', ''].join('\n'),
+    );
+    writeFileSync(
+      join(root, WORKFLOWS, 'flat.yml'),
+      ['on: workflow_call', 'jobs:', '  top:', '    runs-on: u', ''].join('\n'),
+    );
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const caller = (uses: string) =>
+    writeFileSync(
+      join(root, WORKFLOWS, 'main.yml'),
+      ['on: pull_request', 'jobs:', '  call:', `    uses: ${uses}`, ''].join('\n'),
+    );
+
+  it('lists the jobs of a workflow called from the workflows folder', () => {
+    caller('./.github/workflows/flat.yml');
+    expect(jobGraph(root).pull_request['main.yml']).toEqual(['call / top']);
+  });
+
+  it('stops on a workflow called from a subfolder, which GitHub does not run', () => {
+    caller('./.github/workflows/sub/inner.yml');
+    expect(() => jobGraph(root)).toThrow(/main\.yml job call calls \.\/\.github\/workflows\/sub\/inner\.yml/);
+  });
+
+  it('stops on a local workflow outside the workflows folder', () => {
+    caller('./ci/flat.yml');
+    expect(() => jobGraph(root)).toThrow(/runs a local reusable workflow only from \.github\/workflows/);
+  });
+});
+
+describe('missingJobs', () => {
+  it('names a job the run lacks or skipped, and counts one still in progress as run', () => {
     const run = [
       { name: 'a', conclusion: 'success' },
-      { name: 'b', conclusion: 'cancelled' },
+      { name: 'b', conclusion: 'skipped' },
+      { name: 'd', conclusion: null },
     ];
-    expect(missingJobs(['a', 'b'], run)).toEqual(['b']);
+    expect(missingJobs(['a', 'b', 'c', 'd'], run)).toEqual(['b', 'c']);
   });
 });

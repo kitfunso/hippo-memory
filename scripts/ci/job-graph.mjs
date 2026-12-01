@@ -9,8 +9,7 @@ const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
 const LITERALS = { true: true, false: false, null: null };
-const KEEPS_RUNNING = /\balways\(\)/;
-const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/(.+)$/;
+const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
 
 const known = (v) => v !== UNKNOWN;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -46,14 +45,22 @@ function tokenize(source) {
   return tokens;
 }
 
-function call(name, args) {
+function statusChecks(needs) {
+  const success = needs.includes('skipped') ? false : needs.includes('conditional') ? UNKNOWN : true;
+  return { called: false, values: { always: true, success, failure: false, cancelled: false } };
+}
+
+function call(name, args, status) {
   const fn = name.toLowerCase();
-  if (fn === 'always' || fn === 'success') return true;
+  if (Object.hasOwn(status.values, fn)) {
+    status.called = true;
+    return status.values[fn];
+  }
   if (fn === 'fromjson' && known(args[0])) return JSON.parse(String(args[0]));
   return UNKNOWN;
 }
 
-function evaluate(source, lookup) {
+function evaluate(source, lookup, status = statusChecks([])) {
   const tokens = tokenize(source);
   let at = 0;
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
@@ -79,7 +86,7 @@ function evaluate(source, lookup) {
       args.push(orExpr());
       op(',');
     }
-    return call(t.id, args);
+    return call(t.id, args, status);
   };
   const eq = () => {
     let left = primary();
@@ -157,10 +164,22 @@ function expandMatrix(strategy, event) {
 const worst = (a, b) =>
   a === 'skipped' || b === 'skipped' ? 'skipped' : a === 'conditional' || b === 'conditional' ? 'conditional' : 'run';
 
-function ifStatus(field, lookup) {
-  if (field === undefined) return 'run';
-  const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup);
-  return !known(v) ? 'conditional' : truthy(v) ? 'run' : 'skipped';
+function ifStatus(field, lookup, needs) {
+  const implicit = needs.reduce(worst, 'run');
+  if (field === undefined) return implicit;
+  const status = statusChecks(needs);
+  const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup, status);
+  const result = !known(v) ? 'conditional' : truthy(v) ? 'run' : 'skipped';
+  return status.called ? result : worst(result, implicit);
+}
+
+function localWorkflow(uses, where) {
+  if (!String(uses).startsWith('./')) return null;
+  const file = LOCAL_WORKFLOW.exec(String(uses))?.[1];
+  if (!file) {
+    throw new Error(`${where} calls ${uses}, and GitHub runs a local reusable workflow only from ${WORKFLOWS}/<file>`);
+  }
+  return file;
 }
 
 function nameOf(id, job, combo, lookup) {
@@ -178,13 +197,12 @@ function workflowJobs(root, file, event, outer = 'run', prefix = '') {
   const jobEntries = (id) => {
     const job = jobs[id];
     const needs = [job.needs ?? []].flat().map((need) => resolve(need).status);
-    const gate = KEEPS_RUNNING.test(String(job.if ?? '')) ? 'run' : needs.reduce(worst, 'run');
     const statuses = [];
     const entries = expandMatrix(job.strategy, event).flatMap((combo) => {
       const lookup = contextOf(event, combo);
-      const status = [ifStatus(job.if, lookup), gate, outer].reduce(worst);
+      const status = worst(ifStatus(job.if, lookup, needs), outer);
       const name = prefix + nameOf(id, job, combo, lookup);
-      const local = LOCAL_WORKFLOW.exec(String(job.uses))?.[1] ?? null;
+      const local = localWorkflow(job.uses, `${file} job ${id}`);
       statuses.push(status);
       return local ? workflowJobs(root, local, event, status, `${name} / `) : [{ name, status }];
     });
