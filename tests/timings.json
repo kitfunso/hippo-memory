@@ -791,6 +791,7 @@
   "tests/scripts/e1-harness.slow.test.ts": 7712,
   "tests/scripts/elapsed-time-upper-bounds.test.ts": 813,
   "tests/scripts/em-dash-release-gate.process.test.ts": 257,
+  "tests/scripts/eval-workflows-run-on-every-change.test.ts": 150,
   "tests/scripts/expiring-keys-floor-gate.process.test.ts": 863,
   "tests/scripts/fallback-sites.test.ts": 127,
   "tests/scripts/graph-write-lint.test.ts": 1128,

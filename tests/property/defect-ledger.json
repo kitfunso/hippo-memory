@@ -1750,7 +1750,7 @@
         "changelog.d/ci-neon-coverage.md: The micro-eval job, `token-eval.yml` and `token-eval-hooks-windows.yml` run on every PR and push, with no path filter."
       ],
       "state": "proved",
-      "test": "tests/scripts/ci-job-graph.test.ts",
+      "test": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
       "plant": "tests/property/plants/DI-0005.patch"
     }
   ]
