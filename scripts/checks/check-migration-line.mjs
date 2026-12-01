@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const MIGRATIONS_DIR = 'src/db/migrations';
 
@@ -36,8 +36,7 @@ export function describeGap({ after, next }) {
   return `v${after} is followed by v${next}, so ${missing} ${next - after === 2 ? 'is' : 'are'} missing.`;
 }
 
-// Guarded so importing this module (the test) neither runs the check nor exits.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const gaps = findMigrationGaps(readMigrationVersions(process.argv[2]));
   if (gaps.length > 0) {
     console.error('');

@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const SCANNED = ['scripts', 'benchmarks', 'evals', 'tests'];
 
@@ -200,8 +201,7 @@ export async function checkDistImports(repo, { roots = SCANNED, allowed = ALLOWE
   return { checked: imports.length, problems };
 }
 
-// Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const repo = resolve(process.argv[2] ?? '.');
   if (!existsSync(join(repo, 'dist', 'index.js'))) {
     console.error('dist/index.js is missing: run `npm run build` first.');

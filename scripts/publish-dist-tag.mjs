@@ -3,7 +3,7 @@
  *  version below the current `latest` without one, which would block a patch
  *  release on an older supported minor (npm/lib/commands/publish.js:179-181). */
 
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from './lib/is-main-module.mjs';
 
 const REGISTRY_DIST_TAGS_URL = 'https://registry.npmjs.org/-/package/hippo-memory/dist-tags';
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
@@ -46,9 +46,7 @@ export async function fetchLatest() {
   return latest;
 }
 
-// Guarded so importing this module (e.g. from the test) does not hit the
-// network or process.exit. pathToFileURL(argv[1]) normalises cross-platform.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const version = process.argv[2];
   if (!version) {
     console.error('usage: node scripts/publish-dist-tag.mjs <version>');

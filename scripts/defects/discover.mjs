@@ -2,7 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const FROZEN_COMMIT = '43b8f694f';
 export const ISSUE_SNAPSHOT = 'scripts/defects/frozen-issues.json';
@@ -112,7 +113,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   try {
     const opts = parseArgs(process.argv.slice(2));
     const counts = discover(fileURLToPath(new URL('../../', import.meta.url)), opts);

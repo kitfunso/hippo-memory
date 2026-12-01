@@ -5,10 +5,10 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { createPurityRule } from '../lib/export-purity.mjs';
 import { scriptCallers } from '../lib/script-callers.mjs';
 import { stripComments } from '../lib/source-text.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const EXPORT_RE = /^export\s+(?:async\s+)?(?:function\*?|const|let|var|class|enum)\s+([A-Za-z_$][\w$]*)/gm;
 const IDENT_RE = /[A-Za-z_$][\w$]*/g;
@@ -153,7 +153,6 @@ function main(args) {
   return check(current);
 }
 
-// Guarded so the test can import judgeExports without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

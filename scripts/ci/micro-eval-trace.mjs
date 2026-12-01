@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { stripComments } from '../lib/source-text.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const CI_YML = '.github/workflows/ci.yml';
 const JOB = 'micro-eval';
@@ -109,7 +109,7 @@ export function microEvalTrace(root = '.') {
   return { files, folders, untraced };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const trace = microEvalTrace();
   console.log(process.argv.includes('--json') ? JSON.stringify(trace, null, 2) : trace.files.join('\n'));
 }
