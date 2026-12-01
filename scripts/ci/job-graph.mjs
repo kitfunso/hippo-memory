@@ -76,8 +76,8 @@ function call(name, args, status) {
     return status.values[fn];
   }
   if (fn === 'fromjson') {
-    if (args.length !== 1 || !known(args[0])) throw new Error('fromJSON needs one value that the file knows');
-    return JSON.parse(String(args[0]));
+    if (args.length !== 1) throw new Error('fromJSON takes one argument');
+    return known(args[0]) ? JSON.parse(String(args[0])) : UNKNOWN;
   }
   throw new Error(`the function ${name} is outside what this script reads`);
 }
@@ -302,8 +302,14 @@ const callStatus = (called) =>
       ? 'conditional'
       : 'skipped';
 
+function readWorkflow(root, file) {
+  const doc = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8'));
+  if (!isMap(doc)) throw new Error(`${file} has no jobs`);
+  return doc;
+}
+
 function workflowJobs(root, file, event, outer = 'run', prefix = '') {
-  const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs;
+  const jobs = readWorkflow(root, file).jobs;
   if (!isMap(jobs) || Object.keys(jobs).length === 0) throw new Error(`${file} has no jobs`);
   const memo = new Map();
   const resolve = (id) => {
@@ -346,9 +352,7 @@ export function jobGraph(root = '.') {
   const files = readdirSync(`${root}/${WORKFLOWS}`)
     .filter((f) => /\.ya?ml$/.test(f))
     .sort();
-  const triggers = Object.fromEntries(
-    files.map((f) => [f, triggersOf(parse(readFileSync(`${root}/${WORKFLOWS}/${f}`, 'utf8')))]),
-  );
+  const triggers = Object.fromEntries(files.map((f) => [f, triggersOf(readWorkflow(root, f))]));
   const graph = {};
   for (const [scenario, { event, fires }] of Object.entries(SCENARIOS)) {
     graph[scenario] = {};

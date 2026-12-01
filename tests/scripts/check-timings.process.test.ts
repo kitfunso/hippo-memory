@@ -7,6 +7,8 @@ import type { Timings } from '../../scripts/ci/assign-shards.mjs';
 
 const SCRIPT = resolve('scripts/ci/check-timings.mjs');
 const COUNT = 4;
+const REFRESH =
+  'dir=$(mktemp -d) && gh run download 4242 -n test-timings -D "$dir" && cp "$dir/timings.json" tests/timings.json';
 const dirs: string[] = [];
 
 const EVEN: Timings = {
@@ -20,15 +22,19 @@ interface Inputs {
   readonly timings?: Timings;
   readonly files?: readonly string[];
   readonly skipList?: boolean;
+  readonly rawTimings?: string;
+  readonly rawList?: string;
 }
 
-function run({ timings = EVEN, files = Object.keys(timings), skipList }: Inputs) {
+function run({ timings = EVEN, files = Object.keys(timings), skipList, rawTimings, rawList }: Inputs) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'check-timings-')));
   dirs.push(dir);
   mkdirSync(join(dir, '.vitest'));
   mkdirSync(join(dir, 'tests'));
-  writeFileSync(join(dir, 'tests', 'timings.json'), JSON.stringify(timings));
-  if (!skipList) {
+  writeFileSync(join(dir, 'tests', 'timings.json'), rawTimings ?? JSON.stringify(timings));
+  if (rawList !== undefined) {
+    writeFileSync(join(dir, '.vitest', 'test-files.json'), rawList);
+  } else if (!skipList) {
     const listed = files.map((file) => ({ file: join(dir, file), projectName: 'unit' }));
     writeFileSync(join(dir, '.vitest', 'test-files.json'), JSON.stringify(listed));
   }
@@ -63,7 +69,8 @@ describe('check-timings predicted balance', () => {
     const { status, stderr } = run({ timings });
     expect(status).toBe(1);
     expect(stderr).toContain('the slowest shard is predicted at 1.160 times the mean, above 1.15');
-    expect(stderr).toContain('gh run download 4242 -n test-timings -D tests');
+    expect(stderr).toContain(REFRESH);
+    expect(stderr).not.toContain('-D tests');
   });
 
   it('passes four even shards, and prints and summarises the predicted time of each', () => {
@@ -80,7 +87,8 @@ describe('check-timings missing timings', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('1 test file(s) the shards run have no time in tests/timings.json');
     expect(stderr).toContain('tests/new.test.ts');
-    expect(stderr).toContain('gh run download 4242 -n test-timings -D tests');
+    expect(stderr).toContain(REFRESH);
+    expect(stderr).not.toContain('-D tests');
   });
 
   it('passes when tests/timings.json holds a file the list no longer has', () => {
@@ -114,6 +122,26 @@ describe('check-timings missing timings', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('tests/timings.json must map each test file to a time in milliseconds');
   });
+
+  it.each(['null', '[]', '7'])(
+    'fails a timings file that holds %s, with a check-timings message and no stack',
+    (rawTimings) => {
+      const { status, stderr } = run({ rawTimings });
+      expect(status).toBe(1);
+      expect(stderr).toContain('check-timings: tests/timings.json must map each test file to a time in milliseconds');
+      expect(stderr).not.toContain('TypeError');
+    },
+  );
+
+  it.each(['null', '{}', '7'])(
+    'fails a list of test files that holds %s, with a check-timings message and no stack',
+    (rawList) => {
+      const { status, stderr } = run({ rawList });
+      expect(status).toBe(1);
+      expect(stderr).toContain('check-timings: .vitest/test-files.json must hold the output of');
+      expect(stderr).not.toContain('TypeError');
+    },
+  );
 
   it('passes a time of 0', () => {
     expect(run({ timings: { ...EIGHT, 'tests/z.test.ts': 0 } }).status).toBe(0);
