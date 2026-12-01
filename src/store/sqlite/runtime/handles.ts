@@ -119,11 +119,18 @@ export function storeFilesOf(hippoRoot: string, opts: HandleOptions = {}): Store
 export function handlesOf(hippoRoot: string, opts: HandleOptions = {}): Handles {
   const files = storeFilesOf(hippoRoot, opts);
   const opener = (open: HandleOpener) => (root: string) => open(root, files.opens);
+  const sealed = files.runtime?.sealed === true ? files.runtime : undefined;
   return {
-    on: (fn, open = readWrite) =>
-      onHandle(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open)),
-    onAsync: (fn, open = readWrite) =>
-      onHandleAsync(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open)),
+    on: (fn, open = readWrite) => {
+      const read = () =>
+        onHandle(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open));
+      return sealed === undefined ? read() : sealed.steadyReadNow(read);
+    },
+    onAsync: (fn, open = readWrite) => {
+      const read = () =>
+        onHandleAsync(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open));
+      return sealed === undefined ? read() : sealed.steadyRead(read);
+    },
     open: () => bindHandleClock(readWrite(hippoRoot, files.opens), files.clock),
     files,
   };

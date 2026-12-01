@@ -41,6 +41,17 @@ async function settled<T>(read: () => T | Promise<T>): Promise<() => T> {
   }
 }
 
+function settledNow<T>(read: () => T): () => T {
+  try {
+    const value = read();
+    return () => value;
+  } catch (err) {
+    return () => {
+      throw err;
+    };
+  }
+}
+
 /** The resolved path of a store's hippo.db, the key every per-store record here uses. */
 export function storeKey(hippoRoot: string): string {
   return path.resolve(hippoRoot, 'hippo.db');
@@ -99,6 +110,18 @@ export class StoreRuntime {
       const checks: SnapshotCheck[] = [];
       this.#steadyReads.add(checks);
       const answer = await settled(read);
+      this.#steadyReads.delete(checks);
+      if (checks.every((held) => held())) return answer();
+    }
+    throw new StoreBusyError();
+  }
+
+  /** steadyRead for a read that answers without a promise. */
+  steadyReadNow<T>(read: () => T): T {
+    for (let run = 0; run < STEADY_RUNS; run++) {
+      const checks: SnapshotCheck[] = [];
+      this.#steadyReads.add(checks);
+      const answer = settledNow(read);
       this.#steadyReads.delete(checks);
       if (checks.every((held) => held())) return answer();
     }

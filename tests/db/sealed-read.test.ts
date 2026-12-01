@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { copyFileSync, statSync, utimesSync } from 'node:fs';
+import { copyFileSync, existsSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { StoreBusyError } from '../../src/base/util/store-blocked.js';
-import { connectWithFacts } from '../../src/db/connect.js';
-import { DatabaseSync } from '../../src/db/sqlite.js';
+import { connectWithFacts, immutableFileUri } from '../../src/db/connect.js';
+import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
+import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 
+function countOn(db: DatabaseSyncLike): number {
+  return Number(db.prepare('SELECT count(*) AS n FROM memories').get()?.['n']);
+}
+
 function sealedCount(root: string, runtime: StoreRuntime): number {
   const { db } = connectWithFacts({ hippoRoot: root, runtime });
   try {
-    const row = db.prepare('SELECT count(*) AS n FROM memories').get();
-    return Number(row?.['n']);
+    return countOn(db);
   } finally {
     db.close();
   }
@@ -36,6 +40,26 @@ describe('a sealed read of a closed store', () => {
       const n = sealedCount(root, runtime);
       writeEntry(root, createMemory(`written after a read of ${n}`));
       return n;
+    });
+    await expect(moving).rejects.toBeInstanceOf(StoreBusyError);
+  });
+
+  it('voids an in-process read through the store handles the store changed under, then is busy when it changes every run', async () => {
+    const root = makeRoot('sealed-handles');
+    const { on, onAsync } = handlesOf(root, { runtime: new StoreRuntime({ sealed: true }) });
+    const start = on(countOn);
+    let runs = 0;
+    const counted = on((db) => {
+      runs += 1;
+      const n = countOn(db);
+      if (runs === 1) writeEntry(root, createMemory('written while the first in-process read ran'));
+      return n;
+    });
+    expect({ runs, counted }).toEqual({ runs: 2, counted: start + 1 });
+    const moving = onAsync((db) => {
+      const n = countOn(db);
+      writeEntry(root, createMemory(`written after an in-process read of ${n}`));
+      return Promise.resolve(n);
     });
     await expect(moving).rejects.toBeInstanceOf(StoreBusyError);
   });
@@ -69,5 +93,33 @@ describe('a sealed read of a closed store', () => {
     });
     await expect(read).rejects.toThrow(/older than this hippo/);
     expect(runs).toBe(2);
+  });
+});
+
+describe('immutableFileUri', () => {
+  it.runIf(process.platform === 'win32')(
+    'puts a UNC share server in the path, since SQLite refuses a URI authority',
+    () => {
+      expect(immutableFileUri('\\\\Server\\Share\\a b\\hippo.db')).toBe(
+        'file:////Server/Share/a%20b/hippo.db?immutable=1',
+      );
+      expect(immutableFileUri('\\\\localhost\\C$\\x\\hippo.db')).toBe('file:////localhost/C$/x/hippo.db?immutable=1');
+      expect(immutableFileUri('\\\\?\\UNC\\server\\share\\hippo.db')).toBe(
+        'file:////server/share/hippo.db?immutable=1',
+      );
+      expect(immutableFileUri('C:\\a#b\\hippo.db')).toBe('file:///C:/a%23b/hippo.db?immutable=1');
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')('escapes the characters SQLite reads as a query or a fragment', () => {
+    expect(immutableFileUri('/srv/a#b?/hippo.db')).toBe('file:///srv/a%23b%3F/hippo.db?immutable=1');
+  });
+
+  it.runIf(process.platform === 'win32')('opens a closed store on a UNC share', ({ skip }) => {
+    const root = makeRoot('sealed-unc');
+    const share = `\\\\localhost\\${root.slice(0, 1)}$${root.slice(2)}`;
+    skip(!existsSync(share), 'this machine shares no drive as localhost');
+    const runtime = new StoreRuntime({ sealed: true });
+    expect(sealedCount(share, runtime)).toBe(sealedCount(root, runtime));
   });
 });

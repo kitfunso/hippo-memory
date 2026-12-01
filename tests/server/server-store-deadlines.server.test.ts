@@ -7,6 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { STORE_BUSY_MESSAGE, StoreBusyError } from '../../src/base/ports/store.js';
 import type { JsonValue } from '../../src/base/util/json.js';
+import { RequestDeadline } from '../../src/base/util/request-scope.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
 import type { AddonCall, AuthResolver, ServeOptions, ServerHandle } from '../../src/server.js';
 import {
@@ -16,7 +17,7 @@ import {
   type SqliteExecutor,
 } from '../../src/store/sqlite/runtime/executor.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { storeForRequest, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
@@ -290,6 +291,17 @@ describe("a store thread's queue", () => {
 
     await expect(call).rejects.toBeInstanceOf(StoreBusyError);
     expect(executor.liveThreads()).toBe(0);
+  });
+
+  it('carries the request deadline and abort signal into readiness.ping, so a request already gone starts no probe', async () => {
+    const worker = workerSqliteStore(newRoot());
+    cleanups.push(() => worker.close());
+    await worker.readiness.ping();
+    const late = storeForRequest(worker, { deadline: new RequestDeadline(Date.now() - 1) });
+    await expect(late.readiness.ping()).rejects.toBeInstanceOf(StoreBusyError);
+    const gone = new AbortController();
+    gone.abort(new Error('the caller went away'));
+    await expect(storeForRequest(worker, { signal: gone.signal }).readiness.ping()).rejects.toThrow();
   });
 });
 

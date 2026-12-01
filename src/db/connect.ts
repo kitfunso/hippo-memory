@@ -216,6 +216,16 @@ function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
 }
 
+const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
+
+/** The URI SQLite opens `file` by as immutable; SQLite refuses a URI authority, so a UNC share's
+ * server goes in the path. */
+export function immutableFileUri(file: string): string {
+  const server = process.platform === 'win32' ? UNC_SERVER.exec(file)?.[1] : undefined;
+  const share = server === undefined ? '' : `//${encodeURIComponent(server)}`;
+  return `file://${share}${pathToFileURL(file).pathname}?immutable=1`;
+}
+
 function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
   const file = getHippoDbPath(hippoRoot);
   const before = stampOf(file);
@@ -223,9 +233,7 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
   const live = fs.existsSync(`${file}-wal`);
   if (live !== fs.existsSync(`${file}-shm`)) throw new StoreBusyError();
   if (!live) runtime.noteSnapshot(heldStill(file, before));
-  const db = new DatabaseSync(live ? file : `${pathToFileURL(file).href}?immutable=1`, {
-    readOnly: true,
-  });
+  const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');

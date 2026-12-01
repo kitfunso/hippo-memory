@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -97,6 +97,14 @@ function project(w: World, label: string, config?: ProjectConfig, listed = true)
   const { base } = makeStore(label, config ? { config } : {});
   if (listed) registerWorkspace(w.home, base);
   return base;
+}
+
+function foldsNoCase(dir: string): boolean {
+  if (process.platform === 'win32') {
+    spawnSync('fsutil.exe', ['file', 'setCaseSensitiveInfo', dir, 'enable'], { stdio: 'ignore' });
+  }
+  mkdirSync(join(dir, 'Repo'));
+  return !existsSync(join(dir, 'repo'));
 }
 
 function payload(cwd: string, session = 's-1', prompt = PROMPT): HookPayload {
@@ -582,6 +590,30 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
       expect(refused.text).not.toContain('the nested folder pin');
     },
   );
+
+  it('a server on a project store refuses the folder whose name differs from its own only in case', async ({
+    skip,
+  }) => {
+    const w = await world();
+    const parent = within(w, 'case-names');
+    skip(!foldsNoCase(parent), 'this folder folds case in its names');
+    const [upper, lower] = [join(parent, 'Repo'), join(parent, 'repo')];
+    for (const dir of [upper, lower]) {
+      initTestStore(join(dir, '.hippo'));
+      registerWorkspace(w.home, dir);
+    }
+    pin(join(upper, '.hippo'), 'the upper-case folder pin');
+    pin(join(lower, '.hippo'), 'the lower-case folder pin');
+    const served = {
+      ...w,
+      server: await start(join(upper, '.hippo')),
+      hookKey: await mintKey(join(upper, '.hippo'), true),
+    };
+    expect(await contextOf(await turn(served, payload(upper)))).toContain('the upper-case folder pin');
+    const refused = await refusal(await turn(served, payload(lower, 's-2')));
+    expect(refused.status, refused.text).toBe(403);
+    expect(refused.text).not.toContain('the upper-case folder pin');
+  });
 
   it('a store with its own key lookup keeps it for the hook key', async () => {
     const w = await world((home) => ({ ...sqliteStore(home), findApiKey: async () => null }));
