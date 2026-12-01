@@ -63,7 +63,6 @@ describe('scripts/lib/pack-install.mjs', () => {
       dir = mkdtempSync(join(tmpdir(), 'tiny-repo-'));
     });
     afterEach(() => {
-      vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });
     });
 
