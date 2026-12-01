@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { filesUnder, isSourceFile, ROOT } from '../../scripts/invariants/lib.mjs';
 
 export const CONNECTION_SITES: ReadonlyMap<string, number> = new Map([
-  ['src/db/connect.ts', 3],
+  ['src/db/connect.ts', 4],
   ['src/db/continuity-tables.ts', 1],
   ['src/db/grant.ts', 1],
   ['src/db/open.ts', 1],
