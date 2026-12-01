@@ -33,6 +33,7 @@ import { realpathOfNearest } from '../../host/real-path.js';
 import { createCallerState, newRowsOn, type CallerState } from '../../api/callers.js';
 import { recallPause } from '../../api/claude-hook.js';
 import {
+  closeUnused,
   DEFAULT_SHUTDOWN_DRAIN_MS,
   DETACHED_SETTLE_MS,
   drainAndClose,
@@ -313,7 +314,7 @@ interface BootPlan {
 
 /** Everything after the pidfile claim; a throw here releases the claim in serve(). */
 async function bindClaimed(opts: ServeOptions, plan: BootPlan): Promise<ServerHandle> {
-  const { host, requestedPort, startedAt } = plan;
+  const { startedAt } = plan;
 
   const runtime = defaultServerRuntime(opts.hippoRoot, {
     store: opts.store,
@@ -331,9 +332,7 @@ async function bindClaimed(opts: ServeOptions, plan: BootPlan): Promise<ServerHa
 
   setKeepAliveTimeouts(server);
 
-  const { port: actualPort, url } = await listenAndDescribe(server, requestedPort, host, opts.tls);
-
-  writePidfile(opts.hippoRoot, { port: actualPort, url, startedAt });
+  const { port: actualPort, url } = await listenAndPublish(opts, server, plan);
   runtime.hold();
 
   let stopping = false;
@@ -524,6 +523,21 @@ async function listenAndDescribe(
   const actualPort = addressInfo.port;
   const url = `${tls ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${actualPort}`;
   return { port: actualPort, url };
+}
+
+async function listenAndPublish(
+  opts: ServeOptions,
+  server: Server,
+  { host, requestedPort, startedAt }: BootPlan,
+): Promise<{ port: number; url: string }> {
+  try {
+    const bound = await listenAndDescribe(server, requestedPort, host, opts.tls);
+    writePidfile(opts.hippoRoot, { ...bound, startedAt });
+    return bound;
+  } catch (err) {
+    await closeUnused(server);
+    throw err;
+  }
 }
 
 async function stopListening(
