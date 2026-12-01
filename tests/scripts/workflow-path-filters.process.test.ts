@@ -106,7 +106,7 @@ function cliEnv(home: string): NodeJS.ProcessEnv {
 
 const loadedByRun = new Map<string, string[]>();
 
-function sourcesLoadedBy(run: CliRun): string[] {
+async function sourcesLoadedBy(run: CliRun): Promise<string[]> {
   const known = loadedByRun.get(run.name);
   if (known) return known;
   const scratch = mkdtempSync(join(tmpdir(), 'path-filters-'));
@@ -115,7 +115,7 @@ function sourcesLoadedBy(run: CliRun): string[] {
     mkdirSync(home);
     mkdirSync(repo);
     execFileSync('git', ['init', '-q'], { cwd: repo });
-    const files = distModulesLoaded(run.args, { env: cliEnv(home), cwd: repo }).map(sourceOf);
+    const files = (await distModulesLoaded(run.args, { env: cliEnv(home), cwd: repo })).map(sourceOf);
     loadedByRun.set(run.name, files);
     return files;
   } finally {
@@ -157,8 +157,8 @@ describe.each(FILTERED)('the filter of %s', (name) => {
     expect(ignored(loaded)).toEqual([]);
   });
 
-  it.each(CLI_RUNS)('ignores no src file that the built `hippo $name` loads', (run) => {
-    const files = sourcesLoadedBy(run);
+  it.each(CLI_RUNS)('ignores no src file that the built `hippo $name` loads', async (run) => {
+    const files = await sourcesLoadedBy(run);
     expect(files).toContain('src/cli.ts');
     expect(files.filter((file) => !existsSync(file))).toEqual([]);
     expect(ignored(files)).toEqual([]);

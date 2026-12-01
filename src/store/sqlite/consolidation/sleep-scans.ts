@@ -96,8 +96,15 @@ function rowsWithHashes(db: DatabaseSyncLike, hashes: readonly number[]): Memory
   ).all(JSON.stringify(hashes)) as MemoryRow[];
 }
 
-const byCreatedThenId = (a: MemoryRow, b: MemoryRow): number =>
-  a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+type CreatedAndId = { readonly created: string; readonly id: string | null };
+
+function byCreatedThenId(a: CreatedAndId, b: CreatedAndId): number {
+  if (a.created !== b.created) return a.created < b.created ? -1 : 1;
+  if (a.id === b.id) return 0;
+  if (a.id === null) return -1;
+  if (b.id === null) return 1;
+  return a.id < b.id ? -1 : 1;
+}
 
 /** Each (tenant, scope, origin) of a current distilled row, in the order its first row appears
  * by created then id. */
