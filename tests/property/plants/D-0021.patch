@@ -1,0 +1,13 @@
+diff --git a/src/base/memory/rule-replaces.ts b/src/base/memory/rule-replaces.ts
+index fb308040f..76e5b4c1f 100644
+--- a/src/base/memory/rule-replaces.ts
++++ b/src/base/memory/rule-replaces.ts
+@@ -11,7 +11,7 @@ type HeldCopy = Partial<
+  * the rule, so a replayed transcript revives nothing and no project loses its row. */
+ export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boolean {
+   return (
+-    (row.pinned !== true || (row.tags !== undefined && !row.tags.includes(USER_RULE_TAG))) &&
++    row.pinned !== true &&
+     row.source === 'capture' &&
+     Boolean(row.originProject) &&
+     ruleProject.includes(row.originProject ?? '') &&

@@ -17,6 +17,7 @@ import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { deleteEntriesInBatches } from '../../src/store/sqlite/entries/delete-and-batch.js';
 import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import { batchWriteAndDeleteInFolder } from '../../src/store/sqlite/fixtures.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const { writeEntry, readEntry, sqliteStore, objectsAt } = sessionPerTest();
 
@@ -149,6 +150,63 @@ describe('deleting a memory deletes the graph rows only it backs', () => {
     expect(rels.get(s.rP)!.source_object_id).not.toBeNull();
     expect(ents.get(s.eN)).toMatchObject({ memory_id: s.n.id });
     expect(rels.get(s.rN)).toMatchObject({ memory_id: s.n.id });
+  });
+
+  it('a forget leaves exactly the rows a kept memory or an object backs, and the edges between them', async () => {
+    const policy = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, T, {
+      policyName: 'PropertyPolicy',
+      policyText: 'kept by its object',
+    });
+    const ref = { type: 'policy', id: policy.id } as const;
+    const backing = both(int(0, 2), pick([false, true]));
+    const graphs = both(
+      arr(backing, 1, 4),
+      both(arr(both(both(int(0, 3), int(0, 3)), backing), 0, 5), arr(int(0, 2), 0, 3)),
+    );
+    let run = 0;
+    await forAll(0x1281, 15, graphs, async ([entitySpecs, [relationSpecs, forgotten]]) => {
+      run++;
+      const memories = [0, 1, 2].map((i) => memory(home, `graph property ${run} memory ${i}`));
+      const gone = new Set(forgotten);
+      const kept = ([memoryAt, hasObject]: readonly [number, boolean]) => hasObject || !gone.has(memoryAt);
+      const entities = entitySpecs.map((spec, i) => {
+        const opts = { entityType: 'system' as const, name: `p${run}-e${i}`, memoryId: memories[spec[0]]!.id };
+        return insertEntityAt(home, T, spec[1] ? { ...opts, sourceObject: ref } : opts).id;
+      });
+      const pairs = new Set<string>();
+      const relations = relationSpecs.flatMap(([[from, to], spec]) => {
+        const [a, b] = [from % entities.length, to % entities.length];
+        if (a === b || pairs.has(`${a}-${b}`)) return [];
+        pairs.add(`${a}-${b}`);
+        const opts = {
+          fromEntityId: entities[a]!,
+          toEntityId: entities[b]!,
+          relType: 'references' as const,
+          memoryId: memories[spec[0]]!.id,
+        };
+        const id = insertRelationAt(home, T, spec[1] ? { ...opts, sourceObject: ref } : opts).id;
+        return [{ id, ends: [a, b], spec }];
+      });
+      for (const at of gone) deleteEntry(home, memories[at]!.id);
+      const keptEntities = entities.filter((_, i) => kept(entitySpecs[i]!));
+      const keptRelations = relations
+        .filter(({ ends, spec }) => kept(spec) && ends.every((end) => kept(entitySpecs[end]!)))
+        .map(({ id }) => id);
+      const left = (name: 'entities' | 'relations', ids: readonly number[]) => {
+        const rows = table(home, name);
+        return ids.filter((id) => rows.has(id));
+      };
+      expect({
+        entities: left('entities', entities),
+        relations: left(
+          'relations',
+          relations.map(({ id }) => id),
+        ),
+      }).toEqual({
+        entities: keptEntities,
+        relations: keptRelations,
+      });
+    });
   });
 
   it('T2 a refused automatic delete keeps the rows', async () => {

@@ -35,6 +35,7 @@ import {
   type LoggedEvent,
 } from '../_helpers/connector-sides.js';
 import { copyTree } from '../_helpers/copy-tree.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const NOW = '2026-03-01T12:00:05.000Z';
 const ACTOR = 'connector:slack';
@@ -291,6 +292,34 @@ describe('ConnectorWrites.writeConnectorEntry', () => {
       ]);
     },
   );
+
+  it('answers written to the first write of a key and duplicate with its id to every later one, held or not', async () => {
+    const held = { originalScope: PUBLIC_REPO, reason: 'imperative' };
+    const writes = arr(both(int(0, 2), both(pick([true, false]), pick([true, false]))), 1, 6);
+    let run = 0;
+    const side = await conforms([
+      async (g) => {
+        await forAll(0x1344, 25, writes, async (list) => {
+          run++;
+          const firstOf = new Map<number, string>();
+          for (const [index, [key, [isHeld, sameId]]] of list.entries()) {
+            const known = firstOf.get(key);
+            const scope = isHeld ? `quarantine:private:${PUBLIC_REPO}` : undefined;
+            const made = fresh(`resend ${run}-${index}`, scope ? { scope } : {});
+            const entry = sameId && known ? { ...made, id: known } : made;
+            const event = slack(`Ev_prop_${run}_${key}`);
+            const companions = isHeld ? { event, quarantine: held } : { event };
+            const outcome = await outcomeOf(() => g.writeConnectorEntry({ entry, actor: ACTOR, ...companions }));
+            const answer = 'value' in outcome ? outcome.value : outcome.error;
+            expect(answer).toEqual(known ? { outcome: 'duplicate', memoryId: known } : { outcome: 'written' });
+            if (!known) firstOf.set(key, entry.id);
+          }
+        });
+        return 'held';
+      },
+    ]);
+    for (const outcome of side.outcomes) if ('error' in outcome) throw new Error(outcome.error);
+  });
 
   it('keeps one key space per connector, and answers a null memory id for an event logged with no memory', async () => {
     const [message, issue, replay] = [

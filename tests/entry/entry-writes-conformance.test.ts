@@ -9,16 +9,19 @@ import { CHURN_STALE_TAG, type MemoryEntry } from '../../src/base/memory/entry.j
 import type { AuditEvent, ScopeReader } from '../../src/entry/store-kit.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
+  outcomeOf,
   runOnFixture,
   seedTwoTenants,
   TENANT_A,
   TENANT_B,
   type GroupCall,
+  type Outcome,
   type SideResult,
   type TwoTenantFixture,
 } from '../_helpers/store-conformance.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 const NOW = '2026-03-01T12:00:05.000Z';
 const ALICE = 'personal:private:alice';
@@ -602,5 +605,60 @@ describe('write rights on a team row', () => {
       ['supersede', row.id],
       ['forget', row.id],
     ]);
+  });
+});
+
+describe('a forget by id from any member key on any rows', () => {
+  const answer = (outcome: Outcome<unknown>): string =>
+    'error' in outcome ? outcome.error.split(':')[0]! : 'forgotten';
+  const throwAny = (side: Side): void => {
+    for (const outcome of side.outcomes) if ('error' in outcome) throw new Error(outcome.error);
+  };
+
+  it('answers missing on exactly the rows the key may not read, whatever their scope and its grants', async () => {
+    const scopes = [null, 'slack:private:Cops', 'slack:private:Cother', ALICE, 'personal:private:carol'];
+    const draws = both(arr(pick(scopes), 1, 4), both(pick([[], ['slack:private:Cops']]), pick([null, ALICE])));
+    let made = 0;
+    const side = await conforms([
+      async (g) => {
+        await forAll(0x1003, 25, draws, async ([rowScopes, [grants, ownScope]]) => {
+          const reader: Reader = { role: 'member', grants, owner: BOB };
+          for (const scope of rowScopes) {
+            const entry = fresh(`reach row ${made++}`, { scope, owner: BOB });
+            await g.writeEntry({ entry, actor: ACTOR });
+            const reads = scope?.startsWith('personal:')
+              ? scope === ownScope
+              : !scope?.startsWith('slack:private:') || grants.includes(scope);
+            const forgot = await outcomeOf(() => g.forget(target(entry.id, ownScope, TENANT_A, reader)));
+            expect({ answer: answer(forgot), scope }).toEqual({ answer: reads ? 'forgotten' : 'NotFoundError', scope });
+          }
+        });
+      },
+    ]);
+    throwAny(side);
+  });
+
+  it('changes a team row only for the member key that owns it, for any owners', async () => {
+    const owners = [BOB, 'user:carol', undefined];
+    let made = 0;
+    const side = await conforms([
+      async (g) => {
+        await forAll(0x1060, 25, arr(both(pick(owners), pick(owners)), 1, 4), async (pairs) => {
+          for (const [rowOwner, keyOwner] of pairs) {
+            const entry = fresh(`team row ${made++}`, rowOwner ? { owner: rowOwner } : {});
+            await g.writeEntry({ entry, actor: ACTOR });
+            const reader: Reader = keyOwner ? { role: 'member', owner: keyOwner } : { role: 'member' };
+            const forgot = await outcomeOf(() => g.forget(target(entry.id, null, TENANT_A, reader)));
+            const owns = keyOwner !== undefined && rowOwner === keyOwner;
+            expect({ answer: answer(forgot), rowOwner, keyOwner }).toEqual({
+              answer: owns ? 'forgotten' : 'ForbiddenError',
+              rowOwner,
+              keyOwner,
+            });
+          }
+        });
+      },
+    ]);
+    throwAny(side);
   });
 });

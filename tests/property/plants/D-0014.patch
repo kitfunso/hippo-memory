@@ -1,0 +1,15 @@
+diff --git a/src/store/sqlite/sessions/goals.ts b/src/store/sqlite/sessions/goals.ts
+index 0a64432b8..2ae43eac2 100644
+--- a/src/store/sqlite/sessions/goals.ts
++++ b/src/store/sqlite/sessions/goals.ts
+@@ -416,8 +416,8 @@ function scaleGoalRecalls(
+ function suspendGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): void {
+   cachedStatement(
+     db,
+-    `UPDATE goal_stack SET status = 'suspended' WHERE id = ? AND tenant_id = ? AND status = 'active'`,
+-  ).run(goalId, tenantId);
++    `UPDATE goal_stack SET status = 'suspended' WHERE id = ? AND status = 'active'`,
++  ).run(goalId);
+ }
+ 
+ function resumeGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): void {
