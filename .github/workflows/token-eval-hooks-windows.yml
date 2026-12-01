@@ -19,6 +19,7 @@ on:
       - 'bin/**'
       - 'benchmarks/e1.3/**'
       - 'extensions/openclaw-plugin/index.ts'
+      - 'extensions/openclaw-plugin/package.json'
       - 'scripts/checks/check-cli-start.mjs'
       - 'scripts/lib/cli-load-trace.mjs'
       - 'tests/eval/token-eval-*.test.ts'

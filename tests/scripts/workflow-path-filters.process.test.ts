@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import { parse } from 'yaml';
-import { closureOf } from '../../scripts/ci/micro-eval-trace.mjs';
+import { buildInputs, closureOf } from '../../scripts/ci/micro-eval-trace.mjs';
 import { distModulesLoaded } from '../../scripts/lib/cli-load-trace.mjs';
 import { EVAL_TESTS } from '../../scripts/lib/test-classes.mjs';
 
@@ -14,10 +14,6 @@ interface Workflow {
 }
 interface Manifest {
   readonly scripts: Readonly<Record<string, string>>;
-}
-interface TsConfig {
-  readonly extends?: string;
-  readonly include?: readonly string[];
 }
 interface HarnessCase {
   readonly file: string;
@@ -64,30 +60,6 @@ const commandsOf = (workflow: Workflow): string[] =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-const filesOf = (glob: string): string[] => {
-  if (!glob.endsWith('/**/*')) return [glob];
-  const dir = glob.slice(0, -'/**/*'.length);
-  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
-    .map((name) => `${dir}/${name.replaceAll('\\', '/')}`)
-    .filter((file) => statSync(file).isFile());
-};
-
-function compiledBy(config: string): string[] {
-  const { extends: base, include = [] }: TsConfig = JSON.parse(readFileSync(config, 'utf8'));
-  const own = include.filter((glob) => !glob.startsWith('src/')).flatMap(filesOf);
-  return [config, ...own, ...(base ? compiledBy(posix.join(posix.dirname(config), base)) : [])];
-}
-
-function buildInputs(manifest: Manifest): string[] {
-  const steps = (manifest.scripts.build ?? '').split('&&').map((step) => step.trim());
-  const configs = steps.flatMap((step) => {
-    const tsc = /^tsc(?: -p (\S+))?$/.exec(step);
-    return tsc ? [tsc[1] ?? 'tsconfig.json'] : [];
-  });
-  const scripts = steps.flatMap((step) => /^node (\S+\.mjs)$/.exec(step)?.[1] ?? []);
-  return ['package.json', ...configs.flatMap(compiledBy), ...scripts];
-}
-
 function entriesOf(commands: readonly string[]): string[] {
   const manifest: Manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   const harnessCases: HarnessCase[] = JSON.parse(readFileSync('scripts/ci/hook-harness-cases.json', 'utf8'));
@@ -100,7 +72,7 @@ function entriesOf(commands: readonly string[]): string[] {
     if (file) entries.add(file);
     if (config) entries.add(config);
   }
-  if (commands.includes(BUILD)) [CLI, ...buildInputs(manifest)].forEach((file) => entries.add(file));
+  if (commands.includes(BUILD)) buildInputs('.').files.forEach((file) => entries.add(file));
   if (entries.has(EVAL_CONFIG)) EVAL_TESTS.forEach((test) => entries.add(test));
   if (entries.has(HARNESS)) harnessCases.forEach((c) => entries.add(c.file));
   if (entries.has(EVAL_CONFIG) || entries.has(HARNESS)) entries.add(FAKE_CLAUDE);
@@ -152,14 +124,17 @@ describe.each(FILTERED)('the paths of %s', (name) => {
     expect(entries.length).toBeGreaterThan(1);
     expect(loaded.length).toBeGreaterThan(entries.length);
     expect(loaded).toContain('scripts/token-eval/arms.mjs');
+    expect(buildInputs('.').untraced).toEqual([]);
     expect(loaded).toEqual(
       expect.arrayContaining([
         'package.json',
         'tsconfig.json',
         'tsconfig.benchmarks.json',
         'tsconfig.extensions.json',
+        'extensions/openclaw-plugin/package.json',
         'scripts/checks/check-cli-start.mjs',
         'scripts/lib/cli-load-trace.mjs',
+        'bin/hippo.js',
       ]),
     );
   });

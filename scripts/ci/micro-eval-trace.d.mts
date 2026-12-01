@@ -19,3 +19,8 @@ export interface ClosureOptions {
 export function stepsOf(ciText: string): MicroEvalStep[];
 export function closureOf(root: string, entries: Iterable<string>, options?: ClosureOptions): string[];
 export function microEvalTrace(root?: string): MicroEvalTrace;
+export interface BuildInputs {
+  files: string[];
+  untraced: string[];
+}
+export function buildInputs(root?: string): BuildInputs;

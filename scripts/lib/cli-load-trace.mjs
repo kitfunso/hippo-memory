@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const BIN = path.join(ROOT, 'bin', 'hippo.js');
-const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()}/`;
+const BIN = fileURLToPath(new URL('../../bin/hippo.js', import.meta.url));
+const DIST_PREFIX = `${pathToFileURL(path.join(path.dirname(BIN), '..', 'dist')).href.toLowerCase()}/`;
 
 const LOAD_RECORDER = `
 import { registerHooks } from 'node:module';

@@ -3,7 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
-import { closureOf, microEvalTrace, stepsOf, type MicroEvalTrace } from '../../scripts/ci/micro-eval-trace.mjs';
+import {
+  buildInputs,
+  closureOf,
+  microEvalTrace,
+  stepsOf,
+  type MicroEvalTrace,
+} from '../../scripts/ci/micro-eval-trace.mjs';
 import { parseNameStatus, retrievalReasons, type Change } from '../../scripts/ci/retrieval-paths.mjs';
 
 const change = (status: string, path: string, from = path): Change => ({ status, path, from });
@@ -385,6 +391,126 @@ describe('microEvalTrace reading imports', () => {
   });
 });
 
+describe('microEvalTrace reading a config written as CommonJS', () => {
+  let root: string;
+  const put = (file: string, lines: string[]) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), `${lines.join('\n')}\n`);
+  };
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'micro-trace-cjs-'));
+    put('.github/workflows/ci.yml', [
+      'jobs:',
+      '  micro-eval:',
+      '    steps:',
+      '      - working-directory: bench',
+      '        run: npx vitest run a.test.mjs',
+      '      - working-directory: tools',
+      '        run: npx vitest run b.test.mjs',
+    ]);
+    put('package.json', ['{}']);
+    put('bench/a.test.mjs', ['export {};']);
+    put('bench/vitest.config.cjs', ["const shared = require('./shared');", 'module.exports = shared;']);
+    put('bench/shared.cjs', ["module.exports = require('./deeper.cjs');"]);
+    put('bench/deeper.cjs', ['module.exports = {};']);
+    put('tools/b.test.mjs', ['export {};']);
+    put('tools/vitest.config.cts', ["import shared = require('./shared.cjs');", 'export default shared;']);
+    put('tools/shared.cts', ['export = {};']);
+    put('tools/unrelated.cts', ['export = {};']);
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('follows a .cjs or .cts config through require, with or without the extension, to the files it loads', () => {
+    const trace = microEvalTrace(root);
+    expect(trace.untraced).toEqual([]);
+    expect(trace.files).toEqual(
+      expect.arrayContaining([
+        'bench/vitest.config.cjs',
+        'bench/shared.cjs',
+        'bench/deeper.cjs',
+        'tools/vitest.config.cts',
+        'tools/shared.cts',
+      ]),
+    );
+    expect(trace.files).not.toContain('tools/unrelated.cts');
+    expect(retrievalReasons([change('M', 'bench/deeper.cjs')], trace)).toEqual([
+      'bench/deeper.cjs is in the micro-eval trace',
+    ]);
+  });
+});
+
+describe('buildInputs', () => {
+  let root: string;
+  const put = (file: string, text: string) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const inputsOf = (scripts: Record<string, string>) => {
+    put('package.json', JSON.stringify({ scripts }));
+    return buildInputs(root);
+  };
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'build-inputs-'));
+    put(
+      'tsconfig.base.json',
+      '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","outDir":"dist"}}',
+    );
+    put('tsconfig.build.json', '{"extends":"./tsconfig.base.json","include":["src","plugin"]}');
+    put('src/a.ts', 'export const a = 1;\n');
+    put('plugin/index.ts', 'export const b = 2;\n');
+    put('plugin/package.json', '{"type":"module"}');
+    put('docs/note.ts', 'export const unbuilt = 3;\n');
+    for (const name of ['clean', 'bundle', 'done']) put(`scripts/${name}.mjs`, 'export {};\n');
+  });
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('holds every script the build calls, each tsconfig it compiles with, and the package.json beside what it compiles', () => {
+    const inputs = inputsOf({
+      prebuild: 'node scripts/clean.mjs',
+      build: 'tsc -p tsconfig.build.json && npm run bundle',
+      bundle: 'node scripts/bundle.mjs',
+      postbuild: 'node scripts/done.mjs',
+      test: 'node scripts/unrelated.mjs',
+    });
+    expect(inputs.untraced).toEqual([]);
+    expect(inputs.files).toEqual([
+      'package.json',
+      'plugin/index.ts',
+      'plugin/package.json',
+      'scripts/bundle.mjs',
+      'scripts/clean.mjs',
+      'scripts/done.mjs',
+      'src/a.ts',
+      'tsconfig.base.json',
+      'tsconfig.build.json',
+    ]);
+  });
+
+  it('reads a node -e script that names no file as traced, and one that names a file as untraced', () => {
+    expect(inputsOf({ build: 'node -e "console.log(1)"' }).untraced).toEqual([]);
+    const command = 'node -e "import(\'./scripts/x.mjs\')"';
+    expect(inputsOf({ build: command }).untraced).toEqual([`node -e import('./scripts/x.mjs')`]);
+  });
+
+  it('marks a build step it cannot read as untraced, so the job runs', () => {
+    for (const build of [
+      'bash make.sh',
+      'tsc -p missing.json',
+      'tsc src/a.ts',
+      'tsc -b',
+      'node scripts/missing.mjs',
+      'node --test',
+      'npm run nope',
+    ]) {
+      expect(inputsOf({ build }).untraced, build).toEqual([build]);
+    }
+  });
+});
+
 describe('the paths job in ci.yml', () => {
   it('installs the packages the trace script imports before it runs that script', () => {
     const job = parse(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.paths;
@@ -447,6 +573,18 @@ describe('microEvalTrace on this repo', () => {
     expect(retrievalReasons([change('M', 'docs/ARCHITECTURE.md'), change('A', 'docs/new.md')], trace)).toEqual([]);
     expect(retrievalReasons([change('M', 'src/cli.ts')], trace)).not.toEqual([]);
     expect(retrievalReasons([change('M', 'benchmarks/micro/fixtures/recall_basic.json')], trace)).not.toEqual([]);
+  });
+
+  it('runs the job for a change to the start check the build runs and to the trace helper it loads', () => {
+    for (const file of ['scripts/checks/check-cli-start.mjs', 'scripts/lib/cli-load-trace.mjs']) {
+      expect(trace.files, file).toContain(file);
+      expect(retrievalReasons([change('M', file)], trace), file).toEqual([`${file} is in the micro-eval trace`]);
+    }
+  });
+
+  it('runs the job for a change to the package.json that sets how a compiled file is emitted', () => {
+    expect(trace.files).toContain('extensions/openclaw-plugin/package.json');
+    expect(retrievalReasons([change('M', 'extensions/openclaw-plugin/package.json')], trace)).not.toEqual([]);
   });
 });
 
