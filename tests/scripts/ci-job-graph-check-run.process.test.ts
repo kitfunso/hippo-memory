@@ -43,6 +43,14 @@ describe('job-graph --check-run against the pinned full matrix', () => {
     for (const name of windows) expect(stderr).toContain(name);
   });
 
+  it('fails and names a job the run cancelled, as it never finished', () => {
+    const jobs = expected.map((name) => ({ name, conclusion: name === 'ci / micro-eval' ? 'cancelled' : 'success' }));
+    const { status, stderr } = check(jobs);
+    expect(status).toBe(1);
+    expect(stderr).toContain('1 of 39 jobs of release-rehearsal.yml did not run');
+    expect(stderr).toContain('ci / micro-eval');
+  });
+
   it('fails and names a job the run does not list at all', () => {
     const { status, stderr } = check(ran(['ci / micro-eval']));
     expect(status).toBe(1);

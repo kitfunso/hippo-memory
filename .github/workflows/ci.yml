@@ -199,7 +199,7 @@ jobs:
           pattern: shard-time-*
           path: .vitest/shard-time
           merge-multiple: true
-      - name: Every shard reported, and how evenly they ran
+      - name: Every shard reported
         run: node scripts/ci/check-shards.mjs 4
       - name: Merged coverage gate
         run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
@@ -221,6 +221,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+      - name: List the test files the shards share
+        run: npx vitest list --filesOnly --json > .vitest/test-files.json
+      - name: Every test file timed, and the predicted split within 1.15 of the mean
+        run: node scripts/ci/check-timings.mjs 4
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so
   # the full-history checkout it needs for the merge base does not slow the test job.
