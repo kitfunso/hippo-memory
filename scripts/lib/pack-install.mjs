@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const DEFAULT_DEADLINE_MS = 120_000;
+const DEPENDENCY_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies'];
 
 function npmCli() {
   const bin = path.dirname(process.execPath);
@@ -52,7 +53,7 @@ function tarCli() {
 function packThen(what, repoRoot, { deadlineMs = DEFAULT_DEADLINE_MS, log = () => {} }, place) {
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-pack-'));
   const installDir = path.join(scratchRoot, 'install');
-  const cleanup = () => fs.rmSync(scratchRoot, { recursive: true, force: true });
+  const cleanup = () => fs.rmSync(scratchRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   const endsAt = Date.now() + deadlineMs;
   const step = (stopLabel, logLine, work) => {
     const left = endsAt - Date.now();
@@ -71,10 +72,14 @@ function packThen(what, repoRoot, { deadlineMs = DEFAULT_DEADLINE_MS, log = () =
     if (!filename || !name) {
       throw new Error(`Could not parse npm pack output: ${packOutput}`);
     }
-    place({ step, installDir, name, tarball: path.join(scratchRoot, filename) });
+    place({ step, scratchRoot, installDir, name, tarball: path.join(scratchRoot, filename) });
     return { scratchRoot, installDir, cleanup };
   } catch (error) {
-    cleanup();
+    try {
+      cleanup();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], `${what} failed and its scratch folder could not be removed`);
+    }
     throw error;
   }
 }
@@ -86,12 +91,26 @@ export function packAndInstall(repoRoot, options = {}) {
   });
 }
 
+function declaredDependencies(packageDir) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8'));
+  return DEPENDENCY_FIELDS.flatMap((field) => {
+    const value = manifest[field] ?? {};
+    return Array.isArray(value) ? value : Object.keys(value);
+  });
+}
+
 export function packAndExtract(repoRoot, options = {}) {
-  return packThen('pack and extract', repoRoot, options, ({ step, installDir, name, tarball }) => {
+  return packThen('pack and extract', repoRoot, options, ({ step, scratchRoot, installDir, name, tarball }) => {
     const packageDir = path.join(installDir, 'node_modules', name);
     fs.mkdirSync(packageDir, { recursive: true });
-    const args = ['-xzf', tarball, '-C', packageDir, '--strip-components=1'];
-    const command = `tar ${args.join(' ')}`;
-    step('tar', command, (left) => runProcess(command, tarCli(), args, installDir, left));
+    const args = ['-xzf', path.basename(tarball), '-C', path.relative(scratchRoot, packageDir), '--strip-components=1'];
+    const command = `${tarCli()} ${args.join(' ')}`;
+    step('tar', command, (left) => runProcess(command, tarCli(), args, scratchRoot, left));
+    const declared = declaredDependencies(packageDir);
+    if (declared.length > 0) {
+      throw new Error(
+        `packAndExtract places no dependencies, but ${name} declares ${declared.join(', ')}; use packAndInstall`,
+      );
+    }
   });
 }
