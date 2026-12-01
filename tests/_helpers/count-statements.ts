@@ -25,6 +25,7 @@ export const STORE_OPEN = /^PRAGMA busy_timeout = [1-9]/;
 /** One read statement and how many rows it handed to JavaScript; an iterate's count grows as its caller pulls rows. */
 export interface StatementRead {
   readonly sql: string;
+  readonly params: SqlParams;
   rows: number;
 }
 
@@ -102,7 +103,7 @@ function spyOnStatements(statements: string[], tally: Tally): Array<{ mockRestor
         statements.push(this.sourceSQL);
         const out = original.apply(this, params);
         if (method === 'run') return out;
-        const read: StatementRead = { sql: this.sourceSQL, rows: 0 };
+        const read: StatementRead = { sql: this.sourceSQL, params, rows: 0 };
         tally.reads.push(read);
         if (out === undefined) return out;
         if (method === 'get') read.rows = 1;
