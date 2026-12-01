@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileAtomic } from '../../src/host/atomic-write.js';
-import { tempNameFor } from '../../src/host/temp-name.js';
+import { nameWithSuffix, tempNameFor } from '../../src/host/temp-name.js';
 import { errorCode } from '../../src/base/util/log.js';
 import { escapeRegex } from '../../src/base/util/escape.js';
 
@@ -65,6 +65,11 @@ describe('tempNameFor', () => {
     const name = path.basename(tempNameFor(target));
     expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
     expect(name).toMatch(/\.cursor\.json(\.\d+){3}\.tmp$/);
+  });
+
+  it('throws a clear error, instead of looping, for a suffix that leaves no room for the hash', () => {
+    const target = path.join(dir, 'a'.repeat(250));
+    expect(() => nameWithSuffix(target, `.${'x'.repeat(248)}`)).toThrow(/leaves no room/);
   });
 
   it('counts the 255-byte bound in bytes, so a name of multibyte characters stays within it', () => {
@@ -195,6 +200,27 @@ describe('writeFileAtomic when the in-place write fails too', () => {
 
     expect(thrown).toBeInstanceOf(Error);
     expect(errorCode(thrown)).toBe('');
+  });
+});
+
+describe.skipIf(WINDOWS || process.getuid?.() === 0)('writeFileAtomic over a read-only file', () => {
+  beforeEach(() => {
+    fs.chmodSync(file, 0o444);
+  });
+
+  it('refuses it, as the in-place write did, and leaves it as it was', () => {
+    expect(() => writeFileAtomic(file, NEW_TEXT, { inPlace: false })).toThrow(/EACCES/);
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('old');
+    expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+  });
+
+  it('replaces it by rename when asked, keeps its mode and leaves no temp file', () => {
+    writeFileAtomic(file, NEW_TEXT, { inPlace: false, replaceReadOnly: true });
+
+    expect(fs.readFileSync(file, 'utf8')).toBe(NEW_TEXT);
+    expect((fs.statSync(file).mode & 0o777).toString(8)).toBe('444');
+    expect(fs.readdirSync(dir)).toEqual(['settings.json']);
   });
 });
 

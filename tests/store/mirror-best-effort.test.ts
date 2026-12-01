@@ -9,6 +9,7 @@ import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/stor
 import { makeRoot } from '../_helpers/make-root.js';
 import {
   batchWriteAndDeleteInFolder,
+  clearActiveTaskSnapshot,
   deleteEntry,
   loadActiveTaskSnapshot,
   readEntry,
@@ -68,10 +69,34 @@ describe('the active-task mirror on a read', () => {
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
   });
 
+  it('the warning for a mirror that a read could not refresh names the read, not a database write', () => {
+    saveActiveTaskSnapshot(root, 'default', snapshot);
+    fs.rmSync(mirror());
+    fs.mkdirSync(mirror());
+    loadActiveTaskSnapshot(root, 'default');
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the read succeeded'));
+    expect(process.stderr.write).not.toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
+  });
+
   it('a mirror that cannot be removed leaves the read of no active task whole and is warned about', () => {
     fs.mkdirSync(mirror(), { recursive: true });
     expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+  });
+});
+
+describe('clearing the active task', () => {
+  it('reports a clear that committed as done when its mirror cannot be removed, and warns', async () => {
+    const mirror = path.join(root, 'buffer', 'active-task.md');
+    saveActiveTaskSnapshot(root, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
+    fs.rmSync(mirror);
+    fs.mkdirSync(mirror);
+
+    await expect(clearActiveTaskSnapshot(root, 'default')).resolves.toBe(true);
+
+    expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
   });
 });
 

@@ -429,6 +429,19 @@ describe('the progress cursor', () => {
     expect(log).toEqual([expect.stringMatching(/^cursor not saved: /)]);
   });
 
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'saves over a cursor a restrictive umask left read-only',
+    () => {
+      const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
+      const log: string[] = [];
+      saveTurnPosition(ID, transcript, turns.slice(0, 2), (m) => log.push(m));
+      fs.chmodSync(file('.cursor.json'), 0o444);
+      saveTurnPosition(ID, transcript, turns, (m) => log.push(m));
+      expect(log).toEqual([]);
+      expect(loadTurnPosition(ID, transcript)).toBe(turnPosition(turns));
+    },
+  );
+
   it('leaves no temp file when the cursor rename is refused', () => {
     const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
     const rename = nodeFs.renameSync.bind(nodeFs);

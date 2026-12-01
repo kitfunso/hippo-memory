@@ -315,7 +315,11 @@ export function writePidfile(
     url: opts.url,
     started_at: opts.startedAt,
   };
-  writeFileAtomic(path, JSON.stringify(info), { durable: false, inPlace: false });
+  writeFileAtomic(path, JSON.stringify(info), {
+    durable: false,
+    inPlace: false,
+    replaceReadOnly: true,
+  });
 }
 
 /**

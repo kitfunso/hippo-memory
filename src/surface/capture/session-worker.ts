@@ -244,7 +244,11 @@ export function saveTurnPosition(
   };
   try {
     fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
-    writeFileAtomic(file, JSON.stringify(cursor), { durable: false, inPlace: false });
+    writeFileAtomic(file, JSON.stringify(cursor), {
+      durable: false,
+      inPlace: false,
+      replaceReadOnly: true,
+    });
   } catch (err) {
     // Windows refuses the rename (EPERM) while another process has the cursor open; the next reply
     // re-reads these turns, which the dedupe keys absorb.

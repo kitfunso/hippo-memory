@@ -132,6 +132,8 @@ export function saveActiveTaskSnapshot(
   return loaded;
 }
 
+const READ_SUCCEEDED = 'the read succeeded';
+
 export function readActiveTaskSnapshot(
   db: DatabaseSyncLike,
   { hippoRoot }: StoreFiles,
@@ -152,13 +154,23 @@ export function readActiveTaskSnapshot(
   ).get(tenantId, ...(owned?.params ?? [])) as TaskSnapshotRow | undefined;
 
   if (!row) {
-    if (!key) writeBestEffort('active-task.md', () => removeActiveTaskMirror(hippoRoot, tenantId));
+    if (!key) {
+      writeBestEffort(
+        'active-task.md',
+        () => removeActiveTaskMirror(hippoRoot, tenantId),
+        READ_SUCCEEDED,
+      );
+    }
     return null;
   }
 
   const loaded = rowToTaskSnapshot(row);
   if (!key) {
-    writeBestEffort('active-task.md', () => writeActiveTaskMirror(hippoRoot, tenantId, loaded));
+    writeBestEffort(
+      'active-task.md',
+      () => writeActiveTaskMirror(hippoRoot, tenantId, loaded),
+      READ_SUCCEEDED,
+    );
   }
   return loaded;
 }

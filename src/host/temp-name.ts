@@ -21,8 +21,15 @@ export function nameWithSuffix(target: string, suffix: string): string {
   const head = target.slice(0, target.length - base.length);
   const room = NAME_BYTES_MAX - Buffer.byteLength(suffix);
   if (Buffer.byteLength(base) <= room) return `${target}${suffix}`;
+  const kept = room - HASH_CHARS;
+  if (kept < 0) {
+    throw new RangeError(
+      `a ${Buffer.byteLength(suffix)}-byte suffix leaves no room in a ${NAME_BYTES_MAX}-byte ` +
+        `file name for the hash that keeps a long name apart`,
+    );
+  }
   const hash = createHash('sha256').update(target).digest('hex').slice(0, HASH_CHARS);
-  return `${head}${hash}${tailWithin(base, room - HASH_CHARS)}${suffix}`;
+  return `${head}${hash}${tailWithin(base, kept)}${suffix}`;
 }
 
 /** A temp file name beside `target` that no other call in any process or thread shares. */

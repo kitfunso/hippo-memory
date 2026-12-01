@@ -153,6 +153,10 @@ export interface AtomicWriteOptions {
   /** False never writes in place: a refused rename throws, for a file other processes read while
    * it is replaced. */
   readonly inPlace?: boolean;
+  /** True replaces a read-only file by rename, for a file hippo made itself, which a restrictive
+   * umask can leave read-only; by default it is refused, as an in-place write would, so a file its
+   * owner protected stays. */
+  readonly replaceReadOnly?: boolean;
 }
 
 type WriteOptions = Required<Pick<AtomicWriteOptions, 'durable' | 'mode'>>;
@@ -172,7 +176,7 @@ export function writeFileAtomic(
   const old = fs.statSync(target, { throwIfNoEntry: false });
   if (old === undefined) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-  } else {
+  } else if (opts.replaceReadOnly !== true) {
     // A rename replaces a read-only file that the in-place write refused, and Windows would retry
     // that refusal for a second.
     fs.accessSync(target, fs.constants.W_OK);

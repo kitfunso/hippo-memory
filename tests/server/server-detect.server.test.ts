@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -9,10 +10,12 @@ import {
   existsSync,
   utimesSync,
 } from 'node:fs';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { Server as NetServer, type AddressInfo } from 'node:net';
 import {
   detectServer,
   writePidfile,
@@ -333,6 +336,56 @@ describe('server-detect', () => {
       expect(() => writePidfile(home, { port: 6789, url: 'http://127.0.0.1:6789', startedAt })).toThrow();
       expect(readdirSync(home)).toEqual(['server.pid']);
     } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'writePidfile replaces a pidfile that a restrictive umask left read-only',
+    () => {
+      const home = makeRoot();
+      const pidfile = join(home, 'server.pid');
+      try {
+        writeFileSync(pidfile, '{}');
+        chmodSync(pidfile, 0o444);
+        const startedAt = '2026-05-21T12:00:00.000Z';
+        writePidfile(home, { port: 6789, url: 'http://127.0.0.1:6789', startedAt });
+        expect(JSON.parse(readFileSync(pidfile, 'utf8'))).toMatchObject({ port: 6789, started_at: startedAt });
+        expect(readdirSync(home)).toEqual(['server.pid']);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('serve() closes its listener and releases its claim when the pidfile cannot be written', async () => {
+    const home = makeRoot();
+    const bound: NetServer[] = [];
+    const listen = NetServer.prototype.listen;
+    const rename = nodeFs.renameSync.bind(nodeFs);
+    vi.spyOn(NetServer.prototype, 'listen').mockImplementation(function (
+      this: NetServer,
+      ...args: Parameters<NetServer['listen']>
+    ) {
+      bound.push(this);
+      return listen.apply(this, args);
+    });
+    vi.spyOn(nodeFs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to).endsWith('server.pid')) {
+        throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' });
+      }
+      rename(from, to);
+    });
+    syncBuiltinESMExports();
+    try {
+      await expect(serve({ hippoRoot: home, port: 0 })).rejects.toThrow(/EIO/);
+      expect(bound).toHaveLength(1);
+      expect(bound.filter((server) => server.listening)).toEqual([]);
+      expect(existsSync(join(home, 'server.pid'))).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+      for (const server of bound) if (server.listening) await new Promise((done) => server.close(done));
       rmSync(home, { recursive: true, force: true });
     }
   });

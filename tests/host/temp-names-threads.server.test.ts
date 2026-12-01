@@ -52,11 +52,16 @@ async function runThreads(source: string, data: readonly object[]): Promise<Thre
       (workerData) =>
         new Promise<void>((resolve, reject) => {
           const worker = new Worker(source, { eval: true, workerData, stderr: true });
+          const stderrEnded = new Promise<void>((done) => worker.stderr.once('end', () => done()));
           worker.stderr.on('data', (chunk: Buffer) => {
             stderr += chunk.toString();
           });
           worker.once('error', reject);
-          worker.once('exit', () => resolve());
+          worker.once('exit', (code) => {
+            void stderrEnded.then(() =>
+              code === 0 ? resolve() : reject(new Error(`a worker thread exited with code ${code}`)),
+            );
+          });
         }),
     ),
   );
@@ -78,6 +83,15 @@ beforeEach(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-temp-names-')));
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+describe('the worker thread runner', () => {
+  it('reports a thread that exits with a non-zero code as a failure, with all it wrote to stderr', async () => {
+    const run = await runThreads(`process.stderr.write('boom\\n'); process.exit(3);`, [{}]);
+
+    expect(run.failures).toEqual([expect.stringContaining('code 3')]);
+    expect(run.stderr).toBe('boom\n');
+  });
+});
 
 describe('replacing a file from several worker threads of one process', () => {
   it('lands every write and leaves no temp file', async () => {
