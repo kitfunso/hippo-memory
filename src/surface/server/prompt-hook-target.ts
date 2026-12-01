@@ -5,7 +5,7 @@ import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import {
-  listRegisteredWorkspaces,
+  listedWorkspaceEntries,
   normalizeWorkspace,
   workspaceRegistryPath,
 } from '../../host/workspace-registry.js';
@@ -17,7 +17,8 @@ export interface HookTarget {
 
 interface ListedFolders {
   readonly stamp: string;
-  readonly folders: ReadonlySet<string>;
+  readonly entries: readonly string[];
+  readonly byFolder: ReadonlyMap<string, readonly string[]>;
 }
 
 const UNLISTED_STORE =
@@ -30,22 +31,34 @@ function registryStamp(registry: string): string {
   return stat === undefined ? 'missing' : `${stat.mtimeMs}:${stat.size}`;
 }
 
-function listedFolders(globalRoot: string): ReadonlySet<string> {
+function byFolderOf(entries: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  const byFolder = new Map<string, string[]>();
+  for (const entry of entries) {
+    const folder = normalizeWorkspace(entry);
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), entry]);
+  }
+  return byFolder;
+}
+
+function isListed(folder: string, globalRoot: string): boolean {
   const registry = workspaceRegistryPath(globalRoot);
   const stamp = registryStamp(registry);
   const known = listedByRegistry.get(registry);
-  if (known?.stamp === stamp) return known.folders;
-  const folders = new Set(listRegisteredWorkspaces(globalRoot));
-  listedByRegistry.set(registry, { stamp, folders });
-  return folders;
+  const fresh = known?.stamp === stamp ? known : undefined;
+  const named = fresh?.byFolder.get(folder) ?? [];
+  if (named.some((entry) => normalizeWorkspace(entry) === folder)) return true;
+  const entries = fresh?.entries ?? listedWorkspaceEntries(globalRoot);
+  const byFolder = byFolderOf(entries);
+  listedByRegistry.set(registry, { stamp, entries, byFolder });
+  return byFolder.has(folder);
 }
 
 function listedStore(storeDir: string, globalRoot: string): string {
   const real = realpathOrResolve(storeDir);
   const folder = path.dirname(real);
-  const listed =
-    path.basename(real) === HIPPO_DIR && listedFolders(globalRoot).has(normalizeWorkspace(folder));
-  if (listed) return real;
+  if (path.basename(real) === HIPPO_DIR && isListed(normalizeWorkspace(folder), globalRoot)) {
+    return real;
+  }
   throw new HttpError(409, `${folder} ${UNLISTED_STORE}`);
 }
 

@@ -1,5 +1,6 @@
 // The server thread's side of the store workers: SQLite's synchronous statements and lock waits run
 // on their threads, so the event loop keeps answering.
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { addAuditWriteFailures } from '../../../base/records/audit-report.js';
@@ -200,7 +201,7 @@ class WorkerPool implements SqliteExecutor {
     this.#runtime = opts.runtime;
     this.#sealed = opts.sealed === true;
     this.#readOnly = opts.readOnly === true || this.#sealed;
-    if (this.#readOnly) this.#setup = 'done';
+    if (this.#sealed) this.#setup = 'done';
   }
 
   call<T>(
@@ -258,7 +259,7 @@ class WorkerPool implements SqliteExecutor {
 
   // Ahead of the call that started it, and with no deadline: the writer's own lock wait bounds it.
   #ensureSetup(): void {
-    if (this.#setup !== 'none') return;
+    if (this.#setup !== 'none' || !this.#setsUp()) return;
     this.#setup = 'running';
     const pending: Pending = {
       job: {
@@ -283,6 +284,7 @@ class WorkerPool implements SqliteExecutor {
   // would have, and the next call tries it again.
   #setupEnded(failure: Error | undefined): void {
     this.#setup = failure === undefined ? 'done' : 'none';
+    if (failure === undefined && this.#readOnly) this.#writer.worker?.postMessage('stop');
     for (const lane of this.#readers) {
       if (failure !== undefined) {
         for (const waiting of lane.queue.splice(0)) finish(waiting, () => waiting.fail(failure));
@@ -392,11 +394,15 @@ class WorkerPool implements SqliteExecutor {
     if (this.#writer.worker) terminateLogged(this.#writer.worker);
   }
 
+  #setsUp(): boolean {
+    return !this.#readOnly || existsSync(getHippoDbPath(this.#hippoRoot));
+  }
+
   #pump(lane: Lane): void {
     if (lane.running !== undefined) return;
     // Setup comes first: a reader sent a job before it would open a store whose setup it cannot
     // write.
-    if (lane.mode === 'read' && this.#setup !== 'done') return;
+    if (lane.mode === 'read' && this.#setup !== 'done' && this.#setsUp()) return;
     let next = lane.queue.shift();
     // Its request was abandoned while it waited, so no one is left to read what it would do.
     while (next?.signal?.aborted) {
@@ -442,7 +448,7 @@ class WorkerPool implements SqliteExecutor {
       busyWaitMs: this.#busyWaitMs,
       rules: this.#rules,
       globalRoot: this.#globalRoot,
-      ...(this.#readOnly && { readOnly: true }),
+      ...(this.#readOnly && lane.mode === 'read' && { readOnly: true }),
       ...(this.#sealed && { sealed: true }),
       ...(shared && { commitFlag: shared }),
       ...(lane.pinned && {

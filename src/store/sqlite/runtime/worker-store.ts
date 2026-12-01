@@ -25,7 +25,7 @@ import {
   WORKER_OPS,
 } from './worker-ops.js';
 import { asHippoDb } from './hippo-db-stores.js';
-import { handlesOf } from './handles.js';
+import { handlesOf, initStore } from './handles.js';
 import { realpathOfNearest } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
@@ -276,8 +276,17 @@ export function readerStoresFor(served: HippoStore, executorOpts: ExecutorOption
   const { strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
   const busyWaitMs = SERVER_DB_WAIT_MS;
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot, busyWaitMs };
+  const setUp = new Set<string>();
+  const setUpOnce = (root: string): void => {
+    if (runtime.sealed || setUp.has(root) || !existsSync(getHippoDbPath(root))) return;
+    initStore(root, { runtime: executorOpts.runtime, globalRoot, busyWaitMs });
+    setUp.add(root);
+  };
   return {
-    open: (root) => sqliteStore(root, rules),
+    open: (root) => {
+      setUpOnce(root);
+      return sqliteStore(root, rules);
+    },
     close: async () => runtime.closeNow(),
   };
 }

@@ -63,11 +63,18 @@ function hookHeaders(req: IncomingMessage): HookHeaders {
   };
 }
 
-function keyReader(opts: ResolvedServeOptions): HippoStore {
-  if (!opts.promptHook.builtInAuth) return opts.store;
+export function sealedTurn(req: IncomingMessage): boolean {
+  const spelled = flagSpelling(header(req, HEADER.readOnly));
+  return spelled === 'on' || spelled === 'unknown';
+}
+
+function keyReader(req: IncomingMessage, opts: ResolvedServeOptions): HippoStore {
+  const { builtInAuth, storeDir, storesAt } = opts.promptHook;
+  if (!builtInAuth) return opts.store;
   const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
-  return opts.promptHook.storesAt(opts.promptHook.storeDir, { deadline, signal: opts.signal })
-    .reader;
+  const stores = storesAt(storeDir, { deadline, signal: opts.signal });
+  const sealed = sealedTurn(req) || opts.configAt(storeDir).runtime?.readOnly === true;
+  return sealed ? stores.sealedReader : stores.reader;
 }
 
 export async function promptHookCaller(
@@ -76,7 +83,7 @@ export async function promptHookCaller(
   label: string,
 ): Promise<Context> {
   if (!isLocalCaller(req)) throw new HttpError(403, `${label} is loopback-only`);
-  return buildContextWithAuth(req, { ...opts, store: keyReader(opts) }, 'prompt-hook');
+  return buildContextWithAuth(req, { ...opts, store: keyReader(req, opts) }, 'prompt-hook');
 }
 
 interface HookScope {

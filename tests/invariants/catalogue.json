@@ -7453,5 +7453,14 @@
     "where": "src/store/sqlite/reports/dashboard-lists.ts:248",
     "status": "open",
     "why": "not linked"
+  },
+  {
+    "id": "I-0510",
+    "key": "type:assert:src/store/sqlite/keys/keys.ts:assertHookAudience",
+    "statement": "assertHookAudience throws for any scope list other than exactly the one prompt hook audience.",
+    "source": "type",
+    "where": "src/store/sqlite/keys/keys.ts:31",
+    "status": "open",
+    "why": "not linked"
   }
 ]

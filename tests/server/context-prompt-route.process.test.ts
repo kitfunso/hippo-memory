@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { adminActor, authCreate } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { sqliteStore, type HippoStore } from '../../src/entry/store-kit.js';
 import type { ServerHandle } from '../../src/server.js';
@@ -362,7 +363,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(text).toContain(GLOBAL_PIN);
   });
 
-  it('a workspaces.json entry that is a junction lists the folder it points at, and a cwd through it', async () => {
+  it('a workspaces.json entry that is a junction lists the folder it points at, a cwd through it, and its new target after a move', async () => {
     const w = await world();
     const real = project(w, 'junction-target', undefined, false);
     pin(join(real, '.hippo'), 'the junction project pin');
@@ -371,6 +372,21 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     writeFileSync(join(w.home, 'workspaces.json'), JSON.stringify({ version: 1, workspaces: [link] }));
     expect(await contextOf(await turn(w, payload(real)))).toContain('the junction project pin');
     expect(await contextOf(await turn(w, payload(link, 's-2')))).toContain('the junction project pin');
+    const moved = project(w, 'junction-moved', undefined, false);
+    pin(join(moved, '.hippo'), 'the moved junction pin');
+    unlinkSync(link);
+    if (!trySymlink(moved, link, 'junction')) throw new Error(`could not point ${link} at ${moved}`);
+    expect((await refusal(await turn(w, payload(real, 's-3')))).status).toBe(409);
+    expect(await contextOf(await turn(w, payload(moved, 's-4')))).toContain('the moved junction pin');
+  });
+
+  it('a listed project whose empty hippo.db has legacy Markdown pins gets them on its first normal turn', async () => {
+    const w = await world();
+    const cwd = project(w, 'legacy-pins');
+    const row = { ...createMemory('the legacy markdown pin'), pinned: true };
+    mkdirSync(join(cwd, '.hippo', 'episodic'), { recursive: true });
+    writeFileSync(join(cwd, '.hippo', 'episodic', `${row.id}.md`), serializeEntry(row));
+    expect(await contextOf(await turn(w, payload(cwd, 'legacy-1')))).toContain('the legacy markdown pin');
   });
 
   it('answers 409 for a listed folder whose .hippo links to a store outside it', async () => {

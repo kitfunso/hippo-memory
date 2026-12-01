@@ -2,6 +2,7 @@
 import { countAmbient } from './recall/ambient.js';
 import type { SqliteStoreOptions } from './runtime/grant.js';
 import { globalRootIn } from '../../host/agent-homes.js';
+import { realpathOfNearest } from '../../host/real-path.js';
 import { ambientRefusal } from '../../base/scope/read-admission.js';
 import { readApiKeyRecord } from './keys/auth.js';
 import { existsSync } from 'node:fs';
@@ -279,7 +280,10 @@ type Reopening = Pick<SqliteStoreOptions, 'session'> | Pick<SqliteStoreOptions, 
 
 /** A store sqliteStore built, with how to build it again on one session's handles. */
 interface Reopenable {
-  readonly [REOPEN]: (over: Reopening) => HippoStore & StoreGroups;
+  readonly [REOPEN]: (
+    over: Reopening,
+    rootOf?: (hippoRoot: string) => string,
+  ) => HippoStore & StoreGroups;
 }
 
 function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
@@ -291,7 +295,8 @@ function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
 export function sqliteStore(hippoRoot: string, opts: SqliteStoreOptions): HippoStore & StoreGroups {
   globalRootIn('sqliteStore', opts);
   const store = asHippoDb(sqliteStoreOn(handlesOf(hippoRoot, opts)));
-  const reopen: Reopenable[typeof REOPEN] = (over) => sqliteStore(hippoRoot, { ...opts, ...over });
+  const reopen: Reopenable[typeof REOPEN] = (over, rootOf = (at) => at) =>
+    sqliteStore(rootOf(hippoRoot), { ...opts, ...over });
   Object.defineProperty(store, REOPEN, { value: reopen });
   return store;
 }
@@ -304,9 +309,9 @@ export function inSqliteSession<S extends HippoStore>(store: S, session: Request
   return isReopenable(store) ? (store[REOPEN]({ session }) as S) : store;
 }
 
-export function onSqliteGlobal<S extends HippoStore>(store: S, globalRoot: string): S {
-  // SAFETY: as inSqliteSession, the reopen builds the same store with only its global folder set.
-  return isReopenable(store) ? (store[REOPEN]({ globalRoot }) as S) : store;
+export function pinnedSqliteStore<S extends HippoStore>(store: S, globalRoot: string): S {
+  // SAFETY: as inSqliteSession, the reopen builds the same store, on its folder's real path.
+  return isReopenable(store) ? (store[REOPEN]({ globalRoot }, realpathOfNearest) as S) : store;
 }
 
 const contextReadsBodies: Bodies<Omit<ContextReads, 'ambientTallies' | 'contextCandidates'>> = {

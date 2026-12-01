@@ -52,6 +52,7 @@ import type { RequestLimits } from '../../base/util/request-scope.js';
 import { assertTlsOrCleartextAllowed, createListener } from './tls.js';
 import { assertAddonRoutes, assertPublicJson } from './route-checks.js';
 import { answerRequest } from './failure-replies.js';
+import { sealedTurn } from './routes/context-prompt.js';
 import { bootLimiters } from './rate-limits.js';
 import type { RateLimiter } from './rate-limit.js';
 import {
@@ -455,7 +456,7 @@ function acceptingServer(
   options: HandleRequestOptions,
 ): Server {
   return createListener(served.tls, (req, res) => {
-    res.once('finish', runtime.afterResponse);
+    if (!sealedTurn(req)) res.once('finish', runtime.afterResponse);
     inflight.add(res);
     res.once('close', () => inflight.delete(res));
     const answer = (limits: RequestLimits): Promise<void> =>

@@ -10,6 +10,10 @@ import { serveKeyed } from '../_helpers/keyed-server.js';
 import { createReadyProbe } from '../../src/surface/server/ready.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { initTestStore } from '../_helpers/store-template.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import { adminActor } from '../../src/api/index.js';
+import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -28,6 +32,15 @@ async function post(handle: ServerHandle, content: string): Promise<number> {
   });
   await res.text();
   return res.status;
+}
+
+async function hookKey(root: string): Promise<string> {
+  const ctx = apiCtx(root, 'default', adminActor('test'));
+  try {
+    return (await authCreateHookKey(ctx, { label: 'prompt-hook' })).plaintext;
+  } finally {
+    await ctx.store.close();
+  }
 }
 
 // Read from SQLite, so the test holds no copy of the limit a connection outside a server gets.
@@ -67,6 +80,32 @@ describe.skipIf(needsHippoDb('lock'))('hippo serve store connection', () => {
       expect(await post(handle, 'the staging queue drains at midnight')).toBe(200);
       expect(await post(handle, 'the release branch is cut on Thursdays')).toBe(200);
       expect(existsSync(join(root, 'hippo.db-wal'))).toBe(true);
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it('checks a read-only prompt turn key on the sealed reader, and holds no store made after start', async () => {
+    const root = makeRoot('srv-conn-ro', { init: false });
+    const cwd = makeRoot('srv-conn-ro-cwd', { init: false });
+    dirs.push(root, cwd);
+    vi.stubEnv('HIPPO_HOME', root);
+    const handle = await serveKeyed({ hippoRoot: root, port: 0 });
+    try {
+      initTestStore(root);
+      const key = await hookKey(root);
+      const statuses: number[] = [];
+      for (const session of ['ro-1', 'ro-2']) {
+        const res = await fetch(`${handle.url}/v1/context/prompt`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-hippo-read-only': '1' },
+          body: JSON.stringify({ session_id: session, cwd, prompt: 'what next', hook_event_name: 'UserPromptSubmit' }),
+        });
+        await res.text();
+        statuses.push(res.status);
+      }
+      expect(statuses).toEqual([204, 204]);
+      expect(['-wal', '-shm'].map((end) => existsSync(join(root, `hippo.db${end}`)))).toEqual([false, false]);
     } finally {
       await handle.stop();
     }

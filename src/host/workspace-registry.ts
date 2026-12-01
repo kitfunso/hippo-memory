@@ -11,13 +11,6 @@ interface WorkspaceRegistry {
   workspaces: string[];
 }
 
-function defaultRegistry(): WorkspaceRegistry {
-  return {
-    version: 1,
-    workspaces: [],
-  };
-}
-
 export function workspaceRegistryPath(globalRoot: string): string {
   return path.join(globalRoot, 'workspaces.json');
 }
@@ -27,8 +20,13 @@ export function normalizeWorkspace(projectDir: string): string {
 }
 
 function loadWorkspaceRegistry(globalRoot: string): WorkspaceRegistry {
+  const workspaces = listedWorkspaceEntries(globalRoot).map(normalizeWorkspace).filter(Boolean);
+  return { version: 1, workspaces: [...new Set(workspaces)].sort() };
+}
+
+export function listedWorkspaceEntries(globalRoot: string): string[] {
   const registryPath = workspaceRegistryPath(globalRoot);
-  if (!fs.existsSync(registryPath)) return defaultRegistry();
+  if (!fs.existsSync(registryPath)) return [];
 
   let text: string;
   try {
@@ -38,7 +36,7 @@ function loadWorkspaceRegistry(globalRoot: string): WorkspaceRegistry {
       `workspace registry ${registryPath} could not be read (${errorMessage(err)}); starting with no workspaces`,
       errorFields(err),
     );
-    return defaultRegistry();
+    return [];
   }
   try {
     const parsed = parseJson(text);
@@ -50,13 +48,10 @@ function loadWorkspaceRegistry(globalRoot: string): WorkspaceRegistry {
         `workspace registry ${registryPath} has ${entries.length - strings.length} entries that are not paths; skipped`,
       );
     }
-    return {
-      version: 1,
-      workspaces: [...new Set(strings.map(normalizeWorkspace).filter(Boolean))].sort(),
-    };
+    return strings;
   } catch (err) {
     setAsideCorruptRegistry(registryPath, err);
-    return defaultRegistry();
+    return [];
   }
 }
 

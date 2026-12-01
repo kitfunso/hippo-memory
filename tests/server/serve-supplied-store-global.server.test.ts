@@ -1,9 +1,13 @@
+import { unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { sqliteStore } from '../../src/entry/store-kit.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { makeRoot } from '../_helpers/make-root.js';
 import { globalLink, legacyStore, savedOrigins } from '../_helpers/moved-global.js';
 import { serve } from '../_helpers/store-switch.js';
+import { trySymlink } from '../_helpers/symlink.js';
 
 const REMOTE_ID = 'github.com/acme/supplied-store';
 
@@ -38,4 +42,29 @@ it('serve() names a legacy row in a supplied store-kit store by the global folde
     await handle.stop();
   }
   expect(savedOrigins(root)).toEqual([REMOTE_ID]);
+});
+
+it('serve() keeps a supplied store-kit store on the folder its link named at start, so a key of the new target is refused', async ({
+  skip,
+}) => {
+  vi.stubEnv('HIPPO_HOME', makeRoot('supplied-link-global'));
+  const started = makeRoot('supplied-link-started');
+  const moved = makeRoot('supplied-link-moved');
+  const link = join(makeRoot('supplied-link', { init: false }), 'store');
+  if (!trySymlink(started, link, 'junction')) return skip('this machine cannot make a folder link');
+  const keys = [keyOf(started), keyOf(moved)];
+  const handle = await serve({ hippoRoot: link, store: sqliteStore(link), port: 0 });
+  const statuses: number[] = [];
+  try {
+    unlinkSync(link);
+    if (!trySymlink(moved, link, 'junction')) throw new Error(`could not point ${link} at ${moved}`);
+    for (const key of keys) {
+      const res = await fetch(`${handle.url}/v1/memories?q=markdown`, { headers: { authorization: `Bearer ${key}` } });
+      await res.arrayBuffer();
+      statuses.push(res.status);
+    }
+  } finally {
+    await handle.stop();
+  }
+  expect(statuses).toEqual([200, 401]);
 });
