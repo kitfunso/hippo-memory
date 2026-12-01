@@ -12,7 +12,6 @@ import type { LessonQuery } from '../../src/base/ports/store/dashboard-reads.js'
 import type { LessonOrigin, LessonRow, LessonsPage } from '../../src/api/dashboard/types.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { useDashboardFunctions } from '../../src/store/sqlite/reports/dashboard-functions.js';
-import { useLessonFunctions } from '../../src/store/sqlite/reports/dashboard-lessons.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -281,7 +280,7 @@ describe('a failed command that came back', () => {
     const db = openHippoDb(dash.root());
     try {
       useDashboardFunctions(db, { strength: PRODUCTION_STRENGTH, clock: evalNow });
-      useLessonFunctions(db);
+      db.function('hippo_failure_hash', { deterministic: true }, (content) => failureHash(String(content)));
       // SAFETY: EXPLAIN QUERY PLAN rows carry a TEXT `detail` column.
       const rows = db.prepare(`EXPLAIN QUERY PLAN ${read.sql}`).all(...read.params) as Array<{ detail: string }>;
       const plan = rows.map((row) => row.detail);

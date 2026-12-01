@@ -104,7 +104,7 @@ function bindsOf(tenantId: string, query: LessonQuery, nowMs: number) {
 
 const hashing = new WeakSet<DatabaseSyncLike>();
 
-export function useLessonFunctions(db: DatabaseSyncLike): void {
+function useLessonFunctions(db: DatabaseSyncLike): void {
   if (hashing.has(db)) return;
   db.function('hippo_failure_hash', { deterministic: true }, (content: SqlValue) =>
     isSqlText(content) ? failureHash(content) : null,
