@@ -102,10 +102,9 @@ describe('TimeShardSequencer', () => {
 describe('tests/timings.json', () => {
   it('maps test file paths to whole milliseconds', () => {
     const committed: Timings = JSON.parse(readFileSync('tests/timings.json', 'utf8'));
-    for (const [path, ms] of Object.entries(committed)) {
-      expect(path, path).toMatch(/^tests\/.+\.test\.(?:ts|mjs)$/);
-      expect(Number.isInteger(ms) && ms >= 0, `${path}: ${ms}`).toBe(true);
-    }
+    const rows = Object.entries(committed);
+    expect(rows.filter(([path]) => !/^tests\/.+\.test\.(?:ts|mjs)$/.test(path))).toEqual([]);
+    expect(rows.filter(([, value]) => !Number.isInteger(value) || value < 0)).toEqual([]);
   });
 
   it('times no eval file, so vitest.eval.config.ts leaves its shards to vitest', () => {
