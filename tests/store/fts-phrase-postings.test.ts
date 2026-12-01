@@ -124,7 +124,7 @@ describe('FTS phrase rows kept on a connection', () => {
   });
 
   it('keeps no phrase larger than the byte budget, and reads it again on each call', () => {
-    const limits = { bytes: phraseBytes('beta') - 1, missRows: WIDE };
+    const limits = { bytes: phraseBytes('beta') - 1, work: WIDE };
     expect(readsPerCall([['beta'], ['beta']], limits)).toEqual([
       [1, true],
       [1, true],
@@ -134,7 +134,7 @@ describe('FTS phrase rows kept on a connection', () => {
   it('counts the phrase text against the byte budget', () => {
     const long = `zz${'q'.repeat(5000)}`;
     expect(matches(long)).toBe(0);
-    const limits = { bytes: phraseBytes(long) - 1, missRows: WIDE };
+    const limits = { bytes: phraseBytes(long) - 1, work: WIDE };
     expect(readsPerCall([[long], [long], ['zzshort'], ['zzshort']], limits)).toEqual([
       [1, true],
       [1, true],
@@ -144,7 +144,7 @@ describe('FTS phrase rows kept on a connection', () => {
   });
 
   it('drops the least recently used phrase first, and a hit makes a phrase the most recently used', () => {
-    const limits = { bytes: phraseBytes('beta') + phraseBytes('gamma') + phraseBytes('delta') - 1, missRows: WIDE };
+    const limits = { bytes: phraseBytes('beta') + phraseBytes('gamma') + phraseBytes('delta') - 1, work: WIDE };
     expect(readsPerCall([['beta'], ['gamma'], ['beta'], ['delta'], ['beta'], ['gamma']], limits)).toEqual([
       [1, true],
       [1, true],
@@ -156,7 +156,7 @@ describe('FTS phrase rows kept on a connection', () => {
   });
 
   it('a phrase with more rows than the miss budget takes the whole-query sort, and is not read again', () => {
-    const limits = { bytes: WIDE * 16, missRows: matches('alpha') - 1 };
+    const limits = { bytes: WIDE * 16, work: matches('alpha') - 1 };
     expect(readsPerCall([['alpha'], ['alpha'], ['beta', 'alpha']], limits)).toEqual([
       [1, false],
       [0, false],
@@ -167,26 +167,23 @@ describe('FTS phrase rows kept on a connection', () => {
   it('keeps the marks of too-common phrases in the byte budget, phrase text charged, so many of them stay under the cap', () => {
     const words = VOCAB.filter((word) => matches(word) > 0).slice(0, 12);
     const mark = (word: string): number => 128 + ftsPhrase(word).length * 2;
-    const limits = { bytes: 3 * Math.max(...words.map(mark)), missRows: 0 };
+    const limits = { bytes: 3 * Math.max(...words.map(mark)), work: 0 };
     expect(words).toHaveLength(12);
     const calls = [...words, ...words].map((word) => [word]);
     expect(readsPerCall(calls, limits)).toEqual(calls.map(() => [1, false]));
   });
 
-  it('missed phrases past the budget of one call take the whole-query sort, and the phrases read stay for the next call', () => {
-    const limits = { bytes: WIDE * 16, missRows: Math.max(matches('gamma'), matches('delta')) };
-    expect(matches('gamma') + matches('delta')).toBeGreaterThan(limits.missRows);
+  it('a query whose postings pass the work budget takes the whole-query sort, and the phrases read stay for the next call', () => {
+    const limits = { bytes: WIDE * 16, work: Math.max(matches('gamma'), matches('delta')) };
+    expect(matches('gamma') + matches('delta')).toBeGreaterThan(limits.work);
     expect(
-      readsPerCall(
-        [
-          ['gamma', 'delta'],
-          ['gamma', 'delta'],
-        ],
-        limits,
-      ),
+      readsPerCall([['gamma', 'delta'], ['gamma', 'delta'], ['gamma', 'delta'], ['gamma'], ['delta']], limits),
     ).toEqual([
       [2, false],
-      [1, true],
+      [1, false],
+      [0, false],
+      [0, false],
+      [0, false],
     ]);
   });
 });
