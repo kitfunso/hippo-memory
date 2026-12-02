@@ -27,9 +27,13 @@ describe('parseArgs: --flag=value (glued form)', () => {
     expect(flags['budget']).toBe('1500');
   });
 
-  it('case 3: --reason=a=b splits on the FIRST = only', () => {
-    const { flags } = parseArgs(argv('remember', '--reason=a=b'));
-    expect(flags['reason']).toBe('a=b');
+  it.each([
+    ['case 3: --reason=a=b splits on the FIRST = only', 'remember', '--reason=a=b', 'reason', 'a=b'],
+    ['case 8: --reason=--weird stores the literal value verbatim', 'remember', '--reason=--weird', 'reason', '--weird'],
+    ['case 12: --dry-run= (empty) stores an empty string, not boolean true', 'invalidate', '--dry-run=', 'dry-run', ''],
+  ] as const)('%s', (_title, command, arg, flagName, expected) => {
+    const { flags } = parseArgs(argv(command, arg));
+    expect(flags[flagName]).toBe(expected);
   });
 
   it('case 4: --tag=a --tag=b (both glued) collects an array', () => {
@@ -53,11 +57,6 @@ describe('parseArgs: --flag=value (glued form)', () => {
     expect(args).toEqual(['pattern']);
   });
 
-  it('case 8: --reason=--weird stores the literal value verbatim', () => {
-    const { flags } = parseArgs(argv('remember', '--reason=--weird'));
-    expect(flags['reason']).toBe('--weird');
-  });
-
   it('case 9: --tag=a --tag= keeps prior entries while recording the empty occurrence', () => {
     const trailing = parseArgs(argv('remember', '--tag=a', '--tag='));
     expect(trailing.flags['tag']).toEqual(['a']);
@@ -76,11 +75,6 @@ describe('parseArgs: --flag=value (glued form)', () => {
   it('case 11: --dry-run=false stores the raw string (parser stays total; the guard rejects it downstream)', () => {
     const { flags } = parseArgs(argv('invalidate', '--dry-run=false', 'X'));
     expect(flags['dry-run']).toBe('false');
-  });
-
-  it('case 12: --dry-run= (empty) stores an empty string, not boolean true', () => {
-    const { flags } = parseArgs(argv('invalidate', '--dry-run='));
-    expect(flags['dry-run']).toBe('');
   });
 
   it('case 13: --dry-run "REST API" (separated form) is unaffected - regression anchor', () => {

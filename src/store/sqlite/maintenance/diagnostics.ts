@@ -26,6 +26,25 @@ import { bound, type Bodies } from '../runtime/bound.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { META_KEY } from '../../../db/meta.js';
 
+const VERSIONED_TABLES = [
+  'customer_notes',
+  'decisions',
+  'policies',
+  'processes',
+  'project_briefs',
+  'skills',
+];
+
+function crossTenantSupersedes(db: DatabaseSyncLike): number {
+  const present = new Set(listTableNames(db));
+  return VERSIONED_TABLES.filter((table) => present.has(table)).reduce((sum, table) => {
+    const sql = `SELECT count(*) AS n FROM ${table} a JOIN ${table} b ON b.id = a.superseded_by
+      WHERE b.tenant_id IS NOT a.tenant_id`;
+    // SAFETY: the SELECT names one count column, n.
+    return sum + (cachedStatement(db, sql).get() as { n: number }).n;
+  }, 0);
+}
+
 function attempt<T>(read: () => T): Attempt<T> {
   try {
     return { ok: true, value: read() };
@@ -48,6 +67,7 @@ function storeHealth(db: DatabaseSyncLike, cutoffs: HealthCutoffs): StoreHealth 
     failures: attempt(() => countFailuresSince(db, cutoffs.since)),
     lastSleep: attempt(() => lastConsolidation(db)),
     compactions: attempt(() => compactionCounts(db, cutoffs.stuckBefore, cutoffs.transcriptFloor)),
+    crossTenantSupersedes: attempt(() => crossTenantSupersedes(db)),
   };
 }
 
