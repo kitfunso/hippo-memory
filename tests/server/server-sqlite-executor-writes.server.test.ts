@@ -570,6 +570,7 @@ function keyReadsTogether(inner: SqliteExecutor, count: number): SqliteExecutor 
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
 }

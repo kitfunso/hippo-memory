@@ -52,7 +52,7 @@ import type { RequestLimits } from '../../base/util/request-scope.js';
 import { assertTlsOrCleartextAllowed, createListener } from './tls.js';
 import { assertAddonRoutes, assertPublicJson } from './route-checks.js';
 import { answerRequest } from './failure-replies.js';
-import { sealedTurn } from './routes/context-prompt.js';
+import { wasSealedTurn } from './routes/context-prompt.js';
 import { bootLimiters } from './rate-limits.js';
 import type { RateLimiter } from './rate-limit.js';
 import {
@@ -443,6 +443,7 @@ function promptHookOf(
     storeDir: runtime.storeDir,
     globalRoot: runtime.globalRoot,
     storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
+    setUp: runtime.hookSetUp,
     host: runtime.host,
     builtInAuth: runtime.onHippoDb && opts.store === undefined,
     recall: recallPause(),
@@ -456,7 +457,9 @@ function acceptingServer(
   options: HandleRequestOptions,
 ): Server {
   return createListener(served.tls, (req, res) => {
-    if (!sealedTurn(req)) res.once('finish', runtime.afterResponse);
+    res.once('finish', () => {
+      if (!wasSealedTurn(req)) runtime.afterResponse();
+    });
     inflight.add(res);
     res.once('close', () => inflight.delete(res));
     const answer = (limits: RequestLimits): Promise<void> =>

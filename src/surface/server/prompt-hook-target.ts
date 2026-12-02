@@ -1,10 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HttpError } from '../../base/errors/http-errors.js';
+import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import {
+  type CorruptRegistry,
   listedWorkspaceEntries,
   normalizeWorkspace,
   workspaceRegistryPath,
@@ -26,6 +28,13 @@ const UNLISTED_STORE =
 
 const listedByRegistry = new Map<string, ListedFolders>();
 
+const SEALED_CORRUPT =
+  'is not a workspace registry; a read-only prompt leaves it as it is, and the next normal prompt sets it aside';
+
+const refuseCorrupt: CorruptRegistry = (registryPath, err) => {
+  throw new HttpError(409, `${registryPath} ${SEALED_CORRUPT}: ${errorMessage(err)}`);
+};
+
 function registryStamp(registry: string): string {
   const stat = fs.statSync(registry, { throwIfNoEntry: false });
   return stat === undefined ? 'missing' : `${stat.mtimeMs}:${stat.size}`;
@@ -40,23 +49,30 @@ function byFolderOf(entries: readonly string[]): ReadonlyMap<string, readonly st
   return byFolder;
 }
 
-function isListed(folder: string, globalRoot: string): boolean {
+function isListed(folder: string, globalRoot: string, sealed: boolean): boolean {
   const registry = workspaceRegistryPath(globalRoot);
   const stamp = registryStamp(registry);
   const known = listedByRegistry.get(registry);
   const fresh = known?.stamp === stamp ? known : undefined;
   const named = fresh?.byFolder.get(folder) ?? [];
   if (named.some((entry) => normalizeWorkspace(entry) === folder)) return true;
-  const entries = fresh?.entries ?? listedWorkspaceEntries(globalRoot);
+  const entries =
+    fresh?.entries ??
+    (sealed
+      ? listedWorkspaceEntries(globalRoot, refuseCorrupt)
+      : listedWorkspaceEntries(globalRoot));
   const byFolder = byFolderOf(entries);
   listedByRegistry.set(registry, { stamp, entries, byFolder });
   return byFolder.has(folder);
 }
 
-function listedStore(storeDir: string, globalRoot: string): string {
+function listedStore(storeDir: string, globalRoot: string, sealed: boolean): string {
   const real = realpathOrResolve(storeDir);
   const folder = path.dirname(real);
-  if (path.basename(real) === HIPPO_DIR && isListed(normalizeWorkspace(folder), globalRoot)) {
+  if (
+    path.basename(real) === HIPPO_DIR &&
+    isListed(normalizeWorkspace(folder), globalRoot, sealed)
+  ) {
     return real;
   }
   throw new HttpError(409, `${folder} ${UNLISTED_STORE}`);
@@ -72,13 +88,18 @@ function servedProject(project: string | null, servedDir: string, globalRoot: st
   throw new HttpError(403, `${OTHER_FOLDER} ${servedDir}`);
 }
 
-export function hookTarget(cwd: string, servedDir: string, globalRoot: string): HookTarget | null {
+export function hookTarget(
+  cwd: string,
+  servedDir: string,
+  globalRoot: string,
+  sealed: boolean,
+): HookTarget | null {
   const found = findHippoStoreDir(cwd);
   const project =
     found !== null && isInitialized(found) && realpathOrResolve(found) !== globalRoot
       ? found
       : null;
   if (servedDir !== globalRoot) return servedProject(project, servedDir, globalRoot);
-  if (project !== null) return { root: listedStore(project, globalRoot), globalRoot };
+  if (project !== null) return { root: listedStore(project, globalRoot, sealed), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

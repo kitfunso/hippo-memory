@@ -24,7 +24,12 @@ function loadWorkspaceRegistry(globalRoot: string): WorkspaceRegistry {
   return { version: 1, workspaces: [...new Set(workspaces)].sort() };
 }
 
-export function listedWorkspaceEntries(globalRoot: string): string[] {
+export type CorruptRegistry = <E>(registryPath: string, err: E) => void;
+
+export function listedWorkspaceEntries(
+  globalRoot: string,
+  onCorrupt: CorruptRegistry = setAsideCorruptRegistry,
+): string[] {
   const registryPath = workspaceRegistryPath(globalRoot);
   if (!fs.existsSync(registryPath)) return [];
 
@@ -50,7 +55,7 @@ export function listedWorkspaceEntries(globalRoot: string): string[] {
     }
     return strings;
   } catch (err) {
-    setAsideCorruptRegistry(registryPath, err);
+    onCorrupt(registryPath, err);
     return [];
   }
 }

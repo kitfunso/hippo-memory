@@ -380,6 +380,18 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(await contextOf(await turn(w, payload(moved, 's-4')))).toContain('the moved junction pin');
   });
 
+  it('x-hippo-read-only refuses a project while workspaces.json is corrupt and leaves the file for a normal turn', async () => {
+    const w = await world();
+    const cwd = project(w, 'corrupt-registry', undefined, false);
+    const registry = join(w.home, 'workspaces.json');
+    writeFileSync(registry, '{ not json');
+    const refused = await refusal(await turn(w, payload(cwd), { 'x-hippo-read-only': '1' }));
+    expect(refused).toEqual({ status: 409, text: expect.stringContaining('read-only prompt leaves it') });
+    expect(readFileSync(registry, 'utf8')).toBe('{ not json');
+    expect((await refusal(await turn(w, payload(cwd, 's-2')))).status).toBe(409);
+    expect(existsSync(registry)).toBe(false);
+  });
+
   it('a listed project whose empty hippo.db has legacy Markdown pins gets them on its first normal turn', async () => {
     const w = await world();
     const cwd = project(w, 'legacy-pins');

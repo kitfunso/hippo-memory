@@ -1,10 +1,17 @@
-import { unlinkSync } from 'node:fs';
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { adminActor } from '../../src/api/index.js';
+import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
+import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { sqliteStore } from '../../src/entry/store-kit.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { globalLink, legacyStore, savedOrigins } from '../_helpers/moved-global.js';
 import { serve } from '../_helpers/store-switch.js';
 import { trySymlink } from '../_helpers/symlink.js';
@@ -23,6 +30,51 @@ function keyOf(root: string): string {
     closeHippoDb(db);
   }
 }
+
+async function hookKeyOf(root: string): Promise<string> {
+  const ctx = apiCtx(root, 'default', adminActor('test'));
+  try {
+    return (await authCreateHookKey(ctx, { label: 'prompt-hook' })).plaintext;
+  } finally {
+    await ctx.store.close();
+  }
+}
+
+function legacyPinProject(label: string, home: string): string {
+  const { base } = makeStore(label);
+  registerWorkspace(home, base);
+  const row = { ...createMemory('the legacy markdown pin'), pinned: true };
+  mkdirSync(join(base, '.hippo', 'episodic'), { recursive: true });
+  writeFileSync(join(base, '.hippo', 'episodic', `${row.id}.md`), serializeEntry(row));
+  return base;
+}
+
+it('serve() sets up a supplied store-kit store project on a worker, so the event loop runs while that setup waits for a lock', async () => {
+  const home = makeRoot('supplied-setup-global');
+  vi.stubEnv('HIPPO_HOME', home);
+  const cwd = legacyPinProject('supplied-setup-project', home);
+  const key = await hookKeyOf(home);
+  const handle = await serve({ hippoRoot: home, store: sqliteStore(home), port: 0 });
+  const lock = new DatabaseSync(join(cwd, '.hippo', 'hippo.db'));
+  lock.exec('BEGIN IMMEDIATE');
+  const release = setTimeout(() => lock.exec('COMMIT'), 100);
+  try {
+    const res = await fetch(`${handle.url}/v1/context/prompt`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ session_id: 's-1', cwd, prompt: 'what next', hook_event_name: 'UserPromptSubmit' }),
+    });
+    const text = await res.text();
+    expect({ status: res.status, pinned: text.includes('the legacy markdown pin') }).toEqual({
+      status: 200,
+      pinned: true,
+    });
+  } finally {
+    clearTimeout(release);
+    lock.close();
+    await handle.stop();
+  }
+});
 
 it('serve() names a legacy row in a supplied store-kit store by the global folder it started with, after HIPPO_HOME moves', async ({
   skip,

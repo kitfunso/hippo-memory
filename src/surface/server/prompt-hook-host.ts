@@ -7,6 +7,7 @@ export interface PromptHookHost {
   readonly storeDir: string;
   readonly globalRoot: string;
   readonly storesAt: (root: string, limits?: RequestLimits) => HookStores;
+  readonly setUp: (root: string) => Promise<void>;
   readonly host: Host;
   readonly builtInAuth: boolean;
   readonly recall: RecallPause;

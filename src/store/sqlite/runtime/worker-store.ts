@@ -25,7 +25,8 @@ import {
   WORKER_OPS,
 } from './worker-ops.js';
 import { asHippoDb } from './hippo-db-stores.js';
-import { handlesOf, initStore } from './handles.js';
+import { handlesOf } from './handles.js';
+import type { SqliteStoreOptions } from './grant.js';
 import { realpathOfNearest } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
@@ -235,37 +236,75 @@ export function storeForRequest<S extends HippoStore>(store: S, limits: RequestL
   return markOffLoop(bound as S);
 }
 
+const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
+
 export interface GlobalStores {
   readonly open: (root: string) => HippoStore & StoreGroups;
   readonly close: () => Promise<void>;
 }
 
+export interface WriterStores extends GlobalStores {
+  readonly setUp: (root: string) => Promise<void>;
+}
+
+interface WorkerPoolStore {
+  readonly store: HippoStore & StoreGroups;
+  readonly executor: SqliteExecutor;
+}
+
+async function setUpOnWorker(dir: string, executorOpts: ExecutorOptions): Promise<void> {
+  const executor = createSqliteExecutor(dir, executorOpts);
+  try {
+    await executor.setUp();
+  } finally {
+    await executor.close();
+  }
+}
+
+function inProcessStores(executorOpts: ExecutorOptions, rules: SqliteStoreOptions): WriterStores {
+  const setUps = new Map<string, Promise<void>>();
+  return {
+    open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
+    setUp(root) {
+      const dir = realpathOfNearest(root);
+      const known = setUps.get(dir);
+      if (known !== undefined) return known;
+      const running = setUpOnWorker(dir, executorOpts);
+      setUps.set(dir, running);
+      running.catch(() => setUps.delete(dir));
+      return running;
+    },
+    close: async () => {
+      await Promise.allSettled(setUps.values());
+    },
+  };
+}
+
 /** On threads of their own when `served` answers from workers; each is built at first use, since
  * the global store can appear while the server runs. Beside any other store, a global one opens
  * on the server thread at the server's wait. */
-export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOptions): GlobalStores {
+export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOptions): WriterStores {
   const { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot };
-  if (!runsOffLoop(served)) {
-    return {
-      open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
-      close: async () => {},
-    };
-  }
-  const opened = new Map<string, HippoStore & StoreGroups>();
+  if (!runsOffLoop(served)) return inProcessStores(executorOpts, rules);
+  const opened = new Map<string, WorkerPoolStore>();
+  const poolAt = (root: string): WorkerPoolStore => {
+    const dir = realpathOfNearest(root);
+    const known = opened.get(dir);
+    if (known !== undefined) return known;
+    const idleStopMs = executorOpts.idleStopMs ?? VISITED_POOL_IDLE_STOP_MS;
+    const executor = createSqliteExecutor(dir, { ...executorOpts, idleStopMs });
+    const made = { store: workerSqliteStore(dir, executor, rules), executor };
+    opened.set(dir, made);
+    return made;
+  };
   return {
-    open(root) {
-      const dir = realpathOfNearest(root);
-      const known = opened.get(dir);
-      if (known !== undefined) return known;
-      const made = workerSqliteStore(dir, createSqliteExecutor(dir, executorOpts), rules);
-      opened.set(dir, made);
-      return made;
-    },
+    open: (root) => poolAt(root).store,
+    setUp: (root) => poolAt(root).executor.setUp(),
     async close() {
       const closing = [...opened.values()];
       opened.clear();
-      await Promise.all(closing.map((store) => store.close()));
+      await Promise.all(closing.map(({ store }) => store.close()));
     },
   };
 }
@@ -276,17 +315,8 @@ export function readerStoresFor(served: HippoStore, executorOpts: ExecutorOption
   const { strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
   const busyWaitMs = SERVER_DB_WAIT_MS;
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot, busyWaitMs };
-  const setUp = new Set<string>();
-  const setUpOnce = (root: string): void => {
-    if (runtime.sealed || setUp.has(root) || !existsSync(getHippoDbPath(root))) return;
-    initStore(root, { runtime: executorOpts.runtime, globalRoot, busyWaitMs });
-    setUp.add(root);
-  };
   return {
-    open: (root) => {
-      setUpOnce(root);
-      return sqliteStore(root, rules);
-    },
+    open: (root) => sqliteStore(root, rules),
     close: async () => runtime.closeNow(),
   };
 }

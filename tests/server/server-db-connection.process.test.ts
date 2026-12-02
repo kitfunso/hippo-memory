@@ -1,7 +1,7 @@
 // A running server keeps one store connection open, so a request's own close is never SQLite's last-connection close.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import type { ServerHandle } from '../../src/server.js';
@@ -14,6 +14,8 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { adminActor } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -24,10 +26,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function post(handle: ServerHandle, content: string): Promise<number> {
+async function post(handle: ServerHandle, content: string, headers: Record<string, string> = {}): Promise<number> {
   const res = await fetch(`${handle.url}/v1/memories`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', connection: 'close' },
+    headers: { 'content-type': 'application/json', connection: 'close', ...headers },
     body: JSON.stringify({ content, kind: 'distilled' }),
   });
   await res.text();
@@ -40,6 +42,40 @@ async function hookKey(root: string): Promise<string> {
     return (await authCreateHookKey(ctx, { label: 'prompt-hook' })).plaintext;
   } finally {
     await ctx.store.close();
+  }
+}
+
+async function promptTurn(
+  handle: ServerHandle,
+  turn: { key: string; cwd: string; session: string },
+  headers: Record<string, string> = {},
+): Promise<number> {
+  const res = await fetch(`${handle.url}/v1/context/prompt`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${turn.key}`, 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({
+      session_id: turn.session,
+      cwd: turn.cwd,
+      prompt: 'what next',
+      hook_event_name: 'UserPromptSubmit',
+    }),
+  });
+  await res.text();
+  return res.status;
+}
+
+function writeLegacyPin(root: string, content: string): void {
+  const row = { ...createMemory(content), pinned: true };
+  mkdirSync(join(root, 'episodic'), { recursive: true });
+  writeFileSync(join(root, 'episodic', `${row.id}.md`), serializeEntry(row));
+}
+
+function memoryRows(root: string): number {
+  const db = openHippoDb(root);
+  try {
+    return (db.prepare('SELECT COUNT(*) AS n FROM memories').get() as { n: number }).n;
+  } finally {
+    closeHippoDb(db);
   }
 }
 
@@ -96,16 +132,67 @@ describe.skipIf(needsHippoDb('lock'))('hippo serve store connection', () => {
       const key = await hookKey(root);
       const statuses: number[] = [];
       for (const session of ['ro-1', 'ro-2']) {
-        const res = await fetch(`${handle.url}/v1/context/prompt`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-hippo-read-only': '1' },
-          body: JSON.stringify({ session_id: session, cwd, prompt: 'what next', hook_event_name: 'UserPromptSubmit' }),
-        });
-        await res.text();
-        statuses.push(res.status);
+        statuses.push(await promptTurn(handle, { key, cwd, session }, { 'x-hippo-read-only': '1' }));
       }
       expect(statuses).toEqual([204, 204]);
       expect(['-wal', '-shm'].map((end) => existsSync(join(root, `hippo.db${end}`)))).toEqual([false, false]);
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it('runs a HIPPO_READ_ONLY server prompt turn sealed, and holds no store made after start', async () => {
+    const root = makeRoot('srv-conn-env-ro', { init: false });
+    const cwd = makeRoot('srv-conn-env-ro-cwd', { init: false });
+    dirs.push(root, cwd);
+    vi.stubEnv('HIPPO_HOME', root);
+    const handle = await serveKeyed({ hippoRoot: root, port: 0 });
+    try {
+      initTestStore(root);
+      const key = await hookKey(root);
+      vi.stubEnv('HIPPO_READ_ONLY', '1');
+      const statuses = [await promptTurn(handle, { key, cwd, session: 'env-1' })];
+      statuses.push(await promptTurn(handle, { key, cwd, session: 'env-2' }));
+      expect(statuses).toEqual([204, 204]);
+      expect(['-wal', '-shm'].map((end) => existsSync(join(root, `hippo.db${end}`)))).toEqual([false, false]);
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it('holds a store made after start by writes that carry x-hippo-read-only, a header only the prompt route reads', async () => {
+    const root = makeRoot('srv-conn-ro-write', { init: false });
+    const other = makeRoot('srv-conn-ro-write-limit');
+    dirs.push(root, other);
+    const inlineLimit = inlineCheckpointPages(other);
+    const filler = 'x'.repeat(inlineLimit * 160);
+    const handle = await serveKeyed({ hippoRoot: root, port: 0, rateLimits: { perAddress: 'off' } });
+    try {
+      for (let n = 0; n < 16; n++) {
+        expect(await post(handle, `runbook step ${n} ${filler}`, { 'x-hippo-read-only': '1' })).toBe(200);
+      }
+      expect(statSync(join(root, 'hippo.db-wal')).size / 4096).toBeGreaterThan(2 * inlineLimit);
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it('looks up a prompt turn key without setting up the store, and sets it up once the key is accepted', async () => {
+    const root = makeRoot('srv-conn-key', { init: false });
+    const cwd = makeRoot('srv-conn-key-cwd', { init: false });
+    dirs.push(root, cwd);
+    vi.stubEnv('HIPPO_HOME', root);
+    const handle = await serveKeyed({ hippoRoot: root, port: 0 });
+    try {
+      initTestStore(root);
+      const key = await hookKey(root);
+      writeLegacyPin(root, 'the legacy markdown pin');
+      const wrong = `${key.slice(0, -1)}${key.endsWith('a') ? 'b' : 'a'}`;
+      const refused = await promptTurn(handle, { key: wrong, cwd, session: 'key-1' });
+      const before = memoryRows(root);
+      const accepted = await promptTurn(handle, { key, cwd, session: 'key-2' });
+      const seen = { refused, before, accepted, after: memoryRows(root) };
+      expect(seen).toEqual({ refused: 401, before: 0, accepted: 200, after: 1 });
     } finally {
       await handle.stop();
     }

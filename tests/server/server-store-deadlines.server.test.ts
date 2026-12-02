@@ -75,6 +75,7 @@ function watched(inner: SqliteExecutor) {
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
   const sent = (op: string, times: number): Promise<void> =>

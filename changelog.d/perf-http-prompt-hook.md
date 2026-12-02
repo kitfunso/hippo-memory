@@ -8,7 +8,9 @@
 
 - **A CLI command resolves `HIPPO_HOME` to its real folder once, when it starts, and uses that folder for every global store read and write.** `--global` on `import`, `failures`, `doctor`, `support-bundle`, `recall`, `sleep` and the other verbs, the agent memory passes and the store options all take that one folder. A link that moves while a command runs no longer splits its writes across two stores. The paths the command prints name that real folder.
 
-- **A server's prompt hook readers import a project's legacy Markdown notes into an empty `hippo.db` before the first normal turn reads it**, as `openStore()` does, so the pins of such a project come on that turn. A read-only turn still changes no store file.
+- **A normal prompt turn sets up its store on a worker thread after the key and the folder pass, before its first read.** The setup is the one the server's own writer runs: it imports a project's legacy Markdown notes into an empty `hippo.db`, as `openStore()` does, so the pins of such a project come on that turn. A store passed to `serve()` gets the same setup on a one-off worker, so the event loop keeps answering while it waits for a lock. The key lookup only reads, and a read-only turn sets up nothing.
+
+- **A server stops the threads of a project or global store pool that has had no call for 30 minutes**, and starts them again on the next call, so a long-running server that serves many projects does not keep every pool open.
 
 - **The prompt hook route resolves each `workspaces.json` entry that is a link when it checks a folder**, so a moved link lists its new target and stops listing the old one without a registry edit or a restart.
 
@@ -16,6 +18,8 @@
 
 - **`serve()` with a supplied `sqliteStore` built through a link pins the store's real folder at start.** Before, a moved link sent the key check to the new target while the routes still read the old store, so a key of one store could open another.
 
-- **A read-only prompt turn checks its key on the sealed reader and makes the server hold no new connection.** Before, a store made after start got `-wal` and `-shm` files and a held write connection from a read-only turn.
+- **A read-only prompt turn checks its key on the sealed reader and makes the server hold no new connection.** A turn is read-only by its `x-hippo-read-only` header or by `HIPPO_READ_ONLY` on the server. Before, a store made after start got `-wal` and `-shm` files and a held write connection from a read-only turn. Other routes ignore the header and hold the store as before.
+
+- **A read-only prompt turn never sets a malformed `workspaces.json` aside.** It answers 409 and leaves the file as it is; the next normal turn moves it.
 
 - **A `keyGrants` hook cannot give a member key the prompt hook audience.** The server drops `route:context-prompt` from the scopes a hook adds, so a member key keeps its routes and the prompt route still refuses it.
