@@ -3,7 +3,7 @@ import type { DatabaseSyncLike } from '../../src/db/index.js';
 import { cachedStatement } from '../../src/db/statement-cache.js';
 import { arr, both, forAll, int, map, oneOf, str, type Gen } from './property.js';
 import { insertSql, layoutOf, Seeder, whereKey, type Row } from './schema-fill.js';
-import { attempt, type SqlParam } from './schema-stores.js';
+import { attempt, rolledBack, type SqlParam } from './schema-stores.js';
 import { derived, given, product, updateOf, type TriggerModel, type Write } from './trigger-model.js';
 
 type TextOp =
@@ -72,8 +72,26 @@ function runCached(db: DatabaseSyncLike, sql: string, values: readonly SqlParam[
   }
 }
 
-function checkWrite(db: DatabaseSyncLike, steps: readonly TextOp[], sql: string, values: readonly SqlParam[]): void {
-  const write = runCached(db, sql, values);
+function holds(db: DatabaseSyncLike, key: Row, values: Row): boolean {
+  const where = whereKey(layoutOf(db, 'memories'), key);
+  const named = [...values.keys()].map((name) => ` AND "${name}" IS ?`).join('');
+  // SAFETY: the SELECT names one count column, n.
+  const found = cachedStatement(db, `SELECT count(*) AS n FROM main.memories WHERE ${where.sql}${named}`).get(
+    ...where.values,
+    ...values.values(),
+  ) as { n: number };
+  return found.n === 1;
+}
+
+function checkWrite(
+  db: DatabaseSyncLike,
+  steps: readonly TextOp[],
+  sql: string,
+  values: readonly SqlParam[],
+  readBack: () => boolean,
+): void {
+  const ran = runCached(db, sql, values);
+  const write = { error: ran.error, landed: ran.error === null && ran.landed && readBack() };
   if (write.error !== null || !write.landed) {
     expect({ steps, write }).toEqual({ steps, write: { error: null, landed: true } });
   }
@@ -103,12 +121,12 @@ function holding(fixture: Live, live: Live, column: Column, probe: string): numb
   return out.sort((a, b) => a - b);
 }
 
-function checkIndex(db: DatabaseSyncLike, path: Path, probes: readonly Probe[]): void {
+function checkIndex(db: DatabaseSyncLike, path: Path, gone: readonly Probe[]): void {
   const { steps } = path;
   const { error: integrity } = runCached(db, INTEGRITY_SQL);
   if (integrity !== null) expect({ steps, integrity }).toEqual({ steps, integrity: null });
   const seen = new Set<string>();
-  for (const [column, probe] of probes) {
+  for (const [column, probe] of [...gone, ...path.live.flatMap(rowProbes)]) {
     const key = `${column}\0${probe}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -139,10 +157,11 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
       steps,
       insertSql(layout),
       layout.columns.map((c) => row.get(c.name) ?? null),
+      () => holds(db, row, row),
     );
     row.set('rowid', rowidOf(db, row.get('id')!));
     const next: Path = { steps, live: [...path.live, row], fixture: path.fixture };
-    checkIndex(db, next, rowProbes(row));
+    checkIndex(db, next, []);
     return next;
   }
   const index = step.at % Math.max(path.live.length, 1);
@@ -150,7 +169,7 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
   if (row === undefined) return { steps, live: path.live, fixture: path.fixture };
   const oldProbes = rowProbes(row);
   if (step.op === 'delete') {
-    checkWrite(db, steps, 'DELETE FROM main.memories WHERE id = ?', [row.get('id')!]);
+    checkWrite(db, steps, 'DELETE FROM main.memories WHERE id = ?', [row.get('id')!], () => true);
     const next: Path = { steps, live: path.live.filter((_, kept) => kept !== index), fixture: path.fixture };
     checkIndex(db, next, oldProbes);
     return next;
@@ -163,11 +182,17 @@ function applyText(db: DatabaseSyncLike, seeder: Seeder, path: Path, step: TextO
   if (step.op === 'same') set.set('content', row.get('content')!);
   const where = whereKey(layoutOf(db, 'memories'), row);
   const names = [...set.keys()].map((name) => `"${name}" = ?`).join(', ');
-  checkWrite(db, steps, `UPDATE main."memories" SET ${names} WHERE ${where.sql}`, [...set.values(), ...where.values]);
+  checkWrite(
+    db,
+    steps,
+    `UPDATE main."memories" SET ${names} WHERE ${where.sql}`,
+    [...set.values(), ...where.values],
+    () => holds(db, row, set),
+  );
   const updated = new Map(row);
   for (const [column, value] of set) updated.set(column, value);
   const next: Path = { steps, live: path.live.map((kept, i) => (i === index ? updated : kept)), fixture: path.fixture };
-  checkIndex(db, next, [...oldProbes, ...rowProbes(updated)]);
+  checkIndex(db, next, oldProbes);
   return next;
 }
 
@@ -218,21 +243,9 @@ export function trigramIndex(mix: Mix): TriggerModel {
     messages: [],
     drive: async (db) => {
       const start: Path = { steps: [], live: [], fixture: existing(db) };
-      db.exec('BEGIN');
-      try {
-        const visited = explore(db, new Seeder(db), start, names);
-        db.exec('SAVEPOINT sample');
-        await forAll(SAMPLE_SEED, SAMPLE_RUNS, drawn, (sequence) => {
-          try {
-            runSample(db, start, sequence);
-          } finally {
-            db.exec('ROLLBACK TO sample');
-          }
-        });
-        return { allowed: visited, raised: new Set() };
-      } finally {
-        db.exec('ROLLBACK');
-      }
+      const visited = rolledBack(db, () => explore(db, new Seeder(db), start, names));
+      await forAll(SAMPLE_SEED, SAMPLE_RUNS, drawn, (sequence) => rolledBack(db, () => runSample(db, start, sequence)));
+      return { allowed: visited, raised: new Set() };
     },
   };
 }
