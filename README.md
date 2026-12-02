@@ -70,7 +70,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 | **Recall** | Keyword search with no model or network call, and `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
 | **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
-| **Dashboard** | Memory health by project, on localhost. | `hippo dashboard` |
+| **Dashboard** | Memory health by project and a Lessons tab, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
 | **Import** | Brings in the notes your agents already keep, unchanged. | `hippo import --agents` |
@@ -177,7 +177,14 @@ You, your team and your platform lead read the same store.
 | Grok Bot, Muse app | a key and an HTTPS tunnel: [integrations/grok-bot-and-muse.md](integrations/grok-bot-and-muse.md) |
 | Any MCP client | `hippo mcp`, 13 tools |
 
-`hippo dashboard` opens a local page with each project's memory health.
+`hippo dashboard` opens a local page with each project's memory
+health, and a Lessons tab: what your agents learned this week, where
+each lesson came from, how often it was recalled, and buttons to
+pin or forget it.
+
+To browse the markdown copy, open the `.hippo/` folder as a vault in
+Obsidian. Each memory's fields show as properties. Hippo rewrites
+these files, so an edit in Obsidian does not reach the store.
 
 ---
 
@@ -1116,7 +1123,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Flush working memory (session end) |
-| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, and the card board); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
+| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board and lessons); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |

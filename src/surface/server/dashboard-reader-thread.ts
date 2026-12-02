@@ -5,6 +5,7 @@ import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { adminActor } from '../../api/index.js';
 import { dashboardDetailAfterWrite, dashboardMemoryDetail } from '../../api/dashboard/detail.js';
 import { buildOverview, buildProjectDetail } from '../../api/dashboard/overview.js';
+import { buildLessons } from '../../api/dashboard/lessons.js';
 import { buildMemoryPage, buildSearch } from '../../api/dashboard/queries.js';
 import { createSnapshotClock } from '../../api/dashboard/snapshot-clock.js';
 import type { Context } from '../../api/types.js';
@@ -39,13 +40,10 @@ function readerStore(
 function serveReads(port: MessagePort, { hippoRoot, tenantId }: ReaderInit): void {
   const loadConfig = configReader(envRuntimeSettings);
   const infra = rootInfra();
-  // Set from each call, so each read is dated and aged by the clocks the server read when the
-  // request came in.
   const clock = { nowMs: 0, wallMs: 0 };
   const { store, view } = readerStore(hippoRoot, clock);
   const { reads } = view;
   const stamp = (fresh: boolean) => view.clock.at(tenantId, fresh);
-  // A fresh Context per call, so a config edit shows on the next request.
   const context = (): Context => ({
     tenantId,
     actor: adminActor(DASHBOARD_ACTOR),
@@ -64,6 +62,8 @@ function serveReads(port: MessagePort, { hippoRoot, tenantId }: ReaderInit): voi
         return buildMemoryPage(reads, await stamp(fresh), call.key, call.query);
       case 'search':
         return buildSearch(reads, await stamp(fresh), call.text);
+      case 'lessons':
+        return buildLessons(reads, await stamp(fresh), call.query);
       case 'memory':
         return dashboardMemoryDetail(context(), view, call.memoryId, { fresh, nowMs: call.nowMs });
       case 'written':

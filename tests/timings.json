@@ -458,6 +458,7 @@
   "tests/dashboard/dashboard-failure-log.server.test.ts": 1671,
   "tests/dashboard/dashboard-json-golden.server.test.ts": 2796,
   "tests/dashboard/dashboard-json-pin.server.test.ts": 7899,
+  "tests/dashboard/dashboard-lessons.server.test.ts": 5810,
   "tests/dashboard/dashboard-list-filters.server.test.ts": 2715,
   "tests/dashboard/dashboard-listener.process.test.ts": 4629,
   "tests/dashboard/dashboard-local-token.server.test.ts": 7893,
