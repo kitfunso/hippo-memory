@@ -6,7 +6,6 @@ import { REPO, readmeComparison, readmeFaq } from './readme';
 
 export { REPO };
 
-// The sync check keeps these two README-shared lines on the site; they postdate the Sep 28 wording.
 export const enterprise = {
   availability: 'Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work.',
 } as const;
