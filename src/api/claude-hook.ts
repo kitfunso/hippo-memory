@@ -135,9 +135,13 @@ function inSessionOrder<T>(
 ): Promise<T> {
   const { sessionTurns } = turn;
   const id = session.payloadSessionId;
+  const stillWanted = (): Promise<T> => {
+    ctx.signal?.throwIfAborted();
+    return job();
+  };
   return sessionTurns === undefined || id === undefined
     ? job()
-    : sessionTurns.run(`${ctx.tenantId}\0${id}`, job);
+    : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted);
 }
 
 function earlyLastSent(
