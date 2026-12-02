@@ -1,28 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fakeBenchRepo } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 const PAIRS = resolve('benchmarks/speed/http-prompt-hook-pairs.mjs');
 const SLOW_IMPORT = 'await new Promise((done) => setTimeout(done, 1500));\nthrow new Error("fake build");\n';
-const FAKE_DIST = {
-  'api/index.js': `export const authCreateHookKey = 0;\n${SLOW_IMPORT}`,
-  'base/rank/prompt-recall.js': 'export const promptSearchTerms = 0;\n',
-  'surface/cli/api-context.js': 'export const cliApiContext = 0;\n',
-  'host/workspace-registry.js': 'export const registerWorkspace = 0;\n',
-} satisfies Record<string, string>;
 
-function fakeRepo(root: string, name: string): string {
-  const repo = join(root, name);
-  mkdirSync(join(repo, 'benchmarks', 'speed'), { recursive: true });
-  writeFileSync(join(repo, 'package.json'), '{"type":"module"}');
-  for (const [file, text] of Object.entries(FAKE_DIST)) {
-    mkdirSync(join(repo, 'dist', file, '..'), { recursive: true });
-    writeFileSync(join(repo, 'dist', file), text);
-  }
-  return repo;
+function slowBuild(root: string, name: string): string {
+  return fakeBenchRepo(root, name, { firstImportTail: SLOW_IMPORT });
 }
 
 function typeperfThatExitsAtOnce(root: string): string {
@@ -46,7 +34,7 @@ describe.skipIf(process.platform !== 'win32')('http-prompt-hook-pairs CPU meter'
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
     const ran = spawnSync(
       process.execPath,
-      [PAIRS, fakeRepo(root, 'base'), fakeRepo(root, 'head'), join(root, 'stores'), '1', '1'],
+      [PAIRS, slowBuild(root, 'base'), slowBuild(root, 'head'), join(root, 'stores'), '1', '1'],
       {
         env: { ...process.env, [pathKey]: `${bin};${process.env[pathKey] ?? ''}` },
         encoding: 'utf8',
