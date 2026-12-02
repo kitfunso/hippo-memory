@@ -8,6 +8,7 @@ import { copyOut, grading, keyOf, lessonOf, readGrading, regrade, rowFor, rowsOf
 import { evidenceOf } from '../../scripts/token-eval/regrade.mjs';
 import { parseZ0Records } from '../../scripts/token-eval/z0-records.mjs';
 import { runCli as analyze } from '../../scripts/token-eval/z0-analyze.mjs';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -24,6 +25,9 @@ describe('z0-regrade resume, guards and post-fix', () => {
   beforeAll(async () => {
     shared = await sharedRun('regrade-resume');
   }, 600_000);
+
+  restubBeforeEach('HOME', 'USERPROFILE', 'APPDATA', 'HIPPO_HOME', 'FAKE_CLAUDE_LOG', 'Z0_TOGGLE', 'Z0_ENV_DUMP_DIR', 'CLAUDE_CODE_OAUTH_TOKEN');
+
   afterAll(() => {
     cleanup();
   });

@@ -21,7 +21,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
   removeDir(env.cwd);
 });
 

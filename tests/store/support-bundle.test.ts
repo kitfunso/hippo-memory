@@ -47,10 +47,6 @@ const supportBundleOptions = <
 
 pinClock();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const dirs: string[] = [];
 
 afterEach(() => {

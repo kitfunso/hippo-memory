@@ -31,7 +31,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 const signatureOf = (ts: string, body: string): string =>

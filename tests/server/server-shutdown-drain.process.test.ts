@@ -95,7 +95,6 @@ async function promotedOnServer(embeddings: HashedEmbeddings, fault: EmbeddingFa
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 

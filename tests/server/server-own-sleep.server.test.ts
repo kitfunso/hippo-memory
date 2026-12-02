@@ -34,7 +34,6 @@ describe('serve({ sleep }) on a store the hippo.db sleep child does not serve', 
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
   });
 
   const findApiKey: HippoStore['findApiKey'] = async (keyId) => (keyId === admin.keyId ? admin.record : null);

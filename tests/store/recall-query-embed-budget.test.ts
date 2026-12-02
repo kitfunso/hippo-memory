@@ -92,7 +92,6 @@ afterEach(() => {
   embeddings.setStatus(200);
   embeddings.setFault(null);
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 describe("a recall's query embedding", () => {

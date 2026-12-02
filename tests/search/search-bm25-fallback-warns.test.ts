@@ -9,10 +9,6 @@ import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const KEY_ENV = 'OPENAI_API_KEY';
 let root: string;
 let stderrSpy: MockInstance<typeof process.stderr.write>;

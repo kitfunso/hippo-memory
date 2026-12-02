@@ -38,7 +38,6 @@ describe('goal recall log and retrieval policy failure paths', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
     rmSync(env.cwd, { recursive: true, force: true });
   });
 

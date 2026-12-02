@@ -10,10 +10,6 @@ import { copyToGlobal, writeEntry, loadAllEntries } from '../_helpers/root-forms
 import { removeDir } from '../_helpers/remove-dir.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

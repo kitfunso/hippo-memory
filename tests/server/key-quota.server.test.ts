@@ -47,7 +47,6 @@ afterEach(async () => {
   stop = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
 

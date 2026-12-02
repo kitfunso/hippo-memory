@@ -30,10 +30,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function sha256(file: string): string {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }

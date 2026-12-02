@@ -5,7 +5,7 @@
     "files": ["src/store/sqlite/sessions/sessions.ts"],
     "owner": "tests/store/working-memory-buffer.test.ts",
     "assertion": "keeps the highest importance and the newest of equal importance at any clock tie",
-    "failure": "to deeply equal",
+    "failure": "] to deeply equal [",
     "build": "none"
   },
   {
@@ -140,7 +140,7 @@
     "files": ["src/store/sqlite/records/object-writes.ts"],
     "owner": "tests/store/decisions-store.test.ts",
     "assertion": "a save weakens the replaced and the named memory with it, or refuses whole when the name is not held, for any saves",
-    "failure": "to deeply equal { stale: [",
+    "failure": "to deeply equal { stale:",
     "build": "none"
   },
   {

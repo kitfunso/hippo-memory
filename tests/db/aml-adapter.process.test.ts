@@ -19,6 +19,7 @@ import { serve, type ServerHandle } from '../../src/server.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { makeStore } from '../_helpers/make-root.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -420,6 +421,8 @@ describe('rate-limit key forwarding and status pass-through', () => {
     rlAdapterHandle = await spawnAdapter(rlHippoHandle.port);
     rlBaseUrl = rlAdapterHandle.baseUrl;
   });
+
+  restubBeforeEach('HIPPO_CLIENT_IP_HEADER', 'HIPPO_TRUSTED_PROXIES', 'HIPPO_V1_RPS');
 
   afterAll(async () => {
     stopAdapter(rlAdapterHandle);

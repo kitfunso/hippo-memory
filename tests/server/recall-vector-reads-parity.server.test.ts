@@ -243,7 +243,6 @@ beforeEach(() => {
 
 afterEach(() => {
   embeddings.setStatus(200);
-  vi.unstubAllEnvs();
 });
 
 describe.skipIf(needsHippoDb('parity'))('recall through the vector reads of a port-only store', () => {

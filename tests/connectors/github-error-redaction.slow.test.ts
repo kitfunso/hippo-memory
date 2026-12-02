@@ -176,7 +176,6 @@ describe('a GitHub reply that echoes the token', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 

@@ -19,10 +19,6 @@ import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 async function seedBaserate(home: string): Promise<void> {
   for (const [est, act] of [
     [2, 4],

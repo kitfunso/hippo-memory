@@ -105,7 +105,6 @@ describe('hippo slack backfill through the CLI', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('files a private channel under slack:private and asks conversations.info before the history', async () => {

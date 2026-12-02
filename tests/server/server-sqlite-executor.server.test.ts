@@ -32,10 +32,6 @@ import { evalNow } from '../../src/infra/eval-switches.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const SAVE = 'objects.saveObject';
 
 afterEach(undoAll);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
@@ -78,10 +78,6 @@ beforeEach(() => {
   fs.mkdirSync(root, { recursive: true });
   initTestStore(root);
   seed();
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('lexical recall with grants', () => {

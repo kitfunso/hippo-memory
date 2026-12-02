@@ -39,7 +39,6 @@ const CONFIGURED = 730;
 const dirs: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 

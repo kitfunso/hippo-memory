@@ -20,9 +20,6 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { writeEntry, saveSessionHandoff } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const START = '<!-- hippo:start -->';
 const END = '<!-- hippo:end -->';
 const EM_DASH = String.fromCodePoint(0x2014);

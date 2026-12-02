@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
 import { fetchRouter, json, makeDetail, makeOverview, makeProject, stubPhone } from "./testing/fixtures";
+import { lessonsHandler, makeLesson } from "./testing/lessons";
 
 const hippo = makeProject("hippo", { live: 500, atRisk: 50 });
 const mure = makeProject("mure", { live: 200, atRisk: 4 });
@@ -290,5 +291,66 @@ describe("App: Board", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Memory health" }));
     expect(await screen.findByText("Total memories")).toBeInTheDocument();
     expect(window.location.hash).toBe("#/");
+  });
+});
+
+describe("App: Lessons", () => {
+  const lessons = () => [makeLesson("m1"), makeLesson("m2", { origin: "mistake", cameBack: { times: 2, sessions: 1 } })];
+
+  it("#/lessons opens with the h1 first in main, one Refresh, no Breadcrumb, no search and no overview read", async () => {
+    window.history.replaceState(null, "", "#/lessons");
+    const { stub, calls } = fetchRouter({ "/api/lessons": lessonsHandler(lessons) });
+    vi.stubGlobal("fetch", stub);
+    render(<App />);
+
+    expect(await screen.findByText("lesson m1")).toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(main.firstElementChild?.tagName).toBe("H1");
+    expect(screen.getByRole("heading", { level: 1, name: "Lessons" })).toBe(main.firstElementChild);
+    expect(screen.getAllByRole("button", { name: /^refresh/i })).toHaveLength(1);
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Search memories" })).toBeNull();
+    expect(screen.queryByText(/^Updated /)).toBeNull();
+    expect(screen.getByRole("radio", { name: "Lessons" })).toHaveAttribute("aria-checked", "true");
+    expect(calls.filter((c) => c.startsWith("/api/overview"))).toEqual([]);
+    expect(calls).toEqual(["/api/lessons?days=7&origins=rule%2Cmistake%2Cwritten%2Cteammate&limit=50"]);
+  });
+
+  it("the Lessons radio opens the view, and ArrowRight from it wraps to Health", async () => {
+    const { stub } = fetchRouter({
+      "/api/overview": () => json(makeOverview([hippo])),
+      "/api/lessons": lessonsHandler(lessons),
+    });
+    vi.stubGlobal("fetch", stub);
+    render(<App />);
+    await screen.findByText("Total memories");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Lessons" }));
+    expect(await screen.findByText("lesson m1")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/lessons");
+
+    const radio = screen.getByRole("radio", { name: "Lessons" });
+    radio.focus();
+    fireEvent.keyDown(radio, { key: "ArrowRight" });
+    await waitFor(() => expect(window.location.hash).toBe("#/"));
+    expect(screen.getByRole("radio", { name: "Memory health" })).toHaveFocus();
+    expect(await screen.findByText("Total memories")).toBeInTheDocument();
+  });
+
+  it("ArrowRight on the Health radio goes to the Board and stays there", async () => {
+    const { stub } = fetchRouter({
+      "/api/overview": () => json(makeOverview([hippo])),
+      "/api/cards": () => json({ cards: [] }),
+    });
+    vi.stubGlobal("fetch", stub);
+    render(<App />);
+    await screen.findByText("Total memories");
+
+    const health = screen.getByRole("radio", { name: "Memory health" });
+    health.focus();
+    fireEvent.keyDown(health, { key: "ArrowRight" });
+    await waitFor(() => expect(window.location.hash).toBe("#/board"));
+    expect(await screen.findByText("no cards yet")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Card board" })).toHaveFocus();
   });
 });

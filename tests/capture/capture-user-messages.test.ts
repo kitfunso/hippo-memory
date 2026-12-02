@@ -1,7 +1,7 @@
 // Session capture saves each message the person types as a raw row, so a fact told in chat can be recalled later.
 // Real SQLite stores in tmp dirs, no mocks.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCapture, type CaptureOptions } from '../../src/surface/capture/command.js';
@@ -54,10 +54,6 @@ describe('capture saves what the person types', () => {
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
     ctx = apiCtx(root, 'default', { subject: 'cli', role: 'admin' });
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('saves each user turn whole, as a raw row with its owner, session and source', async () => {

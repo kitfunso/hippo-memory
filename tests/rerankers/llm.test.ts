@@ -9,10 +9,6 @@ import type { SearchResult } from '../../src/base/rank/search-types.js';
 
 const getReranker = realRerankers();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // The instance the registry serves, whose outage state lasts the process.
 const llmReranker = getReranker('llm')!;
 

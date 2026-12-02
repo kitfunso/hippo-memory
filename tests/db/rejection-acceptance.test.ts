@@ -16,7 +16,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,10 +45,6 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 
 pinClock();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function ctx(hippoRoot: string, tenantId: string = 'default'): FullContext {
   return apiCtx(hippoRoot, tenantId, { subject: 'cli', role: 'admin' });

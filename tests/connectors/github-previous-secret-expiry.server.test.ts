@@ -28,7 +28,6 @@ afterEach(async () => {
   await handle?.stop();
   handle = undefined;
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 /** A fresh server, so each start reads the environment as it stands; the last one stops first. */

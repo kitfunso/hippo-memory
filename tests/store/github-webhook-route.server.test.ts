@@ -27,10 +27,6 @@ import {
   rowCount,
 } from '../_helpers/delivery-hold-triggers.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
   let handle: ServerHandle;

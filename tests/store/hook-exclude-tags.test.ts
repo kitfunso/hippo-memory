@@ -21,7 +21,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 const { writeEntry, apiCtx } = sessionPerTest();

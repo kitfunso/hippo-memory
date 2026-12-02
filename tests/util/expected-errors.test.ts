@@ -101,7 +101,6 @@ describe('what a failed reply or a damaged column leaves on stderr', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
   });
 
   const reply = (): ServerResponse => new ServerResponse(new IncomingMessage(new Socket()));

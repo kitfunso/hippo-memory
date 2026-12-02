@@ -30,10 +30,6 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const SECRET = 'shhh-test-secret';
 
 function sign(ts: string, body: string): string {

@@ -1,6 +1,6 @@
 // The api reads behind `hippo recall`, driven against a real temp store: budget fit, store origin, scoped continuity, JSON rows.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import { join } from 'node:path';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
@@ -120,10 +120,6 @@ beforeEach(() => {
   ].entries()) {
     writeEntry(hippoRoot, { ...createMemory(text), id: `mem_cli_${i}`, strength: 1 });
   }
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('fitRecall', () => {
