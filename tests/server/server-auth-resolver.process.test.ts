@@ -318,14 +318,12 @@ describe('auth resolver failure', () => {
 });
 
 describe('auth resolver sanitising', () => {
-  it('downgrades an unknown role to member', async () => {
-    await start(tokenResolver({ role: 'superuser' }));
-    expect((await get('/v1/quarantine', EXT)).status).toBe(403);
-  });
-
-  it('keeps an exact admin role', async () => {
-    await start(tokenResolver({ role: 'admin' }));
-    expect((await get('/v1/quarantine', EXT)).status).toBe(200);
+  it.each([
+    ['downgrades an unknown role to member', 'superuser', 403],
+    ['keeps an exact admin role', 'admin', 200],
+  ] as const)('%s', async (_title, role, expected) => {
+    await start(tokenResolver({ role }));
+    expect((await get('/v1/quarantine', EXT)).status).toBe(expected);
   });
 
   it.each(['', '   '])('rejects blank tenant %j', async (tenantId) => {

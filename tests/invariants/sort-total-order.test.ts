@@ -18,22 +18,27 @@ const IDS = ['m1', 'm1x', 'm2'];
 const CONTENTS = ['', 'a', 'a\u{10000}'];
 const STAMPS = ['2026-01-01T00:00:00Z', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00Z'];
 const NUMBERS = [1, 2, 10];
+const SCORES = [-7.25, -1.5, 0];
 
 type Dated = { created: string; id: string };
+type MaybeDated = { created: string; id: string | null };
 type Keyed = { created: string; content: string; id: string };
 type Positioned = { at: { at: string; id: string } };
 type Relation = { created_at: string; id: number };
 type Stamped = { ts: string; id: number };
 type Picked = { top_ord: number };
+type Scored = { score: number; rowid: number };
 type Order<T> = (a: T, b: T) => number;
 type Tuple = readonly number[];
 
 const dated = ([c, i]: Tuple): Dated => ({ created: CREATED[c!]!, id: IDS[i!]! });
+const nullFirstId = ([c, i]: Tuple): MaybeDated => ({ created: CREATED[c!]!, id: i === 0 ? null : IDS[i!]! });
 const keyed = ([c, k, i]: Tuple): Keyed => ({ created: CREATED[c!]!, content: CONTENTS[k!]!, id: IDS[i!]! });
 const positioned = ([c, i]: Tuple): Positioned => ({ at: { at: CREATED[c!]!, id: IDS[i!]! } });
 const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: NUMBERS[i!]! });
 const stamped = ([t, i]: Tuple): Stamped => ({ ts: STAMPS[t!]!, id: NUMBERS[i!]! });
 const picked = ([o]: Tuple): Picked => ({ top_ord: NUMBERS[o!]! });
+const scored = ([s, r]: Tuple): Scored => ({ score: SCORES[s!]!, rowid: NUMBERS[r!]! });
 const show = <T>(item: T): string => JSON.stringify(item);
 
 function distinctRows<T>(
@@ -50,6 +55,14 @@ function everyRow<T>(compare: Order<T>, make: (tuple: Tuple) => T, sizes: number
   return [...diagonalViolations(compare, grid, show), ...orderViolations(compare, grid, six.map(make), show)];
 }
 
+function withNullIds(compare: Order<MaybeDated>): string[] {
+  const late = product(TWO)
+    .map(nullFirstId)
+    .filter((row) => row.id !== null && compare({ ...row, id: null }, row) >= 0)
+    .map((row) => `${show({ ...row, id: null })} does not sort before ${show(row)}`);
+  return [...everyRow(compare, nullFirstId, TWO, SIX_OF_TWO_KEYS), ...late];
+}
+
 const SLEEP_SCANS = 'src/store/sqlite/consolidation/sleep-scans.ts';
 const GRAPH_READS = 'src/store/sqlite/graph/graph-reads.ts';
 const CANDIDATES = 'src/store/sqlite/recall/candidates.ts';
@@ -57,9 +70,10 @@ const CONFORMANCE = 'src/entry/store-conformance.ts';
 const ENTRY_MENTIONS = 'src/store/sqlite/entries/entry-mentions.ts';
 const ENTRY_READS = 'src/store/sqlite/entries/entry-reads.ts';
 const SEARCH_ROWS = 'src/store/sqlite/recall/search-rows.ts';
+const FTS_PHRASE = 'src/store/sqlite/recall/fts-phrase.ts';
 
 const SITES = new Map(
-  [ENTRY_MENTIONS, ENTRY_READS, SLEEP_SCANS, GRAPH_READS, CANDIDATES, CONFORMANCE, SEARCH_ROWS]
+  [ENTRY_MENTIONS, ENTRY_READS, SLEEP_SCANS, GRAPH_READS, CANDIDATES, CONFORMANCE, SEARCH_ROWS, FTS_PHRASE]
     .flatMap(sortsIn)
     .map((site) => [site.key, site]),
 );
@@ -67,7 +81,12 @@ const SITES = new Map(
 async function comparatorAt<T>(key: string, argument: string): Promise<Order<T>> {
   const site = SITES.get(key);
   expect(site?.argument).toBe(argument);
-  return sourceExpression<Order<T>>({ file: site!.file, argument: site!.argument!, local: site!.local });
+  return sourceExpression<Order<T>>({
+    file: site!.file,
+    argument: site!.argument!,
+    local: site!.local,
+    unsupported: site!.unsupported,
+  });
 }
 
 const ONE = [3];
@@ -99,10 +118,14 @@ const CASES = {
     ),
   'sort:src/entry/store-conformance.ts:ownRowsOf#1': async (key: string) =>
     everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
-  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) =>
-    everyRow(await comparatorAt<Dated>(key, 'byCreatedThenId'), dated, TWO, SIX_OF_TWO_KEYS),
+  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) => {
+    const compare = await comparatorAt<MaybeDated>(key, 'byCreatedThenId');
+    return [...everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS), ...withNullIds(compare)];
+  },
   'sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1': async (key: string) =>
     everyRow(await comparatorAt<Picked>(key, 'byPickOrder'), picked, ONE, product(ONE)),
+  'sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1': async (key: string) =>
+    everyRow(await comparatorAt<Scored>(key, 'byScoreThenRowid'), scored, TWO, SIX_OF_TWO_KEYS),
 } satisfies Record<string, (key: string) => Promise<string[]>>;
 
 describe('every sort comparator in src/store and src/entry is a total order on its grid', () => {
