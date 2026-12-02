@@ -70,7 +70,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 | **Recall** | Keyword search with no model or network call, and `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
 | **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
-| **Dashboard** | Memory health by project, on localhost. | `hippo dashboard` |
+| **Dashboard** | Memory health by project and a Lessons tab, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
 | **Import** | Brings in the notes your agents already keep, unchanged. | `hippo import --agents` |
