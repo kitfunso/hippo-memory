@@ -185,14 +185,10 @@ describe('ci-ok job', () => {
     expect(misnamed).toEqual([]);
   });
 
-  it('keeps the ci-ok name in ci.yml alone', () => {
+  it('keeps the text ci-ok out of every workflow but ci.yml, whatever its trigger or matrix', () => {
     const elsewhere = readdirSync('.github/workflows')
       .filter((file) => /\.ya?ml$/.test(file) && file !== 'ci.yml')
-      .flatMap((file) =>
-        Object.entries(readWorkflow(file).jobs ?? {})
-          .filter(([id, job]) => /^ci-ok\b/.test(id) || /^ci-ok\b/.test(job.name ?? ''))
-          .map(([id]) => `${file} ${id}`),
-      );
+      .filter((file) => readFileSync(join('.github/workflows', file), 'utf8').includes('ci-ok'));
     expect(elsewhere).toEqual([]);
   });
 
