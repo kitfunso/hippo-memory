@@ -486,19 +486,19 @@ jobs:
   ci-ok:
     if: always()
     needs: [checks, test, coverage, open-core, server-json, port-only, paths, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    strategy:
+      matrix:
+        event: ${{ fromJSON(github.event_name == 'pull_request' && '["pull_request"]' || '["other"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
     steps:
-      - name: Stop when a pull_request event carries no base commit
-        if: github.event_name == 'pull_request' && !github.event.pull_request.base.sha
-        run: echo "::error::This pull_request event has no base.sha, so ci-ok cannot check out the gate of the base branch. Re-run ci-ok." && exit 1
-      - name: Check out the gate of the base commit on a PR, and of master on a next/** push
+      - name: Check out the gate of the base commit on a PR into master, and of master on any other PR
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || (startsWith(github.ref, 'refs/heads/next/') && 'master') || github.sha }}
+          ref: ${{ github.event_name == 'pull_request' && (github.base_ref == 'master' && github.event.pull_request.base.sha || 'master') || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

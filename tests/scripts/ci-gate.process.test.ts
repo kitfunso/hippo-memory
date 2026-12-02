@@ -79,18 +79,20 @@ const PR_RUN: RunJob[] = [
   ['suite (${{ matrix.os }}, ${{ matrix.shard }})', 'skipped'],
   ['micro-eval', 'success'],
   ['coverage', 'success'],
-  ['ci-ok', null],
+  ['ci-ok (pull_request)', null],
 ].map(([name, conclusion]) => ({ name: String(name), conclusion }));
 
 const withLeg = (run: readonly RunJob[], name: string, conclusion: string | null): RunJob[] =>
   run.map((job) => (job.name === name ? { name, conclusion } : job));
 
-const certain = (names: readonly string[]): string[] => names.filter((name) => !name.endsWith('?') && name !== 'ci-ok');
+const baseOf = (name: string): string => name.replace(/\?$/, '').replace(/ \(.*\)$/, '');
+const certain = (names: readonly string[]): string[] =>
+  names.filter((name) => !name.endsWith('?') && baseOf(name) !== 'ci-ok');
 const pushNeeds = { ...allPass, 'windows-pr': { result: 'skipped' } };
 const pushRun: RunJob[] = [
   ...LEGS.other.map((name) => ({ name, conclusion: 'success' })),
   { name: 'windows-pr', conclusion: 'skipped' },
-  { name: 'ci-ok', conclusion: null },
+  { name: 'ci-ok (other)', conclusion: null },
 ];
 
 describe('ci-ok job', () => {
@@ -109,22 +111,29 @@ describe('ci-ok job', () => {
     expect(jobs['ci-ok']?.['continue-on-error']).toBeUndefined();
   });
 
-  it('checks out the gate of the base commit on a PR, and of master on a next/** push', () => {
+  it('checks out the gate of the base commit on a PR into master, and of master on any other PR', () => {
     const checkouts = (jobs['ci-ok']?.steps ?? []).filter((step) => step.uses?.startsWith('actions/checkout@'));
     expect(checkouts.map((step) => step.with)).toEqual([
       {
-        ref: "${{ github.event.pull_request.base.sha || (startsWith(github.ref, 'refs/heads/next/') && 'master') || github.sha }}",
+        ref: "${{ github.event_name == 'pull_request' && (github.base_ref == 'master' && github.event.pull_request.base.sha || 'master') || github.sha }}",
         'persist-credentials': false,
       },
     ]);
-    expect(readWorkflow('ci.yml').on?.push).toEqual({ branches: ['master', 'next/**'] });
   });
 
-  it('stops before the checkout when a pull_request event carries no base commit', () => {
-    const steps = jobs['ci-ok']?.steps ?? [];
-    expect(steps[0]?.if).toBe("github.event_name == 'pull_request' && !github.event.pull_request.base.sha");
-    expect(steps[0]?.run).toMatch(/^echo "::error::.*" && exit 1$/);
-    expect(steps[1]?.uses).toMatch(/^actions\/checkout@/);
+  it('names the gate for its event, so only a PR run publishes the name that protection requires', () => {
+    const graph = jobGraph('.');
+    const gates = (names: readonly string[] = []): string[] => names.filter((name) => baseOf(name) === 'ci-ok');
+    expect(gates(graph.pull_request['ci.yml'])).toEqual(['ci-ok (pull_request)']);
+    expect(gates(graph.push_master['ci.yml'])).toEqual(['ci-ok (other)']);
+    expect(gates(graph.workflow_call['ci.yml'])).toEqual(['ci-ok (other)']);
+  });
+
+  it('names every ci.yml job by its id, so the gate finds the legs of each job', () => {
+    const unnamed = Object.entries(jobGraph('.')).flatMap(([event, byFile]) =>
+      (byFile['ci.yml'] ?? []).filter((name) => !Object.hasOwn(jobs, baseOf(name))).map((name) => `${event}: ${name}`),
+    );
+    expect(unnamed).toEqual([]);
   });
 
   it('may read the job list of the run, and so may every workflow that calls ci.yml', () => {
@@ -157,10 +166,10 @@ describe('ci.yml wiring the gate relies on', () => {
       Object.entries(byFile)
         .filter(([file]) => file !== 'ci.yml')
         .flatMap(([file, names]) =>
-          names.filter((name) => / \/ ci-ok\??$/.test(name)).map((name) => `${file}: ${name}`),
+          names.filter((name) => /(^| \/ )ci-ok( \(.*\))?\??$/.test(name)).map((name) => `${file}: ${name}`),
         );
     expect(gatesIn(graph.pull_request)).toEqual([]);
-    expect(gatesIn(graph.schedule)).toEqual(['nightly.yml: ci / ci-ok']);
+    expect(gatesIn(graph.schedule)).toEqual(['nightly.yml: ci / ci-ok (other)']);
   });
 
   it('uses the length of the test matrix as the shard count in every step that names one', () => {
@@ -282,7 +291,9 @@ describe('legProblems', () => {
 
   it('fails a conditional job that NEEDS calls a success when the run does not list it', () => {
     const run = PR_RUN.filter((job) => job.name !== 'micro-eval');
-    expect(legProblems(run, prNeeds, 'pull_request')).toEqual(['micro-eval has no job in the job list of this run']);
+    expect(legProblems(run, prNeeds, 'pull_request')).toEqual([
+      'micro-eval has no job in the job list of this run; name each of its jobs micro-eval or micro-eval (...)',
+    ]);
   });
 
   it('reads only the jobs of its own workflow when a caller prefixes the names', () => {
@@ -311,10 +322,17 @@ describe('legProblems', () => {
     ]);
   });
 
+  it('fails a job whose jobs carry another name, so a cancelled leg cannot hide behind it', () => {
+    const run = [...PR_RUN, { name: 'Brand new build (1)', conclusion: 'cancelled' }];
+    expect(legProblems(run, { ...prNeeds, 'brand-new': { result: 'success' } }, 'pull_request')).toEqual([
+      'brand-new has no job in the job list of this run; name each of its jobs brand-new or brand-new (...)',
+    ]);
+  });
+
   it('fails when the run lists no ci-ok job', () => {
     expect(
       legProblems(
-        PR_RUN.filter((job) => job.name !== 'ci-ok'),
+        PR_RUN.filter((job) => job.name !== 'ci-ok (pull_request)'),
         prNeeds,
         'pull_request',
       ),

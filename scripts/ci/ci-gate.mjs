@@ -53,19 +53,22 @@ export function gateProblems(needs, eventName) {
   return [...missing, ...ended];
 }
 
+const isGate = (name) => baseId(name) === GATE || baseId(name).endsWith(` / ${GATE}`);
+
 export function legProblems(runJobs, needs, eventName) {
-  const gate = runJobs.find((job) => job.name === GATE || job.name.endsWith(` / ${GATE}`));
+  const gate = runJobs.find((job) => isGate(job.name));
   if (!gate) return [`no job named ${GATE} in the job list of this run`];
-  const prefix = gate.name.slice(0, gate.name.length - GATE.length);
+  const prefix = baseId(gate.name).slice(0, -GATE.length);
   const idOf = (job) => (job.name.startsWith(prefix) ? baseId(job.name.slice(prefix.length)) : null);
   const listed = new Set(runJobs.map((job) => job.name));
-  const problems = LEGS[eventKey(eventName)]
+  const expected = LEGS[eventKey(eventName)];
+  const problems = expected
     .filter((name) => !listed.has(prefix + name))
     .map((name) => `${prefix}${name} is missing from the job list of this run`);
   for (const id of judged(needs)) {
     const legs = runJobs.filter((job) => idOf(job) === id);
-    if (legs.length === 0 && needs[id]?.result === 'success' && SKIPPABLE[eventKey(eventName)].includes(id)) {
-      problems.push(`${id} has no job in the job list of this run`);
+    if (legs.length === 0 && needs[id]?.result === 'success' && !expected.some((name) => baseId(name) === id)) {
+      problems.push(`${id} has no job in the job list of this run; name each of its jobs ${id} or ${id} (...)`);
     }
     for (const leg of legs) {
       if (leg.conclusion === 'success') continue;
