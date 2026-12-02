@@ -31,8 +31,13 @@ interface CiJob {
   strategy?: { matrix?: { shard?: number[] } };
   steps?: Step[];
 }
+interface Trigger {
+  branches?: string[];
+  tags?: string[];
+  cron?: string;
+}
 interface Workflow {
-  on?: Record<string, unknown>;
+  on?: Record<string, Trigger | Trigger[] | null>;
   jobs: Record<string, CiJob>;
 }
 
@@ -147,9 +152,9 @@ describe('ci.yml wiring the gate relies on', () => {
     expect(count).toBeGreaterThan(1);
     const text = (id: string): string => JSON.stringify(jobs[id]?.steps ?? []);
     const named = [
-      ...[...text('test').matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)],
-      ...[...text('coverage').matchAll(/check-(?:shards|timings)\.mjs (\d+)/g)],
-      ...[...text('coverage').matchAll(/"TIMINGS_SHARDS":"(\d+)"/g)],
+      ...text('test').matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g),
+      ...text('coverage').matchAll(/check-(?:shards|timings)\.mjs (\d+)/g),
+      ...text('coverage').matchAll(/"TIMINGS_SHARDS":"(\d+)"/g),
     ].map((match) => Number(match[1]));
     expect(named).toHaveLength(4);
     expect(named).toEqual([count, count, count, count]);
