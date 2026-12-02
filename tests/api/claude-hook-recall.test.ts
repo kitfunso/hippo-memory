@@ -49,6 +49,7 @@ describe('claudeHookTurn recall', () => {
     'pauses recall after a recall that misses %s, even when the clock still reads inside the budget, and says so on stderr',
     async (_missed, missed) => {
       vi.stubEnv('HIPPO_HOME', makeRoot('hook-recall-late-home'));
+      vi.stubEnv('HIPPO_LOG', 'warn');
       const root = makeRoot('hook-recall-late', { config: RECALL_ON });
       writeEntry(root, { ...createMemory(PIN), pinned: true });
       const turn = hookTurn(root, () => {
