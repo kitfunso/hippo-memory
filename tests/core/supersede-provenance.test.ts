@@ -13,6 +13,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 let tmpRoot: string;
 let projectStore: string;
@@ -90,6 +91,54 @@ describe('supersede keeps provenance', () => {
     );
 
     expect(readEntry(projectStore, newId)?.originProject).toBe('proj');
+  });
+
+  it('preserves provenance across arbitrary superseded entries', async () => {
+    let seq = 0;
+    const gen = both(
+      both(pick(['proj-a', 'proj-b', '', 'acme/api']), pick([null, 'sess-1', 'sess-xyz'])),
+      both(
+        both(pick([Layer.Episodic, Layer.Semantic]), pick([['alpha'], ['deploy', 'db'], []])),
+        both(
+          both(pick([true, false]), pick(['cli', 'compaction:s1', 'mcp'])),
+          both(
+            pick([null, 'team:eng', 'slack:private:C1']),
+            both(pick([null, 'user:u1']), pick([null, 'prior note'])),
+          ),
+        ),
+      ),
+    );
+    await forAll(
+      80,
+      12,
+      gen,
+      async ([[originProject, sourceSessionId], [[layer, tags], [[pinned, source], [scope, [owner, leadIn]]]]]) => {
+        const idx = seq++;
+        const old = seed(globalStore, `provenance seed ${idx} deploy policy`, {
+          originProject,
+          sourceSessionId,
+          layer,
+          tags,
+          pinned,
+          source,
+          scope,
+          owner,
+          leadIn,
+        });
+        const { newId } = await supersede(ctxFor(globalStore), old.id, `provenance update ${idx} deploy policy`);
+        const next = readEntry(globalStore, newId);
+        expect(next?.originProject).toBe(originProject);
+        expect(next?.sourceSessionId).toBe(sourceSessionId);
+        expect(next?.layer).toBe(layer);
+        expect(next?.tags).toEqual(tags);
+        expect(next?.pinned).toBe(pinned);
+        expect(next?.source).toBe(source);
+        expect(next?.scope).toBe(scope);
+        expect(next?.owner).toBe(owner);
+        expect(next?.leadIn ?? null).toBe(leadIn);
+        expect(readEntry(globalStore, old.id)?.supersededBy).toBe(newId);
+      },
+    );
   });
 });
 

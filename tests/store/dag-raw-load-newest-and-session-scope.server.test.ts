@@ -24,6 +24,7 @@ import { retrieve, assemble } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadSessionRawMemories, loadFreshRawMemories, writeEntry } from '../_helpers/root-forms.js';
+import { both, forAll, int } from '../_helpers/property.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -94,6 +95,40 @@ describe('loadSessionRawMemories cap preserves NEWEST rows', () => {
     expect(itemIds).not.toContain(ids[0]);
     const tailIds = r.items.filter((it) => it.isFreshTail).map((it) => it.id);
     expect(new Set(tailIds)).toEqual(new Set([ids[9], ids[10], ids[11]]));
+  });
+
+  it('assemble rowCap keeps the newest N rows chronologically for any total and cap', async () => {
+    const propRoot = makeRoot('v162-cap-prop');
+    let seq = 0;
+    const gen = both(int(1, 5), both(int(1, 5), int(1, 5)));
+    try {
+      await forAll(110, 10, gen, async ([rowCap, [extra, freshPick]]) => {
+        const total = rowCap + extra;
+        const freshTailCount = Math.min(freshPick, rowCap);
+        const sid = `sess-prop-${seq++}`;
+        const ids: string[] = [];
+        for (let i = 0; i < total; i++) {
+          const entry = makeRaw(`session msg ${seq}-${i} content body`, sid, {
+            created: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+          });
+          writeEntry(propRoot, entry);
+          ids.push(entry.id);
+        }
+        const res = await assemble(ctxFor(propRoot), sid, {
+          rowCap,
+          freshTailCount,
+          budget: 100000,
+        });
+        expect(res.totalRaw).toBe(total);
+        expect(res.truncated).toBe(true);
+        expect(res.items.map((it) => it.id)).toEqual(ids.slice(total - rowCap));
+        expect(res.items.filter((it) => it.isFreshTail).map((it) => it.id)).toEqual(
+          ids.slice(total - freshTailCount),
+        );
+      });
+    } finally {
+      safeRmSync(propRoot);
+    }
   });
 });
 

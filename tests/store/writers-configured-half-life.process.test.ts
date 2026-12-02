@@ -30,6 +30,7 @@ import { REAL_IO } from '../_helpers/real-io.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 pinClock();
 
@@ -310,6 +311,27 @@ describe('writers on a configured default half-life', () => {
 
   it('keeps the compiled default distinct from the configured one, so the table can fail', () => {
     expect(DEFAULT_HALF_LIFE_DAYS).not.toBe(CONFIGURED);
+  });
+
+  it('api.remember starts new memories on arbitrary configured half-lives', async () => {
+    const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
+    const gen = both(pick([14, 30, 90, 180, 730, 1095]), both(pick([[], ['error']]), pick(kinds)));
+    await forAll(97, 10, gen, async ([days, [tags, kind]]) => {
+      const root = store();
+      fs.writeFileSync(
+        path.join(root, 'config.json'),
+        JSON.stringify({ defaultHalfLifeDays: days, replay: { count: 0 } }),
+      );
+      const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
+      const result = await api.remember(ctx, {
+        content: `configured default half life probe ${days} days`,
+        kind,
+        tags,
+      });
+      const expected = deriveHalfLife(days, { tags });
+      expect(result.halfLifeDays).toBe(expected);
+      expect(readEntry(root, result.id)?.halfLifeDays).toBe(expected);
+    });
   });
 });
 

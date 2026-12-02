@@ -12,6 +12,7 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadContextCandidates, loadRecallEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 const TENANT = 'default';
 const NOW = Date.parse('2026-10-01T12:00:00.000Z');
@@ -149,5 +150,48 @@ describe('liveness agreement across readers', () => {
     await expect(supersede(apiCtx(root, TENANT), ids.blank, 'beacon late note')).rejects.toThrow(
       `Memory ${ids.blank} is already superseded.`,
     );
+  });
+
+  it('all readers and isLiveMemory agree on blank, linked, and null superseded_by rows', async () => {
+    const propRoot = makeRoot('liveness-prop');
+    const reads = sqliteDashboardReads(propRoot);
+    const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
+    const links: readonly (string | null)[] = ['', '', '', null, 'mem_other', '   '];
+    const gen = both(pick(links), both(pick(kinds), pick([null, 'team:alpha'])));
+    let seq = 0;
+
+    try {
+      await forAll(136, 16, gen, async ([link, [kind, scope]]) => {
+        const tenant = `t-live-${seq++}`;
+        const entry = { ...row(`prop-${seq}`, { kind, scope }), tenantId: tenant, sourceSessionId: 's-prop' };
+        writeEntry(propRoot, entry);
+        if (link !== null) {
+          const db = openHippoDb(propRoot);
+          try {
+            db.prepare('UPDATE memories SET superseded_by = ? WHERE id = ?').run(link, entry.id);
+          } finally {
+            closeHippoDb(db);
+          }
+        }
+
+        const expectedLive = link === null;
+        const entriesRes = await apiCtx(propRoot, tenant).store.entriesWhere(
+          { tenantId: tenant, live: true },
+          { limit: 50 },
+        );
+        const contextRes = loadContextCandidates(propRoot, tenant, { cap: 50, now: new Date(NOW) });
+        const recallRes = loadRecallEntries(propRoot, 'beacon', { tenantId: tenant, includeSuperseded: false });
+        const dashPage = await reads.memoryPage(tenant, EVERY_ROW, NOW);
+        const loaded = readEntry(propRoot, entry.id, tenant);
+
+        expect(entriesRes.entries.some((e) => e.id === entry.id)).toBe(expectedLive);
+        expect(contextRes.some((e) => e.id === entry.id)).toBe(expectedLive);
+        expect(recallRes.some((e) => e.id === entry.id)).toBe(expectedLive);
+        expect((dashPage?.rows ?? []).some((r) => r.id === entry.id)).toBe(expectedLive);
+        expect(loaded !== null && isLiveMemory(loaded)).toBe(expectedLive);
+      });
+    } finally {
+      await reads.close();
+    }
   });
 });

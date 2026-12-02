@@ -7,6 +7,8 @@ import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { initStore } from '../../src/store/sqlite/fixtures.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 describe('memory envelope: kind column, delete and update guards, raw_archive, round-trip', () => {
   it('getCurrentSchemaVersion matches the constant in src/db/migrations/index.ts', () => {
@@ -218,5 +220,50 @@ describe('memory envelope: kind column, delete and update guards, raw_archive, r
     ).run('m1', '2026-04-29T13:00:00.000Z', 'second event', 'user:1', '{}');
     closeHippoDb(db);
     removeDir(home);
+  });
+
+  it('triggers reject NULL and invalid kinds on INSERT and UPDATE without mutating state', async () => {
+    const home = makeRoot('a3-prop', { init: false });
+    initStore(home);
+    const db = openHippoDb(home);
+    const ops: readonly ('insert' | 'update')[] = ['insert', 'update'];
+    const baseKinds: readonly ('raw' | 'distilled' | 'superseded' | 'archived')[] = [
+      'raw',
+      'distilled',
+      'superseded',
+      'archived',
+    ];
+    const badKinds: readonly (string | null)[] = [null, null, null, null, 'bogus', '', 'RAW', 'deleted'];
+    const gen = both(pick(ops), both(pick(badKinds), pick(baseKinds)));
+    let seq = 0;
+
+    try {
+      await forAll(126, 16, gen, ([op, [badKind, baseKind]]) => {
+        const id = `kg-${seq++}`;
+        if (op === 'update') {
+          db.prepare(
+            `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES (?, '2026-01-01', '2026-01-01', 0, 1.0, 7, 'episodic', '[]', 'neutral', 0.5, 'test', '[]', 0, 'observed', 'valid seed', ?)`,
+          ).run(id, baseKind);
+          const before = db.prepare('SELECT id, kind FROM memories ORDER BY id').all();
+          expect(() => db.prepare('UPDATE memories SET kind = ? WHERE id = ?').run(badKind, id)).toThrow(
+            /invalid kind/i,
+          );
+          expect(db.prepare('SELECT id, kind FROM memories ORDER BY id').all()).toEqual(before);
+          return;
+        }
+        const before = db.prepare('SELECT id, kind FROM memories ORDER BY id').all();
+        expect(() =>
+          db
+            .prepare(
+              `INSERT INTO memories (id, created, last_retrieved, retrieval_count, strength, half_life_days, layer, tags_json, emotional_valence, schema_fit, source, conflicts_with_json, pinned, confidence, content, kind) VALUES (?, '2026-01-01', '2026-01-01', 0, 1.0, 7, 'episodic', '[]', 'neutral', 0.5, 'test', '[]', 0, 'observed', 'bad insert', ?)`,
+            )
+            .run(id, badKind),
+        ).toThrow(/invalid kind/i);
+        expect(db.prepare('SELECT id, kind FROM memories ORDER BY id').all()).toEqual(before);
+      });
+    } finally {
+      closeHippoDb(db);
+      removeDir(home);
+    }
   });
 });

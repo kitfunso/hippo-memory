@@ -9,6 +9,7 @@ import { assemble, retrieve, supersede } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 const roots: string[] = [];
 
@@ -90,6 +91,54 @@ describe('the recall candidate window drops superseded rows before its LIMIT', (
         (r) => r.id,
       ),
     ).toEqual([current.id]);
+  });
+
+  it('arbitrary superseded counts never crowd current rows out of the candidate window', async () => {
+    const queries: readonly string[] = ['deploy', 'deplo', 'de', '', 'zebra'];
+    const gen = both(int(1, 5), both(int(1, 3), pick(queries)));
+    await forAll(90, 12, gen, async ([supersededCount, [liveCount, query]]) => {
+      const root = newRoot();
+      const oldFirst = query === '' || query === 'zebra';
+      const currentRows: MemoryEntry[] = [];
+      const supersededRows: MemoryEntry[] = [];
+
+      for (let i = 0; i < liveCount; i++) {
+        const day = String((oldFirst ? 20 : 1) + i).padStart(2, '0');
+        currentRows.push({
+          ...createMemory(`deploy current note ${i}`),
+          created: `2026-01-${day}T00:00:00.000Z`,
+        });
+      }
+      for (let i = 0; i < supersededCount; i++) {
+        const day = String((oldFirst ? 1 : 20) + i).padStart(2, '0');
+        supersededRows.push({
+          ...createMemory(`deploy deploy deploy stale note ${i}`),
+          created: `2026-01-${day}T00:00:00.000Z`,
+          supersededBy: currentRows[0]!.id,
+        });
+      }
+
+      const ordered = oldFirst ? [...supersededRows, ...currentRows] : [...currentRows, ...supersededRows];
+      for (const entry of ordered) {
+        writeEntry(root, entry);
+      }
+
+      const currentIds = currentRows.map((e) => e.id).sort();
+      const got = listRecallEntriesInFolder(root, query, {
+        limit: liveCount,
+        tenantId: 'default',
+        includeSuperseded: false,
+      }).map((e) => e.id);
+      expect(got.sort()).toEqual(currentIds);
+
+      if (query === 'deploy') {
+        const retrieved = await retrieve(ctxFor(root), {
+          query,
+          window: { limit: liveCount, scorerWindow: liveCount },
+        });
+        expect(retrieved.results.map((r) => r.id).sort()).toEqual(currentIds);
+      }
+    });
   });
 });
 

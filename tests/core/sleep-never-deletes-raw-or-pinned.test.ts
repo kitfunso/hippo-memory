@@ -24,6 +24,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { detailLines } from '../_helpers/sleep-lines.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 /** Sleep and decay here run on the pre-1.46 7-day base, so memories fade within the test's horizon. */
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
@@ -177,6 +178,39 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
     expect(out).toContain('Would dedupe 1 duplicates');
     expect(out).toContain('Audit: would remove 1 junk memories');
     expect(out).not.toMatch(/Deduped|removed 1 junk/);
+  });
+
+  it('keeps arbitrary pinned junk and duplicate rows across sleepWholeStore and automatic delete', async () => {
+    const gen = both(
+      pick(['nope', 'wait', 'tbd!', 'done']),
+      both(pick(['cache fact alpha', 'token rule beta']), pick([false, true])),
+    );
+    await forAll(94, 8, gen, async ([junkText, [dupText, mvEnabled]]) => {
+      const root = newRoot(JSON.stringify({ memoryValue: { enabled: mvEnabled }, dormant: { enabled: false } }));
+      const pinnedJunk = createMemory7(junkText, { pinned: true });
+      const plainJunk = createMemory7(`${junkText}.`);
+      const keeper = createMemory7(`the service stores ${dupText} under /var/cache/hippo`, { layer: Layer.Semantic });
+      const pinnedDup = {
+        ...createMemory7(`the service stores ${dupText} under /var/cache/hippo`, {
+          layer: Layer.Semantic,
+          pinned: true,
+        }),
+        outcomeNegative: 1,
+        strength: 0.4,
+      };
+      for (const e of [pinnedJunk, plainJunk, { ...keeper, retrievalCount: 2 }, pinnedDup]) {
+        writeEntry(root, e);
+      }
+
+      await sleepWholeStore(ctxFor(root), { noShare: true });
+
+      expect(readEntry(root, pinnedJunk.id)?.pinned).toBe(true);
+      expect(readEntry(root, pinnedDup.id)?.pinned).toBe(true);
+      expect(readEntry(root, keeper.id)).not.toBeNull();
+      expect(readEntry(root, plainJunk.id)).toBeNull();
+      expect(deleteEntry(root, pinnedDup.id, { automatic: true })).toBe(false);
+      expect(readEntry(root, pinnedDup.id)?.pinned).toBe(true);
+    });
   });
 });
 

@@ -7,6 +7,7 @@ import { scopeAdmitSql } from '../../src/store/sqlite/runtime/rule-sql.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 const OWN_A = 'personal:private:a';
 const SCOPES: ReadonlyArray<string | null> = [
@@ -110,5 +111,47 @@ describe('scopeAdmitSql parity on a real store', () => {
     expect(admittedBySql('', OWN_A)).toContain(own);
     expect(admittedBySql('', undefined)).not.toContain(own);
     expect(admittedBySql('', 'personal:private:b')).not.toContain(own);
+  });
+
+  it('agrees with scopeAdmitSql and default-denies arbitrary mixed-case private scopes', async () => {
+    const propRoot = makeRoot('scope-parity-prop');
+    const db = openStore(propRoot, storeFilesOf(propRoot).opens);
+    const cols: readonly ('' | 'm.')[] = ['', 'm.'];
+    let seq = 0;
+    const modes: readonly ('none' | 'own' | 'grant')[] = ['none', 'none', 'own', 'grant'];
+    const gen = both(
+      both(pick(['Slack', 'GITHUB', 'Jira', 'acme', 'Team_1']), pick(['Private', 'PRIVATE', 'pRiVaTe'])),
+      both(pick(['C1', 'eng', 'Room_9']), both(pick(cols), pick(modes))),
+    );
+    try {
+      await forAll(86, 20, gen, ([[src, privWord], [suffix, [col, mode]]]) => {
+        const tenantId = `p-${seq++}`;
+        const privScope = `${src}:${privWord}:${suffix}`;
+        const privEntry = createMemory(`mixed case private note ${seq}`, { scope: privScope, tenantId });
+        const pubEntry = createMemory(`public note ${seq}`, { scope: null, tenantId });
+        writeEntry(propRoot, privEntry);
+        writeEntry(propRoot, pubEntry);
+
+        const ownScope = mode === 'own' ? privScope : undefined;
+        const grants = mode === 'grant' ? [privScope] : undefined;
+        const { sql, params } = scopeAdmitSql(col, ownScope, grants);
+        const alias = col === 'm.' ? ' m' : '';
+        const stmt = db.prepare(`SELECT ${col}id FROM memories${alias} WHERE ${col}id = ? AND ${sql}`);
+
+        const sqlPriv = stmt.get(privEntry.id, ...params) !== undefined;
+        const jsPriv = passesScopeFilterForRecall(privScope, undefined, ownScope, grants);
+        expect(sqlPriv).toBe(jsPriv);
+        if (mode === 'none') {
+          expect(jsPriv).toBe(false);
+        }
+
+        const sqlPub = stmt.get(pubEntry.id, ...params) !== undefined;
+        const jsPub = passesScopeFilterForRecall(null, undefined, ownScope, grants);
+        expect(sqlPub).toBe(jsPub);
+        expect(jsPub).toBe(true);
+      });
+    } finally {
+      closeHippoDb(db);
+    }
   });
 });
