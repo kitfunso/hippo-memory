@@ -42,7 +42,6 @@ import {
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-import { both, forAll, pick } from '../_helpers/property.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -277,15 +276,15 @@ describe('a shared store and the operator global store', () => {
         return [flag, root] as const;
       }),
     );
-    await forAll(0x1340, 20, both(pick(flags), pick(flags)), ([config, transport]) => {
+    for (const [config, transport] of flags.flatMap((c) => flags.map((t) => [c, t] as const))) {
       const hippoRoot = stores.get(config)!;
       const reach = sqliteReach({ hippoRoot, store: sqliteStore(hippoRoot), shared: transport });
       const shared = config === true || transport === true;
-      expect({ globalTarget: reach.globalTarget !== undefined, shared: reach.shared }).toEqual({
-        globalTarget: !shared,
-        shared,
-      });
-    });
+      expect(
+        { globalTarget: reach.globalTarget !== undefined, shared: reach.shared },
+        `config ${config}, transport ${transport}`,
+      ).toEqual({ globalTarget: !shared, shared });
+    }
   });
 
   it.each([

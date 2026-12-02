@@ -1,6 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
+import { projectOfName } from '../lib/test-project.mjs';
+import { pinnedTestProblem } from './pinned-test.mjs';
 
 export const LEDGER_FILE = 'tests/property/defect-ledger.json';
 export const PLANTS_FILE = 'tests/property/plants/index.json';
@@ -97,31 +99,193 @@ export function rowProblems(row) {
   return problems;
 }
 
-function numstatNames(patchFile, reverse) {
-  const args = ['apply', ...(reverse ? ['-R'] : []), '--numstat', '-z', patchFile];
-  const folder = dirname(patchFile);
-  const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(folder) };
-  let out;
-  try {
-    out = execFileSync('git', args, { cwd: folder, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (err) {
-    const why = String(err.stderr ?? err.message)
-      .trim()
-      .split('\n')[0];
-    throw new Error(`git cannot read ${patchFile}: ${why}`, { cause: err });
+const ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
+const CHANGE_LINES = ['old mode ', 'new mode ', 'new file mode ', 'deleted file mode ', 'rename from ', 'copy from '];
+const BINARY_HUNK = /^(?:literal|delta) (\d+)$/;
+const BASE85 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~';
+const NAME_LINES = [
+  ['diff --git ', null],
+  ['--- ', 1],
+  ['+++ ', 1],
+  ['rename from ', 0],
+  ['rename to ', 0],
+  ['copy from ', 0],
+  ['copy to ', 0],
+];
+
+function unquote(text, where) {
+  const bytes = [];
+  let at = 1;
+  for (; at < text.length && text[at] !== '"'; at++) {
+    if (text[at] !== '\\') {
+      const char = String.fromCodePoint(text.codePointAt(at));
+      bytes.push(...Buffer.from(char, 'utf8'));
+      at += char.length - 1;
+      continue;
+    }
+    const next = text[++at];
+    if (/[0-7]/.test(next ?? '')) {
+      bytes.push(Number.parseInt(text.slice(at, at + 3), 8));
+      at += 2;
+    } else if (next in ESCAPES) bytes.push(ESCAPES[next]);
+    else throw new Error(`${where}: unknown escape \\${next} in ${text}`);
   }
-  return out
-    .split('\0')
-    .filter(Boolean)
-    .map((record) => record.replace(/^(?:\d+|-)\t(?:\d+|-)\t/, ''));
+  if (text[at] !== '"') throw new Error(`${where}: unclosed quote in ${text}`);
+  return { name: Buffer.from(bytes).toString('utf8'), rest: text.slice(at + 1) };
+}
+
+function stripPrefix(name, where) {
+  const slash = name.indexOf('/');
+  if (slash < 0) throw new Error(`${where}: ${name} has no a/ or b/ prefix to strip`);
+  return name.slice(slash + 1);
+}
+
+function fileName(text, strip, where) {
+  const raw = text.startsWith('"') ? unquote(text, where).name : text.split('\t')[0];
+  if (raw === '/dev/null') return [];
+  return [strip ? stripPrefix(raw, where) : raw];
+}
+
+function headerNames(rest, where) {
+  const strip = (name) => stripPrefix(name, where);
+  if (rest.startsWith('"')) {
+    const first = unquote(rest, where);
+    return [first.name, ...fileName(first.rest.trimStart(), false, where)].map(strip);
+  }
+  const quoted = rest.indexOf(' "');
+  if (quoted >= 0) return [rest.slice(0, quoted), unquote(rest.slice(quoted + 1), where).name].map(strip);
+  for (let at = rest.indexOf(' '); at >= 0; at = rest.indexOf(' ', at + 1)) {
+    const left = rest.slice(0, at);
+    const right = rest.slice(at + 1);
+    if (left.includes('/') && right.includes('/') && strip(left) === strip(right)) return [strip(left)];
+  }
+  return [];
+}
+
+function skipHunk(lines, start, header, where) {
+  const [, old = '1', fresh = '1'] = HUNK.exec(header) ?? [];
+  let oldLeft = Number(old);
+  let newLeft = Number(fresh);
+  let at = start;
+  for (; at < lines.length - 1 && (oldLeft > 0 || newLeft > 0); at++) {
+    const mark = lines[at][0] ?? ' ';
+    if (mark === '\\') continue;
+    if (mark !== ' ' && mark !== '-' && mark !== '+') break;
+    if (mark !== '+') oldLeft--;
+    if (mark !== '-') newLeft--;
+  }
+  if (oldLeft > 0 || newLeft > 0) {
+    throw new Error(`${where}: the hunk at line ${start} ends before its ${old} old and ${fresh} new lines`);
+  }
+  return at;
+}
+
+function lineBytes(mark) {
+  if (mark >= 'A' && mark <= 'Z') return mark.charCodeAt(0) - 64;
+  if (mark >= 'a' && mark <= 'z') return mark.charCodeAt(0) - 70;
+  return 0;
+}
+
+function base85Line(line) {
+  const bytes = lineBytes(line[0] ?? '');
+  const data = line.slice(1);
+  if (bytes === 0 || data.length !== Math.ceil(bytes / 4) * 5) return null;
+  const out = [];
+  for (let at = 0; at < data.length; at += 5) {
+    let value = 0;
+    for (const char of data.slice(at, at + 5)) {
+      const digit = BASE85.indexOf(char);
+      if (digit < 0) return null;
+      value = value * 85 + digit;
+    }
+    if (value > 0xffffffff) return null;
+    out.push(value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255);
+  }
+  return out.slice(0, bytes);
+}
+
+function inflatedSize(data, problem) {
+  try {
+    return inflateSync(Buffer.from(data)).length;
+  } catch (err) {
+    throw new Error(`${problem}: ${err.message}`, { cause: err });
+  }
+}
+
+function skipBinaryHunk(lines, start, where) {
+  const [, size] = BINARY_HUNK.exec(lines[start] ?? '') ?? [];
+  if (size === undefined) throw new Error(`${where}: line ${start + 1} starts no literal or delta binary hunk`);
+  const data = [];
+  let at = start + 1;
+  for (; at < lines.length - 1 && lines[at] !== ''; at++) {
+    const bytes = base85Line(lines[at]);
+    if (!bytes) throw new Error(`${where}: line ${at + 1} is not a whole line of base85 binary patch data`);
+    data.push(...bytes);
+  }
+  if (at >= lines.length - 1) {
+    throw new Error(`${where}: the binary hunk at line ${start + 1} ends before the blank line after its data`);
+  }
+  const problem = `${where}: the binary hunk at line ${start + 1} does not inflate to its ${size} bytes`;
+  const inflated = inflatedSize(data, problem);
+  if (inflated !== Number(size)) throw new Error(`${problem}; it inflates to ${inflated}`);
+  return at + 1;
+}
+
+function skipBinary(lines, start, where) {
+  const at = skipBinaryHunk(lines, start, where);
+  return BINARY_HUNK.test(lines[at] ?? '') ? skipBinaryHunk(lines, at, where) : at;
 }
 
 export function patchFiles(patchFile) {
   const file = resolve(patchFile);
-  return [...new Set([...numstatNames(file, false), ...numstatNames(file, true)])].sort();
+  const where = `cannot read ${file}`;
+  const lines = readFileSync(file, 'utf8')
+    .split('\n')
+    .map((line) => line.replace(/\r$/, ''));
+  const sections = [];
+  let section = null;
+  for (let at = 0; at < lines.length;) {
+    const line = lines[at++];
+    if (HUNK.test(line)) {
+      at = skipHunk(lines, at, line, where);
+      if (section) section.changes = true;
+      continue;
+    }
+    if (line === 'GIT binary patch') {
+      at = skipBinary(lines, at, where);
+      if (section) section.changes = true;
+      continue;
+    }
+    if (line.startsWith('diff --git ') || (line.startsWith('--- ') && (section === null || section.changes))) {
+      section = { names: [], changes: false };
+      sections.push(section);
+    }
+    if (section && CHANGE_LINES.some((start) => line.startsWith(start))) section.changes = true;
+    const hit = NAME_LINES.find(([start]) => line.startsWith(start));
+    if (!hit || !section) continue;
+    const text = line.slice(hit[0].length);
+    section.names.push(...(hit[1] === null ? headerNames(text, where) : fileName(text, hit[1] === 1, where)));
+  }
+  const named = sections.filter((entry) => entry.names.length > 0);
+  if (named.length === 0) throw new Error(`${where}: it names no file`);
+  const bare = named.find((entry) => !entry.changes);
+  if (bare) {
+    throw new Error(
+      `${where}: it names ${bare.names[0]} but holds no hunk, no binary patch and no mode, rename or copy line for it`,
+    );
+  }
+  return [...new Set(named.flatMap((entry) => entry.names))].sort();
 }
 
-const PROTECTED_PATHS = [/^tests\//, /^vitest(\.[\w-]+)?\.config\./, /^scripts\/lib\/test-/];
+const PROTECTED_PATHS = [
+  /^tests\//,
+  /^vitest(\.[\w-]+)?\.config\./,
+  /^scripts\/lib\/test-/,
+  /^scripts\/defects\//,
+  /(^|\/)package\.json$/,
+  /(^|\/)tsconfig[^/]*\.json$/,
+];
 
 export function protectedFiles(files) {
   return files.filter((file) => PROTECTED_PATHS.some((pattern) => pattern.test(file)));
@@ -134,8 +298,16 @@ export function pinProblems(entry) {
     .map((field) => `${where}: ${field} must be text that is not blank`);
 }
 
-export function ownerClass(file) {
-  return /\.(process|server)\.test\.ts$/.exec(file)?.[1] ?? 'unit';
+export function entryProblems(entry, row) {
+  const where = `plant ${entry?.id}`;
+  const problems = [];
+  if (row.test !== entry.owner) problems.push(`${where}: row test ${row.test} is not the owner ${entry.owner}`);
+  if (!BUILDS.includes(entry.build)) problems.push(`${where}: build must be one of ${BUILDS.join(', ')}`);
+  const project = projectOfName(entry.owner);
+  if (entry.build === 'none' && (project === 'process' || project === 'server')) {
+    problems.push(`${where}: a ${project} owner runs dist, so build cannot be none`);
+  }
+  return [...problems, ...pinProblems(entry)];
 }
 
 function patchProblems(where, patchFile, files) {
@@ -154,29 +326,23 @@ function patchProblems(where, patchFile, files) {
   return problems;
 }
 
-function plantProblems(root, entry, rowOf) {
+function plantProblems(root, entry, rowOf, ts) {
   const where = `plant ${entry.id}`;
   const problems = [];
   const row = rowOf.get(entry.id);
   if (!row) return [`${where}: no ledger row has this id`];
   if (!isReplayable(row)) problems.push(`${where}: row is ${row.state}, which has no plant`);
-  if (row.test !== entry.owner) problems.push(`${where}: row test ${row.test} is not the owner ${entry.owner}`);
   if (row.plant !== undefined && row.plant !== entry.patch) problems.push(`${where}: row plant is not ${entry.patch}`);
   if (entry.patch !== `${PLANT_DIR}/${entry.id}.patch`) {
     problems.push(`${where}: patch must be ${PLANT_DIR}/${entry.id}.patch`);
   }
-  if (!BUILDS.includes(entry.build)) problems.push(`${where}: build must be one of ${BUILDS.join(', ')}`);
-  if (entry.build === 'none' && ownerClass(entry.owner) !== 'unit') {
-    problems.push(`${where}: a ${ownerClass(entry.owner)} owner runs dist, so build cannot be none`);
-  }
-  problems.push(...pinProblems(entry));
+  problems.push(...entryProblems(entry, row));
   for (const file of [entry.patch, entry.owner]) {
     if (!existsSync(join(root, file))) problems.push(`${where}: ${file} does not exist`);
   }
   if (existsSync(join(root, entry.owner)) && isText(entry.assertion)) {
-    if (!readFileSync(join(root, entry.owner), 'utf8').includes(entry.assertion)) {
-      problems.push(`${where}: ${entry.owner} has no test titled ${entry.assertion}`);
-    }
+    const unpinned = pinnedTestProblem(ts, join(root, entry.owner), entry.assertion);
+    if (unpinned) problems.push(`${where}: ${entry.owner} ${unpinned}`);
   }
   if (existsSync(join(root, entry.patch))) {
     problems.push(...patchProblems(where, join(root, entry.patch), entry.files));
@@ -187,7 +353,7 @@ function plantProblems(root, entry, rowOf) {
   return problems;
 }
 
-export function ledgerProblems(root, ledger, plants) {
+export function ledgerProblems(root, ledger, plants, ts) {
   const problems = [];
   const rows = [...ledger.rows, ...ledger.intake];
   const seen = new Set();
@@ -215,7 +381,7 @@ export function ledgerProblems(root, ledger, plants) {
   for (const entry of plants) {
     if (ids.has(entry.id)) problems.push(`plant ${entry.id}: listed twice`);
     ids.add(entry.id);
-    problems.push(...plantProblems(root, entry, rowOf));
+    problems.push(...plantProblems(root, entry, rowOf, ts));
   }
   return problems;
 }
