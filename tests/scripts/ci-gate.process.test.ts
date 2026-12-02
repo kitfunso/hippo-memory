@@ -17,6 +17,8 @@ import { boundPort } from '../_helpers/listen.js';
 import { jobGraph } from '../../scripts/ci/job-graph.mjs';
 
 interface Step {
+  uses?: string;
+  with?: Record<string, string | boolean>;
   run?: string;
   if?: string;
   'continue-on-error'?: boolean | string;
@@ -105,6 +107,13 @@ describe('ci-ok job', () => {
     expect(gate[0]?.if).toBeUndefined();
     expect(gate[0]?.['continue-on-error']).toBeUndefined();
     expect(jobs['ci-ok']?.['continue-on-error']).toBeUndefined();
+  });
+
+  it('checks out the base branch on a PR, so a PR cannot change the gate that judges it', () => {
+    const checkouts = (jobs['ci-ok']?.steps ?? []).filter((step) => step.uses?.startsWith('actions/checkout@'));
+    expect(checkouts.map((step) => step.with)).toEqual([
+      { ref: '${{ github.event.pull_request.base.sha || github.sha }}', 'persist-credentials': false },
+    ]);
   });
 
   it('may read the job list of the run, and so may every workflow that calls ci.yml', () => {
