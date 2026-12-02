@@ -62,6 +62,9 @@ const SESSION_VARS = [
 ];
 const RECALL_OFF = { 'x-claude-hippo-recall': 'off' };
 const UNSTABLE_COLUMN = /^(id|ts|at|created.*|.*_at|.*_ms)$/;
+const STORE_PATH_COLUMN = 'store_hash';
+const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}
+`;
 
 function copies(storesDir) {
   const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-bench-'));
@@ -74,6 +77,8 @@ function copies(storesDir) {
   mkdirSync(user);
   copyFileSync(join(storesDir, 'global', '.hippo', 'hippo.db'), join(home, 'hippo.db'));
   copyFileSync(join(storesDir, 'project', '.hippo', 'hippo.db'), join(project, '.hippo', 'hippo.db'));
+  writeFileSync(join(home, 'config.json'), DELIVERY_ON);
+  writeFileSync(join(project, '.hippo', 'config.json'), DELIVERY_ON);
   const kept = Object.entries(process.env).filter(([name]) => !SESSION_VARS.includes(name.toUpperCase()));
   const env = {
     ...Object.fromEntries(kept),
@@ -208,7 +213,13 @@ async function measure(url, key, run, steady) {
   return records;
 }
 
-function ledgerDump(dbFile) {
+function storeLabel(labels, hash) {
+  if (hash === null) return null;
+  if (!labels.has(hash)) labels.set(hash, `store-${labels.size}`);
+  return labels.get(hash);
+}
+
+function ledgerDump(dbFile, labels) {
   const db = new DatabaseSync(dbFile, { readOnly: true });
   try {
     const listed =
@@ -226,7 +237,8 @@ function ledgerDump(dbFile) {
         const keys = info.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk);
         const order = keys.length > 0 ? keys.map((c) => c.name).join(', ') : kept.join(', ');
         const rows = db.prepare(`SELECT ${kept.join(', ')} FROM ${table} ORDER BY ${order}`).all();
-        return [table, rows.map((r) => kept.map((c) => r[c]))];
+        const cell = (r, c) => (c === STORE_PATH_COLUMN ? storeLabel(labels, r[c]) : r[c]);
+        return [table, rows.map((r) => kept.map((c) => cell(r, c)))];
       }),
     );
   } finally {
@@ -299,9 +311,10 @@ async function main() {
     const result = summary(records, firstTurn, expected, cliHookMs, server.out.stderr);
     if (file) {
       const { status, bytes, sha, ms } = firstTurn;
+      const labels = new Map();
       const ledger = {
-        project: ledgerDump(join(run.project, '.hippo', 'hippo.db')),
-        global: ledgerDump(join(run.home, 'hippo.db')),
+        project: ledgerDump(join(run.project, '.hippo', 'hippo.db'), labels),
+        global: ledgerDump(join(run.home, 'hippo.db'), labels),
       };
       const firstRecord = { phase: 'first', i: 0, status, bytes, sha, ms: Number(ms.toFixed(2)) };
       writeFileSync(file, JSON.stringify({ result, turns: [firstRecord, ...records], ledger }));
