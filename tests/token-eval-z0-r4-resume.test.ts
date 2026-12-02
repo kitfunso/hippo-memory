@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
-import { writeFileSync, appendFileSync, mkdirSync, readFileSync, rmSync, existsSync, cpSync, utimesSync } from 'node:fs';
+import { writeFileSync, appendFileSync, mkdirSync, readFileSync, rmSync, existsSync, cpSync, utimesSync, closeSync, openSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { planCells, planFor } from '../scripts/token-eval/ab-run.mjs';
 import { DESIGNS } from '../scripts/token-eval/arms.mjs';
 import { runDirs, venvPaths } from '../scripts/token-eval/homes.mjs';
@@ -10,9 +10,10 @@ import { loadHippo } from '../scripts/token-eval/runs.mjs';
 import { copyMatchesLine, surfaceFiles } from '../scripts/token-eval/surfaces.mjs';
 import { endVenv } from '../scripts/token-eval/task.mjs';
 import {
-  MAX_RESUMES, backupPathOf, causeOf, cutRunHomeMoves, expectedSettings, keptPrefix, liveWriters, repeatStop, resumeRun, samePlan, sayLine,
+  MAX_RESUMES, backupPathOf, causeOf, cutRunHomeMoves, expectedSettings, keptPrefix, liveProcesses, liveWriters, repeatStop, resumeRun, samePlan, sayLine,
 } from '../scripts/token-eval/resume.mjs';
 import { ResumeRefusal, readJsonLines, scanWorktrees } from '../scripts/token-eval/resume-state.mjs';
+import { holdLock } from '../scripts/token-eval/resume-guard.mjs';
 import { cleanup, tmp, makeRepo, family, lesson, task, teach, apply, spec } from './fixtures/z0-harness.js';
 
 afterEach(() => cleanup());
@@ -23,7 +24,7 @@ beforeAll(async () => {
 const ARMS = ['S1', 'S2'];
 const SEEDS = 2;
 const MAX_POSITION = 4;
-const CAUSE = 'node exited with code 3221225786';
+const CAUSE = 'outside-kill: node exited with code 3221225786';
 const shape = () => {
   const r = makeRepo();
   return spec(r, [family('f1', [lesson('f1-l1', 'Write the lesson file')])], [
@@ -57,8 +58,8 @@ async function refusal(w: World, over: Record<string, unknown> = {}): Promise<st
   const err = await attempt(w, over).then(() => null, (e: unknown) => e);
   expect(err).toBeInstanceOf(ResumeRefusal);
   const last = w.printed.at(-1)!;
-  expect(last).toMatchObject({ check: 'refused', ok: false });
-  return String(last.reason);
+  expect(last).toEqual({ check: 'refused', ok: false, code: (err as ResumeRefusal).code });
+  return `${(err as ResumeRefusal).code}: ${(err as Error).message}`;
 }
 
 describe('the kept prefix', { timeout: 120_000 }, () => {
@@ -114,20 +115,31 @@ describe('the plan and repeat rules', { timeout: 120_000 }, () => {
     expect(samePlan(cells, cells.map((c, i) => (i === 3 ? { ...c, kind: 'teach' } : c)))).toBe(false);
   });
 
-  it('reads the cause from its own line, whatever the case, spacing or list mark', () => {
-    expect(causeOf('watchdog 03:12\nCause:  Node  exited 86\n')).toBe('node exited 86');
-    expect(causeOf('- cause: box rebooted\n')).toBe('box rebooted');
+  it('reads the cause from its own line, whatever the case, spacing or list mark, and its code from the first word', () => {
+    expect(causeOf('watchdog 03:12\nCause:  Outside-Kill  node exited 86\n')).toEqual({ code: 'outside-kill', text: 'outside-kill node exited 86' });
+    expect(causeOf('- cause: host-restart, box rebooted\n')).toEqual({ code: 'host-restart', text: 'host-restart, box rebooted' });
+    expect(causeOf('Cause: operator-stop\n')).toEqual({ code: 'operator-stop', text: 'operator-stop' });
+    expect(causeOf('Cause: box rebooted\n')).toEqual({ code: null, text: 'box rebooted' });
     expect(causeOf('no such line\n')).toBeNull();
   });
 
-  it('calls a stop a repeat at the same step with the same cause, whatever else the evidence holds, or the same ABANDONED line', () => {
-    const now = { step: 7, evidence: { sha256: 'e1', head: '', cause: 'box rebooted' }, abandoned: 'boom' };
+  it('calls a stop a repeat at the same step with the same cause code, whatever the free text says, or the same ABANDONED line', () => {
+    const now = { step: 7, evidence: { sha256: 'e1', head: '', cause: 'host-restart box rebooted', causeCode: 'host-restart' }, abandoned: 'boom' };
+    const prior = (step: number, cause: string, causeCode: string | null, abandoned: string | null) => ({ step, evidence: { sha256: 'e2', cause, ...(causeCode ? { causeCode } : {}) }, abandoned });
     expect(repeatStop([], now)).toBe(false);
-    expect(repeatStop([{ step: 7, evidence: { sha256: 'e2', cause: 'box rebooted' }, abandoned: null }], now)).toBe(true);
-    expect(repeatStop([{ step: 7, evidence: { sha256: 'e1', cause: 'other' }, abandoned: null }], now)).toBe(false);
-    expect(repeatStop([{ step: 7, evidence: { sha256: 'e2', cause: 'other' }, abandoned: 'boom' }], now)).toBe(true);
-    expect(repeatStop([{ step: 6, evidence: { sha256: 'e1', cause: 'box rebooted' }, abandoned: 'boom' }], now)).toBe(false);
-    expect(repeatStop([{ step: 7, evidence: { cause: 'box rebooted' }, abandoned: null }, { step: 3, evidence: { cause: 'x' }, abandoned: null }], now)).toBe(false);
+    expect(repeatStop([prior(7, 'host-restart after a power cut', 'host-restart', null)], now)).toBe(true);
+    expect(repeatStop([prior(7, 'outside-kill box rebooted', 'outside-kill', null)], now)).toBe(false);
+    expect(repeatStop([prior(7, 'outside-kill x', 'outside-kill', 'boom')], now)).toBe(true);
+    expect(repeatStop([prior(6, 'host-restart', 'host-restart', 'boom')], now)).toBe(false);
+    expect(repeatStop([prior(7, 'host-restart', 'host-restart', null), prior(3, 'x', null, null)], now)).toBe(false);
+  });
+
+  it('reads a prior resume line with no cause code by the first word of its cause, and counts an unknown cause at the same step as a repeat', () => {
+    const now = { step: 7, evidence: { cause: 'outside-kill', causeCode: 'outside-kill' }, abandoned: null };
+    expect(repeatStop([{ step: 7, evidence: { cause: 'host-restart, the box rebooted' }, abandoned: null }], now)).toBe(false);
+    expect(repeatStop([{ step: 7, evidence: { cause: 'outside-kill. a taskkill' }, abandoned: null }], now)).toBe(true);
+    expect(repeatStop([{ step: 7, evidence: { cause: 'an outside process kill. not a stop by the operator' }, abandoned: null }], now)).toBe(true);
+    expect(repeatStop([{ step: 89, evidence: { cause: 'an outside process kill. not a stop by the operator' }, abandoned: null }], now)).toBe(false);
   });
 
   it('finds any process that names the run folder in its command line or runs from it, whatever its slashes or case, and never itself or its parents', () => {
@@ -143,15 +155,40 @@ describe('the plan and repeat rules', { timeout: 120_000 }, () => {
     expect(liveWriters([out, 'C:\\runs\\Gr3'], list, 99).map((p: { pid: number }) => p.pid)).toEqual([10, 12, 13, 20, 21]);
     expect(liveWriters([out, 'C:\\runs\\Gr3'], list, 20).map((p: { pid: number }) => p.pid)).toEqual([10, 12, 13]);
   });
+
+  it('matches whole argv words only, so a prompt or brief that names the run folder inside a longer argument is not a writer', () => {
+    const out = 'C:\\runs\\Gr3\\run';
+    const list = [
+      { pid: 30, ppid: 1, name: 'claude.exe', commandLine: 'claude.exe -p "Resume C:/runs/gr3/run if it stops; never write C:/runs/gr3"', exe: 'C:\\bin\\claude.exe' },
+      { pid: 31, ppid: 30, name: 'timeout.exe', commandLine: 'timeout.exe 7200 claude -p "watch C:/runs/gr3/run/ledger.jsonl"', exe: 'C:\\bin\\timeout.exe' },
+      { pid: 32, ppid: 1, name: 'node.exe', commandLine: 'node snap.mjs --run=C:/runs/gr3/run', exe: 'C:\\node\\node.exe' },
+      { pid: 33, ppid: 1, name: 'node.exe', commandLine: 'node ab-run.mjs --out C:/runs/gr3-other/run', exe: 'C:\\node\\node.exe' },
+      { pid: 34, ppid: 1, name: 'cmd.exe', commandLine: 'cmd.exe /c type "C:\\runs\\gr3\\run\\exit.txt"', exe: 'C:\\Windows\\cmd.exe' },
+    ];
+    expect(liveWriters([out, 'C:\\runs\\Gr3'], list, 99).map((p: { pid: number }) => p.pid)).toEqual([32, 34]);
+  });
+
+  it.runIf(process.platform === 'win32')('lists every process whole when a command line holds a character outside the console code page', async () => {
+    const word = `z0-list-probe-${process.pid}-a\u2192b`;
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', word], { stdio: 'ignore' });
+    try {
+      await new Promise((r) => setTimeout(r, 1000));
+      const me = liveProcesses().find((p) => p.pid === kid.pid);
+      expect(me?.commandLine).toContain(word);
+    } finally {
+      kid.kill();
+    }
+  }, 60_000);
 });
 
 describe('the printed lines', () => {
   it('refuse a key outside the allowlist and print no session id', () => {
     expect(() => sayLine({ check: 'x', costUsd: 1 })).toThrow(/allowlist/);
     expect(() => sayLine({ check: 'x', resolved: true })).toThrow(/allowlist/);
-    const text = sayLine({ check: 'refused', ok: false, reason: 'transcript 0f8fad5b-d9cb-469f-a165-70867728950e is late' });
+    expect(() => sayLine({ check: 'refused', ok: false, reason: 'free text' })).toThrow(/allowlist/);
+    const text = sayLine({ check: 'note', ok: true, note: 'transcript 0f8fad5b-d9cb-469f-a165-70867728950e is late' });
     expect(text).not.toMatch(/0f8fad5b/);
-    expect(JSON.parse(text).reason).toBe('transcript <id> is late');
+    expect(JSON.parse(text).note).toBe('transcript <id> is late');
   });
 });
 
@@ -321,6 +358,12 @@ describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
     expect(await refusal(w)).toMatch(/is empty/);
     writeFileSync(w.evidence, 'node exited\n');
     expect(await refusal(w)).toMatch(/no "Cause:" line/);
+    writeFileSync(w.evidence, 'Cause: the box rebooted\n');
+    expect(await refusal(w)).toMatch(/^evidence-cause-code: /);
+    writeFileSync(w.evidence, 'Cause: operator-stop, the operator ended it\n');
+    expect(await refusal(w)).toMatch(/^not-resumable: /);
+    writeFileSync(w.evidence, 'Cause: founder-stop\n');
+    expect(await refusal(w)).toMatch(/^not-resumable: /);
   });
 
   it('a Codex arm or a design other than r4', async () => {
@@ -370,7 +413,7 @@ describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
   it('the same step stopped again with the same ABANDONED line, whatever the evidence says', async () => {
     const w = world();
     writeFileSync(join(w.out, 'ABANDONED'), 'still at the plan limit after 8 waits\nlast completed: step 2\n');
-    writeFileSync(join(w.out, 'ledger.jsonl'), line({ when: 'resume', step: 3, evidence: { sha256: 'other', head: 'x', cause: 'other' }, abandoned: 'still at the plan limit after 8 waits' }));
+    writeFileSync(join(w.out, 'ledger.jsonl'), line({ when: 'resume', step: 3, evidence: { sha256: 'other', head: 'x', cause: 'host-restart', causeCode: 'host-restart' }, abandoned: 'still at the plan limit after 8 waits' }));
     expect(await refusal(w)).toMatch(/stopped again/);
   });
 
@@ -382,10 +425,19 @@ describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
     expect(await refusal(w, { listProcesses: python })).toMatch(/process 4343/);
   });
 
-  it('a resume lock a live process holds', async () => {
+  it.skipIf(process.platform !== 'win32')('a resume lock another open handle holds, for a dry run and a real one; a lock file nobody holds open does not block, whatever pid it names', async () => {
     const w = world();
-    writeFileSync(join(w.out, 'resume.lock'), line({ pid: process.ppid, resume: 1, at: new Date().toISOString() }));
-    expect(await refusal(w)).toMatch(new RegExp(`process ${process.ppid} holds`));
+    const lock = join(w.out, 'resume.lock');
+    writeFileSync(lock, line({ pid: process.ppid, resume: 1, at: new Date().toISOString() }));
+    expect(await refusal(w, { quietMs: 20 * 60_000 })).toMatch(/^not-quiet: /);
+    const fd = holdLock(lock);
+    try {
+      expect(await refusal(w)).toMatch(/^lock-held: /);
+      expect(await refusal(w, { dryRun: false })).toMatch(/^lock-held: /);
+    } finally {
+      closeSync(fd);
+    }
+    expect(await refusal(w, { quietMs: 20 * 60_000 })).toMatch(/^not-quiet: /);
   });
 
   it('a run folder that changed inside the quiet window', async () => {
@@ -418,15 +470,22 @@ describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
     expect(existsSync(join(w.out, 'elsewhere'))).toBe(false);
   });
 
-  it('a real resume takes its lock only from no live holder, clears a stale one, and lets it go when it refuses', async () => {
+  it.skipIf(process.platform !== 'win32')('a real resume holds its lock open while it inspects, so a second open fails, and lets it go when it refuses', async () => {
     const w = world();
     const lock = join(w.out, 'resume.lock');
     writeFileSync(lock, line({ pid: process.ppid, at: 'x' }));
-    expect(await refusal(w, { dryRun: false })).toMatch(new RegExp(`process ${process.ppid} holds`));
-    expect(JSON.parse(readFileSync(lock, 'utf8')).pid).toBe(process.ppid);
-    const gone = spawnSync(process.execPath, ['-e', '0']).pid;
-    writeFileSync(lock, line({ pid: gone, at: 'x' }));
-    expect(await refusal(w, { dryRun: false, quietMs: 20 * 60_000 })).toMatch(/quiet minutes/);
+    let during: unknown = null;
+    const listProcesses = () => {
+      try {
+        closeSync(openSync(lock, 'r'));
+        during = 'opened';
+      } catch (err) {
+        during = (err as NodeJS.ErrnoException).code;
+      }
+      return [];
+    };
+    expect(await refusal(w, { dryRun: false, quietMs: 20 * 60_000, listProcesses })).toMatch(/^not-quiet: /);
+    expect(during).toBe('EBUSY');
     expect(existsSync(lock)).toBe(false);
   });
 
@@ -436,6 +495,42 @@ describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
     const listProcesses = () => [{ pid: 4242, ppid: 1, name: 'node.exe', commandLine: `node ab-run.mjs --out ${w.out}`, exe: '' }];
     await refusal(w, { listProcesses });
     expect(w.printed.map((l) => l.check)).toEqual(['evidence', 'arms', 'plan', 'records', 'resumes', 'refused']);
-    expect(JSON.stringify(w.printed)).not.toMatch(/node exited with code/);
+    expect(w.printed[0]).toMatchObject({ check: 'evidence', cause: 'outside-kill' });
+    expect(w.printed.at(-1)).toEqual({ check: 'refused', ok: false, code: 'live-writer' });
+    expect(JSON.stringify(w.printed)).not.toMatch(/node exited with code|4242|ab-run/);
+  });
+});
+
+describe.runIf(process.platform === 'win32')('the resume wrapper (N3-9)', { timeout: 120_000 }, () => {
+  const WRAP = resolve(__dirname, '..', 'scripts', 'token-eval', 'z0-resume.ps1');
+  const flagsOf = (more: string[], base: { dir: string; unit: string; log: string; evidence: string; next: string; checkpoints: string }) => {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', WRAP, '-Evidence', base.evidence, '-DriveLog', base.log, '-Folder', base.unit, '-Checkout', base.next, '-TokenVar', 'Z0_SUB_TOKEN_3', '-CheckpointDir', base.checkpoints, ...more], { encoding: 'utf8' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    const words: string[] = JSON.parse(r.stdout.trim().replace(/^s4-run flags /, ''));
+    const value = (name: string) => (words.includes(`-${name}`) ? words[words.indexOf(`-${name}`) + 1] : null);
+    return { words, value };
+  };
+
+  it('builds the second resume from the first resume\'s launch line: the new checkout, the first resume\'s checkout as -ResumeOf, the new evidence, and no token schedule', () => {
+    const dir = tmp('z0-wrap-').split('\\').join('/');
+    const [stopped, resumed, next, checkpoints, unit] = ['r4f', 'r4f6', 'r4f7', 'checkpoints', 'raise/gr3'].map((n) => `${dir}/${n}`);
+    for (const d of [`${stopped}/dist`, `${resumed}/dist`, next, checkpoints, unit]) mkdirSync(d, { recursive: true });
+    const evidence = `${dir}/stop-evidence-2.txt`;
+    writeFileSync(evidence, 'Cause: outside-kill: test\n');
+    const log = `${dir}/resume-1-launch.txt`;
+    writeFileSync(log, `12-02 04:39:36 launch gr3 pid 22748 -Checkout ${resumed} -Root ${dir} -Batch raise -Key gr3 -Toolchain python -Folder ${unit} -Retry 5 -Arms O1,S1,S2,S5 -MaxSeed 9 -TokenVar Z0_SUB_TOKEN_3 -Resume ${dir}/stop-evidence-1.txt -ResumeOf ${stopped} -BackupDir C:/z0-backup\n`);
+    const base = { dir, unit, log, evidence, next, checkpoints };
+    const print = flagsOf(['-PrintOnly'], base);
+    expect(print.value('Checkout')).toBe(next);
+    expect(print.value('ResumeOf')).toBe(resumed);
+    expect(print.value('Resume')).toBe(evidence);
+    expect(print.value('BackupDir')).toBe('C:/z0-backup');
+    expect(print.value('CheckpointDir')).toBe(checkpoints);
+    expect(print.value('TokenVar')).toBe('Z0_SUB_TOKEN_3');
+    expect(print.value('Folder')).toBe(unit);
+    expect(print.words.filter((w) => w === '-Resume' || w === '-ResumeOf' || w === '-Checkout')).toHaveLength(3);
+    expect(print.words).not.toContain('-TokenSchedule');
+    expect(print.words).not.toContain('-PlanOnly');
+    expect(flagsOf(['-DryRun', '-PrintOnly'], base).words).toContain('-PlanOnly');
   });
 });

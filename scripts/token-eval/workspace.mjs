@@ -117,7 +117,7 @@ function unlessGone(fn, absent) {
 }
 
 /** rmSync, retried for about 11 seconds while a file stays locked, then a throw naming the locked path. */
-function rm(p) {
+export function rm(p) {
   // A process the agent or the hidden tests left running can hold a file after it is told to stop, and rmSync's own maxRetries did not retry EPERM on Node 24.
   for (let attempt = 1; ; attempt++) {
     try {

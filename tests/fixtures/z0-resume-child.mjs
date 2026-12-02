@@ -14,7 +14,7 @@ const stub = await startStubUpstream(`${cfg.outDir}.stub-${cfg.mode}.jsonl`);
 const opts = {
   spec: validateTasks(cfg.spec, path.join(here, 'z0-checks')), arms: cfg.arms, seeds: cfg.seeds, maxPosition: cfg.maxPosition ?? Infinity, outDir: cfg.outDir, model: null, claudeBin: cfg.claudeBin, settleMs: 0, warmup: cfg.warmup === true,
   log, passEnv: cfg.passEnv, design: DESIGNS.r4, effort: 'medium', upstream: stub.url, hippoBuild: cfg.hippoBuild, limitWaitMs: 0, limitMaxWaits: cfg.limitMaxWaits ?? 8,
-  venv: cfg.venv ?? null, progress, crashAt: cfg.crashAt ?? null, stateDump: cfg.stateDump ?? null,
+  venv: cfg.venv ?? null, progress, crashAt: cfg.crashAt ?? null, stateDump: cfg.stateDump ?? null, checkpointSeam: `${cfg.outDir}.checkpoints`,
 };
 let code = 0;
 try {
@@ -24,6 +24,7 @@ try {
     const print = (line) => fs.appendFileSync(cfg.printFile, `${JSON.stringify(line)}\n`);
     Object.assign(opts, {
       evidence: cfg.evidence, captureDir: cfg.captureDir ?? null, dryRun: cfg.dryRun === true, planFor, planCells, print, backupDir: cfg.backupDir ?? `${cfg.outDir}.backups`, quietMs: cfg.quietMs ?? 0,
+      checkpointDir: cfg.noCheckpoint ? null : `${cfg.outDir}.checkpoints`,
       ...(cfg.noProcessCheck ? { listProcesses: () => [] } : {}),
     });
     await resumeRun(opts);

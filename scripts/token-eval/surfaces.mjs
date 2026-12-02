@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { instructionSnapshot } from './workspace.mjs';
+import { appendLine } from './run-state.mjs';
 
 /** Every surface a retry restores; `instructions` is restored by restoreInstructions from memory. */
 export const RESTORABLE = ['autoMemory', 'userInstructions', 'codexMemories', 'codexInstructions', 'hippoGlobal', 'hippoWork'];
@@ -85,7 +86,7 @@ function ledgerLine(ctx, run, step, when, fields) {
     schema: 'z0-ledger/1', runName: run.runName, sequence: run.s.id, arm: run.arm, seed: run.seed, position: step.position, order: step.order,
     taskId: step.t.id, when, at: new Date().toISOString(), verified: null, restorable: null, copyErrors: [], ...fields,
   };
-  fs.appendFileSync(ctx.ledgerFile, `${JSON.stringify(line)}\n`);
+  appendLine(ctx, ctx.ledgerFile, `${JSON.stringify(line)}\n`);
   return line;
 }
 

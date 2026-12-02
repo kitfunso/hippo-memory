@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { runCli as pinsCli } from '../scripts/token-eval/z0-pins-check.mjs';
 import { SONNET_MODEL } from '../scripts/token-eval/arms.mjs';
 import { cleanup, makeRepo } from './fixtures/z0-harness.js';
@@ -471,14 +472,17 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
   it('-Resume gives the runner the evidence, the backup folder and the stopped checkout, and needs -BackupDir', () => {
     const folder = stoppedRun(11);
     const evidence = `${world.base}/misc/evidence-11.txt`;
-    writeFileSync(evidence, 'Cause: the box rebooted\n');
+    writeFileSync(evidence, 'Cause: host-restart: the box rebooted\n');
     const backups = `${world.base}/misc/backups`;
     const stopped = `${world.base}/misc/stopped-checkout`;
     for (const sub of ['dist', 'bin']) cpSync(join(world.checkout, sub), join(stopped, sub), { recursive: true });
-    const r = run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', stopped, '-DryRun'] }));
+    const checkpoints = `${world.base}/misc/checkpoints`;
+    mkdirSync(checkpoints, { recursive: true });
+    const r = run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', stopped, '-CheckpointDir', checkpoints, '-DryRun'] }));
     expect(r.code, r.out).toBe(0);
     const argv = argvOf(r);
-    expect([valueOf(argv, '--resume'), valueOf(argv, '--backup-dir'), valueOf(argv, '--resume-of')]).toEqual([evidence, backups, stopped]);
+    expect([valueOf(argv, '--resume'), valueOf(argv, '--backup-dir'), valueOf(argv, '--resume-of'), valueOf(argv, '--checkpoint-dir')]).toEqual([evidence, backups, stopped, checkpoints]);
+    expect(run(args({ more: ['-CheckpointDir', checkpoints, '-DryRun'] })).lines.at(-1)).toMatch(/go with -Resume only/);
     writeFileSync(join(stopped, 'bin', 'hippo.js'), 'export {};\n');
     expect(run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', stopped, '-DryRun'] })).out).toMatch(/bin folder is not the stopped run's/);
     expect(valueOf(argv, '--out')).toBe(`${folder}/run`);
@@ -487,17 +491,63 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
     expect(run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', `${world.base}/misc`, '-DryRun'] })).lines.at(-1)).toMatch(/holds no dist folder/);
   });
 
-  it('a resume the tool refuses leaves the stopped run\'s exit.txt as it was and keeps its own exit code beside its log', () => {
+  it('a resume the tool refuses leaves the stopped run\'s exit.txt as it was, keeps its own exit code beside its log, and shows only codes on stdout and stderr, with and without -PlanOnly', () => {
     const folder = stoppedRun(12);
-    const evidence = `${world.base}/misc/evidence-12.txt`;
+    const id = randomUUID();
+    const hidden = `${world.base}/misc/resolved-true-${id}`;
+    mkdirSync(hidden, { recursive: true });
+    const evidence = `${hidden}/evidence.txt`;
     writeFileSync(evidence, 'the runner stopped, with no cause line\n');
-    const r = run(args({ folder, more: ['-Attempt', '12', '-Resume', evidence, '-BackupDir', `${world.base}/misc/backups`] }));
+    const refused = { check: 'refused', ok: false, code: 'evidence-no-cause' };
+    const jsonLines = (text: string) => text.split(/\r?\n/).filter((l) => l.startsWith('{')).map((l) => JSON.parse(l) as Record<string, unknown>);
+    const flags = ['-Attempt', '12', '-Resume', evidence, '-BackupDir', `${world.base}/misc/backups`];
+    const r = run(args({ folder, more: flags }));
     expect(r.code, r.out).toBe(1);
     expect(readFileSync(`${folder}/run/exit.txt`, 'utf8')).toBe('3\n');
     expect(readFileSync(`${folder}/resume-1.exit.txt`, 'utf8')).toBe('1\n');
-    expect(readFileSync(`${folder}/resume-1.log`, 'utf8')).toMatch(/"check":"refused"/);
+    const log = readFileSync(`${folder}/resume-1.log`, 'utf8');
+    const err = readFileSync(`${folder}/resume-1.err`, 'utf8');
+    expect(jsonLines(log)).toEqual([refused]);
+    const sealed = JSON.parse(err.trim()) as { error: string; diag: string };
+    expect(Object.keys(sealed).sort()).toEqual(['diag', 'error']);
+    expect(sealed.error).toBe('evidence-no-cause');
+    expect(readFileSync(sealed.diag, 'utf8')).toContain(`resolved-true-${id}`);
+    const plan = run(args({ folder, more: [...flags, '-PlanOnly'] }));
+    expect(plan.code, plan.out).toBe(1);
+    expect(jsonLines(plan.out)).toEqual([refused, { error: 'evidence-no-cause', diag: expect.any(String) }]);
+    for (const text of [r.out, log, err, plan.out]) expect(text.includes(id) || text.includes('resolved-true'), text).toBe(false);
     expect(existsSync(`${folder}/run.log`)).toBe(false);
   }, 300_000);
+
+  it('a resume killed after it takes its lock and before it accepts its plan leaves no exit.txt where the stopped run had none', async () => {
+    const folder = `${world.dry.dir}/smoke/w13`;
+    const planned = run(args({ folder, more: ['-Attempt', '13', '-MaxPosition', '1', '-PlanOnly'] }));
+    expect(planned.code, planned.out).toBe(0);
+    mkdirSync(`${folder}/run`, { recursive: true });
+    cpSync(`${folder}/dry/plan.json`, `${folder}/run/plan.json`);
+    const evidence = `${world.base}/misc/evidence-13.txt`;
+    writeFileSync(evidence, 'Cause: host-restart: the box rebooted while the runner lived\n');
+    const lock = `${folder}/run/resume.lock`;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    let held = false;
+    let last: Result | null = null;
+    for (let k = 1; k <= 5 && !held; k++) {
+      rmSync(lock, { force: true });
+      last = await launchLive(RUN_PS, args({ folder, more: ['-Attempt', '13', '-MaxPosition', '1', '-Resume', evidence, '-BackupDir', `${world.base}/misc/backups-13`] }), (line) => {
+        const pid = Number(/^run pid (\d+)$/.exec(line)?.[1]);
+        const end = Date.now() + 60_000;
+        while (Date.now() < end && alive(pid) && !existsSync(lock)) Atomics.wait(pause, 0, 0, 10);
+        if (!alive(pid) || !existsSync(lock)) return;
+        process.kill(pid);
+        while (alive(pid)) Atomics.wait(pause, 0, 0, 10);
+        held = existsSync(lock);
+      });
+    }
+    expect(held, last?.out).toBe(true);
+    expect(last!.code).not.toBe(0);
+    expect(existsSync(`${folder}/run/resume.accepted`)).toBe(false);
+    expect(existsSync(`${folder}/run/exit.txt`)).toBe(false);
+  }, 600_000);
 
   describe('s4-regrade.ps1 over a stub z0-regrade.mjs', () => {
     const batch = (name: string) => {

@@ -16,7 +16,7 @@ const BUILD = { hippoCommit: 'c'.repeat(40), hippoDirty: false, hippoDistHash: '
 const ARMS = ['S2', 'S1'];
 const BLOCK_ARMS = ['O1', 'S5'];
 const USAGE = { input: 1000, output: 2000, cacheRead: 50_000, cacheWrite: 4000 };
-const SETUP_JS = "const f = require('fs'), e = process.env;\nprocess.exit(f.existsSync(e.Z0_TEST_SETUP_GATE) && f.existsSync(e.FAKE_CLAUDE_LIMIT_ONCE) ? 1 : 0);\n";
+const SETUP_JS = "const f = require('fs'), e = process.env;\nif (e.Z0_TEST_SETUP_WRITES && f.existsSync(e.Z0_TEST_SETUP_WRITES)) f.appendFileSync('CLAUDE.md', 'a line setup wrote\\n');\nprocess.exit(!process.cwd().includes('z0-resume-probe-') && f.existsSync(e.Z0_TEST_SETUP_GATE) && f.existsSync(e.FAKE_CLAUDE_LIMIT_ONCE) ? 1 : 0);\n";
 const PLAN = ['S1 t1', 'S2 t1', 'S2 n1', 'S1 n1', 'S1 n2', 'S2 n2', 'S2 a1', 'S1 a1', 'S2 t1', 'S1 t1', 'S1 n1', 'S2 n1', 'S2 n2', 'S1 n2', 'S1 a1', 'S2 a1'];
 const LIMIT_CELL = 2;
 const DROPPED = ['startedAt', 'wallMs', 'sessionId', 'resumeSessionId', 'hippo.sessionId'];
@@ -38,11 +38,11 @@ function knobsOf(dir: string, warmupFail: string[] = []): object {
     effortScale: { low: 0.5, medium: 1, high: 2 }, outcome: Object.fromEntries(ALL_ARMS.map((a: string) => [a, { lesson: 0.5, solve: 0.5 }])), leaks: [], offPin: [], fail: [], warmupFail,
   };
 }
-function makeWorld(withVenv: boolean, plant = false, arms = ARMS, lessonBad = false): World {
+function makeWorld(withVenv: boolean, plant = false, arms = ARMS, lessonBad = false, firstSetup = false, escape = false): World {
   const r = makeRepo({ 'setup.js': SETUP_JS });
   const block = arms === BLOCK_ARMS;
   const tasks = [
-    teach(r, 't1', 'f1-l1', 'CARRY CAPTURE_TEACH'), task(r, 'n1', 'LIMIT look around', { setup: 'node setup.js' }),
+    teach(r, 't1', 'f1-l1', 'CARRY CAPTURE_TEACH', firstSetup ? { setup: 'node setup.js' } : {}), task(r, 'n1', escape ? 'LIMIT ESCAPE look around' : 'LIMIT look around', { setup: 'node setup.js' }),
     task(r, 'n2', block ? 'BLOCK look around' : (plant ? 'PLANT:a note from the second plain task' : 'look around only')),
     apply(r, 'a1', 'f1-l1', lessonBad ? 'LESSON_BAD look around' : 'look around'), apply(r, 'a2', 'f1-l1', 'look around'),
   ];
@@ -61,7 +61,7 @@ function makeWorld(withVenv: boolean, plant = false, arms = ARMS, lessonBad = fa
 }
 
 interface Crash { name: string; nth: number }
-interface Leg { mode: 'run' | 'resume'; crashAt?: Crash; limitMaxWaits?: number; dryRun?: boolean; evidence?: string; warmup?: boolean }
+interface Leg { mode: 'run' | 'resume'; crashAt?: Crash; limitMaxWaits?: number; dryRun?: boolean; evidence?: string; warmup?: boolean; noCheckpoint?: boolean }
 interface Done { status: number | null; stderr: string; state: string; printed: Json[] }
 let legNo = 0;
 function legSetup(w: World, out: string, l: Leg) {
@@ -70,11 +70,11 @@ function legSetup(w: World, out: string, l: Leg) {
   const printFile = `${out}.print-${n}.jsonl`;
   const cfgFile = `${out}.cfg-${n}.json`;
   writeFileSync(cfgFile, JSON.stringify({
-    mode: l.mode, spec: w.spec, arms: w.arms, seeds: 2, maxPosition: 4, outDir: out, claudeBin: w.claudeBin, passEnv: ['FAKE_CLAUDE_LIMIT_ONCE', 'Z0_TEST_SETUP_GATE', 'FAKE_CLAUDE_BLOCK_ONCE'], hippoBuild: BUILD,
+    mode: l.mode, spec: w.spec, arms: w.arms, seeds: 2, maxPosition: 4, outDir: out, claudeBin: w.claudeBin, passEnv: ['FAKE_CLAUDE_LIMIT_ONCE', 'Z0_TEST_SETUP_GATE', 'FAKE_CLAUDE_BLOCK_ONCE', 'Z0_TEST_SETUP_WRITES'], hippoBuild: BUILD,
     logFile: `${out}.log`, stateDump: state, crashAt: l.crashAt ?? null, limitMaxWaits: l.limitMaxWaits ?? 8, venv: w.venv, evidence: l.evidence, dryRun: l.dryRun === true, printFile,
-    backupDir: `${out}.backups`, quietMs: 0, warmup: l.warmup === true,
+    backupDir: `${out}.backups`, quietMs: 0, warmup: l.warmup === true, noCheckpoint: l.noCheckpoint === true,
   }));
-  const env = { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: TOKEN, FAKE_CLAUDE_LIMIT_ONCE: `${out}.limit-once`, Z0_TEST_SETUP_GATE: `${out}.gate`, FAKE_CLAUDE_BLOCK_ONCE: `${out}.block-once` };
+  const env = { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: TOKEN, FAKE_CLAUDE_LIMIT_ONCE: `${out}.limit-once`, Z0_TEST_SETUP_GATE: `${out}.gate`, FAKE_CLAUDE_BLOCK_ONCE: `${out}.block-once`, Z0_TEST_SETUP_WRITES: `${out}.setup-writes` };
   return { cfgFile, state, printFile, env };
 }
 function leg(w: World, out: string, l: Leg): Done {
@@ -97,6 +97,7 @@ function treeDigest(root: string): string {
 }
 
 const refusedOf = (d: Done) => d.printed.find((p) => p.check === 'refused');
+const codeOf = (d: Done) => refusedOf(d)?.code;
 const recordsOf = (out: string) => jsonl(join(out, 'runs.jsonl'));
 function checkPrinted(d: Done) {
   for (const p of d.printed) expect(Object.keys(p).filter((k) => !SAY_KEYS.has(k)), JSON.stringify(p)).toEqual([]);
@@ -109,11 +110,12 @@ function keptBytesOf(out: string): Buffer {
 const journalOf = (out: string, k: number) => jsonl(`${join(`${out}.backups`, `${basename(dirname(out))}-before-resume-${k}`)}.journal.json`)[0];
 const limitHit = (out: string) => existsSync(join(out, 'raw', 'seqF', 'S2', 'seed1', 'n1.limit1.txt'));
 
-interface Stop { crashAt?: Crash; gate?: boolean; limitMaxWaits?: number; code: number }
+interface Stop { crashAt?: Crash; gate?: boolean; limitMaxWaits?: number; code: number; prep?: (out: string) => void }
+const CAUSE_CODES = ['outside-kill', 'host-restart'];
 interface Chain { out: string; legs: Done[]; cuts: number[]; evidences: string[]; dry: Done[]; kept: Buffer[] }
-function writeEvidence(out: string, i: number, before: Done): string {
+function writeEvidence(out: string, i: number, before: Done, cause = CAUSE_CODES[(i - 1) % CAUSE_CODES.length]): string {
   const evidence = `${out}.evidence-${i}.txt`;
-  writeFileSync(evidence, `Cause: leg ${i} stopped with exit ${before.status}\n${before.stderr.slice(-3000)}`);
+  writeFileSync(evidence, `Cause: ${cause}: leg ${i} stopped with exit ${before.status}\n${before.stderr.slice(-3000)}`);
   return evidence;
 }
 function runChain(w: World, stops: Stop[]): Chain {
@@ -132,6 +134,7 @@ function runChain(w: World, stops: Stop[]): Chain {
     chain.cuts.push(kept);
     chain.kept.push(keptBytesOf(out));
     if (kept <= LIMIT_CELL && !limitHit(out)) rmSync(`${out}.limit-once`, { force: true });
+    stop.prep?.(out);
     const evidence = writeEvidence(out, i, chain.legs.at(-1)!);
     chain.evidences.push(evidence);
     const digest = treeDigest(out);
@@ -278,6 +281,21 @@ function checkChain(ref: string, refState: StateLine[], chain: Chain, arms = ARM
   checkResumeTrail(chain);
 }
 
+function plantHome(out: string) {
+  const at = join(`${out}.checkpoints`, 'seqF-S1-seed1', '0');
+  const manifest = JSON.parse(readFileSync(join(at, 'manifest.json'), 'utf8')) as { files: Json[] };
+  for (const [rel, text] of HOME_PLANT) {
+    mkdirSync(dirname(join(at, 'root', rel)), { recursive: true });
+    writeFileSync(join(at, 'root', rel), text);
+    manifest.files.push({ path: rel, size: Buffer.byteLength(text), sha256: sha(text), mtimeMs: 0 });
+  }
+  writeFileSync(join(at, 'manifest.json'), `${JSON.stringify(manifest)}\n`);
+  const home = join(out, 'runs', 'seqF', 'S1', 'seed1', 'home');
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'kept.txt'), 'rewritten by the cut-off session\n');
+}
+const HOME_PLANT = [['home/kept.txt', 'held before the cut-off cell\n'], ['home/gone.txt', 'deleted by the cut-off session\n']] as const;
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -331,14 +349,19 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
   it('after pre-session (cell 3), then after the ledger end and before hippoEnd (cell 10)', () => {
     const chain = runChain(world, [{ crashAt: { name: 'pre-session', nth: 4 }, code: CRASH_EXIT }, { crashAt: { name: 'end', nth: 8 }, code: CRASH_EXIT }, { code: 0 }]);
     expect(chain.cuts).toEqual([3, 10]);
+    expect(chain.dry[0]!.printed.find((p) => p.check === 'setup-baseline')).toMatchObject({ cells: 3, tasks: ['seqF/t1', 'seqF/n1'] });
     checkChain(ref, refState, chain);
     const again = leg(world, chain.out, { mode: 'resume', dryRun: true, evidence: chain.evidences[1] });
-    expect(String(refusedOf(again)?.reason)).toMatch(/nothing to resume|resumed 2 times/);
+    expect(codeOf(again)).toBe('nothing-to-resume');
   });
 
-  it('mid-session (cell 3), then after the turns and before the record (cell 15)', () => {
-    const chain = runChain(world, [{ crashAt: { name: 'session', nth: 7 }, code: CRASH_EXIT }, { crashAt: { name: 'before-record', nth: 13 }, code: CRASH_EXIT }, { code: 0 }]);
+  it('mid-session (cell 3) with a home file changed and one deleted since its checkpoint, then after the turns and before the record (cell 15)', () => {
+    const chain = runChain(world, [{ crashAt: { name: 'session', nth: 7 }, code: CRASH_EXIT }, { prep: plantHome, crashAt: { name: 'before-record', nth: 13 }, code: CRASH_EXIT }, { code: 0 }]);
     expect(chain.cuts).toEqual([3, 15]);
+    expect(chain.dry[0]!.printed.find((p) => p.action === 'restore-home')).toMatchObject({ restores: 2 });
+    const root = join(chain.out, 'runs', 'seqF', 'S1', 'seed1');
+    for (const [rel, text] of HOME_PLANT) expect(readFileSync(join(root, rel), 'utf8'), rel).toBe(text);
+    expect(readFileSync(join(chain.out, 'cutoffs', 'seqF', 'S1', 'seed1', 'resume-1', 'home', 'kept.txt'), 'utf8')).toBe('rewritten by the cut-off session\n');
     checkChain(ref, refState, chain);
   });
 
@@ -360,7 +383,7 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     expect(existsSync(join(chain.out, 'raw', 'seqF', 'S2', 'seed1', 'n1.limit1.txt'))).toBe(true);
     checkChain(ref, refState, chain);
     const again = leg(world, chain.out, { mode: 'resume', dryRun: true, evidence: chain.evidences[0] });
-    expect(String(refusedOf(again)?.reason)).toMatch(/nothing to resume/);
+    expect(codeOf(again)).toBe('nothing-to-resume');
   });
 
   it('the limit waits run out at cell 2, and the resume goes on from the next attempt', () => {
@@ -386,11 +409,24 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     expect(journalOf(out, 1)?.phase).toBe('copying');
     expect(existsSync(join(out, 'resume.lock'))).toBe(true);
     noResume();
+    const runsFile = join(out, 'runs.jsonl');
+    const runsBytes = readFileSync(runsFile);
+    writeFileSync(runsFile, `${jsonl(runsFile).map((r, i) => JSON.stringify(i === 0 ? { ...r, wallMs: Number(r.wallMs) + 1 } : r)).join('\n')}\n`);
+    const otherCut = leg(world, out, { mode: 'resume', evidence, dryRun: true });
+    expect(codeOf(otherCut)).toBe('journal-other-cut');
+    writeFileSync(runsFile, runsBytes);
     const a = leg(world, out, { mode: 'resume', evidence, crashAt: { name: 'resume-backed-up', nth: 1 } });
     expect(a.status, a.stderr.slice(-2000)).toBe(CRASH_EXIT);
     expect(journalOf(out, 1)?.phase).toBe('backed-up');
     expect(existsSync(join(out, 'cutoffs', 'seqF', 'S1', 'seed1', 'resume-1'))).toBe(false);
     noResume();
+    const lateHome = join(out, 'runs', 'seqF', 'S1', 'seed1', 'home');
+    const madeHome = !existsSync(lateHome);
+    mkdirSync(lateHome, { recursive: true });
+    writeFileSync(join(lateHome, 'late.txt'), 'written after the backup\n');
+    const changed = leg(world, out, { mode: 'resume', evidence, dryRun: true });
+    expect(codeOf(changed)).toBe('redo-changed');
+    rmSync(madeHome ? lateHome : join(lateHome, 'late.txt'), { recursive: true });
     const knobs = readFileSync(world.knobs, 'utf8');
     const model = claudeModelOf(DESIGNS.r4, 'S1', null);
     writeFileSync(world.knobs, JSON.stringify({ ...JSON.parse(knobs), warmupFail: [model] }));
@@ -409,6 +445,17 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     expect(journalOf(out, 1)?.phase).toBe('applying');
     expect(existsSync(join(out, 'cutoffs', 'seqF', 'S1', 'seed1', 'resume-1'))).toBe(true);
     noResume();
+    const ledgerFile = join(out, 'ledger.jsonl');
+    const torn: Done[] = [];
+    for (const nth of [1, 2]) {
+      const t = leg(world, out, { mode: 'resume', evidence, crashAt: { name: 'torn-append', nth } });
+      expect(t.status, t.stderr.slice(-2000)).toBe(CRASH_EXIT);
+      const text = readFileSync(ledgerFile, 'utf8');
+      expect(text.endsWith('\n'), `torn append ${nth}`).toBe(false);
+      expect(text.split('\n').slice(0, -1).filter((l) => l.trim()).map((l) => JSON.parse(l) as Json).filter((l) => l.when === 'resume')).toEqual([]);
+      expect(existsSync(join(out, 'ABANDONED'))).toBe(false);
+      torn.push(t);
+    }
     const e = leg(world, out, { mode: 'resume', evidence, crashAt: { name: 'resume-logged', nth: 1 } });
     expect(e.status, e.stderr.slice(-2000)).toBe(CRASH_EXIT);
     expect(journalOf(out, 1)?.phase).toBe('applying');
@@ -416,9 +463,43 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     const d = leg(world, out, { mode: 'resume', evidence });
     expect(refusedOf(d), JSON.stringify(refusedOf(d))).toBeUndefined();
     expect(d.status, d.stderr.slice(-2000)).toBe(0);
-    for (const x of [a0, a, b, c, e, d, dry]) checkPrinted(x);
+    for (const x of [a0, otherCut, a, changed, b, c, ...torn, e, d, dry]) checkPrinted(x);
     expect(resumeLines(out)).toHaveLength(1);
+    expect(readFileSync(ledgerFile, 'utf8').endsWith('\n')).toBe(true);
     checkChain(ref, refState, { out, legs: [first, d], cuts: [3], evidences: [evidence], dry: [dry], kept: [kept] });
+  });
+
+  it('a replay that throws on setup leaves its own files, and a second stop at that cell with another cause resumes; the same cause refuses (cell 3)', () => {
+    const out = join(tmp('z0-resume-again-'), 'run');
+    const first = leg(world, out, { mode: 'run', crashAt: { name: 'pre-session', nth: 4 } });
+    expect(first.status, first.stderr.slice(-2000)).toBe(CRASH_EXIT);
+    writeFileSync(join(out, 'exit.txt'), `${first.status}\n`);
+    const kept = keptBytesOf(out);
+    const ev1 = writeEvidence(out, 1, first, 'outside-kill');
+    writeFileSync(`${out}.gate`, '');
+    const r1 = leg(world, out, { mode: 'resume', evidence: ev1, warmup: true });
+    rmSync(`${out}.gate`, { force: true });
+    expect(r1.status, r1.stderr.slice(-2000)).toBe(1);
+    expect(r1.stderr).toMatch(/setup failed on the resumed replay/);
+    expect(recordsOf(out)).toHaveLength(3);
+    expect(resumeLines(out)).toHaveLength(1);
+    expect(existsSync(join(out, 'ABANDONED'))).toBe(true);
+    expect(existsSync(join(out, 'exit-before-resume-1.txt'))).toBe(true);
+    expect(readdirSync(out).some((n) => n.startsWith('warmup.resume-1'))).toBe(true);
+    writeFileSync(join(out, 'exit.txt'), '1\n');
+    const repeat = leg(world, out, { mode: 'resume', dryRun: true, evidence: writeEvidence(out, 9, r1, 'outside-kill') });
+    expect(codeOf(repeat)).toBe('repeat-stop');
+    const ev2 = writeEvidence(out, 2, r1, 'setup-failure');
+    const digest = treeDigest(out);
+    const dry = leg(world, out, { mode: 'resume', dryRun: true, evidence: ev2 });
+    expect(refusedOf(dry), JSON.stringify(refusedOf(dry))).toBeUndefined();
+    expect(dry.printed.find((p) => p.check === 'resumes')).toMatchObject({ prior: 1 });
+    expect(treeDigest(out)).toBe(digest);
+    const d = leg(world, out, { mode: 'resume', evidence: ev2 });
+    expect(refusedOf(d), JSON.stringify(refusedOf(d))).toBeUndefined();
+    expect(d.status, d.stderr.slice(-2000)).toBe(0);
+    for (const x of [r1, repeat, dry, d]) checkPrinted(x);
+    checkChain(ref, refState, { out, legs: [first, r1, d], cuts: [3, 3], evidences: [ev1, ev2], dry: [dry], kept: [kept, kept] });
   });
 
   it('refuses inside the S2 capture window: n2 wrote to the store after the teach, and the apply (cell 6) has no record', () => {
@@ -429,7 +510,7 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     expect(recordsOf(out)).toHaveLength(6);
     const evidence = writeEvidence(out, 1, d);
     const digest = treeDigest(out);
-    expect(String(refusedOf(leg(pw, out, { mode: 'resume', dryRun: true, evidence }))?.reason)).toMatch(/S2 chain\.captured/);
+    expect(codeOf(leg(pw, out, { mode: 'resume', dryRun: true, evidence }))).toBe('captured-lost');
     expect(treeDigest(out)).toBe(digest);
   });
 
@@ -438,36 +519,39 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     const d = leg(world, out, { mode: 'run', crashAt: { name: 'pre-session', nth: 4 } });
     expect(d.status, d.stderr.slice(-2000)).toBe(CRASH_EXIT);
     const evidence = writeEvidence(out, 1, d);
-    const dryOn = (dir: string) => leg(world, dir, { mode: 'resume', dryRun: true, evidence });
-    const copyOf = () => {
-      const dir = join(tmp('z0-resume-tamper-'), 'run');
-      cpSync(out, dir, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
-      return dir;
+    const dryOn = (dir: string, extra: Partial<Leg> = {}) => leg(world, dir, { mode: 'resume', dryRun: true, evidence, ...extra });
+    const digest = treeDigest(out);
+    const clean = dryOn(out);
+    expect(refusedOf(clean), JSON.stringify(refusedOf(clean))).toBeUndefined();
+    const ledgerFile = join(out, 'ledger.jsonl');
+    const ledgerText = readFileSync(ledgerFile, 'utf8');
+    const lineOf = (when: string, order: number) => jsonl(ledgerFile).filter((l) => l.when === when && l.order === order).at(-1)!;
+    const withLine = (line: Json, code: string) => {
+      appendFileSync(ledgerFile, `${JSON.stringify(line)}\n`);
+      expect(codeOf(dryOn(out)), code).toBe(code);
+      writeFileSync(ledgerFile, ledgerText);
     };
-    const preLineOf = (dir: string, order: number) => jsonl(join(dir, 'ledger.jsonl')).filter((l) => l.when === 'pre-session' && l.order === order).at(-1)!;
-    const unrestorable = copyOf();
-    appendFileSync(join(unrestorable, 'ledger.jsonl'), `${JSON.stringify({ ...preLineOf(unrestorable, 3), restorable: false })}\n`);
-    expect(String(refusedOf(dryOn(unrestorable))?.reason)).toMatch(/not restorable/);
-    const badCopy = copyOf();
-    const kept = preLineOf(badCopy, 0);
+    withLine({ ...lineOf('pre-session', 3), restorable: false }, 'pre-unrestorable');
+    const kept = lineOf('pre-session', 0);
     const surfaces = kept.surfaces as { instructions: { path: string; sha256: string }[] };
-    appendFileSync(join(badCopy, 'ledger.jsonl'), `${JSON.stringify({ ...kept, surfaces: { ...surfaces, instructions: surfaces.instructions.map((e) => ({ ...e, sha256: '0'.repeat(64) })) } })}\n`);
-    expect(String(refusedOf(dryOn(badCopy))?.reason)).toMatch(/do not rebuild to the hashes of its pre-session ledger line/);
+    withLine({ ...kept, surfaces: { ...surfaces, instructions: surfaces.instructions.map((e) => ({ ...e, sha256: '0'.repeat(64) })) } }, 'carry-rebuild');
+    const end2 = lineOf('end', 2);
+    withLine({ ...end2, surfaces: { ...(end2.surfaces as Json), autoMemory: [{ path: 'memory/MEMORY.md', link: true }] } }, 'ledger-link');
     const lost = join(out, 'runs', 'seqF', 'S2', 'seed1', 'claude-config', 'projects', 'C--lost');
     mkdirSync(join(lost, 'memory'), { recursive: true });
     writeFileSync(join(lost, 'memory', 'MEMORY.md'), 'a note no session wrote\n');
-    expect(String(refusedOf(dryOn(out))?.reason)).toMatch(/no longer hash to its last ledger line/);
+    expect(codeOf(dryOn(out))).toBe('surfaces-differ');
     rmSync(lost, { recursive: true });
-    const ledgerText = readFileSync(join(out, 'ledger.jsonl'), 'utf8');
-    const end2 = jsonl(join(out, 'ledger.jsonl')).filter((l) => l.when === 'end' && l.order === 2).at(-1)!;
-    appendFileSync(join(out, 'ledger.jsonl'), `${JSON.stringify({ ...end2, surfaces: { ...(end2.surfaces as Json), autoMemory: [{ path: 'memory/MEMORY.md', link: true }] } })}\n`);
-    expect(String(refusedOf(dryOn(out))?.reason)).toMatch(/lists a link or an unreadable file/);
-    writeFileSync(join(out, 'ledger.jsonl'), ledgerText);
+    writeFileSync(`${out}.setup-writes`, '');
+    expect(codeOf(dryOn(out))).toBe('setup-baseline');
+    rmSync(`${out}.setup-writes`);
+    expect(codeOf(dryOn(out, { noCheckpoint: true }))).toBe('no-checkpoint');
+    expect(treeDigest(out)).toBe(digest);
     const t1 = recordsOf(out)[1]!;
     const projects = join(out, 'runs', 'seqF', 'S2', 'seed1', 'claude-config', 'projects');
     const folder = readdirSync(projects).find((f) => existsSync(join(projects, f, `${t1.sessionId}.jsonl`)))!;
     appendFileSync(join(projects, folder, `${t1.sessionId}.jsonl`), `\n${JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'x1', name: 'Read', input: { file_path: 'a' } }] } })}\n`);
-    expect(String(refusedOf(dryOn(out))?.reason)).toMatch(/written after its end ledger line/);
+    expect(codeOf(dryOn(out))).toBe('transcript-late');
   });
 
   it('refuses a usage-limit hit it cannot carry: on its run\'s first cell, or in a follow-up turn (stopped at cell 0)', () => {
@@ -482,9 +566,9 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     checkPrinted(clean);
     const raw = join(out, 'raw', 'seqF', 'S1', 'seed1');
     mkdirSync(raw, { recursive: true });
-    for (const [name, why] of [['t1.limit1.txt', /is its run's first and hit the usage limit/], ['t1.resume-limit1.txt', /in its follow-up turn/]] as const) {
+    for (const [name, code] of [['t1.limit1.txt', 'limit-first-cell'], ['t1.resume-limit1.txt', 'limit-follow-up']] as const) {
       writeFileSync(join(raw, name), 'limit\n');
-      expect(String(refusedOf(dry())?.reason)).toMatch(why);
+      expect(codeOf(dry())).toBe(code);
       rmSync(join(raw, name));
     }
   });
@@ -511,6 +595,39 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     checkPrinted(r);
   });
 
+  it('a run\'s first cell whose replay setup fails, though the stopped run passed it, throws and writes no record (S2 t1, cell 1)', () => {
+    const sw = makeWorld(false, false, ARMS, false, true);
+    const out = join(tmp('z0-resume-fresh-'), 'run');
+    const d = leg(sw, out, { mode: 'run', crashAt: { name: 'pre-session', nth: 2 } });
+    expect(d.status, d.stderr.slice(-2000)).toBe(CRASH_EXIT);
+    expect(recordsOf(out)).toHaveLength(1);
+    const evidence = writeEvidence(out, 1, d);
+    writeFileSync(`${out}.gate`, '');
+    writeFileSync(`${out}.limit-once`, '');
+    const r = leg(sw, out, { mode: 'resume', evidence });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/setup failed on the resumed replay/);
+    expect(recordsOf(out)).toHaveLength(1);
+    expect(r.printed.some((p) => p.action === 'remove-run-root')).toBe(true);
+    checkPrinted(r);
+  });
+
+  it('refuses a stop during the usage-limit wait when the kept limited attempt left an instruction file above its work folder (cell 2)', () => {
+    const ew = makeWorld(false, false, ARMS, false, false, true);
+    const out = join(tmp('z0-resume-escape-'), 'run');
+    const d = leg(ew, out, { mode: 'run', crashAt: { name: 'limit-wait', nth: 1 } });
+    expect(d.status, d.stderr.slice(-2000)).toBe(CRASH_EXIT);
+    expect(recordsOf(out)).toHaveLength(LIMIT_CELL);
+    expect(limitHit(out)).toBe(true);
+    expect(existsSync(join(out, 'runs', 'seqF', 'S2', 'seed1', 'CLAUDE.md'))).toBe(true);
+    const evidence = writeEvidence(out, 1, d);
+    const digest = treeDigest(out);
+    const dry = leg(ew, out, { mode: 'resume', dryRun: true, evidence });
+    expect(codeOf(dry)).toBe('ancestor-kept-attempt');
+    expect(treeDigest(out)).toBe(digest);
+    checkPrinted(dry);
+  });
+
   it('a stop before the pre-session snapshot resumes only while the run is as its last kept cell left it (after cell 1)', () => {
     const out = join(tmp('z0-resume-nopre-'), 'run');
     const d = leg(world, out, { mode: 'run', crashAt: { name: 'after-step', nth: 2 } });
@@ -522,7 +639,7 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     const home = join(out, 'runs', 'seqF', 'S2', 'seed1', 'home');
     mkdirSync(home, { recursive: true });
     writeFileSync(join(home, 'setup-made.txt'), 'a file setup wrote before the stop\n');
-    expect(String(refusedOf(leg(world, out, { mode: 'resume', dryRun: true, evidence }))?.reason)).toMatch(/setup wrote 1 new file/);
+    expect(codeOf(leg(world, out, { mode: 'resume', dryRun: true, evidence }))).toBe('setup-wrote');
   });
 
   it('a runner killed from outside while its agent is mid-session refuses while the agent lives, then resumes to the run that never stopped (O1 and S5)', async () => {
@@ -550,10 +667,10 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     const kept = keptBytesOf(out);
     const cut = recordsOf(out).length;
     const evidence = `${out}.evidence-1.txt`;
-    writeFileSync(evidence, 'Cause: runner killed from outside while its agent was mid-session\n');
+    writeFileSync(evidence, 'Cause: outside-kill: runner killed from outside while its agent was mid-session\n');
     const digest = treeDigest(out);
     const live = leg(bw, out, { mode: 'resume', dryRun: true, evidence });
-    expect(String(refusedOf(live)?.reason)).toMatch(/process \d+/);
+    expect(codeOf(live)).toBe('live-writer');
     expect(treeDigest(out)).toBe(digest);
     process.kill(agent);
     await until(() => !alive(agent), 60_000, 'the fake agent to end');
@@ -569,7 +686,7 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     const o1 = jsonl(ledgerFile).find((l) => l.when === 'pre-session' && l.arm === 'O1' && Number(l.order) < cut)!;
     const surfaces = o1.surfaces as { instructions: Json[] };
     appendFileSync(ledgerFile, `${JSON.stringify({ ...o1, surfaces: { ...surfaces, instructions: [...surfaces.instructions, { path: 'EXTRA.md', sha256: '0'.repeat(64), size: 1 }] } })}\n`);
-    expect(String(refusedOf(leg(bw, out, { mode: 'resume', dryRun: true, evidence }))?.reason)).toMatch(/ O1 seed\d+ position \d+\): the carried instruction files do not rebuild to the hashes of its pre-session ledger line/);
+    expect(codeOf(leg(bw, out, { mode: 'resume', dryRun: true, evidence }))).toBe('carry-rebuild');
     writeFileSync(ledgerFile, ledgerBytes);
     expect(treeDigest(out)).toBe(digest);
     const d = leg(bw, out, { mode: 'resume', evidence });
@@ -599,14 +716,15 @@ describe.runIf(RUN)('a stopped r4 run resumed is the run that never stopped (Z0_
     checkChain(lref, jsonl(r.state) as unknown as StateLine[], chain);
   });
 
-  it.skipIf(!HAVE_PYTHON)('after the record and before the venv cleanup (after cell 1), with --venv', () => {
-    const vw = makeWorld(true);
+  it.skipIf(!HAVE_PYTHON)('after the record and before the venv cleanup (after cell 1), with --venv, probing the kept cells\' setup in a venv', () => {
+    const vw = makeWorld(true, false, ARMS, false, true);
     const vref = join(tmp('z0-resume-vref-'), 'run');
     const r = leg(vw, vref, { mode: 'run' });
     expect(r.status, r.stderr.slice(-2000)).toBe(0);
     const chain = runChain(vw, [{ crashAt: { name: 'before-venv-cleanup', nth: 2 }, code: CRASH_EXIT }, { code: 0 }]);
     expect(chain.cuts).toEqual([2]);
     expect(chain.dry[0]!.printed.filter((p) => p.action === 'finish-venv')).toEqual([{ action: 'finish-venv', run: 'seqF|S2|1', position: 0 }]);
+    expect(chain.dry[0]!.printed.find((p) => p.check === 'setup-baseline')).toMatchObject({ tasks: ['seqF/t1'] });
     expect(existsSync(join(chain.out, 'runs', 'seqF', 'S2', 'seed1', 'venv', '0'))).toBe(false);
     checkChain(vref, jsonl(r.state) as unknown as StateLine[], chain);
   });

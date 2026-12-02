@@ -3,6 +3,7 @@
 // Protocol: docs/evals/2026-09-29-z0-built-in-memory-prereg.md. Usage, tasks file and fairness: benchmarks/token-eval/README.md.
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARMS, ARM_SEEDS, ARM_TABLE, CODEX_HIPPO_ARMS, DESIGNS, EFFORTS, TOKEN_KEY, armSet, joinCodes } from './arms.mjs';
@@ -238,7 +239,7 @@ function orderReport(steps) {
   return lines;
 }
 
-const USAGE = 'Usage: node scripts/token-eval/ab-run.mjs --tasks tasks.json --out DIR [--design r3|r4] [--model MODEL, round 3 only] [--arms ' + ARMS.join(',') + ' (round 4: ' + DESIGNS.r4.arms.join(',') + ')] [--seeds N | --seed-rule FILE [--max-seed N]] [--pass-env NAME]... [--max-budget-usd N] [--session-timeout-min N] [--canaries FILE] [--pins FILE] [--screen] [--dry-run | --check-homes]\n  round 4 only: [--effort low|medium|high] [--max-position N] [--venv --poetry DIR --pip-constraint FILE] (a real run needs --pins and --effort); for tests: --fake-agent KNOBS_FILE\n  resume a stopped round 4 run (Amendments M and N), with the stopped launch\'s own flags: --resume EVIDENCE_FILE --backup-dir DIR [--resume-of STOPPED_CHECKOUT] [--capture-dir DIR] [--dry-run]\n  set X: --codex-model M [--codex-bin PATH] [--codex-auth auth.json] [--codex-hook-trust none|flag|file:PATH] [--codex-memory-wait none|poll:STABLE_MS:TIMEOUT_MS] [--codex-memories on|off] [--codex-wrapper-wait-ms N]';
+const USAGE = 'Usage: node scripts/token-eval/ab-run.mjs --tasks tasks.json --out DIR [--design r3|r4] [--model MODEL, round 3 only] [--arms ' + ARMS.join(',') + ' (round 4: ' + DESIGNS.r4.arms.join(',') + ')] [--seeds N | --seed-rule FILE [--max-seed N]] [--pass-env NAME]... [--max-budget-usd N] [--session-timeout-min N] [--canaries FILE] [--pins FILE] [--screen] [--dry-run | --check-homes]\n  round 4 only: [--effort low|medium|high] [--max-position N] [--venv --poetry DIR --pip-constraint FILE] (a real run needs --pins and --effort); for tests: --fake-agent KNOBS_FILE\n  resume a stopped round 4 run (Amendments M and N), with the stopped launch\'s own flags: --resume EVIDENCE_FILE --backup-dir DIR [--checkpoint-dir DIR] [--resume-of STOPPED_CHECKOUT] [--capture-dir DIR] [--dry-run]\n  set X: --codex-model M [--codex-bin PATH] [--codex-auth auth.json] [--codex-hook-trust none|flag|file:PATH] [--codex-memory-wait none|poll:STABLE_MS:TIMEOUT_MS] [--codex-memories on|off] [--codex-wrapper-wait-ms N]';
 const CODEX_FLAGS = { codexBin: '--codex-bin', codexModel: '--codex-model', codexAuth: '--codex-auth', codexHookTrust: '--codex-hook-trust', codexMemoryWait: '--codex-memory-wait', codexMemories: '--codex-memories', codexWrapperWaitMs: '--codex-wrapper-wait-ms' };
 
 /** The arms a run uses: the named ones, else every arm the tasks file has a sequence for; a screen's are always A0 and A4 (prereg 68), so an X arm named with it is refused.
@@ -390,8 +391,10 @@ export function parseArgs(argv) {
   const backupDir = given('--backup-dir');
   if (resume !== null && !backupDir) throw new Error('--resume needs --backup-dir <dir>: the backup of the stopped run folder goes there, outside it');
   if (backupDir !== null && resume === null) throw new Error('--backup-dir goes with --resume');
+  const checkpointDir = given('--checkpoint-dir');
+  if (checkpointDir !== null && (resume === null || checkpointDir === '')) throw new Error('--checkpoint-dir <dir> goes with --resume: the folder of whole-run checkpoints the watcher takes after each cell');
   return {
-    resume, captureDir, resumeOf: resumeOf === null ? null : path.resolve(resumeOf), backupDir: backupDir ? path.resolve(backupDir) : null,
+    resume, captureDir, resumeOf: resumeOf === null ? null : path.resolve(resumeOf), backupDir: backupDir ? path.resolve(backupDir) : null, checkpointDir: checkpointDir ? path.resolve(checkpointDir) : null,
     canaries, pins: pinsFile ? readPins(pinsFile) : null, warmup: !argv.includes('--no-warmup'), design, effort, maxPosition, fakeCommand, venv,
     flag, spec, arms, rule, onlySeed, seeds, sessionTimeoutMs: Number(timeoutArg) * 60_000, out: path.resolve(outDir), screen,
     passEnv: argv.flatMap((a, i) => (a === '--pass-env' && i + 1 < argv.length ? [argv[i + 1]] : [])), mode,
@@ -427,6 +430,13 @@ export function runOptions(args, { progress, upstream, codexOpts }) {
   };
 }
 
+export function sealedError(err, dir = path.join(os.tmpdir(), 'z0-resume-diag')) {
+  fs.mkdirSync(dir, { recursive: true });
+  const diag = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.txt`);
+  fs.writeFileSync(diag, `${err.stack ?? err.message}\n`);
+  return new Error(JSON.stringify({ error: typeof err.code === 'string' ? err.code : 'resume-error', diag: diag.split(path.sep).join('/') }));
+}
+
 async function resumeMain(args) {
   if (args.screen || args.mode === 'check') throw new Error('--resume takes neither --screen nor --check-homes');
   const real = args.mode === 'real';
@@ -437,18 +447,20 @@ async function resumeMain(args) {
   if (real) assertNoAncestorInstructions(args.out, { stopAt: null });
   const progress = { last: 'none' };
   const stub = args.fakeCommand && real ? await startFakeUpstream(args.out) : null;
-  const build = args.resumeOf ? resumeBuild({ pins: args.pins, resumeOf: args.resumeOf }) : null;
-  const opts = {
-    ...runOptions(args, { progress, upstream: stub?.url ?? null, codexOpts: {} }), evidence: args.resume, captureDir: args.captureDir, dryRun: !real, planFor, planCells,
-    backupDir: args.backupDir, resumeOf: args.resumeOf, ...(build ? { hippoBuild: build.scored, resumeCommit: build.resumeCommit, hippoJs: path.join(args.resumeOf, 'bin', 'hippo.js') } : {}),
-  };
+  let opts = { started: false };
   try {
+    const build = args.resumeOf ? resumeBuild({ pins: args.pins, resumeOf: args.resumeOf }) : null;
+    opts = {
+      ...runOptions(args, { progress, upstream: stub?.url ?? null, codexOpts: {} }), evidence: args.resume, captureDir: args.captureDir, dryRun: !real, planFor, planCells,
+      backupDir: args.backupDir, checkpointDir: args.checkpointDir, resumeOf: args.resumeOf,
+      ...(build ? { hippoBuild: build.scored, resumeCommit: build.resumeCommit, hippoJs: path.join(args.resumeOf, 'bin', 'hippo.js') } : {}),
+    };
     const records = await resumeRun(opts);
     if (real) console.log(`\nRecords: ${path.join(args.out, 'runs.jsonl')}\nAnalyze with scripts/token-eval/z0-analyze.mjs (pairs shared seeds; it lands with PR #357), never ab-analyze.mjs.`);
     return records;
   } catch (err) {
     if (opts.started) fs.writeFileSync(path.join(args.out, 'ABANDONED'), `${err.message}\nlast completed: ${progress.last}\n`);
-    throw err;
+    throw opts.started ? err : sealedError(err);
   } finally {
     await stub?.close();
     if (objectLockRetries.count) console.log(`Git scan-lock retries (antivirus holding a file git just wrote): ${objectLockRetries.count}.`);

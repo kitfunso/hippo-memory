@@ -144,7 +144,7 @@ export async function openContext(opts) {
     design: opts.design ?? DESIGNS.r3, arms: opts.arms ?? [], upstream: opts.upstream ?? null,
     // --venv's poetry folder and pip pin, or null; `removeTree` is the test seam for removing a task's venv.
     venv: opts.venv ?? null, removeTree: opts.removeTree ?? null,
-    crashAt: opts.crashAt ?? null, stateDump: opts.stateDump ?? null, hippoJs: opts.hippoJs ?? null,
+    crashAt: opts.crashAt ?? null, stateDump: opts.stateDump ?? null, hippoJs: opts.hippoJs ?? null, checkpointSeam: opts.checkpointSeam ?? null,
   };
   cacheTaskRepos(spec, ctx.cacheDir, { screen: opts.screen === true });
   const calls = warmupCalls(ctx, opts.effort, opts.warmupTag ?? '');

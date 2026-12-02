@@ -1,12 +1,12 @@
 param(
   [Parameter(Mandatory)][string]$Evidence,
   [string]$LaunchLine = '', [string]$DriveLog = '', [string]$Folder = '', [string[]]$RunFlags = @(),
-  [string]$Checkout = '', [string]$TokenSchedule = '', [string]$TokenVar = '', [string]$CaptureDir = '', [string]$BackupDir = 'C:/z0-backup',
+  [string]$Checkout = '', [string]$TokenSchedule = '', [string]$TokenVar = '', [string]$CaptureDir = '', [string]$BackupDir = 'C:/z0-backup', [string]$CheckpointDir = '',
   [switch]$DryRun, [switch]$PrintOnly
 )
 $ErrorActionPreference = 'Stop'
 $SWITCHES = @('PlanOnly', 'DryRun')
-$DROPPED = @('PlanOnly', 'DryRun', 'Resume', 'ResumeOf', 'BackupDir', 'CaptureDir')
+$DROPPED = @('PlanOnly', 'DryRun', 'Resume', 'ResumeOf', 'BackupDir', 'CaptureDir', 'CheckpointDir')
 
 function Stop-Resume([string]$Message) { Write-Output $Message; exit 1 }
 
@@ -60,6 +60,7 @@ $runCheckout = Value-Of $kept 'Checkout'
 $root = Value-Of $kept 'Root'
 if (-not $runCheckout -or -not $root) { Stop-Resume 'the launch flags name no -Checkout or no -Root' }
 if ($CaptureDir -and -not (Test-Path -LiteralPath $CaptureDir -PathType Container)) { Stop-Resume "-CaptureDir $CaptureDir is not a folder" }
+if ($CheckpointDir -and -not (Test-Path -LiteralPath $CheckpointDir -PathType Container)) { Stop-Resume "-CheckpointDir $CheckpointDir is not a folder" }
 if (-not (Test-Path -LiteralPath "$runCheckout/dist" -PathType Container)) { Stop-Resume "the stopped run's checkout $runCheckout holds no dist folder to check the resume build against" }
 if ($Checkout) { Set-Pair $kept 'Checkout' $Checkout }
 if ($TokenSchedule) { Set-Pair $kept 'TokenSchedule' $TokenSchedule }
@@ -68,6 +69,7 @@ Set-Pair $kept 'Resume' $Evidence
 Set-Pair $kept 'ResumeOf' $runCheckout
 Set-Pair $kept 'BackupDir' $BackupDir
 if ($CaptureDir) { Set-Pair $kept 'CaptureDir' $CaptureDir }
+if ($CheckpointDir) { Set-Pair $kept 'CheckpointDir' $CheckpointDir }
 if ($DryRun) { [void]$kept.Add(@('PlanOnly', $null)) }
 
 $args2 = @()

@@ -70,3 +70,45 @@ export function crashPoint(ctx, name) {
   at.seen = (at.seen ?? 0) + 1;
   if (at.seen === at.nth) process.exit(CRASH_EXIT);
 }
+
+export function appendLine(ctx, file, text) {
+  const at = ctx.crashAt;
+  if (at?.name === 'torn-append') {
+    at.seen = (at.seen ?? 0) + 1;
+    if (at.seen === at.nth) {
+      fs.appendFileSync(file, text.slice(0, Math.floor(text.length / 2)));
+      process.exit(CRASH_EXIT);
+    }
+  }
+  fs.appendFileSync(file, text);
+}
+
+const CHECKPOINT_KEEP = 2;
+
+function checkpointFiles(abs, rel, acc) {
+  const st = fs.lstatSync(abs, { throwIfNoEntry: false });
+  if (!st) return acc;
+  if (st.isSymbolicLink()) acc.push({ path: rel, link: fs.readlinkSync(abs) });
+  else if (st.isDirectory()) {
+    for (const n of fs.readdirSync(abs).sort()) if (!(rel === '' && n === 'venv')) checkpointFiles(path.join(abs, n), rel ? `${rel}/${n}` : n, acc);
+  } else acc.push({ path: rel, size: st.size, mtimeMs: st.mtimeMs });
+  return acc;
+}
+
+export function checkpointRun(ctx, run, order) {
+  if (!ctx.checkpointSeam) return;
+  const r = { name: run.runName, arm: run.arm, seed: run.seed };
+  const dir = path.join(ctx.checkpointSeam, `${r.name}-${r.arm}-seed${r.seed}`);
+  const dest = path.join(dir, String(order));
+  fs.rmSync(dest, { recursive: true, force: true });
+  const files = checkpointFiles(run.dirs.root, '', []).map((f) => {
+    if (f.link !== undefined) return f;
+    const bytes = fs.readFileSync(path.join(run.dirs.root, f.path));
+    fs.mkdirSync(path.dirname(path.join(dest, 'root', f.path)), { recursive: true });
+    fs.writeFileSync(path.join(dest, 'root', f.path), bytes);
+    return { path: f.path, size: bytes.length, sha256: sha(bytes), mtimeMs: f.mtimeMs };
+  });
+  const manifest = { schema: 'z0-checkpoint/1', order, run: r, root: run.dirs.root.split(path.sep).join('/'), takenAt: new Date().toISOString(), recordsAtTake: ctx.records.length, ok: true, excluded: ['venv'], files };
+  fs.writeFileSync(path.join(dest, 'manifest.json'), `${JSON.stringify(manifest)}\n`);
+  for (const old of fs.readdirSync(dir).filter((n) => /^\d+$/.test(n)).map(Number).sort((a, b) => b - a).slice(CHECKPOINT_KEEP)) fs.rmSync(path.join(dir, String(old)), { recursive: true, force: true });
+}

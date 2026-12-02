@@ -16,12 +16,12 @@ import { runSession, resumeSession, requestLogs } from './turns.mjs';
 import { runCheck, stateCommit, holdPre, dropPre, agentGit, CheckerError, WorkspaceGitError, FIRST_REF, STALE_REF, FINAL_CHECK_REF } from './checks.mjs';
 import { saveGrading, surfaceText } from './grading.mjs';
 import { teachMessage, withTaught, memoryText, wordOverlap } from './lessons.mjs';
-import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected, surfaceFiles } from './surfaces.mjs';
+import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected } from './surfaces.mjs';
 import { deliveryHits, sessionVoid, byPrecedence, foldPath, under } from './readcheck.mjs';
 import { SCHEMA, followedOf } from './z0-records.mjs';
 import { CODEX_DRIVER, driverOf, codexSession, codexPricing, codexVoid, codexFields, shownAtStartCodex, writeX4Block, sweepCell, wrapperWait } from './codex-task.mjs';
 import { installHippoCodex } from './codex-install.mjs';
-import { crashPoint, dumpState } from './run-state.mjs';
+import { checkpointRun, crashPoint, dumpState } from './run-state.mjs';
 
 const NO_CARRY = { carryMerges: 0, carryUnionMerges: 0, carryDeleteKept: 0 };
 const NOT_STAGED = { carryMerges: null, carryUnionMerges: null, carryDeleteKept: null, homesAtStart: null };
@@ -139,6 +139,7 @@ function stageTask(ctx, run, step) {
     run.initDone = true;
   }
   const carry = CARRY_ARMS.has(run.arm) ? applyInstructions(work, run.changes, baseline, path.join(ctx.outDir, 'tmp')) : NO_CARRY;
+  if (ctx.expectPre?.order === step.order) ctx.expectPre.check(ctx, run, step);
   // Pre sits on the commit of the runner's writes, as on the stub before, so a checker's `pre..HEAD` is still the agent's commits alone.
   const head = commitInstructions(work, baseline) ?? commit;
   const stage = { commit, prepare, baseline, carry, homesAtStart: run.sessionRan ? null : homeFiles(run.dirs), preSession: instructionSnapshot(work) };
@@ -149,7 +150,6 @@ function stageTask(ctx, run, step) {
   holdPre(work, stage.pre);
   stage.step = step;
   stage.restores = [];
-  if (ctx.expectPre?.order === step.order) ctx.expectPre.check(surfaceFiles(run));
   stage.snap = snapshotSurfaces(ctx, run, 'pre-session', step);
   crashPoint(ctx, 'pre-session');
   // A retry restores every surface to this snapshot, so the delivery verdict holds for the rerun too.
@@ -525,6 +525,7 @@ export async function runSteps(ctx, steps, { runs = new Map(), from = 0 } = {}) 
     await runTask(ctx, runs.get(key), { ...step, order, driver: driverOf(step.role) });
     ctx.progress.last = `step ${order}: ${name} ${step.taskId} ${arm} seed${seed}`;
     dumpState(ctx, runs, order);
+    checkpointRun(ctx, runs.get(key), order);
     crashPoint(ctx, 'after-step');
   }
   return ctx.records;

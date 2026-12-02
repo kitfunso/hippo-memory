@@ -8,7 +8,7 @@ param(
   [Parameter(Mandatory)][string]$Folder,
   [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
   [string]$Seeds = '', [string]$OnlySeed = '', [string]$SeedRule = '', [string]$MaxSeed = '', [string]$MaxPosition = '',
-  [int]$Attempt = 1, [int]$Retry = 0, [string]$Resume = '', [string]$ResumeOf = '', [string]$BackupDir = '', [string]$CaptureDir = '',
+  [int]$Attempt = 1, [int]$Retry = 0, [string]$Resume = '', [string]$ResumeOf = '', [string]$BackupDir = '', [string]$CaptureDir = '', [string]$CheckpointDir = '',
   [switch]$PlanOnly, [switch]$DryRun,
   [string]$FakeAgent = '', [string]$TokenVar = 'Z0_SUB_TOKEN', [string]$TokenSchedule = '', [string]$BoxCheck = 'C:/z0-runs/s7/box-check.sh'
 )
@@ -77,10 +77,11 @@ if ($Folder -ne $expected) { Stop-Launch "-Folder $Folder does not match the lay
 if (-not $Resume -and ((Test-Path -LiteralPath "$Folder/run") -or (Test-Path -LiteralPath "$Folder/run.log"))) { Stop-Launch "$Folder already holds a run (run/ or run.log); pick a new -Attempt or -Retry" }
 if ($Resume -and -not (Test-Path -LiteralPath "$Folder/run/plan.json")) { Stop-Launch "-Resume needs the stopped run, and $Folder/run/plan.json is missing" }
 if ($Resume -and -not (Test-Path -LiteralPath $Resume)) { Stop-Launch "-Resume $Resume does not exist; write the stop's evidence there first" }
-if (($ResumeOf -or $BackupDir -or $CaptureDir) -and -not $Resume) { Stop-Launch '-ResumeOf, -BackupDir and -CaptureDir go with -Resume only' }
+if (($ResumeOf -or $BackupDir -or $CaptureDir -or $CheckpointDir) -and -not $Resume) { Stop-Launch '-ResumeOf, -BackupDir, -CaptureDir and -CheckpointDir go with -Resume only' }
 if ($Resume -and -not $BackupDir) { Stop-Launch '-Resume needs -BackupDir, the folder the stopped run is copied to before any change' }
 if ($ResumeOf -and -not (Test-Path -LiteralPath "$ResumeOf/dist" -PathType Container)) { Stop-Launch "-ResumeOf $ResumeOf holds no dist folder" }
 if ($CaptureDir -and -not (Test-Path -LiteralPath $CaptureDir -PathType Container)) { Stop-Launch "-CaptureDir $CaptureDir is not a folder" }
+if ($CheckpointDir -and -not (Test-Path -LiteralPath $CheckpointDir -PathType Container)) { Stop-Launch "-CheckpointDir $CheckpointDir is not a folder" }
 if ($Retry -eq 4 -or $Retry -eq 5) {
   foreach ($marker in @("$Root/raise/done/$Key-w2", "$Root/raise/done/$Key")) {
     if (Test-Path -LiteralPath $marker) { Stop-Launch "$marker exists, so $Key is settled and -Retry $Retry would be read as its run (Amendment J or K)" }
@@ -168,6 +169,7 @@ if ($dryRoot) { $a += '--fake-agent', $FakeAgent } else {
 if ($Resume) { $a += '--resume', $Resume, '--backup-dir', $BackupDir }
 if ($ResumeOf) { $a += '--resume-of', $ResumeOf }
 if ($CaptureDir) { $a += '--capture-dir', $CaptureDir }
+if ($CheckpointDir) { $a += '--checkpoint-dir', $CheckpointDir }
 
 if ($DryRun) {
   Write-Output ('ab-run argv ' + (ConvertTo-Json -Compress -InputObject @($a)))
@@ -186,6 +188,7 @@ New-Item -ItemType Directory -Force $Folder | Out-Null
 $env:CLAUDE_CODE_OAUTH_TOKEN = $token
 $argText = @($a | ForEach-Object { Quote-Arg $_ })
 $logBase = if ($Resume) { "$Folder/resume-" + (@(Get-ChildItem -LiteralPath $Folder -Filter 'resume-*.log').Count + 1) } else { "$Folder/run" }
+$launchedAt = [DateTime]::UtcNow
 $p = Start-Process -FilePath $node -ArgumentList $argText -RedirectStandardOutput "$logBase.log" -RedirectStandardError "$logBase.err" -WorkingDirectory $Folder -WindowStyle Hidden -PassThru
 Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN
 # Read now, since PowerShell 5.1 loses the exit code of a process whose handle it never took.
@@ -197,8 +200,9 @@ $p.WaitForExit()
 $code = $p.ExitCode
 if ($Resume) {
   [System.IO.File]::WriteAllText("$logBase.exit.txt", "$code`n", $utf8)
-  $lock = "$Folder/run/resume.lock"
-  $holder = if (Test-Path -LiteralPath $lock) { (Get-Content -Raw -LiteralPath $lock | ConvertFrom-Json).pid } else { $null }
+  $accepted = "$Folder/run/resume.accepted"
+  $mark = if (Test-Path -LiteralPath $accepted) { Get-Item -LiteralPath $accepted } else { $null }
+  $holder = if ($mark -and $mark.LastWriteTimeUtc -ge $launchedAt) { (Get-Content -Raw -LiteralPath $accepted | ConvertFrom-Json).pid } else { $null }
   if ($holder -ne $p.Id -or (Test-Path -LiteralPath "$Folder/run/exit.txt")) { exit $code }
 }
 New-Item -ItemType Directory -Force "$Folder/run" | Out-Null
