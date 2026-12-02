@@ -1,5 +1,11 @@
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 
-afterEach(() => {
+const restore = (): void => {
   vi.unstubAllEnvs();
+};
+
+afterEach(restore);
+
+beforeEach(({ onTestFinished }) => {
+  onTestFinished(restore);
 });

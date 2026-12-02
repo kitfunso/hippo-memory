@@ -1,14 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
-const NAME = 'HIPPO_UNSTUB_HOOK_PROBE';
+const UNSET = 'HIPPO_UNSTUB_HOOK_PROBE';
+const CONFIGURED = 'HIPPO_SKIP_SCHEDULE';
+const names = [UNSET, CONFIGURED];
+const originals = Object.fromEntries(names.map((name) => [name, process.env[name]]));
 
 describe('the shared unstub hook', () => {
-  it('stubs a name and sees it', () => {
-    vi.stubEnv(NAME, 'set');
-    expect(process.env[NAME]).toBe('set');
+  afterAll(() => {
+    expect(Object.fromEntries(names.map((name) => [name, process.env[name]]))).toEqual(originals);
   });
 
-  it('finds the name unset in the next test', () => {
-    expect(process.env[NAME]).toBeUndefined();
+  it('stubs an unset name and a configured one, and the hook restores both after the test', () => {
+    expect(originals[CONFIGURED]).toBeDefined();
+    for (const name of names) {
+      const stubbed = `${originals[name] ?? ''}-stubbed`;
+      vi.stubEnv(name, stubbed);
+      expect(process.env[name]).toBe(stubbed);
+    }
   });
 });

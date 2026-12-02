@@ -10,7 +10,7 @@ Run one file: `npx vitest run tests/store/memory-columns.test.ts`. Never run the
 - `TMP`, `TEMP` and `TMPDIR` point at one run folder. `tests/_real-store-guard.ts` fails the run if a real `.hippo` changed, then removes the folder.
 - The agent-home variables (`CODEX_HOME`, `CLAUDE_CONFIG_DIR` and the rest) and every name in `scripts/lib/test-env-scrub.mjs` are blanked. A real key would bill you.
 - `HIPPO_SKIP_SCHEDULE=1` keeps tests away from `schtasks` and `crontab`.
-- `tests/_unstub-envs.ts` runs `vi.unstubAllEnvs()` after every test, so a file never needs its own. A stub made once in `beforeAll` is gone after the first test: call `restubBeforeEach(...names)` from `tests/_helpers/restub-before-each.ts` right after that `beforeAll`, or stub in `beforeEach`.
+- `tests/_unstub-envs.ts` runs `vi.unstubAllEnvs()` after every test, so a file never needs its own, and it also runs when a file's own `afterEach` throws (an `onTestFinished` hook from the same file). A stub made once in `beforeAll` is gone after the first test: call `restubBeforeEach(...names)` from `tests/_helpers/restub-before-each.ts` right after that `beforeAll`, or stub in `beforeEach`. A stub that `beforeAll` sets and unstubs in the same hook is fine. `scripts/checks/check-test-env.mjs` fails any other stub made once.
 
 ## Projects
 
