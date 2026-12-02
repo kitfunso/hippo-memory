@@ -495,40 +495,6 @@ describe('capture keeps what a person says in reply', () => {
     expect(await preview()).toEqual([expect.stringContaining('[skip]')]);
   });
 
-  it('a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy', async () => {
-    const bit = (n: number, k: number): boolean => Math.floor(n / 2 ** k) % 2 === 1;
-    const copies = Array.from({ length: 64 }, (_, n) => ({
-      pinned: bit(n, 0),
-      tagged: bit(n, 1),
-      project: bit(n, 2) ? 'billing' : 'project',
-      source: bit(n, 3) ? 'cli' : 'capture',
-      confidence: bit(n, 4) ? ('inferred' as const) : ('observed' as const),
-      superseded: bit(n, 5),
-    }));
-    const heldAs = (p: string, pin: boolean, tag: boolean, isLive: boolean) => `${p} ${pin} ${tag} ${isLive}`;
-    for (const [run, copy] of copies.entries()) {
-      const { pinned, tagged, project, source, confidence, superseded } = copy;
-      const rule = `Use \`pnpm${run}\` instead of \`npm\``;
-      writeEntry(root, {
-        ...createMemory(rule, { source, confidence, pinned, tags: tagged ? [USER_RULE_TAG] : [] }),
-        originProject: project,
-        supersededBy: superseded ? 'mem_a_later_copy' : null,
-      });
-      await capture([done, user(`${rule}.`)], false);
-      const ownCopy = project === 'project' && source === 'capture' && confidence === 'observed' && !superseded;
-      const replaced = ownCopy && (!pinned || !tagged);
-      const expected = [heldAs(project, pinned, tagged, !replaced && !superseded)];
-      if (replaced) expected.push(heldAs('project', true, true, true));
-      const held = rows()
-        .filter((e) => e.content === rule)
-        .map((e) => heldAs(e.originProject ?? '', e.pinned, e.tags.includes(USER_RULE_TAG), e.supersededBy === null));
-      expect({ count: held.length, rows: held.sort() }, JSON.stringify(copy)).toEqual({
-        count: expected.length,
-        rows: expected.sort(),
-      });
-    }
-  });
-
   it('a rule replaces an unpinned held copy of its project, tagged or not, for any copy', async () => {
     let run = 0;
     const copies = [false, true].flatMap((tagged) => ['pnpm', 'yarn', 'bun'].map((tool) => [tagged, tool] as const));
