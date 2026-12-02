@@ -28,11 +28,16 @@ interface CiJob {
   'continue-on-error'?: boolean | string;
   uses?: string;
   permissions?: Record<string, string>;
+  strategy?: { matrix?: { shard?: number[] } };
   steps?: Step[];
+}
+interface Workflow {
+  on?: Record<string, unknown>;
+  jobs: Record<string, CiJob>;
 }
 
 const SCRIPT = resolve('scripts/ci/ci-gate.mjs');
-const readWorkflow = (file: string): { jobs: Record<string, CiJob> } =>
+const readWorkflow = (file: string): Workflow =>
   parseDocument(readFileSync(`.github/workflows/${file}`, 'utf8')).toJS();
 const jobs = readWorkflow('ci.yml').jobs;
 const others = Object.keys(jobs).filter((id) => id !== 'ci-ok');
@@ -116,6 +121,38 @@ describe('ci-ok job', () => {
     expect(LEGS.other).toEqual(certain(graph.push_master['ci.yml']));
     expect(LEGS.other).toEqual(certain(graph.workflow_call['ci.yml']));
     expect(SKIPPABLE).toEqual({ pull_request: ['micro-eval', 'node-floor', 'suite'], other: ['windows-pr'] });
+  });
+});
+
+describe('ci.yml wiring the gate relies on', () => {
+  it('runs on pull_request, push and workflow_call, and no caller runs it on a pull_request', () => {
+    expect(Object.keys(readWorkflow('ci.yml').on ?? {}).sort()).toEqual(['pull_request', 'push', 'workflow_call']);
+    const callers = readdirSync('.github/workflows')
+      .filter((file) => file.endsWith('.yml'))
+      .map((file) => ({ file, workflow: readWorkflow(file) }))
+      .filter(({ workflow }) =>
+        Object.values(workflow.jobs ?? {}).some((job) => job.uses === './.github/workflows/ci.yml'),
+      );
+    expect(callers.map(({ file }) => file)).toContain('nightly.yml');
+    for (const { file, workflow } of callers) {
+      expect({ file, onPullRequest: Object.hasOwn(workflow.on ?? {}, 'pull_request') }).toEqual({
+        file,
+        onPullRequest: false,
+      });
+    }
+  });
+
+  it('uses the length of the test matrix as the shard count in every step that names one', () => {
+    const count = jobs.test?.strategy?.matrix?.shard?.length ?? 0;
+    expect(count).toBeGreaterThan(1);
+    const text = (id: string): string => JSON.stringify(jobs[id]?.steps ?? []);
+    const named = [
+      ...[...text('test').matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)],
+      ...[...text('coverage').matchAll(/check-(?:shards|timings)\.mjs (\d+)/g)],
+      ...[...text('coverage').matchAll(/"TIMINGS_SHARDS":"(\d+)"/g)],
+    ].map((match) => Number(match[1]));
+    expect(named).toHaveLength(4);
+    expect(named).toEqual([count, count, count, count]);
   });
 });
 
