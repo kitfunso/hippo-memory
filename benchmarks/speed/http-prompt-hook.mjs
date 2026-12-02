@@ -140,12 +140,15 @@ function spread(samples) {
   return { n: sorted.length, median: Number(at(0.5).toFixed(1)), p90: Number(at(0.9).toFixed(1)) };
 }
 
+function turnRecord(phase, i, { ms, status, bytes, sha }) {
+  return { phase, i, status, bytes, sha, ms: Number(ms.toFixed(2)) };
+}
+
 async function turns(url, key, run, phase) {
   const records = [];
   for (const [i, prompt] of phase.prompts.entries()) {
     const body = { session_id: phase.sessionOf(i), cwd: run.project, prompt, hook_event_name: 'UserPromptSubmit' };
-    const { ms, status, bytes, sha } = await post(url, key, body, phase.headers);
-    records.push({ phase: phase.name, i, status, bytes, sha, ms: Number(ms.toFixed(2)) });
+    records.push(turnRecord(phase.name, i, await post(url, key, body, phase.headers)));
   }
   return records;
 }
@@ -215,7 +218,7 @@ async function promptsOf(promptsFile, steady) {
   return benchPrompts(steady);
 }
 
-function summary(records, firstTurn, expected, cliHookMs, stderr) {
+function summary(records, expected, cliHookMs, stderr) {
   const failedTurns = records.filter((r) => r.status !== 200 && r.status !== 204).length;
   const recallFailed = recallFailures(stderr);
   const by = (phase) => spread(records.filter((r) => r.phase === phase).map((r) => r.ms));
@@ -223,7 +226,7 @@ function summary(records, firstTurn, expected, cliHookMs, stderr) {
     parity: true,
     contextChars: expected.length,
     cliHookMs: Number(cliHookMs.toFixed(1)),
-    firstTurnMs: Number(firstTurn.ms.toFixed(1)),
+    firstTurnMs: Number(records.find((r) => r.phase === 'first').ms.toFixed(1)),
     steady: by('steady'),
     fresh: by('fresh'),
     recallOff: by('recall-off'),
@@ -269,18 +272,16 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    const records = await measure(url, key, run, prompts);
+    const records = [turnRecord('first', 0, firstTurn), ...(await measure(url, key, run, prompts))];
     await stopServer(server);
-    const result = summary(records, firstTurn, expected, cliHookMs, server.out.stderr);
+    const result = summary(records, expected, cliHookMs, server.out.stderr);
     if (file) {
-      const { status, bytes, sha, ms } = firstTurn;
       const labels = new Map();
       const ledger = {
         project: ledgerDump(join(run.project, '.hippo', 'hippo.db'), labels),
         global: ledgerDump(join(run.home, 'hippo.db'), labels),
       };
-      const firstRecord = { phase: 'first', i: 0, status, bytes, sha, ms: Number(ms.toFixed(2)) };
-      writeFileSync(file, JSON.stringify({ result, prompts, turns: [firstRecord, ...records], ledger }));
+      writeFileSync(file, JSON.stringify({ result, prompts, turns: records, ledger }));
     }
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } finally {

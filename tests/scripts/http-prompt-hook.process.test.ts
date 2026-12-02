@@ -1,16 +1,48 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { benchStores } from '../_helpers/fake-hook-bench.js';
+import { benchStores, fakeBenchRepo } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 const BENCH = resolve('benchmarks/speed/http-prompt-hook.mjs');
 const RUN_MS = 120_000;
 
+const FAKE_PROMPTS = {
+  first: 'first',
+  steady: ['steady 0', 'steady 1'],
+  fresh: Array.from({ length: 10 }, (_, i) => `fresh ${i}`),
+  recallOff: ['recall off 0', 'recall off 1'],
+};
+
 interface Recorded {
   readonly ledger: Record<string, Record<string, unknown[][]>>;
+}
+
+interface Verdict {
+  readonly failedTurns: number;
+  readonly void: boolean;
+}
+
+interface ServePlan {
+  readonly failFirst?: boolean;
+}
+
+function fakeBuildRun(root: string, plan: ServePlan): Verdict {
+  const repo = fakeBenchRepo(root, 'build', { working: true });
+  const bench = join(repo, 'benchmarks', 'speed', 'http-prompt-hook.mjs');
+  copyFileSync(BENCH, bench);
+  const prompts = join(root, 'prompts.json');
+  writeFileSync(prompts, JSON.stringify({ prompts: FAKE_PROMPTS }));
+  const ran = spawnSync(process.execPath, [bench, benchStores(root), '2', '--prompts', prompts], {
+    env: { ...process.env, FAKE_SERVE_PLAN: JSON.stringify(plan) },
+    encoding: 'utf8',
+    timeout: RUN_MS,
+    windowsHide: true,
+  });
+  if (ran.status !== 0) throw new Error(`bench exited ${ran.status}: ${ran.stderr}`);
+  return JSON.parse(ran.stdout);
 }
 
 function recordedRun(stores: string, file: string): Recorded {
@@ -39,5 +71,9 @@ describe('http-prompt-hook bench', () => {
     const events = Object.values(first.ledger).flatMap((db) => db['delivery_events'] ?? []);
     expect(events.length).toBeGreaterThan(0);
     expect(second.ledger).toEqual(first.ledger);
+  });
+
+  it('voids a run whose first request failed, though a failed reply reads as no context', { timeout: RUN_MS }, () => {
+    expect(fakeBuildRun(root, { failFirst: true })).toMatchObject({ failedTurns: 1, void: true });
   });
 });
