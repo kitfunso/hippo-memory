@@ -63,6 +63,20 @@ describe('every connection that writes rows to hippo.db has foreign keys on befo
     expect(constraintSwitches()).toEqual([]);
   });
 
+  it('opens every connection on the sealed read path with readOnly or in memory', () => {
+    const sealedScopes = new Set(['sealedOpen', 'sealedStore', 'headerOf', 'emptyReadOnlyStore', 'readOnlyStore']);
+    const sealed = connectionSites().filter((site) => {
+      if (site.file !== 'src/db/connect.ts') return false;
+      const scope = site.key.slice('src/db/connect.ts:'.length).split(/[>#]/, 1)[0] ?? '';
+      return sealedScopes.has(scope);
+    });
+    const problems = sealed
+      .filter((site) => !site.memory && !site.readOnly)
+      .map((site) => `${site.key} (${site.where}): sealed path opened without readOnly`);
+    const hasSealedOpen = sealed.some((site) => site.key === 'src/db/connect.ts:sealedOpen#1');
+    expect({ hasSealedOpen, problems }).toEqual({ hasSealedOpen: true, problems: [] });
+  });
+
   it('finds a connection site through an import alias, a destructured alias, a property and embedded source', () => {
     const source = `
       import { DatabaseSync as Db } from 'node:sqlite';
