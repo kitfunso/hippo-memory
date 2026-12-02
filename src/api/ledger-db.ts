@@ -1,5 +1,5 @@
 import type { LedgerTurn } from '../base/ports/store.js';
-import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
+import type { Ledger, TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
 import { readOnlyOf, type Context, type GlobalInReach, type LedgerHome } from './types.js';
 import {
@@ -85,7 +85,23 @@ export async function ledgerLastSent(
   reach: LedgerReach,
 ): Promise<LastSent | null | undefined> {
   const home = ledgerHome(reach);
-  return home === null ? null : home.ledger.lastSent(tenantId, sessionId, surface);
+  if (home === null) return null;
+  const { ledger } = home;
+  return timed(ledger)
+    ? ledger.lastSentInTime(tenantId, sessionId, surface)
+    : ledger.lastSent(tenantId, sessionId, surface);
+}
+
+export interface TimedLedger extends Ledger {
+  lastSentInTime(
+    tenantId: string,
+    sessionId: string | null | undefined,
+    surface: TokenSurface,
+  ): Promise<LastSent | null | undefined>;
+}
+
+function timed(ledger: Ledger): ledger is TimedLedger {
+  return 'lastSentInTime' in ledger;
 }
 
 /** What a hook's delivery row says about the call it records. */

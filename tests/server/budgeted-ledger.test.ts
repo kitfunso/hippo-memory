@@ -52,15 +52,17 @@ describe('budgetedLedger pilotArm', () => {
 });
 
 describe('budgetedLedger lastSent', () => {
-  it('reads the last sent block through the readers while the writer is stalled, and gives no answer when they are late, so the caller can read again', async () => {
+  it('reads the last sent block through the readers while the writer is stalled; when they are late lastSent gives null and lastSentInTime no answer, so the hook can read again', async () => {
     const store = sqliteStore(makeRoot('budgeted-last-sent'));
     try {
       const sent = { hash: 'block-1', skipsSince: 2 };
       const answering: Ledger = { ...store.ledger, lastSent: () => Promise.resolve(sent) };
       const quick = budgetedLedger({ books: stalled(store.ledger), reads: answering }, new StoreRuntime(), false);
       expect(await quick.lastSent('default', 's-1', 'hook_recall')).toEqual(sent);
+      expect(await quick.lastSentInTime('default', 's-1', 'hook_recall')).toEqual(sent);
       const late = budgetedLedger({ books: answering, reads: stalled(store.ledger) }, new StoreRuntime(), false);
-      expect(await late.lastSent('default', 's-1', 'hook_recall')).toBeUndefined();
+      expect(await late.lastSent('default', 's-1', 'hook_recall')).toBeNull();
+      expect(await late.lastSentInTime('default', 's-1', 'hook_recall')).toBeUndefined();
     } finally {
       await store.close();
     }

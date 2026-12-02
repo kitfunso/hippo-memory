@@ -1,3 +1,4 @@
+import type { TimedLedger } from '../../api/ledger-db.js';
 import type { Ledger } from '../../base/ports/store/ledger.js';
 import type { PilotArm } from '../../base/session/pilot-arm.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -48,11 +49,14 @@ export function budgetedLedger(
   { books, reads }: HookLedgers,
   detached: DetachedWork,
   readOnly: boolean,
-): Ledger {
+): TimedLedger {
+  const lastSentInTime: TimedLedger['lastSentInTime'] = (tenantId, sessionId, surface) =>
+    within(reads.lastSent(tenantId, sessionId, surface), undefined, 'read', detached);
   return {
     recordTurn: (turn) => within(books.recordTurn(turn), undefined, 'write', detached),
-    lastSent: (tenantId, sessionId, surface) =>
-      within(reads.lastSent(tenantId, sessionId, surface), undefined, 'read', detached),
+    lastSent: async (tenantId, sessionId, surface) =>
+      (await lastSentInTime(tenantId, sessionId, surface)) ?? null,
+    lastSentInTime,
     pilotArm: async (...args) => {
       const stored = await storedArm(reads, args, detached);
       if (stored === undefined) return UNREAD_ARM;
