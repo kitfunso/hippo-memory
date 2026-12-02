@@ -148,6 +148,24 @@ describe('the store pools a server opens on one hippo.db', () => {
     }
   });
 
+  it('keeps one pool for a store whose folder moved and whose old name became a link to it', async ({ skip }) => {
+    const parent = makeRoot('pools-old-name', { init: false });
+    const old = join(parent, 'store');
+    renameSync(makeRoot('pools-old-name-store'), old);
+    const served = workerSqliteStore(makeRoot('pools-old-name-served'));
+    const stores = globalStoresFor(served, {});
+    try {
+      stores.open(old);
+      const moved = join(parent, 'moved');
+      renameSync(old, moved);
+      if (!trySymlink(moved, old, 'junction')) return skip('this machine cannot make a folder link');
+      expect(stores.open(old)).toBe(stores.open(moved));
+    } finally {
+      await stores.close();
+      await served.close();
+    }
+  });
+
   it('keeps a pool on the folder it opened in after the link it came through moves', async ({ skip }) => {
     const real = makeRoot('pools-moved');
     const link = linkTo(real, 'pools-moved-link');

@@ -27,7 +27,7 @@ import {
 import { asHippoDb } from './hippo-db-stores.js';
 import { handlesOf } from './handles.js';
 import type { SqliteStoreOptions } from './grant.js';
-import { checkedRealpaths } from '../../../host/real-path.js';
+import { realpathOfNearest } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
 interface Sender {
@@ -236,7 +236,6 @@ export function storeForRequest<S extends HippoStore>(store: S, limits: RequestL
   return markOffLoop(bound as S);
 }
 
-export const STORE_PATHS_KEPT = 256;
 const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
 
 export interface GlobalStores {
@@ -264,11 +263,10 @@ async function setUpOnWorker(dir: string, executorOpts: ExecutorOptions): Promis
 
 function inProcessStores(executorOpts: ExecutorOptions, rules: SqliteStoreOptions): WriterStores {
   const setUps = new Map<string, Promise<void>>();
-  const folderOf = checkedRealpaths(STORE_PATHS_KEPT);
   return {
     open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
     setUp(root) {
-      const dir = folderOf(root);
+      const dir = realpathOfNearest(root);
       const known = setUps.get(dir);
       if (known !== undefined) return known;
       const running = setUpOnWorker(dir, executorOpts);
@@ -290,9 +288,8 @@ export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOption
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot };
   if (!runsOffLoop(served)) return inProcessStores(executorOpts, rules);
   const opened = new Map<string, WorkerPoolStore>();
-  const folderOf = checkedRealpaths(STORE_PATHS_KEPT);
   const poolAt = (root: string): WorkerPoolStore => {
-    const dir = folderOf(root);
+    const dir = realpathOfNearest(root);
     const known = opened.get(dir);
     if (known !== undefined) return known;
     const idleStopMs = executorOpts.idleStopMs ?? VISITED_POOL_IDLE_STOP_MS;

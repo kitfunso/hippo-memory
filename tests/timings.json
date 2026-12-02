@@ -689,7 +689,6 @@
   "tests/host/kill-tree.process.test.ts": 6286,
   "tests/host/local-key-gitignore.test.ts": 92,
   "tests/host/planted-tool.process.test.ts": 135,
-  "tests/host/real-path.test.ts": 427,
   "tests/host/temp-names-threads.server.test.ts": 1500,
   "tests/host/windows-acl.process.test.ts": 85,
   "tests/host/write-secret-file.test.ts": 85,

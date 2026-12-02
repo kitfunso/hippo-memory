@@ -16,11 +16,10 @@ import {
   type WriterStores,
   globalStoresFor,
   readerStoresFor,
-  STORE_PATHS_KEPT,
   storeForRequest,
   workerSqliteStore,
 } from './worker-store.js';
-import { checkedRealpaths, realpathOfNearest } from '../../../host/real-path.js';
+import { realpathOfNearest } from '../../../host/real-path.js';
 import { hippoHomeDir } from '../../../host/agent-homes.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
 import { getHippoDbPath, type RequestStores } from '../../../db/index.js';
@@ -122,11 +121,10 @@ function servedStore(
 function hookSetUpOf(
   { storeDir, ownSetUp }: ServedStore,
   writers: WriterStores,
-  folderOf: (root: string) => string,
 ): SqliteServerRuntime['hookSetUp'] {
   return async (root) => {
     if (!existsSync(getHippoDbPath(root))) return;
-    if (ownSetUp !== undefined && folderOf(root) === storeDir) await ownSetUp();
+    if (ownSetUp !== undefined && realpathOfNearest(root) === storeDir) await ownSetUp();
     else await writers.setUp(root);
   };
 }
@@ -186,9 +184,8 @@ export function sqliteServerRuntime(
   const globalStores = globalStoresFor(store, rules);
   const readers = readerStoresFor(store, rules);
   const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
-  const folderOf = checkedRealpaths(STORE_PATHS_KEPT);
   const writerAt = (root: string): HippoStore & StoreGroups =>
-    own !== undefined && folderOf(root) === storeDir ? own : globalStores.open(root);
+    own !== undefined && realpathOfNearest(root) === storeDir ? own : globalStores.open(root);
   const holder = createStoreHolder(storeDir, store, runtime, globalRoot);
   return {
     storeDir,
@@ -199,7 +196,7 @@ export function sqliteServerRuntime(
     storeFor: boundToRequest,
     reachOf: reachOfServed(served, globalStores, host),
     hookStores: hookStoresOf({ readers, sealedReaders, writerAt }),
-    hookSetUp: hookSetUpOf(served, globalStores, folderOf),
+    hookSetUp: hookSetUpOf(served, globalStores),
     builtInKeys: served.builtInKeys,
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,

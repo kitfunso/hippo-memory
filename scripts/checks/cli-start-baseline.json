@@ -151,7 +151,6 @@
     "dist/base/util/keyset.js",
     "dist/base/util/limits.js",
     "dist/base/util/log.js",
-    "dist/base/util/lru.js",
     "dist/base/util/pages.js",
     "dist/base/util/prng.js",
     "dist/base/util/request-scope.js",
