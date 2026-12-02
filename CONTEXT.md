@@ -172,6 +172,13 @@ another session hit first. Repeat-error rate compares repeats per session betwee
 a holdout arm; it is never reported as one absolute number.
 _Avoid_: duplicate (that is a lesson hippo already holds), recurrence
 
+**Lesson**:
+A live memory that is not raw, as the dashboard's Lessons view lists it, grouped by origin from its
+source and tags. A failed-command lesson "came back" when a **Repeat** of its signature arrives at
+or after the lesson's creation. The view shows counts per lesson and per window, never a rate or a
+percent (see the repeat-error rate).
+_Avoid_: learning, insight; "stopped a repeat" (the view counts, it does not prove)
+
 **At-risk memory**:
 An unpinned memory whose strength, projected 30 days ahead, falls under 0.2. The dashboard's
 Health view counts and colours projects by their share of these. A pinned memory is never at risk.

@@ -4,6 +4,8 @@ import type {
   CardList,
   ForgetResult,
   Layer,
+  LessonOrigin,
+  LessonsPage,
   MemoryDetail,
   MemoryPage,
   Overview,
@@ -131,6 +133,17 @@ export function fetchProject(key: string, opts?: ReadOptions): Promise<ProjectDe
 /** `GET /api/projects/:key/memories`: one page plus chip counts and the decay outlook. */
 export function fetchMemoryPage(key: string, query: MemoryPageQuery, opts?: ReadOptions): Promise<MemoryPage> {
   return get<MemoryPage>(`/api/projects/${encodeURIComponent(key)}/memories${memoryPageQueryString(query)}`, opts);
+}
+
+export interface LessonsQuery extends ReadOptions {
+  days: 7 | 30;
+  origins: readonly LessonOrigin[];
+  limit: number;
+}
+
+export function fetchLessons({ days, origins, limit, signal, fresh }: LessonsQuery): Promise<LessonsPage> {
+  const params = new URLSearchParams({ days: String(days), origins: origins.join(","), limit: String(limit) });
+  return get<LessonsPage>(`/api/lessons?${params.toString()}`, { signal, fresh });
 }
 
 /** `GET /api/memory/:id`: the drawer's detail. */

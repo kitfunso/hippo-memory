@@ -9,7 +9,11 @@ import type {
   FailureLog,
   RoutineRule,
 } from '../../../base/ports/store/rejections.js';
-import { type RatedFailure, failuresPerSession } from '../../../base/records/failure-repeats.js';
+import {
+  RATED_OUTCOMES,
+  type RatedFailure,
+  failuresPerSession,
+} from '../../../base/records/failure-repeats.js';
 import type { OnHandle } from '../runtime/open.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -20,9 +24,6 @@ import { handleNow } from '../runtime/handle-clock.js';
 
 // The failure log's row and totals: what a failure stores, how long it stays, and how a
 // window's outcomes and repeats add up.
-
-/** The outcomes a repeat is counted among: a failure the hook judged worth a lesson. */
-const RATED_OUTCOMES: readonly FailureOutcome[] = ['stored', 'duplicate', 'store-failed'];
 
 /** A failure_log row as it is stored, without its id. */
 interface FailureRow {
