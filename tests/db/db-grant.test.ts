@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { DbGrant } from '../../src/db/grant.js';
 import { closeHippoDb } from '../../src/db/index.js';
 import { SqliteBlockedError } from '../../src/db/sqlite-blocked.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
+import { grantFor } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 const NO_GRANT = 'hippo.db opens need a grant from the SQLite adapter';
-const SCOPE = { runtime: undefined, session: undefined, workerOnly: false };
+const SCOPE = { runtime: undefined, session: undefined, workerOnly: false, globalRoot: '' };
 
 describe('DbGrant', () => {
   it('cannot be made without the adapter', () => {

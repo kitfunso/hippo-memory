@@ -17,7 +17,6 @@ import {
 } from '../../../base/memory/entry.js';
 import { projectId, projectNames, type ProjectRef } from '../../../base/scope/project-identity.js';
 import { fallbackOrigin } from '../../../host/host.js';
-import { isGlobalStoreRoot } from '../../../host/project-identity.js';
 import {
   compactionProgress,
   compactionRowsByRequest,
@@ -66,7 +65,7 @@ export interface CompactionRecord {
  * the session was in.
  */
 function compactionProject({ host, hippoRoot }: StoreFiles, cwd: string | null): ProjectRef {
-  if (!isGlobalStoreRoot(hippoRoot) && !host.isSharedStore(hippoRoot)) {
+  if (!host.isGlobalRoot(hippoRoot) && !host.isSharedStore(hippoRoot)) {
     return host.projectIdentity(path.dirname(hippoRoot));
   }
   // No cwd means user-global, as stampOriginProject gives the global store; undefined would fall

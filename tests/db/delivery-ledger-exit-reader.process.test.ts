@@ -40,7 +40,7 @@ describe('every ledger value, on rows from the real writer', () => {
         }),
       );
     });
-    expect(cases).toHaveLength(42);
+    expect(cases).toHaveLength(48);
     cases.forEach(({ stage, reason }, i) => {
       const v = read(`r1-${i}`, `mem_${i}`);
       expect([v.class, v.stage, v.cand_reason, v.reason]).toEqual(['rejected', stage, reason, reason]);

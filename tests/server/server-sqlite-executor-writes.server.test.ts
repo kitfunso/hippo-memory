@@ -17,9 +17,9 @@ import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import type { ServerHandle } from '../../src/server.js';
 import type { HippoStore, StoreGroups } from '../../src/base/ports/store-index.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
-import { createSqliteExecutor, type SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { type SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
 import {
   auditFailures,
   auditRows,
@@ -566,6 +566,7 @@ function keyReadsTogether(inner: SqliteExecutor, count: number): SqliteExecutor 
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
 }

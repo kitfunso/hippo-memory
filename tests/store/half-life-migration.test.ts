@@ -13,7 +13,7 @@ import { createMemory } from '../../src/entry/memory.js';
 import { deriveHalfLife, type CreateMemoryOptions } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS, LEGACY_TYPED_HALF_LIFE } from '../../src/base/memory/strength.js';
 import { migrateDefaultHalfLife } from '../../src/domain/consolidate/half-life-migration.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, initStore } from '../_helpers/env-global-opens.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { consolidate } from '../../src/index.js';
 import { DECISION } from '../../src/domain/objects/decisions.js';
@@ -34,7 +34,6 @@ import {
   readEntry,
   loadAllEntries,
 } from '../_helpers/root-forms.js';
-import { initStore } from '../../src/store/sqlite/runtime/handles.js';
 import { closeObject } from '../../src/domain/objects/lifecycle.js';
 import { CLI_ACTOR } from '../../src/base/scope/actor.js';
 import { saveCustomerNote, saveDecision } from '../../src/entry/testing.js';

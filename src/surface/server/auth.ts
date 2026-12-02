@@ -18,6 +18,8 @@ import { isJsonString } from '../../base/util/json.js';
 import { MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
 import { deadlineMsOr, withDeadline } from '../../base/util/deadline.js';
+import { assertKeyAudience, type KeyAudience } from './key-audience.js';
+import { withoutHookAudience } from '../../base/scope/api-key.js';
 
 /** Kept under its old name because src/server.ts publishes it. */
 export const isLoopback = isLoopbackAddress;
@@ -291,10 +293,12 @@ async function keyScopes(key: VerifiedApiKey, opts: AuthOptions): Promise<readon
   if (opts.keyGrants === undefined || key.role !== 'member' || !key.ownerSubject) {
     return key.scopes;
   }
-  const more = await askKeyGrants(
-    opts.keyGrants,
-    { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
-    opts.keyGrantsTimeoutMs,
+  const more = withoutHookAudience(
+    await askKeyGrants(
+      opts.keyGrants,
+      { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
+      opts.keyGrantsTimeoutMs,
+    ),
   );
   return more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
 }
@@ -322,13 +326,20 @@ async function resolveApiKey(
   return id;
 }
 
-/** The auth check without a charge: the bearer's identity. */
-async function checkAuth(req: IncomingMessage, opts: AuthOptions): Promise<BearerIdentity> {
+async function checkAuth(
+  req: IncomingMessage,
+  opts: AuthOptions,
+  audience: KeyAudience = 'api',
+): Promise<BearerIdentity> {
   const auth = readAuthHeader(req);
   if (auth.kind === 'malformed') {
     throw new HttpError(401, 'invalid api key');
   }
-  if (auth.kind === 'bearer') return resolveBearer(req, auth.token, opts);
+  if (auth.kind === 'bearer') {
+    const id = await resolveBearer(req, auth.token, opts);
+    assertKeyAudience(id, audience);
+    return id;
+  }
   // Only this machine's own user is told where the key is; a proxied caller or a page learns
   // nothing.
   throw new HttpError(401, isLocalCaller(req) ? KEY_REQUIRED_MESSAGE : 'auth required');
@@ -396,8 +407,9 @@ function chargeCaller(
 export async function buildContextWithAuth(
   req: IncomingMessage,
   opts: ContextOptions,
+  audience?: KeyAudience,
 ): Promise<Context> {
-  const id = await checkAuth(req, opts);
+  const id = await checkAuth(req, opts, audience);
   const ctx = contextFor(id, opts, requestClientKey(req));
   noteAccess(req, { role: ctx.actor.role });
   chargeCaller(req, id.tenantId, ctx.actor, opts);

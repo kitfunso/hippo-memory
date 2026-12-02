@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initProject, removeScratch, runHippo, scratch, type Scratch } from '../_helpers/compaction-hooks.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { transcriptWorkingState } from '../../src/surface/capture/working-state.js';
 import { preCompactForCaller } from '../../src/server.js';
 import type { CallerContext } from '../_helpers/compaction-callers.js';

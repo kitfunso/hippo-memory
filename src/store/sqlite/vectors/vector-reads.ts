@@ -61,7 +61,7 @@ export interface NearestAsking {
   readonly hippoRoot: string;
   readonly ask: NearestIdsAsk;
   readonly maxVectors: number;
-  readonly opts?: SqliteStoreOptions;
+  readonly opts: SqliteStoreOptions;
 }
 
 /** `store` with its nearest-row read asking `ask` first while the store holds enough vectors,

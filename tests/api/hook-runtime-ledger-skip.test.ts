@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { startDeliveryRecorder, startToolFailureRecorder } from '../../src/api/ledger-db.js';
 import { adminActor } from '../../src/api/types.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
 import { initTestStore } from '../_helpers/store-template.js';

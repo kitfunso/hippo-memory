@@ -10,6 +10,7 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { serveJobs } from '../../src/store/sqlite/runtime/worker-jobs.js';
 import type { Job, Reply } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { countMatching, recordStatementsAsync, STORE_OPEN } from '../_helpers/count-statements.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
@@ -87,7 +88,7 @@ describe('server under a held write lock', () => {
     holder.exec('BEGIN IMMEDIATE');
     // The worker's own job loop, run on this thread so its statements can be read; 7 is a wait no default has.
     const { result: reply, statements } = await recordStatementsAsync(() => {
-      serveJobs(port1, { rules: {}, hippoRoot: home, mode: 'write', busyWaitMs: 7 });
+      serveJobs(port1, { rules: {}, hippoRoot: home, mode: 'write', busyWaitMs: 7, globalRoot: hippoHomeDir() });
       port2.postMessage(job);
       return replied;
     });

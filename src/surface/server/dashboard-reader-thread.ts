@@ -10,6 +10,7 @@ import { buildMemoryPage, buildSearch } from '../../api/dashboard/queries.js';
 import { createSnapshotClock } from '../../api/dashboard/snapshot-clock.js';
 import type { Context } from '../../api/types.js';
 import { configReader } from '../../host/config-file.js';
+import { createHost } from '../../host/host.js';
 import { defaultDashboardReads, defaultStore } from '../open-store.js';
 import { envLossAversionRatio, envRuntimeSettings } from '../../base/util/env.js';
 import { postReply } from '../../base/util/thread-reply.js';
@@ -23,10 +24,10 @@ const DASHBOARD_ACTOR = 'dashboard';
 /** The thread is its own root, so it reads the strength model and clock its store and dashboard
  * reads open with. */
 function readerStore(
-  hippoRoot: string,
+  { hippoRoot, globalRoot }: ReaderInit,
   clock: { readonly nowMs: number; readonly wallMs: number },
 ) {
-  const rules = evalStoreRules(envLossAversionRatio());
+  const rules = { ...evalStoreRules(envLossAversionRatio()), globalRoot };
   const store = defaultStore(hippoRoot, rules);
   const reads = defaultDashboardReads(hippoRoot, rules);
   const stamps = createSnapshotClock(
@@ -37,11 +38,13 @@ function readerStore(
   return { store, view: { reads, clock: stamps } };
 }
 
-function serveReads(port: MessagePort, { hippoRoot, tenantId }: ReaderInit): void {
+function serveReads(port: MessagePort, init: ReaderInit): void {
+  const { hippoRoot, tenantId, globalRoot } = init;
   const loadConfig = configReader(envRuntimeSettings);
-  const infra = rootInfra();
+  const host = createHost(globalRoot);
+  const infra = rootInfra(() => host);
   const clock = { nowMs: 0, wallMs: 0 };
-  const { store, view } = readerStore(hippoRoot, clock);
+  const { store, view } = readerStore(init, clock);
   const { reads } = view;
   const stamp = (fresh: boolean) => view.clock.at(tenantId, fresh);
   const context = (): Context => ({

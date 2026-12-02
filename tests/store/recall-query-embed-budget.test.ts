@@ -20,7 +20,7 @@ import { sharingStores } from '../_helpers/sharing-stores.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { saveEmbeddingIndex, writeEntry, loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { onceKeysPerCase } from '../_helpers/once-keys-per-case.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 

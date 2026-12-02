@@ -24,8 +24,8 @@ import { HEALED_INDEXES, HEALED_TABLES, HEALED_TRIGGERS } from '../../src/db/con
 import { MIGRATIONS } from '../../src/db/migrations/index.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf, grantFor } from '../_helpers/env-global-opens.js';
 import { detailLines } from '../_helpers/sleep-lines.js';
 
 const require = createRequire(import.meta.url);

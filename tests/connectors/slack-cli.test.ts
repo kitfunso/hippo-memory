@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { slackDlq } from '../../src/surface/connectors/slack/dlq.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { runConnectorCommand } from '../../src/server.js';
 import { verbUsage } from '../../src/cli.js';

@@ -85,6 +85,7 @@ export {
   requireGroup,
   type RequiredStore,
   type AmbientCandidateRequest,
+  type AudienceKeyMint,
   type CallerItemsSaved,
   type CardCreate,
   type Cards,

@@ -87,7 +87,7 @@ describe('schema v55', () => {
       expect(rows).toEqual([{ session_id: 's1', tool_use_id: null, failure_id: null }]);
       const before = [...tableColumns(db, 'delivery_events')];
       const sql = indexSql(db, INDEX);
-      v55.up(db, {});
+      v55.up(db);
       expect([...tableColumns(db, 'delivery_events')]).toEqual(before);
       expect(indexSql(db, INDEX)).toBe(sql);
     });

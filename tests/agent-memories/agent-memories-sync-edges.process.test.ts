@@ -29,7 +29,7 @@ import {
   type World,
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { objectsAt } from '../_helpers/objects-at.js';

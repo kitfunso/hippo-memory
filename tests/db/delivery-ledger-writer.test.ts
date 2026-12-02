@@ -20,9 +20,8 @@ import {
   type StatementLog,
   recordStatementsAsync,
 } from '../_helpers/count-statements.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, handlesOf } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
 // A prompt hook waits a second for a lock in all; the ledger may spend a fraction of it.

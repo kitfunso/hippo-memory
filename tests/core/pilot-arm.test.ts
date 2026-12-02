@@ -1,5 +1,5 @@
 // CD11 units: config parsing, the arm helpers, the consumer's arm query, ledger readers and doctor.
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf, grantFor } from '../_helpers/env-global-opens.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -24,7 +24,6 @@ import type { JsonValue } from '../../src/base/util/json.js';
 import { countMatching, recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { ALL_TENANTS, type TenantId } from '../../src/base/util/tenant.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 
 let tmp: string;
 let root: string;

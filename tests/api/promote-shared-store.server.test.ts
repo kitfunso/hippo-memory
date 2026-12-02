@@ -9,7 +9,7 @@ import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { generateId } from '../../src/base/memory/entry.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { serve, type ServerHandle } from '../../src/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { AuthResolver } from '../../src/surface/server/types.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';

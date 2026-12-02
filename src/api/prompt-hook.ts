@@ -217,29 +217,79 @@ function renderBlocks(view: ContextView): RenderedBlocks {
 }
 
 async function renderAdditionalContext(view: ContextView): Promise<RenderedContext> {
-  const { rec } = view;
   const { userRules, staticItems, recallItems, staticBlock, recallBlock } = renderBlocks(view);
+  const staticCount = userRules.length + staticItems.length;
+  const recallCount = recallItems.length;
+  const sent = await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount });
+  if (!sent.text) return NOTHING_RENDERED;
+  return {
+    stdout: hookReply(view.envelope ?? 'user-prompt-submit', sent.text),
+    staticHash: sent.staticHash,
+  };
+}
+
+const PROJECT_MEMORY_HEADING = '## Project Memory';
+const RECALL_HEADING = '## Prompt-Relevant Memory';
+
+export async function claudeHookText(
+  view: ContextView,
+  recall: ContextResult | undefined,
+): Promise<string> {
+  const pins = renderBlocks(view);
+  const cut = pins.staticBlock.indexOf(PROJECT_MEMORY_HEADING);
+  const staticBlock = cut > 0 ? pins.staticBlock.slice(cut) : pins.staticBlock;
+  const staticCount = (cut > 0 ? 0 : pins.userRules.length) + pins.staticItems.length;
+  if (cut > 0 && pins.userRules.length > 0) view.rec?.unsent(pins.userRules.map((e) => e.id));
+  const recalled = recall && renderBlocks({ ...view, result: recall });
+  const recallCut = recalled ? recalled.recallBlock.indexOf(RECALL_HEADING) : -1;
+  const recallBlock =
+    recalled && recallCut >= 0 ? recalled.recallBlock.slice(recallCut).trim() : '';
+  const recallItems = recallBlock ? (recalled?.recallItems ?? []) : [];
+  if (recallItems.length > 0) view.rec?.recalled(recallItems);
+  const recallCount = recallItems.length;
+  return (await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount })).text;
+}
+
+interface HookBlocks {
+  readonly staticBlock: string;
+  readonly staticCount: number;
+  readonly recallBlock: string;
+  readonly recallCount: number;
+}
+
+interface DeliveredBlocks {
+  readonly text: string;
+  readonly staticHash: string | null;
+}
+
+const NOTHING_DELIVERED: DeliveredBlocks = Object.freeze({ text: '', staticHash: null });
+
+async function deliverBlocks(view: ContextView, blocks: HookBlocks): Promise<DeliveredBlocks> {
+  const { rec } = view;
+  const { staticBlock, staticCount, recallBlock, recallCount } = blocks;
   if (!staticBlock.trim() && !recallBlock.trim()) {
     rec?.delivered({ state: 'empty' });
-    return NOTHING_RENDERED;
+    return NOTHING_DELIVERED;
   }
 
   const surface: TokenSurface = view.pinnedOnly ? 'hook' : 'context';
-  const staticCount = userRules.length + staticItems.length;
   const sendStatic =
     staticBlock.trim().length > 0 &&
     !(await skipUnchangedStatic({ view, surface, staticBlock, recallBlock, staticCount }));
 
   const finalStatic = sendStatic ? staticBlock : '';
   const additionalContext =
-    finalStatic && recallBlock ? `${finalStatic}\n\n${recallBlock}` : finalStatic || recallBlock;
+    finalStatic && recallBlock
+      ? `${finalStatic}
+
+${recallBlock}`
+      : finalStatic || recallBlock;
   const staticReused = !sendStatic && staticBlock.trim().length > 0;
   if (!additionalContext.trim()) {
     rec?.delivered({ state: 'reused', staticHash: blockHash(staticBlock), staticReused });
-    return NOTHING_RENDERED;
+    return NOTHING_DELIVERED;
   }
 
-  const stdout = hookReply(view.envelope ?? 'user-prompt-submit', additionalContext);
   rec?.delivered({
     state: staticReused ? 'reused-recall-sent' : 'sent',
     staticHash: staticBlock.trim() ? blockHash(staticBlock) : null,
@@ -247,15 +297,13 @@ async function renderAdditionalContext(view: ContextView): Promise<RenderedConte
     emittedText: additionalContext,
     staticReused,
   });
-  if (finalStatic || recallBlock) {
-    await recordAdditionalContextRows(
-      view,
-      surface,
-      { text: finalStatic, items: staticCount },
-      { text: recallBlock, items: recallItems.length },
-    );
-  }
-  return { stdout, staticHash: finalStatic ? blockHash(finalStatic) : null };
+  await recordAdditionalContextRows(
+    view,
+    surface,
+    { text: finalStatic, items: staticCount },
+    { text: recallBlock, items: recallCount },
+  );
+  return { text: additionalContext, staticHash: finalStatic ? blockHash(finalStatic) : null };
 }
 
 interface SkipUnchangedStaticOptions {

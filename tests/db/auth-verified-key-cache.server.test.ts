@@ -8,7 +8,7 @@ import { KeyVerifier, VerifiedKeyCache } from '../../src/surface/server/api-key.
 import type { VerifiedApiKey } from '../../src/base/scope/api-key.js';
 import { authRevoke, authGrant } from '../../src/api/index.js';
 import { serve, type ServerHandle } from '../../src/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { HippoStore } from '../../src/base/ports/store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';

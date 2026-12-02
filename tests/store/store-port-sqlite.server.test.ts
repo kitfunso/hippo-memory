@@ -66,11 +66,11 @@ import {
   saveActiveTaskSnapshot,
 } from '../_helpers/root-forms.js';
 import type { AppendAuditOptions } from '../../src/base/ports/store/types.js';
-import { handlesOf, onHandle, openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { onHandle, openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf, grantFor } from '../_helpers/env-global-opens.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 
 type Kind = 'local' | 'wide';
 interface Outcome<T> {

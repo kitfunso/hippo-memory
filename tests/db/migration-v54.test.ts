@@ -11,7 +11,7 @@ import {
 import { REQUIRED_SCHEMA_OBJECTS } from '../../src/db/required-objects.js';
 import { v54 } from '../../src/db/migrations/v54.js';
 import { tableColumns, tableExists } from '../../src/db/tables.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';
 import { saveActiveTaskSnapshot, saveSessionHandoff } from '../_helpers/root-forms.js';

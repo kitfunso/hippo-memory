@@ -28,7 +28,7 @@ import type {
 } from '../../src/surface/connectors/github/types.js';
 import { randomUUID } from 'node:crypto';
 import { makeRoot } from '../_helpers/make-root.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx, onSession } from '../_helpers/api-ctx.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';

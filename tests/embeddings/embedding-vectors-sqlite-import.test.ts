@@ -30,7 +30,7 @@ import {
   batchWriteAndDeleteInFolder,
   loadEmbeddingIndex,
 } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 
 let root: string;
 

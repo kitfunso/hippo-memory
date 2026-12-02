@@ -1,4 +1,4 @@
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import type { StoreFiles } from '../../src/store/sqlite/runtime/open.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';

@@ -21,7 +21,7 @@ import {
   type StoredRelation,
 } from '../../src/store/rules/graph-delta.js';
 import { insertEntityRow, insertRelationRow } from '../../src/store/sqlite/graph/graph-writes.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { countMatching, peakRowsRead, recordStatementsAsync } from '../_helpers/count-statements.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeStore } from '../_helpers/make-root.js';
