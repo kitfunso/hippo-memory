@@ -13,7 +13,6 @@ import {
   runMigrations,
   settledStoreFacts,
 } from './migrate.js';
-import { dropReaderSides } from './reader-sides.js';
 import { autoCheckpointPages } from './wal-checkpointer.js';
 import { storeKey, type SnapshotCheck, type StoreRuntime } from './store-runtime.js';
 import { StoreBusyError } from '../base/util/store-blocked.js';
@@ -200,7 +199,6 @@ interface FileStamp {
   readonly ctimeNs: bigint;
   readonly dev: bigint;
   readonly ino: bigint;
-  readonly birthtimeNs: bigint;
 }
 
 const HEADER_SQL =
@@ -212,7 +210,7 @@ function headerOn(db: DatabaseSyncLike): string {
 }
 
 function headerOf(file: string): string {
-  const db = new DatabaseSync(fileUri(file, 'immutable=1'), { readOnly: true });
+  const db = new DatabaseSync(immutableFileUri(file), { readOnly: true });
   try {
     return headerOn(db);
   } finally {
@@ -223,8 +221,8 @@ function headerOf(file: string): string {
 function stampOf(file: string): FileStamp | undefined {
   const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
   if (stat === undefined) return undefined;
-  const { size, mtimeNs, ctimeNs, dev, ino, birthtimeNs } = stat;
-  return { size, mtimeNs, ctimeNs, dev, ino, birthtimeNs };
+  const { size, mtimeNs, ctimeNs, dev, ino } = stat;
+  return { size, mtimeNs, ctimeNs, dev, ino };
 }
 
 function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
@@ -236,27 +234,6 @@ function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
     a.dev === b.dev &&
     a.ino === b.ino
   );
-}
-
-interface SideFiles {
-  readonly wal: FileStamp | undefined;
-  readonly shm: FileStamp | undefined;
-}
-
-function sidesOf(file: string): SideFiles {
-  return { wal: stampOf(`${file}-wal`), shm: stampOf(`${file}-shm`) };
-}
-
-function sameFile(a: FileStamp | undefined, b: FileStamp | undefined): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.dev === b.dev && a.ino === b.ino && a.birthtimeNs === b.birthtimeNs;
-}
-
-function sidesHeld(file: string, before: SideFiles): SnapshotCheck {
-  return () => {
-    const now = sidesOf(file);
-    return sameFile(before.wal, now.wal) && sameFile(before.shm, now.shm);
-  };
 }
 
 function heldStill(file: string, before: FileStamp): SnapshotCheck {
@@ -276,10 +253,10 @@ function sameHeader(file: string, before: FileStamp, header: string): SnapshotCh
 
 const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
 
-function fileUri(file: string, query: string): string {
+function immutableFileUri(file: string): string {
   const server = process.platform === 'win32' ? UNC_SERVER.exec(file)?.[1] : undefined;
   const share = server === undefined ? '' : `//${encodeURIComponent(server)}`;
-  return `file://${share}${pathToFileURL(file).pathname}?${query}`;
+  return `file://${share}${pathToFileURL(file).pathname}?immutable=1`;
 }
 
 function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
@@ -292,12 +269,10 @@ function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number
   const file = getHippoDbPath(hippoRoot);
   const before = stampOf(file);
   if (before === undefined) return emptyReadOnlyStore(busyWaitMs);
-  const sides = sidesOf(file);
-  runtime.noteSnapshot(sidesHeld(file, sides));
-  const live = sides.wal !== undefined;
-  if (live !== (sides.shm !== undefined)) throw new StoreBusyError();
+  const live = fs.existsSync(`${file}-wal`);
+  if (live !== fs.existsSync(`${file}-shm`)) throw new StoreBusyError();
   if (!live) runtime.noteSnapshot(heldStill(file, before));
-  const db = new DatabaseSync(live ? file : fileUri(file, 'immutable=1'), { readOnly: true });
+  const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
     if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
@@ -305,14 +280,11 @@ function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number
     if (live) db.exec(READER_MMAP);
     const facts = currentStoreFacts(db);
     if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
-    if (!live || sidesHeld(file, sides)()) return closeGate(db, facts);
+    return closeGate(db, facts);
   } catch (error) {
     db.close();
     throw error;
   }
-  db.close();
-  dropReaderSides(file, fileUri(file, 'mode=rw'));
-  throw new StoreBusyError();
 }
 
 // A missing store reads as empty and one mid-WAL without a checkpoint at close. The first open picks
