@@ -488,17 +488,27 @@ jobs:
     needs: [checks, test, coverage, open-core, server-json, port-only, paths, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
     strategy:
       matrix:
-        event: ${{ fromJSON(github.event_name == 'pull_request' && '["pull_request"]' || '["other"]') }}
+        event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
     steps:
-      - name: Check out the gate of the base commit on a PR into master, and of master on any other PR
+      - name: Pick the gate commit, the base commit only on a PR into exactly master
+        id: gate
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then ref="$GITHUB_SHA"
+          elif [ "$BASE_REF" = master ] && [ -n "$BASE_SHA" ]; then ref="$BASE_SHA"
+          else ref=refs/heads/master; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Check out the gate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'pull_request' && (github.base_ref == 'master' && github.event.pull_request.base.sha || 'master') || github.sha }}
+          ref: ${{ steps.gate.outputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -507,3 +517,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           GITHUB_TOKEN: ${{ github.token }}
+          GATE_EVENT: ${{ matrix.event }}

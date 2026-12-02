@@ -20,7 +20,7 @@ export const JOBS = [
 ];
 
 const GATE = 'ci-ok';
-const baseId = (name) => name.replace(/ \(.*\)$/, '');
+const baseId = (name) => name.replace(/ \([^()]*\)$/, '');
 const eventKey = (eventName) => (eventName === 'pull_request' ? 'pull_request' : 'other');
 
 export const LEGS = JSON.parse(readFileSync(new URL('./ci-legs.json', import.meta.url), 'utf8'));
@@ -112,10 +112,20 @@ function readNeeds(text) {
     : { problem: 'NEEDS is not a JSON object of jobs' };
 }
 
+function nameProblems(gateEvent, baseRef) {
+  if (gateEvent !== 'pull_request' || baseRef === 'master') return [];
+  return [
+    `this job is named ${GATE} (pull_request), a name only a PR into master may carry, but the PR targets ${baseRef || 'no branch'}`,
+  ];
+}
+
 async function main(env) {
   const { needs, problem } = readNeeds(env.NEEDS);
   if (!needs) return [problem];
-  const problems = gateProblems(needs, env.GITHUB_EVENT_NAME);
+  const problems = [
+    ...gateProblems(needs, env.GITHUB_EVENT_NAME),
+    ...nameProblems(env.GATE_EVENT, env.GITHUB_BASE_REF),
+  ];
   if (env.GITHUB_ACTIONS !== 'true') return problems;
   if (!env.GITHUB_RUN_ID || !env.GITHUB_TOKEN) {
     return [...problems, 'GITHUB_RUN_ID or GITHUB_TOKEN is unset; set GITHUB_TOKEN: ${{ github.token }} on the step'];
