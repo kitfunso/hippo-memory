@@ -10,6 +10,7 @@ import {
   type OlderRow,
   type ServePlan,
 } from '../_helpers/fake-hook-bench.js';
+import { blockHash } from '../../src/base/util/token-text.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -441,6 +442,21 @@ describe('http-prompt-hook bench', () => {
       const ran = runFake(fakeBench(root, {}), TIMING_BUDGET, ['2', '--prompts', promptsFile(root, prompts)]);
       expect(ran.status).toBe(2);
       expect(ran.stderr).toContain(`${header}; ${REPEAT_CONTRACT}`);
+      expect(fakeRuns(root)).toEqual([]);
+    },
+  );
+
+  it(
+    'exits 2 before starting any server when two prompts in one session share a blockHash',
+    { timeout: RUN_MS },
+    () => {
+      expect(blockHash('x\uD800')).toBe(blockHash('x\uFFFD'));
+      const prompts = { ...FAKE_PROMPTS, steady: ['x\uD800', 'x\uFFFD'] };
+      const ran = runFake(fakeBench(root, {}), TIMING_BUDGET, ['2', '--prompts', promptsFile(root, prompts)]);
+      expect(ran.status).toBe(2);
+      expect(ran.stderr).toContain(
+        `prompt steady:1 repeats an earlier prompt in session bench-steady; ${REPEAT_CONTRACT}`,
+      );
       expect(fakeRuns(root)).toEqual([]);
     },
   );

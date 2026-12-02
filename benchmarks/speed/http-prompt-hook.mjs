@@ -210,7 +210,7 @@ function repeatedPrompt(prompts) {
   for (const phase of [first, ...laterPhases(prompts)]) {
     for (const [i, prompt] of phase.prompts.entries()) {
       const session = phase.sessionOf(i);
-      const key = JSON.stringify([session, prompt]);
+      const key = JSON.stringify([session, blockHash(prompt)]);
       if (seen.has(key)) return { phase: phase.name, i, session };
       seen.add(key);
     }

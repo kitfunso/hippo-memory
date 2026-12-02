@@ -17,7 +17,6 @@ import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
 import { DeadlineError, withDeadline } from '../base/util/deadline.js';
-import { DeadlineExceededError } from '../base/errors/http-errors.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
@@ -96,7 +95,7 @@ async function hookText(
     return '';
   }
   const now = ctx.infra.clock();
-  const sharedTaskState: SharedTaskState = {};
+  const sharedTaskState: SharedTaskState = { ctx };
   const options = (prompt: string | undefined): ContextOptions => ({
     ...hookOptions(turn, session, now, prompt),
     sharedTaskState,
@@ -104,10 +103,12 @@ async function hookText(
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
   const recallOn = recallsOn(ctx, turn, session);
   const hookLastSent = earlyLastSent(ctx, turn, session);
-  const [pins, recall] = await Promise.all([
-    assembleContext(ctx, pinsOpts),
+  const [recall, pins] = await Promise.allSettled([
     recallOn ? recallWithin(turn.recall, options(session.prompt)) : undefined,
+    assembleContext(ctx, pinsOpts),
   ]);
+  if (pins.status === 'rejected') throw pins.reason;
+  if (recall.status === 'rejected') throw recall.reason;
   const view: ContextView = {
     config: ctx.config,
     tenantId: ctx.tenantId,
@@ -117,14 +118,14 @@ async function hookText(
     pinnedOnly: true,
     framing: HOOK_FRAMING,
     rec,
-    result: pins,
+    result: pins.value,
     reach,
     now,
     strength: strengthOf(ctx),
     skipUnchanged: turn.dedupe ? undefined : false,
     hookLastSent,
   };
-  return claudeHookText(view, recall);
+  return claudeHookText(view, recall.value);
 }
 
 function recallsOn(ctx: Context, turn: ClaudeHookTurn, session: ContextSession): boolean {
@@ -174,8 +175,8 @@ async function recallWithin(
       assembleContext(recall.within({ deadline, signal }), recallOpts),
     );
   } catch (err) {
-    const late = err instanceof DeadlineError || err instanceof DeadlineExceededError;
-    if (!late && Date.now() < deadline.at) {
+    const late = err instanceof DeadlineError || Date.now() >= deadline.at;
+    if (!late) {
       log.warn(
         `prompt recall failed, so the turn sends the pins alone: ${errorMessage(err)}`,
         errorFields(err),

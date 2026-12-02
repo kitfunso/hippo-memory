@@ -9,7 +9,7 @@ export interface EarlyRead<T> {
 export function earlyRead<T>(read: Promise<T>): EarlyRead<T> {
   const settled: Promise<Settled<T>> = read.then(
     (value) => ({ ok: true, value }),
-    (error: Error) => ({ ok: false, error }),
+    (error) => ({ ok: false, error }),
   );
   return {
     take: async () => {
