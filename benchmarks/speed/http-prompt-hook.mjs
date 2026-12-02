@@ -1,52 +1,26 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { authCreateHookKey } from '../../dist/api/auth/hook-key.js';
-import { promptSearchTerms } from '../../dist/base/rank/prompt-recall.js';
 import { cliApiContext } from '../../dist/surface/cli/api-context.js';
 import { registerWorkspace } from '../../dist/host/workspace-registry.js';
 
 const USAGE =
-  'usage: node benchmarks/speed/http-prompt-hook.mjs <stores dir> [steady turns] [--record <file>]\n' +
+  'usage: node benchmarks/speed/http-prompt-hook.mjs <stores dir> [steady turns] [--record <file>] [--prompts <file>]\n' +
   '  <stores dir> holds global/.hippo/hippo.db and project/.hippo/hippo.db, copies made with VACUUM INTO.\n' +
   '  The script copies them again into a temp folder, so the given copies stay as they are. Run `npm run build` first.\n' +
-  '  Each turn sends a prompt with its own set of search words; the list is the same on every run, so two builds\n' +
-  '  see the same session history. --record writes each turn (status, reply hash, ms) and the ledger rows for\n' +
-  '  http-prompt-hook-pairs.mjs to compare.';
+  '  Each turn sends a prompt with its own set of search words. --prompts reads the list from the `prompts` field of\n' +
+  "  a file, such as another run's --record file, so two builds see the same session history; without it this\n" +
+  "  checkout's build makes the list. --record writes the prompts, each turn (status, reply hash, ms) and the ledger\n" +
+  '  rows for http-prompt-hook-pairs.mjs to compare.';
 const BIN = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'hippo.js');
 const HOOK_ARGS = ['context', '--pinned-only', '--format', 'additional-context'];
 const MEMORY_HEADING = '## Project Memory';
 const RECALL_HEADING = '## Prompt-Relevant Memory';
-const PROMPT = 'how do I run the tests for the http server before I push';
-const ASKS = ['how do I', 'what breaks when we', 'why does it fail to', 'where should we', 'who owns the step to'];
-const VERBS = ['run', 'deploy', 'release', 'migrate', 'rollback', 'review', 'profile', 'index', 'backup', 'rotate'];
-const THINGS = [
-  'tests',
-  'schema',
-  'ledger',
-  'worker',
-  'server',
-  'cache',
-  'website',
-  'benchmark',
-  'pricing',
-  'install',
-  'hooks',
-  'sleep',
-  'vectors',
-  'tenant',
-  'audit',
-  'dashboard',
-  'grant',
-  'paper',
-  'extension',
-  'windows',
-];
-const WHENS = ['before push', 'after merge', 'on windows', 'in ci', 'for the release', 'under load'];
 const SESSION_VARS = [
   'HIPPO_TENANT',
   'HIPPO_SCOPE',
@@ -63,8 +37,7 @@ const SESSION_VARS = [
 const RECALL_OFF = { 'x-claude-hippo-recall': 'off' };
 const UNSTABLE_COLUMN = /^(id|ts|at|created.*|.*_at|.*_ms)$/;
 const STORE_PATH_COLUMN = 'store_hash';
-const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}
-`;
+const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}\n`;
 
 function copies(storesDir) {
   const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-bench-'));
@@ -147,24 +120,6 @@ async function stopServer(server) {
   await exited;
 }
 
-function distinctPrompts(count) {
-  const seen = new Set([promptSearchTerms(PROMPT).sort().join(' ')]);
-  const prompts = [];
-  for (let i = 0; prompts.length < count && i < count * 50; i++) {
-    const ask = ASKS[i % ASKS.length];
-    const verb = VERBS[Math.floor(i / ASKS.length) % VERBS.length];
-    const thing = THINGS[(i * 7) % THINGS.length];
-    const other = THINGS[(i * 3 + 5) % THINGS.length];
-    const prompt = `${ask} ${verb} the ${thing} and ${other} ${WHENS[i % WHENS.length]}`;
-    const terms = promptSearchTerms(prompt).sort().join(' ');
-    if (seen.has(terms)) continue;
-    seen.add(terms);
-    prompts.push(prompt);
-  }
-  if (prompts.length < count) throw new Error(`only ${prompts.length} distinct prompts for ${count} turns`);
-  return prompts;
-}
-
 async function post(url, key, body, extra = {}) {
   const started = performance.now();
   const res = await fetch(`${url}/v1/context/prompt`, {
@@ -195,18 +150,11 @@ async function turns(url, key, run, phase) {
   return records;
 }
 
-async function measure(url, key, run, steady) {
-  const fresh = Math.max(10, Math.floor(steady / 3));
-  const prompts = distinctPrompts(steady * 2 + fresh);
+async function measure(url, key, run, prompts) {
   const phases = [
-    { name: 'steady', prompts: prompts.slice(0, steady), sessionOf: () => 'bench-steady' },
-    { name: 'fresh', prompts: prompts.slice(steady * 2), sessionOf: (i) => `bench-fresh-${i}` },
-    {
-      name: 'recall-off',
-      prompts: prompts.slice(steady, steady * 2),
-      sessionOf: () => 'bench-recall-off',
-      headers: RECALL_OFF,
-    },
+    { name: 'steady', prompts: prompts.steady, sessionOf: () => 'bench-steady' },
+    { name: 'fresh', prompts: prompts.fresh, sessionOf: (i) => `bench-fresh-${i}` },
+    { name: 'recall-off', prompts: prompts.recallOff, sessionOf: () => 'bench-recall-off', headers: RECALL_OFF },
   ];
   const records = [];
   for (const phase of phases) records.push(...(await turns(url, key, run, phase)));
@@ -251,11 +199,20 @@ function recallFailures(stderr) {
 }
 
 function argsOf(argv) {
-  const at = argv.indexOf('--record');
-  const file = at >= 0 ? argv[at + 1] : undefined;
-  const rest = at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1) : argv;
+  const flags = {};
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--record' || argv[i] === '--prompts') flags[argv[i].slice(2)] = argv[++i];
+    else rest.push(argv[i]);
+  }
   const [storesDir, steadyArg = '60'] = rest;
-  return { storesDir, steady: Number(steadyArg), file };
+  return { storesDir, steady: Number(steadyArg), file: flags.record, promptsFile: flags.prompts };
+}
+
+async function promptsOf(promptsFile, steady) {
+  if (promptsFile !== undefined) return JSON.parse(readFileSync(promptsFile, 'utf8')).prompts;
+  const { benchPrompts } = await import('./http-prompt-hook-prompts.mjs');
+  return benchPrompts(steady);
 }
 
 function summary(records, firstTurn, expected, cliHookMs, stderr) {
@@ -287,13 +244,19 @@ async function prepared(storesDir) {
 }
 
 async function main() {
-  const { storesDir, steady, file } = argsOf(process.argv.slice(2));
+  const { storesDir, steady, file, promptsFile } = argsOf(process.argv.slice(2));
   if (!storesDir) {
     process.stderr.write(`${USAGE}\n`);
     process.exit(2);
   }
+  const prompts = await promptsOf(promptsFile, steady);
   const { run, key } = await prepared(storesDir);
-  const first = { session_id: 'bench-first', cwd: run.project, prompt: PROMPT, hook_event_name: 'UserPromptSubmit' };
+  const first = {
+    session_id: 'bench-first',
+    cwd: run.project,
+    prompt: prompts.first,
+    hook_event_name: 'UserPromptSubmit',
+  };
   const cliStarted = performance.now();
   const expected = pythonHookText(run, { ...first, session_id: 'bench-cli' });
   const cliHookMs = performance.now() - cliStarted;
@@ -306,7 +269,7 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    const records = await measure(url, key, run, steady);
+    const records = await measure(url, key, run, prompts);
     await stopServer(server);
     const result = summary(records, firstTurn, expected, cliHookMs, server.out.stderr);
     if (file) {
@@ -317,7 +280,7 @@ async function main() {
         global: ledgerDump(join(run.home, 'hippo.db'), labels),
       };
       const firstRecord = { phase: 'first', i: 0, status, bytes, sha, ms: Number(ms.toFixed(2)) };
-      writeFileSync(file, JSON.stringify({ result, turns: [firstRecord, ...records], ledger }));
+      writeFileSync(file, JSON.stringify({ result, prompts, turns: [firstRecord, ...records], ledger }));
     }
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } finally {

@@ -1,8 +1,48 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createMemory } from './default-half-life-memory.js';
+import { makeRoot } from './make-root.js';
+import { writeEntry } from './root-forms.js';
 
 const BENCH = resolve('benchmarks/speed/http-prompt-hook.mjs');
 const DIST_IMPORT = /^import \{([^}]+)\} from '\.\.\/\.\.\/dist\/([^']+)';$/gm;
+
+const WORKING_EXPORTS = new Map(
+  Object.entries({
+    authCreateHookKey: 'async () => ({ plaintext: "fake-key" })',
+    cliApiContext: '() => ({ store: {} })',
+    registerWorkspace: '() => {}',
+    PROMPT_RECALL_MS: '4000',
+    envPromptRecallMs:
+      '() => (process.env.HIPPO_PROMPT_RECALL_MS ? Number(process.env.HIPPO_PROMPT_RECALL_MS) : undefined)',
+  }),
+);
+
+const FAKE_HIPPO_BIN = `import { appendFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const log = join(dirname(fileURLToPath(import.meta.url)), '..', 'prompts.log');
+const plan = JSON.parse(process.env.FAKE_SERVE_PLAN ?? '{}');
+let turn = 0;
+const server = createServer((req, res) => {
+  let body = '';
+  req.on('data', (chunk) => { body += chunk; });
+  req.on('end', () => {
+    const at = turn++;
+    appendFileSync(log, JSON.parse(body).prompt + '\\n');
+    const wait = (plan.slow ?? []).includes(at) ? plan.slowMs : 0;
+    setTimeout(() => { res.writeHead(plan.failFirst && at === 0 ? 503 : 204); res.end(); }, wait);
+  });
+});
+if (process.argv[2] === 'serve') {
+  server.listen(0, '127.0.0.1', () => {
+    process.stdout.write('listening on http://127.0.0.1:' + server.address().port + ' (fake)\\npress Ctrl+C to stop\\n');
+  });
+}
+`;
 
 interface DistImport {
   readonly file: string;
@@ -18,6 +58,13 @@ function benchDistImports(): DistImport[] {
 
 export interface FakeBuild {
   readonly firstImportTail?: string;
+  readonly working?: boolean;
+  readonly dist?: Readonly<Record<string, string>>;
+}
+
+function writeDist(repo: string, file: string, text: string): void {
+  mkdirSync(dirname(join(repo, 'dist', file)), { recursive: true });
+  writeFileSync(join(repo, 'dist', file), text);
 }
 
 export function fakeBenchRepo(root: string, name: string, build: FakeBuild = {}): string {
@@ -26,11 +73,34 @@ export function fakeBenchRepo(root: string, name: string, build: FakeBuild = {})
   writeFileSync(join(repo, 'package.json'), '{"type":"module"}');
   const imports = benchDistImports();
   if (imports.length === 0) throw new Error(`${BENCH} imports nothing from dist, so the fake build has no stubs`);
+  const values = build.working === true ? WORKING_EXPORTS : new Map<string, string>();
   for (const [i, { file, names }] of imports.entries()) {
-    const exported = names.map((name) => `export const ${name} = 0;\n`).join('');
-    const tail = i === 0 ? (build.firstImportTail ?? '') : '';
-    mkdirSync(dirname(join(repo, 'dist', file)), { recursive: true });
-    writeFileSync(join(repo, 'dist', file), `${exported}${tail}`);
+    const exported = names.map((n) => `export const ${n} = ${values.get(n) ?? '0'};\n`).join('');
+    writeDist(repo, file, `${exported}${i === 0 ? (build.firstImportTail ?? '') : ''}`);
+  }
+  for (const [file, text] of Object.entries(build.dist ?? {})) writeDist(repo, file, text);
+  if (build.working === true) {
+    mkdirSync(join(repo, 'bin'));
+    writeFileSync(join(repo, 'bin', 'hippo.js'), FAKE_HIPPO_BIN);
   }
   return repo;
+}
+
+function storeCopy(root: string, stores: string, name: string): void {
+  mkdirSync(join(stores, name, '.hippo'), { recursive: true });
+  const db = new DatabaseSync(join(root, 'hippo.db'));
+  try {
+    db.exec(`VACUUM INTO '${join(stores, name, '.hippo', 'hippo.db').replaceAll("'", "''")}'`);
+  } finally {
+    db.close();
+  }
+}
+
+export function benchStores(root: string): string {
+  const stores = join(root, 'stores');
+  const project = makeRoot('bench-project');
+  writeEntry(project, { ...createMemory('the bench pin each turn may send'), pinned: true });
+  storeCopy(makeRoot('bench-global'), stores, 'global');
+  storeCopy(project, stores, 'project');
+  return stores;
 }

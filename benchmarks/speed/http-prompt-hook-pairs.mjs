@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { benchPrompts } from './http-prompt-hook-prompts.mjs';
 
 const USAGE =
   'usage: node benchmarks/speed/http-prompt-hook-pairs.mjs <base repo> <head repo> <stores dir> [pairs] [steady turns]\n' +
@@ -11,7 +12,8 @@ const USAGE =
   '  one run at a time, and records the CPU load of each run (Windows typeperf). A run with a failed turn or a\n' +
   '  dropped recall is void, and its pair is left out of the medians. Parity compares every turn (status and\n' +
   '  reply hash) and the ordered ledger rows of head against base in each pair; base against base across pairs\n' +
-  '  shows how much differs from timing alone.';
+  "  shows how much differs from timing alone. The prompt list is made once, by this checkout's build, and every\n" +
+  '  run reads it, so a change to how a build picks search terms cannot give the two builds different prompts.';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = 'http-prompt-hook.pairs-run.mjs';
 const PHASES = ['steady', 'fresh', 'recallOff'];
@@ -37,11 +39,11 @@ function loadMeter() {
   };
 }
 
-async function runOnce(repo, storesDir, steady, file) {
+async function runOnce(repo, { storesDir, steady, promptsFile }, file) {
   const meter = loadMeter();
   const child = spawn(
     process.execPath,
-    [join(repo, 'benchmarks', 'speed', SCRIPT), storesDir, String(steady), '--record', file],
+    [join(repo, 'benchmarks', 'speed', SCRIPT), storesDir, String(steady), '--record', file, '--prompts', promptsFile],
     {
       cwd: repo,
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -103,13 +105,13 @@ function args(argv) {
   };
 }
 
-async function runPairs({ repos, storesDir, pairs, steady }, work) {
+async function runPairs({ repos, pairs, ...given }, work) {
   const done = [];
   for (let k = 0; k < pairs; k++) {
     const order = k % 2 === 0 ? ['base', 'head'] : ['head', 'base'];
     const pair = {};
     for (const side of order) {
-      pair[side] = await runOnce(repos[side], storesDir, steady, join(work, `${side}-${k}.json`));
+      pair[side] = await runOnce(repos[side], given, join(work, `${side}-${k}.json`));
       const { result, load } = pair[side];
       process.stderr.write(
         `pair ${k} ${side}: steady ${result.steady.median} ms, load ${load}%, void ${result.void}\n`,
@@ -126,7 +128,9 @@ async function main() {
   for (const repo of Object.values(opts.repos))
     copyFileSync(join(HERE, 'http-prompt-hook.mjs'), join(repo, 'benchmarks', 'speed', SCRIPT));
   try {
-    const pairs = await runPairs(opts, work);
+    const promptsFile = join(work, 'prompts.json');
+    writeFileSync(promptsFile, JSON.stringify({ prompts: benchPrompts(opts.steady) }));
+    const pairs = await runPairs({ ...opts, promptsFile }, work);
     const report = {
       runs: pairs.map((p, k) => ({
         pair: k,

@@ -1,37 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { benchStores } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
-import { writeEntry } from '../_helpers/root-forms.js';
 
 const BENCH = resolve('benchmarks/speed/http-prompt-hook.mjs');
 const RUN_MS = 120_000;
 
 interface Recorded {
   readonly ledger: Record<string, Record<string, unknown[][]>>;
-}
-
-function storeCopy(root: string, stores: string, name: string): void {
-  mkdirSync(join(stores, name, '.hippo'), { recursive: true });
-  const db = new DatabaseSync(join(root, 'hippo.db'));
-  try {
-    db.exec(`VACUUM INTO '${join(stores, name, '.hippo', 'hippo.db').replaceAll("'", "''")}'`);
-  } finally {
-    db.close();
-  }
-}
-
-function benchStores(root: string): string {
-  const stores = join(root, 'stores');
-  const project = makeRoot('bench-project');
-  writeEntry(project, { ...createMemory('the bench pin each turn may send'), pinned: true });
-  storeCopy(makeRoot('bench-global'), stores, 'global');
-  storeCopy(project, stores, 'project');
-  return stores;
 }
 
 function recordedRun(stores: string, file: string): Recorded {

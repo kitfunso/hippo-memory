@@ -1,16 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fakeBenchRepo } from '../_helpers/fake-hook-bench.js';
+import { benchStores, fakeBenchRepo } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 const PAIRS = resolve('benchmarks/speed/http-prompt-hook-pairs.mjs');
+const RUN_MS = 60_000;
 const SLOW_IMPORT = 'await new Promise((done) => setTimeout(done, 1500));\nthrow new Error("fake build");\n';
 
 function slowBuild(root: string, name: string): string {
   return fakeBenchRepo(root, name, { firstImportTail: SLOW_IMPORT });
+}
+
+function searchTermsBuild(root: string, name: string, terms: string): string {
+  const dist = { 'base/rank/prompt-recall.js': `export const promptSearchTerms = ${terms};\n` };
+  return fakeBenchRepo(root, name, { working: true, dist });
+}
+
+function pairs(args: readonly string[]): ReturnType<typeof spawnSync> {
+  return spawnSync(process.execPath, [PAIRS, ...args], { encoding: 'utf8', timeout: RUN_MS, windowsHide: true });
 }
 
 function typeperfThatExitsAtOnce(root: string): string {
@@ -45,4 +55,28 @@ describe.skipIf(process.platform !== 'win32')('http-prompt-hook-pairs CPU meter'
     expect(ran.stderr).toContain('fake build');
     expect(ran.status).toBe(1);
   });
+});
+
+describe('http-prompt-hook-pairs runs', () => {
+  let root: string;
+  beforeEach(() => {
+    root = makeRoot('http-prompt-hook-pairs-runs', { init: false });
+  });
+  afterEach(() => {
+    removeDir(root);
+  });
+
+  it(
+    'sends both builds the same prompts, built once, whatever search terms each build reads',
+    { timeout: RUN_MS },
+    () => {
+      const base = searchTermsBuild(root, 'base', '(prompt) => prompt.split(" ").slice(0, 4)');
+      const head = searchTermsBuild(root, 'head', '(prompt) => prompt.split(" ")');
+      const ran = pairs([base, head, benchStores(root), '1', '2']);
+      expect(ran.status, String(ran.stderr)).toBe(0);
+      const sent = (repo: string): string => readFileSync(join(repo, 'prompts.log'), 'utf8');
+      expect(sent(base).split('\n').length).toBeGreaterThan(10);
+      expect(sent(base)).toBe(sent(head));
+    },
+  );
 });
