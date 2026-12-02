@@ -36,10 +36,11 @@ const USAGE =
   '  the parity step, when a recall failed, or when a recall turn took the whole recall budget. --step time reads the\n' +
   '  parity step output from --parity and exits 2 when that output was made for other prompts. Without --step the\n' +
   '  script runs the parity step, then the time step.\n' +
-  '  Each turn sends a prompt with its own set of search words. --prompts reads the list from the `prompts` field of\n' +
-  "  a file, such as another run's --record file, so two builds see the same session history; without it this\n" +
-  "  checkout's build makes the list. --record writes the prompts, each turn (status, reply hash, ms) and the ledger\n" +
-  '  rows for http-prompt-hook-pairs.mjs to compare.';
+  '  Each turn sends a prompt with its own set of search words. A prompt list that repeats a prompt within one\n' +
+  "  session exits 2. --prompts reads the list from the `prompts` field of a file, such as another run's\n" +
+  "  --record file, so two builds see the same session history; without it this checkout's build makes the list.\n" +
+  '  --record writes the prompts, each turn (status, reply hash, ms) and the ledger rows for\n' +
+  '  http-prompt-hook-pairs.mjs to compare.';
 const BIN = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'hippo.js');
 const HOOK_ARGS = ['context', '--pinned-only', '--format', 'additional-context'];
 const MEMORY_HEADING = '## Project Memory';
@@ -59,6 +60,7 @@ const SESSION_VARS = [
   'CLAUDE_HIPPO_DEDUPE',
 ];
 const RECALL_OFF = { 'x-claude-hippo-recall': 'off' };
+const FIRST_SESSION = 'bench-first';
 const UNSTABLE_COLUMN = /^(id|ts|at|created.*|.*_at|.*_ms)$/;
 const STORE_PATH_COLUMN = 'store_hash';
 const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}\n`;
@@ -200,6 +202,27 @@ function laterPhases(prompts) {
     { name: 'fresh', prompts: prompts.fresh, sessionOf: (i) => `bench-fresh-${i}` },
     { name: 'recall-off', prompts: prompts.recallOff, sessionOf: () => 'bench-recall-off', headers: RECALL_OFF },
   ];
+}
+
+function repeatedPrompt(prompts) {
+  const seen = new Set();
+  const first = { name: 'first', prompts: [prompts.first], sessionOf: () => FIRST_SESSION };
+  for (const phase of [first, ...laterPhases(prompts)]) {
+    for (const [i, prompt] of phase.prompts.entries()) {
+      const session = phase.sessionOf(i);
+      const key = JSON.stringify([session, prompt]);
+      if (seen.has(key)) return { phase: phase.name, i, session };
+      seen.add(key);
+    }
+  }
+  return null;
+}
+
+function repeatMessage({ phase, i, session }) {
+  return (
+    `prompt ${phase}:${i} repeats an earlier prompt in session ${session}; ` +
+    'each turn in a session needs its own prompt so the ledger match is exact'
+  );
 }
 
 async function measure(url, key, run, phases) {
@@ -416,7 +439,7 @@ async function hookKey(run) {
 }
 
 function firstPrompt(run, prompts) {
-  return { session_id: 'bench-first', cwd: run.project, prompt: prompts.first, hook_event_name: 'UserPromptSubmit' };
+  return { session_id: FIRST_SESSION, cwd: run.project, prompt: prompts.first, hook_event_name: 'UserPromptSubmit' };
 }
 
 function onServer(storesDir, extraEnv, work) {
@@ -522,6 +545,8 @@ async function main() {
   const { storesDir, steady, step, file, promptsFile, parityFile } = argsOf(process.argv.slice(2));
   if (!storesDir) usage();
   const prompts = await promptsOf(promptsFile, steady);
+  const repeat = repeatedPrompt(prompts);
+  if (repeat !== null) usage(repeatMessage(repeat));
   if (step === 'time') {
     printed(await timeStep(storesDir, prompts, file, recalledTurnsOf(parityFile, prompts)));
     return;

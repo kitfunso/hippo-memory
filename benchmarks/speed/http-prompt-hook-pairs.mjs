@@ -19,8 +19,9 @@ const USAGE =
   '  Parity across runs compares every turn (status and reply hash) and the ordered token and delivery ledger rows\n' +
   '  of head against base in each pair; base against base across pairs shows how much differs from timing alone.\n' +
   "  The prompt list is made once, by this checkout's build, and every run reads it, so a change to how a build\n" +
-  '  picks search terms cannot give the two builds different prompts. [pairs] and [steady turns] are positive\n' +
-  '  integers.';
+  '  picks search terms cannot give the two builds different prompts. A prompt list that repeats a prompt within one\n' +
+  '  session, or an exit 2 from http-prompt-hook.mjs, stops the bench at once with exit 2 and counts no void pair.\n' +
+  '  [pairs] and [steady turns] are positive integers.';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PHASES = ['steady', 'fresh', 'recallOff'];
 const COUNT = /^[1-9]\d*$/;
@@ -73,9 +74,16 @@ function parityFile(work, side) {
   return join(work, `parity-${side}.json`);
 }
 
+class BenchUsageError extends Error {}
+
+function checkRan(ran, step, repo) {
+  if (ran.code === 2) throw new BenchUsageError(ran.stderr);
+  if (ran.code !== 0) throw new Error(`${step} on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
+}
+
 async function checkParity(repo, runner, { storesDir, promptsFile }, file) {
   const ran = await runBench(repo, runner, [storesDir, '--step', 'parity', '--prompts', promptsFile]);
-  if (ran.code !== 0) throw new Error(`parity step on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
+  checkRan(ran, 'parity step', repo);
   writeFileSync(file, ran.stdout);
   return JSON.parse(ran.stdout);
 }
@@ -86,7 +94,7 @@ async function runOnce(repo, runner, { storesDir, steady, promptsFile }, parity,
   const args = [storesDir, String(steady), ...timed];
   const ran = await runBench(repo, runner, args);
   const load = await meter.stop();
-  if (ran.code !== 0) throw new Error(`bench on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
+  checkRan(ran, 'bench', repo);
   return { ...JSON.parse(readFileSync(file, 'utf8')), load };
 }
 
@@ -195,6 +203,13 @@ async function main() {
       stats: Object.fromEntries(['first', ...PHASES].map((phase) => [phase, pairStats(pairs, phase)])),
     };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } catch (err) {
+    if (err instanceof BenchUsageError) {
+      process.stderr.write(err.message);
+      process.exitCode = 2;
+      return;
+    }
+    throw err;
   } finally {
     for (const runner of made) rmSync(runner, { force: true });
     rmSync(work, { recursive: true, force: true });

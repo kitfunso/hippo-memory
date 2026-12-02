@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   addOlderPromptRows,
@@ -48,11 +48,23 @@ const PINS_WITH_RECALL_TEXT = [
 const PARITY_UNBOOKED =
   'parity failed: 1 answered turn(s) have no delivery ledger row after 5 s, ' +
   'so the ledger cannot tell which turns got a recall block';
-const UNBOOKED_PARITY: readonly (readonly [string, ServePlan, FakePrompts])[] = [
-  ['a turn with no row', { noRow: [2] }, FAKE_PROMPTS],
-  ['an earlier turn with no row', { noRow: [1] }, FAKE_PROMPTS],
-  ['two turns with one row', { noRow: [2] }, { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] }],
+const UNBOOKED_PARITY: readonly (readonly [string, ServePlan])[] = [
+  ['a turn with no row', { noRow: [2] }],
+  ['an earlier turn with no row', { noRow: [1] }],
 ];
+const REPEATED_IN_SESSION: readonly (readonly [string, FakePrompts, string])[] = [
+  [
+    'steady',
+    { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] },
+    'prompt steady:1 repeats an earlier prompt in session bench-steady',
+  ],
+  [
+    'recall-off',
+    { ...FAKE_PROMPTS, recallOff: ['recall off 0', 'recall off 0'] },
+    'prompt recall-off:1 repeats an earlier prompt in session bench-recall-off',
+  ],
+];
+const REPEAT_CONTRACT = 'each turn in a session needs its own prompt so the ledger match is exact';
 const BROKEN_LEDGERS: readonly (readonly [string, ServePlan, FakePrompts, string])[] = [
   ['a row no turn sent', { twice: [3] }, FAKE_PROMPTS, 'session bench-fresh-0 has prompt-submit rows no turn sent (1)'],
   ['one session in both stores', { globalRows: [2] }, FAKE_PROMPTS, 'session bench-steady has rows in both stores'],
@@ -62,7 +74,6 @@ const OLDER_ROWS: readonly OlderRow[] = [
   { store: 'project', session: 'bench-steady', prompt: 'steady 0' },
   { store: 'global', session: 'an earlier session', prompt: 'an earlier prompt' },
 ];
-const SHORT_REQUEST = { ...TIMING_BUDGET, HIPPO_REQUEST_DEADLINE_MS: '100' };
 const LAST_PARITY_TURN = FAKE_PROMPTS.steady.length + FAKE_PROMPTS.fresh.length;
 const LAST_TIMED_TURN = LAST_PARITY_TURN + FAKE_PROMPTS.recallOff.length;
 
@@ -198,9 +209,10 @@ function fakeBoth(root: string, plan: ServePlan, env: Readonly<Record<string, st
 }
 
 function fakeRuns(root: string): string[] {
-  return readFileSync(join(root, 'build', 'runs.log'), 'utf8')
-    .trim()
-    .split('\n');
+  const file = join(root, 'build', 'runs.log');
+  if (!existsSync(file)) return [];
+  const text = readFileSync(file, 'utf8').trim();
+  return text === '' ? [] : text.split('\n');
 }
 
 interface RecordedRun {
@@ -324,15 +336,11 @@ describe('http-prompt-hook bench', () => {
     },
   );
 
-  it.each(UNBOOKED_PARITY)(
-    'fails the parity step on a delivery ledger with %s',
-    { timeout: RUN_MS },
-    (_, plan, prompts) => {
-      const ran = fakeParity(root, plan, prompts);
-      expect(ran.stderr).toContain(PARITY_UNBOOKED);
-      expect(ran.status).toBe(1);
-    },
-  );
+  it.each(UNBOOKED_PARITY)('fails the parity step on a delivery ledger with %s', { timeout: RUN_MS }, (_, plan) => {
+    const ran = fakeParity(root, plan);
+    expect(ran.stderr).toContain(PARITY_UNBOOKED);
+    expect(ran.status).toBe(1);
+  });
 
   it('voids the time step on a turn with no delivery ledger row', { timeout: RUN_MS }, () => {
     const verdict = fakeTiming(root, { noRow: [2] });
@@ -426,13 +434,52 @@ describe('http-prompt-hook bench', () => {
     expect(verdict).toMatchObject({ failedTurns: 1, ledgerLost: null, recallMissing: null, void: true });
   });
 
+  it.each(REPEATED_IN_SESSION)(
+    'exits 2 before starting any server when the %s list repeats a prompt in one session',
+    { timeout: RUN_MS },
+    (_, prompts, header) => {
+      const ran = runFake(fakeBench(root, {}), TIMING_BUDGET, ['2', '--prompts', promptsFile(root, prompts)]);
+      expect(ran.status).toBe(2);
+      expect(ran.stderr).toContain(`${header}; ${REPEAT_CONTRACT}`);
+      expect(fakeRuns(root)).toEqual([]);
+    },
+  );
+
   it(
-    'voids a timing run where one of two turns with one prompt in a session failed, instead of stopping on its rows',
+    'allows a first prompt that equals a steady prompt because they run in different sessions',
     { timeout: RUN_MS },
     () => {
-      const prompts = { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] };
-      const verdict = fakeTiming(root, { slow: [2], slowMs: 400 }, prompts, SHORT_REQUEST);
-      expect(verdict).toMatchObject({ failedTurns: 1, recallMissing: null, void: true });
+      const prompts = { ...FAKE_PROMPTS, steady: [FAKE_PROMPTS.first, 'steady 1'] };
+      const ran = runFake(fakeBench(root, {}), TIMING_BUDGET, ['2', '--prompts', promptsFile(root, prompts)]);
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(JSON.parse(ran.stdout)).toMatchObject({
+        parity: true,
+        failedTurns: 0,
+        ledgerLost: 0,
+        recallMissing: 0,
+        void: false,
+      });
+    },
+  );
+
+  it(
+    'refuses the parity and time steps with exit 2 when one session repeats a prompt, before starting any server',
+    { timeout: RUN_MS },
+    () => {
+      const fake = fakeBench(root, {});
+      const parity = join(root, 'parity.json');
+      writeFileSync(parity, JSON.stringify({ workload: 'other', recalledTurns: [] }));
+      const file = promptsFile(root, { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] });
+      const expected = `prompt steady:1 repeats an earlier prompt in session bench-steady; ${REPEAT_CONTRACT}`;
+      for (const args of [
+        ['2', '--step', 'parity', '--prompts', file],
+        ['2', '--step', 'time', '--parity', parity, '--prompts', file],
+      ]) {
+        const ran = runFake(fake, TIMING_BUDGET, args);
+        expect(ran.status).toBe(2);
+        expect(ran.stderr).toContain(expected);
+      }
+      expect(fakeRuns(root)).toEqual([]);
     },
   );
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { benchStores, fakeBenchRepo } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -172,6 +172,52 @@ describe('http-prompt-hook-pairs runs', () => {
     expect(String(ran.stderr)).toContain(problem);
     expect(ran.status).toBe(2);
   });
+
+  it(
+    'stops with exit 2 before any run when its prompt list repeats a prompt in one session',
+    { timeout: RUN_MS },
+    () => {
+      const runner = fakeBenchRepo(root, 'runner', { working: true });
+      const speed = join(runner, 'benchmarks', 'speed');
+      copyFileSync(PAIRS, join(speed, 'http-prompt-hook-pairs.mjs'));
+      copyFileSync(resolve('benchmarks/speed/http-prompt-hook.mjs'), join(speed, 'http-prompt-hook.mjs'));
+      writeFileSync(
+        join(speed, 'http-prompt-hook-prompts.mjs'),
+        "export function benchPrompts() { return { first: 'first', steady: ['s', 's'], fresh: [], recallOff: [] }; }\n",
+      );
+      const base = fakeBenchRepo(root, 'base', { working: true });
+      const head = fakeBenchRepo(root, 'head', { working: true });
+      const ran = spawnSync(
+        process.execPath,
+        [join(speed, 'http-prompt-hook-pairs.mjs'), base, head, benchStores(root), '1', '2'],
+        { encoding: 'utf8', timeout: RUN_MS, windowsHide: true },
+      );
+      expect(ran.status).toBe(2);
+      expect(String(ran.stderr)).toContain(
+        'prompt steady:1 repeats an earlier prompt in session bench-steady; ' +
+          'each turn in a session needs its own prompt so the ledger match is exact',
+      );
+      expect(existsSync(join(base, 'runs.log'))).toBe(false);
+      expect(existsSync(join(head, 'runs.log'))).toBe(false);
+    },
+  );
+
+  it(
+    'stops at once with exit 2 without counting a void pair when an inner bench run exits 2',
+    { timeout: RUN_MS },
+    () => {
+      const exitTwoOnTime =
+        'if (process.argv.includes("time")) { process.stderr.write("inner repeat\\n"); process.exit(2); }\n';
+      const base = fakeBenchRepo(root, 'base', { working: true });
+      const head = fakeBenchRepo(root, 'head', { working: true, firstImportTail: exitTwoOnTime });
+      const ran = pairs([base, head, benchStores(root), '1', '1']);
+      expect(ran.status).toBe(2);
+      expect(String(ran.stderr)).toContain('inner repeat');
+      expect(String(ran.stdout)).toBe('');
+      expect(readdirSync(join(base, 'benchmarks', 'speed'))).toEqual([]);
+      expect(readdirSync(join(head, 'benchmarks', 'speed'))).toEqual([]);
+    },
+  );
 
   it('removes only the runner files it made, also when a copy fails part way', { timeout: RUN_MS }, () => {
     const base = fakeBenchRepo(root, 'base');
