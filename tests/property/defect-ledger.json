@@ -1713,6 +1713,16 @@
       "behaviour": "Hook, capture, session, spool, dashboard-url and backup writes make `~/.hippo` or a project `.hippo` with the default mode before the store's first open, so the open-time mode check warns on every later open.",
       "sources": ["f47079ad0", "#1077"],
       "state": "listed"
+    },
+    {
+      "id": "D-0208",
+      "behaviour": "The store refuses a conflict status outside its list.",
+      "sources": [
+        "fe8f7bb45",
+        "#1177",
+        "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
+      ],
+      "state": "listed"
     }
   ],
   "intake": [
@@ -1754,16 +1764,6 @@
       "state": "proved",
       "test": "tests/invariants/sort-total-order.test.ts",
       "plant": "tests/property/plants/DI-0004.patch"
-    },
-    {
-      "id": "DI-0005",
-      "behaviour": "The store refuses a conflict status outside its list.",
-      "sources": [
-        "fe8f7bb45",
-        "#1177",
-        "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
-      ],
-      "state": "listed"
     }
   ]
 }
