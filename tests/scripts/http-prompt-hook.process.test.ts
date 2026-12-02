@@ -81,6 +81,11 @@ describe('http-prompt-hook bench', () => {
     expect(fakeBuildRun(root, { failFirst: true })).toMatchObject({ parity: false, failedTurns: 1, void: true });
   });
 
+  it('voids a run whose first turn took the whole recall budget and sent the pins alone', { timeout: RUN_MS }, () => {
+    const verdict = fakeBuildRun(root, { slow: [0], slowMs: 400 }, { HIPPO_PROMPT_RECALL_MS: '200' });
+    expect(verdict).toMatchObject({ parity: false, failedTurns: 0, recallLate: 1, void: true });
+  });
+
   it(
     'voids a run with a recall turn that took the whole recall budget, the one sign of a recall that paused',
     {

@@ -224,19 +224,27 @@ async function promptsOf(promptsFile, steady) {
   return benchPrompts(steady);
 }
 
-function lateRecalls(records, budgetMs) {
-  return records.filter((r) => r.phase !== 'recall-off' && r.ms >= budgetMs).length;
+function recallBudget() {
+  return envPromptRecallMs() ?? PROMPT_RECALL_MS;
+}
+
+function late(record, budgetMs) {
+  return record.phase !== 'recall-off' && record.ms >= budgetMs;
+}
+
+function comparable(record, budgetMs) {
+  return answered(record) && !late(record, budgetMs);
 }
 
 function summary(records, expected, cliHookMs, stderr) {
   const failedTurns = records.filter((r) => !answered(r)).length;
   const recallFailed = recallFailures(stderr);
-  const recallBudgetMs = envPromptRecallMs() ?? PROMPT_RECALL_MS;
-  const recallLate = lateRecalls(records, recallBudgetMs);
+  const recallBudgetMs = recallBudget();
+  const recallLate = records.filter((r) => late(r, recallBudgetMs)).length;
   const by = (phase) => spread(records.filter((r) => r.phase === phase).map((r) => r.ms));
   const first = records.find((r) => r.phase === 'first');
   return {
-    parity: answered(first),
+    parity: comparable(first, recallBudgetMs),
     contextChars: expected.length,
     cliHookMs: Number(cliHookMs.toFixed(1)),
     firstTurnMs: Number(first.ms.toFixed(1)),
@@ -282,12 +290,13 @@ async function main() {
   try {
     const url = await server.url;
     const firstTurn = await post(url, key, first);
-    if (answered(firstTurn) && firstTurn.context !== expected) {
+    const firstRecord = turnRecord('first', 0, firstTurn);
+    if (comparable(firstRecord, recallBudget()) && firstTurn.context !== expected) {
       process.stderr.write(`parity failed\n--- CLI hook path\n${expected}\n--- route\n${firstTurn.context}\n`);
       process.exitCode = 1;
       return;
     }
-    const records = [turnRecord('first', 0, firstTurn), ...(await measure(url, key, run, prompts))];
+    const records = [firstRecord, ...(await measure(url, key, run, prompts))];
     await stopServer(server);
     const result = summary(records, expected, cliHookMs, server.out.stderr);
     if (file) {

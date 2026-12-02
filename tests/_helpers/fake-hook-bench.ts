@@ -20,18 +20,22 @@ const WORKING_EXPORTS = new Map(
 );
 
 const BENCH_PIN = 'the bench pin each turn may send';
-const PINNED_REPLY = JSON.stringify({
-  hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `## Project Memory\n\n- ${BENCH_PIN}` },
-});
+const PIN_BLOCK = `## Project Memory\n\n- ${BENCH_PIN}`;
+const RECALL_BLOCK = '## Prompt-Relevant Memory\n\n- the bench memory each prompt recalls';
 
-const FAKE_HIPPO_BIN = `import { appendFileSync } from 'node:fs';
+function hookReply(context: string): string {
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
+}
+
+const FAKE_HIPPO_BIN = `import { appendFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const log = join(dirname(fileURLToPath(import.meta.url)), '..', 'prompts.log');
 const plan = JSON.parse(process.env.FAKE_SERVE_PLAN ?? '{}');
-const pinned = ${JSON.stringify(PINNED_REPLY)};
+const pinned = ${JSON.stringify(hookReply(PIN_BLOCK))};
+const recalled = ${JSON.stringify(hookReply(`${PIN_BLOCK}\n\n${RECALL_BLOCK}`))};
 let turn = 0;
 const server = createServer((req, res) => {
   let body = '';
@@ -39,15 +43,15 @@ const server = createServer((req, res) => {
   req.on('end', () => {
     const at = turn++;
     appendFileSync(log, JSON.parse(body).prompt + '\\n');
-    const wait = (plan.slow ?? []).includes(at) ? plan.slowMs : 0;
+    const late = (plan.slow ?? []).includes(at);
     setTimeout(() => {
       if (plan.failFirst && at === 0) { res.writeHead(503); res.end(); return; }
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(pinned);
-    }, wait);
+      res.end(late ? pinned : recalled);
+    }, late ? plan.slowMs : 0);
   });
 });
-if (process.argv[2] === 'context') process.stdout.write(pinned + '\\n');
+if (process.argv[2] === 'context') process.stdout.write((readFileSync(0, 'utf8').trim() ? recalled : pinned) + '\\n');
 if (process.argv[2] === 'serve') {
   server.listen(0, '127.0.0.1', () => {
     process.stdout.write('listening on http://127.0.0.1:' + server.address().port + ' (fake)\\npress Ctrl+C to stop\\n');
