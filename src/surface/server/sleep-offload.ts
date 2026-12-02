@@ -13,12 +13,13 @@ export type SleepJob =
   | {
       readonly kind: 'sleep';
       readonly hippoRoot: string;
+      readonly globalRoot: string;
       readonly tenantId: string;
       readonly actor: Actor;
       readonly opts: SleepOptions;
       readonly shared?: boolean;
     }
-  | { readonly kind: 'consolidate'; readonly hippoRoot: string };
+  | { readonly kind: 'consolidate'; readonly hippoRoot: string; readonly globalRoot: string };
 
 /** A job as the child receives it, with the epoch ms at which the server stops it, so work after
  * the sleep stops first. */
@@ -179,6 +180,7 @@ export interface SleepQueue {
 
 export function createSleepQueue(
   hippoRoot: string,
+  globalRoot: string,
   childSleeps: boolean,
   ownSleep?: ServeOptions['sleep'],
 ): SleepQueue {
@@ -191,6 +193,7 @@ export function createSleepQueue(
             runInChild({
               kind: 'sleep',
               hippoRoot,
+              globalRoot,
               tenantId: ctx.tenantId,
               actor: ctx.actor,
               opts,
@@ -206,7 +209,7 @@ export function createSleepQueue(
     },
     consolidate: async () => {
       await inTurn<unknown>(
-        () => runInChild({ kind: 'consolidate', hippoRoot }),
+        () => runInChild({ kind: 'consolidate', hippoRoot, globalRoot }),
         MAX_SLEEPS_IN_LINE,
       );
     },

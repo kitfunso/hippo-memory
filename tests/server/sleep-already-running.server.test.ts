@@ -100,7 +100,7 @@ describe('the server auto-sleep queue while another sleep holds the claim', () =
   it('settles the turn with the refusal, logs no error and runs no consolidation', async () => {
     holdClaim();
     const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
-    const queue = createSleepQueue(home, true);
+    const queue = createSleepQueue(home, home, true);
 
     await expect(queue.consolidate()).resolves.toBeUndefined();
     await queue.settled();

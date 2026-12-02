@@ -17,6 +17,7 @@ import type { SleepQueue } from './sleep-offload.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 import type { ConnectorStore } from '../connectors/ingest.js';
+import type { PromptHookHost } from './prompt-hook-host.js';
 
 export interface ServerHandle {
   port: number;
@@ -254,6 +255,7 @@ export type ResolvedServeOptions = ServeOptions & {
   detached: DetachedWork;
   sleeps: SleepQueue;
   counts: ServerCounts;
+  promptHook: PromptHookHost;
 };
 
 /** Per-request values the /v1 route handlers read. */
@@ -278,14 +280,12 @@ export interface WebhookRouteRequest extends RouteRequest {
   readonly store: ConnectorStore;
 }
 
-/** What the dispatch gate proves before a handler runs: a reader, a writer or an admin, a host
- * admin on loopback, nothing, for a route whose handler checks the sender's signature itself, or
- * the dashboard's session, which only its rows take. */
 export type RouteAuth =
   | 'viewer'
   | 'editor'
   | 'admin'
   | 'host-admin-local'
+  | 'prompt-hook-key'
   | 'webhook-signature'
   | 'dashboard-session';
 

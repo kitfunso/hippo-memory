@@ -8,7 +8,8 @@ import { writeEntryIn } from '../../src/store/sqlite/fixtures.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { both, forAll, pick } from '../_helpers/property.js';
 
 const OWN_A = 'personal:private:a';

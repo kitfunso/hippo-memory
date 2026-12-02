@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { closeHippoDb, getSchemaVersion, openHippoDb, setMeta, type DatabaseSyncLike } from '../../src/db/index.js';
 import { v63 } from '../../src/db/migrations/v63.js';
 import { MEMORY_KINDS } from '../../src/base/memory/entry.js';
-import { initStore } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';

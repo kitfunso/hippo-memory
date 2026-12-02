@@ -16,8 +16,8 @@ import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/i
 import { listAmbientCandidates } from '../../src/store/sqlite/recall/candidates.js';
 import type { AmbientRefusal, HippoStore, StoreGroups, SummaryDescendants } from '../../src/base/ports/store.js';
 import { MEMORY_SELECT_COLUMNS, rowToEntry, type MemoryRow } from '../../src/store/sqlite/runtime/rows.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { detectSecret } from '../../src/base/util/secret-detect.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { seeded } from '../_helpers/recall-golden-seed.js';

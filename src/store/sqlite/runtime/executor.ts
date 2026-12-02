@@ -23,6 +23,7 @@ import {
   STORE_SETUP_OP,
   type WorkerInit,
 } from './worker-ops.js';
+import { globalRootIn } from '../../../host/agent-homes.js';
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
@@ -33,6 +34,7 @@ const WORKER_ENTRY = fileURLToPath(
 const WORKER_GONE =
   'the store worker stopped before it answered; a write it was running may or may not be saved';
 const EXECUTOR_CLOSED = 'the store is closed';
+const READ_ONLY_POOL = "the store's read-only workers run no write";
 const QUEUE_FULL = 'the store worker has a full queue, so the call was refused before it ran';
 const EXPIRED_WAITING =
   "the call was still waiting for a store worker at its request's deadline, so it never ran";
@@ -80,6 +82,10 @@ export interface ExecutorOptions extends StoreRules {
   /** The server's runtime: a store it checkpoints in the background gets each thread's
    * connection the larger limit. */
   readonly runtime?: StoreRuntime | undefined;
+  readonly readOnly?: boolean;
+  readonly sealed?: boolean;
+  readonly idleStopMs?: number | undefined;
+  readonly globalRoot: string;
 }
 
 export interface SqliteExecutor {
@@ -93,6 +99,7 @@ export interface SqliteExecutor {
   close(): Promise<void>;
   /** Threads started and not yet exited. */
   liveThreads(): number;
+  setUp(): Promise<void>;
   /** Stops the writer thread as a crash would: its running and queued calls reject, and the next
    * write starts a fresh thread. */
   terminateWriter(): void;
@@ -122,6 +129,7 @@ interface Lane {
   stopping: Worker | undefined;
   /** The writer's commit flag: the id of the last job that may have committed. */
   commitFlag: Int32Array | undefined;
+  idleTimer: NodeJS.Timeout | undefined;
 }
 
 function laneOf(mode: OpMode, pinned = false): Lane {
@@ -133,6 +141,7 @@ function laneOf(mode: OpMode, pinned = false): Lane {
     worker: undefined,
     stopping: undefined,
     commitFlag: undefined,
+    idleTimer: undefined,
   };
 }
 
@@ -174,13 +183,19 @@ class WorkerPool implements SqliteExecutor {
   readonly #vectorGraphMaxVectors: number | undefined;
   readonly #rules: StoreRules;
   readonly #runtime: StoreRuntime | undefined;
+  readonly #globalRoot: string;
+  readonly #readOnly: boolean;
+  readonly #sealed: boolean;
+  readonly #idleStopMs: number | undefined;
   #nextId = 1;
   #closed = false;
   // 'done' once the writer has run the store's open-time setup, which a reader's connection could
   // not write.
   #setup: 'none' | 'running' | 'done' = 'none';
+  readonly #setupWaiters: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
   constructor(hippoRoot: string, opts: ExecutorOptions) {
+    this.#globalRoot = globalRootIn('createSqliteExecutor', opts);
     this.#hippoRoot = hippoRoot;
     this.#busyWaitMs = opts.busyWaitMs ?? SERVER_DB_WAIT_MS;
     this.#queueMax = opts.queueMax ?? DEFAULT_QUEUE_MAX;
@@ -189,6 +204,10 @@ class WorkerPool implements SqliteExecutor {
     this.#vectorGraphMaxVectors = opts.vectorGraphMaxVectors;
     this.#rules = { strength: opts.strength, fakeNowMs: opts.fakeNowMs };
     this.#runtime = opts.runtime;
+    this.#sealed = opts.sealed === true;
+    this.#idleStopMs = opts.idleStopMs;
+    this.#readOnly = opts.readOnly === true || this.#sealed;
+    if (this.#readOnly) this.#setup = 'done';
   }
 
   call<T>(
@@ -199,6 +218,10 @@ class WorkerPool implements SqliteExecutor {
     return new Promise<T>((resolve, reject) => {
       if (this.#closed) {
         reject(new StoreBusyError(EXECUTOR_CLOSED));
+        return;
+      }
+      if (this.#readOnly && mode === 'write') {
+        reject(new Error(READ_ONLY_POOL));
         return;
       }
       const settle = (reply: Reply): void => {
@@ -267,6 +290,10 @@ class WorkerPool implements SqliteExecutor {
   // would have, and the next call tries it again.
   #setupEnded(failure: Error | undefined): void {
     this.#setup = failure === undefined ? 'done' : 'none';
+    for (const waiter of this.#setupWaiters.splice(0)) {
+      if (failure === undefined) waiter.resolve();
+      else waiter.reject(failure);
+    }
     for (const lane of this.#readers) {
       if (failure !== undefined) {
         for (const waiting of lane.queue.splice(0)) finish(waiting, () => waiting.fail(failure));
@@ -343,8 +370,8 @@ class WorkerPool implements SqliteExecutor {
     const stopped = lane.running;
     lane.stopping = undefined;
     lane.running = undefined;
-    workerCounts.workersReplaced += 1;
     if (stopped !== undefined) {
+      workerCounts.workersReplaced += 1;
       // Read only now: the thread could still set its flag between the deadline and its exit.
       const message = mayHaveCommitted(lane, stopped) ? WRITE_UNKNOWN : WRITE_NOT_SAVED;
       finish(stopped, () => stopped.fail(new DeadlineExceededError(message)));
@@ -355,6 +382,7 @@ class WorkerPool implements SqliteExecutor {
   async close(): Promise<void> {
     this.#closed = true;
     for (const lane of [this.#writer, ...this.#readers]) {
+      clearTimeout(lane.idleTimer);
       for (const pending of lane.queue.splice(0)) {
         finish(pending, () => pending.fail(new StoreBusyError(EXECUTOR_CLOSED)));
       }
@@ -372,12 +400,21 @@ class WorkerPool implements SqliteExecutor {
     return this.#exits.size;
   }
 
+  setUp(): Promise<void> {
+    if (this.#setup === 'done') return Promise.resolve();
+    if (this.#closed) return Promise.reject(new StoreBusyError(EXECUTOR_CLOSED));
+    return new Promise<void>((resolve, reject) => {
+      this.#setupWaiters.push({ resolve, reject });
+      this.#ensureSetup();
+    });
+  }
+
   terminateWriter(): void {
     if (this.#writer.worker) terminateLogged(this.#writer.worker);
   }
 
   #pump(lane: Lane): void {
-    if (lane.running !== undefined) return;
+    if (lane.running !== undefined || lane.stopping !== undefined) return;
     // Setup comes first: a reader sent a job before it would open a store whose setup it cannot
     // write.
     if (lane.mode === 'read' && this.#setup !== 'done') return;
@@ -394,6 +431,7 @@ class WorkerPool implements SqliteExecutor {
     // thread. Outside that call's request scope, or the thread's listeners would log every later
     // event under its request id.
     lane.worker ??= requestScopes.exit(() => this.#start(lane));
+    clearTimeout(lane.idleTimer);
     lane.running = next;
     // An idle thread never keeps the process alive; one with a call in flight does.
     lane.worker.ref();
@@ -413,6 +451,18 @@ class WorkerPool implements SqliteExecutor {
   #idle(lane: Lane, worker: Worker): void {
     lane.running = undefined;
     worker.unref();
+    const idleStopMs = this.#idleStopMs;
+    if (idleStopMs === undefined) return;
+    lane.idleTimer = setTimeout(() => this.#stopIdle(lane, worker), idleStopMs);
+    lane.idleTimer.unref();
+  }
+
+  #stopIdle(lane: Lane, worker: Worker): void {
+    const busy = lane.running !== undefined || lane.queue.length > 0;
+    if (this.#closed || busy || lane.worker !== worker) return;
+    lane.stopping = worker;
+    worker.ref();
+    worker.postMessage('stop');
   }
 
   #start(lane: Lane): Worker {
@@ -425,6 +475,9 @@ class WorkerPool implements SqliteExecutor {
       mode: lane.mode,
       busyWaitMs: this.#busyWaitMs,
       rules: this.#rules,
+      globalRoot: this.#globalRoot,
+      ...(this.#readOnly && { readOnly: true }),
+      ...(this.#sealed && { sealed: true }),
       ...(shared && { commitFlag: shared }),
       ...(lane.pinned && {
         pinned: true,
@@ -494,9 +547,6 @@ class WorkerPool implements SqliteExecutor {
 
 /** Threads for the hippo.db under `hippoRoot`: one writer and two readers. The first call starts
  * the writer for the store's setup; a reader starts at its own first call. */
-export function createSqliteExecutor(
-  hippoRoot: string,
-  opts: ExecutorOptions = {},
-): SqliteExecutor {
+export function createSqliteExecutor(hippoRoot: string, opts: ExecutorOptions): SqliteExecutor {
   return new WorkerPool(hippoRoot, opts);
 }

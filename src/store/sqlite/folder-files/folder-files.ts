@@ -2,7 +2,6 @@
 // labels record.
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import { resolveProjectIdentity } from '../../../host/project-identity.js';
 import { realpathOrResolve } from '../../../host/real-path.js';
 import { blockHash } from '../../../base/util/token-text.js';
 import type { FolderFiles, StoreHome } from '../../../base/ports/store/folder-files.js';
@@ -16,9 +15,7 @@ function homeOf({ host, hippoRoot }: StoreFiles): StoreHome {
   return {
     folder: hippoRoot,
     folderName: path.basename(path.resolve(hippoRoot, '..')),
-    // Before the store exists its own marker is missing, so that walk is not kept for the rows it
-    // will stamp.
-    project: exists ? host.projectIdentity(folder) : resolveProjectIdentity(folder),
+    project: exists ? host.projectIdentity(folder) : host.projectIdentityNow(folder),
     shared: host.isSharedStore(hippoRoot),
     exists,
     hash: blockHash(realpathOrResolve(hippoRoot)),

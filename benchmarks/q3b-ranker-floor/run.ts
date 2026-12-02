@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { loadConfig } from '../../dist/host/config-file.js';
 import { embedAll, folderIndex } from '../../dist/entry/eval-scripts.js';
 import { sqliteStore } from '../../dist/store/sqlite/store.js';
+import { getGlobalRoot } from '../../dist/host/global-store.js';
 import { loadEmbeddingIndex } from '../../dist/entry/testing.js';
 import { isEmbeddingAvailable } from '../../dist/base/embeddings/local.js';
 import { rankWith, SHOWN_ROWS } from './arms.ts';
@@ -111,7 +112,7 @@ async function buildWindowSite(work: string): Promise<Site> {
   const store = await buildWindowFixture(site.home);
   checkPlacement(store);
   const vectors = await inSandbox(site.home, site.home, async () => {
-    await embedAll(folderIndex({ store: sqliteStore(store.root), config: loadConfig(store.root) }));
+    await embedAll(folderIndex({ store: sqliteStore(store.root, { globalRoot: getGlobalRoot() }), config: loadConfig(store.root) }));
     return Object.keys(loadEmbeddingIndex(store.root)).length;
   });
   if (vectors !== WINDOW_ROW_COUNT) throw new Error(`${vectors} of ${WINDOW_ROW_COUNT} window rows have a vector; a partly embedded fixture is not a result`);

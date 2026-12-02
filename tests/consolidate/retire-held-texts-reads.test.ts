@@ -12,7 +12,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import type { ConsolidationResult } from '../../src/domain/consolidate/run.js';
 import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';

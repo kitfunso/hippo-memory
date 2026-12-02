@@ -1,5 +1,5 @@
 // E10 lane A: every SQL read site admits the caller's own personal row only when handed its owner, and deny-only sites admit none.
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf, sqliteStore } from '../_helpers/env-global-opens.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -10,7 +10,6 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import type { CreateMemoryOptions, MemoryEntry } from '../../src/base/memory/entry.js';
 import { listRecallEntriesInFolder } from '../../src/store/sqlite/fixtures.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
 import {
   canReadScope,
   personalScopeOf,

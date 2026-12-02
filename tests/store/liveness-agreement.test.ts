@@ -7,7 +7,7 @@ import { isLiveMemory } from '../../src/base/scope/live-memory.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { closeHippoDb, openHippoDb, RequestStores } from '../../src/db/index.js';
 import type { DashboardPageQuery, DashboardTotals } from '../../src/base/ports/store/dashboard-reads.js';
-import { sqliteDashboardReads } from '../../src/store/sqlite/reports/dashboard-reads.js';
+import { sqliteDashboardReads } from '../_helpers/env-global-opens.js';
 import { apiCtx, onSession } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';

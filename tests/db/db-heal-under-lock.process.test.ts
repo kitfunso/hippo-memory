@@ -72,12 +72,12 @@ describe('an open heals missing tables under the write lock', () => {
     holder = new DatabaseSync(join(root, 'hippo.db'));
     holder.exec('PRAGMA journal_mode = WAL');
     ensureMetaTable(holder);
-    MIGRATIONS[0].up(holder, {});
+    MIGRATIONS[0].up(holder);
     setSchemaVersion(holder, MIGRATIONS[0].version);
 
     // A second process is mid-way through v02: task_snapshots exists in its first shape, uncommitted.
     holder.exec('BEGIN IMMEDIATE');
-    MIGRATIONS[1].up(holder, {});
+    MIGRATIONS[1].up(holder);
     setSchemaVersion(holder, MIGRATIONS[1].version);
     const ready = join(root, 'ready');
     const opened = openInChild(ready, 5000);

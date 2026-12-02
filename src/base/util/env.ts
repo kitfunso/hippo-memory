@@ -8,7 +8,7 @@ function raw(name: string): string | undefined {
   return process.env[name];
 }
 
-type FlagState = 'on' | 'off' | 'unset' | 'unknown';
+export type FlagState = 'on' | 'off' | 'unset' | 'unknown';
 
 /** Every on/off variable, with the side an unrecognised spelling takes: the safe one, so a typo
  * never opens a door. */
@@ -38,10 +38,12 @@ const FLAGS = {
 
 type FlagName = keyof typeof FLAGS;
 
-/** `1`, `true`, `on` and `0`, `false`, `off` (any case, trimmed) are the spellings; unset and
- * empty are unset. */
 function flagState(name: string): FlagState {
-  const value = raw(name)?.trim().toLowerCase();
+  return flagSpelling(raw(name));
+}
+
+export function flagSpelling(text: string | undefined): FlagState {
+  const value = text?.trim().toLowerCase();
   if (!value) return 'unset';
   if (value === '1' || value === 'true' || value === 'on') return 'on';
   if (value === '0' || value === 'false' || value === 'off') return 'off';
@@ -245,13 +247,12 @@ export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 // Session, scope and tenant.
 export const envHippoSessionId = trimmedText('HIPPO_SESSION_ID');
 export const envClaudeCodeSessionId = trimmedText('CLAUDE_CODE_SESSION_ID');
-const hippoScope = trimmedText('HIPPO_SCOPE');
-const gstackSkill = trimmedText('GSTACK_SKILL');
-const openclawSkill = trimmedText('OPENCLAW_SKILL');
-/** The operational scope, trimmed: HIPPO_SCOPE, else GSTACK_SKILL, else OPENCLAW_SKILL; null
- * when none is set. */
 export function envActiveScope(): string | null {
-  return hippoScope() ?? gstackSkill() ?? openclawSkill() ?? null;
+  return activeScopeOf([raw('HIPPO_SCOPE'), raw('GSTACK_SKILL'), raw('OPENCLAW_SKILL')]);
+}
+
+export function activeScopeOf(texts: readonly (string | undefined)[]): string | null {
+  return texts.map((text) => text?.trim()).find((text) => text) ?? null;
 }
 
 /** HIPPO_TENANT trimmed; empty or whitespace-only falls through to the default tenant. */
@@ -299,6 +300,7 @@ export const envSleepTimeoutMs = posInt('HIPPO_SLEEP_TIMEOUT_MS');
 /** How long a /v1 or /mcp request may run before the server answers 504, and a stdio MCP request
  * before its timeout error; 0 for no deadline; base/util/request-scope.ts holds the default. */
 export const envRequestDeadlineMs = nonNegInt('HIPPO_REQUEST_DEADLINE_MS');
+export const envPromptRecallMs = nonNegInt('HIPPO_PROMPT_RECALL_MS');
 /**
  * How many store calls may wait for one worker thread before the next is refused; the adapter's
  * executor.ts holds the default.

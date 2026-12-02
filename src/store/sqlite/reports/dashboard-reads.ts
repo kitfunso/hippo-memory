@@ -13,7 +13,7 @@ import { pragmaDataVersion } from '../../../db/meta.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { tableExists } from '../../../db/tables.js';
 import type { Layer } from '../../../base/memory/entry.js';
-import type { StoreRules } from '../../../base/ports/infra.js';
+import type { SqliteStoreOptions } from '../runtime/grant.js';
 import type { HandleOpener, StoreFiles, StoreModel } from '../runtime/open.js';
 import { layerIndex, LAYER_ORDER } from '../../../base/memory/memory-facts.js';
 import {
@@ -308,7 +308,7 @@ function lessonModule(files: StoreModel): LessonModule {
   };
 }
 
-export function sqliteDashboardReads(hippoRoot: string, rules: StoreRules = {}): DashboardReads {
+export function sqliteDashboardReads(hippoRoot: string, rules: SqliteStoreOptions): DashboardReads {
   const { on, files } = handlesOf(hippoRoot, rules);
   const open = dashboardOpener(files);
   const lessonsOf = lessonModule(files);

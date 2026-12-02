@@ -1,5 +1,5 @@
 // bound() and answered() give a group's methods the port's async form without changing what the bodies do.
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { describe, expect, it } from 'vitest';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';

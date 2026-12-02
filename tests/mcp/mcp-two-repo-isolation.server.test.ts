@@ -25,7 +25,7 @@ import {
   saveSessionHandoff,
   saveActiveTaskSnapshot,
 } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 import { restubBeforeEach } from '../_helpers/restub-before-each.js';

@@ -15,7 +15,7 @@ import { sessionDigestId, SESSION_DIGEST_TAG, isSessionDigestRow } from '../../s
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';

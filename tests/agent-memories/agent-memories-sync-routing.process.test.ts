@@ -21,7 +21,7 @@ import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import type { ImportReport } from '../../src/base/memory/agent-memory-report.js';
 import { createMemory } from '../../src/entry/memory.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
-import { deriveOriginProject, isInitialized } from '../../src/host/project-identity.js';
+import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { autoShare } from '../../src/domain/sharing/share.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import {
@@ -44,7 +44,7 @@ import {
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry, loadAllEntries, readEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
@@ -142,7 +142,7 @@ describe('agent memory sync: routing and sharing', () => {
     note(projectNotes(w, hx), 'utc.md', SHARED);
 
     expect(claude(await importAtSessionEnd(hx, undefined, opts()))).toMatchObject({ imported: 1, duplicate: 1 });
-    expect(liveRows(w.global)).toMatchObject([{ content: DEPLOY, originProject: deriveOriginProject(hx) }]);
+    expect(liveRows(w.global)).toMatchObject([{ content: DEPLOY, originProject: resolveProjectIdentity(hx).name }]);
   });
 
   it('post-compact reads the session folder only and runs no git call', async () => {
@@ -188,7 +188,7 @@ describe('agent memory sync: routing and sharing', () => {
     writeFileSync(transcript, `${JSON.stringify({ type: 'user', cwd: x })}\n`, 'utf8');
 
     expect(claude(await importSessionFolder(w.local, transcript, w.project, opts())).imported).toBe(1);
-    expect(liveRows(w.global)).toMatchObject([{ content: DEPLOY, originProject: deriveOriginProject(x) }]);
+    expect(liveRows(w.global)).toMatchObject([{ content: DEPLOY, originProject: resolveProjectIdentity(x).name }]);
     expect(liveTexts(w.local)).toEqual([]);
   });
 

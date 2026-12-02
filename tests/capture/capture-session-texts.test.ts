@@ -14,7 +14,7 @@ import {
 } from '../../src/surface/capture/session-texts.js';
 import { collectSessionTurns, sessionTail } from '../../src/surface/capture/transcript.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { deriveOriginProject } from '../../src/host/project-identity.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js';
 import { normalizeValueForRejection, rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import { mergedText } from '../../src/base/util/same-text.js';
@@ -100,7 +100,7 @@ function auditActors(op: 'remember' | 'reject_refusal', tenantId = 'default'): s
 describe('captureSessionTexts', () => {
   it('writes capture rows under the caller tenant, project and session, audited as the caller', async () => {
     expect(ITEMS).toHaveLength(3);
-    expect(deriveOriginProject(repo)).toBe('server-repo');
+    expect(resolveProjectIdentity(repo).name).toBe('server-repo');
     expect(await captureSessionTexts(ctxFor(root, 't1'), req(TEXTS))).toEqual({ captured: 3, skipped: 0, rejected: 0 });
     const rows = loadAllEntries(root, 't1');
     expect(rows.map((r) => r.content).sort()).toEqual([...ITEMS].sort());
@@ -137,7 +137,7 @@ describe('captureSessionTexts', () => {
     vi.stubEnv('HOME', home);
     try {
       initTestStore(homeStore);
-      expect(deriveOriginProject(home)).toBe('');
+      expect(resolveProjectIdentity(home).name).toBe('');
       await captureSessionTexts(ctxFor(homeStore), req(TEXTS));
       expect(loadAllEntries(homeStore, 'default').map((r) => r.originProject)).toEqual([
         'acme-web',

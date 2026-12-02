@@ -9,7 +9,7 @@ import {
 } from '../../src/surface/connectors/github/dlq.js';
 import type { ConnectorContext } from '../../src/surface/connectors/ingest.js';
 import type { RouteQuery, TenantRoute } from '../../src/base/ports/store/connectors.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';

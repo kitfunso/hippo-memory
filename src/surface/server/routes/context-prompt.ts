@@ -1,0 +1,208 @@
+import type { IncomingMessage } from 'node:http';
+import { contextReach, type Context } from '../../../api/index.js';
+import { claudeHookTurn, PROMPT_RECALL_MS } from '../../../api/claude-hook.js';
+import type { HippoConfig } from '../../../base/config/config.js';
+import { HttpError } from '../../../base/errors/http-errors.js';
+import type { HippoStore } from '../../../base/ports/store.js';
+import type { StoreGroups } from '../../../base/ports/store-index.js';
+import {
+  activeScopeOf,
+  envBodyTimeoutMs,
+  envPromptRecallMs,
+  flagSpelling,
+} from '../../../base/util/env.js';
+import { isJsonString } from '../../../base/util/json.js';
+import { RequestDeadline, type RequestLimits } from '../../../base/util/request-scope.js';
+import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
+import { bodyDeadlineMs, isHeaderString, readBody, sendJson } from '../../http/http-util.js';
+import { defaultReach } from '../../open-store.js';
+import { buildContextWithAuth, isLocalCaller } from '../auth.js';
+import { budgetedLedger } from '../budgeted-ledger.js';
+import { hookTarget, type HookTarget } from '../prompt-hook-target.js';
+import type { AuthedRouteRequest, ResolvedServeOptions } from '../types.js';
+import { parseJsonObjectText } from '../validation.js';
+
+const KEY_LOOKUP_MS = 5000;
+const PROMPT_HOOK_BODY_MAX_BYTES = 4 * 1024 * 1024;
+
+const HEADER = {
+  readOnly: 'x-hippo-read-only',
+  recall: 'x-claude-hippo-recall',
+  dedupe: 'x-claude-hippo-dedupe',
+  scope: 'x-hippo-scope',
+  gstack: 'x-gstack-skill',
+  openclaw: 'x-openclaw-skill',
+  tenant: 'x-hippo-tenant',
+} as const;
+
+interface HookHeaders {
+  readonly readOnly: boolean;
+  readonly recallOff: boolean;
+  readonly dedupeOff: boolean;
+  readonly scope: string | null;
+  readonly tenant: string;
+}
+
+function header(req: IncomingMessage, name: string): string | undefined {
+  const value = req.headers[name];
+  return isHeaderString(value) ? value : undefined;
+}
+
+function hookHeaders(req: IncomingMessage): HookHeaders {
+  const readOnly = flagSpelling(header(req, HEADER.readOnly));
+  if (readOnly === 'unknown') {
+    throw new HttpError(400, `${HEADER.readOnly}: send 1, true, on, 0, false or off`);
+  }
+  const off = (name: string): boolean => header(req, name)?.toLowerCase() === 'off';
+  return {
+    readOnly: readOnly === 'on',
+    recallOff: off(HEADER.recall),
+    dedupeOff: off(HEADER.dedupe),
+    scope: activeScopeOf([HEADER.scope, HEADER.gstack, HEADER.openclaw].map((n) => header(req, n))),
+    tenant: header(req, HEADER.tenant)?.trim() || DEFAULT_TENANT_ID,
+  };
+}
+
+const sealedTurns = new WeakSet<IncomingMessage>();
+
+export function wasSealedTurn(req: IncomingMessage): boolean {
+  return sealedTurns.has(req);
+}
+
+function sealedTurn(req: IncomingMessage): boolean {
+  const spelled = flagSpelling(header(req, HEADER.readOnly));
+  return spelled === 'on' || spelled === 'unknown';
+}
+
+function sealedServer(opts: ResolvedServeOptions): boolean {
+  return opts.configAt(opts.promptHook.storeDir).runtime?.readOnly === true;
+}
+
+function keyReader(opts: ResolvedServeOptions, sealed: boolean): HippoStore {
+  const { builtInAuth, storeDir, storesAt } = opts.promptHook;
+  if (!builtInAuth) return opts.store;
+  const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
+  const stores = storesAt(storeDir, { deadline, signal: opts.signal });
+  return sealed ? stores.sealedReader : stores.reader;
+}
+
+export function sealPromptTurn(req: IncomingMessage, opts: ResolvedServeOptions): boolean {
+  const sealed = sealedTurn(req) || sealedServer(opts);
+  if (sealed) sealedTurns.add(req);
+  return sealed;
+}
+
+export async function promptHookCaller(
+  req: IncomingMessage,
+  opts: ResolvedServeOptions,
+  label: string,
+): Promise<Context> {
+  const sealed = sealPromptTurn(req, opts);
+  if (!isLocalCaller(req)) throw new HttpError(403, `${label} is loopback-only`);
+  return buildContextWithAuth(req, { ...opts, store: keyReader(opts, sealed) }, 'prompt-hook');
+}
+
+interface HookScope {
+  readonly caller: Context;
+  readonly opts: ResolvedServeOptions;
+  readonly target: HookTarget;
+  readonly headers: HookHeaders;
+}
+
+function hookContext(
+  { caller, opts, target, headers }: HookScope,
+  limits?: RequestLimits,
+): Context {
+  const { promptHook } = opts;
+  const configAt = (root: string): HippoConfig => {
+    const config = opts.configAt(root);
+    const readOnly = headers.readOnly || config.runtime?.readOnly === true;
+    const activeScope = headers.scope ?? undefined;
+    return { ...config, runtime: { ...config.runtime, readOnly, activeScope } };
+  };
+  const config = configAt(target.root);
+  const readOnly = config.runtime?.readOnly === true;
+  const readerAt = (root: string): HippoStore & StoreGroups => {
+    const stores = promptHook.storesAt(root, limits);
+    return readOnly ? stores.sealedReader : stores.reader;
+  };
+  const reader = readerAt(target.root);
+  const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
+  const ledger = {
+    ledger: budgetedLedger({ books: books.ledger, reads: reader.ledger }, opts.detached, readOnly),
+    folderFiles: reader.folderFiles,
+    config,
+  };
+  const reach = defaultReach({
+    hippoRoot: target.root,
+    store: reader,
+    openGlobal: readerAt,
+    host: promptHook.host,
+  });
+  const embedderFor = caller.infra.embedderFor;
+  return {
+    ...caller,
+    store: reader,
+    config,
+    reach: contextReach(reach, configAt, embedderFor, ledger),
+  };
+}
+
+async function hookTurnText(
+  ctx: Context,
+  opts: ResolvedServeOptions,
+  stdinText: string,
+  headers: HookHeaders,
+): Promise<string> {
+  const cwd = parseJsonObjectText(stdinText)['cwd'];
+  if (!isJsonString(cwd) || cwd.trim() === '') {
+    throw new HttpError(400, 'the hook payload names no cwd');
+  }
+  const { storeDir, globalRoot } = opts.promptHook;
+  const target = hookTarget(cwd, storeDir, globalRoot, headers.readOnly || sealedServer(opts));
+  if (target === null) return '';
+  const scope: HookScope = { caller: ctx, opts, target, headers };
+  const hook = hookContext(scope);
+  if (hook.config.runtime?.readOnly === true) {
+    await opts.promptHook.storesAt(target.root).sealedReader.readiness.ping();
+  } else {
+    await opts.promptHook.setUp(target.root);
+  }
+  return claudeHookTurn(hook, {
+    stdinText,
+    project: ctx.infra.machine.projectIdentity(cwd, target.root),
+    scope: headers.scope,
+    recall: {
+      on: !headers.recallOff,
+      budgetMs: envPromptRecallMs() ?? PROMPT_RECALL_MS,
+      pause: opts.promptHook.recall,
+      within: (limits) => hookContext(scope, limits),
+    },
+    dedupe: !headers.dedupeOff,
+  });
+}
+
+export async function handleContextPrompt({
+  req,
+  res,
+  opts,
+  ctx,
+}: AuthedRouteRequest): Promise<void> {
+  const headers = hookHeaders(req);
+  if (headers.tenant !== ctx.tenantId) {
+    throw new HttpError(403, `${HEADER.tenant} names a tenant other than the key's`);
+  }
+  const stdinText = await readBody(req, {
+    maxBytes: PROMPT_HOOK_BODY_MAX_BYTES,
+    deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()),
+  });
+  const text = await hookTurnText(ctx, opts, stdinText, headers);
+  if (!text) {
+    res.writeHead(204, { 'cache-control': 'no-store' });
+    res.end();
+    return;
+  }
+  sendJson(res, 200, {
+    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text },
+  });
+}

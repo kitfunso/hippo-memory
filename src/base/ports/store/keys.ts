@@ -1,4 +1,5 @@
 // The KeyWrites group: minting, listing, granting and revoking API keys.
+import type { HookAudience } from '../../scope/api-key.js';
 import type { JsonValue } from '../../util/json.js';
 import type { KeysetPosition } from '../../util/keyset.js';
 import type { TenantId } from '../../util/tenant.js';
@@ -27,6 +28,11 @@ export interface KeyMint {
   readonly key: NewApiKey;
   readonly actor: string;
   readonly metadata: Readonly<Record<string, JsonValue>>;
+}
+
+/** A mint whose key opens only the prompt hook route. */
+export interface AudienceKeyMint extends KeyMint {
+  readonly scopes: readonly [HookAudience];
 }
 
 export interface SelfKeyMint extends KeyMint {
@@ -59,12 +65,17 @@ export interface KeyWrites {
   /** As `listApiKeyRows`: newest inserted first, each with its scope grants; `active` drops
    * revoked rows and an expires_at not above now's toISOString. */
   listApiKeys(query: KeyListQuery): Promise<ApiKeyListRow[]>;
+  /** Inserts the key, grants each of its audience scopes and appends its auth_create row, all in
+   * one transaction. Optional: a store without it mints no audience key, so the prompt hook key
+   * mint refuses before it writes. */
+  createAudienceKey?(mint: AudienceKeyMint): Promise<void>;
 }
 
 /** What each KeyWrites method does to the store; every adapter honours it. */
 export const KEY_WRITES_EFFECTS = {
   changeApiKey: 'write',
   listApiKeys: 'read',
+  createAudienceKey: 'write',
 } as const satisfies MethodEffects<KeyWrites>;
 
 /** `changeApiKey`'s overloads as one argument list, so an adapter writes one body. */

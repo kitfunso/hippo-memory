@@ -7676,5 +7676,14 @@
     "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
     "covers": "the comparison of each of the 9 grid rows with itself, every pair and triple of them, and all 1,956 ordered selections of 6 rows that pair up on each key, so each tie key is hit",
     "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1"
+  },
+  {
+    "id": "I-0525",
+    "key": "type:assert:src/store/sqlite/keys/keys.ts:assertHookAudience",
+    "statement": "assertHookAudience throws for any scope list other than exactly the one prompt hook audience.",
+    "source": "type",
+    "where": "src/store/sqlite/keys/keys.ts:31",
+    "status": "open",
+    "why": "not linked"
   }
 ]

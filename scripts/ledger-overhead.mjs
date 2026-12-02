@@ -117,7 +117,7 @@ async function turn(store, mode, i) {
   const sessionId = mode === 'steady' ? 'steady' : `${mode}-${i}`;
   const stdinText = JSON.stringify({ session_id: sessionId, prompt: `${PROMPT} ${i}`, hook_event_name: 'UserPromptSubmit' });
   const ctx = {
-    hippoRoot: store.local, tenantId: 'default', actor: api.adminActor('cli'), store: sqliteStore(store.local),
+    hippoRoot: store.local, tenantId: 'default', actor: api.adminActor('cli'), store: sqliteStore(store.local, { globalRoot: store.globalRoot }),
     config: loadConfig(store.local),
   };
   const opts = {

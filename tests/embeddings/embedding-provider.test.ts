@@ -9,7 +9,7 @@ import {
 } from '../../src/store/sqlite/vectors/vector-index.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { saveEmbeddingIndex } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 
 interface EmbeddingsConfig {
   provider?: string;

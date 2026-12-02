@@ -15,7 +15,7 @@ import { handleMcpRequest, type McpContext, type McpResponse } from '../../src/s
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { pushGoal } from '../_helpers/root-forms.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { removeDir } from '../_helpers/remove-dir.js';

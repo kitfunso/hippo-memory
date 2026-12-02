@@ -31,7 +31,7 @@ function restoreMirror(file) {
 (async () => {
   const handles = await import(workerData.handles);
   const snapshots = await import(workerData.snapshots);
-  const files = handles.storeFilesOf(workerData.root);
+  const files = handles.storeFilesOf(workerData.root, { globalRoot: workerData.globalRoot });
   const db = handles.openStore(workerData.root, files.opens);
   for (let i = 0; i < workerData.rounds; i++) {
     if (workerData.restore) restoreMirror(workerData.restore);
@@ -74,6 +74,7 @@ const readerThreads = (root: string, restore: string | null, rounds: number): ob
     handles: dist('store/sqlite/runtime/handles.js'),
     snapshots: dist('store/sqlite/sessions/task-snapshots.js'),
     root,
+    globalRoot: path.join(dir, 'global'),
     rounds,
     restore: index === 0 ? restore : null,
   }));

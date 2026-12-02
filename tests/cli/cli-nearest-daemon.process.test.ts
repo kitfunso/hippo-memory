@@ -12,7 +12,7 @@ import { serve } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import type { VectorCandidateSpec } from '../../src/base/ports/store/vectors.js';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { boundPort } from '../_helpers/listen.js';

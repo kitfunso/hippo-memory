@@ -13,7 +13,8 @@ import { writeOutcome, writeEntriesTogether, writeEntryDbOnly } from '../../src/
 import { readEntriesByIds } from '../../src/store/sqlite/entries/entry-reads.js';
 import { markMirrorsDue } from '../../src/store/sqlite/folder-files/due-mirrors.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 
 const open: DatabaseSyncLike[] = [];

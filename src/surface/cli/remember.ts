@@ -6,7 +6,6 @@ import { ERROR_TAG, Layer, ConfidenceLevel, type MemoryEntry } from '../../base/
 import * as api from '../../api/index.js';
 import { memoryGet } from '../../api/memories/memories.js';
 import { ConflictError, NotFoundError, RejectedValueError } from '../../base/errors/api-errors.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { extractPathTags } from '../../api/memories/remember-local.js';
 import { assertClientScope } from '../../base/scope/recall-scope.js';
 import {
@@ -33,6 +32,7 @@ import {
   stringListFlag,
 } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // `requested` is what the caller typed; `all` adds path and scope tags from this process's cwd and
 // env.
@@ -143,7 +143,7 @@ async function rememberWrites(
 ): Promise<MemoryWrites> {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
-    return localWrites(hippoHomeDir(), tenantId);
+    return localWrites(cliGlobalRoot(), tenantId);
   }
   if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name)) || hasFlag(flags, 'layer')) {
     return localWrites(hippoRoot, tenantId);
