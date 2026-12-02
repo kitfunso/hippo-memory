@@ -7,8 +7,8 @@ import type { Consolidation } from '../../src/base/ports/store/consolidation.js'
 import { takeFileLock } from '../../src/host/file-lock.js';
 import { log } from '../../src/base/util/log.js';
 import { WORKER_OPS } from '../../src/store/sqlite/runtime/worker-ops.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 const LOCK_FILE = 'sleep.lock.db';

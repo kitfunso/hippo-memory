@@ -2,6 +2,7 @@
 // the adapter by name.
 export type {
   AmbientCandidateRequest,
+  AudienceKeyMint,
   ContextReads,
   EntryRemoval,
   EntryTarget,

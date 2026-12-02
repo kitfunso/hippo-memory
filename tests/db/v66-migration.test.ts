@@ -200,8 +200,8 @@ describe('schema v66', () => {
       const schema = schemaSql(db);
       const delivery = [...tableColumns(db, 'delivery_events')];
       const before = totalChanges(db);
-      v66.up(db, {});
-      v66.up(db, {});
+      v66.up(db);
+      v66.up(db);
       expect(totalChanges(db)).toBe(before);
       expect(schemaSql(db)).toEqual(schema);
       expect([...tableColumns(db, 'delivery_events')]).toEqual(delivery);

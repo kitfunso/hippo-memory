@@ -8,7 +8,8 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
 import { TENANT_A, TENANT_B } from './store-conformance.js';
 import { writeEntry } from './root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from './env-global-opens.js';
 
 export const HELD = {
   a1: 'mem_qa1',

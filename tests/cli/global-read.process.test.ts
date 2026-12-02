@@ -106,14 +106,10 @@ describe('--global on recall, context and outcome (built CLI, project folder wit
 
 describe('--global with no global store', () => {
   it('recall exits 1 and names the global store and the command that makes it', async () => {
-    const store = new Store();
-    const ran = await hippoRunAsync(['recall', 'deploy', '--global'], {
-      cwd: store.cwd,
-      env: store.env,
-      timeout: SPAWN_MS,
-    });
+    const store = new Store({ spawned: true });
+    const ran = await store.run('recall', 'deploy', '--global');
     expect(ran.status).toBe(1);
-    expect(ran.stderr).toContain(`No global hippo store at ${store.home}. Run \`hippo init --global\` first.`);
+    expect(ran.stderr).toContain('No global hippo store at <tmp>/home. Run `hippo init --global` first.');
   });
 });
 

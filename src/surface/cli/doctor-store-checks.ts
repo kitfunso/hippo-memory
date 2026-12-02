@@ -10,11 +10,11 @@ import {
 import { SPOOL_DIR, type SpoolFs } from '../../infra/spool-files.js';
 import { spoolCounts, type SpoolCounts } from '../../infra/spool-counts.js';
 import { globalProjectRepairPlan } from '../../api/objects/projects.js';
-import { currentMachine } from '../../infra/machine.js';
 import { errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
+import { cliMachine } from './api-context.js';
 
 // Migration 46 creates failure_log; a read-only open no longer creates it on an older store.
 const FAILURE_LOG_SCHEMA = 46;
@@ -188,7 +188,7 @@ function compactionsFix(stuck: number, spool: SpoolCounts, store: string): strin
  * merge never warns. */
 export async function projectsCheck(global: DoctorStore, tenantId: string): Promise<DoctorCheck> {
   try {
-    const r = await globalProjectRepairPlan(global, tenantId, currentMachine());
+    const r = await globalProjectRepairPlan(global, tenantId, cliMachine());
     const found = [
       r.copies.length > 0 ? `${r.copies.length} imported notes copied under the wrong project` : '',
       r.folds.length > 0

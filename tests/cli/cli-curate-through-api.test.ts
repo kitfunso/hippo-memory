@@ -5,7 +5,7 @@ import { adminActor, ForbiddenError, memoryInvalidate, rejectOnHost, remember } 
 import { handleInvalidate } from '../../src/surface/cli/curate.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { apiCtx } from '../_helpers/api-ctx.js';

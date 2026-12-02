@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCliAs } from '../_helpers/run-cli-as.js';
-import { workspaceRegistryPath } from '../../src/surface/cli/scheduler.js';
+import { workspaceRegistryPath } from '../../src/host/workspace-registry.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';

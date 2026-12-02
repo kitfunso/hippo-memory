@@ -23,11 +23,10 @@ export interface RouteMatch<T = Route, Q = RouteRequest> {
   readonly run: (r: Q) => Promise<void>;
 }
 
-/** Finds the first row whose method and path match a request. */
-export type RouteLookup<T = Route, Q = RouteRequest> = (
-  method: string,
-  path: string,
-) => RouteMatch<T, Q> | null;
+export interface RouteLookup<T = Route, Q = RouteRequest> {
+  (method: string, path: string): RouteMatch<T, Q> | null;
+  readonly literal: (method: string, path: string) => T | undefined;
+}
 
 function exactPath(row: LookupRow): string | undefined {
   return 'path' in row ? row.path : undefined;
@@ -74,7 +73,7 @@ export function routeLookup<T extends LookupRow = Route, Q = RouteRequest>(
   for (const row of walked) {
     walkedByMethod.set(row.method, [...(walkedByMethod.get(row.method) ?? []), row]);
   }
-  return (method, path) => {
+  const lookup = (method: string, path: string): RouteMatch<T, Q> | null => {
     const route = literal.get(`${method} ${path}`);
     if (route !== undefined) return { route, run: matches(route, method, path)! };
     return firstMatch(
@@ -84,4 +83,7 @@ export function routeLookup<T extends LookupRow = Route, Q = RouteRequest>(
       path,
     );
   };
+  return Object.assign(lookup, {
+    literal: (method: string, path: string) => literal.get(`${method} ${path}`),
+  });
 }

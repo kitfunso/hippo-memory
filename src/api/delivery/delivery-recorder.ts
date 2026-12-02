@@ -19,6 +19,8 @@ import type {
 import {
   type RecorderState,
   type Guard,
+  addRecalled,
+  dropUnsent,
   newRecorderState,
   candidateMethods,
   stateMethods,
@@ -100,6 +102,8 @@ export interface DeliveryOutcomeInput {
 
 export interface DeliveryRecorder extends DeliveryObserver {
   readonly ledger: Ledger;
+  recalled(items: readonly DeliverySelected[]): void;
+  unsent(ids: readonly string[]): void;
   delivered(outcome: DeliveryOutcomeInput): void;
   /** The failure log row id a `tool-failure` event links to; null when the log write threw. */
   logged(failureId: number | null): void;
@@ -147,6 +151,8 @@ export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryReco
     state,
     guard,
   );
+  const recalled: DeliveryRecorder['recalled'] = (items) => guard(() => addRecalled(state, items));
+  const unsent: DeliveryRecorder['unsent'] = (ids) => guard(() => dropUnsent(state, ids));
 
   return {
     ledger: init.ledger,
@@ -157,6 +163,8 @@ export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryReco
     dropMissing,
     gated,
     selected,
+    recalled,
+    unsent,
     takeEvent: recorderTake({ init, payload, state, ts, startedMs }),
   };
 }

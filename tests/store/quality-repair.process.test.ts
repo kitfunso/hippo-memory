@@ -1,4 +1,4 @@
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf, sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -20,7 +20,6 @@ import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { importForStore } from '../../src/api/agent-memories.js';
 import { closeWorld, note, openWorld, projectNotes } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries, repairAutomaticMemories, writeEntry } from '../_helpers/root-forms.js';

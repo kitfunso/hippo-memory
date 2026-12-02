@@ -13,14 +13,14 @@ import { invalidateMatching } from '../../src/domain/learn/invalidation.js';
 import { detectChurnStale } from '../../src/domain/learn/churn-stale.js';
 import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { buildDag } from '../../src/domain/consolidate/dag.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, storeFilesOf } from '../_helpers/env-global-opens.js';
 import {
   listMemoryConflicts,
   replaceDetectedConflicts,
   resolveConflictKeeping,
   loadAllEntries,
 } from '../_helpers/root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
 import {
   ROW_READ,
   SIZES,

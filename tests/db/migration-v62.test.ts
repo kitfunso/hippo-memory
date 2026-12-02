@@ -4,7 +4,7 @@ import { closeHippoDb, getSchemaVersion, openHippoDb, setMeta, type DatabaseSync
 import { v62 } from '../../src/db/migrations/v62.js';
 import { CONFLICT_STATUSES } from '../../src/base/ports/store/conflicts.js';
 import { SNAPSHOT_CLOSE_STATUSES } from '../../src/base/ports/store/sessions.js';
-import { initStore } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';

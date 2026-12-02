@@ -8,8 +8,8 @@ import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js'
 import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import type { ServerHandle } from '../../src/server.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { workerSqliteStore } from '../_helpers/env-global-workers.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { log } from '../../src/base/util/log.js';
 import { OBJECT_ROW, V1_ROWS } from '../_helpers/v1-route-rows.js';

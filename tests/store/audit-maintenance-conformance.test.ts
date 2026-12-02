@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs';
 import { PROTECTED_ROWS } from '../../src/base/memory/memory-audit.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import type { QualityRepairResult } from '../../src/base/ports/store/audit.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
   runOnFixture,

@@ -9,7 +9,7 @@ import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server
 import { serve } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createCallerState, type CallerState } from '../../src/api/callers.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';

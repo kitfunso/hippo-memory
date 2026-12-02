@@ -9,7 +9,7 @@ import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { adminActor } from '../../src/api/index.js';
 import type { ServerHandle } from '../../src/server.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { isJsonObject, tryParseJson } from '../../src/base/util/json.js';

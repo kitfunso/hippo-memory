@@ -161,6 +161,11 @@ describe('per-caller buckets', () => {
     expect((await recall()).status).toBe(200);
   });
 
+  it('charges a /v1 path whose escape does not decode, so it gets 429 once the address bucket is empty', async () => {
+    await start({ perAddress: { ratePerSec: 0.1, burst: 1 } });
+    expect(await statuses(() => send('/v1/memories/%E0%A4%A'), 2)).toEqual([400, 429]);
+  });
+
   it('answers 429 before the body is read, so a broken body gets 429, not 400', async () => {
     const a = mint({ ownerSubject: 'oid-body' });
     await start({ perCaller: SLOW, perAddress: WIDE });

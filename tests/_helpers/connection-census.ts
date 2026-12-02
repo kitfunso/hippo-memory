@@ -13,6 +13,8 @@ export const CONNECTION_ROLES: ReadonlyMap<string, ConnectionRole> = new Map<str
   ['src/db/grant.ts:withUnmigrated#1', 'writes a store'],
   ['src/db/connect.ts:walReadOnlyStore#1', 'read-only'],
   ['src/db/open.ts:openHippoDbReadOnly#1', 'read-only'],
+  ['src/db/connect.ts:sealedOpen#1', 'read-only'],
+  ['src/db/connect.ts:headerOf#1', 'read-only'],
   ['src/db/connect.ts:emptyReadOnlyStore#1', 'memory scratch'],
   ['src/db/continuity-tables.ts:objectsFromChain#1', 'memory scratch'],
   ['src/host/file-lock.ts:createViaSqlite#1', 'lock probe'],

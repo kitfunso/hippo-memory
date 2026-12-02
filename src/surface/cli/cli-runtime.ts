@@ -15,14 +15,19 @@ export function cliRuntime(): StoreRuntime | undefined {
 
 export async function runCliCommand<T>(fn: () => Promise<T>): Promise<T> {
   if (commandRuntime !== undefined) return fn();
-  const { withStoreRuntime } = await import('../open-store.js');
+  const [{ withStoreRuntime }, { pinCliGlobalRoot }] = await Promise.all([
+    import('../open-store.js'),
+    import('./cli-global.js'),
+  ]);
   return withStoreRuntime(
     async (runtime) => {
       commandRuntime = runtime;
+      const unpin = pinCliGlobalRoot();
       try {
         return await fn();
       } finally {
         commandRuntime = undefined;
+        unpin();
       }
     },
     { readOnly: envReadOnly() },

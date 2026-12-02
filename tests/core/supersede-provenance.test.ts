@@ -10,7 +10,7 @@ import { createSuccessor, Layer, type MemoryEntry } from '../../src/base/memory/
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { supersede } from '../../src/api/index.js';
 import { readEntryIn, writeEntryIn } from '../../src/store/sqlite/fixtures.js';
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { apiCtx, onSession } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';

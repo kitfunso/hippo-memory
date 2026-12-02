@@ -20,7 +20,7 @@ import { captureError, partitionLessons } from '../../src/domain/learn/autolearn
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { addWorkspace } from '../../src/surface/connectors/slack/workspaces.js';
 import { replaySlackDlqEntry } from '../../src/surface/connectors/slack/dlq.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
