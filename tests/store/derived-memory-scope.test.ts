@@ -22,8 +22,7 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { saveProjectBrief } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { loadAllEntriesIn } from '../../src/store/sqlite/fixtures.js';
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
-import { sqliteStore as directSqliteStore } from '../../src/store/sqlite/store.js';
+import { storeFilesOf, sqliteStore as directSqliteStore } from '../_helpers/env-global-opens.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { both, forAll, pick } from '../_helpers/property.js';
 
