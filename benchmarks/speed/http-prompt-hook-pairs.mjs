@@ -12,9 +12,10 @@ const USAGE =
   '  and request deadlines lifted, a first reply that differs from the CLI hook path stops the bench, and the step\n' +
   '  notes which recall turns carry a recall block. Then it runs the time step on each repo as adjacent pairs in\n' +
   '  balanced order (base-head, head-base, ...), one run at a time, and records the CPU load of each run (Windows\n' +
-  '  typeperf). A run is void, and its pair is left out of the medians, when a turn failed (the first turn too), the\n' +
-  "  server logged a lost delivery ledger write, a recall turn lacks the recall block it carried in that build's\n" +
-  '  parity step, a recall failed, or a recall turn took the whole recall budget, the same rule for both builds.\n' +
+  '  typeperf). A run is void, and its pair is left out of the medians, when a turn failed (the first turn too), an\n' +
+  '  answered turn has no delivery ledger row after 5 s, a recall turn lacks the recall block it carried in that\n' +
+  "  build's parity step, a recall failed, or a recall turn took the whole recall budget, the same rule for both\n" +
+  '  builds.\n' +
   '  Parity across runs compares every turn (status and reply hash) and the ordered token and delivery ledger rows\n' +
   '  of head against base in each pair; base against base across pairs shows how much differs from timing alone.\n' +
   "  The prompt list is made once, by this checkout's build, and every run reads it, so a change to how a build\n" +

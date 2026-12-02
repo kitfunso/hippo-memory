@@ -22,18 +22,20 @@ const USAGE =
   '  recall part at the first "## Prompt-Relevant Memory", as the installed Python hook does. It then starts the\n' +
   '  server with the recall and request deadlines lifted, compares its first reply with that CLI text, sends the\n' +
   '  other recall turns and prints the turns the server booked with a recall block, with a hash of the prompts; a\n' +
-  '  mismatch, a failed turn, a "prompt recall failed" server line or a lost ledger write the server logged exits 1.\n' +
-  "  Whether a turn got a recall block comes from the server's delivery ledger. Before the server starts, the step\n" +
-  '  notes the last delivery event id of each store copy; after the last reply it waits up to 5 s for one new\n' +
-  '  prompt-submit row per answered turn (the server may book a turn after its reply), then stops the server and\n' +
-  '  reads the new rows. Each turn takes the next new row of its session, that row must hold its prompt hash, and the\n' +
-  '  turn got a recall block when the row has a recall_hash. A turn without its row, a row no turn sent, or a session\n' +
-  "  with rows in both stores stops the step. The time step sends every turn under the build's own deadlines and\n" +
-  '  checks no reply text. It voids the run when a turn failed or the server logged a lost ledger write (the ledger\n' +
-  '  is not matched then, and recallMissing is null), when a recall turn lacks the recall block it got in the parity\n' +
-  '  step, when a recall failed, or when a recall turn took the whole recall budget. --step time reads the parity\n' +
-  '  step output from --parity and exits 2 when that output was made for other prompts. Without --step the script\n' +
-  '  runs the parity step, then the time step.\n' +
+  '  mismatch, a failed turn, a "prompt recall failed" server line, or an answered turn with no delivery ledger row\n' +
+  "  after 5 s exits 1. Whether a turn got a recall block comes from the server's delivery ledger. Before the\n" +
+  '  server starts, the step notes the last delivery event id of each store copy; after the last reply it waits up\n' +
+  '  to 5 s for one new prompt-submit row per answered turn (the server may book a turn after its reply), then stops\n' +
+  '  the server and reads the new rows. Each turn checks the next new row of its session: if that row holds its\n' +
+  '  prompt hash, the turn takes it and got a recall block when the row has a recall_hash; otherwise the turn has\n' +
+  '  no row and the pointer stays. An answered turn without its row exits 1 in the parity step and voids the time\n' +
+  '  step; a row no turn sent, or a session with rows in both stores, stops the step. The time step sends every\n' +
+  "  turn under the build's own deadlines and checks no reply text. It voids the run when a turn failed (the ledger\n" +
+  '  is not matched then, and ledgerLost and recallMissing are null), when an answered turn has no delivery ledger\n' +
+  '  row after 5 s (recallMissing counts only booked turns), when a recall turn lacks the recall block it got in\n' +
+  '  the parity step, when a recall failed, or when a recall turn took the whole recall budget. --step time reads the\n' +
+  '  parity step output from --parity and exits 2 when that output was made for other prompts. Without --step the\n' +
+  '  script runs the parity step, then the time step.\n' +
   '  Each turn sends a prompt with its own set of search words. --prompts reads the list from the `prompts` field of\n' +
   "  a file, such as another run's --record file, so two builds see the same session history; without it this\n" +
   "  checkout's build makes the list. --record writes the prompts, each turn (status, reply hash, ms) and the ledger\n" +
@@ -61,7 +63,6 @@ const UNSTABLE_COLUMN = /^(id|ts|at|created.*|.*_at|.*_ms)$/;
 const STORE_PATH_COLUMN = 'store_hash';
 const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}\n`;
 const FAILED_RECALL = 'prompt recall failed';
-const LOST_LEDGER_WRITE = /delivery ledger write failed|prompt hook ledger write failed/;
 const LEDGER_SETTLE_MS = 5000;
 const LEDGER_POLL_MS = 50;
 const LIFTED_DEADLINES = { HIPPO_PROMPT_RECALL_MS: '600000', HIPPO_REQUEST_DEADLINE_MS: '0' };
@@ -301,11 +302,12 @@ function failedRecalls(stderr) {
 }
 
 function summary(records, stderr, recalledTurns) {
+  const matched = ledgerMatched(records);
   const failedTurns = records.filter((r) => !answered(r)).length;
-  const ledgerLost = lostLedgerWrites(stderr);
+  const ledgerLost = matched ? records.filter((r) => answered(r) && r.booked === false).length : null;
   const recalledBefore = new Set(recalledTurns);
-  const recallMissing = ledgerMatched(records, stderr)
-    ? records.filter((r) => recalledBefore.has(turnKey(r)) && !r.recalled).length
+  const recallMissing = matched
+    ? records.filter((r) => r.booked && recalledBefore.has(turnKey(r)) && !r.recalled).length
     : null;
   const recallFailed = failedRecalls(stderr);
   const recallBudgetMs = recallBudget();
@@ -327,12 +329,8 @@ function summary(records, stderr, recalledTurns) {
   };
 }
 
-function lostLedgerWrites(stderr) {
-  return stderr.split('\n').filter((line) => LOST_LEDGER_WRITE.test(line)).length;
-}
-
-function ledgerMatched(records, stderr) {
-  return records.every(answered) && lostLedgerWrites(stderr) === 0;
+function ledgerMatched(records) {
+  return records.every(answered);
 }
 
 function storeFiles(run) {
@@ -365,10 +363,10 @@ function newRows(run, marks) {
   return storeFiles(run).map((file, i) => promptSubmitRows(file, marks[i]));
 }
 
-async function ledgerSettled(run, marks, server, answeredTurns) {
+async function ledgerSettled(run, marks, answeredTurns) {
   const until = performance.now() + LEDGER_SETTLE_MS;
   const booked = () => newRows(run, marks).reduce((n, rows) => n + rows.length, 0);
-  while (booked() < answeredTurns && lostLedgerWrites(server.out.stderr) === 0 && performance.now() < until) {
+  while (booked() < answeredTurns && performance.now() < until) {
     await delay(LEDGER_POLL_MS);
   }
 }
@@ -385,12 +383,9 @@ function withRecall(records, bySession) {
   const marked = records.map((record) => {
     const at = next.get(record.session) ?? 0;
     const row = bySession.get(record.session)?.[at];
-    if (row?.prompt_hash !== record.promptHash) {
-      const place = `place ${at + 1} of session ${record.session}`;
-      throw new Error(`delivery ledger: turn ${turnKey(record)} has no prompt-submit row at ${place}`);
-    }
+    if (row?.prompt_hash !== record.promptHash) return { ...record, booked: false, recalled: null };
     next.set(record.session, at + 1);
-    return { ...record, recalled: row.recall_hash !== null };
+    return { ...record, booked: true, recalled: row.recall_hash !== null };
   });
   for (const [session, rows] of bySession) {
     const left = rows.length - (next.get(session) ?? 0);
@@ -445,14 +440,16 @@ function cliHook(storesDir, prompts) {
   });
 }
 
-function baselineProblem(stderr) {
+function baselineProblem(stderr, records) {
   if (failedRecalls(stderr) > 0) {
     return `the server logged "${FAILED_RECALL}" with the deadlines lifted, so its recall blocks are no baseline`;
   }
-  const lost = lostLedgerWrites(stderr);
-  if (lost === 0) return null;
-  const writes = `${lost} lost delivery ledger write${lost === 1 ? '' : 's'}`;
-  return `the server logged ${writes}, so its ledger cannot tell which turns got a recall block`;
+  const missing = records.filter((r) => answered(r) && r.booked === false).length;
+  if (missing === 0) return null;
+  return (
+    `${missing} answered turn(s) have no delivery ledger row after 5 s, ` +
+    'so the ledger cannot tell which turns got a recall block'
+  );
 }
 
 async function parityStep(storesDir, prompts) {
@@ -476,9 +473,10 @@ async function parityStep(storesDir, prompts) {
       );
       return null;
     }
-    await ledgerSettled(run, marks, server, records.length);
+    await ledgerSettled(run, marks, records.length);
     await stopServer(server);
-    const problem = baselineProblem(server.out.stderr);
+    const matched = withRecall(records, deliveryRows(run, marks));
+    const problem = baselineProblem(server.out.stderr, matched);
     if (problem !== null) {
       process.stderr.write(`parity failed: ${problem}\n${server.out.stderr}`);
       return null;
@@ -488,9 +486,7 @@ async function parityStep(storesDir, prompts) {
       contextChars: cli.text.length,
       cliHookMs: Number(cli.ms.toFixed(1)),
       workload: workloadOf(prompts),
-      recalledTurns: withRecall(records, deliveryRows(run, marks))
-        .filter((r) => r.recalled)
-        .map(turnKey),
+      recalledTurns: matched.filter((r) => r.recalled).map(turnKey),
     };
   });
 }
@@ -501,10 +497,10 @@ function timeStep(storesDir, prompts, file, recalledTurns) {
     const first = firstPrompt(run, prompts);
     const firstTurn = await post(url, key, first);
     const sent = [turnRecord('first', 0, first, firstTurn), ...(await measure(url, key, run, laterPhases(prompts)))];
-    await ledgerSettled(run, marks, server, sent.filter(answered).length);
+    await ledgerSettled(run, marks, sent.filter(answered).length);
     await stopServer(server);
     const stderr = server.out.stderr;
-    const records = ledgerMatched(sent, stderr) ? withRecall(sent, deliveryRows(run, marks)) : sent;
+    const records = ledgerMatched(sent) ? withRecall(sent, deliveryRows(run, marks)) : sent;
     const result = summary(records, stderr, recalledTurns);
     if (file) {
       const labels = new Map();

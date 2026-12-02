@@ -90,6 +90,7 @@ const server = createServer((req, res) => {
       return;
     }
     const recallHash = pinsAlone ? null : hash(recallBlock(at));
+    if ((plan.tokenWarn ?? []).includes(at)) process.stderr.write('prompt hook ledger write failed: fake\\n');
     if ((plan.rowFails ?? []).includes(at)) process.stderr.write('delivery ledger write failed: fake\\n');
     else if ((plan.lateRow ?? []).includes(at)) setTimeout(() => book(at, sent, recallHash), replyMs + 300);
     else book(at, sent, recallHash);
@@ -141,6 +142,7 @@ export interface ServePlan {
   readonly globalRows?: readonly number[];
   readonly lateRow?: readonly number[];
   readonly rowFails?: readonly number[];
+  readonly tokenWarn?: readonly number[];
 }
 
 export interface FakeBuild {

@@ -45,10 +45,15 @@ const PINS_WITH_RECALL_TEXT = [
   ],
 ];
 
-const STEADY_1_UNBOOKED = 'turn steady:1 has no prompt-submit row at place 2 of session bench-steady';
+const PARITY_UNBOOKED =
+  'parity failed: 1 answered turn(s) have no delivery ledger row after 5 s, ' +
+  'so the ledger cannot tell which turns got a recall block';
+const UNBOOKED_PARITY: readonly (readonly [string, ServePlan, FakePrompts])[] = [
+  ['a turn with no row', { noRow: [2] }, FAKE_PROMPTS],
+  ['an earlier turn with no row', { noRow: [1] }, FAKE_PROMPTS],
+  ['two turns with one row', { noRow: [2] }, { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] }],
+];
 const BROKEN_LEDGERS: readonly (readonly [string, ServePlan, FakePrompts, string])[] = [
-  ['a turn with no row', { noRow: [2] }, FAKE_PROMPTS, STEADY_1_UNBOOKED],
-  ['two turns with one row', { noRow: [2] }, { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] }, STEADY_1_UNBOOKED],
   ['a row no turn sent', { twice: [3] }, FAKE_PROMPTS, 'session bench-fresh-0 has prompt-submit rows no turn sent (1)'],
   ['one session in both stores', { globalRows: [2] }, FAKE_PROMPTS, 'session bench-steady has rows in both stores'],
 ];
@@ -75,7 +80,7 @@ interface Verdict {
   readonly failedTurns: number;
   readonly recallMissing?: number | null;
   readonly recallFailed?: number;
-  readonly ledgerLost?: number;
+  readonly ledgerLost?: number | null;
   readonly recallLate?: number;
   readonly recallBudgetMs?: number;
   readonly recallOff?: unknown;
@@ -319,10 +324,24 @@ describe('http-prompt-hook bench', () => {
     },
   );
 
-  it('stops the time step on a turn with no delivery ledger row', { timeout: RUN_MS }, () => {
-    const ran = timedRun(root, { noRow: [2] });
-    expect(ran.stderr).toContain(`delivery ledger: ${STEADY_1_UNBOOKED}`);
-    expect(ran.status).toBe(1);
+  it.each(UNBOOKED_PARITY)(
+    'fails the parity step on a delivery ledger with %s',
+    { timeout: RUN_MS },
+    (_, plan, prompts) => {
+      const ran = fakeParity(root, plan, prompts);
+      expect(ran.stderr).toContain(PARITY_UNBOOKED);
+      expect(ran.status).toBe(1);
+    },
+  );
+
+  it('voids the time step on a turn with no delivery ledger row', { timeout: RUN_MS }, () => {
+    const verdict = fakeTiming(root, { noRow: [2] });
+    expect(verdict).toMatchObject({ failedTurns: 0, ledgerLost: 1, recallMissing: 0, void: true });
+  });
+
+  it('keeps the row pointer on an unbooked turn so a later turn still matches', { timeout: RUN_MS }, () => {
+    const verdict = fakeTiming(root, { noRow: [1], pinsAlone: [2] });
+    expect(verdict).toMatchObject({ failedTurns: 0, ledgerLost: 1, recallMissing: 1, void: true });
   });
 
   it('removes its store copies when making the hook key fails', { timeout: RUN_MS }, () => {
@@ -403,7 +422,8 @@ describe('http-prompt-hook bench', () => {
   });
 
   it('voids a timing run whose first request failed, with no ledger match to make', { timeout: RUN_MS }, () => {
-    expect(fakeTiming(root, { failFirst: true })).toMatchObject({ failedTurns: 1, recallMissing: null, void: true });
+    const verdict = fakeTiming(root, { failFirst: true });
+    expect(verdict).toMatchObject({ failedTurns: 1, ledgerLost: null, recallMissing: null, void: true });
   });
 
   it(
@@ -441,15 +461,36 @@ describe('http-prompt-hook bench', () => {
     },
   );
 
-  it('voids a timing run whose server logged a lost delivery ledger write', { timeout: RUN_MS }, () => {
+  it('voids a timing run when a delivery write left a turn with no row', { timeout: RUN_MS }, () => {
     const verdict = fakeTiming(root, { rowFails: [2] });
-    expect(verdict).toMatchObject({ failedTurns: 0, ledgerLost: 1, recallMissing: null, void: true });
+    expect(verdict).toMatchObject({ failedTurns: 0, ledgerLost: 1, recallMissing: 0, void: true });
   });
 
-  it('fails the parity step when its server logged a lost delivery ledger write', { timeout: RUN_MS }, () => {
+  it('fails the parity step when a delivery write left a turn with no row', { timeout: RUN_MS }, () => {
     const ran = fakeParity(root, { rowFails: [2] });
-    expect(ran.stderr).toContain('parity failed: the server logged 1 lost delivery ledger write');
+    expect(ran.stderr).toContain(PARITY_UNBOOKED);
     expect(ran.status).toBe(1);
+  });
+
+  it(
+    'passes parity and keeps a timed run when the server only logged a prompt hook ledger warning',
+    { timeout: RUN_MS },
+    () => {
+      const verdict = fakeBoth(root, { tokenWarn: [2] }, TIMING_BUDGET);
+      expect(verdict).toMatchObject({
+        parity: true,
+        recalledTurns: RECALL_TURNS,
+        failedTurns: 0,
+        ledgerLost: 0,
+        recallMissing: 0,
+        void: false,
+      });
+    },
+  );
+
+  it('waits for a late delivery row even after a prompt hook ledger warning', { timeout: RUN_MS }, () => {
+    const verdict = fakeTiming(root, { tokenWarn: [2], lateRow: [LAST_TIMED_TURN] });
+    expect(verdict).toMatchObject({ failedTurns: 0, ledgerLost: 0, recallMissing: 0, void: false });
   });
 
   it(
