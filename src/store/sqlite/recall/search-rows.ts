@@ -1,5 +1,5 @@
 import type { MemoryEntry } from '../../../base/memory/entry.js';
-import { isFtsAvailable, type DatabaseSyncLike } from '../../../db/index.js';
+import { isFtsAvailable, type DatabaseSyncLike, type SqlValue } from '../../../db/index.js';
 import { cjkIndexTerms, partitionCjkTerms, tokenize } from '../../../base/util/tokenize.js';
 import { recallScopeFilter, type RecallScopeFilter } from '../../../base/scope/recall-scope.js';
 import { originInSql, scopeAdmitSql, tagsOf } from '../runtime/rule-sql.js';
@@ -21,8 +21,9 @@ import {
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../../base/rank/search-types.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
+import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { ftsAnyPhrase } from './fts-phrase.js';
+import { ftsAnyPhrase, keptPhraseRows, phrasesKeptOn, type RankedRowid } from './fts-phrase.js';
 import { ftsTopOutcome, ftsTopSkipped, noteFtsTop, type FtsTopCounts } from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
@@ -239,7 +240,9 @@ function listFtsCandidates(
 ): MemoryRow[] {
   try {
     const ftsQuery = ftsAnyPhrase(terms);
-    return listFtsTopRows(db, ftsQuery, p, limit) ?? listFtsRankedRows(db, ftsQuery, p, limit);
+    return (
+      listFtsTopRows(db, terms, ftsQuery, p, limit) ?? listFtsRankedRows(db, ftsQuery, p, limit)
+    );
   } catch (err) {
     // A query FTS5 cannot parse is expected input; anything else means the index itself is broken.
     const message = errorMessage(err);
@@ -263,6 +266,7 @@ function ftsTopKey(p: SearchPredicates): string {
 
 function listFtsTopRows(
   db: DatabaseSyncLike,
+  terms: readonly string[],
   ftsQuery: string,
   p: SearchPredicates,
   limit: number,
@@ -271,7 +275,7 @@ function listFtsTopRows(
   const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
   if (ftsTopSkipped(db, filterKey, tieKey)) return null;
   const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
-  const rows = queryFtsTopRows(db, ftsQuery, p, topRows, limit);
+  const rows = ftsTopRowsOf(db, terms, ftsQuery, p, limit);
   const first = rows[0];
   if (first === undefined) return null;
   const outcome = ftsTopOutcome(first, topRows, limit);
@@ -280,20 +284,61 @@ function listFtsTopRows(
   return first.top_kept === 0 ? [] : rows.sort(byPickOrder).map(withoutTopColumns);
 }
 
-function queryFtsTopRows(
+interface TopSource {
+  readonly sql: string;
+  readonly params: readonly SqlValue[];
+}
+
+function matchedTop(ftsQuery: string, topRows: number): TopSource {
+  return {
+    sql: `SELECT id AS tid, rank AS r FROM memories_fts
+        WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?`,
+    params: [ftsQuery, topRows],
+  };
+}
+
+function keptTop(rows: readonly RankedRowid[]): TopSource {
+  const ranked = rows.map((row) => [row.rowid, row.rank]);
+  return {
+    sql: `SELECT f.id AS tid, t.value ->> 1 AS r
+        FROM json_each(?) t CROSS JOIN memories_fts f ON f.rowid = t.value ->> 0`,
+    params: [JSON.stringify(ranked)],
+  };
+}
+
+function ftsTopRowsOf(
   db: DatabaseSyncLike,
+  terms: readonly string[],
   ftsQuery: string,
   p: SearchPredicates,
-  topRows: number,
   limit: number,
 ): FtsTopRow[] {
+  const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
+  if (db.isTransaction !== false || !phrasesKeptOn(db)) {
+    return queryFtsTopRows(db, matchedTop(ftsQuery, topRows), p, limit);
+  }
+  return withReadSnapshot(db, () => {
+    const kept = keptPhraseRows(db, terms, topRows);
+    return queryFtsTopRows(
+      db,
+      kept === null ? matchedTop(ftsQuery, topRows) : keptTop(kept),
+      p,
+      limit,
+    );
+  });
+}
+
+function queryFtsTopRows(
+  db: DatabaseSyncLike,
+  top: TopSource,
+  p: SearchPredicates,
+  limit: number,
+): FtsTopRow[] {
+  const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
   return cachedStatement(
     db,
     `
-      WITH top AS (
-        SELECT id AS tid, rank AS r FROM memories_fts
-        WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?
-      ), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
+      WITH top AS (${top.sql}), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
       ranked AS MATERIALIZED (
         SELECT top.tid AS ranked_id, top.r AS ranked_rank, m.updated_at AS ranked_updated
         FROM top CROSS JOIN memories m ON m.id = top.tid
@@ -318,8 +363,7 @@ function queryFtsTopRows(
       LEFT JOIN memories m ON m.id = picked.pick_id
     `,
   ).all(
-    ftsQuery,
-    topRows,
+    ...top.params,
     ...p.tenantParams,
     ...p.scopeParams,
     limit - 1,

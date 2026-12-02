@@ -7,6 +7,8 @@ import { listRecallEntries } from '../../src/store/sqlite/recall/search-rows.js'
 import { countMatching, peakRowsRead, recordStatements } from './count-statements.js';
 import { createMemory } from './default-half-life-memory.js';
 
+export const TOP_ROWS_SQL = 'AS top_ord';
+
 export interface SeededRow {
   readonly content: string;
   readonly tenant?: string;
@@ -110,8 +112,8 @@ export function recallAgainstToday(
     ids: result.map((e) => e.id),
     expected,
     fellBack: countMatching(statements, 'bm25(memories_fts)') > 0,
-    triedTop: countMatching(statements, "rank MATCH 'bm25()'") > 0,
-    topRowsRead: peakRowsRead(reads, "rank MATCH 'bm25()'"),
+    triedTop: countMatching(statements, TOP_ROWS_SQL) > 0,
+    topRowsRead: peakRowsRead(reads, TOP_ROWS_SQL),
   };
 }
 
