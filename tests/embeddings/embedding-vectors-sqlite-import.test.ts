@@ -21,6 +21,7 @@ import { decodeVector, deleteOrphanVectors, encodeVector } from '../../src/db/ve
 import { rankVectorRows, topVectorMatches, type VectorMatch, type VectorRow } from '../../src/db/vector-match.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, map } from '../_helpers/property.js';
 import { SCAN_PAGE_ROWS } from '../_helpers/vector-rows.js';
 import {
   deleteEntry,
@@ -171,6 +172,26 @@ describe('memory_vectors upkeep', () => {
     const shifted = Buffer.alloc(enc.length + 1);
     shifted.set(enc, 1);
     expect(Array.from(decodeVector(shifted.subarray(1)))).toEqual([1.5, -2]);
+  });
+
+  it('round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views', async () => {
+    const mem = createMemory('aligned vector note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
+    writeEntry(root, mem);
+    const coord = map(int(-1000, 1000), (n) => n / 100);
+    const spec = both(arr(coord, 2, 16), int(1, 3));
+    await forAll(0x6301, 20, spec, ([vec, shift]) => {
+      withDb((db) => db.exec('DELETE FROM memory_vectors'));
+      saveEmbeddingIndex(root, { [mem.id]: vec });
+      const raw = withDb(
+        (db) => db.prepare('SELECT vector FROM memory_vectors WHERE memory_id = ?').get(mem.id)?.vector,
+      );
+      expect(raw).toBeInstanceOf(Uint8Array);
+      if (!(raw instanceof Uint8Array)) throw new Error('expected Uint8Array BLOB');
+      const buf = Buffer.alloc(raw.length + shift);
+      buf.set(raw, shift);
+      const expected = Array.from(new Float32Array(vec));
+      expect(Array.from(decodeVector(buf.subarray(shift)))).toEqual(expected);
+    });
   });
 
   it('the nearest-vector scan breaks ties by id and returns nothing for a zero query', async () => {

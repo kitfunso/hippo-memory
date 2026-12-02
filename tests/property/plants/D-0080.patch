@@ -1,0 +1,20 @@
+diff --git a/src/base/memory/entry.ts b/src/base/memory/entry.ts
+index cc4ffc913..06cc65c34 100644
+--- a/src/base/memory/entry.ts
++++ b/src/base/memory/entry.ts
+@@ -344,15 +344,10 @@ export function createSuccessor(
+     tenantId: opts.tenantId,
+     scope: old.scope,
+     owner: old.owner,
+-    sourceSessionId: old.sourceSessionId,
+     leadIn: old.leadIn,
+     baseHalfLifeDays: opts.baseHalfLifeDays,
+   };
+   const next = createMemory(content, fields, now);
+-  // A legacy null origin has nothing to carry, so the store stamps it from its own location.
+-  if (isJsonString(old.originProject)) {
+-    next.originProject = old.originProject;
+-  }
+   return next;
+ }
+ 

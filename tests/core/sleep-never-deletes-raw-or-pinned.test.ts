@@ -24,6 +24,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { detailLines } from '../_helpers/sleep-lines.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 /** Sleep and decay here run on the pre-1.46 7-day base, so memories fade within the test's horizon. */
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
@@ -176,6 +177,71 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
     expect(out).toContain('Would dedupe 1 duplicates');
     expect(out).toContain('Audit: would remove 1 junk memories');
     expect(out).not.toMatch(/Deduped|removed 1 junk/);
+  });
+
+  it('keeps arbitrary pinned junk and duplicate rows across sleepWholeStore and automatic delete', async () => {
+    const junkTexts: readonly string[] = [
+      'nope',
+      'wait',
+      'tbd!',
+      'done',
+      'bump to v1.2.3 for the release',
+      'Merge branch main into dev',
+      'WIP: rework the cache layer',
+      'chore: release 4.5.6 candidate',
+    ];
+    const gen = both(pick(junkTexts), both(pick(['cache fact alpha', 'token rule beta']), pick([false, true])));
+    const longAgo = new Date(Date.now() - 400 * DAY_MS).toISOString();
+    const root = newRoot();
+    await forAll(94, 16, gen, async ([junkText, [dupText, mvEnabled]]) => {
+      writeFileSync(
+        join(root, 'config.json'),
+        JSON.stringify({ memoryValue: { enabled: mvEnabled }, dormant: { enabled: false } }),
+      );
+      const pinnedJunk = createMemory7(junkText, { pinned: true });
+      const plainJunk = createMemory7(`${junkText}.`);
+      const pinnedFaded = {
+        ...createMemory7('the staging database restores nightly from the eu bucket', { pinned: true }),
+        created: longAgo,
+        lastRetrieved: longAgo,
+      };
+      const plainFaded = {
+        ...createMemory7('invoice exports run on the first monday of every month'),
+        created: longAgo,
+        lastRetrieved: longAgo,
+      };
+      const keeper = createMemory7(`the service stores ${dupText} under /var/cache/hippo`, { layer: Layer.Semantic });
+      const pinnedDup = {
+        ...createMemory7(`the service stores ${dupText} under /var/cache/hippo`, {
+          layer: Layer.Semantic,
+          pinned: true,
+        }),
+        outcomeNegative: 1,
+        strength: 0.4,
+      };
+      const pinnedRows = [pinnedJunk, pinnedFaded, pinnedDup];
+      const rows = [...pinnedRows, plainJunk, plainFaded, keeper];
+      for (const e of [...pinnedRows, plainJunk, plainFaded, { ...keeper, retrievalCount: 2 }]) {
+        writeEntry(root, e);
+      }
+
+      let outcome = 'pinned rows kept';
+      try {
+        await sleepWholeStore(ctxFor(root), { noShare: true });
+
+        const stillPinned = pinnedRows.every((e) => readEntry(root, e.id)?.pinned === true);
+        const autoDeleted = pinnedRows.some((e) => deleteEntry(root, e.id, { automatic: true }));
+        const controlsGone =
+          readEntry(root, plainJunk.id) === null &&
+          readEntry(root, plainFaded.id) === null &&
+          readEntry(root, keeper.id) !== null;
+        if (!stillPinned || autoDeleted) outcome = 'pinned row deleted';
+        else if (!controlsGone) outcome = 'sleep did not run';
+      } finally {
+        for (const e of rows) deleteEntry(root, e.id);
+      }
+      expect(outcome).toBe('pinned rows kept');
+    });
   });
 });
 

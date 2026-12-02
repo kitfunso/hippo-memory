@@ -219,7 +219,7 @@
         "CHANGELOG: A rule you state now replaces an older pinned copy of the same text that has no from-user tag."
       ],
       "state": "proved",
-      "test": "tests/capture/capture-reply-rules.test.ts",
+      "test": "tests/capture/capture-reply-rules-copies.slow.test.ts",
       "plant": "tests/property/plants/D-0021.patch"
     },
     {
@@ -231,7 +231,7 @@
         "CHANGELOG: A rule replaces a stored preference only in that preference's own project."
       ],
       "state": "proved",
-      "test": "tests/capture/capture-reply-rules.test.ts",
+      "test": "tests/capture/capture-reply-rules-copies.slow.test.ts",
       "plant": "tests/property/plants/D-0022.patch"
     },
     {
@@ -322,13 +322,15 @@
     },
     {
       "id": "D-0033",
-      "behaviour": "The store refuses a task snapshot or conflict status outside its list.",
+      "behaviour": "The store refuses a task snapshot status outside its list.",
       "sources": [
         "fe8f7bb45",
         "#1177",
         "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/sessions-conformance.test.ts",
+      "plant": "tests/property/plants/D-0033.patch"
     },
     {
       "id": "D-0034",
@@ -427,7 +429,9 @@
         "#1054",
         "CHANGELOG 3.0.0 Fixed: A graph hop over more than 400 entities now returns at most `limit` relations in total, newest first, not `limit` for each batch of 400."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/graph-reads-conformance.test.ts",
+      "plant": "tests/property/plants/D-0042.patch"
     },
     {
       "id": "D-0043",
@@ -465,7 +469,9 @@
         "#937",
         "CHANGELOG 3.0.0 Security: A member key can only write memories under its own owner."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/remember-owner-caller.server.test.ts",
+      "plant": "tests/property/plants/D-0046.patch"
     },
     {
       "id": "D-0047",
@@ -522,7 +528,9 @@
         "#838",
         "CHANGELOG 2.0.0 Fixed: Resolving a conflict no longer fails when a memory's conflict list is damaged; the other side is still cleaned."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/resolve-conflict.test.ts",
+      "plant": "tests/property/plants/D-0052.patch"
     },
     {
       "id": "D-0053",
@@ -604,7 +612,9 @@
         "#660",
         "CHANGELOG 1.70.0 Fixed: Recall order no longer depends on arrival order when a score is infinite or not a number."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/property-ranking.test.ts",
+      "plant": "tests/property/plants/D-0061.patch"
     },
     {
       "id": "D-0062",
@@ -620,7 +630,9 @@
         "#523",
         "CHANGELOG 1.66.0 Fixed: `decodeVector` no longer throws on a Node `Buffer` that starts at an odd byte offset."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+      "plant": "tests/property/plants/D-0063.patch"
     },
     {
       "id": "D-0064",
@@ -691,7 +703,9 @@
         "#475",
         "CHANGELOG 1.63.0 Fixed: A memory queued twice for a dormant move binds one value per placeholder."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/batch-fts-set-delete.test.ts",
+      "plant": "tests/property/plants/D-0070.patch"
     },
     {
       "id": "D-0071",
@@ -788,7 +802,9 @@
         "#341",
         "CHANGELOG 1.53.0 Fixed: `hippo supersede` keeps the old memory's project and session."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/supersede-provenance.test.ts",
+      "plant": "tests/property/plants/D-0080.patch"
     },
     {
       "id": "D-0081",
@@ -837,7 +853,9 @@
       "id": "D-0085",
       "behaviour": "Derived memories keep the scope of their sources.",
       "sources": ["a55837675", "#247", "CHANGELOG 1.49.0 Security: Derived memories keep the scope of their sources."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/derived-memory-scope.test.ts",
+      "plant": "tests/property/plants/D-0085.patch"
     },
     {
       "id": "D-0086",
@@ -847,7 +865,9 @@
         "#247",
         "CHANGELOG 1.49.0 Security: A private scope written in mixed case (`Slack:Private:C1`) is now hidden everywhere."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/scope-admit-parity.test.ts",
+      "plant": "tests/property/plants/D-0086.patch"
     },
     {
       "id": "D-0087",
@@ -878,7 +898,9 @@
         "#225",
         "CHANGELOG 1.45.0 Fixed: Recall finds the current memory even when its old versions match better."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/recall-superseded-window.test.ts",
+      "plant": "tests/property/plants/D-0090.patch"
     },
     {
       "id": "D-0091",
@@ -906,7 +928,9 @@
       "id": "D-0094",
       "behaviour": "Sleep no longer deletes pinned memories.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: Sleep no longer deletes pinned memories."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0094.patch"
     },
     {
       "id": "D-0095",
@@ -928,7 +952,9 @@
       "id": "D-0097",
       "behaviour": "`remember` honours `defaultHalfLifeDays`.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: `remember` honours `defaultHalfLifeDays`."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/writers-configured-half-life.process.test.ts",
+      "plant": "tests/property/plants/D-0097.patch"
     },
     {
       "id": "D-0098",
@@ -1048,7 +1074,9 @@
       "id": "D-0110",
       "behaviour": "`loadSessionRawMemories` cap returns NEWEST rows.",
       "sources": ["a9f40d2c5", "CHANGELOG 1.6.2 Fixed: `loadSessionRawMemories` cap returns NEWEST rows."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/dag-raw-load-newest-and-session-scope.server.test.ts",
+      "plant": "tests/property/plants/D-0110.patch"
     },
     {
       "id": "D-0111",
@@ -1137,7 +1165,9 @@
         "#16",
         "CHANGELOG 0.36.0 Fixed: api.archiveRaw and api.forget now enforce tenant scope: cross-tenant access returns \"memory not found\" rather than affecting another tenant's row."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-tenant-deny.test.ts",
+      "plant": "tests/property/plants/D-0123.patch"
     },
     {
       "id": "D-0124",
@@ -1159,7 +1189,9 @@
       "id": "D-0126",
       "behaviour": "NULL-kind trigger bypass.",
       "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: NULL-kind trigger bypass."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/memory-envelope-kind-guards.test.ts",
+      "plant": "tests/property/plants/D-0126.patch"
     },
     {
       "id": "D-0127",
@@ -1223,7 +1255,9 @@
       "id": "D-0136",
       "behaviour": "Some memory-row readers treat a blank superseded_by as a live row while recall search and the supersede guard treat it as superseded.",
       "sources": ["e241d7d40", "#1176"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/liveness-agreement.test.ts",
+      "plant": "tests/property/plants/D-0136.patch"
     },
     {
       "id": "D-0137",
@@ -1698,6 +1732,16 @@
       "id": "D-0207",
       "behaviour": "Hook, capture, session, spool, dashboard-url and backup writes make `~/.hippo` or a project `.hippo` with the default mode before the store's first open, so the open-time mode check warns on every later open.",
       "sources": ["f47079ad0", "#1077"],
+      "state": "listed"
+    },
+    {
+      "id": "D-0208",
+      "behaviour": "The store refuses a conflict status outside its list.",
+      "sources": [
+        "fe8f7bb45",
+        "#1177",
+        "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
+      ],
       "state": "listed"
     }
   ],
