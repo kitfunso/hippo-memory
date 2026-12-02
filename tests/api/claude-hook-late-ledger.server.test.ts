@@ -32,19 +32,20 @@ function onWorkersWithBudgetedLedger(root: string): Context {
   const { store } = patientStore(root);
   cleanups.push(() => store.close());
   const ctx = apiCtx(root);
-  const local = ctx.reach?.ledger;
-  if (local === undefined) throw new Error('the store has no ledger');
+  const { reach } = ctx;
+  if (reach?.ledger === undefined) throw new Error('the store has no ledger');
   const ledger = budgetedLedger({ books: store.ledger, reads: store.ledger }, new StoreRuntime(), false);
-  return { ...ctx, store, reach: { ...ctx.reach, ledger: { ...local, ledger } } };
+  return { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
 }
 
 function hookEvents(root: string): string[] {
-  return onDb(root, (db) =>
-    db
-      .prepare("SELECT event FROM token_ledger WHERE surface = 'hook' ORDER BY id")
-      .all()
-      .map((row) => String(row['event'])),
-  );
+  return onDb(root, (db) => {
+    // SAFETY: the SELECT reads one text column, event.
+    const rows = db.prepare("SELECT event FROM token_ledger WHERE surface = 'hook' ORDER BY id").all() as {
+      event: string;
+    }[];
+    return rows.map((row) => row.event);
+  });
 }
 
 describe('a hook turn whose early ledger lookup ran out of time', () => {

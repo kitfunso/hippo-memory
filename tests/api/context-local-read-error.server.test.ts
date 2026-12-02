@@ -28,8 +28,10 @@ function onWorkers(root: string): HippoStore & StoreGroups {
 
 function contextOn(local: HippoStore & StoreGroups, project: string, home: string): Context {
   const ctx = apiCtx(project);
+  const { reach } = ctx;
+  if (reach === undefined) throw new Error('the project store has no reach');
   const global = { root: home, store: onWorkers(home), config: loadConfig(home) };
-  return { ...ctx, store: local, reach: { ...ctx.reach, global } };
+  return { ...ctx, store: local, reach: { ...reach, global } };
 }
 
 describe('context on worker stores', () => {
