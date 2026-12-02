@@ -9,11 +9,13 @@ import { benchPrompts } from './http-prompt-hook-prompts.mjs';
 const USAGE =
   'usage: node benchmarks/speed/http-prompt-hook-pairs.mjs <base repo> <head repo> <stores dir> [pairs] [steady turns]\n' +
   '  Runs http-prompt-hook.mjs on each built repo as adjacent pairs in balanced order (base-head, head-base, ...),\n' +
-  '  one run at a time, and records the CPU load of each run (Windows typeperf). A run with a failed turn or a\n' +
-  '  dropped recall is void, and its pair is left out of the medians. Parity compares every turn (status and\n' +
-  '  reply hash) and the ordered ledger rows of head against base in each pair; base against base across pairs\n' +
-  "  shows how much differs from timing alone. The prompt list is made once, by this checkout's build, and every\n" +
-  '  run reads it, so a change to how a build picks search terms cannot give the two builds different prompts.';
+  '  one run at a time, and records the CPU load of each run (Windows typeperf). A run is void, and its pair is\n' +
+  '  left out of the medians, when a turn failed (the first turn too), a recall failed, or a recall turn took the\n' +
+  '  whole recall budget, since a recall that reaches its deadline pauses recall without a word. Parity compares\n' +
+  '  every turn (status and reply hash) and the ordered token and delivery ledger rows of head against base in\n' +
+  '  each pair; base against base across pairs shows how much differs from timing alone. The prompt list is made\n' +
+  "  once, by this checkout's build, and every run reads it, so a change to how a build picks search terms\n" +
+  '  cannot give the two builds different prompts.';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PHASES = ['steady', 'fresh', 'recallOff'];
 

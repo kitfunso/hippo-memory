@@ -22,21 +22,25 @@ interface Recorded {
 
 interface Verdict {
   readonly failedTurns: number;
+  readonly recallLate?: number;
+  readonly recallBudgetMs?: number;
   readonly void: boolean;
 }
 
 interface ServePlan {
   readonly failFirst?: boolean;
+  readonly slow?: readonly number[];
+  readonly slowMs?: number;
 }
 
-function fakeBuildRun(root: string, plan: ServePlan): Verdict {
+function fakeBuildRun(root: string, plan: ServePlan, env: Readonly<Record<string, string>> = {}): Verdict {
   const repo = fakeBenchRepo(root, 'build', { working: true });
   const bench = join(repo, 'benchmarks', 'speed', 'http-prompt-hook.mjs');
   copyFileSync(BENCH, bench);
   const prompts = join(root, 'prompts.json');
   writeFileSync(prompts, JSON.stringify({ prompts: FAKE_PROMPTS }));
   const ran = spawnSync(process.execPath, [bench, benchStores(root), '2', '--prompts', prompts], {
-    env: { ...process.env, FAKE_SERVE_PLAN: JSON.stringify(plan) },
+    env: { ...process.env, ...env, FAKE_SERVE_PLAN: JSON.stringify(plan) },
     encoding: 'utf8',
     timeout: RUN_MS,
     windowsHide: true,
@@ -76,4 +80,17 @@ describe('http-prompt-hook bench', () => {
   it('voids a run whose first request failed, though a failed reply reads as no context', { timeout: RUN_MS }, () => {
     expect(fakeBuildRun(root, { failFirst: true })).toMatchObject({ failedTurns: 1, void: true });
   });
+
+  it(
+    'voids a run with a recall turn that took the whole recall budget, the one sign of a recall that paused',
+    {
+      timeout: RUN_MS,
+    },
+    () => {
+      const lastRecallOffTurn = 1 + FAKE_PROMPTS.steady.length + FAKE_PROMPTS.fresh.length + 1;
+      const plan = { slow: [2, lastRecallOffTurn], slowMs: 400 };
+      const verdict = fakeBuildRun(root, plan, { HIPPO_PROMPT_RECALL_MS: '200' });
+      expect(verdict).toMatchObject({ failedTurns: 0, recallBudgetMs: 200, recallLate: 1, void: true });
+    },
+  );
 });

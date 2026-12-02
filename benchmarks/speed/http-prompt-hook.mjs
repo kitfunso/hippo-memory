@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { authCreateHookKey } from '../../dist/api/auth/hook-key.js';
+import { PROMPT_RECALL_MS } from '../../dist/api/claude-hook.js';
+import { envPromptRecallMs } from '../../dist/base/util/env.js';
 import { cliApiContext } from '../../dist/surface/cli/api-context.js';
 import { registerWorkspace } from '../../dist/host/workspace-registry.js';
 
@@ -218,9 +220,15 @@ async function promptsOf(promptsFile, steady) {
   return benchPrompts(steady);
 }
 
+function lateRecalls(records, budgetMs) {
+  return records.filter((r) => r.phase !== 'recall-off' && r.ms >= budgetMs).length;
+}
+
 function summary(records, expected, cliHookMs, stderr) {
   const failedTurns = records.filter((r) => r.status !== 200 && r.status !== 204).length;
   const recallFailed = recallFailures(stderr);
+  const recallBudgetMs = envPromptRecallMs() ?? PROMPT_RECALL_MS;
+  const recallLate = lateRecalls(records, recallBudgetMs);
   const by = (phase) => spread(records.filter((r) => r.phase === phase).map((r) => r.ms));
   return {
     parity: true,
@@ -232,7 +240,9 @@ function summary(records, expected, cliHookMs, stderr) {
     recallOff: by('recall-off'),
     failedTurns,
     recallFailed,
-    void: failedTurns > 0 || recallFailed > 0,
+    recallBudgetMs,
+    recallLate,
+    void: failedTurns > 0 || recallFailed > 0 || recallLate > 0,
   };
 }
 
