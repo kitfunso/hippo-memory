@@ -12,7 +12,7 @@ import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { ignoringCodes, PATH_UNREADABLE } from '../base/util/expected-errors.js';
 import { namesProjectsByRemote } from './config-file.js';
 import { originRemoteId, projectFileId, readGitFilePointer } from './project-remote.js';
-import { realpathOrResolve } from './real-path.js';
+import { realpathOfNearest, realpathOrResolve } from './real-path.js';
 import { hippoHomeDir } from './agent-homes.js';
 import { HIPPO_DIR } from '../base/util/agent-homes.js';
 
@@ -202,7 +202,7 @@ export function isInitialized(hippoRoot: string): boolean {
  * stamped with the surrounding repo's name, which would hide the global corpus from every
  * project. */
 export function isGlobalStoreRoot(p: string): boolean {
-  return samePath(realpathOrResolve(path.resolve(p)), realpathOrResolve(hippoHomeDir()));
+  return samePath(realpathOfNearest(p), realpathOfNearest(hippoHomeDir()));
 }
 
 /** Parses a memory's origin from its provenance `source`: `shared:<project>:<ts>` and

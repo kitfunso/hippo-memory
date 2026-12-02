@@ -1,11 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import fs, { copyFileSync, existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { queryObjects } from 'node:v8';
 import { StoreBusyError } from '../../src/base/util/store-blocked.js';
 import { connectWithFacts } from '../../src/db/connect.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
+import { RequestStores } from '../../src/db/request-stores.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { handlesOf } from '../_helpers/env-global-opens.js';
@@ -266,6 +276,72 @@ describe('a sealed read of a closed store', () => {
       syncBuiltinESMExports();
     }
     expect(runs).toBe(2);
+  });
+});
+
+describe('a sealed open on a session that lives across requests', () => {
+  it('reads a store made after the session read it missing, on the next use of that session', () => {
+    const root = makeRoot('sealed-made-later');
+    writeEntry(root, createMemory('a row in a store that is not there yet'));
+    const file = join(root, 'hippo.db');
+    renameSync(file, `${file}.away`);
+    const session = new RequestStores({ runtime: new StoreRuntime({ sealed: true }) });
+    const { on } = handlesOf(root, { session });
+    try {
+      const missing = on(countOn);
+      renameSync(`${file}.away`, file);
+      expect([missing, on(countOn)]).toEqual([0, 1]);
+    } finally {
+      session.close();
+    }
+  });
+
+  it("keeps no connection to a store a writer holds open once a use ends, so the writer's close removes the WAL", () => {
+    const root = makeRoot('sealed-live-closed');
+    const file = join(root, 'hippo.db');
+    const writer = new DatabaseSync(file);
+    const session = new RequestStores({ runtime: new StoreRuntime({ sealed: true }) });
+    try {
+      countOn(writer);
+      expect(existsSync(`${file}-wal`)).toBe(true);
+      handlesOf(root, { session }).on(countOn);
+    } finally {
+      writer.close();
+    }
+    expect([existsSync(`${file}-wal`), existsSync(`${file}-shm`)]).toEqual([false, false]);
+    session.close();
+  });
+
+  it('reads again when the WAL files a live read opened on are gone by the end of the read', async () => {
+    const root = makeRoot('sealed-live-gone');
+    const writer = new DatabaseSync(join(root, 'hippo.db'));
+    countOn(writer);
+    const runtime = new StoreRuntime({ sealed: true });
+    let runs = 0;
+    const count = await runtime.steadyRead(() => {
+      runs += 1;
+      const n = sealedCount(root, runtime);
+      if (runs === 1) writer.close();
+      return n;
+    });
+    expect({ count, runs, wal: existsSync(join(root, 'hippo.db-wal')) }).toEqual({ count: 0, runs: 2, wal: false });
+  });
+
+  it('reads again when the lone -shm of a closing writer is gone by the end of the read', async () => {
+    const root = makeRoot('sealed-lone-shm');
+    const shm = join(root, 'hippo.db-shm');
+    const runtime = new StoreRuntime({ sealed: true });
+    let runs = 0;
+    const count = await runtime.steadyRead(() => {
+      runs += 1;
+      if (runs === 1) writeFileSync(shm, '');
+      try {
+        return sealedCount(root, runtime);
+      } finally {
+        rmSync(shm, { force: true });
+      }
+    });
+    expect({ count, runs }).toEqual({ count: 0, runs: 2 });
   });
 });
 

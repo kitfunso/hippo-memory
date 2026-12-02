@@ -187,10 +187,10 @@ function walReadOnlyStore(hippoRoot: string, busyWaitMs: number): OpenedDb | nul
 const READ_WRITE_GATE = 'read-only-via-read-write';
 const SEALED_BEHIND =
   'has a schema older than this hippo, and a read-only request does not migrate it; run any hippo command there once';
-const snapshots = new WeakSet<DatabaseSyncLike>();
+const sealedHandles = new WeakSet<DatabaseSyncLike>();
 
-export function isSnapshotHandle(db: DatabaseSyncLike): boolean {
-  return snapshots.has(db);
+export function isSealedHandle(db: DatabaseSyncLike): boolean {
+  return sealedHandles.has(db);
 }
 
 interface FileStamp {
@@ -236,6 +236,27 @@ function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
   );
 }
 
+interface SideFiles {
+  readonly wal: FileStamp | undefined;
+  readonly shm: FileStamp | undefined;
+}
+
+function sidesOf(file: string): SideFiles {
+  return { wal: stampOf(`${file}-wal`), shm: stampOf(`${file}-shm`) };
+}
+
+function sameFile(a: FileStamp | undefined, b: FileStamp | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
+function sidesHeld(file: string, before: SideFiles): SnapshotCheck {
+  return () => {
+    const now = sidesOf(file);
+    return sameFile(before.wal, now.wal) && sameFile(before.shm, now.shm);
+  };
+}
+
 function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
 }
@@ -260,11 +281,19 @@ function immutableFileUri(file: string): string {
 }
 
 function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
+  const opened = sealedOpen(hippoRoot, runtime, busyWaitMs);
+  sealedHandles.add(opened.db);
+  return opened;
+}
+
+function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
   const file = getHippoDbPath(hippoRoot);
   const before = stampOf(file);
   if (before === undefined) return emptyReadOnlyStore(busyWaitMs);
-  const live = fs.existsSync(`${file}-wal`);
-  if (live !== fs.existsSync(`${file}-shm`)) throw new StoreBusyError();
+  const sides = sidesOf(file);
+  runtime.noteSnapshot(sidesHeld(file, sides));
+  const live = sides.wal !== undefined;
+  if (live !== (sides.shm !== undefined)) throw new StoreBusyError();
   if (!live) runtime.noteSnapshot(heldStill(file, before));
   const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
@@ -274,7 +303,6 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
     if (live) db.exec(READER_MMAP);
     const facts = currentStoreFacts(db);
     if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
-    if (!live) snapshots.add(db);
     return closeGate(db, facts);
   } catch (error) {
     db.close();

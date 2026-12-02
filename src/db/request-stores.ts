@@ -2,7 +2,7 @@
 // opened lazily and closed with it. A store built with the session hands it to each of its opens.
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { DatabaseSyncLike } from './sqlite.js';
-import { connectWithFacts, isSnapshotHandle, type OpenedDb } from './connect.js';
+import { connectWithFacts, isSealedHandle, type OpenedDb } from './connect.js';
 import { settledStoreFacts } from './migrate.js';
 import { storeKey, type StoreRuntime } from './store-runtime.js';
 
@@ -64,7 +64,7 @@ export class RequestStores {
     // An open nested inside a transaction gets its own connection, which its caller closes.
     if (cached?.isOpen) return connectWithFacts(at, busyWaitMs);
     const opened = this.#borrowed(key) ?? connectWithFacts(at, busyWaitMs);
-    if (isSnapshotHandle(opened.db)) return opened;
+    if (isSealedHandle(opened.db)) return opened;
     this.#handles.set(key, opened.db);
     owners.set(opened.db, this);
     this.runtime?.track(this);
