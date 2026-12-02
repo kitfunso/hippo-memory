@@ -4,3 +4,7 @@
 - **Reader connections map the store file into memory (`mmap_size` 512 MB).** The global recall read on the bench store went from 28.5 ms to about 16 ms. Mapped pages belong to the file, so the readers share them.
 - **The HTTP prompt hook builds its recall context from the pins context, binds only the stores a turn reads, reads the task state once for both branches, starts the global recall read before the task sections load, and reads the last sent block while the branches run.** Turns of one session on one server now run one after another, so the dedupe decision still sees the previous turn's booking.
 - **A store read that overlaps the store's one busy reader waits behind it, and the second reader thread starts beside it.** Before, the read waited for that thread to start, which made the second hook turn on a fresh server take about 500 ms on the bench; it now takes about 50 ms.
+
+### Internal
+
+- **The FTS phrase answers test moved to the slow project.** On the Windows CI runner it took 7.0 s against the 5 s unit limit, so it now lives in `tests/store/fts-phrase-answers.slow.test.ts` with the same name and all 400 prompts.

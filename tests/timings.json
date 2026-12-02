@@ -1077,7 +1077,7 @@
   "tests/store/entry-writes-together.test.ts": 518,
   "tests/store/failure-log-repeat-rate.test.ts": 1827,
   "tests/store/failure-report-parity.test.ts": 490,
-  "tests/store/fts-phrase-answers.test.ts": 2943,
+  "tests/store/fts-phrase-answers.slow.test.ts": 2943,
   "tests/store/fts-phrase-arg-limit.slow.test.ts": 2621,
   "tests/store/fts-phrase-postings.test.ts": 5635,
   "tests/store/fts-phrase-scores.test.ts": 5382,
