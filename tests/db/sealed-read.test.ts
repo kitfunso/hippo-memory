@@ -9,6 +9,7 @@ import fs, {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { queryObjects } from 'node:v8';
@@ -66,6 +67,30 @@ function restoreAfterStatCheck(file: string, from: string): void {
   syncBuiltinESMExports();
 }
 
+function onSideStats(file: string, acts: Readonly<Record<string, () => void>>): void {
+  const real = fs.statSync;
+  const seen = new Map<string, number>();
+  // SAFETY: the stand-in passes every call to the real statSync, and after the nth bigint stat of a side file of `file` runs the act named `<side>#<n>`, such as `-shm#1`.
+  const stand = ((at: fs.PathLike, opts?: fs.StatSyncOptions) => {
+    const stat = real(at, opts);
+    const name = String(at);
+    const side = name.startsWith(`${file}-`) ? name.slice(file.length) : undefined;
+    if (side !== undefined && opts?.bigint === true) {
+      const n = (seen.get(side) ?? 0) + 1;
+      seen.set(side, n);
+      acts[`${side}#${n}`]?.();
+    }
+    return stat;
+  }) as typeof fs.statSync;
+  vi.spyOn(fs, 'statSync').mockImplementation(stand);
+  syncBuiltinESMExports();
+}
+
+function fileMark(file: string): string {
+  const { size, mtimeNs, ctimeNs } = statSync(file, { bigint: true });
+  return `${size} ${mtimeNs} ${ctimeNs} ${createHash('sha256').update(readFileSync(file)).digest('hex')}`;
+}
+
 function plainCount(root: string): number {
   const db = new DatabaseSync(join(root, 'hippo.db'), { readOnly: true });
   try {
@@ -82,6 +107,34 @@ function sealedCount(root: string, runtime: StoreRuntime): number {
   } finally {
     db.close();
   }
+}
+
+async function windowRead(
+  root: string,
+  acts: Readonly<Record<string, () => void>>,
+): Promise<{ count: number; runs: number }> {
+  const runtime = new StoreRuntime({ sealed: true });
+  let runs = 0;
+  onSideStats(join(root, 'hippo.db'), acts);
+  try {
+    const count = await runtime.steadyRead(() => {
+      runs += 1;
+      return sealedCount(root, runtime);
+    });
+    return { count, runs };
+  } finally {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+  }
+}
+
+function heldStore(label: string) {
+  const root = makeRoot(label);
+  writeEntry(root, createMemory('a row read through the window'));
+  const file = join(root, 'hippo.db');
+  const writer = new DatabaseSync(file);
+  countOn(writer);
+  return { file, root, writer };
 }
 
 async function readAndClose(root: string): Promise<void> {
@@ -342,6 +395,60 @@ describe('a sealed open on a session that lives across requests', () => {
       }
     });
     expect({ count, runs }).toEqual({ count: 0, runs: 2 });
+  });
+});
+
+describe("a live sealed open whose store's writer closes after the open checks the WAL files", () => {
+  it('removes the WAL files its own read made, and leaves hippo.db as the writer left it', async () => {
+    const { file, root, writer } = heldStore('sealed-window');
+    let mark = '';
+    const read = await windowRead(root, {
+      '-shm#1': () => {
+        writer.close();
+        mark = fileMark(file);
+      },
+    });
+    const left = { wal: existsSync(`${file}-wal`), shm: existsSync(`${file}-shm`), same: fileMark(file) === mark };
+    expect({ ...read, ...left }).toEqual({ count: 1, runs: 2, wal: false, shm: false, same: true });
+  });
+
+  it('keeps the WAL files of a connection that opens in that window, and commits nothing that connection sees', async () => {
+    const { file, root, writer } = heldStore('sealed-window-held');
+    const holder = new DatabaseSync(file);
+    const version = (): number => Number(holder.prepare('PRAGMA data_version').get()?.['data_version']);
+    let mark = '';
+    let seen = -1;
+    const read = await windowRead(root, {
+      '-shm#1': () => {
+        writer.close();
+        mark = fileMark(file);
+        countOn(holder);
+        seen = version();
+      },
+    });
+    try {
+      const left = { wal: existsSync(`${file}-wal`), same: fileMark(file) === mark, version: version() };
+      expect({ ...read, ...left }).toEqual({ count: 1, runs: 2, wal: true, same: true, version: seen });
+    } finally {
+      holder.close();
+    }
+    expect(existsSync(`${file}-wal`)).toBe(false);
+  });
+
+  it('moves no row into hippo.db that a writer adds in that window and leaves in the WAL', async () => {
+    const { file, root, writer } = heldStore('sealed-window-frames');
+    let mark = '';
+    const read = await windowRead(root, {
+      '-shm#1': () => writer.close(),
+      '-wal#2': () => {
+        const late = new DatabaseSync(file);
+        late.exec("INSERT INTO meta(key, value) VALUES ('window', '1')");
+        late.close();
+        mark = fileMark(file);
+      },
+    });
+    const left = { frames: statSync(`${file}-wal`).size > 0, same: fileMark(file) === mark };
+    expect({ ...read, ...left }).toEqual({ count: 1, runs: 2, frames: true, same: true });
   });
 });
 
