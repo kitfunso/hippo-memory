@@ -219,7 +219,7 @@
         "CHANGELOG: A rule you state now replaces an older pinned copy of the same text that has no from-user tag."
       ],
       "state": "proved",
-      "test": "tests/capture/capture-reply-rules.test.ts",
+      "test": "tests/capture/capture-reply-rules-copies.slow.test.ts",
       "plant": "tests/property/plants/D-0021.patch"
     },
     {
@@ -231,7 +231,7 @@
         "CHANGELOG: A rule replaces a stored preference only in that preference's own project."
       ],
       "state": "proved",
-      "test": "tests/capture/capture-reply-rules.test.ts",
+      "test": "tests/capture/capture-reply-rules-copies.slow.test.ts",
       "plant": "tests/property/plants/D-0022.patch"
     },
     {

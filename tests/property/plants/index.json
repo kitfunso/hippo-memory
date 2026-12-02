@@ -183,7 +183,7 @@
     "id": "D-0021",
     "patch": "tests/property/plants/D-0021.patch",
     "files": ["src/base/memory/rule-replaces.ts"],
-    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "owner": "tests/capture/capture-reply-rules-copies.slow.test.ts",
     "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
     "failure": "to deeply equal { count: 2",
     "build": "none"
@@ -192,7 +192,7 @@
     "id": "D-0022",
     "patch": "tests/property/plants/D-0022.patch",
     "files": ["src/base/memory/rule-replaces.ts"],
-    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "owner": "tests/capture/capture-reply-rules-copies.slow.test.ts",
     "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
     "failure": "to deeply equal { count: 1",
     "build": "none"

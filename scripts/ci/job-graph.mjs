@@ -19,8 +19,10 @@ const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
 const MATRIX_REF = /^\s*matrix((?:\.[\w-]+)+)\s*$/;
 const BY_EVENT =
-  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
-const BY_EVENT_FORM = "${{ fromJSON(github.event_name == '<event>' && '<json>' || '<json>') }}";
+  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*(?:&&\s*github\.base_ref\s*==\s*'((?:[^']|'')*)'\s*)?&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
+const BY_EVENT_FORM =
+  "${{ fromJSON(github.event_name == '<event>' [&& github.base_ref == '<branch>'] && '<json>' || '<json>') }}";
+const PR_BASE = 'master';
 const LITERALS = { true: true, false: false, null: null };
 const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
 const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
@@ -214,7 +216,7 @@ const NO_LIST = Object.freeze({ list: [] });
 function matrixSource(matrix, key, what) {
   const raw = matrix[key];
   const byEvent = Array.isArray(raw) ? null : BY_EVENT.exec(WRAPPED.exec(String(raw))?.[1] ?? '');
-  if (byEvent) return { what, parts: byEvent.slice(1).map((part) => part.replaceAll("''", "'")) };
+  if (byEvent) return { what, parts: byEvent.slice(1).map((part) => part?.replaceAll("''", "'")) };
   if (JSON.stringify(raw).includes('${{')) {
     throw new Error(`${what} holds an expression, and this script reads only a list or ${BY_EVENT_FORM}`);
   }
@@ -224,8 +226,9 @@ function matrixSource(matrix, key, what) {
 
 function matrixList({ what, list, parts }, event) {
   if (!parts) return list;
-  const [on, first, second] = parts;
-  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event ? first : second));
+  const [on, base, first, second] = parts;
+  const baseHolds = base === undefined || base.toLowerCase() === (event === 'pull_request' ? PR_BASE : '');
+  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event && baseHolds ? first : second));
   if (!Array.isArray(decoded)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
   return decoded;
 }
