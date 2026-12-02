@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/remember.ts b/src/api/memories/remember.ts
+index 4e940ec1f..c29f25a6d 100644
+--- a/src/api/memories/remember.ts
++++ b/src/api/memories/remember.ts
+@@ -210,7 +210,7 @@ function prepareRemember(
+       leadIn: lead.leadIn,
+       tags: rowTags,
+       tenantId: ctx.tenantId,
+-      baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
++      baseHalfLifeDays: 7,
+     },
+     ctx.infra.clock(),
+   );

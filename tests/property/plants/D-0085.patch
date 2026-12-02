@@ -1,0 +1,14 @@
+diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
+index 37b4f11b7..06ed17a9c 100644
+--- a/src/base/scope/recall-scope.ts
++++ b/src/base/scope/recall-scope.ts
+@@ -333,7 +333,8 @@ export function recallGrantsOf(actor: ScopeActor): readonly string[] | undefined
+ 
+ /** Scope a derived row keeps from one source: the restricted scope itself, else null. */
+ export function derivationScope(scope: string | null | undefined): string | null {
+-  return isRestrictedScope(scope) ? (scope ?? null) : null;
++  void scope;
++  return null;
+ }
+ 
+ /** The one derivation scope shared by every source, or `{ ok: false }` when two disagree, so the caller skips the

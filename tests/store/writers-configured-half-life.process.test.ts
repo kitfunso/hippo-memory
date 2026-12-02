@@ -314,22 +314,38 @@ describe('writers on a configured default half-life', () => {
 
   it('api.remember starts new memories on arbitrary configured half-lives', async () => {
     const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
-    const gen = both(pick([14, 30, 90, 180, 730, 1095]), both(pick([[], ['error']]), pick(kinds)));
-    await forAll(97, 10, gen, async ([days, [tags, kind]]) => {
+    const tagSets: readonly string[][] = [
+      [],
+      ['error'],
+      ['alpha', 'beta'],
+      ['error', 'alpha', 'beta'],
+      ['alpha', 'error'],
+    ];
+    const gen = both(pick([1, 14, 30, 90, 180, 365, 730, 1095]), both(pick(tagSets), pick(kinds)));
+    await forAll(97, 16, gen, async ([days, [tags, kind]]) => {
       const root = store();
       fs.writeFileSync(
         path.join(root, 'config.json'),
         JSON.stringify({ defaultHalfLifeDays: days, replay: { count: 0 } }),
       );
       const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
-      const result = await api.remember(ctx, {
-        content: `configured default half life probe ${days} days`,
-        kind,
-        tags,
-      });
-      const expected = deriveHalfLife(days, { tags });
-      expect(result.halfLifeDays).toBe(expected);
-      expect(readEntry(root, result.id)?.halfLifeDays).toBe(expected);
+      let outcome = 'configured half-life';
+      try {
+        const result = await api.remember(ctx, {
+          content: `configured default half life probe ${days} days`,
+          kind,
+          tags,
+        });
+        const expected = deriveHalfLife(days, { tags });
+        if (result.halfLifeDays !== expected) outcome = 'returned another half-life';
+        else if (readEntry(root, result.id)?.halfLifeDays !== expected) {
+          outcome = 'stored another half-life';
+        }
+      } finally {
+        await ctx.store.close();
+        fs.rmSync(path.dirname(root), { recursive: true, force: true });
+      }
+      expect(outcome).toBe('configured half-life');
     });
   });
 });

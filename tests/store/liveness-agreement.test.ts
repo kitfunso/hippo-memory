@@ -1,5 +1,6 @@
 // Over one store, every reader answers "is this memory live?" from the same rule: entriesWhere, the context
 // read, recall search, the dashboard and isLiveMemory.
+import { rmSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { supersede } from '../../src/api/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -153,17 +154,17 @@ describe('liveness agreement across readers', () => {
   });
 
   it('all readers and isLiveMemory agree on blank, linked, and null superseded_by rows', async () => {
-    const propRoot = makeRoot('liveness-prop');
-    const reads = sqliteDashboardReads(propRoot);
     const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
-    const links: readonly (string | null)[] = ['', '', '', null, 'mem_other', '   '];
-    const gen = both(pick(links), both(pick(kinds), pick([null, 'team:alpha'])));
-    let seq = 0;
+    const links: readonly (string | number | null)[] = [null, null, '', '', '\t', '0', 0, '   ', 'mem_other'];
+    const gen = both(pick(links), both(pick(kinds), both(pick([null, 'team:alpha']), pick([PROJECT, '']))));
 
-    try {
-      await forAll(136, 16, gen, async ([link, [kind, scope]]) => {
-        const tenant = `t-live-${seq++}`;
-        const entry = { ...row(`prop-${seq}`, { kind, scope }), tenantId: tenant, sourceSessionId: 's-prop' };
+    await forAll(136, 24, gen, async ([link, [kind, [scope, origin]]]) => {
+      const propRoot = makeRoot('liveness-prop');
+      const reads = sqliteDashboardReads(propRoot);
+      const ctx = apiCtx(propRoot, TENANT);
+      let disagreeing: string[] = [];
+      try {
+        const entry = { ...row('prop', { kind, scope, originProject: origin }), sourceSessionId: 's-prop' };
         writeEntry(propRoot, entry);
         if (link !== null) {
           const db = openHippoDb(propRoot);
@@ -173,25 +174,29 @@ describe('liveness agreement across readers', () => {
             closeHippoDb(db);
           }
         }
-
-        const expectedLive = link === null;
-        const entriesRes = await apiCtx(propRoot, tenant).store.entriesWhere(
-          { tenantId: tenant, live: true },
-          { limit: 50 },
-        );
-        const contextRes = loadContextCandidates(propRoot, tenant, { cap: 50, now: new Date(NOW) });
-        const recallRes = loadRecallEntries(propRoot, 'beacon', { tenantId: tenant, includeSuperseded: false });
-        const dashPage = await reads.memoryPage(tenant, EVERY_ROW, NOW);
-        const loaded = readEntry(propRoot, entry.id, tenant);
-
-        expect(entriesRes.entries.some((e) => e.id === entry.id)).toBe(expectedLive);
-        expect(contextRes.some((e) => e.id === entry.id)).toBe(expectedLive);
-        expect(recallRes.some((e) => e.id === entry.id)).toBe(expectedLive);
-        expect((dashPage?.rows ?? []).some((r) => r.id === entry.id)).toBe(expectedLive);
-        expect(loaded !== null && isLiveMemory(loaded)).toBe(expectedLive);
-      });
-    } finally {
-      await reads.close();
-    }
+        const entriesRes = await ctx.store.entriesWhere({ tenantId: TENANT, live: true }, { limit: 50 });
+        const contextRes = loadContextCandidates(propRoot, TENANT, {
+          cap: 50,
+          now: new Date(NOW),
+          project: [PROJECT],
+        });
+        const recallRes = loadRecallEntries(propRoot, 'beacon', { tenantId: TENANT, includeSuperseded: false });
+        const dashPage = await reads.memoryPage(TENANT, { ...EVERY_ROW, origin }, NOW);
+        const loaded = readEntry(propRoot, entry.id, TENANT);
+        const answers: readonly (readonly [string, boolean])[] = [
+          ['entries', entriesRes.entries.some((e) => e.id === entry.id)],
+          ['context', contextRes.some((e) => e.id === entry.id)],
+          ['recall', recallRes.some((e) => e.id === entry.id)],
+          ['dashboard', (dashPage?.rows ?? []).some((r) => r.id === entry.id)],
+          ['isLiveMemory', loaded !== null && isLiveMemory(loaded)],
+        ];
+        disagreeing = answers.filter(([, live]) => live !== (link === null)).map(([name]) => name);
+      } finally {
+        await reads.close();
+        await ctx.store.close();
+        rmSync(propRoot, { recursive: true, force: true });
+      }
+      expect(disagreeing).toEqual([]);
+    });
   });
 });

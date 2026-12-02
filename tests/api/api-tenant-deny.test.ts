@@ -1,6 +1,7 @@
+import { rmSync } from 'node:fs';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { remember, forget, rawArchive } from '../../src/api/index.js';
+import { remember, forget, rawArchive, type Actor } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { both, forAll, pick } from '../_helpers/property.js';
@@ -97,6 +98,8 @@ describe('api tenant deny - rawArchive and forget', () => {
   });
 
   it('denies cross-tenant rawArchive and forget across arbitrary distinct tenants without side effects', async () => {
+    const OWNER = 'person-7';
+    const GRANT = 'slack:private:C9';
     const tenantPairs: readonly (readonly [string, string])[] = [
       ['alpha', 'bravo'],
       ['bravo', 'charlie'],
@@ -104,53 +107,62 @@ describe('api tenant deny - rawArchive and forget', () => {
       ['default', 'alpha'],
     ];
     const kinds: readonly ('raw' | 'distilled')[] = ['raw', 'distilled'];
-    const roles: readonly ('admin' | 'member')[] = ['admin', 'member'];
-    const gen = both(pick(tenantPairs), both(pick(kinds), pick(roles)));
-    let seq = 0;
-
-    await forAll(123, 12, gen, async ([[ownerTenant, attackerTenant], [kind, role]]) => {
-      const created = await remember(apiCtx(home, ownerTenant, { subject: 'cli', role: 'admin' }), {
-        content: `tenant deny canary number ${seq++} for ${ownerTenant}`,
-        kind,
-      });
-      const db = openHippoDb(home);
-      let beforeCounts: [number, number, number];
+    const scopes: readonly (string | undefined)[] = [undefined, GRANT];
+    const callers: readonly Pick<Actor, 'role' | 'owner' | 'scopes'>[] = [
+      { role: 'admin' },
+      { role: 'member' },
+      { role: 'member', owner: OWNER },
+      { role: 'member', owner: OWNER, scopes: [GRANT] },
+      { role: 'admin', owner: OWNER, scopes: [GRANT] },
+    ];
+    const gen = both(pick(tenantPairs), both(pick(kinds), both(pick(scopes), pick(callers))));
+    const snapshot = (root: string, id: string): string => {
+      const db = openHippoDb(root);
       try {
-        beforeCounts = [
-          selectRow<{ c: number }>(db, 'SELECT COUNT(*) AS c FROM memories')?.c ?? -1,
-          selectRow<{ c: number }>(db, 'SELECT COUNT(*) AS c FROM raw_archive')?.c ?? -1,
-          selectRow<{ c: number }>(db, 'SELECT COUNT(*) AS c FROM audit_log')?.c ?? -1,
-        ];
+        return JSON.stringify([
+          selectRow<{ c: number }>(db, 'SELECT COUNT(*) AS c FROM memories')?.c,
+          selectRow<{ c: number }>(db, 'SELECT COUNT(*) AS c FROM raw_archive')?.c,
+          selectRow<{ c: number }>(db, 'SELECT COUNT(*) AS c FROM audit_log')?.c,
+          selectRow<{ tenant_id: string; kind: string; scope: string | null; owner: string | null }>(
+            db,
+            'SELECT tenant_id, kind, scope, owner FROM memories WHERE id = ?',
+            id,
+          ),
+        ]);
       } finally {
         closeHippoDb(db);
       }
+    };
 
-      const attackerCtx = apiCtx(home, attackerTenant, { subject: `api_key:${attackerTenant}`, role });
-      if (kind === 'raw') {
-        await expect(rawArchive(attackerCtx, created.id, 'cross-tenant probe')).rejects.toThrow(
-          /memory not found/i,
-        );
-      } else {
-        await expect(forget(attackerCtx, created.id)).rejects.toThrow(/memory not found/i);
-      }
-
-      const checkDb = openHippoDb(home);
+    await forAll(123, 24, gen, async ([[ownerTenant, attackerTenant], [kind, [scope, caller]]]) => {
+      const root = makeRoot('tenant-deny-prop');
+      const ownerCtx = apiCtx(root, ownerTenant, { subject: 'cli', role: 'admin' });
+      const attackerCtx = apiCtx(root, attackerTenant, { subject: `api_key:${attackerTenant}`, ...caller });
+      let refused = false;
+      let before = '';
+      let after = '';
       try {
-        const afterCounts: [number, number, number] = [
-          selectRow<{ c: number }>(checkDb, 'SELECT COUNT(*) AS c FROM memories')?.c ?? -1,
-          selectRow<{ c: number }>(checkDb, 'SELECT COUNT(*) AS c FROM raw_archive')?.c ?? -1,
-          selectRow<{ c: number }>(checkDb, 'SELECT COUNT(*) AS c FROM audit_log')?.c ?? -1,
-        ];
-        expect(afterCounts).toEqual(beforeCounts);
-        const row = selectRow<{ tenant_id: string; kind: string }>(
-          checkDb,
-          'SELECT tenant_id, kind FROM memories WHERE id = ?',
-          created.id,
+        const created = await remember(ownerCtx, {
+          content: `tenant deny canary for ${ownerTenant}`,
+          kind,
+          owner: OWNER,
+          scope,
+        });
+        before = snapshot(root, created.id);
+        refused = await (
+          kind === 'raw' ? rawArchive(attackerCtx, created.id, 'cross-tenant probe') : forget(attackerCtx, created.id)
+        ).then(
+          () => false,
+          (thrown: Error) => /memory not found/i.test(thrown.message),
         );
-        expect(row).toEqual({ tenant_id: ownerTenant, kind });
+        after = snapshot(root, created.id);
       } finally {
-        closeHippoDb(checkDb);
+        await ownerCtx.store.close();
+        await attackerCtx.store.close();
+        rmSync(root, { recursive: true, force: true });
       }
+      const outcome = refused && before !== '' && after === before ? 'not found, no change' : 'changed or wrong error';
+      expect(outcome).toBe('not found, no change');
     });
   });
 });

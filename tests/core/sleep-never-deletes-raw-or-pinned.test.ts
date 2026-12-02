@@ -180,14 +180,32 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
   });
 
   it('keeps arbitrary pinned junk and duplicate rows across sleepWholeStore and automatic delete', async () => {
-    const gen = both(
-      pick(['nope', 'wait', 'tbd!', 'done']),
-      both(pick(['cache fact alpha', 'token rule beta']), pick([false, true])),
-    );
-    await forAll(94, 8, gen, async ([junkText, [dupText, mvEnabled]]) => {
+    const junkTexts: readonly string[] = [
+      'nope',
+      'wait',
+      'tbd!',
+      'done',
+      'bump to v1.2.3 for the release',
+      'Merge branch main into dev',
+      'WIP: rework the cache layer',
+      'chore: release 4.5.6 candidate',
+    ];
+    const gen = both(pick(junkTexts), both(pick(['cache fact alpha', 'token rule beta']), pick([false, true])));
+    const longAgo = new Date(Date.now() - 400 * DAY_MS).toISOString();
+    await forAll(94, 16, gen, async ([junkText, [dupText, mvEnabled]]) => {
       const root = newRoot(JSON.stringify({ memoryValue: { enabled: mvEnabled }, dormant: { enabled: false } }));
       const pinnedJunk = createMemory7(junkText, { pinned: true });
       const plainJunk = createMemory7(`${junkText}.`);
+      const pinnedFaded = {
+        ...createMemory7('the staging database restores nightly from the eu bucket', { pinned: true }),
+        created: longAgo,
+        lastRetrieved: longAgo,
+      };
+      const plainFaded = {
+        ...createMemory7('invoice exports run on the first monday of every month'),
+        created: longAgo,
+        lastRetrieved: longAgo,
+      };
       const keeper = createMemory7(`the service stores ${dupText} under /var/cache/hippo`, { layer: Layer.Semantic });
       const pinnedDup = {
         ...createMemory7(`the service stores ${dupText} under /var/cache/hippo`, {
@@ -197,18 +215,23 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         outcomeNegative: 1,
         strength: 0.4,
       };
-      for (const e of [pinnedJunk, plainJunk, { ...keeper, retrievalCount: 2 }, pinnedDup]) {
+      const pinnedRows = [pinnedJunk, pinnedFaded, pinnedDup];
+      for (const e of [...pinnedRows, plainJunk, plainFaded, { ...keeper, retrievalCount: 2 }]) {
         writeEntry(root, e);
       }
 
       await sleepWholeStore(ctxFor(root), { noShare: true });
 
-      expect(readEntry(root, pinnedJunk.id)?.pinned).toBe(true);
-      expect(readEntry(root, pinnedDup.id)?.pinned).toBe(true);
-      expect(readEntry(root, keeper.id)).not.toBeNull();
-      expect(readEntry(root, plainJunk.id)).toBeNull();
-      expect(deleteEntry(root, pinnedDup.id, { automatic: true })).toBe(false);
-      expect(readEntry(root, pinnedDup.id)?.pinned).toBe(true);
+      const stillPinned = pinnedRows.every((e) => readEntry(root, e.id)?.pinned === true);
+      const autoDeleted = pinnedRows.some((e) => deleteEntry(root, e.id, { automatic: true }));
+      const controlsGone =
+        readEntry(root, plainJunk.id) === null &&
+        readEntry(root, plainFaded.id) === null &&
+        readEntry(root, keeper.id) !== null;
+      let outcome = 'pinned rows kept';
+      if (!stillPinned || autoDeleted) outcome = 'pinned row deleted';
+      else if (!controlsGone) outcome = 'sleep did not run';
+      expect(outcome).toBe('pinned rows kept');
     });
   });
 });

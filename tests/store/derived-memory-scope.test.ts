@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
+import { openHippoDb, closeHippoDb, RequestStores } from '../../src/db/index.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -17,10 +17,14 @@ import { derivationScope, commonDerivationScope } from '../../src/base/scope/rec
 import { placeholders } from '../../src/db/sql.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { loadAllEntries, appendSessionEvent } from '../_helpers/root-forms.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { saveProjectBrief } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { initStore, loadAllEntriesIn, writeEntryIn } from '../../src/store/sqlite/fixtures.js';
+import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { sqliteStore as directSqliteStore } from '../../src/store/sqlite/store.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { both, forAll, pick } from '../_helpers/property.js';
 
@@ -381,72 +385,102 @@ describe('assembleBriefFromReceipts excludes restricted receipts', () => {
 
 describe('derived memory scope properties', () => {
   it('consolidate merge and dedupe partition arbitrary restricted scopes from public rows', async () => {
-    const gen = both(
-      pick(['slack:private:C1', 'jira:private:P9', 'Slack:Private:C2', 'unknown:legacy']),
-      both(
-        pick([null, 'github:public:org/repo', 'team:eng']),
-        pick(['certificates', 'pipelines', 'rollbacks', 'snapshots']),
-      ),
-    );
-    await forAll(85, 8, gen, async ([restricted, [pubScope, topic]]) => {
-      const home = makeRoot('derived-scope-prop');
-      writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
-      const base = `rotate the staging ${topic} keys before expiry`;
-      const p1 = createMemory(base, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        layer: Layer.Episodic,
-        scope: restricted,
-      });
-      const p2 = createMemory(`${base} privmark-${topic} notify oncall`, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        layer: Layer.Episodic,
-        scope: restricted,
-      });
-      const u1 = createMemory(base, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        layer: Layer.Episodic,
-        scope: pubScope,
-      });
-      const u2 = createMemory(`${base} pubmark-${topic} inform channel`, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        layer: Layer.Episodic,
-        scope: pubScope,
-      });
-      const dupText = `verify the ${topic} backup digest weekly`;
-      const dupPriv = createMemory(dupText, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        layer: Layer.Semantic,
-        scope: restricted,
-      });
-      const dupPub = createMemory(dupText, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        layer: Layer.Semantic,
-        scope: pubScope,
-      });
-      writeEntry(home, p1);
-      writeEntry(home, p2);
-      writeEntry(home, u1);
-      writeEntry(home, u2);
-      writeEntry(home, { ...dupPriv, strength: 0.9 });
-      writeEntry(home, { ...dupPub, strength: 0.1 });
+    const restrictedChoices: readonly string[] = [
+      'slack:private:C1',
+      'jira:private:P9',
+      'Slack:Private:C2',
+      'unknown:legacy',
+      'quarantine:private:unscoped',
+      'quarantine:private:team:eng',
+      'Quarantine:Private:C9',
+      'personal:private:alice',
+      'Personal:Private:bob',
+      'team:private:a%b',
+      'team:private:a_b',
+      'Slack:Private:%_1',
+    ];
+    const openChoices: readonly (string | null)[] = [
+      null,
+      '',
+      '   ',
+      'github:public:org/repo',
+      'team:eng',
+      'team:a%b_c',
+    ];
+    const topicChoices: readonly string[] = ['certificates', 'pipelines', 'rollbacks', 'snapshots'];
+    const gen = both(pick(restrictedChoices), both(pick(openChoices), pick(topicChoices)));
+    await forAll(85, 16, gen, async ([restricted, [pubScope, topic]]) => {
+      const home = makeRoot('derived-scope-prop', { init: false });
+      const session = new RequestStores();
+      const files = storeFilesOf(home, { session });
+      try {
+        initStore(home, { session });
+        writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+        const base = `rotate the staging ${topic} keys before expiry`;
+        const p1 = createMemory(base, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: restricted,
+        });
+        const p2 = createMemory(`${base} privmark-${topic} notify oncall`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: restricted,
+        });
+        const u1 = createMemory(base, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: pubScope,
+        });
+        const u2 = createMemory(`${base} pubmark-${topic} inform channel`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: pubScope,
+        });
+        const dupText = `verify the ${topic} backup digest weekly`;
+        const dupPriv = createMemory(dupText, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Semantic,
+          scope: restricted,
+        });
+        const dupPub = createMemory(dupText, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Semantic,
+          scope: pubScope,
+        });
+        writeEntryIn(files, p1);
+        writeEntryIn(files, p2);
+        writeEntryIn(files, u1);
+        writeEntryIn(files, u2);
+        writeEntryIn(files, { ...dupPriv, strength: 0.9 });
+        writeEntryIn(files, { ...dupPub, strength: 0.1 });
 
-      const merged = await consolidate(home, { dryRun: false });
-      expect(merged.merged).toBe(4);
-      expect(merged.semanticCreated).toBe(2);
-      const semantics = loadAllEntries(home, 'default').filter(
-        (e) => e.layer === Layer.Semantic && e.source === 'consolidation',
-      );
-      expect(semantics).toHaveLength(2);
-      const privOut = semantics.find((s) => s.scope === restricted);
-      const pubOut = semantics.find((s) => s.scope === null);
-      expect(privOut?.content).toContain(`privmark-${topic}`);
-      expect(privOut?.content).not.toContain(`pubmark-${topic}`);
-      expect(pubOut?.content).toContain(`pubmark-${topic}`);
-      expect(pubOut?.content).not.toContain(`privmark-${topic}`);
-
-      const deduped = await deduplicateStore(sqliteStore(home));
-      expect(deduped.removed).toBe(0);
-      expect(loadAllEntries(home, 'default').filter((e) => e.content === dupText)).toHaveLength(2);
+        const merged = await consolidate(home, { dryRun: false });
+        const semantics = loadAllEntriesIn(files).filter(
+          (e) => e.layer === Layer.Semantic && e.source === 'consolidation',
+        );
+        const privOut = semantics.find((s) => s.scope === restricted);
+        const pubOut = semantics.find((s) => s.scope === null);
+        const deduped = await deduplicateStore(directSqliteStore(home, { session }));
+        const remainingDups = loadAllEntriesIn(files).filter((e) => e.content === dupText).length;
+        const outcome = {
+          split:
+            merged.merged === 4 &&
+            merged.semanticCreated === 2 &&
+            semantics.length === 2 &&
+            privOut !== undefined &&
+            pubOut !== undefined &&
+            privOut.content.includes(`privmark-${topic}`) &&
+            !privOut.content.includes(`pubmark-${topic}`) &&
+            pubOut.content.includes(`pubmark-${topic}`) &&
+            !pubOut.content.includes(`privmark-${topic}`),
+          dedupe: deduped.removed === 0 && remainingDups === 2 ? 'kept both' : 'lost a copy',
+        };
+        expect(outcome).toEqual({ split: true, dedupe: 'kept both' });
+      } finally {
+        session.close();
+        removeDir(home);
+      }
     });
   });
 });

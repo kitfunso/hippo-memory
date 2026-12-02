@@ -1,0 +1,26 @@
+diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
+index a545bb6a4..b2288809e 100644
+--- a/src/store/sqlite/entries/entry-writes.ts
++++ b/src/store/sqlite/entries/entry-writes.ts
+@@ -511,8 +511,9 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
+         forget: (db, removal) => {
+           withWriteScope(db, 'forget_in_reach', () => {
+             assertMayChange(db, removal, removal.id);
+-            const { id, tenantId, actor } = removal;
+-            if (!deleteEntryCore(db, id, tenantId, { actor })) throw notFound(id);
++            const { id, actor } = removal;
++            const rowTenant = readMemoryReach(db, id)?.tenantId ?? removal.tenantId;
++            if (!deleteEntryCore(db, id, rowTenant, { actor })) throw notFound(id);
+           });
+           const purge = { id: removal.id, isRaw: false, logPrefix: 'deleteEntry' };
+           purgeMirrorBestEffort(files.hippoRoot, purge);
+@@ -595,8 +596,7 @@ function notFound(id: string): NotFoundError {
+  * about it. */
+ function assertMayChange(db: DatabaseSyncLike, target: EntryTarget, id: string): void {
+   const reach = readMemoryReach(db, id);
+-  const own = reach?.tenantId === target.tenantId ? reach : undefined;
+-  assertWriteRight(targetReader(target), own, id, memoryNotFoundText(id));
++  assertWriteRight(targetReader(target), reach, id, memoryNotFoundText(id));
+ }
+ 
+ /** The refusal row lands after `write` has rolled back, in a fresh implicit transaction the
