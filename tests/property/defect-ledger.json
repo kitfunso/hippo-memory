@@ -802,7 +802,9 @@
         "#341",
         "CHANGELOG 1.53.0 Fixed: `hippo supersede` keeps the old memory's project and session."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/supersede-provenance.test.ts",
+      "plant": "tests/property/plants/D-0080.patch"
     },
     {
       "id": "D-0081",
@@ -851,7 +853,9 @@
       "id": "D-0085",
       "behaviour": "Derived memories keep the scope of their sources.",
       "sources": ["a55837675", "#247", "CHANGELOG 1.49.0 Security: Derived memories keep the scope of their sources."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/derived-memory-scope.test.ts",
+      "plant": "tests/property/plants/D-0085.patch"
     },
     {
       "id": "D-0086",
@@ -861,7 +865,9 @@
         "#247",
         "CHANGELOG 1.49.0 Security: A private scope written in mixed case (`Slack:Private:C1`) is now hidden everywhere."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/scope-admit-parity.test.ts",
+      "plant": "tests/property/plants/D-0086.patch"
     },
     {
       "id": "D-0087",
@@ -892,7 +898,9 @@
         "#225",
         "CHANGELOG 1.45.0 Fixed: Recall finds the current memory even when its old versions match better."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/recall-superseded-window.test.ts",
+      "plant": "tests/property/plants/D-0090.patch"
     },
     {
       "id": "D-0091",
@@ -920,7 +928,9 @@
       "id": "D-0094",
       "behaviour": "Sleep no longer deletes pinned memories.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: Sleep no longer deletes pinned memories."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0094.patch"
     },
     {
       "id": "D-0095",
@@ -942,7 +952,9 @@
       "id": "D-0097",
       "behaviour": "`remember` honours `defaultHalfLifeDays`.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: `remember` honours `defaultHalfLifeDays`."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/writers-configured-half-life.process.test.ts",
+      "plant": "tests/property/plants/D-0097.patch"
     },
     {
       "id": "D-0098",
@@ -1062,7 +1074,9 @@
       "id": "D-0110",
       "behaviour": "`loadSessionRawMemories` cap returns NEWEST rows.",
       "sources": ["a9f40d2c5", "CHANGELOG 1.6.2 Fixed: `loadSessionRawMemories` cap returns NEWEST rows."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/dag-raw-load-newest-and-session-scope.server.test.ts",
+      "plant": "tests/property/plants/D-0110.patch"
     },
     {
       "id": "D-0111",
@@ -1151,7 +1165,9 @@
         "#16",
         "CHANGELOG 0.36.0 Fixed: api.archiveRaw and api.forget now enforce tenant scope: cross-tenant access returns \"memory not found\" rather than affecting another tenant's row."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-tenant-deny.test.ts",
+      "plant": "tests/property/plants/D-0123.patch"
     },
     {
       "id": "D-0124",
@@ -1173,7 +1189,9 @@
       "id": "D-0126",
       "behaviour": "NULL-kind trigger bypass.",
       "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: NULL-kind trigger bypass."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/memory-envelope-kind-guards.test.ts",
+      "plant": "tests/property/plants/D-0126.patch"
     },
     {
       "id": "D-0127",
@@ -1237,7 +1255,9 @@
       "id": "D-0136",
       "behaviour": "Some memory-row readers treat a blank superseded_by as a live row while recall search and the supersede guard treat it as superseded.",
       "sources": ["e241d7d40", "#1176"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/liveness-agreement.test.ts",
+      "plant": "tests/property/plants/D-0136.patch"
     },
     {
       "id": "D-0137",
