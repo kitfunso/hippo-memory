@@ -153,4 +153,4 @@ set up hippo with your agent Install hippo-memory for me by following https://gi
 or by handnpm install -g hippo-memoryCopy the install command
 then, in your projecthippo initCopy the init command
 Read llms-install.md View on GitHub
-hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Enterprise llms-install.md MIT licence Privacy Terms Refunds hippo-memory N built by kitfunso

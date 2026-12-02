@@ -31,4 +31,4 @@ Hippo runs where your code runs. We never host your memories, and the licence ke
 N Measured on your own work
 Every pilot runs a holdout: a random share of sessions works without memory, and the report compares cost per merged PR and repeat mistakes between the two groups. You see the numbers before you commit to a year.
 Book a N-day pilot Security policy (opens in new tab)
-hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Enterprise llms-install.md MIT licence Privacy Terms Refunds hippo-memory N built by kitfunso

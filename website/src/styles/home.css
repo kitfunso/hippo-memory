@@ -26,6 +26,14 @@ h2.big{font:400 clamp(34px,4.4vw,58px)/1.02 var(--display);letter-spacing:-.015e
 .ptop{padding:clamp(150px,15vw,200px) 0 clamp(64px,8vw,104px)}
 .ptop h1{font:400 clamp(44px,5.6vw,76px)/1.02 var(--display);letter-spacing:-.015em;max-width:20ch;text-wrap:balance}
 .ptop h1::after{content:"";display:block;width:54px;height:3px;margin-top:28px;background:var(--bar)}
+.legal{max-width:70ch}
+.legal h2{font:400 clamp(26px,2.6vw,34px)/1.1 var(--display);letter-spacing:-.01em;margin-top:56px;scroll-margin-top:110px}
+.legal h2:first-child{margin-top:0}
+.legal p,.legal ul{margin-top:16px;color:var(--soft);font-size:17px;line-height:1.7}
+.legal ul{padding-left:1.2em}
+.legal li+li{margin-top:8px}
+.legal a{color:var(--fg);text-underline-offset:3px}
+.legal a:hover{color:var(--amber)}
 p code,li code,dd code,figcaption code{font-size:.88em;color:#fff;background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;font:600 15px/1 var(--body);text-decoration:none;cursor:pointer;border:1px solid transparent;transition:transform .15s,background .15s,border-color .15s}
 .btn:active{transform:translateY(1px)}

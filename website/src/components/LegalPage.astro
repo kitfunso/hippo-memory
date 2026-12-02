@@ -1,0 +1,36 @@
+---
+import Lagoon from '../layouts/Lagoon.astro';
+import { company, registeredOffice } from '../content/legal';
+
+interface Props {
+  title: string;
+  heading: string;
+  description: string;
+  crumb: string;
+}
+const { title, heading, description, crumb } = Astro.props;
+const office = registeredOffice();
+---
+
+<Lagoon title={title} description={description} crumb={crumb}>
+  <main id="main">
+    <section class="ptop">
+      <div class="wrap">
+        <h1>{heading}</h1>
+        <p class="lede">Last updated {company.updated}.</p>
+      </div>
+    </section>
+    <section class="sec alt legal-sec">
+      <div class="wrap">
+        <div class="legal">
+          <slot />
+          <h2 id="company">The company</h2>
+          <p>
+            {company.name} is registered in {company.registeredIn}, company number {company.number}. Registered office: {office}. Email:
+            <a href={`mailto:${company.email}`}>{company.email}</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+</Lagoon>

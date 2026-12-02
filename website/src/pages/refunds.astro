@@ -1,0 +1,34 @@
+---
+import LegalPage from '../components/LegalPage.astro';
+import { company } from '../content/legal';
+
+const mail = `mailto:${company.email}`;
+---
+
+<LegalPage
+  title="Refund policy | hippo"
+  heading="Refund policy"
+  description={`Ask for a full refund within ${company.refundDays} days of any hippo payment, for any reason, through Paddle or by email.`}
+  crumb="Refunds"
+>
+  <h2 id="window">{company.refundDays} days, for any reason</h2>
+  <p>You can ask for a full refund within {company.refundDays} days of any payment for hippo, including a renewal payment, for any reason.</p>
+
+  <h2 id="how">How to ask</h2>
+  <ul>
+    <li>Go to <a href={company.paddleOrders}>paddle.net</a>, find your order with the email address you used, and ask for a refund.</li>
+    <li>Or email <a href={mail}>{company.email}</a> with your order number, and we ask Paddle to refund you.</li>
+  </ul>
+  <p>
+    Paddle.com is the merchant of record, so Paddle pays the refund to the card or account you paid with. The <a href={company.paddleRefunds}>Paddle refund policy</a> also applies.
+  </p>
+
+  <h2 id="licence">What happens to the licence</h2>
+  <p>When a payment is refunded, the licence for that payment ends on the day of the refund.</p>
+
+  <h2 id="cancel">To stop a renewal</h2>
+  <p>Cancel the subscription through the link in your Paddle receipt, or at paddle.net. Your licence runs to the end of the year you paid for.</p>
+
+  <h2 id="invoices">Orders by invoice</h2>
+  <p>This policy covers orders through Paddle. An Enterprise plan or a pilot paid by invoice follows its own signed order form.</p>
+</LegalPage>

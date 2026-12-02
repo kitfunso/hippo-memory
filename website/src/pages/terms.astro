@@ -1,0 +1,73 @@
+---
+import LegalPage from '../components/LegalPage.astro';
+import { company } from '../content/legal';
+
+const mail = `mailto:${company.email}`;
+---
+
+<LegalPage
+  title="Terms | hippo"
+  heading="Terms"
+  description="The terms for using hippo-memory.com and for buying hippo Team, with Paddle as the merchant of record."
+  crumb="Terms"
+>
+  <h2 id="who">Who we are</h2>
+  <p>
+    These terms are between you and {company.name} ("we"). Email us at <a href={mail}>{company.email}</a>.
+  </p>
+
+  <h2 id="accept">Accepting these terms</h2>
+  <p>When you use this site, you accept these terms. If you do not accept them, do not use the site.</p>
+
+  <h2 id="open-source">The open-source software</h2>
+  <p>
+    hippo-memory is free software under the <a href="https://github.com/kitfunso/hippo-memory/blob/master/LICENSE">MIT licence</a>. The MIT licence, not these terms, sets your rights to use, copy, change and share that code.
+  </p>
+
+  <h2 id="buying">Buying hippo Team</h2>
+  <p>
+    Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle handles payment, tax, invoices, renewals and cancellations under the <a href={company.paddleBuyerTerms}>Paddle buyer terms</a>.
+  </p>
+  <p>
+    The <a href={company.teamTerms}>hippo Team terms of purchase</a> apply to each Team order. Enterprise plans and pilots are sold by invoice under a signed order form.
+  </p>
+
+  <h2 id="refunds">Refunds</h2>
+  <p>You can ask for a refund within {company.refundDays} days of any payment, for any reason. The <a href="/refunds/">refund policy</a> tells you how.</p>
+
+  <h2 id="use">Fair use</h2>
+  <p>You must not:</p>
+  <ul>
+    <li>use the site or the software to break the law;</li>
+    <li>commit fraud or send spam;</li>
+    <li>infringe the intellectual property of anyone;</li>
+    <li>attack or probe our systems, add malware, or scrape the site in a way that harms it;</li>
+    <li>share a licence key outside the business that bought it.</li>
+  </ul>
+
+  <h2 id="ownership">Who owns what</h2>
+  <p>
+    We and our licensors own this site, the hippo name and logo, and hippo-enterprise. A paid licence gives you the right to use hippo-enterprise. It does not transfer ownership. The MIT licence covers the open-source core.
+  </p>
+
+  <h2 id="service">Service</h2>
+  <p>
+    We work to keep the site and the downloads available, but we do not promise that they will be free of interruptions or errors. The content of this site is general information.
+  </p>
+
+  <h2 id="suspension">Suspension and ending</h2>
+  <p>
+    We can suspend or end your access, or a licence, if you materially break these terms or the terms of purchase, if you do not pay, if your use puts our systems or other users at risk of fraud or attack, or if you break these terms again and again.
+  </p>
+
+  <h2 id="liability">Liability</h2>
+  <p>
+    Nothing in these terms limits liability that the law does not let us limit, such as liability for death or personal injury caused by negligence, or for fraud. For a paid licence, the liability terms in the terms of purchase apply.
+  </p>
+
+  <h2 id="law">Law</h2>
+  <p>The law of England and Wales governs these terms, and the courts of England and Wales have exclusive jurisdiction.</p>
+
+  <h2 id="changes">Changes</h2>
+  <p>When these terms change, we post the new version here and change the date at the top. A change does not alter a paid term that is already running.</p>
+</LegalPage>

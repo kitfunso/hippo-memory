@@ -1,0 +1,77 @@
+---
+import LegalPage from '../components/LegalPage.astro';
+import { company } from '../content/legal';
+
+const mail = `mailto:${company.email}`;
+---
+
+<LegalPage
+  title="Privacy notice | hippo"
+  heading="Privacy notice"
+  description="What hippo-memory.com and the hippo Team checkout collect, why, who we share it with, how long we keep it, and your rights under UK data protection law."
+  crumb="Privacy"
+>
+  <h2 id="who">Who we are</h2>
+  <p>
+    {company.name} runs hippo-memory.com and sells hippo Team. We are the controller of the personal data on this page. To ask about your data, email
+    <a href={mail}>{company.email}</a>.
+  </p>
+
+  <h2 id="software">The hippo software</h2>
+  <p>
+    Hippo runs on your own machine or your own servers. We never receive your memories. The software sends nothing to us. It connects only to the services you set it up to use, such as a model provider or the Slack and GitHub connectors. The hippo Team licence key is checked offline.
+  </p>
+
+  <h2 id="website">This website</h2>
+  <p>
+    hippo-memory.com sets no cookies. We count page views with Cloudflare Web Analytics, which uses no cookies and, as Cloudflare states, collects no personal data from visitors. Cloudflare hosts the site. To send each page, Cloudflare's servers handle your IP address and browser details, and Cloudflare keeps security logs under its own privacy policy.
+  </p>
+
+  <h2 id="email">When you email us</h2>
+  <p>
+    We get your name, your email address and what you write. We use them to answer you. Our legal basis is our legitimate interest in answering messages, or steps you ask for before a contract. Email to {company.email} goes through Cloudflare Email Routing to our Google mailbox.
+  </p>
+
+  <h2 id="buying">When you buy hippo Team</h2>
+  <p>
+    Paddle.com Market Limited runs the checkout and is the merchant of record. Paddle collects your payment details, billing address and tax details under the <a href={company.paddlePrivacy}>Paddle privacy notice</a>. We never see your card number.
+  </p>
+  <p>
+    From Paddle we receive your email address, your business name, the number of seats, and the order and subscription numbers. We use them to make your licence key, email it to you, send a new key at renewal or after a seat change, and answer support questions. Our legal basis is the contract with you. The licence key holds your business name, the seat count and its dates, so anyone who has the key can read them.
+  </p>
+
+  <h2 id="sharing">Who we share data with</h2>
+  <ul>
+    <li>Paddle: payments, tax, invoices, renewals and refunds.</li>
+    <li>Cloudflare: hosting, page counts, email routing, licence emails and our order records.</li>
+    <li>Google: our email inbox.</li>
+    <li>Our accountants and lawyers, when they need it to advise us.</li>
+    <li>Authorities, when the law requires it.</li>
+  </ul>
+  <p>We do not sell personal data.</p>
+
+  <h2 id="transfers">Transfers outside the UK</h2>
+  <p>
+    Cloudflare and Google can handle data outside the UK, including in the United States. Those transfers rely on the UK Extension to the EU-US Data Privacy Framework, or on standard contract clauses with the UK Addendum, as set out in each provider's data processing terms.
+  </p>
+
+  <h2 id="retention">How long we keep data</h2>
+  <ul>
+    <li>Emails: up to two years after the last message, unless an order needs them for longer.</li>
+    <li>Order records: six years after the end of the financial year of the order, because HMRC asks companies to keep records that long.</li>
+    <li>Page counts: Cloudflare keeps totals. We hold no data about single visitors.</li>
+  </ul>
+
+  <h2 id="rights">Your rights</h2>
+  <p>
+    Under UK data protection law you can ask us to give you a copy of your data, correct it, delete it, limit how we use it, or send it to you or to another company in a common format. You can object when we rely on our legitimate interests. Where we rely on your consent, you can withdraw it at any time. Email <a href={mail}>{company.email}</a> and we answer within one month. You can also complain to the <a href={company.ico}>Information Commissioner's Office</a>.
+  </p>
+
+  <h2 id="security">Security</h2>
+  <p>
+    We collect only the data on this page. Only our director can open the order records and the email inbox. The site and the checkout use HTTPS for all traffic.
+  </p>
+
+  <h2 id="changes">Changes</h2>
+  <p>When this notice changes, we post the new version here and change the date at the top.</p>
+</LegalPage>
