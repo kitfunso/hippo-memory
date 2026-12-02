@@ -271,7 +271,7 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
     if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
-    db.exec(READER_MMAP);
+    if (live) db.exec(READER_MMAP);
     const facts = currentStoreFacts(db);
     if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
     if (!live) snapshots.add(db);
