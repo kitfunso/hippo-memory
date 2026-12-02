@@ -34,6 +34,8 @@
 
 - **A sealed read also compares the database header fields SQLite reports: schema cookie, user version, page count, free page count and application id.** It reads them through SQLite only, so it never opens `hippo.db` with a second file descriptor that could drop SQLite's POSIX locks. A same-size backup restored in place with every file time kept no longer reads as the store that was there before.
 
+- **A sealed read reads again when its last header probe fails because the store file changed after the stat check.** Before, a restore that began in that gap ended the read with `file is not a database`. A probe that fails on an unchanged file still reports its error.
+
 - **The prompt hook route reads `workspaces.json` on each turn.** Before, a same-size rewrite that kept the file time left a removed project listed until the server restarted.
 
 - **A rate-limited read-only prompt turn makes the server hold no new connection.** The server marks the turn read-only before the rate limit.

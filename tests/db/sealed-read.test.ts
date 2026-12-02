@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import fs, { copyFileSync, existsSync, statSync, utimesSync } from 'node:fs';
+import fs, { copyFileSync, existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { queryObjects } from 'node:v8';
@@ -35,6 +35,23 @@ function keepStamp(file: string): void {
   // SAFETY: the stand-in answers the one bigint stat of `file` with the stats it had, and passes every other call to the real statSync.
   const stand = ((at: fs.PathLike, opts?: fs.StatSyncOptions) =>
     at === file && opts?.bigint === true ? kept : real(at, opts)) as typeof fs.statSync;
+  vi.spyOn(fs, 'statSync').mockImplementation(stand);
+  syncBuiltinESMExports();
+}
+
+function restoreAfterStatCheck(file: string, from: string): void {
+  const bytes = readFileSync(from);
+  const real = fs.statSync;
+  let calls = 0;
+  // SAFETY: the stand-in passes every call to the real statSync; around the second and third bigint stats of `file` it starts, then finishes, a restore of `from` over it.
+  const stand = ((at: fs.PathLike, opts?: fs.StatSyncOptions) => {
+    if (at !== file || opts?.bigint !== true) return real(at, opts);
+    calls += 1;
+    if (calls === 3) writeFileSync(file, bytes);
+    const stat = real(at, opts);
+    if (calls === 2) writeFileSync(file, Buffer.alloc(bytes.length));
+    return stat;
+  }) as typeof fs.statSync;
   vi.spyOn(fs, 'statSync').mockImplementation(stand);
   syncBuiltinESMExports();
 }
@@ -253,6 +270,29 @@ describe('a sealed read of a closed store', () => {
 });
 
 describe('a sealed open of a closed store, which opens it by an immutable file URI', () => {
+  it('reads again when a restore that starts after the stat check makes the header probe fail', async () => {
+    const root = makeRoot('sealed-restore-mid-check');
+    const file = join(root, 'hippo.db');
+    writeEntry(root, createMemory('a row the restore brings back'));
+    const backup = join(makeRoot('sealed-restore-mid-check-backup', { init: false }), 'hippo.db');
+    copyFileSync(file, backup);
+    const still = Math.floor(Date.now() / 1000) - 60;
+    utimesSync(file, still, still);
+    const runtime = new StoreRuntime({ sealed: true });
+    let runs = 0;
+    restoreAfterStatCheck(file, backup);
+    try {
+      const count = await runtime.steadyRead(() => {
+        runs += 1;
+        return sealedCount(root, runtime);
+      });
+      expect({ count, runs }).toEqual({ count: 1, runs: 2 });
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    }
+  });
+
   it('reads the store file through SQLite alone, so no other descriptor can drop the locks SQLite holds on it', async () => {
     const root = makeRoot('sealed-sqlite-only');
     const file = join(root, 'hippo.db');

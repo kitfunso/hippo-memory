@@ -206,14 +206,8 @@ function headerOn(db: DatabaseSyncLike): string {
   return JSON.stringify(db.prepare(HEADER_SQL).get());
 }
 
-function headerOf(file: string): string | undefined {
-  let db: DatabaseSyncLike;
-  try {
-    db = new DatabaseSync(immutableFileUri(file), { readOnly: true });
-  } catch (err) {
-    if (!fs.existsSync(file)) return undefined;
-    throw err;
-  }
+function headerOf(file: string): string {
+  const db = new DatabaseSync(immutableFileUri(file), { readOnly: true });
   try {
     return headerOn(db);
   } finally {
@@ -243,8 +237,15 @@ function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
 }
 
-function sameHeader(file: string, header: string): SnapshotCheck {
-  return () => headerOf(file) === header;
+function sameHeader(file: string, before: FileStamp, header: string): SnapshotCheck {
+  return () => {
+    try {
+      return headerOf(file) === header;
+    } catch (err) {
+      if (sameStamp(before, stampOf(file))) throw err;
+      return false;
+    }
+  };
 }
 
 const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
@@ -264,7 +265,7 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
   if (!live) runtime.noteSnapshot(heldStill(file, before));
   const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
-    if (!live) runtime.noteSnapshot(sameHeader(file, headerOn(db)));
+    if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
     const facts = currentStoreFacts(db);
