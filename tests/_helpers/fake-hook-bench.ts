@@ -22,19 +22,21 @@ const WORKING_EXPORTS = new Map(
 const BENCH_PIN = 'the bench pin each turn may send';
 const PIN_BLOCK = `## Project Memory\n\n- ${BENCH_PIN}`;
 const RECALL_BLOCK = '## Prompt-Relevant Memory\n\n- the bench memory each prompt recalls';
-const LATE_RECALL = 'prompt recall missed its deadline of 200 ms, so the turn sends the pins alone';
 
 function hookReply(context: string): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
 }
 
-const FAKE_HIPPO_BIN = `import { appendFileSync, readFileSync } from 'node:fs';
+const FAKE_HIPPO_BIN = `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const log = join(dirname(fileURLToPath(import.meta.url)), '..', 'prompts.log');
-const plan = JSON.parse(process.env.FAKE_SERVE_PLAN ?? '{}');
+const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
+const log = join(repo, 'prompts.log');
+const planFile = join(repo, 'serve-plan.json');
+const plan = existsSync(planFile) ? JSON.parse(readFileSync(planFile, 'utf8')) : {};
+const budgetMs = Number(process.env.HIPPO_PROMPT_RECALL_MS ?? 4000);
 const pinned = ${JSON.stringify(hookReply(PIN_BLOCK))};
 const recalled = ${JSON.stringify(hookReply(`${PIN_BLOCK}\n\n${RECALL_BLOCK}`))};
 let turn = 0;
@@ -43,16 +45,15 @@ const server = createServer((req, res) => {
   req.on('data', (chunk) => { body += chunk; });
   req.on('end', () => {
     const at = turn++;
-    const requestId = 'fake-' + at;
     appendFileSync(log, JSON.parse(body).prompt + '\\n');
-    const late = req.headers['x-claude-hippo-recall'] !== 'off' && (plan.late ?? []).includes(at);
-    const pinsAlone = late || (plan.pinsAlone ?? []).includes(at);
+    const slowRecall = req.headers['x-claude-hippo-recall'] !== 'off' && (plan.late ?? []).includes(at);
+    const recallMs = slowRecall ? Math.min(plan.lateMs, budgetMs) : 0;
+    const pinsAlone = (slowRecall && plan.lateMs >= budgetMs) || (plan.pinsAlone ?? []).includes(at);
     setTimeout(() => {
-      if (late) process.stderr.write(JSON.stringify({ level: 'warn', msg: ${JSON.stringify(LATE_RECALL)}, requestId }) + '\\n');
-      if (plan.failFirst && at === 0) { res.writeHead(503, { 'x-request-id': requestId }); res.end(); return; }
-      res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': requestId });
+      if (plan.failFirst && at === 0) { res.writeHead(503); res.end(); return; }
+      res.writeHead(200, { 'content-type': 'application/json' });
       res.end(pinsAlone ? pinned : recalled);
-    }, (plan.slow ?? []).includes(at) ? plan.slowMs : 0);
+    }, ((plan.slow ?? []).includes(at) ? plan.slowMs : 0) + recallMs);
   });
 });
 if (process.argv[2] === 'context') process.stdout.write((readFileSync(0, 'utf8').trim() ? recalled : pinned) + '\\n');
@@ -75,10 +76,20 @@ function benchDistImports(): DistImport[] {
   }));
 }
 
+export interface ServePlan {
+  readonly failFirst?: boolean;
+  readonly slow?: readonly number[];
+  readonly slowMs?: number;
+  readonly late?: readonly number[];
+  readonly lateMs?: number;
+  readonly pinsAlone?: readonly number[];
+}
+
 export interface FakeBuild {
   readonly firstImportTail?: string;
   readonly working?: boolean;
   readonly dist?: Readonly<Record<string, string>>;
+  readonly plan?: ServePlan;
 }
 
 function writeDist(repo: string, file: string, text: string): void {
@@ -101,6 +112,7 @@ export function fakeBenchRepo(root: string, name: string, build: FakeBuild = {})
   if (build.working === true) {
     mkdirSync(join(repo, 'bin'));
     writeFileSync(join(repo, 'bin', 'hippo.js'), FAKE_HIPPO_BIN);
+    writeFileSync(join(repo, 'serve-plan.json'), JSON.stringify(build.plan ?? {}));
   }
   return repo;
 }

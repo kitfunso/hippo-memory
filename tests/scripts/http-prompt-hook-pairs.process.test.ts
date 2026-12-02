@@ -9,10 +9,16 @@ import { removeDir } from '../_helpers/remove-dir.js';
 const PAIRS = resolve('benchmarks/speed/http-prompt-hook-pairs.mjs');
 const RUN_MS = 60_000;
 const OLD_RUNNER = 'http-prompt-hook.pairs-run.mjs';
-const SLOW_IMPORT = 'await new Promise((done) => setTimeout(done, 1500));\nthrow new Error("fake build");\n';
+const SLOW_TIME_STEP =
+  'if (process.argv.includes("time")) {\n' +
+  '  await new Promise((done) => setTimeout(done, 1500));\n' +
+  '  throw new Error("fake build");\n' +
+  '}\n';
+const TIMING_BUDGET = { HIPPO_PROMPT_RECALL_MS: '200' };
+const NO_STATS = { median: null, min: null, max: null };
 
 function slowBuild(root: string, name: string): string {
-  return fakeBenchRepo(root, name, { firstImportTail: SLOW_IMPORT });
+  return fakeBenchRepo(root, name, { working: true, firstImportTail: SLOW_TIME_STEP });
 }
 
 function searchTermsBuild(root: string, name: string, terms: string): string {
@@ -50,7 +56,7 @@ describe.skipIf(process.platform !== 'win32')('http-prompt-hook-pairs CPU meter'
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
     const ran = spawnSync(
       process.execPath,
-      [PAIRS, slowBuild(root, 'base'), slowBuild(root, 'head'), join(root, 'stores'), '1', '1'],
+      [PAIRS, slowBuild(root, 'base'), slowBuild(root, 'head'), benchStores(root), '1', '1'],
       {
         env: { ...process.env, [pathKey]: `${bin};${process.env[pathKey] ?? ''}` },
         encoding: 'utf8',
@@ -95,16 +101,32 @@ describe('http-prompt-hook-pairs runs', () => {
     expect(readdirSync(speed)).toEqual(before);
   });
 
-  it('gives null stats when every run is void, so no pair is kept', { timeout: RUN_MS }, () => {
-    const repo = searchTermsBuild(root, 'void', '(prompt) => prompt.split(" ")');
-    const ran = pairs([repo, repo, benchStores(root), '1', '1'], {
-      FAKE_SERVE_PLAN: JSON.stringify({ failFirst: true }),
-    });
-    expect(ran.status, String(ran.stderr)).toBe(0);
-    const report = JSON.parse(String(ran.stdout));
-    const none = { median: null, min: null, max: null };
-    expect(report.voidRuns).toBe(2);
-    expect(report.stats.first).toEqual({ pairs: 0, base: none, head: none, headOverBase: none });
+  it(
+    'voids a base run whose first timing turn took the whole recall budget with no server line, and keeps the comparison going',
+    { timeout: RUN_MS },
+    () => {
+      const base = fakeBenchRepo(root, 'base', { working: true, plan: { late: [0], lateMs: 400 } });
+      const head = fakeBenchRepo(root, 'head', { working: true });
+      const ran = pairs([base, head, benchStores(root), '1', '1'], TIMING_BUDGET);
+      expect(ran.status, String(ran.stderr)).toBe(0);
+      const report = JSON.parse(String(ran.stdout));
+      expect(report.parity.base).toMatchObject({ parity: true });
+      expect(report.runs[0].base).toMatchObject({ recallLate: 1, void: true });
+      expect(report.runs[0].head).toMatchObject({ recallLate: 0, void: false });
+      expect(report.voidRuns).toBe(1);
+      expect(report.stats.first).toEqual({ pairs: 0, base: NO_STATS, head: NO_STATS, headOverBase: NO_STATS });
+    },
+  );
+
+  it('stops before any timing run when a build fails the parity step', { timeout: RUN_MS }, () => {
+    const base = fakeBenchRepo(root, 'base', { working: true });
+    const head = fakeBenchRepo(root, 'head', { working: true, plan: { pinsAlone: [0] } });
+    const ran = pairs([base, head, benchStores(root), '1', '1']);
+    expect(ran.status).toBe(1);
+    expect(String(ran.stderr)).toContain('parity failed');
+    const sent = (repo: string): string[] => readFileSync(join(repo, 'prompts.log'), 'utf8').trim().split('\n');
+    expect(sent(base)).toHaveLength(1);
+    expect(sent(head)).toHaveLength(1);
   });
 
   it('removes only the runner files it made, also when a copy fails part way', { timeout: RUN_MS }, () => {

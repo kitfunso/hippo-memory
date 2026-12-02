@@ -8,15 +8,16 @@ import { benchPrompts } from './http-prompt-hook-prompts.mjs';
 
 const USAGE =
   'usage: node benchmarks/speed/http-prompt-hook-pairs.mjs <base repo> <head repo> <stores dir> [pairs] [steady turns]\n' +
-  '  Runs http-prompt-hook.mjs on each built repo as adjacent pairs in balanced order (base-head, head-base, ...),\n' +
-  '  one run at a time, and records the CPU load of each run (Windows typeperf). A run is void, and its pair is\n' +
-  '  left out of the medians, when a turn failed (the first turn too), a recall failed, the server logged a recall\n' +
-  '  that missed its deadline, or a recall turn took the whole recall budget, the one sign from a build that does\n' +
-  '  not log a late recall. Parity compares\n' +
-  '  every turn (status and reply hash) and the ordered token and delivery ledger rows of head against base in\n' +
-  '  each pair; base against base across pairs shows how much differs from timing alone. The prompt list is made\n' +
-  "  once, by this checkout's build, and every run reads it, so a change to how a build picks search terms\n" +
-  '  cannot give the two builds different prompts.';
+  '  First runs the parity step of http-prompt-hook.mjs once on each built repo: its server answers the first\n' +
+  '  prompt with the recall deadline lifted, and a reply that differs from the CLI hook path stops the bench. Then\n' +
+  '  it runs the time step on each repo as adjacent pairs in balanced order (base-head, head-base, ...), one run\n' +
+  '  at a time, and records the CPU load of each run (Windows typeperf). A run is void, and its pair is left out of\n' +
+  '  the medians, when a turn failed (the first turn too), a recall failed, or a recall turn took the whole recall\n' +
+  '  budget, the same rule for both builds. Parity across runs compares every turn (status and reply hash) and\n' +
+  '  the ordered token and delivery ledger rows of head against base in each pair; base against base across\n' +
+  "  pairs shows how much differs from timing alone. The prompt list is made once, by this checkout's build, and\n" +
+  '  every run reads it, so a change to how a build picks search terms cannot give the two builds different\n' +
+  '  prompts.';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PHASES = ['steady', 'fresh', 'recallOff'];
 
@@ -41,24 +42,35 @@ function loadMeter() {
   };
 }
 
+async function runBench(repo, runner, args) {
+  const child = spawn(process.execPath, [runner, ...args], {
+    cwd: repo,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const out = { stdout: '', stderr: '' };
+  child.stdout.on('data', (chunk) => {
+    out.stdout += chunk.toString('utf8');
+  });
+  child.stderr.on('data', (chunk) => {
+    out.stderr += chunk.toString('utf8');
+  });
+  const code = await new Promise((done) => child.once('close', done));
+  return { code, ...out };
+}
+
+async function checkParity(repo, runner, { storesDir, promptsFile }) {
+  const ran = await runBench(repo, runner, [storesDir, '--step', 'parity', '--prompts', promptsFile]);
+  if (ran.code !== 0) throw new Error(`parity step on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
+  return JSON.parse(ran.stdout);
+}
+
 async function runOnce(repo, runner, { storesDir, steady, promptsFile }, file) {
   const meter = loadMeter();
-  const child = spawn(
-    process.execPath,
-    [runner, storesDir, String(steady), '--record', file, '--prompts', promptsFile],
-    {
-      cwd: repo,
-      stdio: ['ignore', 'ignore', 'pipe'],
-      windowsHide: true,
-    },
-  );
-  let stderr = '';
-  child.stderr.on('data', (chunk) => {
-    stderr += chunk.toString('utf8');
-  });
-  const code = await new Promise((done) => child.once('exit', done));
+  const args = [storesDir, String(steady), '--step', 'time', '--record', file, '--prompts', promptsFile];
+  const ran = await runBench(repo, runner, args);
   const load = await meter.stop();
-  if (code !== 0) throw new Error(`bench on ${repo} exited ${code}: ${stderr.slice(-2000)}`);
+  if (ran.code !== 0) throw new Error(`bench on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
   return { ...JSON.parse(readFileSync(file, 'utf8')), load };
 }
 
@@ -143,8 +155,14 @@ async function main() {
     const runners = copyRunners(opts.repos, work, made);
     const promptsFile = join(work, 'prompts.json');
     writeFileSync(promptsFile, JSON.stringify({ prompts: benchPrompts(opts.steady) }));
-    const pairs = await runPairs({ ...opts, runners, promptsFile }, work);
+    const given = { ...opts, runners, promptsFile };
+    const firstTurnParity = {
+      base: await checkParity(opts.repos.base, runners.base, given),
+      head: await checkParity(opts.repos.head, runners.head, given),
+    };
+    const pairs = await runPairs(given, work);
     const report = {
+      parity: firstTurnParity,
       runs: pairs.map((p, k) => ({
         pair: k,
         base: { ...p.base.result, load: p.base.load },
