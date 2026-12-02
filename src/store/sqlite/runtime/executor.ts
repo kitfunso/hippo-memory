@@ -169,6 +169,10 @@ function load(lane: Lane): number {
   return lane.queue.length + (lane.running === undefined ? 0 : 1);
 }
 
+function upAndBusy(lane: Lane): boolean {
+  return lane.worker !== undefined && lane.stopping === undefined && load(lane) > 0;
+}
+
 class WorkerPool implements SqliteExecutor {
   readonly #hippoRoot: string;
   readonly #busyWaitMs: number;
@@ -259,8 +263,18 @@ class WorkerPool implements SqliteExecutor {
     if (mode === 'write') return this.#writer;
     const [pinned, other] = this.#readers;
     if (mode === 'pinned-read') return pinned;
+    if (pinned.worker === undefined && upAndBusy(other)) {
+      this.#startSpare(pinned);
+      return other;
+    }
     // A tie goes to the reader with no graph, whose turns no graph build ever takes.
     return load(pinned) < load(other) ? pinned : other;
+  }
+
+  #startSpare(lane: Lane): void {
+    const worker = requestScopes.exit(() => this.#start(lane));
+    lane.worker = worker;
+    this.#idle(lane, worker);
   }
 
   // Ahead of the call that started it, and with no deadline: the writer's own lock wait bounds it.
@@ -545,8 +559,7 @@ class WorkerPool implements SqliteExecutor {
   }
 }
 
-/** Threads for the hippo.db under `hippoRoot`: one writer and two readers. The first call starts
- * the writer for the store's setup; a reader starts at its own first call. */
+/** Threads for the hippo.db under `hippoRoot`: one writer and two readers. */
 export function createSqliteExecutor(hippoRoot: string, opts: ExecutorOptions): SqliteExecutor {
   return new WorkerPool(hippoRoot, opts);
 }
