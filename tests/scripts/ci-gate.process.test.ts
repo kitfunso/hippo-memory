@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { spawn } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseDocument } from 'yaml';
 import {
   JOBS,
@@ -17,18 +18,22 @@ import { boundPort } from '../_helpers/listen.js';
 import { jobGraph } from '../../scripts/ci/job-graph.mjs';
 
 interface Step {
+  id?: string;
+  uses?: string;
+  with?: Record<string, string | boolean>;
   run?: string;
   if?: string;
   'continue-on-error'?: boolean | string;
   env?: Record<string, string>;
 }
 interface CiJob {
+  name?: string;
   needs?: string | string[];
   if?: string;
   'continue-on-error'?: boolean | string;
   uses?: string;
   permissions?: Record<string, string>;
-  strategy?: { matrix?: { shard?: number[] } };
+  strategy?: { matrix?: { shard?: number[]; event?: string } };
   steps?: Step[];
 }
 interface Trigger {
@@ -77,18 +82,20 @@ const PR_RUN: RunJob[] = [
   ['suite (${{ matrix.os }}, ${{ matrix.shard }})', 'skipped'],
   ['micro-eval', 'success'],
   ['coverage', 'success'],
-  ['ci-ok', null],
+  ['ci-ok (pull_request)', null],
 ].map(([name, conclusion]) => ({ name: String(name), conclusion }));
 
 const withLeg = (run: readonly RunJob[], name: string, conclusion: string | null): RunJob[] =>
   run.map((job) => (job.name === name ? { name, conclusion } : job));
 
-const certain = (names: readonly string[]): string[] => names.filter((name) => !name.endsWith('?') && name !== 'ci-ok');
+const baseOf = (name: string): string => name.replace(/\?$/, '').replace(/ \([^()]*\)$/, '');
+const certain = (names: readonly string[]): string[] =>
+  names.filter((name) => !name.endsWith('?') && baseOf(name) !== 'ci-ok');
 const pushNeeds = { ...allPass, 'windows-pr': { result: 'skipped' } };
 const pushRun: RunJob[] = [
   ...LEGS.other.map((name) => ({ name, conclusion: 'success' })),
   { name: 'windows-pr', conclusion: 'skipped' },
-  { name: 'ci-ok', conclusion: null },
+  { name: 'ci-ok (other)', conclusion: null },
 ];
 
 describe('ci-ok job', () => {
@@ -101,10 +108,95 @@ describe('ci-ok job', () => {
   it('runs the gate script with the needs of the job and the run token', () => {
     const gate = (jobs['ci-ok']?.steps ?? []).filter((step) => step.run === 'node scripts/ci/ci-gate.mjs');
     expect(gate).toHaveLength(1);
-    expect(gate[0]?.env).toEqual({ NEEDS: '${{ toJSON(needs) }}', GITHUB_TOKEN: '${{ github.token }}' });
+    expect(gate[0]?.env).toEqual({
+      NEEDS: '${{ toJSON(needs) }}',
+      GITHUB_TOKEN: '${{ github.token }}',
+      GATE_EVENT: '${{ matrix.event }}',
+    });
     expect(gate[0]?.if).toBeUndefined();
     expect(gate[0]?.['continue-on-error']).toBeUndefined();
     expect(jobs['ci-ok']?.['continue-on-error']).toBeUndefined();
+  });
+
+  it('checks out the commit the gate step picks', () => {
+    const steps = jobs['ci-ok']?.steps ?? [];
+    const checkouts = steps.filter((step) => step.uses?.startsWith('actions/checkout@'));
+    expect(checkouts.map((step) => step.with)).toEqual([
+      { ref: '${{ steps.gate.outputs.ref }}', 'persist-credentials': false },
+    ]);
+    expect(steps.findIndex((step) => step.id === 'gate')).toBe(0);
+  });
+
+  describe('the gate step', () => {
+    const step = (jobs['ci-ok']?.steps ?? []).find((s) => s.id === 'gate');
+    const pick = (env: Record<string, string>): string => {
+      const dir = mkdtempSync(join(tmpdir(), 'ci-gate-pick-'));
+      try {
+        const run = spawnSync('bash', ['-c', step?.run ?? 'exit 9'], {
+          cwd: dir,
+          env: { ...process.env, GITHUB_SHA: 'head-sha', GITHUB_OUTPUT: 'out', BASE_REF: '', BASE_SHA: '', ...env },
+          encoding: 'utf8',
+        });
+        expect(run.status).toBe(0);
+        return readFileSync(join(dir, 'out'), 'utf8').trim();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('reads the base ref and base commit of the event', () => {
+      expect(step?.env).toEqual({
+        BASE_REF: '${{ github.base_ref }}',
+        BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      });
+    });
+
+    it('picks the base commit only on a PR into exactly master, and master on any other PR', () => {
+      const pr = { GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: 'base-sha' };
+      expect(pick({ ...pr, BASE_REF: 'master' })).toBe('ref=base-sha');
+      expect(pick({ ...pr, BASE_REF: 'Master' })).toBe('ref=refs/heads/master');
+      expect(pick({ ...pr, BASE_REF: 'next/3.0' })).toBe('ref=refs/heads/master');
+      expect(pick({ GITHUB_EVENT_NAME: 'pull_request', BASE_REF: 'master', BASE_SHA: '' })).toBe(
+        'ref=refs/heads/master',
+      );
+    });
+
+    it('picks the commit of the run on any other event', () => {
+      expect(pick({ GITHUB_EVENT_NAME: 'push', BASE_REF: '', BASE_SHA: '' })).toBe('ref=head-sha');
+      expect(pick({ GITHUB_EVENT_NAME: 'schedule' })).toBe('ref=head-sha');
+    });
+  });
+
+  it('names the gate for its event, so only a PR run publishes the name that protection requires', () => {
+    const graph = jobGraph('.');
+    const gates = (names: readonly string[] = []): string[] => names.filter((name) => baseOf(name) === 'ci-ok');
+    expect(gates(graph.pull_request['ci.yml'])).toEqual(['ci-ok (pull_request)']);
+    expect(gates(graph.push_master['ci.yml'])).toEqual(['ci-ok (other)']);
+    expect(gates(graph.workflow_call['ci.yml'])).toEqual(['ci-ok (other)']);
+    expect(jobs['ci-ok']?.strategy?.matrix?.event).toBe(
+      `\${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}`,
+    );
+  });
+
+  it('names each ci.yml job after its own id', () => {
+    const misnamed = Object.entries(jobs)
+      .filter(([id, job]) => job.name !== undefined && job.name !== id && !job.name.startsWith(`${id} (`))
+      .map(([id, job]) => `${id}: ${job.name}`);
+    expect(misnamed).toEqual([]);
+  });
+
+  it('keeps the text ci-ok out of every workflow but ci.yml, whatever its trigger or matrix', () => {
+    const elsewhere = readdirSync('.github/workflows')
+      .filter((file) => /\.ya?ml$/.test(file) && file !== 'ci.yml')
+      .filter((file) => readFileSync(join('.github/workflows', file), 'utf8').includes('ci-ok'));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it('names every ci.yml job by its id, so the gate finds the legs of each job', () => {
+    const unnamed = Object.entries(jobGraph('.')).flatMap(([event, byFile]) =>
+      (byFile['ci.yml'] ?? []).filter((name) => !Object.hasOwn(jobs, baseOf(name))).map((name) => `${event}: ${name}`),
+    );
+    expect(unnamed).toEqual([]);
   });
 
   it('may read the job list of the run, and so may every workflow that calls ci.yml', () => {
@@ -130,17 +222,25 @@ describe('ci-ok job', () => {
 });
 
 describe('ci.yml wiring the gate relies on', () => {
-  it('runs on pull_request, push and workflow_call, and no other workflow runs ci-ok on a pull_request', () => {
+  it('runs on pull_request, push and workflow_call, and no other workflow publishes a bare ci-ok name in any event', () => {
     expect(Object.keys(readWorkflow('ci.yml').on ?? {}).sort()).toEqual(['pull_request', 'push', 'workflow_call']);
     const graph = jobGraph('.');
     const gatesIn = (byFile: Record<string, string[]>): string[] =>
       Object.entries(byFile)
         .filter(([file]) => file !== 'ci.yml')
         .flatMap(([file, names]) =>
-          names.filter((name) => / \/ ci-ok\??$/.test(name)).map((name) => `${file}: ${name}`),
+          names.filter((name) => /(^| \/ )ci-ok( \(.*\))?\??$/.test(name)).map((name) => `${file}: ${name}`),
         );
     expect(gatesIn(graph.pull_request)).toEqual([]);
-    expect(gatesIn(graph.schedule)).toEqual(['nightly.yml: ci / ci-ok']);
+    expect(gatesIn(graph.schedule)).toEqual(['nightly.yml: ci / ci-ok (other)']);
+    const bare = Object.entries(graph).flatMap(([scenario, byFile]) =>
+      Object.entries(byFile)
+        .filter(([file]) => file !== 'ci.yml')
+        .flatMap(([file, names]) =>
+          names.filter((name) => /^ci-ok\b/.test(name)).map((name) => `${scenario} ${file}: ${name}`),
+        ),
+    );
+    expect(bare).toEqual([]);
   });
 
   it('uses the length of the test matrix as the shard count in every step that names one', () => {
@@ -262,7 +362,9 @@ describe('legProblems', () => {
 
   it('fails a conditional job that NEEDS calls a success when the run does not list it', () => {
     const run = PR_RUN.filter((job) => job.name !== 'micro-eval');
-    expect(legProblems(run, prNeeds, 'pull_request')).toEqual(['micro-eval has no job in the job list of this run']);
+    expect(legProblems(run, prNeeds, 'pull_request')).toEqual([
+      'micro-eval has no job in the job list of this run; name each of its jobs micro-eval or micro-eval (...)',
+    ]);
   });
 
   it('reads only the jobs of its own workflow when a caller prefixes the names', () => {
@@ -291,10 +393,24 @@ describe('legProblems', () => {
     ]);
   });
 
+  it('fails a job whose jobs carry another name, so a cancelled leg cannot hide behind it', () => {
+    const run = [...PR_RUN, { name: 'Brand new build (1)', conclusion: 'cancelled' }];
+    expect(legProblems(run, { ...prNeeds, 'brand-new': { result: 'success' } }, 'pull_request')).toEqual([
+      'brand-new has no job in the job list of this run; name each of its jobs brand-new or brand-new (...)',
+    ]);
+  });
+
+  it('reads only the last parenthesised group of a job name as matrix values', () => {
+    const run = [...PR_RUN, { name: 'brand-new (a) (1)', conclusion: 'cancelled' }];
+    expect(legProblems(run, { ...prNeeds, 'brand-new': { result: 'success' } }, 'pull_request')).toEqual([
+      'brand-new has no job in the job list of this run; name each of its jobs brand-new or brand-new (...)',
+    ]);
+  });
+
   it('fails when the run lists no ci-ok job', () => {
     expect(
       legProblems(
-        PR_RUN.filter((job) => job.name !== 'ci-ok'),
+        PR_RUN.filter((job) => job.name !== 'ci-ok (pull_request)'),
         prNeeds,
         'pull_request',
       ),
@@ -348,6 +464,26 @@ describe('ci-gate CLI', () => {
     const result = await runGate({ NEEDS: JSON.stringify({ ...allPass, checks: { result: 'failure' } }) });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("ci-gate: checks ended failure; open that job's log");
+  });
+
+  it('exits 1 when a job named for a PR into master runs on a PR into another branch', async () => {
+    for (const base of ['Master', 'next/3.0', '']) {
+      const result = await runGate({
+        NEEDS: JSON.stringify(allPass),
+        GATE_EVENT: 'pull_request',
+        GITHUB_BASE_REF: base,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('a name only a PR into master may carry');
+    }
+    const intoMaster = await runGate({
+      NEEDS: JSON.stringify(allPass),
+      GATE_EVENT: 'pull_request',
+      GITHUB_BASE_REF: 'master',
+    });
+    expect(intoMaster.status).toBe(0);
+    const other = await runGate({ NEEDS: JSON.stringify(allPass), GATE_EVENT: 'other', GITHUB_BASE_REF: 'next/3.0' });
+    expect(other.status).toBe(0);
   });
 
   it('exits 0 when every job passed', async () => {

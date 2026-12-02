@@ -20,7 +20,7 @@ export const JOBS = [
 ];
 
 const GATE = 'ci-ok';
-const baseId = (name) => name.replace(/ \(.*\)$/, '');
+const baseId = (name) => name.replace(/ \([^()]*\)$/, '');
 const eventKey = (eventName) => (eventName === 'pull_request' ? 'pull_request' : 'other');
 
 export const LEGS = JSON.parse(readFileSync(new URL('./ci-legs.json', import.meta.url), 'utf8'));
@@ -53,19 +53,22 @@ export function gateProblems(needs, eventName) {
   return [...missing, ...ended];
 }
 
+const isGate = (name) => baseId(name) === GATE || baseId(name).endsWith(` / ${GATE}`);
+
 export function legProblems(runJobs, needs, eventName) {
-  const gate = runJobs.find((job) => job.name === GATE || job.name.endsWith(` / ${GATE}`));
+  const gate = runJobs.find((job) => isGate(job.name));
   if (!gate) return [`no job named ${GATE} in the job list of this run`];
-  const prefix = gate.name.slice(0, gate.name.length - GATE.length);
+  const prefix = baseId(gate.name).slice(0, -GATE.length);
   const idOf = (job) => (job.name.startsWith(prefix) ? baseId(job.name.slice(prefix.length)) : null);
   const listed = new Set(runJobs.map((job) => job.name));
-  const problems = LEGS[eventKey(eventName)]
+  const expected = LEGS[eventKey(eventName)];
+  const problems = expected
     .filter((name) => !listed.has(prefix + name))
     .map((name) => `${prefix}${name} is missing from the job list of this run`);
   for (const id of judged(needs)) {
     const legs = runJobs.filter((job) => idOf(job) === id);
-    if (legs.length === 0 && needs[id]?.result === 'success' && SKIPPABLE[eventKey(eventName)].includes(id)) {
-      problems.push(`${id} has no job in the job list of this run`);
+    if (legs.length === 0 && needs[id]?.result === 'success' && !expected.some((name) => baseId(name) === id)) {
+      problems.push(`${id} has no job in the job list of this run; name each of its jobs ${id} or ${id} (...)`);
     }
     for (const leg of legs) {
       if (leg.conclusion === 'success') continue;
@@ -109,10 +112,20 @@ function readNeeds(text) {
     : { problem: 'NEEDS is not a JSON object of jobs' };
 }
 
+function nameProblems(gateEvent, baseRef) {
+  if (gateEvent !== 'pull_request' || baseRef === 'master') return [];
+  return [
+    `this job is named ${GATE} (pull_request), a name only a PR into master may carry, but the PR targets ${baseRef || 'no branch'}`,
+  ];
+}
+
 async function main(env) {
   const { needs, problem } = readNeeds(env.NEEDS);
   if (!needs) return [problem];
-  const problems = gateProblems(needs, env.GITHUB_EVENT_NAME);
+  const problems = [
+    ...gateProblems(needs, env.GITHUB_EVENT_NAME),
+    ...nameProblems(env.GATE_EVENT, env.GITHUB_BASE_REF),
+  ];
   if (env.GITHUB_ACTIONS !== 'true') return problems;
   if (!env.GITHUB_RUN_ID || !env.GITHUB_TOKEN) {
     return [...problems, 'GITHUB_RUN_ID or GITHUB_TOKEN is unset; set GITHUB_TOKEN: ${{ github.token }} on the step'];
