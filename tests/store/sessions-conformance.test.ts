@@ -14,6 +14,7 @@ import {
   type TwoTenantFixture,
 } from '../_helpers/store-conformance.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { forAll, just, map, oneOf, str } from '../_helpers/property.js';
 import { onHandle, sqliteStore } from '../_helpers/test-session.js';
 
 const START = Date.parse('2026-03-01T12:00:00.000Z');
@@ -157,6 +158,36 @@ describe('Sessions snapshot close', () => {
       expect(rowsOf(root, 'status')).toBe('[["active"]]');
     },
   );
+
+  it('rejects any close status outside SNAPSHOT_CLOSE_STATUSES and leaves the active snapshot active', async () => {
+    const badStatus = map(
+      oneOf([
+        just('active'),
+        just('superseded'),
+        just('session_end'),
+        just('resolved'),
+        just(''),
+        str('abcdefghijklmnopqrstuvwxyz0123456789_- ', 1, 12),
+      ]),
+      (s) => (SNAPSHOT_CLOSE_STATUSES.some((allowed) => allowed === s) ? `${s}-bad` : s),
+    );
+    const root = makeRoot('snapshot-close-prop');
+    const { sessions } = sqliteStore(root);
+    await sessions.save(T, 'snapshot', snap('keep', 's1'), ALICE);
+    const before = rowsOf(root);
+    await forAll(0x3301, 20, badStatus, async (status) => {
+      const refusal = `invalid task_snapshots status "${status}": use ${SNAPSHOT_CLOSE_STATUSES.join(' | ')}`;
+      const outcome = (run: Promise<unknown>): Promise<string> =>
+        run.then(
+          (value) => `resolved ${String(value)}`,
+          (error: Error) => error.message,
+        );
+      expect(await outcome(sessions.clear(T, 'snapshot', { status }))).toBe(refusal);
+      expect(await outcome(sessions.clear(T, 'snapshot', { status, sessionId: 's1' }, ALICE))).toBe(refusal);
+      expect(rowsOf(root)).toBe(before);
+      expect(rowsOf(root, 'status')).toBe('[["active"]]');
+    });
+  });
 });
 
 describe('Sessions events', () => {
