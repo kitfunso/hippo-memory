@@ -82,6 +82,21 @@ export function holdWriteLock(root: string) {
   return { release: () => other.exec('COMMIT') };
 }
 
+export function holdWholeFile(root: string) {
+  const other = new DatabaseSync(getHippoDbPath(root));
+  cleanups.push(() => {
+    if (other.isOpen !== false) other.close();
+  });
+  other.exec('PRAGMA locking_mode = EXCLUSIVE');
+  other.exec('BEGIN EXCLUSIVE');
+  return {
+    release: () => {
+      other.exec('COMMIT');
+      other.close();
+    },
+  };
+}
+
 /** Runs `use` on a connection of the test's own, closed before it returns. */
 export function onDb<T>(root: string, use: (db: DatabaseSyncLike) => T): T {
   const db = openHippoDb(root);

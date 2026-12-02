@@ -233,29 +233,24 @@ export async function loadPools(
   };
   const localRead = { ...read, onRefused: refusalReporter(plan, primaryIsGlobal) };
   const globalRead = { ...read, onRefused: refusalReporter(plan, true) };
-  const [local, global] = await Promise.allSettled([
-    plan.hasLocal ? readAmbient(plan.local, ctx.tenantId, localRead) : undefined,
+  const localPending = plan.hasLocal ? readAmbient(plan.local, ctx.tenantId, localRead) : undefined;
+  const globalPending =
     hasGlobal && !primaryIsGlobal
       ? earlyGlobal !== undefined && admission.rule.handoffSessionId === undefined
-        ? earlyGlobal.take()
-        : readAmbient(globalSource(ctx), ctx.tenantId, globalRead)
-      : undefined,
-  ]);
-  return {
-    local: keptOrEmpty(local, ctx.tenantId, localRead),
-    global: keptOrEmpty(global, ctx.tenantId, globalRead),
-  };
+        ? earlyGlobal
+        : earlyRead(readAmbient(globalSource(ctx), ctx.tenantId, globalRead))
+      : undefined;
+  const local = await keptOrEmpty(localPending, ctx.tenantId, localRead);
+  const global = await keptOrEmpty(globalPending?.take(), ctx.tenantId, globalRead);
+  return { local, global };
 }
 
-function keptOrEmpty(
-  settled: PromiseSettledResult<AmbientRead | undefined>,
+async function keptOrEmpty(
+  pending: Promise<AmbientRead> | undefined,
   tenantId: string,
   options: LoadAmbientEntriesOptions,
-): AmbientLoadResult {
-  if (settled.status === 'rejected') throw settled.reason;
-  return settled.value === undefined
-    ? { entries: [] }
-    : keptAmbient(settled.value, tenantId, options);
+): Promise<AmbientLoadResult> {
+  return pending === undefined ? { entries: [] } : keptAmbient(await pending, tenantId, options);
 }
 
 /** The tokens of the user-rule heading: nothing unless a loaded row prints under it. SHORTCUT: paid
