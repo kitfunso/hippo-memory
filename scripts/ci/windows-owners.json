@@ -90,5 +90,9 @@
   {
     "file": "tests/store/summaries-batch-children.test.ts",
     "reason": "timing"
+  },
+  {
+    "file": "tests/scripts/http-prompt-hook-pairs.process.test.ts",
+    "reason": "process"
   }
 ]
