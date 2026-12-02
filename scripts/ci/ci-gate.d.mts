@@ -8,6 +8,7 @@ export interface RunJob {
 }
 
 export const JOBS: readonly string[];
+export const LEGS: { readonly pull_request: readonly string[]; readonly other: readonly string[] };
 export const SKIPPABLE: { readonly pull_request: readonly string[]; readonly other: readonly string[] };
 export function gateProblems(needs: Readonly<Record<string, NeedResult>>, eventName: string | undefined): string[];
 export function legProblems(

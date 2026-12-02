@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const JOBS = [
@@ -18,17 +19,18 @@ export const JOBS = [
   'hermes-provider',
 ];
 
-export const SKIPPABLE = {
-  pull_request: ['micro-eval', 'node-floor', 'suite'],
-  other: ['windows-pr'],
-};
-
 const GATE = 'ci-ok';
 const baseId = (name) => name.replace(/ \(.*\)$/, '');
+const eventKey = (eventName) => (eventName === 'pull_request' ? 'pull_request' : 'other');
+
+export const LEGS = JSON.parse(readFileSync(new URL('./ci-legs.json', import.meta.url), 'utf8'));
+export const SKIPPABLE = Object.fromEntries(
+  Object.entries(LEGS).map(([key, names]) => [key, JOBS.filter((id) => !names.some((name) => baseId(name) === id))]),
+);
 
 function skipAllowed(id, needs, eventName) {
-  if (eventName !== 'pull_request') return SKIPPABLE.other.includes(id);
-  if (id !== 'micro-eval') return SKIPPABLE.pull_request.includes(id);
+  if (!SKIPPABLE[eventKey(eventName)].includes(id)) return false;
+  if (eventName !== 'pull_request' || id !== 'micro-eval') return true;
   return needs.paths?.result === 'success' && needs.paths?.outputs?.retrieval === 'false';
 }
 
@@ -53,10 +55,13 @@ export function legProblems(runJobs, needs, eventName) {
   if (!gate) return [`no job named ${GATE} in the job list of this run`];
   const prefix = gate.name.slice(0, gate.name.length - GATE.length);
   const idOf = (job) => (job.name.startsWith(prefix) ? baseId(job.name.slice(prefix.length)) : null);
-  const problems = [];
+  const listed = new Set(runJobs.map((job) => job.name));
+  const problems = LEGS[eventKey(eventName)]
+    .filter((name) => !listed.has(prefix + name))
+    .map((name) => `${prefix}${name} is missing from the job list of this run`);
   for (const id of JOBS) {
     const legs = runJobs.filter((job) => idOf(job) === id);
-    if (legs.length === 0 && needs[id]?.result === 'success') {
+    if (legs.length === 0 && needs[id]?.result === 'success' && SKIPPABLE[eventKey(eventName)].includes(id)) {
       problems.push(`${id} has no job in the job list of this run`);
     }
     for (const leg of legs) {
@@ -72,18 +77,21 @@ async function fetchRunJobs(env) {
   const api = env.GITHUB_API_URL ?? 'https://api.github.com';
   const url = `${api}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT ?? 1}/jobs`;
   const jobs = [];
-  for (let page = 1; page <= 10; page++) {
+  for (let page = 1; ; page++) {
     const response = await fetch(`${url}?per_page=100&page=${page}`, {
       headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json' },
     });
-    if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
       throw new Error(`GET ${url} answered ${response.status}; ci-ok needs the actions: read permission`);
     }
+    if (!response.ok) throw new Error(`GET ${url} answered ${response.status}; re-run ci-ok`);
     const body = await response.json();
     jobs.push(...body.jobs.map((job) => ({ name: job.name, conclusion: job.conclusion })));
-    if (body.jobs.length < 100) break;
+    if (jobs.length >= body.total_count) return jobs;
+    if (body.jobs.length === 0) {
+      throw new Error(`GET ${url} stopped at ${jobs.length} of ${body.total_count} jobs; re-run ci-ok`);
+    }
   }
-  return jobs;
 }
 
 function readNeeds(text) {
