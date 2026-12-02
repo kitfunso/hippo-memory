@@ -28,6 +28,8 @@ export const SKIPPABLE = Object.fromEntries(
   Object.entries(LEGS).map(([key, names]) => [key, JOBS.filter((id) => !names.some((name) => baseId(name) === id))]),
 );
 
+const judged = (needs) => [...new Set([...JOBS, ...Object.keys(needs)])];
+
 function skipAllowed(id, needs, eventName) {
   if (!SKIPPABLE[eventKey(eventName)].includes(id)) return false;
   if (eventName !== 'pull_request' || id !== 'micro-eval') return true;
@@ -41,7 +43,8 @@ export function gateProblems(needs, eventName) {
   const missing = JOBS.filter((id) => !Object.hasOwn(needs, id)).map(
     (id) => `${id} is not in NEEDS; add it to ci-ok needs`,
   );
-  const ended = JOBS.filter((id) => Object.hasOwn(needs, id))
+  const ended = judged(needs)
+    .filter((id) => Object.hasOwn(needs, id))
     .filter((id) => {
       const result = needs[id]?.result;
       return result !== 'success' && !(result === 'skipped' && skipAllowed(id, needs, eventName));
@@ -59,7 +62,7 @@ export function legProblems(runJobs, needs, eventName) {
   const problems = LEGS[eventKey(eventName)]
     .filter((name) => !listed.has(prefix + name))
     .map((name) => `${prefix}${name} is missing from the job list of this run`);
-  for (const id of JOBS) {
+  for (const id of judged(needs)) {
     const legs = runJobs.filter((job) => idOf(job) === id);
     if (legs.length === 0 && needs[id]?.result === 'success' && SKIPPABLE[eventKey(eventName)].includes(id)) {
       problems.push(`${id} has no job in the job list of this run`);
