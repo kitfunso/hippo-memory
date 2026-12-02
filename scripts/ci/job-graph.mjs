@@ -227,7 +227,7 @@ function matrixSource(matrix, key, what) {
 function matrixList({ what, list, parts }, event) {
   if (!parts) return list;
   const [on, base, first, second] = parts;
-  const baseHolds = base === undefined || (event === 'pull_request' && base.toLowerCase() === PR_BASE);
+  const baseHolds = base === undefined || base.toLowerCase() === (event === 'pull_request' ? PR_BASE : '');
   const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event && baseHolds ? first : second));
   if (!Array.isArray(decoded)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
   return decoded;

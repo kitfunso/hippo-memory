@@ -132,13 +132,13 @@ describe('ci-ok job', () => {
     const pick = (env: Record<string, string>): string => {
       const dir = mkdtempSync(join(tmpdir(), 'ci-gate-pick-'));
       try {
-        const output = join(dir, 'out').replaceAll('\\', '/');
         const run = spawnSync('bash', ['-c', step?.run ?? 'exit 9'], {
-          env: { ...process.env, GITHUB_SHA: 'head-sha', GITHUB_OUTPUT: output, BASE_REF: '', BASE_SHA: '', ...env },
+          cwd: dir,
+          env: { ...process.env, GITHUB_SHA: 'head-sha', GITHUB_OUTPUT: 'out', BASE_REF: '', BASE_SHA: '', ...env },
           encoding: 'utf8',
         });
         expect(run.status).toBe(0);
-        return readFileSync(output, 'utf8').trim();
+        return readFileSync(join(dir, 'out'), 'utf8').trim();
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -226,7 +226,7 @@ describe('ci-ok job', () => {
 });
 
 describe('ci.yml wiring the gate relies on', () => {
-  it('runs on pull_request, push and workflow_call, and no other workflow runs ci-ok on a pull_request', () => {
+  it('runs on pull_request, push and workflow_call, and no other workflow publishes a bare ci-ok name in any event', () => {
     expect(Object.keys(readWorkflow('ci.yml').on ?? {}).sort()).toEqual(['pull_request', 'push', 'workflow_call']);
     const graph = jobGraph('.');
     const gatesIn = (byFile: Record<string, string[]>): string[] =>
@@ -237,6 +237,14 @@ describe('ci.yml wiring the gate relies on', () => {
         );
     expect(gatesIn(graph.pull_request)).toEqual([]);
     expect(gatesIn(graph.schedule)).toEqual(['nightly.yml: ci / ci-ok (other)']);
+    const bare = Object.entries(graph).flatMap(([scenario, byFile]) =>
+      Object.entries(byFile)
+        .filter(([file]) => file !== 'ci.yml')
+        .flatMap(([file, names]) =>
+          names.filter((name) => /^ci-ok\b/.test(name)).map((name) => `${scenario} ${file}: ${name}`),
+        ),
+    );
+    expect(bare).toEqual([]);
   });
 
   it('uses the length of the test matrix as the shard count in every step that names one', () => {
