@@ -23,6 +23,16 @@ const RECALL_TURNS = [
   ...FAKE_PROMPTS.steady.map((_, i) => `steady:${i}`),
   ...FAKE_PROMPTS.fresh.map((_, i) => `fresh:${i}`),
 ];
+const TURNS_FROM_STEADY_1 = FAKE_PROMPTS.steady.length - 1 + FAKE_PROMPTS.fresh.length;
+
+const PINS_WITH_RECALL_TEXT = [
+  ['the recall title inline', 'see ## Prompt-Relevant Memory here'],
+  ['the full recall header line after a newline', 'see\n## Prompt-Relevant Memory (1 entries, 14 tokens)'],
+  [
+    'the full recall header line with an item line after it',
+    'see\n## Prompt-Relevant Memory (1 entries, 14 tokens)\n- **[observed] more',
+  ],
+];
 
 interface Recorded {
   readonly ledger: Record<string, Record<string, unknown[][]>>;
@@ -30,6 +40,7 @@ interface Recorded {
 
 interface Verdict {
   readonly parity?: boolean;
+  readonly recalledTurns?: readonly string[];
   readonly failedTurns: number;
   readonly recallMissing?: number;
   readonly recallLate?: number;
@@ -40,19 +51,27 @@ interface Verdict {
 
 type BenchRun = ReturnType<typeof spawnSync> & { readonly stdout: string; readonly stderr: string };
 
-function fakeBuildBench(
-  root: string,
-  plan: ServePlan,
-  env: Readonly<Record<string, string>>,
-  args: (prompts: string) => readonly string[],
-  prompts: FakePrompts = FAKE_PROMPTS,
-): BenchRun {
+interface FakeBench {
+  readonly repo: string;
+  readonly bench: string;
+  readonly stores: string;
+}
+
+function fakeBench(root: string, plan: ServePlan): FakeBench {
   const repo = fakeBenchRepo(root, 'build', { working: true, plan });
   const bench = join(repo, 'benchmarks', 'speed', 'http-prompt-hook.mjs');
   copyFileSync(BENCH, bench);
-  const promptsFile = join(root, 'prompts.json');
-  writeFileSync(promptsFile, JSON.stringify({ prompts }));
-  return spawnSync(process.execPath, [bench, benchStores(root), ...args(promptsFile)], {
+  return { repo, bench, stores: benchStores(root) };
+}
+
+function promptsFile(root: string, prompts: FakePrompts = FAKE_PROMPTS, name = 'prompts.json'): string {
+  const file = join(root, name);
+  writeFileSync(file, JSON.stringify({ prompts }));
+  return file;
+}
+
+function runFake(fake: FakeBench, env: Readonly<Record<string, string>>, args: readonly string[]): BenchRun {
+  return spawnSync(process.execPath, [fake.bench, fake.stores, ...args], {
     env: { ...process.env, ...env },
     encoding: 'utf8',
     timeout: RUN_MS,
@@ -60,20 +79,33 @@ function fakeBuildBench(
   });
 }
 
-function fakeStep(
+function fakeBuildBench(
   root: string,
-  step: 'parity' | 'time',
   plan: ServePlan,
-  prompts: FakePrompts = FAKE_PROMPTS,
+  env: Readonly<Record<string, string>>,
+  args: (prompts: string) => readonly string[],
 ): BenchRun {
-  const parity = join(root, 'parity.json');
-  writeFileSync(parity, JSON.stringify({ parity: true, recalledTurns: RECALL_TURNS }));
-  const stepArgs = step === 'time' ? ['--step', 'time', '--parity', parity] : ['--step', 'parity'];
-  return fakeBuildBench(root, plan, TIMING_BUDGET, (file) => ['2', ...stepArgs, '--prompts', file], prompts);
+  return runFake(fakeBench(root, plan), env, args(promptsFile(root)));
+}
+
+function fakeParity(root: string, plan: ServePlan): BenchRun {
+  return fakeBuildBench(root, plan, TIMING_BUDGET, (file) => ['2', '--step', 'parity', '--prompts', file]);
+}
+
+function parityFileOf(root: string, fake: FakeBench, prompts: string): string {
+  const ran = runFake(fake, TIMING_BUDGET, ['2', '--step', 'parity', '--prompts', prompts]);
+  if (ran.status !== 0) throw new Error(`parity step exited ${ran.status}: ${ran.stderr}`);
+  const file = join(root, 'parity.json');
+  writeFileSync(file, ran.stdout);
+  return file;
 }
 
 function fakeTiming(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): Verdict {
-  const ran = fakeStep(root, 'time', plan, prompts);
+  const fake = fakeBench(root, {});
+  const file = promptsFile(root, prompts);
+  const parity = parityFileOf(root, fake, file);
+  writeFileSync(join(fake.repo, 'serve-plan.json'), JSON.stringify(plan));
+  const ran = runFake(fake, TIMING_BUDGET, ['2', '--step', 'time', '--parity', parity, '--prompts', file]);
   if (ran.status !== 0) throw new Error(`bench exited ${ran.status}: ${ran.stderr}`);
   return JSON.parse(ran.stdout);
 }
@@ -115,13 +147,14 @@ describe('http-prompt-hook bench', () => {
   });
 
   it(
-    'checks parity, then records the delivery events of each turn, the same on two runs of one build',
+    'checks parity, finds the recall block the real build renders, then records the delivery events of each turn, the same on two runs of one build',
     { timeout: RUN_MS * 2 },
     () => {
       const stores = benchStores(root);
       const first = recordedRun(stores, join(root, 'first.json'));
       const second = recordedRun(stores, join(root, 'second.json'));
       expect(first.verdict).toMatchObject({ parity: true, failedTurns: 0, recallMissing: 0 });
+      expect(first.verdict.recalledTurns).toContain('first:0');
       const events = Object.values(first.record.ledger).flatMap((db) => db['delivery_events'] ?? []);
       expect(events.length).toBeGreaterThan(0);
       expect(second.record.ledger).toEqual(first.record.ledger);
@@ -129,7 +162,7 @@ describe('http-prompt-hook bench', () => {
   );
 
   it('fails the parity step on a slow setup whose first reply is missing its recall block', { timeout: RUN_MS }, () => {
-    const ran = fakeStep(root, 'parity', { slow: [0], slowMs: 400, pinsAlone: [0] });
+    const ran = fakeParity(root, { slow: [0], slowMs: 400, pinsAlone: [0] });
     expect(ran.stderr).toContain('parity failed');
     expect(ran.status).toBe(1);
   });
@@ -138,20 +171,41 @@ describe('http-prompt-hook bench', () => {
     'passes the parity step on a first recall slower than the timing budget, since the step lifts the recall deadline',
     { timeout: RUN_MS },
     () => {
-      const ran = fakeStep(root, 'parity', { late: [0], lateMs: 400 });
+      const ran = fakeParity(root, { late: [0], lateMs: 400 });
       expect(ran.status, ran.stderr).toBe(0);
       expect(JSON.parse(ran.stdout)).toEqual({
         parity: true,
         contextChars: expect.any(Number),
         cliHookMs: expect.any(Number),
+        workload: expect.any(String),
         recalledTurns: RECALL_TURNS,
       });
       expect(fakeRuns(root)).toEqual(['context', 'context', 'serve']);
     },
   );
 
+  it.each(PINS_WITH_RECALL_TEXT)(
+    'passes the parity step and finds each recall block when a pin holds %s',
+    { timeout: RUN_MS },
+    (_, pinText) => {
+      const ran = fakeParity(root, { pinText });
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(JSON.parse(ran.stdout)).toMatchObject({ parity: true, recalledTurns: RECALL_TURNS });
+    },
+  );
+
+  it(
+    'rejects the parity baseline when the parity server logged a recall failure on a turn it answered',
+    { timeout: RUN_MS },
+    () => {
+      const ran = fakeParity(root, { recallFails: [3] });
+      expect(ran.stderr).toContain('parity failed: the server logged "prompt recall failed"');
+      expect(ran.status).toBe(1);
+    },
+  );
+
   it('stops the parity step on a CLI failure before it starts any server', { timeout: RUN_MS }, () => {
-    const ran = fakeStep(root, 'parity', { cliFails: true });
+    const ran = fakeParity(root, { cliFails: true });
     expect(ran.stderr).toContain('hippo context exited 1');
     expect(ran.stderr).not.toContain('hippo serve exited');
     expect(ran.status).toBe(1);
@@ -172,14 +226,25 @@ describe('http-prompt-hook bench', () => {
     'voids a timing run whose store worker missed a deadline inside the recall budget and paused recall',
     { timeout: RUN_MS },
     () => {
-      const pausedTurns = FAKE_PROMPTS.steady.length - 1 + FAKE_PROMPTS.fresh.length;
       expect(fakeBoth(root, { workerMiss: 2 }, TIMING_BUDGET)).toMatchObject({
         parity: true,
         recalledTurns: RECALL_TURNS,
         failedTurns: 0,
         recallFailed: 0,
         recallLate: 0,
-        recallMissing: pausedTurns,
+        recallMissing: TURNS_FROM_STEADY_1,
+        void: true,
+      });
+    },
+  );
+
+  it.each(PINS_WITH_RECALL_TEXT)(
+    'counts a pins-only reply as no recall when a pin holds %s',
+    { timeout: RUN_MS },
+    (_, pinText) => {
+      expect(fakeTiming(root, { pinText, workerMiss: 2 })).toMatchObject({
+        failedTurns: 0,
+        recallMissing: TURNS_FROM_STEADY_1,
         void: true,
       });
     },
@@ -187,6 +252,10 @@ describe('http-prompt-hook bench', () => {
 
   it('keeps a run with every recall block the parity step saw', { timeout: RUN_MS }, () => {
     expect(fakeTiming(root, {})).toMatchObject({ failedTurns: 0, recallMissing: 0, recallLate: 0, void: false });
+  });
+
+  it('voids a timing run whose server logged a recall failure', { timeout: RUN_MS }, () => {
+    expect(fakeTiming(root, { recallFails: [3] })).toMatchObject({ recallFailed: 1, recallMissing: 1, void: true });
   });
 
   it('voids a timing run whose first request failed', { timeout: RUN_MS }, () => {
@@ -222,6 +291,18 @@ describe('http-prompt-hook bench', () => {
   it('gives an empty phase no median instead of failing the run', { timeout: RUN_MS }, () => {
     const verdict = fakeTiming(root, {}, { ...FAKE_PROMPTS, recallOff: [] });
     expect(verdict.recallOff).toEqual({ n: 0, median: null, p90: null });
+  });
+
+  it.each([
+    ['another steady prompt', { ...FAKE_PROMPTS, steady: ['steady 0', 'steady changed'] }],
+    ['one more steady turn', { ...FAKE_PROMPTS, steady: [...FAKE_PROMPTS.steady, 'steady 2'] }],
+  ])('refuses a parity file made for another workload: %s', { timeout: RUN_MS }, (_, timed) => {
+    const fake = fakeBench(root, {});
+    const parity = parityFileOf(root, fake, promptsFile(root));
+    const args = ['2', '--step', 'time', '--parity', parity, '--prompts', promptsFile(root, timed, 'timed.json')];
+    const ran = runFake(fake, TIMING_BUDGET, args);
+    expect(ran.stderr).toContain('was made for another workload');
+    expect(ran.status).toBe(2);
   });
 
   it.each([

@@ -67,6 +67,24 @@ describe.skipIf(process.platform !== 'win32')('http-prompt-hook-pairs CPU meter'
     expect(ran.stderr).toContain('fake build');
     expect(ran.status).toBe(1);
   });
+
+  it('reports no CPU load when typeperf cannot start, and still finishes the pairs', { timeout: RUN_MS }, () => {
+    const noTypeperf = join(root, 'no-typeperf');
+    mkdirSync(noTypeperf);
+    const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+    const base = fakeBenchRepo(root, 'base', { working: true });
+    const head = fakeBenchRepo(root, 'head', { working: true });
+    const ran = spawnSync(process.execPath, [PAIRS, base, head, benchStores(root), '1', '1'], {
+      env: { ...process.env, [pathKey]: noTypeperf },
+      encoding: 'utf8',
+      timeout: RUN_MS,
+      windowsHide: true,
+    });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(ran.stderr).toContain('typeperf did not start');
+    const report = JSON.parse(ran.stdout);
+    expect([report.runs[0].base.load, report.runs[0].head.load]).toEqual([null, null]);
+  });
 });
 
 describe('http-prompt-hook-pairs runs', () => {

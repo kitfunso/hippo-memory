@@ -20,12 +20,9 @@ const WORKING_EXPORTS = new Map(
 );
 
 const BENCH_PIN = 'the bench pin each turn may send';
-const PIN_BLOCK = `## Project Memory\n\n- ${BENCH_PIN}`;
-const RECALL_BLOCK = '## Prompt-Relevant Memory\n\n- the bench memory each prompt recalls';
-
-function hookReply(context: string): string {
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
-}
+const BENCH_RECALLED = 'run the tests for the http server with npm test before you push';
+const PIN_HEADING = '## Project Memory (1 entries, 12 tokens)';
+const RECALL_BLOCK = `## Prompt-Relevant Memory (1 entries, 14 tokens)\n\n- **[observed] ${BENCH_RECALLED}**`;
 
 const FAKE_HIPPO_BIN = `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -39,8 +36,11 @@ const plan = existsSync(planFile) ? JSON.parse(readFileSync(planFile, 'utf8')) :
 const budgetMs = Number(process.env.HIPPO_PROMPT_RECALL_MS ?? 4000);
 const requestMs = Number(process.env.HIPPO_REQUEST_DEADLINE_MS ?? 120000);
 appendFileSync(join(repo, 'runs.log'), process.argv[2] + '\\n');
-const pinned = ${JSON.stringify(hookReply(PIN_BLOCK))};
-const recalled = ${JSON.stringify(hookReply(`${PIN_BLOCK}\n\n${RECALL_BLOCK}`))};
+const hookReply = (context) =>
+  JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
+const pinBlock = ${JSON.stringify(`${PIN_HEADING}\n\n- **[observed] `)} + (plan.pinText ?? ${JSON.stringify(BENCH_PIN)}) + '**';
+const pinned = hookReply(pinBlock);
+const recalled = hookReply(pinBlock + '\\n\\n' + ${JSON.stringify(RECALL_BLOCK)});
 let turn = 0;
 let paused = false;
 const server = createServer((req, res) => {
@@ -53,7 +53,10 @@ const server = createServer((req, res) => {
     if (recallOn && requestMs > 0 && plan.workerMiss === at) paused = true;
     const slowRecall = recallOn && !paused && (plan.late ?? []).includes(at);
     const recallMs = slowRecall ? Math.min(plan.lateMs, budgetMs) : 0;
-    const pinsAlone = paused || (slowRecall && plan.lateMs >= budgetMs) || (plan.pinsAlone ?? []).includes(at);
+    const recallFails = recallOn && (plan.recallFails ?? []).includes(at);
+    if (recallFails) process.stderr.write('prompt recall failed, so the turn sends the pins alone: fake\\n');
+    const pinsAlone =
+      paused || recallFails || (slowRecall && plan.lateMs >= budgetMs) || (plan.pinsAlone ?? []).includes(at);
     const replyMs = ((plan.slow ?? []).includes(at) ? plan.slowMs : 0) + recallMs;
     if (requestMs > 0 && replyMs > requestMs) {
       setTimeout(() => { res.writeHead(504); res.end(); }, requestMs);
@@ -99,6 +102,8 @@ export interface ServePlan {
   readonly pinsAlone?: readonly number[];
   readonly workerMiss?: number;
   readonly cliFails?: boolean;
+  readonly pinText?: string;
+  readonly recallFails?: readonly number[];
 }
 
 export interface FakeBuild {
@@ -147,6 +152,7 @@ export function benchStores(root: string): string {
   const stores = join(root, 'stores');
   const project = makeRoot('bench-project');
   writeEntry(project, { ...createMemory(BENCH_PIN), pinned: true });
+  writeEntry(project, createMemory(BENCH_RECALLED));
   storeCopy(makeRoot('bench-global'), stores, 'global');
   storeCopy(project, stores, 'project');
   return stores;

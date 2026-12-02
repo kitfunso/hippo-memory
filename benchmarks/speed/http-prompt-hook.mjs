@@ -18,11 +18,14 @@ const USAGE =
   '  The script copies them again into a temp folder for the CLI and for each server, so the given copies stay as\n' +
   '  they are. Run `npm run build` first. The parity step runs the CLI hook path on the first prompt, then starts\n' +
   '  the server with the recall and request deadlines lifted, compares its first reply with the CLI text, sends the\n' +
-  '  other recall turns and prints which turns carried a recall block; a mismatch or a failed turn exits 1. The time\n' +
-  "  step sends every turn under the build's own deadlines and checks no reply text. It voids the run when a turn\n" +
-  '  failed, when a recall turn lacks the recall block it carried in the parity step, when a recall failed, or when\n' +
-  '  a recall turn took the whole recall budget. --step time reads the parity step output from --parity. Without\n' +
-  '  --step the script runs the parity step, then the time step.\n' +
+  '  other recall turns and prints which turns carried a recall block, with a hash of the prompts; a mismatch, a\n' +
+  '  failed turn or a "prompt recall failed" server line exits 1. A recall block is the section that starts with the\n' +
+  '  rendered "## Prompt-Relevant Memory (N entries, T tokens)" line after a blank line, followed by a blank line and\n' +
+  "  an item line. The time step sends every turn under the build's own deadlines and checks no reply text. It voids\n" +
+  '  the run when a turn failed, when a recall turn lacks the recall block it carried in the parity step, when a\n' +
+  '  recall failed, or when a recall turn took the whole recall budget. --step time reads the parity step output\n' +
+  '  from --parity and exits 2 when that output was made for other prompts. Without --step the script runs the\n' +
+  '  parity step, then the time step.\n' +
   '  Each turn sends a prompt with its own set of search words. --prompts reads the list from the `prompts` field of\n' +
   "  a file, such as another run's --record file, so two builds see the same session history; without it this\n" +
   "  checkout's build makes the list. --record writes the prompts, each turn (status, reply hash, ms) and the ledger\n" +
@@ -30,7 +33,8 @@ const USAGE =
 const BIN = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'hippo.js');
 const HOOK_ARGS = ['context', '--pinned-only', '--format', 'additional-context'];
 const MEMORY_HEADING = '## Project Memory';
-const RECALL_HEADING = '## Prompt-Relevant Memory';
+const RECALL_HEADER = /^## Prompt-Relevant Memory \(\d+ entries, \d+ tokens\)$/;
+const RECALL_ITEM = '- **[';
 const SESSION_VARS = [
   'HIPPO_TENANT',
   'HIPPO_SCOPE',
@@ -96,12 +100,22 @@ function hippoHook(run, input, session) {
   return contextText(ran.stdout);
 }
 
+function recallSectionAt(text) {
+  const lines = text.split('\n');
+  const at = lines.findLastIndex((line) => RECALL_HEADER.test(line));
+  if (at < 0) return -1;
+  const opens = at === 0 || lines[at - 1] === '';
+  const listed = lines[at + 1] === '' && (lines[at + 2] ?? '').startsWith(RECALL_ITEM);
+  if (!opens || !listed) return -1;
+  return at === 0 ? 0 : lines.slice(0, at).join('\n').length + 1;
+}
+
 function pythonHookText(run, body) {
   const block = hippoHook(run, '', body.session_id);
   const cut = block.indexOf(MEMORY_HEADING);
   const staticText = cut > 0 ? block.slice(cut) : block;
   const recalled = hippoHook(run, JSON.stringify(body), body.session_id);
-  const recallCut = recalled.indexOf(RECALL_HEADING);
+  const recallCut = recallSectionAt(recalled);
   const recallText = recallCut >= 0 ? recalled.slice(recallCut).trim() : '';
   if (!recallText) return staticText;
   return staticText ? `${staticText}\n\n${recallText}` : recallText;
@@ -161,7 +175,7 @@ function answered({ status }) {
 }
 
 function turnRecord(phase, i, { ms, status, bytes, sha, context }) {
-  return { phase, i, status, bytes, sha, recalled: context.includes(RECALL_HEADING), ms: Number(ms.toFixed(2)) };
+  return { phase, i, status, bytes, sha, recalled: recallSectionAt(context) >= 0, ms: Number(ms.toFixed(2)) };
 }
 
 function turnKey({ phase, i }) {
@@ -252,9 +266,17 @@ function argsOf(argv) {
   };
 }
 
-function recalledTurnsOf(parityFile) {
-  const { recalledTurns } = JSON.parse(readFileSync(parityFile, 'utf8'));
+function workloadOf(prompts) {
+  const ordered = [prompts.first, prompts.steady, prompts.fresh, prompts.recallOff];
+  return createHash('sha256').update(JSON.stringify(ordered)).digest('hex').slice(0, 16);
+}
+
+function recalledTurnsOf(parityFile, prompts) {
+  const { recalledTurns, workload } = JSON.parse(readFileSync(parityFile, 'utf8'));
   if (!Array.isArray(recalledTurns)) usage(`${parityFile} holds no recalledTurns list from a parity step`);
+  if (workload !== workloadOf(prompts)) {
+    usage(`${parityFile} was made for another workload: its prompts or steady turns differ from this run's`);
+  }
   return recalledTurns;
 }
 
@@ -272,11 +294,15 @@ function late(record, budgetMs) {
   return record.phase !== 'recall-off' && record.ms >= budgetMs;
 }
 
+function failedRecalls(stderr) {
+  return stderr.split('\n').filter((line) => line.includes(FAILED_RECALL)).length;
+}
+
 function summary(records, stderr, recalledTurns) {
   const failedTurns = records.filter((r) => !answered(r)).length;
   const recalledBefore = new Set(recalledTurns);
   const recallMissing = records.filter((r) => recalledBefore.has(turnKey(r)) && !r.recalled).length;
-  const recallFailed = stderr.split('\n').filter((line) => line.includes(FAILED_RECALL)).length;
+  const recallFailed = failedRecalls(stderr);
   const recallBudgetMs = recallBudget();
   const recallLate = records.filter((r) => late(r, recallBudgetMs)).length;
   const by = (phase) => spread(records.filter((r) => r.phase === phase).map((r) => r.ms));
@@ -361,10 +387,19 @@ function parityStep(storesDir, prompts) {
       );
       return null;
     }
+    await stopServer(server);
+    if (failedRecalls(server.out.stderr) > 0) {
+      process.stderr.write(
+        `parity failed: the server logged "${FAILED_RECALL}" with the deadlines lifted, so its recall blocks are no ` +
+          `baseline\n${server.out.stderr}`,
+      );
+      return null;
+    }
     return {
       parity: true,
       contextChars: cli.text.length,
       cliHookMs: Number(cli.ms.toFixed(1)),
+      workload: workloadOf(prompts),
       recalledTurns: records.filter((r) => r.recalled).map(turnKey),
     };
   });
@@ -398,7 +433,7 @@ async function main() {
   if (!storesDir) usage();
   const prompts = await promptsOf(promptsFile, steady);
   if (step === 'time') {
-    printed(await timeStep(storesDir, prompts, file, recalledTurnsOf(parityFile)));
+    printed(await timeStep(storesDir, prompts, file, recalledTurnsOf(parityFile, prompts)));
     return;
   }
   const parity = await parityStep(storesDir, prompts);

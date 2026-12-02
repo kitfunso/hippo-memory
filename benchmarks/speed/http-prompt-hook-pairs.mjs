@@ -26,7 +26,13 @@ const COUNT = /^[1-9]\d*$/;
 function loadMeter() {
   if (process.platform !== 'win32') return { stop: async () => null };
   const meter = spawn('typeperf', ['\\Processor(_Total)\\% Processor Time', '-si', '1'], { windowsHide: true });
-  const exited = new Promise((done) => meter.once('exit', done));
+  const exited = new Promise((done) => {
+    meter.once('exit', done);
+    meter.once('error', (err) => {
+      process.stderr.write(`typeperf did not start (${err.message}), so this run has no CPU load\n`);
+      done();
+    });
+  });
   let csv = '';
   meter.stdout.on('data', (chunk) => {
     csv += chunk.toString('utf8');
