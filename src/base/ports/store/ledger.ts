@@ -8,12 +8,13 @@ export interface Ledger {
   /** The turn's token rows, then its delivery event, on one connection; a turn with no rows
    * books the event alone. */
   recordTurn(turn: LedgerTurn): Promise<void>;
-  /** What the session last sent on `surface`; null with none, or when the read failed. */
+  /** What the session last sent on `surface`; null with none, or when the read failed. Undefined
+   * when a read with a time budget gave no answer in time, so the caller may read again. */
   lastSent(
     tenantId: string,
     sessionId: string | null | undefined,
     surface: TokenSurface,
-  ): Promise<LastSent | null>;
+  ): Promise<LastSent | null | undefined>;
   /** With `write`, books the session's arm unless one is stored; else the stored arm. The hash
    * arm when neither. */
   pilotArm(

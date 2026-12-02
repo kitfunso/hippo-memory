@@ -71,7 +71,7 @@ export interface ContextView {
   readonly now: Date;
   readonly strength: StrengthModel;
   readonly skipUnchanged?: boolean;
-  readonly hookLastSent?: EarlyRead<LastSent | null>;
+  readonly hookLastSent?: EarlyRead<LastSent | null | undefined>;
 }
 
 /** `copilot-session-start` is the Copilot harness's top-level reply, `vscode-session-start` the
@@ -334,11 +334,15 @@ async function skipUnchangedStatic({
   if (injectCfg.skipUnchanged === false) return false;
   const staticHash = blockHash(staticBlock);
   if (view.printedHash !== undefined && view.printedHash !== staticHash) return false;
-  const last =
+  const early =
     view.hookLastSent !== undefined && surface === 'hook'
       ? await view.hookLastSent.take()
+      : undefined;
+  const last =
+    early !== undefined
+      ? early
       : await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
-  if (!shouldSkipUnchanged(last, staticHash, injectCfg.refreshTurns)) return false;
+  if (!shouldSkipUnchanged(last ?? null, staticHash, injectCfg.refreshTurns)) return false;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
   await bestEffortBooking(() =>
     bookLedgerTurn(

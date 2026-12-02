@@ -157,7 +157,7 @@ function earlyLastSent(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-): EarlyRead<LastSent | null> | undefined {
+): EarlyRead<LastSent | null | undefined> | undefined {
   const id = session.payloadSessionId;
   const skips = turn.dedupe && ctx.config.pinnedInject.skipUnchanged !== false;
   if (turn.sessionTurns === undefined || id === undefined || !skips) return undefined;

@@ -77,14 +77,15 @@ export async function bookLedgerTurnPerRow(
 }
 
 /** What the session last sent on `surface` in ledgerHome's store; null with no ledger, no row or
- * a failed read. */
+ * a failed read; undefined when a read with a time budget gave no answer in time. */
 export async function ledgerLastSent(
   tenantId: string,
   sessionId: string | null | undefined,
   surface: TokenSurface,
   reach: LedgerReach,
-): Promise<LastSent | null> {
-  return (await ledgerHome(reach)?.ledger.lastSent(tenantId, sessionId, surface)) ?? null;
+): Promise<LastSent | null | undefined> {
+  const home = ledgerHome(reach);
+  return home === null ? null : home.ledger.lastSent(tenantId, sessionId, surface);
 }
 
 /** What a hook's delivery row says about the call it records. */
