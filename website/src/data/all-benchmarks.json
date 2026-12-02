@@ -3099,6 +3099,223 @@
       }
     },
     {
+      "name": "LoCoMo-Plus, cognitive",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "11.97",
+        "num": 11.97,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "15.80",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "17.20",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, LoCoMo average",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "52.84",
+        "num": 52.84,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "57.24",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "59.64",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, single-hop",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "45.48",
+        "num": 45.48,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "80.20",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "77.60",
+          "system": "SeCom",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, multi-hop",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "27.48",
+        "num": 27.48,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "48.10",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "55.60",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, temporal",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "67.60",
+        "num": 67.6,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "39.40",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "49.30",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, commonsense",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "54.69",
+        "num": 54.69,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "66.20",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "71.40",
+          "system": "SeCom",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, adversarial",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d): all 2,387 items, gpt-4o-2024-08-06 answers at temperature 0.3, and the framework's judge prompts on gpt-4o-2024-08-06, scoring 1 for correct, 0.5 for partial and 0 for wrong. hippo ran it with its embedder and gave the answer model its top 5 turns in time order, one run, finished 29 Nov 2026. Table 1 states no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and the paper describes answer and judge prompts that differ from the released ones.",
+      "caveat": null,
+      "hippo": {
+        "value": "71.75",
+        "num": 71.75,
+        "setting": "embedder, top 5 turns, all items (5 also ran in the smoke test)",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "30.50",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "35.20",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
       "name": "HotPotQA-24",
       "task": "Multi-hop questions, F1, Sonnet 5 answers",
       "tag": "our own setup",
