@@ -368,12 +368,22 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .plans{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .plan{border:1px solid var(--line2);border-radius:14px;padding:18px 20px 20px;background:var(--card)}
 .plan.dash{border-style:dashed;background:transparent}
-.plan b{display:block;font:600 12.5px/1 var(--mono);color:var(--amber);margin-bottom:12px}
+.plan b,.tier h3{display:block;font:600 12.5px/1 var(--mono);color:var(--amber);margin-bottom:12px}
 .plan.dash b{color:var(--mute)}
 .plan p{font-size:15.5px;line-height:1.55;color:var(--soft)}
 .pilot{margin-top:18px;color:var(--soft);display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
 .pilot a{display:inline-flex;align-items:center;min-height:44px;color:var(--amber);font-weight:600;text-decoration:none}
 .pilot a:hover{text-decoration:underline}
+.tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:40px}
+.tier{display:grid;grid-row:span 5;grid-template-rows:subgrid;row-gap:0}
+.tier.pick{border-color:var(--amber);background:var(--card2)}
+.tier .price{grid-row:2;color:var(--soft)}
+.tier .price span{display:block;margin-bottom:8px;font:400 48px/1 var(--display);letter-spacing:-.015em;color:var(--fg)}
+.tier .price small{font:400 15px var(--body);letter-spacing:0;color:var(--soft)}
+.tier .min{grid-row:3;margin-top:10px;font:500 12.5px/1.4 var(--mono);color:var(--mute)}
+.tier .desc{grid-row:4;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.tier .foot{grid-row:5;align-self:end;margin-top:22px}
+.tier .note{font-size:14.5px}
 .editor{background:#0a0c0e;border:1px solid var(--line2);border-radius:16px;overflow:hidden;box-shadow:0 40px 80px -50px #000}
 .editor .bar2{display:flex;align-items:center;gap:8px;padding:13px 16px;border-bottom:1px solid var(--line);font:500 12px/1 var(--mono);color:var(--mute)}
 .editor .bar2 b{width:9px;height:9px;border-radius:50%;background:#293641;display:inline-block}
@@ -432,6 +442,7 @@ footer nav a:hover{color:var(--fg)}
   .ct.us .u{flex:1;min-width:200px}
   .ct.us .sqs{margin:0}
   .agents{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .tiers{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:900px){
   .shead{grid-template-columns:minmax(0,1fr);row-gap:20px}
@@ -497,6 +508,9 @@ footer nav a:hover{color:var(--fg)}
   .agents{grid-template-columns:repeat(2,minmax(0,1fr))}
   #rail-try{display:none}
   .plans{grid-template-columns:minmax(0,1fr)}
+  .tiers{grid-template-columns:minmax(0,1fr)}
+  .tier{grid-row:auto;grid-template-rows:none}
+  .tier:not(:has(.min)) .price span{margin-bottom:0}
   .rows{margin-bottom:56px}
   footer .wrap{flex-direction:column;align-items:flex-start}
 }
