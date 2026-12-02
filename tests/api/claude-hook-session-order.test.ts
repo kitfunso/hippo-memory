@@ -3,23 +3,38 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import { DeadlineExceededError } from '../../src/base/errors/http-errors.js';
+import { getHippoDbPath } from '../../src/db/index.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
+import { enableLedger } from '../_helpers/copilot-hooks-cli.js';
+import { readDeliveryEvents } from '../_helpers/delivery-events.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 
 const PIN = 'the pin a turn the caller left must not book';
+const SESSION = 's-order';
+const SESSION_KEY = `default\0${SESSION}`;
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function deliveryEventCount(root: string): number {
+  const db = new DatabaseSync(getHippoDbPath(root), { readOnly: true });
+  try {
+    return readDeliveryEvents(db, 'default', SESSION).length;
+  } finally {
+    db.close();
+  }
+}
+
 function sessionTurn(root: string, sessionTurns: SerialQueues<string>): ClaudeHookTurn {
   const cwd = dirname(root);
   return {
-    stdinText: JSON.stringify({ session_id: 's-order', prompt: 'what next', cwd, hook_event_name: 'UserPromptSubmit' }),
+    stdinText: JSON.stringify({ session_id: SESSION, prompt: 'what next', cwd, hook_event_name: 'UserPromptSubmit' }),
     project: resolveProjectIdentity(cwd),
     scope: null,
     recall: { on: false, budgetMs: 4000, pause: recallPause(), within: () => apiCtx(root) },
@@ -43,5 +58,20 @@ describe('claudeHookTurn session order', () => {
     await expect(ahead).rejects.toThrow();
     await expect(waiting).rejects.toThrow(DeadlineExceededError);
     expect(await claudeHookTurn(apiCtx(root), sessionTurn(root, sessionTurns))).toContain(PIN);
+  });
+
+  it('writes the delivery event of a turn that sent nothing before the next turn of its session starts', async () => {
+    vi.stubEnv('HIPPO_HOME', makeRoot('hook-order-home'));
+    const root = makeRoot('hook-order-empty');
+    enableLedger(root);
+    const sessionTurns = new SerialQueues<string>();
+    const signal = new AbortController().signal;
+    let seenByNextTurn: Promise<number> | undefined;
+    vi.spyOn(signal, 'throwIfAborted').mockImplementation(() => {
+      seenByNextTurn ??= sessionTurns.run(SESSION_KEY, async () => deliveryEventCount(root));
+    });
+
+    expect(await claudeHookTurn({ ...apiCtx(root), signal }, sessionTurn(root, sessionTurns))).toBe('');
+    expect(await seenByNextTurn).toBe(1);
   });
 });

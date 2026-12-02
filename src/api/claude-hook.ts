@@ -65,7 +65,16 @@ export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promis
     runtime: 'claude-code',
     envSessionId: undefined,
   });
-  const text = await inSessionOrder(ctx, turn, session, () => hookText(ctx, turn, session, rec));
+  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, rec));
+}
+
+async function recordedHookText(
+  ctx: Context,
+  turn: ClaudeHookTurn,
+  session: ContextSession,
+  rec: DeliveryRecorder | null,
+): Promise<string> {
+  const text = await hookText(ctx, turn, session, rec);
   await flushDeliveryRecorder(rec);
   return text;
 }
