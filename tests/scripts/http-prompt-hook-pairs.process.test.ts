@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { benchStores, fakeBenchRepo } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -8,6 +8,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 
 const PAIRS = resolve('benchmarks/speed/http-prompt-hook-pairs.mjs');
 const RUN_MS = 60_000;
+const OLD_RUNNER = 'http-prompt-hook.pairs-run.mjs';
 const SLOW_IMPORT = 'await new Promise((done) => setTimeout(done, 1500));\nthrow new Error("fake build");\n';
 
 function slowBuild(root: string, name: string): string {
@@ -79,4 +80,16 @@ describe('http-prompt-hook-pairs runs', () => {
       expect(sent(base)).toBe(sent(head));
     },
   );
+
+  it('removes only the runner files it made, also when a copy fails part way', { timeout: RUN_MS }, () => {
+    const base = fakeBenchRepo(root, 'base');
+    const speed = join(base, 'benchmarks', 'speed');
+    writeFileSync(join(speed, OLD_RUNNER), 'another run');
+    const head = join(root, 'head-with-no-bench-folder');
+    mkdirSync(head);
+    const ran = pairs([base, head, join(root, 'stores'), '1', '1']);
+    expect(ran.status).not.toBe(0);
+    expect(readdirSync(speed)).toEqual([OLD_RUNNER]);
+    expect(readFileSync(join(speed, OLD_RUNNER), 'utf8')).toBe('another run');
+  });
 });

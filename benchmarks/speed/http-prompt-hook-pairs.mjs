@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { benchPrompts } from './http-prompt-hook-prompts.mjs';
@@ -15,7 +15,6 @@ const USAGE =
   "  shows how much differs from timing alone. The prompt list is made once, by this checkout's build, and every\n" +
   '  run reads it, so a change to how a build picks search terms cannot give the two builds different prompts.';
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCRIPT = 'http-prompt-hook.pairs-run.mjs';
 const PHASES = ['steady', 'fresh', 'recallOff'];
 
 function loadMeter() {
@@ -39,11 +38,11 @@ function loadMeter() {
   };
 }
 
-async function runOnce(repo, { storesDir, steady, promptsFile }, file) {
+async function runOnce(repo, runner, { storesDir, steady, promptsFile }, file) {
   const meter = loadMeter();
   const child = spawn(
     process.execPath,
-    [join(repo, 'benchmarks', 'speed', SCRIPT), storesDir, String(steady), '--record', file, '--prompts', promptsFile],
+    [runner, storesDir, String(steady), '--record', file, '--prompts', promptsFile],
     {
       cwd: repo,
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -105,13 +104,13 @@ function args(argv) {
   };
 }
 
-async function runPairs({ repos, pairs, ...given }, work) {
+async function runPairs({ repos, runners, pairs, ...given }, work) {
   const done = [];
   for (let k = 0; k < pairs; k++) {
     const order = k % 2 === 0 ? ['base', 'head'] : ['head', 'base'];
     const pair = {};
     for (const side of order) {
-      pair[side] = await runOnce(repos[side], given, join(work, `${side}-${k}.json`));
+      pair[side] = await runOnce(repos[side], runners[side], given, join(work, `${side}-${k}.json`));
       const { result, load } = pair[side];
       process.stderr.write(
         `pair ${k} ${side}: steady ${result.steady.median} ms, load ${load}%, void ${result.void}\n`,
@@ -122,15 +121,26 @@ async function runPairs({ repos, pairs, ...given }, work) {
   return done;
 }
 
+function copyRunners(repos, work, made) {
+  const runners = {};
+  for (const [side, repo] of Object.entries(repos)) {
+    const runner = join(repo, 'benchmarks', 'speed', `http-prompt-hook.${basename(work)}.mjs`);
+    copyFileSync(join(HERE, 'http-prompt-hook.mjs'), runner, constants.COPYFILE_EXCL);
+    made.push(runner);
+    runners[side] = runner;
+  }
+  return runners;
+}
+
 async function main() {
   const opts = args(process.argv.slice(2));
   const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-pairs-'));
-  for (const repo of Object.values(opts.repos))
-    copyFileSync(join(HERE, 'http-prompt-hook.mjs'), join(repo, 'benchmarks', 'speed', SCRIPT));
+  const made = [];
   try {
+    const runners = copyRunners(opts.repos, work, made);
     const promptsFile = join(work, 'prompts.json');
     writeFileSync(promptsFile, JSON.stringify({ prompts: benchPrompts(opts.steady) }));
-    const pairs = await runPairs({ ...opts, promptsFile }, work);
+    const pairs = await runPairs({ ...opts, runners, promptsFile }, work);
     const report = {
       runs: pairs.map((p, k) => ({
         pair: k,
@@ -144,7 +154,7 @@ async function main() {
     };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } finally {
-    for (const repo of Object.values(opts.repos)) rmSync(join(repo, 'benchmarks', 'speed', SCRIPT), { force: true });
+    for (const runner of made) rmSync(runner, { force: true });
     rmSync(work, { recursive: true, force: true });
   }
 }
