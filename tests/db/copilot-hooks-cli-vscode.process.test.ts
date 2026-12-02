@@ -305,7 +305,11 @@ describe('hippo session-end --runtime copilot --turn (the VS Code Stop hook)', (
     expect(fs.existsSync(sessionFile('.cursor.json'))).toBe(false);
     expect(fs.existsSync(sessionFile('.lock.db'))).toBe(true);
     // The temp file shows the kill landed between the write and the rename.
-    expect(fs.existsSync(sessionFile(`.cursor.json.${pid}.tmp`))).toBe(true);
+    expect(
+      fs
+        .readdirSync(path.dirname(sessionFile('')))
+        .some((name) => name.startsWith(`${VSCODE_SESSION}.cursor.json.${pid}.`) && name.endsWith('.tmp')),
+    ).toBe(true);
 
     expect(await stop(transcript)).toContain('Captured 0 items (2 skipped as duplicates');
     expect(memoriesWith(FIRST_LESSON)).toBe(1);

@@ -130,13 +130,11 @@ describe('host admin is unchanged', () => {
 });
 
 describe('hippo_learn needs a host admin', () => {
-  it('gives a member key a permission error over HTTP MCP', async () => {
-    const res = await mcpCall('hippo_learn', { days: 1 }, key('default', 'member'));
-    expect(res.error?.message).toContain('host admin');
-  });
-
-  it('gives a tenant admin a permission error over HTTP MCP', async () => {
-    const res = await mcpCall('hippo_learn', { days: 1 }, key('acme', 'admin'));
+  it.each([
+    ['gives a member key a permission error over HTTP MCP', 'default', 'member'],
+    ['gives a tenant admin a permission error over HTTP MCP', 'acme', 'admin'],
+  ] as const)('%s', async (_title, tenantId, role) => {
+    const res = await mcpCall('hippo_learn', { days: 1 }, key(tenantId, role));
     expect(res.error?.message).toContain('host admin');
   });
 
