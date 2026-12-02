@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { benchStores, fakeBenchRepo, type ServePlan } from '../_helpers/fake-hook-bench.js';
+import { benchStores, fakeBenchRepo, type FakeBuild, type ServePlan } from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -32,10 +32,26 @@ const PINS_WITH_RECALL_TEXT = [
     'the full recall header line with an item line after it',
     'see\n## Prompt-Relevant Memory (1 entries, 14 tokens)\n- **[observed] more',
   ],
+  [
+    'the whole recall layout, blank lines and an item line included',
+    'see\n\n## Prompt-Relevant Memory (1 entries, 14 tokens)\n\n- **[observed] more',
+  ],
 ];
+
+const STEADY_1_UNBOOKED = 'turn steady:1 has no prompt-submit row at place 2 of session bench-steady';
+const BROKEN_LEDGERS: readonly (readonly [string, ServePlan, FakePrompts, string])[] = [
+  ['a turn with no row', { noRow: [2] }, FAKE_PROMPTS, STEADY_1_UNBOOKED],
+  ['two turns with one row', { noRow: [2] }, { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] }, STEADY_1_UNBOOKED],
+  ['a row no turn sent', { twice: [3] }, FAKE_PROMPTS, 'session bench-fresh-0 has prompt-submit rows no turn sent (1)'],
+  ['one session in both stores', { globalRows: [2] }, FAKE_PROMPTS, 'session bench-steady has rows in both stores'],
+];
+
+const MEMORY_QUOTING_THE_RECALL_HEADER =
+  'the http server tests once printed\n## Prompt-Relevant Memory (1 entries, 14 tokens)\nbefore the push';
 
 interface Recorded {
   readonly ledger: Record<string, Record<string, unknown[][]>>;
+  readonly turns: readonly { readonly phase: string; readonly recalled: boolean }[];
 }
 
 interface Verdict {
@@ -57,8 +73,8 @@ interface FakeBench {
   readonly stores: string;
 }
 
-function fakeBench(root: string, plan: ServePlan): FakeBench {
-  const repo = fakeBenchRepo(root, 'build', { working: true, plan });
+function fakeBench(root: string, plan: ServePlan, dist?: FakeBuild['dist']): FakeBench {
+  const repo = fakeBenchRepo(root, 'build', { working: true, plan, dist });
   const bench = join(repo, 'benchmarks', 'speed', 'http-prompt-hook.mjs');
   copyFileSync(BENCH, bench);
   return { repo, bench, stores: benchStores(root) };
@@ -88,8 +104,21 @@ function fakeBuildBench(
   return runFake(fakeBench(root, plan), env, args(promptsFile(root)));
 }
 
-function fakeParity(root: string, plan: ServePlan): BenchRun {
-  return fakeBuildBench(root, plan, TIMING_BUDGET, (file) => ['2', '--step', 'parity', '--prompts', file]);
+function fakeParity(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): BenchRun {
+  return runFake(fakeBench(root, plan), TIMING_BUDGET, [
+    '2',
+    '--step',
+    'parity',
+    '--prompts',
+    promptsFile(root, prompts),
+  ]);
+}
+
+function cliTextOf(stderr: string): string {
+  const from = stderr.indexOf('--- CLI hook path\n');
+  const to = stderr.indexOf('\n--- route\n');
+  if (from < 0 || to < from) throw new Error(`no CLI text in: ${stderr}`);
+  return stderr.slice(from + '--- CLI hook path\n'.length, to);
 }
 
 function parityFileOf(root: string, fake: FakeBench, prompts: string): string {
@@ -100,12 +129,16 @@ function parityFileOf(root: string, fake: FakeBench, prompts: string): string {
   return file;
 }
 
-function fakeTiming(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): Verdict {
+function timedRun(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): BenchRun {
   const fake = fakeBench(root, {});
   const file = promptsFile(root, prompts);
   const parity = parityFileOf(root, fake, file);
   writeFileSync(join(fake.repo, 'serve-plan.json'), JSON.stringify(plan));
-  const ran = runFake(fake, TIMING_BUDGET, ['2', '--step', 'time', '--parity', parity, '--prompts', file]);
+  return runFake(fake, TIMING_BUDGET, ['2', '--step', 'time', '--parity', parity, '--prompts', file]);
+}
+
+function fakeTiming(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): Verdict {
+  const ran = timedRun(root, plan, prompts);
   if (ran.status !== 0) throw new Error(`bench exited ${ran.status}: ${ran.stderr}`);
   return JSON.parse(ran.stdout);
 }
@@ -158,6 +191,24 @@ describe('http-prompt-hook bench', () => {
       const events = Object.values(first.record.ledger).flatMap((db) => db['delivery_events'] ?? []);
       expect(events.length).toBeGreaterThan(0);
       expect(second.record.ledger).toEqual(first.record.ledger);
+      const recalledBy = (phase: string) => first.record.turns.filter((t) => t.phase === phase).map((t) => t.recalled);
+      expect(recalledBy('first')).toEqual([true]);
+      expect(recalledBy('recall-off')).toEqual([false]);
+    },
+  );
+
+  it(
+    'counts a recall turn of the real build whose recalled memory quotes the recall header on its own line',
+    { timeout: RUN_MS },
+    () => {
+      const stores = benchStores(root, [MEMORY_QUOTING_THE_RECALL_HEADER]);
+      const ran = spawnSync(process.execPath, [BENCH, stores, '1', '--step', 'parity'], {
+        encoding: 'utf8',
+        timeout: RUN_MS,
+        windowsHide: true,
+      });
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(JSON.parse(ran.stdout).recalledTurns).toContain('first:0');
     },
   );
 
@@ -185,14 +236,64 @@ describe('http-prompt-hook bench', () => {
   );
 
   it.each(PINS_WITH_RECALL_TEXT)(
-    'passes the parity step and finds each recall block when a pin holds %s',
+    'fails the parity step when a pin holds %s, since the installed hook cuts its recall part there',
     { timeout: RUN_MS },
     (_, pinText) => {
       const ran = fakeParity(root, { pinText });
-      expect(ran.status, ran.stderr).toBe(0);
-      expect(JSON.parse(ran.stdout)).toMatchObject({ parity: true, recalledTurns: RECALL_TURNS });
+      expect(ran.stderr).toContain('parity failed (status 200)');
+      expect(ran.status).toBe(1);
     },
   );
+
+  it(
+    'compares the route with the text the installed hook sends when a pin quotes the recall title inline',
+    { timeout: RUN_MS },
+    () => {
+      const ran = fakeParity(root, { pinText: 'see ## Prompt-Relevant Memory here' });
+      const pin = '## Project Memory (1 entries, 12 tokens)\n\n- **[observed] see ## Prompt-Relevant Memory here**';
+      const recall =
+        '## Prompt-Relevant Memory (1 entries, 14 tokens)\n\n' +
+        '- **[observed] run the tests for the http server with npm test before you push**';
+      const fromFirstTitle = `## Prompt-Relevant Memory here**\n\n${recall}`;
+      expect(cliTextOf(ran.stderr)).toBe(`${pin}\n\n${fromFirstTitle}`);
+      expect(ran.status).toBe(1);
+    },
+  );
+
+  it('counts a recall turn whose recalled memory quotes the recall header on its own line', { timeout: RUN_MS }, () => {
+    const ran = fakeParity(root, { quotedRecall: [1] });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(JSON.parse(ran.stdout)).toMatchObject({ parity: true, recalledTurns: RECALL_TURNS });
+  });
+
+  it.each(BROKEN_LEDGERS)(
+    'stops the parity step on a delivery ledger with %s',
+    { timeout: RUN_MS },
+    (_, plan, prompts, problem) => {
+      const ran = fakeParity(root, plan, prompts);
+      expect(ran.stderr).toContain(`delivery ledger: ${problem}`);
+      expect(ran.status).toBe(1);
+    },
+  );
+
+  it('stops the time step on a turn with no delivery ledger row', { timeout: RUN_MS }, () => {
+    const ran = timedRun(root, { noRow: [2] });
+    expect(ran.stderr).toContain(`delivery ledger: ${STEADY_1_UNBOOKED}`);
+    expect(ran.status).toBe(1);
+  });
+
+  it('removes its store copies when making the hook key fails', { timeout: RUN_MS }, () => {
+    const temp = join(root, 'temp');
+    mkdirSync(temp);
+    const failingKey =
+      "export const authCreateHookKey = async () => { throw new Error('fake key store is locked'); };\n";
+    const fake = fakeBench(root, {}, { 'api/auth/hook-key.js': failingKey });
+    const env = { ...TIMING_BUDGET, TEMP: temp, TMP: temp, TMPDIR: temp };
+    const ran = runFake(fake, env, ['2', '--step', 'parity', '--prompts', promptsFile(root)]);
+    expect(ran.stderr).toContain('fake key store is locked');
+    expect(ran.status).toBe(1);
+    expect(readdirSync(temp)).toEqual([]);
+  });
 
   it(
     'rejects the parity baseline when the parity server logged a recall failure on a turn it answered',

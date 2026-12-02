@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { authCreateHookKey } from '../../dist/api/auth/hook-key.js';
 import { PROMPT_RECALL_MS } from '../../dist/api/claude-hook.js';
 import { envPromptRecallMs } from '../../dist/base/util/env.js';
+import { blockHash } from '../../dist/base/util/token-text.js';
 import { cliApiContext } from '../../dist/surface/cli/api-context.js';
 import { registerWorkspace } from '../../dist/host/workspace-registry.js';
 
@@ -16,16 +17,19 @@ const USAGE =
   '  [--parity <file>] [--record <file>] [--prompts <file>]\n' +
   '  <stores dir> holds global/.hippo/hippo.db and project/.hippo/hippo.db, copies made with VACUUM INTO.\n' +
   '  The script copies them again into a temp folder for the CLI and for each server, so the given copies stay as\n' +
-  '  they are. Run `npm run build` first. The parity step runs the CLI hook path on the first prompt, then starts\n' +
-  '  the server with the recall and request deadlines lifted, compares its first reply with the CLI text, sends the\n' +
-  '  other recall turns and prints which turns carried a recall block, with a hash of the prompts; a mismatch, a\n' +
-  '  failed turn or a "prompt recall failed" server line exits 1. A recall block is the section that starts with the\n' +
-  '  rendered "## Prompt-Relevant Memory (N entries, T tokens)" line after a blank line, followed by a blank line and\n' +
-  "  an item line. The time step sends every turn under the build's own deadlines and checks no reply text. It voids\n" +
-  '  the run when a turn failed, when a recall turn lacks the recall block it carried in the parity step, when a\n' +
-  '  recall failed, or when a recall turn took the whole recall budget. --step time reads the parity step output\n' +
-  '  from --parity and exits 2 when that output was made for other prompts. Without --step the script runs the\n' +
-  '  parity step, then the time step.\n' +
+  '  they are. Run `npm run build` first. The parity step runs the CLI hook path on the first prompt and cuts its\n' +
+  '  recall part at the first "## Prompt-Relevant Memory", as the installed Python hook does. It then starts the\n' +
+  '  server with the recall and request deadlines lifted, compares its first reply with that CLI text, sends the\n' +
+  '  other recall turns and prints the turns the server booked with a recall block, with a hash of the prompts; a\n' +
+  '  mismatch, a failed turn or a "prompt recall failed" server line exits 1. Whether a turn got a recall block comes\n' +
+  "  from the server's delivery ledger, read after the server stops: each answered turn takes the next prompt-submit\n" +
+  '  row of its session, that row must hold its prompt hash, and the turn got a recall block when the row has a\n' +
+  '  recall_hash. A turn without its row, a row no turn sent, or a session with rows in both stores stops the step.\n' +
+  "  The time step sends every turn under the build's own deadlines and checks no reply text. It voids the run when\n" +
+  '  a turn failed, when a recall turn lacks the recall block it got in the parity step, when a recall failed, or\n' +
+  '  when a recall turn took the whole recall budget. --step time reads the parity step output from --parity and\n' +
+  '  exits 2 when that output was made for other prompts. Without --step the script runs the parity step, then the\n' +
+  '  time step.\n' +
   '  Each turn sends a prompt with its own set of search words. --prompts reads the list from the `prompts` field of\n' +
   "  a file, such as another run's --record file, so two builds see the same session history; without it this\n" +
   "  checkout's build makes the list. --record writes the prompts, each turn (status, reply hash, ms) and the ledger\n" +
@@ -33,8 +37,8 @@ const USAGE =
 const BIN = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'hippo.js');
 const HOOK_ARGS = ['context', '--pinned-only', '--format', 'additional-context'];
 const MEMORY_HEADING = '## Project Memory';
-const RECALL_HEADER = /^## Prompt-Relevant Memory \(\d+ entries, \d+ tokens\)$/;
-const RECALL_ITEM = '- **[';
+const RECALL_HEADING = '## Prompt-Relevant Memory';
+const PROMPT_SUBMIT = 'prompt-submit';
 const SESSION_VARS = [
   'HIPPO_TENANT',
   'HIPPO_SCOPE',
@@ -58,8 +62,7 @@ const VALUE_FLAGS = ['--record', '--prompts', '--step', '--parity'];
 const COUNT = /^[1-9]\d*$/;
 const STEPS = ['parity', 'time'];
 
-function copies(storesDir) {
-  const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-bench-'));
+function copies(work, storesDir, extraEnv) {
   const globalDir = join(work, 'global');
   const home = join(globalDir, '.hippo');
   const project = join(work, 'project');
@@ -83,8 +86,9 @@ function copies(storesDir) {
     HIPPO_V1_RPS: '0',
     HIPPO_CALLER_RPS: '0',
     HIPPO_LOG: 'warn',
+    ...extraEnv,
   };
-  return { work, globalDir, home, project, env };
+  return { globalDir, home, project, env };
 }
 
 function contextText(stdout) {
@@ -100,22 +104,12 @@ function hippoHook(run, input, session) {
   return contextText(ran.stdout);
 }
 
-function recallSectionAt(text) {
-  const lines = text.split('\n');
-  const at = lines.findLastIndex((line) => RECALL_HEADER.test(line));
-  if (at < 0) return -1;
-  const opens = at === 0 || lines[at - 1] === '';
-  const listed = lines[at + 1] === '' && (lines[at + 2] ?? '').startsWith(RECALL_ITEM);
-  if (!opens || !listed) return -1;
-  return at === 0 ? 0 : lines.slice(0, at).join('\n').length + 1;
-}
-
 function pythonHookText(run, body) {
   const block = hippoHook(run, '', body.session_id);
   const cut = block.indexOf(MEMORY_HEADING);
   const staticText = cut > 0 ? block.slice(cut) : block;
   const recalled = hippoHook(run, JSON.stringify(body), body.session_id);
-  const recallCut = recallSectionAt(recalled);
+  const recallCut = recalled.indexOf(RECALL_HEADING);
   const recallText = recallCut >= 0 ? recalled.slice(recallCut).trim() : '';
   if (!recallText) return staticText;
   return staticText ? `${staticText}\n\n${recallText}` : recallText;
@@ -174,8 +168,9 @@ function answered({ status }) {
   return status === 200 || status === 204;
 }
 
-function turnRecord(phase, i, { ms, status, bytes, sha, context }) {
-  return { phase, i, status, bytes, sha, recalled: recallSectionAt(context) >= 0, ms: Number(ms.toFixed(2)) };
+function turnRecord(phase, i, body, { ms, status, bytes, sha }) {
+  const session = body.session_id;
+  return { phase, i, session, promptHash: blockHash(body.prompt), status, bytes, sha, ms: Number(ms.toFixed(2)) };
 }
 
 function turnKey({ phase, i }) {
@@ -186,7 +181,7 @@ async function turns(url, key, run, phase) {
   const records = [];
   for (const [i, prompt] of phase.prompts.entries()) {
     const body = { session_id: phase.sessionOf(i), cwd: run.project, prompt, hook_event_name: 'UserPromptSubmit' };
-    records.push(turnRecord(phase.name, i, await post(url, key, body, phase.headers)));
+    records.push(turnRecord(phase.name, i, body, await post(url, key, body, phase.headers)));
   }
   return records;
 }
@@ -321,57 +316,103 @@ function summary(records, stderr, recalledTurns) {
   };
 }
 
-function registered(storesDir, extraEnv = {}) {
-  const copied = copies(resolve(storesDir));
-  const run = { ...copied, env: { ...copied.env, ...extraEnv } };
-  registerWorkspace(run.home, run.project);
-  return run;
+function promptSubmitRows(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'delivery_events'").get();
+    if (table === undefined) return [];
+    const listed = 'SELECT session_id, prompt_hash, recall_hash FROM delivery_events WHERE event_type = ? ORDER BY id';
+    return db.prepare(listed).all(PROMPT_SUBMIT);
+  } finally {
+    db.close();
+  }
 }
 
-function removeCopies(run) {
-  rmSync(run.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+function deliveryRows(run) {
+  const [project, global] = [join(run.project, '.hippo', 'hippo.db'), join(run.home, 'hippo.db')].map(promptSubmitRows);
+  const split = project.find((row) => global.some((other) => other.session_id === row.session_id));
+  if (split !== undefined) throw new Error(`delivery ledger: session ${split.session_id} has rows in both stores`);
+  return Map.groupBy([...project, ...global], (row) => row.session_id);
 }
 
-async function prepared(storesDir, extraEnv) {
-  const run = registered(storesDir, extraEnv);
+function sentRows(bySession, records) {
+  const failed = new Set(records.filter((r) => !answered(r)).map((r) => `${r.session}\0${r.promptHash}`));
+  const kept = (session, rows) => rows.filter((row) => !failed.has(`${session}\0${row.prompt_hash}`));
+  return new Map([...bySession].map(([session, rows]) => [session, kept(session, rows)]));
+}
+
+function withRecall(records, bySession) {
+  const rowsOf = sentRows(bySession, records);
+  const next = new Map();
+  const marked = records.map((record) => {
+    if (!answered(record)) return { ...record, recalled: false };
+    const at = next.get(record.session) ?? 0;
+    const row = rowsOf.get(record.session)?.[at];
+    if (row?.prompt_hash !== record.promptHash) {
+      const place = `place ${at + 1} of session ${record.session}`;
+      throw new Error(`delivery ledger: turn ${turnKey(record)} has no prompt-submit row at ${place}`);
+    }
+    next.set(record.session, at + 1);
+    return { ...record, recalled: row.recall_hash !== null };
+  });
+  for (const [session, rows] of rowsOf) {
+    const left = rows.length - (next.get(session) ?? 0);
+    if (left > 0) throw new Error(`delivery ledger: session ${session} has prompt-submit rows no turn sent (${left})`);
+  }
+  return marked;
+}
+
+async function inCopies(storesDir, extraEnv, use) {
+  const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-bench-'));
+  try {
+    const run = copies(work, resolve(storesDir), extraEnv);
+    registerWorkspace(run.home, run.project);
+    return await use(run);
+  } finally {
+    rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
+async function hookKey(run) {
   process.env.HIPPO_HOME = run.home;
   const ctx = cliApiContext(run.home, 'default');
-  const { plaintext: key } = await authCreateHookKey(ctx, { label: 'http-prompt-hook bench' });
-  await ctx.store.close?.();
-  return { run, key };
+  try {
+    return (await authCreateHookKey(ctx, { label: 'http-prompt-hook bench' })).plaintext;
+  } finally {
+    await ctx.store.close?.();
+  }
 }
 
 function firstPrompt(run, prompts) {
   return { session_id: 'bench-first', cwd: run.project, prompt: prompts.first, hook_event_name: 'UserPromptSubmit' };
 }
 
-async function onServer(storesDir, extraEnv, work) {
-  const { run, key } = await prepared(storesDir, extraEnv);
-  const server = startServer(run);
-  try {
-    return await work(run, key, server);
-  } finally {
-    await stopServer(server);
-    removeCopies(run);
-  }
+function onServer(storesDir, extraEnv, work) {
+  return inCopies(storesDir, extraEnv, async (run) => {
+    const key = await hookKey(run);
+    const server = startServer(run);
+    try {
+      return await work(run, key, server);
+    } finally {
+      await stopServer(server);
+    }
+  });
 }
 
 function cliHook(storesDir, prompts) {
-  const run = registered(storesDir);
-  try {
+  return inCopies(storesDir, {}, (run) => {
     const started = performance.now();
     const text = pythonHookText(run, { ...firstPrompt(run, prompts), session_id: 'bench-cli' });
     return { text, ms: performance.now() - started };
-  } finally {
-    removeCopies(run);
-  }
+  });
 }
 
-function parityStep(storesDir, prompts) {
-  const cli = cliHook(storesDir, prompts);
+async function parityStep(storesDir, prompts) {
+  const cli = await cliHook(storesDir, prompts);
   return onServer(storesDir, LIFTED_DEADLINES, async (run, key, server) => {
     const url = await server.url;
-    const reply = await post(url, key, firstPrompt(run, prompts));
+    const first = firstPrompt(run, prompts);
+    const reply = await post(url, key, first);
     if (!answered(reply) || reply.context !== cli.text) {
       process.stderr.write(
         `parity failed (status ${reply.status})\n--- CLI hook path\n${cli.text}\n--- route\n${reply.context}\n`,
@@ -379,7 +420,7 @@ function parityStep(storesDir, prompts) {
       return null;
     }
     const recallOn = laterPhases(prompts).filter((phase) => phase.headers === undefined);
-    const records = [turnRecord('first', 0, reply), ...(await measure(url, key, run, recallOn))];
+    const records = [turnRecord('first', 0, first, reply), ...(await measure(url, key, run, recallOn))];
     const failed = records.find((r) => !answered(r));
     if (failed !== undefined) {
       process.stderr.write(
@@ -400,7 +441,9 @@ function parityStep(storesDir, prompts) {
       contextChars: cli.text.length,
       cliHookMs: Number(cli.ms.toFixed(1)),
       workload: workloadOf(prompts),
-      recalledTurns: records.filter((r) => r.recalled).map(turnKey),
+      recalledTurns: withRecall(records, deliveryRows(run))
+        .filter((r) => r.recalled)
+        .map(turnKey),
     };
   });
 }
@@ -408,9 +451,11 @@ function parityStep(storesDir, prompts) {
 function timeStep(storesDir, prompts, file, recalledTurns) {
   return onServer(storesDir, {}, async (run, key, server) => {
     const url = await server.url;
-    const firstTurn = await post(url, key, firstPrompt(run, prompts));
-    const records = [turnRecord('first', 0, firstTurn), ...(await measure(url, key, run, laterPhases(prompts)))];
+    const first = firstPrompt(run, prompts);
+    const firstTurn = await post(url, key, first);
+    const sent = [turnRecord('first', 0, first, firstTurn), ...(await measure(url, key, run, laterPhases(prompts)))];
     await stopServer(server);
+    const records = withRecall(sent, deliveryRows(run));
     const result = summary(records, server.out.stderr, recalledTurns);
     if (file) {
       const labels = new Map();
