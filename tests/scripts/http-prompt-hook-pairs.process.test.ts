@@ -136,6 +136,20 @@ describe('http-prompt-hook-pairs runs', () => {
     },
   );
 
+  it('voids a head run whose timing turn failed, and keeps the comparison going', { timeout: RUN_MS }, () => {
+    const base = fakeBenchRepo(root, 'base', { working: true });
+    const head = fakeBenchRepo(root, 'head', { working: true, plan: { slow: [1], slowMs: 400 } });
+    const ran = pairs([base, head, benchStores(root), '1', '1'], {
+      ...TIMING_BUDGET,
+      HIPPO_REQUEST_DEADLINE_MS: '100',
+    });
+    expect(ran.status, String(ran.stderr)).toBe(0);
+    const report = JSON.parse(String(ran.stdout));
+    expect(report.runs[0].head).toMatchObject({ failedTurns: 1, recallMissing: null, void: true });
+    expect(report.runs[0].base).toMatchObject({ failedTurns: 0, recallMissing: 0, void: false });
+    expect(report.voidRuns).toBe(1);
+  });
+
   it('stops before any timing run when a build fails the parity step', { timeout: RUN_MS }, () => {
     const base = fakeBenchRepo(root, 'base', { working: true });
     const head = fakeBenchRepo(root, 'head', { working: true, plan: { pinsAlone: [0] } });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -59,6 +60,7 @@ const book = (at, sent, recallHash) => {
   const db = new DatabaseSync(join(inGlobal ? process.env.HIPPO_HOME : join(sent.cwd, '.hippo'), 'hippo.db'));
   const rows = (plan.noRow ?? []).includes(at) ? 0 : (plan.twice ?? []).includes(at) ? 2 : 1;
   try {
+    db.exec('PRAGMA busy_timeout = 5000');
     const row = db.prepare(${JSON.stringify(LEDGER_ROW)});
     for (let n = 0; n < rows; n++) row.run(new Date().toISOString(), sent.session_id, hash(sent.prompt), recallHash);
   } finally {
@@ -82,12 +84,15 @@ const server = createServer((req, res) => {
     if (recallFails) process.stderr.write('prompt recall failed, so the turn sends the pins alone: fake\\n');
     const pinsAlone =
       paused || recallFails || (slowRecall && plan.lateMs >= budgetMs) || (plan.pinsAlone ?? []).includes(at);
-    book(at, sent, pinsAlone ? null : hash(recallBlock(at)));
     const replyMs = ((plan.slow ?? []).includes(at) ? plan.slowMs : 0) + recallMs;
     if (requestMs > 0 && replyMs > requestMs) {
       setTimeout(() => { res.writeHead(504); res.end(); }, requestMs);
       return;
     }
+    const recallHash = pinsAlone ? null : hash(recallBlock(at));
+    if ((plan.rowFails ?? []).includes(at)) process.stderr.write('delivery ledger write failed: fake\\n');
+    else if ((plan.lateRow ?? []).includes(at)) setTimeout(() => book(at, sent, recallHash), replyMs + 300);
+    else book(at, sent, recallHash);
     setTimeout(() => {
       if (plan.failFirst && at === 0) { res.writeHead(503); res.end(); return; }
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -134,6 +139,8 @@ export interface ServePlan {
   readonly noRow?: readonly number[];
   readonly twice?: readonly number[];
   readonly globalRows?: readonly number[];
+  readonly lateRow?: readonly number[];
+  readonly rowFails?: readonly number[];
 }
 
 export interface FakeBuild {
@@ -186,4 +193,22 @@ export function benchStores(root: string, alsoRecalled: readonly string[] = []):
   storeCopy(makeRoot('bench-global'), stores, 'global');
   storeCopy(project, stores, 'project');
   return stores;
+}
+
+export interface OlderRow {
+  readonly store: 'global' | 'project';
+  readonly session: string;
+  readonly prompt: string;
+}
+
+export function addOlderPromptRows(stores: string, rows: readonly OlderRow[]): void {
+  for (const { store, session, prompt } of rows) {
+    const db = new DatabaseSync(join(stores, store, '.hippo', 'hippo.db'));
+    try {
+      const promptHash = createHash('sha256').update(prompt).digest('hex').slice(0, 16);
+      db.prepare(LEDGER_ROW).run(new Date().toISOString(), session, promptHash, 'older-recall');
+    } finally {
+      db.close();
+    }
+  }
 }

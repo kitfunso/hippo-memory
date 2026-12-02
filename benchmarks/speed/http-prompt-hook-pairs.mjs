@@ -12,13 +12,14 @@ const USAGE =
   '  and request deadlines lifted, a first reply that differs from the CLI hook path stops the bench, and the step\n' +
   '  notes which recall turns carry a recall block. Then it runs the time step on each repo as adjacent pairs in\n' +
   '  balanced order (base-head, head-base, ...), one run at a time, and records the CPU load of each run (Windows\n' +
-  '  typeperf). A run is void, and its pair is left out of the medians, when a turn failed (the first turn too), a\n' +
-  "  recall turn lacks the recall block it carried in that build's parity step, a recall failed, or a recall turn\n" +
-  '  took the whole recall budget, the same rule for both builds. Parity across runs compares every turn (status\n' +
-  '  and reply hash) and the ordered token and delivery ledger rows of head against base in each pair; base\n' +
-  '  against base across pairs shows how much differs from timing alone. The prompt list is made once, by this\n' +
-  "  checkout's build, and every run reads it, so a change to how a build picks search terms cannot give the two\n" +
-  '  builds different prompts. [pairs] and [steady turns] are positive integers.';
+  '  typeperf). A run is void, and its pair is left out of the medians, when a turn failed (the first turn too), the\n' +
+  "  server logged a lost delivery ledger write, a recall turn lacks the recall block it carried in that build's\n" +
+  '  parity step, a recall failed, or a recall turn took the whole recall budget, the same rule for both builds.\n' +
+  '  Parity across runs compares every turn (status and reply hash) and the ordered token and delivery ledger rows\n' +
+  '  of head against base in each pair; base against base across pairs shows how much differs from timing alone.\n' +
+  "  The prompt list is made once, by this checkout's build, and every run reads it, so a change to how a build\n" +
+  '  picks search terms cannot give the two builds different prompts. [pairs] and [steady turns] are positive\n' +
+  '  integers.';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PHASES = ['steady', 'fresh', 'recallOff'];
 const COUNT = /^[1-9]\d*$/;

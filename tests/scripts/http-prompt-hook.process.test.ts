@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { benchStores, fakeBenchRepo, type FakeBuild, type ServePlan } from '../_helpers/fake-hook-bench.js';
+import {
+  addOlderPromptRows,
+  benchStores,
+  fakeBenchRepo,
+  type FakeBuild,
+  type OlderRow,
+  type ServePlan,
+} from '../_helpers/fake-hook-bench.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -46,6 +53,14 @@ const BROKEN_LEDGERS: readonly (readonly [string, ServePlan, FakePrompts, string
   ['one session in both stores', { globalRows: [2] }, FAKE_PROMPTS, 'session bench-steady has rows in both stores'],
 ];
 
+const OLDER_ROWS: readonly OlderRow[] = [
+  { store: 'project', session: 'bench-steady', prompt: 'steady 0' },
+  { store: 'global', session: 'an earlier session', prompt: 'an earlier prompt' },
+];
+const SHORT_REQUEST = { ...TIMING_BUDGET, HIPPO_REQUEST_DEADLINE_MS: '100' };
+const LAST_PARITY_TURN = FAKE_PROMPTS.steady.length + FAKE_PROMPTS.fresh.length;
+const LAST_TIMED_TURN = LAST_PARITY_TURN + FAKE_PROMPTS.recallOff.length;
+
 const MEMORY_QUOTING_THE_RECALL_HEADER =
   'the http server tests once printed\n## Prompt-Relevant Memory (1 entries, 14 tokens)\nbefore the push';
 
@@ -58,7 +73,9 @@ interface Verdict {
   readonly parity?: boolean;
   readonly recalledTurns?: readonly string[];
   readonly failedTurns: number;
-  readonly recallMissing?: number;
+  readonly recallMissing?: number | null;
+  readonly recallFailed?: number;
+  readonly ledgerLost?: number;
   readonly recallLate?: number;
   readonly recallBudgetMs?: number;
   readonly recallOff?: unknown;
@@ -129,18 +146,44 @@ function parityFileOf(root: string, fake: FakeBench, prompts: string): string {
   return file;
 }
 
-function timedRun(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): BenchRun {
+function timedRun(
+  root: string,
+  plan: ServePlan,
+  prompts: FakePrompts = FAKE_PROMPTS,
+  env: Readonly<Record<string, string>> = TIMING_BUDGET,
+): BenchRun {
   const fake = fakeBench(root, {});
   const file = promptsFile(root, prompts);
   const parity = parityFileOf(root, fake, file);
   writeFileSync(join(fake.repo, 'serve-plan.json'), JSON.stringify(plan));
-  return runFake(fake, TIMING_BUDGET, ['2', '--step', 'time', '--parity', parity, '--prompts', file]);
+  return runFake(fake, env, ['2', '--step', 'time', '--parity', parity, '--prompts', file]);
 }
 
-function fakeTiming(root: string, plan: ServePlan, prompts: FakePrompts = FAKE_PROMPTS): Verdict {
-  const ran = timedRun(root, plan, prompts);
+function fakeTiming(
+  root: string,
+  plan: ServePlan,
+  prompts: FakePrompts = FAKE_PROMPTS,
+  env: Readonly<Record<string, string>> = TIMING_BUDGET,
+): Verdict {
+  const ran = timedRun(root, plan, prompts, env);
   if (ran.status !== 0) throw new Error(`bench exited ${ran.status}: ${ran.stderr}`);
   return JSON.parse(ran.stdout);
+}
+
+type RecallVerdict = Pick<
+  Verdict,
+  'parity' | 'recalledTurns' | 'failedTurns' | 'recallMissing' | 'recallFailed' | 'ledgerLost'
+>;
+
+function recallVerdictOn(root: string, older: readonly OlderRow[]): RecallVerdict {
+  mkdirSync(root);
+  const fake = fakeBench(root, {});
+  addOlderPromptRows(fake.stores, older);
+  const ran = runFake(fake, TIMING_BUDGET, ['2', '--prompts', promptsFile(root)]);
+  if (ran.status !== 0) throw new Error(`bench exited ${ran.status}: ${ran.stderr}`);
+  const verdict: Verdict = JSON.parse(ran.stdout);
+  const { parity, recalledTurns, failedTurns, recallMissing, recallFailed, ledgerLost } = verdict;
+  return { parity, recalledTurns, failedTurns, recallMissing, recallFailed, ledgerLost };
 }
 
 function fakeBoth(root: string, plan: ServePlan, env: Readonly<Record<string, string>>): Verdict {
@@ -359,8 +402,54 @@ describe('http-prompt-hook bench', () => {
     expect(fakeTiming(root, { recallFails: [3] })).toMatchObject({ recallFailed: 1, recallMissing: 1, void: true });
   });
 
-  it('voids a timing run whose first request failed', { timeout: RUN_MS }, () => {
-    expect(fakeTiming(root, { failFirst: true })).toMatchObject({ failedTurns: 1, recallMissing: 1, void: true });
+  it('voids a timing run whose first request failed, with no ledger match to make', { timeout: RUN_MS }, () => {
+    expect(fakeTiming(root, { failFirst: true })).toMatchObject({ failedTurns: 1, recallMissing: null, void: true });
+  });
+
+  it(
+    'voids a timing run where one of two turns with one prompt in a session failed, instead of stopping on its rows',
+    { timeout: RUN_MS },
+    () => {
+      const prompts = { ...FAKE_PROMPTS, steady: ['steady 0', 'steady 0'] };
+      const verdict = fakeTiming(root, { slow: [2], slowMs: 400 }, prompts, SHORT_REQUEST);
+      expect(verdict).toMatchObject({ failedTurns: 1, recallMissing: null, void: true });
+    },
+  );
+
+  it(
+    'gives store copies that already hold prompt-submit rows, one in a bench session, the result of clean copies',
+    { timeout: RUN_MS * 2 },
+    () => {
+      const clean = recallVerdictOn(join(root, 'clean'), []);
+      expect(clean).toMatchObject({ parity: true, recalledTurns: RECALL_TURNS, failedTurns: 0, recallMissing: 0 });
+      expect(recallVerdictOn(join(root, 'older'), OLDER_ROWS)).toEqual(clean);
+    },
+  );
+
+  it.each([
+    ['parity', LAST_PARITY_TURN],
+    ['time', LAST_TIMED_TURN],
+  ])(
+    'waits in the %s step for the delivery row the server writes after its last reply',
+    { timeout: RUN_MS },
+    (step, last) => {
+      const ran = step === 'parity' ? fakeParity(root, { lateRow: [last] }) : timedRun(root, { lateRow: [last] });
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(JSON.parse(ran.stdout)).toMatchObject(
+        step === 'parity' ? { recalledTurns: RECALL_TURNS } : { void: false },
+      );
+    },
+  );
+
+  it('voids a timing run whose server logged a lost delivery ledger write', { timeout: RUN_MS }, () => {
+    const verdict = fakeTiming(root, { rowFails: [2] });
+    expect(verdict).toMatchObject({ failedTurns: 0, ledgerLost: 1, recallMissing: null, void: true });
+  });
+
+  it('fails the parity step when its server logged a lost delivery ledger write', { timeout: RUN_MS }, () => {
+    const ran = fakeParity(root, { rowFails: [2] });
+    expect(ran.stderr).toContain('parity failed: the server logged 1 lost delivery ledger write');
+    expect(ran.status).toBe(1);
   });
 
   it(
