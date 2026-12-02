@@ -193,9 +193,9 @@ these files, so an edit in Obsidian does not reach the store.
 Your agents' memory belongs in a file you can read, diff and delete, whichever agent you use next year.
 
 - **Today:** a team server that shares one store over MCP, with API keys, roles, an audit log, and Slack and GitHub connectors.
-- **Planned:** a commercial edition with SSO, SCIM, SIEM export, hosting and an SLA.
+- **For teams:** single sign-on, SCIM, SIEM export and an admin view, on your own servers. From £15 a developer a month.
 
-There's no team result yet, so [open an issue](https://github.com/kitfunso/hippo-memory/issues/new?title=Pilot%20request&body=Company%2C%20team%20size%2C%20agents%20in%20use%3A) for a holdout pilot. [Open source and commercial](#open-source-and-commercial) says what each edition holds.
+Measure it on your own work with a 90-day pilot: [plans and prices](https://hippo-memory.com/teams/). [Open source and commercial](#open-source-and-commercial) says what each edition holds.
 
 ---
 
@@ -1358,9 +1358,9 @@ The interesting problems:
 
 Hippo is open core. This repository is the MIT core for individual developers and self-hosted teams: the CLI, the MCP server, the supported hooks and adapters, and the dashboard. It includes an HTTP server with tenants, API keys, admin, editor (member) and viewer roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, one API call deletes a memory, and `/mcp` can act as an OAuth 2.1 protected resource for your own authorization server. Slack and GitHub connectors bring in what your team has already written down, with Jira and Notion connectors next. Automatic capture and delivery depend on the configured integration. Code published here stays MIT and stays here.
 
-The fair test for a team is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. We have no team result to show. If your team wants to try, [open an issue](https://github.com/kitfunso/hippo-memory/issues/new) and tell us what you'd need. More on [hippo-memory.com/teams](https://hippo-memory.com/teams/).
+Every pilot runs a holdout: a random share of sessions works without memory, and the report compares cost per merged PR and repeat mistakes between the two groups. You see the numbers before you commit to a year. Plans and prices are on [hippo-memory.com/teams](https://hippo-memory.com/teams/).
 
-The commercial edition is planned; its private repository is a scaffold, not a released enterprise product. None of it is released. It is intended for larger companies as a separate package under a commercial licence from KITFUNSO LTD. Planned capabilities include SSO (OIDC and SAML sign-in), SCIM, organisation/team/project policy, an org admin view, the pilot report and telemetry join, SIEM export of the audit log, offline licence keys, serving agent hooks to laptops that keep no store of their own, hosted SaaS, and support with an SLA. Pull requests implementing those commercial features belong there; see [CONTRIBUTING.md](CONTRIBUTING.md). Release availability and independently verified benefit are separate milestones in the [roadmap](https://github.com/kitfunso/hippo-memory/blob/master/ROADMAP.md#current-execution-index).
+Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work. The commercial edition is a separate package under a commercial licence from KITFUNSO LTD. Team adds single sign-on, a Postgres store, an admin view and the holdout report. Enterprise adds SCIM provisioning, SIEM export, a signed image with an SBOM, and support terms in your contract. Pull requests implementing those commercial features belong there; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

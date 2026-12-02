@@ -8,7 +8,7 @@ export { REPO };
 
 // The sync check keeps these two README-shared lines on the site; they postdate the Sep 28 wording.
 export const enterprise = {
-  availability: 'The commercial edition is planned; its private repository is a scaffold, not a released enterprise product.',
+  availability: 'Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work.',
 } as const;
 
 export const site = {
@@ -40,8 +40,6 @@ export const site = {
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
     storeCalls: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`,
-    // Pilot requests open a GitHub issue until a booking link exists.
-    pilot: `${REPO}/issues/new?title=Pilot%20request&body=Company%2C%20team%20size%2C%20agents%20in%20use%3A`,
     security: `${REPO}/blob/master/SECURITY.md`,
   },
 } as const;
@@ -185,26 +183,6 @@ export const different = {
       text: 'Claude Code, Codex and Cursor read the same `.hippo/` store in a project, so what one agent was told is there for the others. Hippo also imports the notes that Claude Code, Codex, Gemini CLI and three other tools keep for themselves, and the import never changes those notes. The memory text it adds to a prompt is paid for as input tokens, and in our test the arm with hippo cost the same as the arm without, a ratio of 1.006.',
     },
   ],
-} as const;
-
-export const teams = {
-  heading: 'For a team that runs more than one agent',
-  intro: 'Your developers use different agents, and each agent keeps its own notes in its own format. Hippo gives the agents on each machine one store, in files your team can read.',
-  items: [
-    {
-      title: 'The same rules for every agent',
-      text: "On a developer's machine, Claude Code, Codex and Cursor read the same `.hippo/` store in the project. Commit the markdown mirrors and the rules your agents work to can be reviewed beside the code. Slack and GitHub connectors bring in what the team has already written down.",
-    },
-    {
-      title: 'What you can run today',
-      text: 'The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. SSO, SCIM, SIEM export, a hosted service and an SLA are on the plan for the commercial edition, and none of it is released.',
-    },
-    {
-      title: 'A pilot measured on your work',
-      text: 'We have no team result to show. The fair test is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. Hippo\'s holdout withholds memories from the hooks, while `hippo recall` and the MCP tools stay open, so a pilot has to account for those. Open a pilot request with your team size and the agents you use.',
-    },
-  ],
-  ctaLabel: 'What teams can run today',
 } as const;
 
 // The README "MCP Server" config block, shown on /cursor/ and /mcp/.

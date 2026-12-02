@@ -18,7 +18,7 @@ Install: `npm install -g hippo-memory`, then `hippo init` in one project. It cre
 
 Installing the package alone captures nothing, and what runs after init depends on the agent. Claude Code's configured PreCompact path saves a derivable working-state snapshot and compaction record; PostCompact extracts listed lessons. Codex's installed hooks deliver context and re-inject it after compaction, with one-time trust; session-end capture requires its opt-in wrapper. MCP access alone supplies tools, not automatic lifecycle capture. All-agent pre-loss preservation remains planned.
 
-The commercial edition is planned; its private repository is a scaffold, not a released enterprise product. The MIT core already provides tenants, API keys, admin/member roles, per-key scope grants and an audit log. SSO/SCIM, organisation/team/project policy, enterprise reporting, SIEM export, offline licensing and hosted SaaS remain planned commercial capabilities.
+Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work. The MIT core already provides tenants, API keys, admin/member roles, per-key scope grants and an audit log. Team adds single sign-on, a Postgres store, an admin view and the holdout report; Enterprise adds SCIM provisioning, SIEM export, a signed image with an SBOM, and support terms. Plans and prices: https://hippo-memory.com/teams/
 
 ## Docs
 
