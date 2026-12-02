@@ -1,11 +1,15 @@
 // requireInit stops its verb by throwing CliExit, so a caller or a test can catch it and runCli still sets the exit code.
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cliGlobalRoot } from '../../src/surface/cli/cli-global.js';
 import { CliExit } from '../../src/surface/cli/exit.js';
 import { requireInit } from '../../src/surface/cli/shared.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { trySymlink } from '../_helpers/symlink.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('requireInit', () => {
@@ -27,6 +31,21 @@ describe('requireInit', () => {
     expect(thrown).toMatchObject({ code: 1 });
     expect(exit).not.toHaveBeenCalled();
     expect(String(errs.mock.calls[0]?.[0])).toMatch(/^No hippo store at .*\. Run `hippo init` first\.$/);
+  });
+
+  it('names the global store when HIPPO_HOME reaches a folder not made yet through a link', ({ skip }) => {
+    const link = join(makeRoot('require-init-link', { init: false }), 'to');
+    if (!trySymlink(makeRoot('require-init-real', { init: false }), link, 'junction')) {
+      return skip('this machine cannot make a folder link');
+    }
+    vi.stubEnv('HIPPO_HOME', join(link, 'home'));
+    const errs = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(() => requireInit(cliGlobalRoot())).toThrow(CliExit);
+
+    expect(String(errs.mock.calls[0]?.[0])).toMatch(
+      /^No global hippo store at .*\. Run `hippo init --global` first\.$/,
+    );
   });
 
   it('returns for an initialised store', () => {
