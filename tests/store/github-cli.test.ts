@@ -54,7 +54,6 @@ describe('hippo github CLI', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('backfill without --repo exits 2 with usage', async () => {
@@ -730,7 +729,6 @@ describe('runConnectorCommand github verbs on a handed store', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     process.chdir(savedCwd);
   });
 

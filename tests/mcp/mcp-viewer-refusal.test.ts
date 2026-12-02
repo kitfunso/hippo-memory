@@ -1,5 +1,5 @@
 // A viewer's MCP context reads and is refused every write tool before it runs; every tool is classed as read or write.
-import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VIEWER_REFUSAL } from '../../src/server.js';
 import { handleMcpRequest, type McpContext, type McpResponse } from '../../src/surface/mcp/server.js';
 import { mcpActor } from '../../src/surface/mcp/protocol.js';
@@ -20,10 +20,6 @@ let root: string;
 beforeEach(() => {
   root = makeRoot('mcp-viewer', { config: { embeddings: { enabled: false } } });
   vi.stubEnv('HIPPO_HOME', makeRoot('mcp-viewer-global'));
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 function contextWith(role: string | undefined): McpContext {

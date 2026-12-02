@@ -1,6 +1,6 @@
 // Opening a current, whole store runs one probe and no DDL; anything stale or missing takes the self-healing slow path.
 // Real SQLite stores throughout; the statement spy wraps node:sqlite and passes every call through.
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
@@ -27,10 +27,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 import { detailLines } from '../_helpers/sleep-lines.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const require = createRequire(import.meta.url);
 // SAFETY: node:sqlite has no bundled types; mirrors tests/store/fts-sync-check-count.test.ts.

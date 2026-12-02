@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { request as httpRequest } from 'node:http';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { remember as apiRemember } from '../../src/api/index.js';
@@ -6,10 +6,6 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // Minimal fetch-Response-shaped result so the assertions below (res.status,
 // await res.text(), await res.json()) did not need to change when the

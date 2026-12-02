@@ -22,6 +22,7 @@ import { CONNECTOR_GROUPS, type ConnectorContext } from '../../src/surface/conne
 import { sqliteConnectorEventsSide, type ConnectorEventsSide } from '../_helpers/connector-sides.js';
 import { testInfra } from '../_helpers/infra.js';
 import { copyTree } from '../_helpers/copy-tree.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const NOW = '2026-03-01T12:00:00.000Z';
 const slackActor: Actor = { subject: 'connector:slack', role: 'admin' };
@@ -299,6 +300,8 @@ describe('both webhooks under a store that is not hippo.db', () => {
     served = await serveOn(side.store);
     baseline = side.auditRows().length;
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'SLACK_SIGNING_SECRET', 'GITHUB_WEBHOOK_SECRET');
 
   afterAll(async () => {
     for (const handle of handles) await handle.stop();

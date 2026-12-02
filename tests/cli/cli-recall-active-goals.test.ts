@@ -49,7 +49,6 @@ describe('cli recall + active goal stack', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
     removeDir(env.cwd);
   });
   const { apiCtx } = sessionPerTest();

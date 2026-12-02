@@ -94,7 +94,6 @@ describe('push webhooks give revert lessons', () => {
   });
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
   });
 
   async function deliver(event: string, body: string): Promise<Response> {
@@ -556,7 +555,6 @@ describe.each([
   });
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
   });
 
   const body = pushBody([{ id: R, message: revertMsg('Add cache layer', S) }]);

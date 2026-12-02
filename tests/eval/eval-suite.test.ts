@@ -48,7 +48,6 @@ describe('hippo eval --suite', () => {
     vi.stubEnv('HIPPO_HOME', join(dir, 'home'));
   });
   afterEach(() => {
-    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   });
 

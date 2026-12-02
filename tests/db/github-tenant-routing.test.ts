@@ -12,10 +12,6 @@ const fallback = (allowUnknown = false): RouteFallback => ({
   allowUnknown,
 });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function insertInstallation(db: DatabaseSyncLike, id: string, tenant: string): void {
   db.prepare(`INSERT INTO github_installations (installation_id, tenant_id, added_at) VALUES (?, ?, ?)`).run(
     id,

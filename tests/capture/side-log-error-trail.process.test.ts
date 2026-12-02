@@ -32,7 +32,6 @@ afterEach(() => {
   stderr.mockRestore();
   fake.cleanup();
   dispose(p);
-  vi.unstubAllEnvs();
 });
 
 describe('the pre-compact log file', () => {

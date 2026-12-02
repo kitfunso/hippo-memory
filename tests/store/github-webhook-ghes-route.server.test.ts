@@ -16,10 +16,6 @@ import {
   prReviewCommentBody,
 } from '../_helpers/github-webhook-route.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('POST /v1/connectors/github/events on GHES', () => {
   const GHES_URL = 'https://ghes.example.com';
   const GHES_SITE = parseGitHubEnterpriseUrl(GHES_URL);

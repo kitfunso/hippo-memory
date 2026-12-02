@@ -1,7 +1,7 @@
 // Another session's task snapshot and handoff reach the text readers as a pointer to the command that prints them;
 // the caller's own session, a shared store, JSON and the remote hook route (unless it opts in) get them whole.
 // The per-prompt hook text leaves another session's handoff out; `hippo context` and `hippo handoff latest` print it.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'node:path';
 import { contextGet } from '../../src/api/index.js';
 import type { ContextOptions } from '../../src/api/context/context-types.js';
@@ -96,10 +96,6 @@ describe('task state in a project store', () => {
     vi.stubEnv('HIPPO_SESSION_ID', '');
     vi.stubEnv('CLAUDE_CODE_SESSION_ID', '');
     initTestStore(store);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   const saveHandoff = (sessionId: string, extra: Partial<SessionHandoff> = {}): SessionHandoff =>

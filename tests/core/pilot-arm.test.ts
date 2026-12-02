@@ -26,10 +26,6 @@ import { makeStore } from '../_helpers/make-root.js';
 import { ALL_TENANTS, type TenantId } from '../../src/base/util/tenant.js';
 import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmp: string;
 let root: string;
 let db: DatabaseSyncLike;

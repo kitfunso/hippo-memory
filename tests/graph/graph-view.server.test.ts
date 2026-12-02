@@ -19,10 +19,6 @@ import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { saveCustomerNote, saveDecision, savePolicy } from '../../src/entry/testing.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const T = 'default';
 
 /** Seed: a policy + a decision that names it -> 2 entities + 1 `references` edge. */

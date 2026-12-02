@@ -26,10 +26,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sqliteStore, apiCtx } = sessionPerTest();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const PROJECT = 'proj-a';
 const PROMPT = 'how should the postgres migration rollback plan work';
 

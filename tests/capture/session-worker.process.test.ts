@@ -36,7 +36,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   fake.cleanup();
-  vi.unstubAllEnvs();
 });
 
 const HOLDER = path.join(import.meta.dirname, '..', '_helpers', 'lock-holder.mjs');

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -19,10 +19,6 @@ let hippoDir: string;
 beforeEach(() => {
   tmpDir = makeRoot('pinned', { init: false });
   hippoDir = path.join(tmpDir, '.hippo');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** `hippo <args>` run in this process from `cwd` with an empty hook stdin, the call bin/hippo.js makes; a non-zero exit fails the test. */

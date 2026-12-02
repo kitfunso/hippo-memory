@@ -21,10 +21,6 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let root: string;
 let stderr: MockInstance<typeof process.stderr.write>;
 

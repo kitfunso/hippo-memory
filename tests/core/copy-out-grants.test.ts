@@ -1,5 +1,5 @@
 // Promote and share refuse a granted member without a trace and answer an unreachable row as a missing id.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -14,10 +14,6 @@ import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const S = 'slack:private:c1';
 const TEXT = 'gotcha: the staging vpn drops idle sessions after ten minutes, reconnect first';

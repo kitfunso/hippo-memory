@@ -8,10 +8,6 @@ import { boundPort } from '../_helpers/listen.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import { loadConfig } from '../../src/host/config-file.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const KEY = 'sk-reply-cap-test';
 // One input may reply with up to 64 KiB + 512 KiB; two inputs with 64 KiB + 1 MiB.
 const ONE_INPUT_CAP = 64 * 1024 + 512 * 1024;

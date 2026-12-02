@@ -6,10 +6,6 @@ import { serve } from '../_helpers/store-switch.js';
 import { envAblateDecay, envAllowCleartext, envRuntimeSettings, validateFlags } from '../../src/base/util/env.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const KEYS = ['HIPPO_ALLOW_CLEARTEXT', 'HIPPO_ABLATE_DECAY', 'HIPPO_AUTODEBIAS'] as const;
 
 beforeEach(() => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, rmSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -6,10 +6,6 @@ import { join } from 'node:path';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { CONNECTOR_GROUPS } from '../../src/surface/connectors/ingest.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // Not initStore'd on purpose: these tests start from an empty `.hippo` dir.
 function makeRoot(): string {

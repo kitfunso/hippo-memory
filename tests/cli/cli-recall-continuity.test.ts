@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'node:path';
 import { handleRecall } from '../../src/surface/cli/recall.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
@@ -18,10 +18,6 @@ beforeEach(() => {
   tmpDir = makeRoot('cli-recall-cont', { init: false });
   hippoDir = path.join(tmpDir, '.hippo');
   vi.stubEnv('HIPPO_HOME', path.join(tmpDir, 'global'));
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** `hippo recall <query> [--continuity] [--json]`, run in this process against the temp store. */

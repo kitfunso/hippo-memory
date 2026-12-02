@@ -8,10 +8,6 @@ import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { normalizeRemote, originUrlFromConfig } from '../../src/host/project-remote.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmpRoot: string;
 let home: string;
 

@@ -1,5 +1,5 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
@@ -174,10 +174,6 @@ describe('automatic quality does not govern manual or trusted import storage', (
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
     ctx = apiCtx(root, 'default', { subject: 'cli', role: 'admin' });
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('keeps complete manual/import preferences in recent context and keeps pins under existing rules', async () => {

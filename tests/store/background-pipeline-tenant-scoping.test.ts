@@ -5,7 +5,7 @@
  * host-wide back-compat parity. Real DB per the project convention; multi-
  * tenant fixtures constructed via createMemory({ tenantId }).
  */
-import { describe, it, expect, expectTypeOf, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, expectTypeOf, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
@@ -26,10 +26,6 @@ import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries, writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // ---------------------------------------------------------------------------
 // Helpers

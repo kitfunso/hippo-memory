@@ -14,10 +14,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { saveStoredVectors, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const KEY_ENV = 'OPENAI_API_KEY';
 let root: string;
 

@@ -55,7 +55,6 @@ describe('CLI tenant-scoping', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
   });
 
   it('printTrace local store: HIPPO_TENANT=tenant_b hides a tenant_a memory', async () => {

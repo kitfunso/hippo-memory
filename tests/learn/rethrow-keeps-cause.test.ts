@@ -12,10 +12,6 @@ import { parseSteps } from '../../src/domain/consolidate/trace.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { processGit } from '../../src/infra/git-runner.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const tmpDirs: string[] = [];
 const servers: http.Server[] = [];
 
