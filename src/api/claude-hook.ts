@@ -183,6 +183,10 @@ async function recallWithin(
       return undefined;
     }
     recall.pause.late(Date.now());
+    log.warn(
+      `prompt recall missed its deadline of ${recall.budgetMs} ms, so the turn sends the pins ` +
+        `alone and recall pauses for ${RECALL_PAUSE_MS / 1000} s`,
+    );
     return undefined;
   }
 }

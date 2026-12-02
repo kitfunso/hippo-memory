@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
@@ -12,6 +12,7 @@ import { writeEntry } from '../_helpers/root-forms.js';
 
 const RECALL_HEADING = '## Prompt-Relevant Memory';
 const PIN = 'the pin a failed recall keeps';
+const LATE_RECALL = 'prompt recall missed its deadline';
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 
 afterEach(() => {
@@ -45,7 +46,7 @@ describe('claudeHookTurn recall', () => {
     ['its own deadline', (): Error => new DeadlineError(1)],
     ["a store worker's deadline", (): Error => new DeadlineExceededError('the store worker passed the deadline')],
   ])(
-    'pauses recall after a recall that misses %s, even when the clock still reads inside the budget',
+    'pauses recall after a recall that misses %s, even when the clock still reads inside the budget, and says so on stderr',
     async (_missed, missed) => {
       vi.stubEnv('HIPPO_HOME', makeRoot('hook-recall-late-home'));
       const root = makeRoot('hook-recall-late', { config: RECALL_ON });
@@ -53,9 +54,14 @@ describe('claudeHookTurn recall', () => {
       const turn = hookTurn(root, () => {
         throw missed();
       });
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      onTestFinished(() => stderr.mockRestore());
       const text = await claudeHookTurn(apiCtx(root), turn);
       expect(text).toContain(PIN);
       expect(turn.recall.pause.paused(Date.now())).toBe(true);
+      const late = stderr.mock.calls.map(([line]) => String(line)).filter((line) => line.includes(LATE_RECALL));
+      expect(late).toHaveLength(1);
+      expect(late[0]).toContain('4000 ms');
     },
   );
 

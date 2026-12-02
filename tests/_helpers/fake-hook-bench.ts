@@ -22,6 +22,7 @@ const WORKING_EXPORTS = new Map(
 const BENCH_PIN = 'the bench pin each turn may send';
 const PIN_BLOCK = `## Project Memory\n\n- ${BENCH_PIN}`;
 const RECALL_BLOCK = '## Prompt-Relevant Memory\n\n- the bench memory each prompt recalls';
+const LATE_RECALL = 'prompt recall missed its deadline of 200 ms, so the turn sends the pins alone';
 
 function hookReply(context: string): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
@@ -42,13 +43,16 @@ const server = createServer((req, res) => {
   req.on('data', (chunk) => { body += chunk; });
   req.on('end', () => {
     const at = turn++;
+    const requestId = 'fake-' + at;
     appendFileSync(log, JSON.parse(body).prompt + '\\n');
-    const late = (plan.slow ?? []).includes(at);
+    const late = req.headers['x-claude-hippo-recall'] !== 'off' && (plan.late ?? []).includes(at);
+    const pinsAlone = late || (plan.pinsAlone ?? []).includes(at);
     setTimeout(() => {
-      if (plan.failFirst && at === 0) { res.writeHead(503); res.end(); return; }
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(late ? pinned : recalled);
-    }, late ? plan.slowMs : 0);
+      if (late) process.stderr.write(JSON.stringify({ level: 'warn', msg: ${JSON.stringify(LATE_RECALL)}, requestId }) + '\\n');
+      if (plan.failFirst && at === 0) { res.writeHead(503, { 'x-request-id': requestId }); res.end(); return; }
+      res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': requestId });
+      res.end(pinsAlone ? pinned : recalled);
+    }, (plan.slow ?? []).includes(at) ? plan.slowMs : 0);
   });
 });
 if (process.argv[2] === 'context') process.stdout.write((readFileSync(0, 'utf8').trim() ? recalled : pinned) + '\\n');

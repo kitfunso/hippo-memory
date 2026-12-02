@@ -40,6 +40,8 @@ const RECALL_OFF = { 'x-claude-hippo-recall': 'off' };
 const UNSTABLE_COLUMN = /^(id|ts|at|created.*|.*_at|.*_ms)$/;
 const STORE_PATH_COLUMN = 'store_hash';
 const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}\n`;
+const FAILED_RECALL = 'prompt recall failed';
+const LATE_RECALL = 'prompt recall missed its deadline';
 
 function copies(storesDir) {
   const work = mkdtempSync(join(tmpdir(), 'hippo-http-hook-bench-'));
@@ -65,6 +67,8 @@ function copies(storesDir) {
     HIPPO_SKIP_SCHEDULE: '1',
     HIPPO_V1_RPS: '0',
     HIPPO_CALLER_RPS: '0',
+    HIPPO_LOG: 'warn',
+    HIPPO_LOG_FORMAT: 'json',
   };
   return { work, globalDir, home, project, env };
 }
@@ -104,6 +108,7 @@ function startServer(run) {
   child.stderr.on('data', (chunk) => {
     out.stderr += chunk.toString('utf8');
   });
+  const closed = new Promise((done) => child.once('close', done));
   const url = new Promise((ready, failed) => {
     child.once('close', (code) => failed(new Error(`hippo serve exited ${code}: ${out.stdout} ${out.stderr}`)));
     child.stdout.on('data', (chunk) => {
@@ -112,14 +117,12 @@ function startServer(run) {
       if (listening !== undefined && out.stdout.includes('press Ctrl+C to stop')) ready(listening);
     });
   });
-  return { child, url, out };
+  return { child, url, out, closed };
 }
 
 async function stopServer(server) {
-  if (server.child.exitCode !== null || server.child.signalCode !== null) return;
-  const exited = new Promise((done) => server.child.once('exit', done));
-  server.child.kill();
-  await exited;
+  if (server.child.exitCode === null && server.child.signalCode === null) server.child.kill();
+  await server.closed;
 }
 
 async function post(url, key, body, extra = {}) {
@@ -133,7 +136,8 @@ async function post(url, key, body, extra = {}) {
   const ms = performance.now() - started;
   const sha = createHash('sha256').update(text).digest('hex').slice(0, 16);
   const context = res.status === 200 ? JSON.parse(text).hookSpecificOutput.additionalContext : '';
-  return { ms, status: res.status, bytes: Buffer.byteLength(text), sha, context };
+  const requestId = res.headers.get('x-request-id');
+  return { ms, status: res.status, bytes: Buffer.byteLength(text), sha, context, requestId };
 }
 
 function spread(samples) {
@@ -146,8 +150,8 @@ function answered({ status }) {
   return status === 200 || status === 204;
 }
 
-function turnRecord(phase, i, { ms, status, bytes, sha }) {
-  return { phase, i, status, bytes, sha, ms: Number(ms.toFixed(2)) };
+function turnRecord(phase, i, { ms, status, bytes, sha, requestId }) {
+  return { phase, i, status, bytes, sha, ms: Number(ms.toFixed(2)), requestId };
 }
 
 async function turns(url, key, run, phase) {
@@ -203,16 +207,29 @@ function ledgerDump(dbFile, labels) {
   }
 }
 
-function recallFailures(stderr) {
-  return stderr.split('\n').filter((line) => /prompt recall failed|recall.*(late|deadline|paus)/i.test(line)).length;
+function serverLog(stderr) {
+  return stderr
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line));
+}
+
+function lateRecalls(log) {
+  return new Set(log.filter((line) => line.msg?.startsWith(LATE_RECALL)).map((line) => line.requestId));
+}
+
+function usage(problem) {
+  process.stderr.write(`${problem === undefined ? '' : `${problem}\n`}${USAGE}\n`);
+  process.exit(2);
 }
 
 function argsOf(argv) {
   const flags = {};
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--record' || argv[i] === '--prompts') flags[argv[i].slice(2)] = argv[++i];
-    else rest.push(argv[i]);
+    if (argv[i] !== '--record' && argv[i] !== '--prompts') rest.push(argv[i]);
+    else if (i + 1 === argv.length) usage(`${argv[i]} needs a file`);
+    else flags[argv[i].slice(2)] = argv[++i];
   }
   const [storesDir, steadyArg = '60'] = rest;
   return { storesDir, steady: Number(steadyArg), file: flags.record, promptsFile: flags.prompts };
@@ -228,23 +245,25 @@ function recallBudget() {
   return envPromptRecallMs() ?? PROMPT_RECALL_MS;
 }
 
-function late(record, budgetMs) {
+function overBudget(record, budgetMs) {
   return record.phase !== 'recall-off' && record.ms >= budgetMs;
 }
 
-function comparable(record, budgetMs) {
-  return answered(record) && !late(record, budgetMs);
+function comparable(record, lateIds) {
+  return answered(record) && !lateIds.has(record.requestId);
 }
 
-function summary(records, expected, cliHookMs, stderr) {
+function summary(records, expected, cliHookMs, log) {
   const failedTurns = records.filter((r) => !answered(r)).length;
-  const recallFailed = recallFailures(stderr);
+  const recallFailed = log.filter((line) => line.msg?.startsWith(FAILED_RECALL)).length;
+  const lateIds = lateRecalls(log);
+  const recallLate = records.filter((r) => lateIds.has(r.requestId)).length;
   const recallBudgetMs = recallBudget();
-  const recallLate = records.filter((r) => late(r, recallBudgetMs)).length;
+  const recallOverBudget = records.filter((r) => overBudget(r, recallBudgetMs)).length;
   const by = (phase) => spread(records.filter((r) => r.phase === phase).map((r) => r.ms));
   const first = records.find((r) => r.phase === 'first');
   return {
-    parity: comparable(first, recallBudgetMs),
+    parity: comparable(first, lateIds),
     contextChars: expected.length,
     cliHookMs: Number(cliHookMs.toFixed(1)),
     firstTurnMs: Number(first.ms.toFixed(1)),
@@ -253,9 +272,10 @@ function summary(records, expected, cliHookMs, stderr) {
     recallOff: by('recall-off'),
     failedTurns,
     recallFailed,
-    recallBudgetMs,
     recallLate,
-    void: failedTurns > 0 || recallFailed > 0 || recallLate > 0,
+    recallBudgetMs,
+    recallOverBudget,
+    void: failedTurns > 0 || recallFailed > 0 || recallLate > 0 || recallOverBudget > 0,
   };
 }
 
@@ -271,10 +291,7 @@ async function prepared(storesDir) {
 
 async function main() {
   const { storesDir, steady, file, promptsFile } = argsOf(process.argv.slice(2));
-  if (!storesDir) {
-    process.stderr.write(`${USAGE}\n`);
-    process.exit(2);
-  }
+  if (!storesDir) usage();
   const prompts = await promptsOf(promptsFile, steady);
   const { run, key } = await prepared(storesDir);
   const first = {
@@ -290,15 +307,15 @@ async function main() {
   try {
     const url = await server.url;
     const firstTurn = await post(url, key, first);
-    const firstRecord = turnRecord('first', 0, firstTurn);
-    if (comparable(firstRecord, recallBudget()) && firstTurn.context !== expected) {
+    const records = [turnRecord('first', 0, firstTurn), ...(await measure(url, key, run, prompts))];
+    await stopServer(server);
+    const log = serverLog(server.out.stderr);
+    if (comparable(records[0], lateRecalls(log)) && firstTurn.context !== expected) {
       process.stderr.write(`parity failed\n--- CLI hook path\n${expected}\n--- route\n${firstTurn.context}\n`);
       process.exitCode = 1;
       return;
     }
-    const records = [firstRecord, ...(await measure(url, key, run, prompts))];
-    await stopServer(server);
-    const result = summary(records, expected, cliHookMs, server.out.stderr);
+    const result = summary(records, expected, cliHookMs, log);
     if (file) {
       const labels = new Map();
       const ledger = {

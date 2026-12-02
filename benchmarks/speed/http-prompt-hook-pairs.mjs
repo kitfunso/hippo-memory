@@ -10,8 +10,9 @@ const USAGE =
   'usage: node benchmarks/speed/http-prompt-hook-pairs.mjs <base repo> <head repo> <stores dir> [pairs] [steady turns]\n' +
   '  Runs http-prompt-hook.mjs on each built repo as adjacent pairs in balanced order (base-head, head-base, ...),\n' +
   '  one run at a time, and records the CPU load of each run (Windows typeperf). A run is void, and its pair is\n' +
-  '  left out of the medians, when a turn failed (the first turn too), a recall failed, or a recall turn took the\n' +
-  '  whole recall budget, since a recall that reaches its deadline pauses recall without a word. Parity compares\n' +
+  '  left out of the medians, when a turn failed (the first turn too), a recall failed, the server logged a recall\n' +
+  '  that missed its deadline, or a recall turn took the whole recall budget, the one sign from a build that does\n' +
+  '  not log a late recall. Parity compares\n' +
   '  every turn (status and reply hash) and the ordered token and delivery ledger rows of head against base in\n' +
   '  each pair; base against base across pairs shows how much differs from timing alone. The prompt list is made\n' +
   "  once, by this checkout's build, and every run reads it, so a change to how a build picks search terms\n" +
@@ -79,17 +80,17 @@ function median(xs) {
   return s.length === 0 ? null : s[Math.floor((s.length - 1) / 2)];
 }
 
+function range(xs) {
+  if (xs.length === 0) return { median: null, min: null, max: null };
+  return { median: median(xs), min: Math.min(...xs), max: Math.max(...xs) };
+}
+
 function pairStats(pairs, phase) {
   const kept = pairs.filter((p) => !p.base.result.void && !p.head.result.void);
   const base = kept.map((p) => (phase === 'first' ? p.base.result.firstTurnMs : p.base.result[phase].median));
   const head = kept.map((p) => (phase === 'first' ? p.head.result.firstTurnMs : p.head.result[phase].median));
   const ratios = kept.map((_, i) => Number((head[i] / base[i]).toFixed(3)));
-  return {
-    pairs: kept.length,
-    base: { median: median(base), min: Math.min(...base), max: Math.max(...base) },
-    head: { median: median(head), min: Math.min(...head), max: Math.max(...head) },
-    headOverBase: { median: median(ratios), min: Math.min(...ratios), max: Math.max(...ratios) },
-  };
+  return { pairs: kept.length, base: range(base), head: range(head), headOverBase: range(ratios) };
 }
 
 function args(argv) {

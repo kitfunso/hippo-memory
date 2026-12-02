@@ -23,6 +23,7 @@ interface Recorded {
 interface Verdict {
   readonly failedTurns: number;
   readonly recallLate?: number;
+  readonly recallOverBudget?: number;
   readonly recallBudgetMs?: number;
   readonly void: boolean;
 }
@@ -31,20 +32,33 @@ interface ServePlan {
   readonly failFirst?: boolean;
   readonly slow?: readonly number[];
   readonly slowMs?: number;
+  readonly late?: readonly number[];
+  readonly pinsAlone?: readonly number[];
 }
 
-function fakeBuildRun(root: string, plan: ServePlan, env: Readonly<Record<string, string>> = {}): Verdict {
+type BenchRun = ReturnType<typeof spawnSync> & { readonly stdout: string; readonly stderr: string };
+
+function fakeBuildBench(
+  root: string,
+  plan: ServePlan,
+  env: Readonly<Record<string, string>>,
+  args: (prompts: string) => readonly string[],
+): BenchRun {
   const repo = fakeBenchRepo(root, 'build', { working: true });
   const bench = join(repo, 'benchmarks', 'speed', 'http-prompt-hook.mjs');
   copyFileSync(BENCH, bench);
   const prompts = join(root, 'prompts.json');
   writeFileSync(prompts, JSON.stringify({ prompts: FAKE_PROMPTS }));
-  const ran = spawnSync(process.execPath, [bench, benchStores(root), '2', '--prompts', prompts], {
+  return spawnSync(process.execPath, [bench, benchStores(root), ...args(prompts)], {
     env: { ...process.env, ...env, FAKE_SERVE_PLAN: JSON.stringify(plan) },
     encoding: 'utf8',
     timeout: RUN_MS,
     windowsHide: true,
   });
+}
+
+function fakeBuildRun(root: string, plan: ServePlan, env: Readonly<Record<string, string>> = {}): Verdict {
+  const ran = fakeBuildBench(root, plan, env, (prompts) => ['2', '--prompts', prompts]);
   if (ran.status !== 0) throw new Error(`bench exited ${ran.status}: ${ran.stderr}`);
   return JSON.parse(ran.stdout);
 }
@@ -81,21 +95,63 @@ describe('http-prompt-hook bench', () => {
     expect(fakeBuildRun(root, { failFirst: true })).toMatchObject({ parity: false, failedTurns: 1, void: true });
   });
 
-  it('voids a run whose first turn took the whole recall budget and sent the pins alone', { timeout: RUN_MS }, () => {
-    const verdict = fakeBuildRun(root, { slow: [0], slowMs: 400 }, { HIPPO_PROMPT_RECALL_MS: '200' });
-    expect(verdict).toMatchObject({ parity: false, failedTurns: 0, recallLate: 1, void: true });
-  });
+  it(
+    'voids a run whose first recall the server reports late, and skips parity on its pins-alone reply',
+    { timeout: RUN_MS },
+    () => {
+      const verdict = fakeBuildRun(root, { late: [0], slow: [0], slowMs: 400 }, { HIPPO_PROMPT_RECALL_MS: '200' });
+      expect(verdict).toMatchObject({ parity: false, failedTurns: 0, recallLate: 1, void: true });
+    },
+  );
 
   it(
-    'voids a run with a recall turn that took the whole recall budget, the one sign of a recall that paused',
+    'fails parity when a slow setup kept the first reply past the recall budget, its recall was on time and its recall block is missing',
+    { timeout: RUN_MS },
+    () => {
+      const plan = { slow: [0], slowMs: 400, pinsAlone: [0] };
+      const ran = fakeBuildBench(root, plan, { HIPPO_PROMPT_RECALL_MS: '200' }, (prompts) => [
+        '2',
+        '--prompts',
+        prompts,
+      ]);
+      expect(ran.stderr).toContain('parity failed');
+      expect(ran.status).toBe(1);
+    },
+  );
+
+  it(
+    'voids a run with a recall turn that took the whole recall budget, the one sign a build gives when it does not report a late recall',
     {
       timeout: RUN_MS,
     },
     () => {
       const lastRecallOffTurn = 1 + FAKE_PROMPTS.steady.length + FAKE_PROMPTS.fresh.length + 1;
-      const plan = { slow: [2, lastRecallOffTurn], slowMs: 400 };
+      const plan = { slow: [2, lastRecallOffTurn], slowMs: 400, pinsAlone: [2] };
       const verdict = fakeBuildRun(root, plan, { HIPPO_PROMPT_RECALL_MS: '200' });
-      expect(verdict).toMatchObject({ failedTurns: 0, recallBudgetMs: 200, recallLate: 1, void: true });
+      expect(verdict).toMatchObject({
+        failedTurns: 0,
+        recallBudgetMs: 200,
+        recallLate: 0,
+        recallOverBudget: 1,
+        void: true,
+      });
     },
   );
+
+  it.each(['--record', '--prompts'])('refuses a trailing %s with no file', { timeout: RUN_MS }, (flag) => {
+    const ran = fakeBuildBench(root, {}, {}, () => ['2', flag]);
+    expect(ran.stderr).toContain(`${flag} needs a file`);
+    expect(ran.status).toBe(2);
+  });
+
+  it('reads a late first recall from the real server log by request id', { timeout: RUN_MS }, () => {
+    const ran = spawnSync(process.execPath, [BENCH, benchStores(root), '1'], {
+      env: { ...process.env, HIPPO_PROMPT_RECALL_MS: '1' },
+      encoding: 'utf8',
+      timeout: RUN_MS,
+      windowsHide: true,
+    });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(JSON.parse(ran.stdout)).toMatchObject({ parity: false, failedTurns: 0, recallLate: 1, void: true });
+  });
 });

@@ -20,8 +20,13 @@ function searchTermsBuild(root: string, name: string, terms: string): string {
   return fakeBenchRepo(root, name, { working: true, dist });
 }
 
-function pairs(args: readonly string[]): ReturnType<typeof spawnSync> {
-  return spawnSync(process.execPath, [PAIRS, ...args], { encoding: 'utf8', timeout: RUN_MS, windowsHide: true });
+function pairs(args: readonly string[], env: Readonly<Record<string, string>> = {}): ReturnType<typeof spawnSync> {
+  return spawnSync(process.execPath, [PAIRS, ...args], {
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    timeout: RUN_MS,
+    windowsHide: true,
+  });
 }
 
 function typeperfThatExitsAtOnce(root: string): string {
@@ -88,6 +93,18 @@ describe('http-prompt-hook-pairs runs', () => {
     const ran = pairs([repo, repo, benchStores(root), '1', '1']);
     expect(ran.status, String(ran.stderr)).toBe(0);
     expect(readdirSync(speed)).toEqual(before);
+  });
+
+  it('gives null stats when every run is void, so no pair is kept', { timeout: RUN_MS }, () => {
+    const repo = searchTermsBuild(root, 'void', '(prompt) => prompt.split(" ")');
+    const ran = pairs([repo, repo, benchStores(root), '1', '1'], {
+      FAKE_SERVE_PLAN: JSON.stringify({ failFirst: true }),
+    });
+    expect(ran.status, String(ran.stderr)).toBe(0);
+    const report = JSON.parse(String(ran.stdout));
+    const none = { median: null, min: null, max: null };
+    expect(report.voidRuns).toBe(2);
+    expect(report.stats.first).toEqual({ pairs: 0, base: none, head: none, headOverBase: none });
   });
 
   it('removes only the runner files it made, also when a copy fails part way', { timeout: RUN_MS }, () => {
