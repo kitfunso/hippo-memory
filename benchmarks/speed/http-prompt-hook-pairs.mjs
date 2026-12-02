@@ -126,7 +126,7 @@ async function runPairs({ repos, runners, pairs, ...given }, work) {
 function copyRunners(repos, work, made) {
   const runners = {};
   for (const [side, repo] of Object.entries(repos)) {
-    const runner = join(repo, 'benchmarks', 'speed', `http-prompt-hook.${basename(work)}.mjs`);
+    const runner = join(repo, 'benchmarks', 'speed', `http-prompt-hook.${basename(work)}.${side}.mjs`);
     copyFileSync(join(HERE, 'http-prompt-hook.mjs'), runner, constants.COPYFILE_EXCL);
     made.push(runner);
     runners[side] = runner;

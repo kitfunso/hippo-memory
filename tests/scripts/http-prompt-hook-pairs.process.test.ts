@@ -81,6 +81,15 @@ describe('http-prompt-hook-pairs runs', () => {
     },
   );
 
+  it('runs a checkout against itself, each side with its own runner file', { timeout: RUN_MS }, () => {
+    const repo = searchTermsBuild(root, 'self', '(prompt) => prompt.split(" ")');
+    const speed = join(repo, 'benchmarks', 'speed');
+    const before = readdirSync(speed);
+    const ran = pairs([repo, repo, benchStores(root), '1', '1']);
+    expect(ran.status, String(ran.stderr)).toBe(0);
+    expect(readdirSync(speed)).toEqual(before);
+  });
+
   it('removes only the runner files it made, also when a copy fails part way', { timeout: RUN_MS }, () => {
     const base = fakeBenchRepo(root, 'base');
     const speed = join(base, 'benchmarks', 'speed');
