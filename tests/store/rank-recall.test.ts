@@ -11,7 +11,7 @@ import { rankRecall, type RankRecallCtx, type RankRecallOptions } from '../../sr
 import { BUDGET_RANKED } from '../../src/api/recall/profiles.js';
 import type { RerankerFn } from '../../src/base/ports/reranker.js';
 import { makeStore } from '../_helpers/make-root.js';
-import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 import { pushGoal, writeEntry } from '../_helpers/root-forms.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
@@ -251,30 +251,59 @@ describe('rankRecall re-rank stages', () => {
   });
 
   it('salience re-sort keeps finite, infinite, and NaN reranker scores in total descending order', async () => {
-    put('mem_a', 'deploy deploy deploy deploy note');
-    put('mem_b', 'deploy deploy deploy note');
-    put('mem_c', 'deploy deploy note');
-    put('mem_d', 'deploy note');
-    const scorePool = [Number.POSITIVE_INFINITY, 10, 2, 0, Number.NEGATIVE_INFINITY];
-    const spec = both(int(0, 2), arr(pick(scorePool), 3, 3));
-    await forAll(0x6101, 20, spec, async ([nanPos, others]) => {
-      const scores = [...others.slice(0, nanPos), Number.NaN, ...others.slice(nanPos)];
+    put('mem_a', 'deploy deploy deploy deploy note', { retrievalCount: 10 });
+    put('mem_b', 'deploy deploy deploy note', { retrievalCount: 0 });
+    put('mem_c', 'deploy deploy note', { retrievalCount: 10 });
+    put('mem_d', 'deploy note', { retrievalCount: 0 });
+    const weight = new Map([
+      ['mem_a', 1],
+      ['mem_b', 0.5],
+      ['mem_c', 1],
+      ['mem_d', 0.5],
+    ]);
+    const rankWith = async (given: ReadonlyMap<string, number>): Promise<Array<[string, number]>> => {
       const fn: RerankerFn = async (_q, items) =>
-        items.map((item, i) => ({
+        items.map((item) => ({
           ...item,
-          rerankScore: scores[i]!,
+          rerankScore: given.get(item.entry.id)!,
           preRerankRank: item.preRerankRank ?? 0,
           postRerankRank: 0,
         }));
       const ranked = await rank({ reranker: { fn, topK: 4 }, salienceThreshold: 5 });
-      expect(ranked.results).toHaveLength(4);
-      for (let i = 1; i < ranked.results.length; i++) {
-        const prev = ranked.results[i - 1]!.score;
-        const curr = ranked.results[i]!.score;
-        if (!Number.isNaN(curr)) {
-          expect(Number.isNaN(prev)).toBe(false);
-          expect(prev).toBeGreaterThanOrEqual(curr);
-        }
+      return ranked.results.map((r) => [r.entry.id, r.score]);
+    };
+    expect(
+      await rankWith(
+        new Map([
+          ['mem_a', 8],
+          ['mem_b', 10],
+          ['mem_c', 1],
+          ['mem_d', 0],
+        ]),
+      ),
+    ).toEqual([
+      ['mem_a', 8],
+      ['mem_b', 5],
+      ['mem_c', 1],
+      ['mem_d', 0],
+    ]);
+    const pool = [Number.POSITIVE_INFINITY, 10, 8, 2, 0, Number.NEGATIVE_INFINITY, Number.NaN];
+    const spec = both(both(pick(pool), pick(pool)), both(pick(pool), pick(pool)));
+    await forAll(0x6101, 30, spec, async ([[a, b], [c, d]]) => {
+      const given = new Map([
+        ['mem_a', a],
+        ['mem_b', b],
+        ['mem_c', c],
+        ['mem_d', d],
+      ]);
+      const got = await rankWith(given);
+      expect(got.map(([id]) => id).sort()).toEqual(['mem_a', 'mem_b', 'mem_c', 'mem_d']);
+      for (const [id, score] of got) expect(score).toBe(given.get(id)! * weight.get(id)!);
+      for (let i = 1; i < got.length; i++) {
+        const prev = got[i - 1]![1];
+        const curr = got[i]![1];
+        if (Number.isNaN(prev)) expect(curr).toBeNaN();
+        else if (!Number.isNaN(curr)) expect(prev).toBeGreaterThanOrEqual(curr);
       }
     });
   });

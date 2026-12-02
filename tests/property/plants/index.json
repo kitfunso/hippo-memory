@@ -230,7 +230,7 @@
     "files": ["src/store/sqlite/sessions/sessions.ts", "src/store/sqlite/runtime/status-transitions.ts"],
     "owner": "tests/store/sessions-conformance.test.ts",
     "assertion": "rejects any close status outside SNAPSHOT_CLOSE_STATUSES and leaves the active snapshot active",
-    "failure": "to throw",
+    "failure": "invalid task_snapshots status",
     "build": "none"
   },
   {
@@ -257,7 +257,7 @@
     "files": ["src/store/sqlite/review/conflicts.ts"],
     "owner": "tests/store/resolve-conflict.test.ts",
     "assertion": "resolves cleanly when a side holds arbitrary corrupt or non-array conflicts_with_json",
-    "failure": "TypeError",
+    "failure": "expected 'threw",
     "build": "none"
   },
   {

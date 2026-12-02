@@ -163,6 +163,7 @@ describe('Sessions snapshot close', () => {
     const badStatus = map(
       oneOf([
         just('active'),
+        just('superseded'),
         just('session_end'),
         just('resolved'),
         just(''),
@@ -176,8 +177,13 @@ describe('Sessions snapshot close', () => {
     const before = rowsOf(root);
     await forAll(0x3301, 20, badStatus, async (status) => {
       const refusal = `invalid task_snapshots status "${status}": use ${SNAPSHOT_CLOSE_STATUSES.join(' | ')}`;
-      await expect(sessions.clear(T, 'snapshot', { status })).rejects.toThrow(refusal);
-      await expect(sessions.clear(T, 'snapshot', { status, sessionId: 's1' }, ALICE)).rejects.toThrow(refusal);
+      const outcome = (run: Promise<unknown>): Promise<string> =>
+        run.then(
+          (value) => `resolved ${String(value)}`,
+          (error: Error) => error.message,
+        );
+      expect(await outcome(sessions.clear(T, 'snapshot', { status }))).toBe(refusal);
+      expect(await outcome(sessions.clear(T, 'snapshot', { status, sessionId: 's1' }, ALICE))).toBe(refusal);
       expect(rowsOf(root)).toBe(before);
       expect(rowsOf(root, 'status')).toBe('[["active"]]');
     });
