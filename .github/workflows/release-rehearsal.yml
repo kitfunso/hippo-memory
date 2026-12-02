@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      actions: read
 
   token-eval:
     uses: ./.github/workflows/token-eval.yml

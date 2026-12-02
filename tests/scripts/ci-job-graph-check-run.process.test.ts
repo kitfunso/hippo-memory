@@ -31,7 +31,7 @@ describe('job-graph --check-run against the pinned full matrix', () => {
   it('passes when every pinned job ran', () => {
     const { status, stdout } = check(ran());
     expect(status).toBe(0);
-    expect(stdout).toContain('all 40 jobs of release-rehearsal.yml ran');
+    expect(stdout).toContain('all 45 jobs of release-rehearsal.yml ran');
   });
 
   it('fails and names the Windows suites when the run has them skipped', () => {
@@ -39,7 +39,7 @@ describe('job-graph --check-run against the pinned full matrix', () => {
     const jobs = expected.map((name) => ({ name, conclusion: windows.includes(name) ? 'skipped' : 'success' }));
     const { status, stderr } = check(jobs);
     expect(status).toBe(1);
-    expect(stderr).toContain('3 of 40 jobs of release-rehearsal.yml did not run');
+    expect(stderr).toContain('3 of 45 jobs of release-rehearsal.yml did not run');
     for (const name of windows) expect(stderr).toContain(name);
   });
 
@@ -47,7 +47,7 @@ describe('job-graph --check-run against the pinned full matrix', () => {
     const jobs = expected.map((name) => ({ name, conclusion: name === 'ci / micro-eval' ? 'cancelled' : 'success' }));
     const { status, stderr } = check(jobs);
     expect(status).toBe(1);
-    expect(stderr).toContain('1 of 40 jobs of release-rehearsal.yml did not run');
+    expect(stderr).toContain('1 of 45 jobs of release-rehearsal.yml did not run');
     expect(stderr).toContain('ci / micro-eval');
   });
 

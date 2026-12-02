@@ -18,6 +18,10 @@ const STEADY = [
   'test (2)',
   'test (3)',
   'test (4)',
+  'test (5)',
+  'test (6)',
+  'test (7)',
+  'test (8)',
   'coverage',
   'open-core',
   'server-json',
@@ -29,8 +33,8 @@ const WIN_HERMES = 'hermes-provider (windows-latest, 3.14)';
 const HERMES_LINUX = ['hermes-provider (ubuntu-latest, 3.11)', 'hermes-provider (ubuntu-latest, 3.14)'];
 const FLOOR = ['node-floor (1)', 'node-floor (2)', 'node-floor (3)'];
 const SUITE = ['windows-latest', 'macos-latest'].flatMap((os) => [1, 2, 3].map((shard) => `suite (${os}, ${shard}/3)`));
-const PR_CI = [...STEADY, 'micro-eval?', 'windows-pr', ...TAIL, ...HERMES_LINUX];
-const FULL_CI = [...STEADY, 'micro-eval', ...FLOOR, ...SUITE, ...TAIL, ...HERMES_LINUX, WIN_HERMES];
+const PR_CI = [...STEADY, 'micro-eval?', 'windows-pr', ...TAIL, ...HERMES_LINUX, 'ci-ok (pull_request)'];
+const FULL_CI = [...STEADY, 'micro-eval', ...FLOOR, ...SUITE, ...TAIL, ...HERMES_LINUX, WIN_HERMES, 'ci-ok (other)'];
 const TOKEN_PARTS = ['harness 1/3', 'harness 2/3', 'harness 3/3', 'codex 1/4', 'codex 2/4', 'codex 3/4', 'codex 4/4'];
 const tokenEval = (oses: string[]) => oses.flatMap((os) => TOKEN_PARTS.map((part) => `token-eval (${os}, ${part})`));
 const FULL_TOKEN_EVAL = tokenEval(['ubuntu-latest', 'windows-latest']);
@@ -83,9 +87,9 @@ describe('jobGraph on this repo', () => {
     expect(graph.workflow_call['token-eval.yml']).toEqual(FULL_TOKEN_EVAL);
   });
 
-  it('leaves out of a PR only jobs that a non-PR event runs, plus the PR-only lane', () => {
+  it('leaves out of a PR only jobs that a non-PR event runs, plus the PR-only lane and the PR name of the gate', () => {
     const pr = PR_CI.map((name) => name.replace(/\?$/, ''));
-    expect(pr.filter((name) => !FULL_CI.includes(name))).toEqual(['windows-pr']);
+    expect(pr.filter((name) => !FULL_CI.includes(name))).toEqual(['windows-pr', 'ci-ok (pull_request)']);
   });
 });
 
@@ -95,7 +99,7 @@ describe('scripts/ci/full-matrix.json', () => {
 
   it('lists each job of a rehearsal tag as a literal, with the Windows suites and the Windows token-eval shards', () => {
     expect(rehearsal).toEqual([...called('ci', FULL_CI), ...called('token-eval', FULL_TOKEN_EVAL), 'rehearse']);
-    expect(rehearsal).toHaveLength(40);
+    expect(rehearsal).toHaveLength(45);
     for (const name of SUITE) expect(rehearsal).toContain(`ci / ${name}`);
     expect(rehearsal).toContain(`ci / ${WIN_HERMES}`);
   });

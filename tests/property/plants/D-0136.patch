@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/recall/candidates.ts b/src/store/sqlite/recall/candidates.ts
+index 1b07ecd26..a32ae9020 100644
+--- a/src/store/sqlite/recall/candidates.ts
++++ b/src/store/sqlite/recall/candidates.ts
+@@ -338,7 +338,7 @@ export function contextRowsWhere(
+   filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'project'>,
+   extra: readonly string[] = [],
+ ): SqlFragment {
+-  const where = ['tenant_id = ?', notSupersededIn(), ...extra];
++  const where = ['tenant_id = ?', `COALESCE(superseded_by, '') = ''`, ...extra];
+   const params: Array<string | number> = [tenantId];
+   if (filter.exactScope) {
+     where.push('scope = ?');
