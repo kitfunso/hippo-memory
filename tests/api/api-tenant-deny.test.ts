@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { openHippoDb, closeHippoDb, RequestStores, type DatabaseSyncLike } from '../../src/db/index.js';
 import { remember, forget, rawArchive, NotFoundError, type Actor } from '../../src/api/index.js';
+import { memoryNotFoundText } from '../../src/base/errors/api-errors.js';
 import { apiCtx, onSession } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { both, forAll, pick } from '../_helpers/property.js';
@@ -153,7 +154,7 @@ describe('api tenant deny - rawArchive and forget', () => {
           kind === 'raw' ? rawArchive(attackerCtx, created.id, 'cross-tenant probe') : forget(attackerCtx, created.id)
         ).then(
           () => false,
-          (thrown: Error) => thrown instanceof NotFoundError,
+          (thrown: Error) => thrown instanceof NotFoundError && thrown.message === memoryNotFoundText(created.id),
         );
         const after = snapshot(home, created.id);
         const outcome =
