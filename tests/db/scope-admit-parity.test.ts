@@ -139,12 +139,11 @@ describe('scopeAdmitSql parity on a real store', () => {
     let seq = 0;
     const modes: readonly ('none' | 'own' | 'grant')[] = ['none', 'none', 'own', 'grant'];
     const gen = both(both(pick(candidateChoices), pick(openChoices)), both(pick(cols), pick(modes)));
-    await forAll(86, 24, gen, ([[candidateScope, pubScope], [col, mode]]) => {
-      const propRoot = makeRoot('scope-parity-prop');
-      const session = new RequestStores();
-      const files = storeFilesOf(propRoot, { session });
-      const db = openStore(propRoot, files.opens);
-      try {
+    const session = new RequestStores();
+    const files = storeFilesOf(root, { session });
+    const db = openStore(root, files.opens);
+    try {
+      await forAll(86, 24, gen, ([[candidateScope, pubScope], [col, mode]]) => {
         const tenantId = `p-${seq++}`;
         const hasWildcard = candidateScope.includes('%') || candidateScope.includes('_');
         const siblingScope = hasWildcard
@@ -176,10 +175,9 @@ describe('scopeAdmitSql parity on a real store', () => {
           admit: jsCand === expectedCand && sqlCand === expectedCand && jsPub && !jsSibling,
         };
         expect(outcome).toEqual({ parity: true, admit: true });
-      } finally {
-        session.close();
-        removeDir(propRoot);
-      }
-    });
+      });
+    } finally {
+      session.close();
+    }
   });
 });

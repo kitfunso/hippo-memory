@@ -1,8 +1,7 @@
-import { rmSync } from 'node:fs';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { remember, forget, rawArchive, type Actor } from '../../src/api/index.js';
-import { apiCtx } from '../_helpers/api-ctx.js';
+import { openHippoDb, closeHippoDb, RequestStores, type DatabaseSyncLike } from '../../src/db/index.js';
+import { remember, forget, rawArchive, NotFoundError, type Actor } from '../../src/api/index.js';
+import { apiCtx, onSession } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { both, forAll, pick } from '../_helpers/property.js';
 
@@ -134,35 +133,35 @@ describe('api tenant deny - rawArchive and forget', () => {
       }
     };
 
-    await forAll(123, 24, gen, async ([[ownerTenant, attackerTenant], [kind, [scope, caller]]]) => {
-      const root = makeRoot('tenant-deny-prop');
-      const ownerCtx = apiCtx(root, ownerTenant, { subject: 'cli', role: 'admin' });
-      const attackerCtx = apiCtx(root, attackerTenant, { subject: `api_key:${attackerTenant}`, ...caller });
-      let refused = false;
-      let before = '';
-      let after = '';
-      try {
+    let seq = 0;
+    const session = new RequestStores();
+    try {
+      await forAll(123, 24, gen, async ([[ownerTenant, attackerTenant], [kind, [scope, caller]]]) => {
+        const ownerCtx = onSession(apiCtx(home, ownerTenant, { subject: 'cli', role: 'admin' }), session);
+        const attackerCtx = onSession(
+          apiCtx(home, attackerTenant, { subject: `api_key:${attackerTenant}`, ...caller }),
+          session,
+        );
         const created = await remember(ownerCtx, {
-          content: `tenant deny canary for ${ownerTenant}`,
+          content: `tenant deny canary ${seq++} for ${ownerTenant}`,
           kind,
           owner: OWNER,
           scope,
         });
-        before = snapshot(root, created.id);
-        refused = await (
+        const before = snapshot(home, created.id);
+        const refused = await (
           kind === 'raw' ? rawArchive(attackerCtx, created.id, 'cross-tenant probe') : forget(attackerCtx, created.id)
         ).then(
           () => false,
-          (thrown: Error) => /memory not found/i.test(thrown.message),
+          (thrown: Error) => thrown instanceof NotFoundError,
         );
-        after = snapshot(root, created.id);
-      } finally {
-        await ownerCtx.store.close();
-        await attackerCtx.store.close();
-        rmSync(root, { recursive: true, force: true });
-      }
-      const outcome = refused && before !== '' && after === before ? 'not found, no change' : 'changed or wrong error';
-      expect(outcome).toBe('not found, no change');
-    });
+        const after = snapshot(home, created.id);
+        const outcome =
+          refused && before !== '' && after === before ? 'not found, no change' : 'changed or wrong error';
+        expect(outcome).toBe('not found, no change');
+      });
+    } finally {
+      session.close();
+    }
   });
 });

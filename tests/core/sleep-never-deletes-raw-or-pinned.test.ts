@@ -192,8 +192,12 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
     ];
     const gen = both(pick(junkTexts), both(pick(['cache fact alpha', 'token rule beta']), pick([false, true])));
     const longAgo = new Date(Date.now() - 400 * DAY_MS).toISOString();
+    const root = newRoot();
     await forAll(94, 16, gen, async ([junkText, [dupText, mvEnabled]]) => {
-      const root = newRoot(JSON.stringify({ memoryValue: { enabled: mvEnabled }, dormant: { enabled: false } }));
+      writeFileSync(
+        join(root, 'config.json'),
+        JSON.stringify({ memoryValue: { enabled: mvEnabled }, dormant: { enabled: false } }),
+      );
       const pinnedJunk = createMemory7(junkText, { pinned: true });
       const plainJunk = createMemory7(`${junkText}.`);
       const pinnedFaded = {
@@ -216,21 +220,26 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         strength: 0.4,
       };
       const pinnedRows = [pinnedJunk, pinnedFaded, pinnedDup];
+      const rows = [...pinnedRows, plainJunk, plainFaded, keeper];
       for (const e of [...pinnedRows, plainJunk, plainFaded, { ...keeper, retrievalCount: 2 }]) {
         writeEntry(root, e);
       }
 
-      await sleepWholeStore(ctxFor(root), { noShare: true });
-
-      const stillPinned = pinnedRows.every((e) => readEntry(root, e.id)?.pinned === true);
-      const autoDeleted = pinnedRows.some((e) => deleteEntry(root, e.id, { automatic: true }));
-      const controlsGone =
-        readEntry(root, plainJunk.id) === null &&
-        readEntry(root, plainFaded.id) === null &&
-        readEntry(root, keeper.id) !== null;
       let outcome = 'pinned rows kept';
-      if (!stillPinned || autoDeleted) outcome = 'pinned row deleted';
-      else if (!controlsGone) outcome = 'sleep did not run';
+      try {
+        await sleepWholeStore(ctxFor(root), { noShare: true });
+
+        const stillPinned = pinnedRows.every((e) => readEntry(root, e.id)?.pinned === true);
+        const autoDeleted = pinnedRows.some((e) => deleteEntry(root, e.id, { automatic: true }));
+        const controlsGone =
+          readEntry(root, plainJunk.id) === null &&
+          readEntry(root, plainFaded.id) === null &&
+          readEntry(root, keeper.id) !== null;
+        if (!stillPinned || autoDeleted) outcome = 'pinned row deleted';
+        else if (!controlsGone) outcome = 'sleep did not run';
+      } finally {
+        for (const e of rows) deleteEntry(root, e.id);
+      }
       expect(outcome).toBe('pinned rows kept');
     });
   });

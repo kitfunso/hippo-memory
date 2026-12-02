@@ -17,12 +17,11 @@ import { derivationScope, commonDerivationScope } from '../../src/base/scope/rec
 import { placeholders } from '../../src/db/sql.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { removeDir } from '../_helpers/remove-dir.js';
-import { loadAllEntries, appendSessionEvent } from '../_helpers/root-forms.js';
+import { loadAllEntries, appendSessionEvent, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { saveProjectBrief } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
-import { initStore, loadAllEntriesIn, writeEntryIn } from '../../src/store/sqlite/fixtures.js';
+import { loadAllEntriesIn } from '../../src/store/sqlite/fixtures.js';
 import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { sqliteStore as directSqliteStore } from '../../src/store/sqlite/store.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
@@ -409,13 +408,12 @@ describe('derived memory scope properties', () => {
     ];
     const topicChoices: readonly string[] = ['certificates', 'pipelines', 'rollbacks', 'snapshots'];
     const gen = both(pick(restrictedChoices), both(pick(openChoices), pick(topicChoices)));
-    await forAll(85, 16, gen, async ([restricted, [pubScope, topic]]) => {
-      const home = makeRoot('derived-scope-prop', { init: false });
-      const session = new RequestStores();
-      const files = storeFilesOf(home, { session });
-      try {
-        initStore(home, { session });
-        writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+    const home = makeRoot('derived-scope-prop');
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+    const session = new RequestStores();
+    const files = storeFilesOf(home, { session });
+    try {
+      await forAll(85, 16, gen, async ([restricted, [pubScope, topic]]) => {
         const base = `rotate the staging ${topic} keys before expiry`;
         const p1 = createMemory(base, {
           baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
@@ -448,12 +446,11 @@ describe('derived memory scope properties', () => {
           layer: Layer.Semantic,
           scope: pubScope,
         });
-        writeEntryIn(files, p1);
-        writeEntryIn(files, p2);
-        writeEntryIn(files, u1);
-        writeEntryIn(files, u2);
-        writeEntryIn(files, { ...dupPriv, strength: 0.9 });
-        writeEntryIn(files, { ...dupPub, strength: 0.1 });
+        batchWriteAndDeleteInFolder(
+          home,
+          [p1, p2, u1, u2, { ...dupPriv, strength: 0.9 }, { ...dupPub, strength: 0.1 }],
+          loadAllEntriesIn(files).map((e) => e.id),
+        );
 
         const merged = await consolidate(home, { dryRun: false });
         const semantics = loadAllEntriesIn(files).filter(
@@ -477,10 +474,9 @@ describe('derived memory scope properties', () => {
           dedupe: deduped.removed === 0 && remainingDups === 2 ? 'kept both' : 'lost a copy',
         };
         expect(outcome).toEqual({ split: true, dedupe: 'kept both' });
-      } finally {
-        session.close();
-        removeDir(home);
-      }
-    });
+      });
+    } finally {
+      session.close();
+    }
   });
 });

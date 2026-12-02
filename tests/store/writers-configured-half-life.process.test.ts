@@ -26,6 +26,7 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
 import { writeEntry, loadAllEntries, readEntry, appendSessionEvent } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { REAL_IO } from '../_helpers/real-io.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
@@ -343,7 +344,7 @@ describe('writers on a configured default half-life', () => {
         }
       } finally {
         await ctx.store.close();
-        fs.rmSync(path.dirname(root), { recursive: true, force: true });
+        removeDir(path.dirname(root));
       }
       expect(outcome).toBe('configured half-life');
     });

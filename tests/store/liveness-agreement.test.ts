@@ -1,15 +1,14 @@
 // Over one store, every reader answers "is this memory live?" from the same rule: entriesWhere, the context
 // read, recall search, the dashboard and isLiveMemory.
-import { rmSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { supersede } from '../../src/api/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { isLiveMemory } from '../../src/base/scope/live-memory.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
-import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { closeHippoDb, openHippoDb, RequestStores } from '../../src/db/index.js';
 import type { DashboardPageQuery, DashboardTotals } from '../../src/base/ports/store/dashboard-reads.js';
 import { sqliteDashboardReads } from '../../src/store/sqlite/reports/dashboard-reads.js';
-import { apiCtx } from '../_helpers/api-ctx.js';
+import { apiCtx, onSession } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadContextCandidates, loadRecallEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
@@ -158,13 +157,15 @@ describe('liveness agreement across readers', () => {
     const links: readonly (string | number | null)[] = [null, null, '', '', '\t', '0', 0, '   ', 'mem_other'];
     const gen = both(pick(links), both(pick(kinds), both(pick([null, 'team:alpha']), pick([PROJECT, '']))));
 
-    await forAll(136, 24, gen, async ([link, [kind, [scope, origin]]]) => {
-      const propRoot = makeRoot('liveness-prop');
-      const reads = sqliteDashboardReads(propRoot);
-      const ctx = apiCtx(propRoot, TENANT);
-      let disagreeing: string[] = [];
-      try {
-        const entry = { ...row('prop', { kind, scope, originProject: origin }), sourceSessionId: 's-prop' };
+    const propRoot = makeRoot('liveness-prop');
+    const session = new RequestStores();
+    const reads = sqliteDashboardReads(propRoot);
+    let seq = 0;
+    try {
+      await forAll(136, 24, gen, async ([link, [kind, [scope, origin]]]) => {
+        const tenantId = `liveness-${seq++}`;
+        const ctx = onSession(apiCtx(propRoot, tenantId), session);
+        const entry = { ...row('prop', { kind, scope, originProject: origin, tenantId }), sourceSessionId: 's-prop' };
         writeEntry(propRoot, entry);
         if (link !== null) {
           const db = openHippoDb(propRoot);
@@ -174,15 +175,15 @@ describe('liveness agreement across readers', () => {
             closeHippoDb(db);
           }
         }
-        const entriesRes = await ctx.store.entriesWhere({ tenantId: TENANT, live: true }, { limit: 50 });
-        const contextRes = loadContextCandidates(propRoot, TENANT, {
+        const entriesRes = await ctx.store.entriesWhere({ tenantId, live: true }, { limit: 50 });
+        const contextRes = loadContextCandidates(propRoot, tenantId, {
           cap: 50,
           now: new Date(NOW),
           project: [PROJECT],
         });
-        const recallRes = loadRecallEntries(propRoot, 'beacon', { tenantId: TENANT, includeSuperseded: false });
-        const dashPage = await reads.memoryPage(TENANT, { ...EVERY_ROW, origin }, NOW);
-        const loaded = readEntry(propRoot, entry.id, TENANT);
+        const recallRes = loadRecallEntries(propRoot, 'beacon', { tenantId, includeSuperseded: false });
+        const dashPage = await reads.memoryPage(tenantId, { ...EVERY_ROW, origin }, NOW);
+        const loaded = readEntry(propRoot, entry.id, tenantId);
         const answers: readonly (readonly [string, boolean])[] = [
           ['entries', entriesRes.entries.some((e) => e.id === entry.id)],
           ['context', contextRes.some((e) => e.id === entry.id)],
@@ -190,13 +191,12 @@ describe('liveness agreement across readers', () => {
           ['dashboard', (dashPage?.rows ?? []).some((r) => r.id === entry.id)],
           ['isLiveMemory', loaded !== null && isLiveMemory(loaded)],
         ];
-        disagreeing = answers.filter(([, live]) => live !== (link === null)).map(([name]) => name);
-      } finally {
-        await reads.close();
-        await ctx.store.close();
-        rmSync(propRoot, { recursive: true, force: true });
-      }
-      expect(disagreeing).toEqual([]);
-    });
+        const disagreeing = answers.filter(([, live]) => live !== (link === null)).map(([name]) => name);
+        expect(disagreeing).toEqual([]);
+      });
+    } finally {
+      await reads.close();
+      session.close();
+    }
   });
 });
