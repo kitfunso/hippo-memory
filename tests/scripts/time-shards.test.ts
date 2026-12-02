@@ -20,7 +20,7 @@ const sorted = (paths: readonly string[]): string[] => [...paths].sort();
 
 describe('assignShards', () => {
   it('puts every path in exactly one shard, for any shard count', () => {
-    for (const count of [1, 2, 3, 4, 5, 7]) {
+    for (const count of [1, 2, 3, 4, 5, 7, 8]) {
       const shards = assignShards(files, timings, count);
       expect(shards).toHaveLength(count);
       expect(sorted(shards.flat())).toEqual(sorted(files));
