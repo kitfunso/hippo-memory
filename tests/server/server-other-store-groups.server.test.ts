@@ -10,6 +10,7 @@ import { seedTwoTenants, TENANT_A, type TwoTenantFixture } from '../_helpers/sto
 import { type PortOnlySide, portOnlySide } from '../_helpers/port-only-store.js';
 import { seedGraphRows, type SeededGraph } from '../_helpers/graph-reads-seed.js';
 import { HELD, heldAt, heldContent, seedQuarantineRecords } from '../_helpers/quarantine-seed.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 describe('serve() under a store that has the predictions group', () => {
   let fixture: TwoTenantFixture;
@@ -23,6 +24,8 @@ describe('serve() under a store that has the predictions group', () => {
     side = portOnlySide(fixture.dir, ['objects']);
     handle = await serve({ hippoRoot: fixture.dir, port: 0, store: side.store });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();
@@ -104,6 +107,8 @@ describe('serve() under a store that has the quarantine group', () => {
     side = portOnlySide(fixture.dir, ['quarantine']);
     handle = await serve({ hippoRoot: fixture.dir, port: 0, store: side.store });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();
@@ -228,6 +233,8 @@ describe('serve() under a store that has the graphReads group', () => {
     handle = await serve({ hippoRoot: fixture.dir, port: 0, store: portOnlySide(fixture.dir, ['graphReads']).store });
   });
 
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
+
   afterAll(async () => {
     await handle.stop();
     vi.unstubAllEnvs();
@@ -305,6 +312,8 @@ describe('serve() under a store without the feature groups', () => {
     fixture = seedTwoTenants();
     handle = await serve({ hippoRoot: fixture.dir, port: 0, store: portOnlySide(fixture.dir).store });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();

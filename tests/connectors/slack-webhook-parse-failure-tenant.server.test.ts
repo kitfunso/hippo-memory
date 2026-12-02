@@ -5,10 +5,6 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const SECRET = 'shhh';
 
 function sign(ts: string, body: string): string {

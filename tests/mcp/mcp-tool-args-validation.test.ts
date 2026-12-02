@@ -1,5 +1,5 @@
 // tools/call arguments are checked against the tool's inputSchema before the tool runs.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { validateToolArgs, type ToolInputSchema } from '../../src/surface/mcp/tool-args.js';
@@ -10,10 +10,6 @@ import { loadAllEntries } from '../_helpers/root-forms.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 type Wire = string | number | boolean | null | Wire[] | { [key: string]: Wire };
 

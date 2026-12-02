@@ -14,10 +14,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function safeRmSync(p: string): void {
   try {
     rmSync(p, { recursive: true, force: true });

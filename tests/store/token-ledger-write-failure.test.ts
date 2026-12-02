@@ -19,10 +19,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let root: string;
 let stderrSpy: MockInstance<typeof process.stderr.write>;
 const PROJECT = { name: 'p', legacyName: 'p' };

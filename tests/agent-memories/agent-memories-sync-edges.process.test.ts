@@ -1,5 +1,5 @@
 // Design 6's edge rows from the plan's Added list: supersede, restore, collapse, pin, refuse and the dormant lookups.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { forget, reject, dormantRestore, supersede } from '../../src/api/index.js';
@@ -50,7 +50,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const sync = (): Promise<ImportReport> =>

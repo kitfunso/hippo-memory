@@ -45,7 +45,6 @@ describe('scripts/lib/pack-install.mjs', () => {
     });
     afterEach(() => {
       rmSync(dir, { recursive: true, force: true });
-      vi.unstubAllEnvs();
     });
 
     it('runs it through node with each argument as given, so no shell reads them', () => {
@@ -64,7 +63,6 @@ describe('scripts/lib/pack-install.mjs', () => {
       dir = mkdtempSync(join(tmpdir(), 'tiny-repo-'));
     });
     afterEach(() => {
-      vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });
     });
 

@@ -4,7 +4,7 @@
  *
  * Real SQLite, the built CLI, a real HTTP server on port 0. No mocks.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openHippoDb, type DatabaseSyncLike, closeHippoDb } from '../../src/db/index.js';
@@ -25,10 +25,6 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function withDb<T>(root: string, fn: (db: DatabaseSyncLike) => T): T {
   const db = openHippoDb(root);

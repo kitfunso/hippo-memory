@@ -58,10 +58,6 @@ describe('git-learned rows and the global store', () => {
     expect(transferScore(seed)).toBeGreaterThanOrEqual(0.6);
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('autoShare copies the ordinary error row and skips the git-learned one', async () => {
     const stats = { secretSkipped: 0, neverAutoShareSkipped: 0 };
     const shared = await autoShare(...sharingStores(hippoRoot), {

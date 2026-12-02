@@ -59,7 +59,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(startCwd);
-  vi.unstubAllEnvs();
 });
 
 function withDb<T>(fn: (db: DatabaseSyncLike) => T): T {

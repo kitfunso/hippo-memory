@@ -1,5 +1,5 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { rememberUntrusted } from '../../src/api/index.js';
 import { Layer } from '../../src/base/memory/entry.js';
@@ -29,10 +29,6 @@ import { testInfra } from '../_helpers/infra.js';
 const fallback = (allowUnknown = false): RouteFallback => ({
   hostTenant: envTenant(),
   allowUnknown,
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 const SECRET = 'shhh-current';

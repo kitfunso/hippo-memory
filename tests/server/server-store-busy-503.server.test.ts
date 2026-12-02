@@ -1,5 +1,5 @@
 // A held write lock answers a server write with a quick 503 and Retry-After instead of stalling the event loop for seconds.
-import { afterAll, beforeAll, describe, expect, it, vi, afterEach } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { MessageChannel } from 'node:worker_threads';
 import { getHippoDbPath, type DatabaseSyncLike } from '../../src/db/index.js';
@@ -14,10 +14,6 @@ import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {

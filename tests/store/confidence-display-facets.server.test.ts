@@ -23,10 +23,6 @@ import { testInfra } from '../_helpers/infra.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const DASHBOARD_TOKEN = 'test-dashboard-token';
 
 const NOW = new Date('2026-09-07T12:00:00.000Z');

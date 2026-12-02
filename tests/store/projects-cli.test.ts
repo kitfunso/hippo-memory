@@ -29,7 +29,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
 });
 
 // A verb that sets process.exitCode instead of exiting reports it here, as the real process would on exit.

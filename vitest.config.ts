@@ -124,6 +124,7 @@ export default defineConfig({
     ],
     // One run of the guard and the template, however many projects a run selects; only the build check is per project.
     globalSetup: SETUP,
+    setupFiles: ['tests/_unstub-envs.ts'],
     environment: 'node',
     sequence: { sequencer: TimeShardSequencer },
     // Workers get the isolated homes and blank provider keys (a real key would bill and leak prompts);

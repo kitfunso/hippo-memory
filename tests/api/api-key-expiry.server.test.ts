@@ -28,10 +28,6 @@ import { scryptRuns } from '../_helpers/scrypt-count.js';
 // One server's key checks, as boot makes them.
 const keys = new KeyVerifier();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 
 function withDb<T>(fn: (db: DatabaseSyncLike) => T): T {

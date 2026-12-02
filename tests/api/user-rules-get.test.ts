@@ -1,6 +1,6 @@
 // userRulesGet hands the session-start hook every rule the person taught this project, with no budget to cut a long list.
 // Real SQLite stores in tmp dirs; HIPPO_HOME names the global store.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { adminActor, userRulesGet } from '../../src/api/index.js';
@@ -44,10 +44,6 @@ beforeEach(() => {
   initTestStore(store);
   initTestStore(globalRoot);
   vi.stubEnv('HIPPO_HOME', globalRoot);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 const ctx = () => apiCtx(store, 'default', adminActor('user-rules-get-test'));

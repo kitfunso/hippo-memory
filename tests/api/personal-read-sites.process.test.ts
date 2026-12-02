@@ -1,6 +1,6 @@
 // E10 lane A: every SQL read site admits the caller's own personal row only when handed its owner, and deny-only sites admit none.
 import { storeFilesOf, sqliteStore } from '../_helpers/env-global-opens.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -78,10 +78,6 @@ beforeEach(() => {
   fs.mkdirSync(root, { recursive: true });
   initTestStore(root);
   seed();
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('owner-taking read sites', () => {

@@ -60,7 +60,6 @@ const okFetcher = () =>
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   for (const r of roots.splice(0)) removeDir(r);
 });
 

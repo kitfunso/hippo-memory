@@ -14,6 +14,7 @@ import { updateStatsUnlessBusy, copyToGlobal } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -115,6 +116,8 @@ describe('routed writes under a busy store', () => {
     url = handle.url;
     stop = handle.stop;
   });
+
+  restubBeforeEach('HIPPO_HOME');
 
   afterAll(async () => {
     await stop();

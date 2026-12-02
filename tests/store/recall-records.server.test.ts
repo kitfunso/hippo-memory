@@ -1,7 +1,7 @@
 // What a recall records once it has ranked, on HTTP (GET /v1/memories) and the CLI (`hippo recall`): the audit rows,
 // the recalled counter, the trace, the token ledger row, the stats mirror and the session ring.
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -242,10 +242,6 @@ describe('what a recall records, HTTP and CLI', () => {
     for (const k of CLEARED_ENV) vi.stubEnv(k, '');
     vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it.each(SURFACES)('%s: a recall with no session id', async (surface) => {

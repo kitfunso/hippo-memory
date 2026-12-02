@@ -101,7 +101,6 @@ beforeEach(() => {
 afterEach(async () => {
   await endpoint?.close();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 

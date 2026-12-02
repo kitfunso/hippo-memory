@@ -27,7 +27,6 @@ const FULL_ROW = `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories`;
 const WHOLE_STORE_READ =
   /FROM memories\s+(WHERE COALESCE\(kind, 'distilled'\) = 'distilled' AND COALESCE\(superseded_by, ''\) = ''\s+)?ORDER BY created ASC, id ASC$/;
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 

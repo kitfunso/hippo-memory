@@ -99,7 +99,6 @@ describe('DELETE /v1/auth/keys/:keyId under another store', () => {
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
   });
 
   it('revokes through the store that has keyAudit, and the revoked key is refused at once', async () => {

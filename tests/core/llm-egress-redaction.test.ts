@@ -19,10 +19,6 @@ import { refineOne } from '../_helpers/refine-one.js';
 
 const getReranker = realRerankers();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const SECRET = 'AKIA' + 'Q7'.repeat(8);
 // Bearer and JWT shapes only the strict redaction catches; a path on the store redaction would leak them.
 const BEARER = 'b'.repeat(24);

@@ -28,6 +28,7 @@ import {
 import { handlesOf } from '../_helpers/env-global-opens.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -278,6 +279,8 @@ beforeAll(async () => {
     keep: ['conflicts', 'dagReads', 'vectors', 'graphReads'],
   });
 });
+
+restubBeforeEach('HIPPO_HOME', 'HIPPO_V1_RPS', 'OPENAI_API_KEY');
 
 afterAll(async () => {
   await handle?.stop();

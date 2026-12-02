@@ -8,10 +8,6 @@ import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmpRoot: string;
 let home: string;
 

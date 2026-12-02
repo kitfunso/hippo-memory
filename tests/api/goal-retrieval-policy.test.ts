@@ -35,7 +35,6 @@ describe('retrieval policy', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
     rmSync(env.cwd, { recursive: true, force: true });
   });
 

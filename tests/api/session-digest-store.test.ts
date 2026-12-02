@@ -1,5 +1,5 @@
 // The digest row in a real store: one per session, echo sources, tombstones, sharing and consolidation.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import { loadConfig } from '../../src/host/config-file.js';
 import { adminActor, reject } from '../../src/api/index.js';
@@ -23,10 +23,6 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 
 pinClock();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const REPLY = 'Retry `upload()` with backoff because the storage token expires mid-transfer.';
 

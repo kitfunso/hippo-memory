@@ -24,7 +24,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
 });
 
 describe('hippo auth CLI', () => {

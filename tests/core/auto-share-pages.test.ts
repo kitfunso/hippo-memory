@@ -1,6 +1,6 @@
 // autoShare over a store larger than one page: the same picks, skips and writes as one whole read gave; and a hand-run share
 // of a text the global store already holds.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { Layer, type CreateMemoryOptions, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { autoShare, shareMemory, type ShareOutcome } from '../../src/domain/sharing/share.js';
@@ -30,10 +30,6 @@ beforeEach(() => {
   initTestStore(getGlobalRoot());
   root = join(tmp, 'proj', '.hippo');
   initTestStore(root);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** Rows that differ from a plain filler row, by their place in store order. */

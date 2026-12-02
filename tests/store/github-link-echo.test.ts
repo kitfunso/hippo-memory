@@ -142,7 +142,6 @@ describe('a Link next URL that echoes the token', () => {
     await server?.close();
     server = undefined;
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
   });
 
   async function backfill(

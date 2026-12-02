@@ -31,10 +31,6 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { runModuleScript } from '../_helpers/run-module-script.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const EXT = 'ext.good';
 const GOOD: ResolvedBearer = { tenantId: 'ext-tenant', subject: 'user-1', role: 'member', scopes: [] };
 const PRIVATE_SCOPE = 'slack:private:C1';

@@ -7,6 +7,7 @@ import { V1_ROUTES } from '../../src/surface/server/route-table.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { ADMIN_LEVEL, READ_POSTS, V1_ROWS, VIEWER_WRITES, viewerWriteRows } from '../_helpers/v1-route-rows.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const KNOWN_AUTH: ReadonlySet<string> = new Set([
   'viewer',
@@ -152,6 +153,8 @@ describe('a request with no credential', () => {
     initTestStore(root);
     handle = await serve({ hippoRoot: root, port: 0, keep: ROUTE_GROUPS });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'SLACK_SIGNING_SECRET', 'GITHUB_WEBHOOK_SECRET');
 
   afterAll(async () => {
     await handle.stop();

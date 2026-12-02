@@ -17,10 +17,6 @@ import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { serializeEntry } from '../../src/base/memory/markdown.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });

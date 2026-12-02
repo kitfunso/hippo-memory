@@ -61,7 +61,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 describe('a store with no heldWrites takes each delivery hold with claimDelivery before it writes', () => {

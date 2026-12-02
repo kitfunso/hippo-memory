@@ -36,7 +36,6 @@ beforeEach(() => {
 afterEach(async () => {
   await handle?.stop();
   handle = null;
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 

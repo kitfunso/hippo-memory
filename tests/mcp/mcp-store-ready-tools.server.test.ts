@@ -146,7 +146,6 @@ describe('POST /mcp on a caller-supplied store, with hippo.db blocked', () => {
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
     rmSync(fixture.dir, { recursive: true, force: true });
   });
 

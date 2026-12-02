@@ -42,7 +42,6 @@ const cleanups: Cleanup[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   for (const undo of cleanups.splice(0).reverse()) await undo();
-  vi.unstubAllEnvs();
 });
 
 const newRoot = (): string => makeRoot('store-deadlines');

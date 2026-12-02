@@ -40,7 +40,6 @@ const emptyFacts = () => new Response(JSON.stringify({ content: [{ text: '[]' }]
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   for (const r of roots.splice(0)) removeDir(r);
 });

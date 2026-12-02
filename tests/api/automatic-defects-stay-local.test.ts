@@ -1,5 +1,5 @@
 // Sleep may reuse a person's text and hippo's own sound text; hippo's text with a certain defect never feeds a summary or the global store.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { consolidate } from '../../src/index.js';
@@ -12,10 +12,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const DEFECT = 'Found local migration files to be';
 

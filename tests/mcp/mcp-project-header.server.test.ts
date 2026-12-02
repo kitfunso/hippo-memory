@@ -11,10 +11,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 interface Reply {
   readonly status: number;
   readonly text: string;

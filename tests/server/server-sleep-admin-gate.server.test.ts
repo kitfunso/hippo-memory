@@ -35,7 +35,6 @@ describe('POST /v1/sleep admin-role gate', () => {
     await handle.stop();
     rmSync(home, { recursive: true, force: true });
     rmSync(globalHome, { recursive: true, force: true });
-    vi.unstubAllEnvs();
   });
 
   const asLocalKey = (path: string, method = 'POST'): Promise<Response> =>

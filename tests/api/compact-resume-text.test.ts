@@ -24,7 +24,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   removeScratch(s);
 });
 

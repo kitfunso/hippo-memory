@@ -36,10 +36,6 @@ interface Row {
   metadata?: unknown;
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('SCIM user and group ops and team grant ops through the audit readers', () => {
   let base: string;
   let home: string;

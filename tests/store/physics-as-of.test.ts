@@ -19,10 +19,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const TENANT = 'default';
 const CUT = '2026-06-01T00:00:00.000Z';
 const NOW = new Date('2026-09-01T00:00:00.000Z');

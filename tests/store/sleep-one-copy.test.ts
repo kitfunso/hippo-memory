@@ -33,7 +33,6 @@ const ctxFor = (hippoRoot: string): FullContext =>
   onSession(apiCtx(hippoRoot, 'default', { subject: 'one-copy-test', role: 'admin' }), session());
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   for (const r of roots.splice(0)) removeDir(r);
 });
 const { session } = sessionPerTest();

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { consolidate } from '../../src/index.js';
@@ -626,10 +626,6 @@ describe('Physics pass', () => {
 });
 
 describe('Rebuild hold', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('stops sending a dirty summary the model keeps failing after three sleeps, and reports it held', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     initTestStore(tmpDir);

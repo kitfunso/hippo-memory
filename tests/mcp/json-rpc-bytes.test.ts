@@ -30,7 +30,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 function ctx(over: Partial<McpContext> = {}): McpContext {

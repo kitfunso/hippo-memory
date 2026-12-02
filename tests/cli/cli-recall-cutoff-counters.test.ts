@@ -97,7 +97,6 @@ describe('printRecall candidate accounting closes', () => {
   let env: TestEnv;
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     // Removed once the test is done, after its session has closed its handles.
     const cwd = env?.cwd;
     if (cwd) onTestFinished(() => removeDir(cwd));
@@ -140,9 +139,6 @@ describe('printRecall candidate accounting closes', () => {
 
 describe('graph-expanded recall keeps the published accounting honest', () => {
   let home: string;
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
 
   // The graph fix has to be proven by EXECUTION, with a real edge. Two
   // earlier attempts to verify it used fixtures with no entity relations, so
@@ -201,7 +197,6 @@ describe('graph-expanded recall keeps the published accounting honest', () => {
 describe('BUDGET-driven truncation is counted (the measured failure)', () => {
   let env: TestEnv;
   afterEach(() => {
-    vi.unstubAllEnvs();
     // Removed once the test is done, after its session has closed its handles.
     const cwd = env?.cwd;
     if (cwd) onTestFinished(() => removeDir(cwd));
@@ -237,7 +232,6 @@ describe('the `Cutoff:` line prints on a truncated CLI recall', () => {
   let env: TestEnv;
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     // Removed once the test is done, after its session has closed its handles.
     const cwd = env?.cwd;
     if (cwd) onTestFinished(() => removeDir(cwd));

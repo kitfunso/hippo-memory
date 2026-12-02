@@ -17,7 +17,6 @@ const PAGE = 4;
 const roots: string[] = [];
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   for (const r of roots.splice(0)) removeDir(r);
 });
 const { apiCtx } = sessionPerTest();

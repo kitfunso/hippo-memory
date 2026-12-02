@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { consolidate } from '../../src/index.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -117,10 +117,6 @@ describe('Empty extraction marks', () => {
   beforeEach(() => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     initTestStore(tmpDir);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('skips a source the model found nothing in while its text is unchanged and the mark is young', async () => {

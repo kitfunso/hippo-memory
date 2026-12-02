@@ -60,7 +60,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const claude = (report: ImportReport) => toolTally(report, 'claude-code');

@@ -35,10 +35,6 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function callTool(reqId: number, name: string, args: Record<string, string | number | boolean>, ctx: McpContext) {
   return handleMcpRequest(
     {

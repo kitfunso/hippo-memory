@@ -11,10 +11,6 @@ import { tryEmbedLock } from '../../src/store/sqlite/vectors/embed-lock.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const KEY_ENV = 'OPENAI_API_KEY';
 let root: string;
 let fetchMock: ReturnType<typeof vi.fn>;

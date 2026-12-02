@@ -9,10 +9,6 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 type HippoRecallArgs = {
   query: string;
   include_continuity?: boolean;

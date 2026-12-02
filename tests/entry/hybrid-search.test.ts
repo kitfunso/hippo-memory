@@ -3,7 +3,7 @@
  * Uses synthetic vectors (no Transformers.js backend needed).
  */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { hybridSearch } from '../../src/entry/folder-search.js';
 import { rankBm25 } from '../../src/domain/search/bm25-search.js';
 import { mmrRerank } from '../../src/domain/search/rerank.js';
@@ -90,9 +90,6 @@ afterAll(async () => {
 describe('hybridSearch over stored vectors', () => {
   beforeEach(() => {
     vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('finds a row no query word matches through its stored vector alone', async () => {
@@ -498,9 +495,6 @@ describe('mmrRerank', () => {
 describe('hybridSearch MMR cap on large candidate sets', () => {
   beforeEach(() => {
     vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('re-ranks only the top 100 by relevance and keeps the rest in relevance order', async () => {
