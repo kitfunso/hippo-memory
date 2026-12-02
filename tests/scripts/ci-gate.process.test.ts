@@ -109,11 +109,22 @@ describe('ci-ok job', () => {
     expect(jobs['ci-ok']?.['continue-on-error']).toBeUndefined();
   });
 
-  it('checks out the base branch on a PR, so a PR cannot change the gate that judges it', () => {
+  it('checks out the gate of the base commit on a PR, and of master on a next/** push', () => {
     const checkouts = (jobs['ci-ok']?.steps ?? []).filter((step) => step.uses?.startsWith('actions/checkout@'));
     expect(checkouts.map((step) => step.with)).toEqual([
-      { ref: '${{ github.event.pull_request.base.sha || github.sha }}', 'persist-credentials': false },
+      {
+        ref: "${{ github.event.pull_request.base.sha || (startsWith(github.ref, 'refs/heads/next/') && 'master') || github.sha }}",
+        'persist-credentials': false,
+      },
     ]);
+    expect(readWorkflow('ci.yml').on?.push).toEqual({ branches: ['master', 'next/**'] });
+  });
+
+  it('stops before the checkout when a pull_request event carries no base commit', () => {
+    const steps = jobs['ci-ok']?.steps ?? [];
+    expect(steps[0]?.if).toBe("github.event_name == 'pull_request' && !github.event.pull_request.base.sha");
+    expect(steps[0]?.run).toMatch(/^echo "::error::.*" && exit 1$/);
+    expect(steps[1]?.uses).toMatch(/^actions\/checkout@/);
   });
 
   it('may read the job list of the run, and so may every workflow that calls ci.yml', () => {
