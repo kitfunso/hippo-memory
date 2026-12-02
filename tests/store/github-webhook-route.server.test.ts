@@ -155,33 +155,38 @@ describe('POST /v1/connectors/github/events', () => {
     expect(afterRaws.length).toBe(0);
   });
 
-  it('10. unknown installation in multi-tenant install → DLQ unroutable + 200', async () => {
-    // Seed github_installations with a different installation_id (multi-tenant).
-    const db = openHippoDb(root);
-    try {
-      db.prepare(`INSERT INTO github_installations (installation_id, tenant_id, added_at) VALUES (?, ?, ?)`).run(
-        '77',
-        'tenant-other',
-        new Date().toISOString(),
-      );
-    } finally {
-      closeHippoDb(db);
-    }
+  it.each([
+    ['installation', `INSERT INTO github_installations (installation_id, tenant_id, added_at) VALUES (?, ?, ?)`, '77'],
+    [
+      'repository',
+      `INSERT INTO github_repositories (repo_full_name, tenant_id, added_at) VALUES (?, ?, ?)`,
+      'acme/repo',
+    ],
+  ])(
+    '10. unknown installation in an install routed by %s rows alone → DLQ unroutable + 200',
+    async (_kind, insert, key) => {
+      const db = openHippoDb(root);
+      try {
+        db.prepare(insert).run(key, 'tenant-other', new Date().toISOString());
+      } finally {
+        closeHippoDb(db);
+      }
 
-    const body = issueBody({ installationId: 12345 }); // unknown
-    const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-10'));
-    expect(res.status).toBe(200);
-    const json = await jsonAs<{ status: string }>(res);
-    expect(json.status).toBe('dlq');
+      const body = issueBody({ installationId: 12345 }); // unknown
+      const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-10'));
+      expect(res.status).toBe(200);
+      const json = await jsonAs<{ status: string }>(res);
+      expect(json.status).toBe('dlq');
 
-    const db2 = openHippoDb(root);
-    try {
-      const row = queryOne<{ bucket: string }>(db2, `SELECT bucket FROM github_dlq ORDER BY id DESC LIMIT 1`);
-      expect(row.bucket).toBe('unroutable');
-    } finally {
-      closeHippoDb(db2);
-    }
-  });
+      const db2 = openHippoDb(root);
+      try {
+        const row = queryOne<{ bucket: string }>(db2, `SELECT bucket FROM github_dlq ORDER BY id DESC LIMIT 1`);
+        expect(row.bucket).toBe('unroutable');
+      } finally {
+        closeHippoDb(db2);
+      }
+    },
+  );
 
   it('11. PAT-mode webhook with no repo mapping → DLQ unroutable + 200', async () => {
     // Seed github_installations non-empty so PAT-mode falls through to repo lookup.

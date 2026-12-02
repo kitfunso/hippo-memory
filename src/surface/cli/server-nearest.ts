@@ -13,8 +13,6 @@ import { nearestIds } from './client.js';
 // and the scan after it still fits the 5 s hook budget.
 const NEAREST_TIMEOUT_MS = 1000;
 
-/** The ask a CLI store on `hippoRoot` makes of its server: undefined with no server, and after
- * one warn line when the server does not answer in time or refuses. */
 export function serverNearestAsk(hippoRoot: string): NearestIdsAsk {
   return async (queryVector, spec) => {
     const wire = wireSpec(spec);

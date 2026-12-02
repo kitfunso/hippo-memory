@@ -1,13 +1,15 @@
 // POST /v1/vectors/nearest refuses a malformed body with a 400 that names the field, and answers the served store's
 // nearest ids for the caller's tenant.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ServerHandle } from '../../src/server.js';
+import type { AuthResolver, ResolvedBearer, ServerHandle } from '../../src/server.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { MAX_ID_LEN, MAX_LIST_LIMIT } from '../../src/base/util/limits.js';
-import { serveAsAdmin } from '../_helpers/admin-server.js';
+import { readLocalKey } from '../../src/surface/server/local-key.js';
+import { mintAdminKey, serveAsAdmin } from '../_helpers/admin-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { seedVectorRows } from '../_helpers/vector-rows.js';
-import { needsHippoDb } from '../_helpers/store-switch.js';
+import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 
 const SPEC = { tenantId: 'default', includeSuperseded: false };
 
@@ -76,10 +78,106 @@ describe('POST /v1/vectors/nearest', () => {
   });
 
   it.skipIf(needsHippoDb('team'))("answers the caller's tenant's nearest ids, and 403 for another tenant", async () => {
-    expect(await post({ vector: [1, 0, 0], spec: { ...SPEC, limit: 2 } })).toEqual({
+    expect(await post({ vector: [1, 0, 0], spec: { ...SPEC, limit: 2, scope: { mode: 'default-deny' } } })).toEqual({
       status: 200,
       json: { ids: ['nearest', 'near'] },
     });
     expect((await post({ vector: [1, 0, 0], spec: { ...SPEC, tenantId: 'other' } })).status).toBe(403);
   });
+
+  it('answers 400 to an admin key whose read names no scope', async () => {
+    expect(await post({ vector: [1, 0, 0], spec: { ...SPEC, limit: 2 } })).toEqual({
+      status: 400,
+      json: { error: 'a nearest-row read must name a scope' },
+    });
+  });
+});
+
+const PEOPLE = new Map<string, ResolvedBearer>([
+  ['ext.viewer', { tenantId: 'default', subject: 'viewer@corp.example', role: 'viewer' }],
+  ['ext.member', { tenantId: 'default', subject: 'member@corp.example', role: 'member' }],
+  ['ext.admin', { tenantId: 'default', subject: 'admin@corp.example', role: 'admin' }],
+]);
+const resolver: AuthResolver = (token) => PEOPLE.get(token) ?? null;
+const HOST_ADMIN = 'a minted host admin key';
+const REFUSAL = 'a nearest-row read must name a scope';
+
+interface NearestSpec {
+  tenantId: string;
+  includeSuperseded: boolean;
+  scope?: { mode: 'default-deny' };
+}
+
+interface NearestReply {
+  status: number;
+  ids: string[];
+  error: string | undefined;
+}
+
+describe('POST /v1/vectors/nearest from each kind of key', () => {
+  let root: string;
+  let keyed: ServerHandle;
+  let hostAdminKey: string;
+
+  beforeAll(async () => {
+    root = makeRoot('nearest-route-keys', { config: { embeddings: { enabled: false } } });
+    seedVectorRows(root, [
+      { id: 'public', tenantId: 'default', vector: [0, 1, 0] },
+      { id: 'slackpriv', tenantId: 'default', scope: 'slack:private:C1', vector: [1, 0, 0] },
+      { id: 'personalA', tenantId: 'default', scope: 'personal:private:oid-a', vector: [1, 0.1, 0] },
+      { id: 'quarantined', tenantId: 'default', scope: 'quarantine:private:x', vector: [1, 0.2, 0] },
+    ]);
+    hostAdminKey = mintAdminKey(root);
+    keyed = await serve({
+      hippoRoot: root,
+      host: '127.0.0.1',
+      port: 0,
+      authResolver: resolver,
+      rateLimits: { perCaller: 'off' },
+      keep: ['vectors'],
+    });
+  }, 30_000);
+
+  afterAll(async () => {
+    await keyed.stop();
+    removeDir(root);
+  });
+
+  async function nearest(token: string, named = false): Promise<NearestReply> {
+    const spec: NearestSpec = { ...SPEC };
+    if (named) spec.scope = { mode: 'default-deny' };
+    const res = await fetch(`${keyed.url}/v1/vectors/nearest`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ vector: [1, 0, 0], spec }),
+    });
+    const json: { ids?: string[]; error?: string } = await res.json();
+    return { status: res.status, ids: json.ids ?? [], error: json.error };
+  }
+
+  it.each(['ext.viewer', 'ext.member', 'ext.admin'])(
+    'answers 400 to %s with no scope and names no row',
+    async (token) => {
+      expect(await nearest(token)).toEqual({ status: 400, ids: [], error: REFUSAL });
+    },
+  );
+
+  it.skipIf(needsHippoDb('team'))(
+    'answers the local key every row of its tenant with no scope, nearest first',
+    async () => {
+      const key = readLocalKey(root);
+      if (key === undefined) throw new Error(`serve() wrote no key file under ${root}`);
+      expect(await nearest(key)).toEqual({
+        status: 200,
+        ids: ['slackpriv', 'personalA', 'quarantined', 'public'],
+      });
+    },
+  );
+
+  it.skipIf(needsHippoDb('team')).each(['ext.viewer', 'ext.member', 'ext.admin', HOST_ADMIN])(
+    'answers %s only the rows its recall reaches under default-deny',
+    async (who) => {
+      expect(await nearest(who === HOST_ADMIN ? hostAdminKey : who, true)).toEqual({ status: 200, ids: ['public'] });
+    },
+  );
 });
