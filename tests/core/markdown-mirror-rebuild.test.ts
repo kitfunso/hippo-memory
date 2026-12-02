@@ -108,24 +108,27 @@ describe('mirror files with any confidence lines', () => {
     ];
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
     let run = 0;
-    await forAll(0x1178, 10, arr(pick(lines), 1, 4), (picked) => {
-      const root = path.join(makeRoot(`mirror-tiers-${run++}`, { init: false }), '.hippo');
-      fs.mkdirSync(path.join(root, 'episodic'), { recursive: true });
-      const ids = picked.map((line) => {
-        const entry = createMemory('the build runs nightly');
-        fs.writeFileSync(path.join(root, 'episodic', `${entry.id}.md`), withConfidenceLine(entry, line));
-        return entry.id;
+    try {
+      await forAll(0x1178, 10, arr(pick(lines), 1, 4), (picked) => {
+        const root = path.join(makeRoot(`mirror-tiers-${run++}`, { init: false }), '.hippo');
+        fs.mkdirSync(path.join(root, 'episodic'), { recursive: true });
+        const ids = picked.map((line) => {
+          const entry = createMemory('the build runs nightly');
+          fs.writeFileSync(path.join(root, 'episodic', `${entry.id}.md`), withConfidenceLine(entry, line));
+          return entry.id;
+        });
+        const expected = picked.map((line) => {
+          const named = line === null ? '' : line.slice('confidence:'.length).trim();
+          if (named === '') return 'observed';
+          return tiers.includes(named) ? named : 'skipped';
+        });
+        initTestStore(root);
+        const stored = new Map(loadAllEntries(root, 'default').map((e) => [e.id, e.confidence]));
+        expect({ tiers: ids.map((id) => stored.get(id) ?? 'skipped') }).toEqual({ tiers: expected });
       });
-      const expected = picked.map((line) => {
-        const named = line === null ? '' : line.slice('confidence:'.length).trim();
-        if (named === '') return 'observed';
-        return tiers.includes(named) ? named : 'skipped';
-      });
-      initTestStore(root);
-      const stored = new Map(loadAllEntries(root, 'default').map((e) => [e.id, e.confidence]));
-      expect({ tiers: ids.map((id) => stored.get(id) ?? 'skipped') }).toEqual({ tiers: expected });
-    });
-    warn.mockRestore();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
