@@ -167,6 +167,7 @@ beforeAll(() => {
   git('config', 'commit.gpgsign', 'false');
   git('add', '-A');
   git('commit', '-qm', 'fixture checkout');
+  git('tag', 'z0-r4-freeze-9');
   world.checkout = checkout;
   const repo = makeRepo();
   world.dry = makeRoot(base, 'dry', true, repo, checkout);
@@ -457,6 +458,45 @@ describe.skipIf(!(HAVE_PS && HAVE_BOX))('the launchers: needs win32, PowerShell 
     expect(existsSync(`${folder}/run/ABANDONED`)).toBe(true);
     expect(readFileSync(`${folder}/run/exit.txt`, 'utf8')).toBe('1\n');
     expect(readFileSync(`${folder}/run.log`, 'utf8').split(/\r?\n/).some((l) => l.startsWith('Records:'))).toBe(false);
+  }, 300_000);
+
+  const stoppedRun = (n: number) => {
+    const folder = `${world.dry.dir}/smoke/w${n}`;
+    mkdirSync(`${folder}/run`, { recursive: true });
+    writeFileSync(`${folder}/run/plan.json`, '[]\n');
+    writeFileSync(`${folder}/run/exit.txt`, '3\n');
+    return folder;
+  };
+
+  it('-Resume gives the runner the evidence, the backup folder and the stopped checkout, and needs -BackupDir', () => {
+    const folder = stoppedRun(11);
+    const evidence = `${world.base}/misc/evidence-11.txt`;
+    writeFileSync(evidence, 'Cause: the box rebooted\n');
+    const backups = `${world.base}/misc/backups`;
+    const stopped = `${world.base}/misc/stopped-checkout`;
+    for (const sub of ['dist', 'bin']) cpSync(join(world.checkout, sub), join(stopped, sub), { recursive: true });
+    const r = run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', stopped, '-DryRun'] }));
+    expect(r.code, r.out).toBe(0);
+    const argv = argvOf(r);
+    expect([valueOf(argv, '--resume'), valueOf(argv, '--backup-dir'), valueOf(argv, '--resume-of')]).toEqual([evidence, backups, stopped]);
+    writeFileSync(join(stopped, 'bin', 'hippo.js'), 'export {};\n');
+    expect(run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', stopped, '-DryRun'] })).out).toMatch(/bin folder is not the stopped run's/);
+    expect(valueOf(argv, '--out')).toBe(`${folder}/run`);
+    expect(run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-DryRun'] })).lines.at(-1)).toMatch(/-Resume needs -BackupDir/);
+    expect(run(args({ more: ['-BackupDir', backups, '-DryRun'] })).lines.at(-1)).toMatch(/go with -Resume only/);
+    expect(run(args({ folder, more: ['-Attempt', '11', '-Resume', evidence, '-BackupDir', backups, '-ResumeOf', `${world.base}/misc`, '-DryRun'] })).lines.at(-1)).toMatch(/holds no dist folder/);
+  });
+
+  it('a resume the tool refuses leaves the stopped run\'s exit.txt as it was and keeps its own exit code beside its log', () => {
+    const folder = stoppedRun(12);
+    const evidence = `${world.base}/misc/evidence-12.txt`;
+    writeFileSync(evidence, 'the runner stopped, with no cause line\n');
+    const r = run(args({ folder, more: ['-Attempt', '12', '-Resume', evidence, '-BackupDir', `${world.base}/misc/backups`] }));
+    expect(r.code, r.out).toBe(1);
+    expect(readFileSync(`${folder}/run/exit.txt`, 'utf8')).toBe('3\n');
+    expect(readFileSync(`${folder}/resume-1.exit.txt`, 'utf8')).toBe('1\n');
+    expect(readFileSync(`${folder}/resume-1.log`, 'utf8')).toMatch(/"check":"refused"/);
+    expect(existsSync(`${folder}/run.log`)).toBe(false);
   }, 300_000);
 
   describe('s4-regrade.ps1 over a stub z0-regrade.mjs', () => {

@@ -1,0 +1,441 @@
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { writeFileSync, appendFileSync, mkdirSync, readFileSync, rmSync, existsSync, cpSync, utimesSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { planCells, planFor } from '../scripts/token-eval/ab-run.mjs';
+import { DESIGNS } from '../scripts/token-eval/arms.mjs';
+import { runDirs, venvPaths } from '../scripts/token-eval/homes.mjs';
+import { distDifferences, hippoBuild, resumeBuild } from '../scripts/token-eval/pins.mjs';
+import { loadHippo } from '../scripts/token-eval/runs.mjs';
+import { copyMatchesLine, surfaceFiles } from '../scripts/token-eval/surfaces.mjs';
+import { endVenv } from '../scripts/token-eval/task.mjs';
+import {
+  MAX_RESUMES, backupPathOf, causeOf, cutRunHomeMoves, expectedSettings, keptPrefix, liveWriters, repeatStop, resumeRun, samePlan, sayLine,
+} from '../scripts/token-eval/resume.mjs';
+import { ResumeRefusal, readJsonLines, scanWorktrees } from '../scripts/token-eval/resume-state.mjs';
+import { cleanup, tmp, makeRepo, family, lesson, task, teach, apply, spec } from './fixtures/z0-harness.js';
+
+afterEach(() => cleanup());
+beforeAll(async () => {
+  await loadHippo();
+});
+
+const ARMS = ['S1', 'S2'];
+const SEEDS = 2;
+const MAX_POSITION = 4;
+const CAUSE = 'node exited with code 3221225786';
+const shape = () => {
+  const r = makeRepo();
+  return spec(r, [family('f1', [lesson('f1-l1', 'Write the lesson file')])], [
+    teach(r, 't1', 'f1-l1', 'CARRY'), task(r, 'n1', 'look around'), task(r, 'n2', 'look around'), apply(r, 'a1', 'f1-l1', 'look'), apply(r, 'a2', 'f1-l1', 'look'),
+  ]);
+};
+type Cell = ReturnType<typeof planCells>[number];
+const cellsOf = (s: ReturnType<typeof shape>): Cell[] => planCells(planFor(s, ARMS, SEEDS, null, null, MAX_POSITION));
+const recordOf = (c: Cell) => ({ seed: c.seed, position: c.position, arm: c.arm, sequence: c.sequence, taskId: c.taskId, invalid: null });
+const line = (o: object) => `${JSON.stringify(o)}\n`;
+const git = (cwd: string, ...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
+
+interface World { out: string; evidence: string; backupDir: string; cells: Cell[]; s: ReturnType<typeof shape>; printed: Record<string, unknown>[] }
+function world(kept = 3): World {
+  const s = shape();
+  const out = join(tmp('z0-resume-unit-out-'), 'run');
+  mkdirSync(out);
+  const cells = cellsOf(s);
+  writeFileSync(join(out, 'plan.json'), `${JSON.stringify(cells, null, 2)}\n`);
+  writeFileSync(join(out, 'runs.jsonl'), cells.slice(0, kept).map((c) => line(recordOf(c))).join(''));
+  writeFileSync(join(out, 'ledger.jsonl'), '');
+  const evidence = join(tmp('z0-resume-unit-ev-'), 'evidence.txt');
+  writeFileSync(evidence, `Cause: ${CAUSE}\nwatchdog: runner gone at 03:12\n`);
+  return { out, evidence, backupDir: tmp('z0-resume-unit-backup-'), cells, s, printed: [] };
+}
+const attempt = (w: World, over: Record<string, unknown> = {}) => resumeRun({
+  spec: w.s, arms: ARMS, seeds: SEEDS, maxPosition: MAX_POSITION, outDir: w.out, design: DESIGNS.r4, evidence: w.evidence, dryRun: true, planFor, planCells,
+  listProcesses: () => [], print: (l: Record<string, unknown>) => w.printed.push(l), passEnv: [], claudeBin: 'claude', backupDir: w.backupDir, quietMs: 0, ...over,
+});
+async function refusal(w: World, over: Record<string, unknown> = {}): Promise<string> {
+  const err = await attempt(w, over).then(() => null, (e: unknown) => e);
+  expect(err).toBeInstanceOf(ResumeRefusal);
+  const last = w.printed.at(-1)!;
+  expect(last).toMatchObject({ check: 'refused', ok: false });
+  return String(last.reason);
+}
+
+describe('the kept prefix', { timeout: 120_000 }, () => {
+  it('counts the records that match plan cells in order', () => {
+    const cells = cellsOf(shape());
+    expect(keptPrefix(cells.slice(0, 5).map(recordOf), cells)).toBe(5);
+    expect(keptPrefix([], cells)).toBe(0);
+  });
+
+  it('refuses a record that is not the plan cell at its index, by any of seed, position, arm, sequence or taskId', () => {
+    const cells = cellsOf(shape());
+    for (const k of ['seed', 'position', 'arm', 'sequence', 'taskId'] as const) {
+      const records = cells.slice(0, 4).map(recordOf);
+      records[2] = { ...records[2]!, [k]: k === 'seed' || k === 'position' ? 99 : 'other' };
+      expect(() => keptPrefix(records, cells)).toThrow(/not a prefix of plan\.json/);
+    }
+  });
+
+  it('refuses more records than plan cells', () => {
+    const cells = cellsOf(shape());
+    expect(() => keptPrefix([...cells, cells[0]!].map(recordOf), cells)).toThrow(ResumeRefusal);
+  });
+});
+
+describe('the cut files', { timeout: 120_000 }, () => {
+  it('keeps a whole last line with no newline and marks a partial one for truncation', () => {
+    const dir = tmp('z0-resume-unit-lines-');
+    const whole = join(dir, 'whole.jsonl');
+    writeFileSync(whole, `${line({ a: 1 })}{"a":2}`);
+    const w = readJsonLines(whole);
+    expect(w.rows).toEqual([{ a: 1 }, { a: 2 }]);
+    expect(w.tail).toMatchObject({ whole: true });
+    const partial = join(dir, 'partial.jsonl');
+    writeFileSync(partial, `${line({ a: 1 })}{"a":`);
+    const p = readJsonLines(partial);
+    expect(p.rows).toEqual([{ a: 1 }]);
+    expect(p.tail).toMatchObject({ whole: false, text: '{"a":' });
+    expect(p.keepBytes).toBe(line({ a: 1 }).length);
+  });
+
+  it('refuses a broken line that is not the last one, since a stop cannot make it', () => {
+    const file = join(tmp('z0-resume-unit-bad-'), 'bad.jsonl');
+    writeFileSync(file, `${line({ a: 1 })}{"a":\n${line({ a: 3 })}`);
+    expect(() => readJsonLines(file)).toThrow(/not JSON/);
+  });
+});
+
+describe('the plan and repeat rules', { timeout: 120_000 }, () => {
+  it('compares plan cells field by field', () => {
+    const cells = cellsOf(shape());
+    expect(samePlan(cells, cellsOf(shape()).map((c) => ({ ...c, repo: cells[0]!.repo })))).toBe(true);
+    expect(samePlan(cells, cells.slice(1))).toBe(false);
+    expect(samePlan(cells, cells.map((c, i) => (i === 3 ? { ...c, kind: 'teach' } : c)))).toBe(false);
+  });
+
+  it('reads the cause from its own line, whatever the case, spacing or list mark', () => {
+    expect(causeOf('watchdog 03:12\nCause:  Node  exited 86\n')).toBe('node exited 86');
+    expect(causeOf('- cause: box rebooted\n')).toBe('box rebooted');
+    expect(causeOf('no such line\n')).toBeNull();
+  });
+
+  it('calls a stop a repeat at the same step with the same cause, whatever else the evidence holds, or the same ABANDONED line', () => {
+    const now = { step: 7, evidence: { sha256: 'e1', head: '', cause: 'box rebooted' }, abandoned: 'boom' };
+    expect(repeatStop([], now)).toBe(false);
+    expect(repeatStop([{ step: 7, evidence: { sha256: 'e2', cause: 'box rebooted' }, abandoned: null }], now)).toBe(true);
+    expect(repeatStop([{ step: 7, evidence: { sha256: 'e1', cause: 'other' }, abandoned: null }], now)).toBe(false);
+    expect(repeatStop([{ step: 7, evidence: { sha256: 'e2', cause: 'other' }, abandoned: 'boom' }], now)).toBe(true);
+    expect(repeatStop([{ step: 6, evidence: { sha256: 'e1', cause: 'box rebooted' }, abandoned: 'boom' }], now)).toBe(false);
+    expect(repeatStop([{ step: 7, evidence: { cause: 'box rebooted' }, abandoned: null }, { step: 3, evidence: { cause: 'x' }, abandoned: null }], now)).toBe(false);
+  });
+
+  it('finds any process that names the run folder in its command line or runs from it, whatever its slashes or case, and never itself or its parents', () => {
+    const out = 'C:\\runs\\Gr3\\run';
+    const list = [
+      { pid: 10, ppid: 1, name: 'node.exe', commandLine: 'node ab-run.mjs --out c:/runs/gr3/run --design r4', exe: 'C:\\node\\node.exe' },
+      { pid: 11, ppid: 1, name: 'node.exe', commandLine: 'node ab-run.mjs --out C:\\runs\\other', exe: 'C:\\node\\node.exe' },
+      { pid: 12, ppid: 1, name: 'python.exe', commandLine: 'python -m pip list', exe: 'C:\\runs\\gr3\\run\\runs\\x\\venv\\0\\Scripts\\python.exe' },
+      { pid: 13, ppid: 1, name: 'bash.exe', commandLine: 'bash -c "cat C:/runs/gr3/run/ledger.jsonl"', exe: 'C:\\git\\bash.exe' },
+      { pid: 20, ppid: 21, name: 'node.exe', commandLine: 'node ab-run.mjs --resume e.txt --out C:/runs/gr3/run', exe: 'C:\\node\\node.exe' },
+      { pid: 21, ppid: 1, name: 'powershell.exe', commandLine: 'powershell -File s4-run.ps1 -Folder C:/runs/gr3', exe: 'C:\\ps\\powershell.exe' },
+    ];
+    expect(liveWriters([out, 'C:\\runs\\Gr3'], list, 99).map((p: { pid: number }) => p.pid)).toEqual([10, 12, 13, 20, 21]);
+    expect(liveWriters([out, 'C:\\runs\\Gr3'], list, 20).map((p: { pid: number }) => p.pid)).toEqual([10, 12, 13]);
+  });
+});
+
+describe('the printed lines', () => {
+  it('refuse a key outside the allowlist and print no session id', () => {
+    expect(() => sayLine({ check: 'x', costUsd: 1 })).toThrow(/allowlist/);
+    expect(() => sayLine({ check: 'x', resolved: true })).toThrow(/allowlist/);
+    const text = sayLine({ check: 'refused', ok: false, reason: 'transcript 0f8fad5b-d9cb-469f-a165-70867728950e is late' });
+    expect(text).not.toMatch(/0f8fad5b/);
+    expect(JSON.parse(text).reason).toBe('transcript <id> is late');
+  });
+});
+
+describe('the files the resume writes or reads', { timeout: 120_000 }, () => {
+  it('builds the settings it expects in a temporary hook home, and never writes the run\'s own', () => {
+    const out = tmp('z0-resume-unit-hooks-');
+    const hookHome = join(out, 'hook-home');
+    const shapeCtx = { outDir: out, passEnv: [], effort: 'medium', design: DESIGNS.r4, cacheDir: join(out, 'repo-cache'), hookHome };
+    const text = expectedSettings(shapeCtx, 'S2');
+    expect(existsSync(hookHome)).toBe(false);
+    const esc = (v: string) => JSON.stringify(v).slice(1, -1);
+    expect([hookHome, esc(hookHome), esc(esc(hookHome)), hookHome.split('\\').join('/')].some((f) => text.includes(f))).toBe(true);
+    expect(text).not.toMatch(/z0-resume-hooks-/);
+    expect(JSON.parse(text).hooks).toBeTruthy();
+    expect(existsSync(hookHome)).toBe(false);
+  });
+
+  it('matches a pre-session copy path for path, so two memory files with their contents swapped do not match', () => {
+    const out = tmp('z0-resume-unit-copy-');
+    const dirs = runDirs(out, 'seqF', 'S1', 1);
+    const memory = join(dirs.claudeConfig, 'projects', 'C--w', 'memory');
+    mkdirSync(memory, { recursive: true });
+    writeFileSync(join(memory, 'MEMORY.md'), 'first note\n');
+    writeFileSync(join(memory, 'other.md'), 'second note\n');
+    const run = { dirs, runName: 'seqF', arm: 'S1', seed: 1 };
+    const pre = { surfaces: surfaceFiles(run) };
+    const copyDir = join(out, 'snap', 'pre-session');
+    cpSync(memory, join(copyDir, 'autoMemory', 'C--w'), { recursive: true });
+    expect(copyMatchesLine(copyDir, pre, run)).toBe(true);
+    writeFileSync(join(copyDir, 'autoMemory', 'C--w', 'MEMORY.md'), 'second note\n');
+    writeFileSync(join(copyDir, 'autoMemory', 'C--w', 'other.md'), 'first note\n');
+    expect(copyMatchesLine(copyDir, pre, run)).toBe(false);
+  });
+
+  it('refuses a copy of a hippo store saved under another folder name than the one a restore reads', () => {
+    const out = tmp('z0-resume-unit-store-');
+    const dirs = runDirs(out, 'seqF', 'S2', 1);
+    mkdirSync(dirs.hippoHome, { recursive: true });
+    writeFileSync(join(dirs.hippoHome, 'store.db'), 'rows\n');
+    const run = { dirs, runName: 'seqF', arm: 'S2', seed: 1 };
+    const pre = { surfaces: surfaceFiles(run) };
+    const copyDir = join(out, 'snap', 'pre-session');
+    cpSync(dirs.hippoHome, join(copyDir, 'hippoGlobal', 'hippo-home'), { recursive: true });
+    expect(copyMatchesLine(copyDir, pre, run)).toBe(true);
+    cpSync(join(copyDir, 'hippoGlobal', 'hippo-home'), join(copyDir, 'hippoGlobal', 'elsewhere'), { recursive: true });
+    rmSync(join(copyDir, 'hippoGlobal', 'hippo-home'), { recursive: true });
+    expect(copyMatchesLine(copyDir, pre, run)).toBe(false);
+  });
+
+  it('counts a worktree tool by its name, even with no path in its input', () => {
+    const file = join(tmp('z0-resume-unit-wt-'), 's.jsonl');
+    writeFileSync(file, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'EnterWorktree', input: {} }] } }));
+    expect(scanWorktrees([file])).toBe(true);
+    writeFileSync(file, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'a' } }] } }));
+    expect(scanWorktrees([file])).toBe(false);
+  });
+
+  it('puts the backup outside the run folder, and refuses with no backup folder', () => {
+    const w = world();
+    expect(() => backupPathOf({ outDir: w.out }, 1)).toThrow(/--backup-dir/);
+    const backup = backupPathOf({ outDir: w.out, backupDir: w.backupDir }, 2);
+    expect(backup.startsWith(w.out)).toBe(false);
+    expect(backup).toMatch(/-before-resume-2$/);
+    expect(() => backupPathOf({ outDir: w.out, backupDir: join(w.out, 'backups') }, 1)).toThrow(/inside the run folder/);
+  });
+
+  it('restores .claude.json from a backup the cut-off session wrote into a backups folder it made', async () => {
+    const root = tmp('z0-resume-unit-home-');
+    const cfg = join(root, 'claude-config');
+    mkdirSync(cfg, { recursive: true });
+    writeFileSync(join(cfg, 'settings.json'), '{}\n');
+    const pause = () => new Promise((r) => setTimeout(r, 50));
+    await pause();
+    const preAt = Date.now();
+    await pause();
+    writeFileSync(join(cfg, '.claude.json'), '{"numStartups":2}\n');
+    mkdirSync(join(cfg, 'backups'));
+    const backup = join(cfg, 'backups', '.claude.json.backup.1700000000000');
+    writeFileSync(backup, '{"numStartups":1}\n');
+    const old = new Date(preAt - 60_000);
+    utimesSync(backup, old, old);
+    const home = cutRunHomeMoves({ dirs: { root } }, preAt);
+    expect(home.restores).toEqual([{ copyOf: 'claude-config/backups/.claude.json.backup.1700000000000', to: join(root, 'claude-config/.claude.json') }]);
+    expect(home.moves.map((m) => m.to).sort()).toEqual(['claude-config/.claude.json', 'claude-config/backups']);
+    utimesSync(backup, new Date(), new Date());
+    expect(() => cutRunHomeMoves({ dirs: { root } }, preAt)).toThrow(/left no backup/);
+  });
+
+  it('finishes a venv whose packages_end line is written without listing its packages again', () => {
+    const out = tmp('z0-resume-unit-venv-');
+    const dirs = { ...runDirs(out, 'seqF', 'S1', 1), venv: join(out, 'runs', 'seqF', 'S1', 'seed1', 'venv') };
+    const { venv } = venvPaths(dirs, 0);
+    mkdirSync(venv, { recursive: true });
+    const rawDir = join(out, 'raw');
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(join(rawDir, 'n1.venv.txt'), 'packages=a\npackages_end=a\n');
+    const logged: string[] = [];
+    const run = { dirs, rawDir, runName: 'seqF', arm: 'S1', seed: 1, s: { id: 'seqF' }, launchEnv: {}, env: {} };
+    const light = { log: (m: string) => logged.push(m), removeTree: null, venv: { poetryDir: out, pipConstraint: join(out, 'c.txt') } };
+    endVenv(light, run, { t: { id: 'n1' }, position: 0 }, { again: true });
+    expect(readFileSync(join(rawDir, 'n1.venv.txt'), 'utf8')).toBe('packages=a\npackages_end=a\n');
+    expect(logged.filter((m) => /packages_end/.test(m))).toEqual([]);
+    expect(existsSync(venv)).toBe(false);
+    mkdirSync(venv, { recursive: true });
+    writeFileSync(join(rawDir, 'n1.venv.txt'), 'packages=a\npackages_end=a,b');
+    endVenv(light, run, { t: { id: 'n1' }, position: 0 }, { again: true });
+    expect(readFileSync(join(rawDir, 'n1.venv.txt'), 'utf8')).toMatch(/^packages=a\npackages_end=[^\n]*\n$/);
+    expect(readFileSync(join(rawDir, 'n1.venv.txt'), 'utf8')).not.toContain('a,b');
+    mkdirSync(venv, { recursive: true });
+    writeFileSync(join(rawDir, 'n1.venv.txt'), 'packages=a\npackages_end=a\n');
+    endVenv(light, run, { t: { id: 'n1' }, position: 0 });
+    expect(readFileSync(join(rawDir, 'n1.venv.txt'), 'utf8').match(/packages_end=/g)!.length).toBe(2);
+  });
+});
+
+describe('the resume build', { timeout: 120_000 }, () => {
+  function checkout(): { repo: string; head: string } {
+    const repo = tmp('z0-resume-unit-build-');
+    mkdirSync(join(repo, 'dist'));
+    writeFileSync(join(repo, 'dist', 'index.js'), 'export const a = 1;\n');
+    mkdirSync(join(repo, 'bin'));
+    writeFileSync(join(repo, 'bin', 'hippo.js'), 'import "../dist/index.js";\n');
+    git(repo, 'init', '-q');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'pinned');
+    return { repo, head: git(repo, 'rev-parse', 'HEAD').stdout.trim() };
+  }
+
+  it('names each dist file that differs, is missing or is new', () => {
+    const [a, b] = [tmp('z0-resume-unit-da-'), tmp('z0-resume-unit-db-')];
+    writeFileSync(join(a, 'x.js'), '1');
+    writeFileSync(join(b, 'x.js'), '1');
+    expect(distDifferences(a, b)).toEqual([]);
+    writeFileSync(join(b, 'x.js'), '2');
+    writeFileSync(join(b, 'y.js'), '3');
+    expect(distDifferences(a, b).length).toBe(2);
+  });
+
+  it('keeps the pinned commit for records when a later tagged commit holds the same dist and bin, and refuses any other build', () => {
+    const { repo, head } = checkout();
+    const pinned = hippoBuild(repo);
+    const old = tmp('z0-resume-unit-old-');
+    cpSync(join(repo, 'dist'), join(old, 'dist'), { recursive: true });
+    cpSync(join(repo, 'bin'), join(old, 'bin'), { recursive: true });
+    writeFileSync(join(repo, 'notes.md'), 'resume entry\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'resume entry');
+    const pins = { hippoCommit: head, hippoDistHash: pinned.hippoDistHash };
+    expect(() => resumeBuild({ pins, resumeOf: old, repo })).toThrow(/no z0-r4-freeze tag/);
+    git(repo, 'tag', 'z0-r4-freeze-9');
+    const b = resumeBuild({ pins, resumeOf: old, repo });
+    expect(b.scored).toEqual({ hippoCommit: head, hippoDirty: false, hippoDistHash: pinned.hippoDistHash });
+    expect(b.resumeCommit).not.toBe(head);
+    expect(() => resumeBuild({ pins: { ...pins, hippoCommit: 'a'.repeat(40) }, resumeOf: old, repo })).toThrow();
+    writeFileSync(join(old, 'bin', 'hippo.js'), 'import "../dist/other.js";\n');
+    expect(() => resumeBuild({ pins, resumeOf: old, repo })).toThrow(/bin folder is not the stopped run's/);
+    writeFileSync(join(old, 'dist', 'index.js'), 'export const a = 2;\n');
+    expect(() => resumeBuild({ pins, resumeOf: old, repo })).toThrow(/not the stopped run's/);
+  });
+});
+
+describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
+  it('a missing or empty evidence file, or one with no cause line', async () => {
+    const w = world();
+    expect(await refusal({ ...w, evidence: join(w.out, 'none.txt') })).toMatch(/does not exist/);
+    writeFileSync(w.evidence, '');
+    expect(await refusal(w)).toMatch(/is empty/);
+    writeFileSync(w.evidence, 'node exited\n');
+    expect(await refusal(w)).toMatch(/no "Cause:" line/);
+  });
+
+  it('a Codex arm or a design other than r4', async () => {
+    expect(await refusal(world(), { arms: ['S1', 'X1'] })).toMatch(/Codex/);
+    expect(await refusal(world(), { design: DESIGNS.r3 })).toMatch(/round 4/);
+  });
+
+  it('an arm that reads its taught lessons', async () => {
+    expect(await refusal(world(), { arms: ['S1', 'S4'] })).toMatch(/taught/);
+  });
+
+  it('a missing plan.json, or one other flags would build', async () => {
+    const w = world();
+    writeFileSync(join(w.out, 'plan.json'), `${JSON.stringify(w.cells.slice(0, 8), null, 2)}\n`);
+    expect(await refusal(w)).toMatch(/plan\.json differs/);
+    const m = world();
+    expect(await refusal(m, { seeds: 1 })).toMatch(/plan\.json differs/);
+    const gone = world();
+    rmSync(join(gone.out, 'plan.json'));
+    expect(await refusal(gone)).toMatch(/plan\.json is missing/);
+  });
+
+  it('records that are not a prefix of the plan', async () => {
+    const w = world();
+    appendFileSync(join(w.out, 'runs.jsonl'), line(recordOf(w.cells[5]!)));
+    expect(await refusal(w)).toMatch(/not a prefix/);
+  });
+
+  it('a run with every record written', async () => {
+    const w = world(16);
+    expect(await refusal(w)).toMatch(/nothing to resume/);
+  });
+
+  it(`a resume past the ${MAX_RESUMES} Amendment N allows`, async () => {
+    const w = world();
+    const prior = (step: number, cause: string) => line({ when: 'resume', step, evidence: { sha256: cause, head: 'x', cause }, abandoned: null });
+    writeFileSync(join(w.out, 'ledger.jsonl'), prior(1, 'a') + prior(2, 'b'));
+    expect(await refusal(w)).toMatch(/resumed 2 times/);
+  });
+
+  it('the same step stopped again with the same cause, though the watchdog lines differ', async () => {
+    const w = world();
+    writeFileSync(join(w.out, 'ledger.jsonl'), line({ when: 'resume', step: 3, evidence: { sha256: 'other', head: 'x', cause: CAUSE }, abandoned: null }));
+    expect(await refusal(w)).toMatch(/stopped again with the same cause/);
+  });
+
+  it('the same step stopped again with the same ABANDONED line, whatever the evidence says', async () => {
+    const w = world();
+    writeFileSync(join(w.out, 'ABANDONED'), 'still at the plan limit after 8 waits\nlast completed: step 2\n');
+    writeFileSync(join(w.out, 'ledger.jsonl'), line({ when: 'resume', step: 3, evidence: { sha256: 'other', head: 'x', cause: 'other' }, abandoned: 'still at the plan limit after 8 waits' }));
+    expect(await refusal(w)).toMatch(/stopped again/);
+  });
+
+  it('a live process on the run folder, of any image, found by command line or exe path', async () => {
+    const w = world();
+    const node = () => [{ pid: 4242, ppid: 1, name: 'node.exe', commandLine: `node ab-run.mjs --design r4 --out ${w.out}`, exe: 'C:\\node\\node.exe' }];
+    expect(await refusal(w, { listProcesses: node })).toMatch(/process 4242/);
+    const python = () => [{ pid: 4343, ppid: 1, name: 'python.exe', commandLine: 'python -m pip list', exe: join(w.out, 'runs', 'venv', 'python.exe') }];
+    expect(await refusal(w, { listProcesses: python })).toMatch(/process 4343/);
+  });
+
+  it('a resume lock a live process holds', async () => {
+    const w = world();
+    writeFileSync(join(w.out, 'resume.lock'), line({ pid: process.ppid, resume: 1, at: new Date().toISOString() }));
+    expect(await refusal(w)).toMatch(new RegExp(`process ${process.ppid} holds`));
+  });
+
+  it('a run folder that changed inside the quiet window', async () => {
+    const w = world();
+    expect(await refusal(w, { quietMs: 20 * 60_000 })).toMatch(/quiet minutes/);
+  });
+
+  it('a backup folder left with no journal, or a journal that says the resume was applied with no ledger line', async () => {
+    const w = world();
+    const backup = backupPathOf({ outDir: w.out, backupDir: w.backupDir }, 1);
+    mkdirSync(backup, { recursive: true });
+    expect(await refusal(w)).toMatch(/no journal/);
+    const own = resolve(w.out).split('\\').join('/').toLowerCase();
+    writeFileSync(`${backup}.journal.json`, line({ phase: 'resumed', out: own, at: 'x' }));
+    expect(await refusal(w)).toMatch(/was applied, yet the ledger has no line/);
+    writeFileSync(`${backup}.journal.json`, line({ phase: 'applying', out: `${own}-other`, at: 'x' }));
+    expect(await refusal(w)).toMatch(/belongs to another run folder/);
+  });
+
+  it('a shell that sets CLAUDE_CONFIG_DIR, where the hook installer would write', async () => {
+    const w = world();
+    const saved = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = join(w.out, 'elsewhere');
+    try {
+      expect(await refusal(w)).toMatch(/CLAUDE_CONFIG_DIR/);
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = saved;
+    }
+    expect(existsSync(join(w.out, 'elsewhere'))).toBe(false);
+  });
+
+  it('a real resume takes its lock only from no live holder, clears a stale one, and lets it go when it refuses', async () => {
+    const w = world();
+    const lock = join(w.out, 'resume.lock');
+    writeFileSync(lock, line({ pid: process.ppid, at: 'x' }));
+    expect(await refusal(w, { dryRun: false })).toMatch(new RegExp(`process ${process.ppid} holds`));
+    expect(JSON.parse(readFileSync(lock, 'utf8')).pid).toBe(process.ppid);
+    const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+    writeFileSync(lock, line({ pid: gone, at: 'x' }));
+    expect(await refusal(w, { dryRun: false, quietMs: 20 * 60_000 })).toMatch(/quiet minutes/);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('prints one JSON line per passed check before a refusal, with no record field beyond the cell names', async () => {
+    const w = world();
+    mkdirSync(join(w.out, 'runs'), { recursive: true });
+    const listProcesses = () => [{ pid: 4242, ppid: 1, name: 'node.exe', commandLine: `node ab-run.mjs --out ${w.out}`, exe: '' }];
+    await refusal(w, { listProcesses });
+    expect(w.printed.map((l) => l.check)).toEqual(['evidence', 'arms', 'plan', 'records', 'resumes', 'refused']);
+    expect(JSON.stringify(w.printed)).not.toMatch(/node exited with code/);
+  });
+});

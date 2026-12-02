@@ -9,18 +9,18 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { EFFORTS } from './arms.mjs';
-import { hippoBuild, pinMismatches } from './pins.mjs';
+import { hippoBuild, pinMismatches, resumeBuild } from './pins.mjs';
 
 export const MANIFEST = 'sha256.txt';
 const EFFORT_VARIANTS = ['low', 'high'];
 const BUILD_KEYS = ['hippoCommit', 'hippoDistHash'];
-const USAGE = 'usage: z0-pins-check.mjs --pins FILE --checkout DIR [--roles FILE] [--poetry DIR] [tree:]<role>=<path>...\n'
+const USAGE = 'usage: z0-pins-check.mjs --pins FILE --checkout DIR [--resume-of DIR] [--roles FILE] [--poetry DIR] [tree:]<role>=<path>...\n'
   + `       z0-pins-check.mjs --write FILE --checkout DIR --set effort=<${EFFORTS.join('|')}> [--set key=value ...] [--roles FILE] [--poetry DIR] [tree:]<role>=<path>...\n`
   + '       z0-pins-check.mjs --manifest DIR\n'
   + '       z0-pins-check.mjs --manifest-check DIR\n'
   + 'exit 0 pass, 3 pins mismatch, 1 bad usage';
 const FLAGS = new Map([['--pins', 'pins'], ['--write', 'write'], ['--checkout', 'checkout'], ['--manifest', 'manifest'], ['--manifest-check', 'manifestCheck'],
-  ['--roles', 'rolesFile'], ['--poetry', 'poetry']]);
+  ['--roles', 'rolesFile'], ['--poetry', 'poetry'], ['--resume-of', 'resumeOf']]);
 const POETRY_VERSION = /^Poetry \(version ([^)\s]+)\)$/;
 const POETRY_TIMEOUT_MS = 30_000;
 const ROLE_LINE = /^[^=]+=.+$/;
@@ -95,7 +95,7 @@ function roleState(spec, cwd) {
 }
 
 function parseArgs(argv) {
-  const args = { pins: null, write: null, checkout: null, manifest: null, manifestCheck: null, rolesFile: null, poetry: null, set: [], roles: [] };
+  const args = { pins: null, write: null, checkout: null, manifest: null, manifestCheck: null, rolesFile: null, poetry: null, resumeOf: null, set: [], roles: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) {
@@ -116,6 +116,7 @@ function parseArgs(argv) {
   if (modes.length !== 1) throw new Error(`give exactly one of --pins, --write, --manifest and --manifest-check\n${USAGE}`);
   if (args.manifest === null && args.manifestCheck === null && args.checkout === null) throw new Error(`--checkout is needed\n${USAGE}`);
   if (args.manifestCheck !== null) checkManifestCheckAlone(args);
+  if (args.resumeOf !== null && args.pins === null) throw new Error(`--resume-of goes with --pins only\n${USAGE}`);
   if (args.write !== null) checkWriteSets(setPairs(args.set));
   return args;
 }
@@ -168,8 +169,15 @@ function checkManifestCheckAlone(args) {
 function checkPins(args, cwd, states, poetry) {
   const pins = JSON.parse(fs.readFileSync(path.resolve(cwd, args.pins), 'utf8'));
   const checkout = path.resolve(cwd, args.checkout);
-  const build = hippoBuild(checkout);
   const problems = states.flatMap((s) => s.problems);
+  let build = hippoBuild(checkout);
+  if (args.resumeOf !== null) {
+    try {
+      build = resumeBuild({ pins, resumeOf: path.resolve(cwd, args.resumeOf), repo: checkout }).scored;
+    } catch (err) {
+      problems.push(`PINS: ${err.message}`);
+    }
+  }
   for (const s of states) {
     if (s.hash !== null && pins[`sha256:${s.role}`] === undefined) problems.push(`PINS: ${s.role}: ${args.pins} has no key sha256:${s.role}`);
     else if (s.hash !== null && pins[`sha256:${s.role}`] !== s.hash) problems.push(`PINS: ${s.role} is pinned ${pins[`sha256:${s.role}`]}, this file has ${s.hash}`);

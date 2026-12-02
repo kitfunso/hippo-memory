@@ -17,7 +17,9 @@ import { parseHookTrust } from './codex.mjs';
 import { finishCodex } from './codex-task.mjs';
 import { checkInstaller } from './codex-install.mjs';
 import { REPO, objectLockRetries } from './exec.mjs';
+import { resumeBuild } from './pins.mjs';
 import { startStubUpstream } from './proxy.mjs';
+import { resumeRun } from './resume.mjs';
 
 export { cacheTaskRepos } from './runs.mjs';
 export { usageFromResult, isUsageLimit, transcriptWork } from './records.mjs';
@@ -100,7 +102,7 @@ export function planRuns(spec, arms, seedsFor = (arm) => ARM_SEEDS[arm], firstSe
 }
 
 /** A run's plan: wave 1 caps each arm at its prereg count (`seeds` only lowers it); wave 2 (`waveTwo`, the seed rule's counts by arm) runs seeds 4 up to each count. */
-const planFor = (spec, arms, seeds, waveTwo, onlySeed = null, maxPosition = Infinity) => (onlySeed ? planRuns(spec, arms, () => onlySeed, onlySeed, maxPosition)
+export const planFor = (spec, arms, seeds, waveTwo, onlySeed = null, maxPosition = Infinity) => (onlySeed ? planRuns(spec, arms, () => onlySeed, onlySeed, maxPosition)
   : (waveTwo ? planRuns(spec, arms, (arm) => waveTwo[arm], WAVE_2_FIRST_SEED, maxPosition) : planRuns(spec, arms, seedCap(seeds), 1, maxPosition)));
 
 const SEED_RULE_SCHEMAS = new Map([[DESIGNS.r3, 'z0-seed-rule/1'], [DESIGNS.r4, 'z0-seed-rule/2']]);
@@ -160,13 +162,14 @@ function readSeedRule(file, arms, design = DESIGNS.r3, maxSeed = null) {
 }
 
 /** The expected cells, written before any session so the analysis can tell a run cut off in lockstep; kind, familyId and set match the records. */
+export const planCells = (steps) => steps.map((st) => ({
+  seed: st.seed, position: st.position, arm: st.arm, sequence: st.sequence.id, taskId: st.taskId, repo: st.sequence.repo,
+  kind: st.role.kind, familyId: st.role.familyId, set: st.role.set,
+}));
+
 function writePlan(outDir, steps) {
   fs.mkdirSync(outDir, { recursive: true });
-  const cells = steps.map((st) => ({
-    seed: st.seed, position: st.position, arm: st.arm, sequence: st.sequence.id, taskId: st.taskId, repo: st.sequence.repo,
-    kind: st.role.kind, familyId: st.role.familyId, set: st.role.set,
-  }));
-  fs.writeFileSync(path.join(outDir, 'plan.json'), `${JSON.stringify(cells, null, 2)}\n`);
+  fs.writeFileSync(path.join(outDir, 'plan.json'), `${JSON.stringify(planCells(steps), null, 2)}\n`);
 }
 
 /** The checks main runs before a run can be abandoned: the out dir's ancestors, the lesson key phrases, then (real runs) the task repos. */
@@ -235,7 +238,7 @@ function orderReport(steps) {
   return lines;
 }
 
-const USAGE = 'Usage: node scripts/token-eval/ab-run.mjs --tasks tasks.json --out DIR [--design r3|r4] [--model MODEL, round 3 only] [--arms ' + ARMS.join(',') + ' (round 4: ' + DESIGNS.r4.arms.join(',') + ')] [--seeds N | --seed-rule FILE [--max-seed N]] [--pass-env NAME]... [--max-budget-usd N] [--session-timeout-min N] [--canaries FILE] [--pins FILE] [--screen] [--dry-run | --check-homes]\n  round 4 only: [--effort low|medium|high] [--max-position N] [--venv --poetry DIR --pip-constraint FILE] (a real run needs --pins and --effort); for tests: --fake-agent KNOBS_FILE\n  set X: --codex-model M [--codex-bin PATH] [--codex-auth auth.json] [--codex-hook-trust none|flag|file:PATH] [--codex-memory-wait none|poll:STABLE_MS:TIMEOUT_MS] [--codex-memories on|off] [--codex-wrapper-wait-ms N]';
+const USAGE = 'Usage: node scripts/token-eval/ab-run.mjs --tasks tasks.json --out DIR [--design r3|r4] [--model MODEL, round 3 only] [--arms ' + ARMS.join(',') + ' (round 4: ' + DESIGNS.r4.arms.join(',') + ')] [--seeds N | --seed-rule FILE [--max-seed N]] [--pass-env NAME]... [--max-budget-usd N] [--session-timeout-min N] [--canaries FILE] [--pins FILE] [--screen] [--dry-run | --check-homes]\n  round 4 only: [--effort low|medium|high] [--max-position N] [--venv --poetry DIR --pip-constraint FILE] (a real run needs --pins and --effort); for tests: --fake-agent KNOBS_FILE\n  resume a stopped round 4 run (Amendments M and N), with the stopped launch\'s own flags: --resume EVIDENCE_FILE --backup-dir DIR [--resume-of STOPPED_CHECKOUT] [--capture-dir DIR] [--dry-run]\n  set X: --codex-model M [--codex-bin PATH] [--codex-auth auth.json] [--codex-hook-trust none|flag|file:PATH] [--codex-memory-wait none|poll:STABLE_MS:TIMEOUT_MS] [--codex-memories on|off] [--codex-wrapper-wait-ms N]';
 const CODEX_FLAGS = { codexBin: '--codex-bin', codexModel: '--codex-model', codexAuth: '--codex-auth', codexHookTrust: '--codex-hook-trust', codexMemoryWait: '--codex-memory-wait', codexMemories: '--codex-memories', codexWrapperWaitMs: '--codex-wrapper-wait-ms' };
 
 /** The arms a run uses: the named ones, else every arm the tasks file has a sequence for; a screen's are always A0 and A4 (prereg 68), so an X arm named with it is refused.
@@ -378,7 +381,17 @@ export function parseArgs(argv) {
   const canaries = canariesFile ? fs.readFileSync(canariesFile, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
   if (canariesFile && canaries.length === 0) throw new Error(`--canaries ${canariesFile} holds no canary; one per line`);
   const pinsFile = given('--pins');
+  const resume = given('--resume');
+  if (resume === '') throw new Error('--resume needs the evidence file: the stop\'s error text and the watchdog lines');
+  const captureDir = given('--capture-dir');
+  if (captureDir !== null && (resume === null || captureDir === '')) throw new Error('--capture-dir <dir> goes with --resume: the folder of S2 store copies taken at each teach\'s end');
+  const resumeOf = given('--resume-of');
+  if (resumeOf !== null && (resume === null || resumeOf === '' || pinsFile === null)) throw new Error('--resume-of <checkout> goes with --resume and --pins: the stopped run\'s checkout, whose dist the resume build must match byte for byte');
+  const backupDir = given('--backup-dir');
+  if (resume !== null && !backupDir) throw new Error('--resume needs --backup-dir <dir>: the backup of the stopped run folder goes there, outside it');
+  if (backupDir !== null && resume === null) throw new Error('--backup-dir goes with --resume');
   return {
+    resume, captureDir, resumeOf: resumeOf === null ? null : path.resolve(resumeOf), backupDir: backupDir ? path.resolve(backupDir) : null,
     canaries, pins: pinsFile ? readPins(pinsFile) : null, warmup: !argv.includes('--no-warmup'), design, effort, maxPosition, fakeCommand, venv,
     flag, spec, arms, rule, onlySeed, seeds, sessionTimeoutMs: Number(timeoutArg) * 60_000, out: path.resolve(outDir), screen,
     passEnv: argv.flatMap((a, i) => (a === '--pass-env' && i + 1 < argv.length ? [argv[i + 1]] : [])), mode,
@@ -414,10 +427,39 @@ export function runOptions(args, { progress, upstream, codexOpts }) {
   };
 }
 
+async function resumeMain(args) {
+  if (args.screen || args.mode === 'check') throw new Error('--resume takes neither --screen nor --check-homes');
+  const real = args.mode === 'real';
+  if (real && args.spec.dev === true) throw new Error('the tasks file sets "dev": true; it is for --dry-run and --check-homes only, never a real run');
+  if (real && process.env.Z0_ANCESTOR_STOP) throw new Error('Z0_ANCESTOR_STOP is set; it is only honoured for --dry-run and --check-homes. Unset it for a real run.');
+  if (real && !process.env[TOKEN_KEY]) throw new Error('run `claude setup-token` and export CLAUDE_CODE_OAUTH_TOKEN');
+  if (Object.values(CODEX_FLAGS).some((name) => process.argv.includes(name))) throw new Error('--resume runs Claude Code arms only; drop the Codex flags');
+  if (real) assertNoAncestorInstructions(args.out, { stopAt: null });
+  const progress = { last: 'none' };
+  const stub = args.fakeCommand && real ? await startFakeUpstream(args.out) : null;
+  const build = args.resumeOf ? resumeBuild({ pins: args.pins, resumeOf: args.resumeOf }) : null;
+  const opts = {
+    ...runOptions(args, { progress, upstream: stub?.url ?? null, codexOpts: {} }), evidence: args.resume, captureDir: args.captureDir, dryRun: !real, planFor, planCells,
+    backupDir: args.backupDir, resumeOf: args.resumeOf, ...(build ? { hippoBuild: build.scored, resumeCommit: build.resumeCommit, hippoJs: path.join(args.resumeOf, 'bin', 'hippo.js') } : {}),
+  };
+  try {
+    const records = await resumeRun(opts);
+    if (real) console.log(`\nRecords: ${path.join(args.out, 'runs.jsonl')}\nAnalyze with scripts/token-eval/z0-analyze.mjs (pairs shared seeds; it lands with PR #357), never ab-analyze.mjs.`);
+    return records;
+  } catch (err) {
+    if (opts.started) fs.writeFileSync(path.join(args.out, 'ABANDONED'), `${err.message}\nlast completed: ${progress.last}\n`);
+    throw err;
+  } finally {
+    await stub?.close();
+    if (objectLockRetries.count) console.log(`Git scan-lock retries (antivirus holding a file git just wrote): ${objectLockRetries.count}.`);
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv);
   const { flag, spec, arms, rule, seeds, out, mode, passEnv } = args;
   const waveTwo = rule?.counts ?? null;
+  if (args.resume !== null) return resumeMain(args);
   if (rule && arms.length === 0) {
     console.log('wave 2 has no sessions');
     return;

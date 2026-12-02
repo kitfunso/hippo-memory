@@ -16,11 +16,12 @@ import { runSession, resumeSession, requestLogs } from './turns.mjs';
 import { runCheck, stateCommit, holdPre, dropPre, agentGit, CheckerError, WorkspaceGitError, FIRST_REF, STALE_REF, FINAL_CHECK_REF } from './checks.mjs';
 import { saveGrading, surfaceText } from './grading.mjs';
 import { teachMessage, withTaught, memoryText, wordOverlap } from './lessons.mjs';
-import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected } from './surfaces.mjs';
+import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected, surfaceFiles } from './surfaces.mjs';
 import { deliveryHits, sessionVoid, byPrecedence, foldPath, under } from './readcheck.mjs';
 import { SCHEMA, followedOf } from './z0-records.mjs';
 import { CODEX_DRIVER, driverOf, codexSession, codexPricing, codexVoid, codexFields, shownAtStartCodex, writeX4Block, sweepCell, wrapperWait } from './codex-task.mjs';
 import { installHippoCodex } from './codex-install.mjs';
+import { crashPoint, dumpState } from './run-state.mjs';
 
 const NO_CARRY = { carryMerges: 0, carryUnionMerges: 0, carryDeleteKept: 0 };
 const NOT_STAGED = { carryMerges: null, carryUnionMerges: null, carryDeleteKept: null, homesAtStart: null };
@@ -123,7 +124,10 @@ function stageTask(ctx, run, step) {
     return done;
   };
   const { commit, setup } = prepare();
-  if (setup && setup.status !== 0) return { commit, setup, failed: true };
+  if (setup && setup.status !== 0) {
+    if (ctx.expectPre?.order === step.order) throw new Error(`${cellName(run, t)}: setup failed on the resumed replay (exit ${setup.status}), though the stopped run passed it; no record is written`);
+    return { commit, setup, failed: true };
+  }
   // Setup's own writes are part of the baseline, so they are never counted as the agent's and never carried.
   const baseline = instructionSnapshot(work);
   if (ARM_TABLE[run.arm].taught === 'claude-md' && run.taught.length) fs.appendFileSync(path.join(work, 'CLAUDE.md'), memoryText(run.taught));
@@ -145,7 +149,9 @@ function stageTask(ctx, run, step) {
   holdPre(work, stage.pre);
   stage.step = step;
   stage.restores = [];
+  if (ctx.expectPre?.order === step.order) ctx.expectPre.check(surfaceFiles(run));
   stage.snap = snapshotSurfaces(ctx, run, 'pre-session', step);
+  crashPoint(ctx, 'pre-session');
   // A retry restores every surface to this snapshot, so the delivery verdict holds for the rerun too.
   stage.delivery = deliveryHits(run, stage.snap, stage.preSession);
   stage.transcriptsBefore = new Set(listTranscripts(projectsOf(run)));
@@ -428,6 +434,7 @@ async function runTurns(ctx, run, step, stage, base) {
   await settle(ctx, run, t.id, 'end');
   if (step.driver === CODEX_DRIVER && CODEX_HIPPO_ARMS.has(run.arm)) session.wrapper = await wrapperWait(ctx, run, t.id, session.threadId, session.priorLog);
   snapshotSurfaces(ctx, run, 'end', step);
+  crashPoint(ctx, 'end');
   if (HIPPO_ARMS.has(run.arm)) stage.injected = hippoEnd(ctx, run, step, stage, sessionIds);
   guarded(run, t, stage, () => noteWorktrees(ctx, run, step));
   // Reading 8: A4 and X4 hold a lesson only once its teach resume delivered it; X4's block goes in before the delta, so it carries (plan D9).
@@ -506,9 +513,9 @@ function hippoEnd(ctx, run, step, stage, sessionIds) {
 }
 
 /** Every step in order; a step's run is keyed by its dir name, arm and seed, and a screen step may preset what A4 was taught. */
-export async function runSteps(ctx, steps) {
-  const runs = new Map();
+export async function runSteps(ctx, steps, { runs = new Map(), from = 0 } = {}) {
   for (const [order, step] of steps.entries()) {
+    if (order < from) continue;
     // Every session is synchronous; yielding once a step keeps the host's event loop (signals, a test worker's RPC) alive.
     await new Promise((resolve) => setImmediate(resolve));
     const { seed, arm, sequence: s } = step;
@@ -517,6 +524,8 @@ export async function runSteps(ctx, steps) {
     if (!runs.has(key)) runs.set(key, { ...startRun(ctx, s, arm, seed, name), taught: step.taught ?? [] });
     await runTask(ctx, runs.get(key), { ...step, order, driver: driverOf(step.role) });
     ctx.progress.last = `step ${order}: ${name} ${step.taskId} ${arm} seed${seed}`;
+    dumpState(ctx, runs, order);
+    crashPoint(ctx, 'after-step');
   }
   return ctx.records;
 }
@@ -528,18 +537,27 @@ export async function runTask(ctx, run, step) {
   try {
     return await runCell(ctx, run, step);
   } finally {
+    crashPoint(ctx, 'before-venv-cleanup');
     endVenv(ctx, run, step);
   }
 }
 
 /** The task venv's last package list, then both venv folders removed, and the run's env back to the launch env. */
-function endVenv(ctx, run, step) {
+function endListed(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  if (/^packages_end=.*\n/m.test(text)) return true;
+  const whole = text.lastIndexOf('\n') + 1;
+  if (whole < text.length) fs.truncateSync(file, Buffer.byteLength(text.slice(0, whole)));
+  return false;
+}
+
+export function endVenv(ctx, run, step, { again = false } = {}) {
   const { t } = step;
   const { venv } = venvPaths(run.dirs, step.position);
   const file = path.join(run.rawDir, `${t.id}.venv.txt`);
   try {
     // After the hidden test, so a package the test installed shows here and not in `packages`.
-    if (fs.existsSync(file) && fs.existsSync(venv)) fs.appendFileSync(file, `packages_end=${pipList(ctx, run, t, venv)}\n`);
+    if (fs.existsSync(file) && fs.existsSync(venv) && !(again && endListed(file))) fs.appendFileSync(file, `packages_end=${pipList(ctx, run, t, venv)}\n`);
   } catch (err) {
     ctx.log(`${cellName(run, t)}: could not write packages_end to ${file}: ${err.message}`);
   }
@@ -593,7 +611,9 @@ async function runCell(ctx, run, step) {
       stage.chainPre = chainAtStart(ctx, run, step, stage);
       stage.surfaceText = surfaceText({ root: run.dirs.root, surfaces: stage.snap.surfaces, stores: stage.stores });
     }
-    writeRecord(ctx, await runTurns(ctx, run, step, stage, base));
+    const record = await runTurns(ctx, run, step, stage, base);
+    crashPoint(ctx, 'before-record');
+    writeRecord(ctx, record);
   } catch (err) {
     failing = true;
     throw err;

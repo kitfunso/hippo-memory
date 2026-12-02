@@ -12,6 +12,7 @@ import { instructionSnapshot, restoreInstructions } from './workspace.mjs';
 import { DESIGNS, TOKEN_KEY, claudeModelOf } from './arms.mjs';
 import { appendJsonLine, writeFileAtomic } from './atomic-write.mjs';
 import { execFileSync } from 'node:child_process';
+import { crashPoint } from './run-state.mjs';
 
 /** A Windows user env var's value from the registry, so a token set with setx after the run started is seen; null when unset. */
 export function userEnvVar(name) {
@@ -53,6 +54,13 @@ function claudeArgs(ctx, run) {
 
 const claudeLimit = (cc, result) => isUsageLimit(result, `${cc.stdout}\n${cc.stderr}`);
 
+const firstAttempt = (ctx, run, t, kind) => {
+  const key = `${run.runName}|${run.arm}|${run.seed}|${t.id}|${kind}`;
+  const from = ctx.attemptFrom?.get(key) ?? 1;
+  ctx.attemptFrom?.delete(key);
+  return from;
+};
+
 /** The request log of one Claude Code attempt: `kind` is session or resume (prereg G1 reads what the model received). */
 export const requestLogFile = (run, taskId, kind, attempt) => path.join(run.rawDir, `${taskId}.${kind}${attempt}.requests.jsonl`);
 
@@ -84,13 +92,14 @@ export async function untilNotLimited(ctx, run, t, {
   // Every cut-off attempt, its wait and its reset: none of it is the kept attempt's work, so wallMs leaves it out.
   let cutOffMs = 0;
   // SHORTCUT: 15-minute polls up to 8 days, so a weekly limit's reset is waited out; parse the reset time if polling costs too much.
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = firstAttempt(ctx, run, t, logKind); ; attempt++) {
     const start = performance.now();
     const logFile = logKind ? requestLogFile(run, t.id, logKind, attempt) : null;
     const tokenEnv = ctx.token && env[TOKEN_KEY] ? { ...env, [TOKEN_KEY]: ctx.token } : env;
     const line = command();
     if (logFile && ctx.design === DESIGNS.r4) appendJsonLine(path.join(run.rawDir, 'attempts.jsonl'), { taskId: t.id, kind: logKind, attempt, sessionId: attemptId(), logFile, sizesBefore });
     const cc = await withRequestLog(ctx, logFile, tokenEnv, (e) => spawnTree(line, run.dirs.work, e, ctx.sessionTimeoutMs, input));
+    crashPoint(ctx, 'session');
     const result = lastJson(cc.stdout);
     // A hung session can print overloaded_error before it hangs; a timeout is a graded result, never a limit wait (prereg 165).
     if (cc.timedOut || !isLimit(cc, result)) return { cc, result, limitRetries: attempt - 1, cutOffMs };
@@ -98,6 +107,7 @@ export async function untilNotLimited(ctx, run, t, {
     // Prereg: a run that stops partway is abandoned and never analysed, so a limit that outlasts every wait ends the run.
     if (attempt > ctx.limitMaxWaits) throw new Error(`${run.s.id} ${t.id} ${run.arm} seed${run.seed}: still at the plan limit after ${ctx.limitMaxWaits} waits`);
     ctx.log(`${run.s.id} ${t.id} ${run.arm} seed${run.seed}: plan limit hit, waiting ${Math.round(ctx.limitWaitMs / 60_000)} min (attempt ${attempt})`);
+    crashPoint(ctx, 'limit-wait');
     await sleep(ctx.limitWaitMs);
     moveToken(ctx);
     const stop = reset();

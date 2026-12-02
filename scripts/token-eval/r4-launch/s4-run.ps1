@@ -8,7 +8,7 @@ param(
   [Parameter(Mandatory)][string]$Folder,
   [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
   [string]$Seeds = '', [string]$OnlySeed = '', [string]$SeedRule = '', [string]$MaxSeed = '', [string]$MaxPosition = '',
-  [int]$Attempt = 1, [int]$Retry = 0,
+  [int]$Attempt = 1, [int]$Retry = 0, [string]$Resume = '', [string]$ResumeOf = '', [string]$BackupDir = '', [string]$CaptureDir = '',
   [switch]$PlanOnly, [switch]$DryRun,
   [string]$FakeAgent = '', [string]$TokenVar = 'Z0_SUB_TOKEN', [string]$TokenSchedule = '', [string]$BoxCheck = 'C:/z0-runs/s7/box-check.sh'
 )
@@ -74,7 +74,13 @@ $name = switch ($Batch) {
 if ($Retry -ge 2) { $name = "$name-a$Retry" }
 $expected = "$Root/$name"
 if ($Folder -ne $expected) { Stop-Launch "-Folder $Folder does not match the layout for batch $Batch; expected $expected" }
-if ((Test-Path -LiteralPath "$Folder/run") -or (Test-Path -LiteralPath "$Folder/run.log")) { Stop-Launch "$Folder already holds a run (run/ or run.log); pick a new -Attempt or -Retry" }
+if (-not $Resume -and ((Test-Path -LiteralPath "$Folder/run") -or (Test-Path -LiteralPath "$Folder/run.log"))) { Stop-Launch "$Folder already holds a run (run/ or run.log); pick a new -Attempt or -Retry" }
+if ($Resume -and -not (Test-Path -LiteralPath "$Folder/run/plan.json")) { Stop-Launch "-Resume needs the stopped run, and $Folder/run/plan.json is missing" }
+if ($Resume -and -not (Test-Path -LiteralPath $Resume)) { Stop-Launch "-Resume $Resume does not exist; write the stop's evidence there first" }
+if (($ResumeOf -or $BackupDir -or $CaptureDir) -and -not $Resume) { Stop-Launch '-ResumeOf, -BackupDir and -CaptureDir go with -Resume only' }
+if ($Resume -and -not $BackupDir) { Stop-Launch '-Resume needs -BackupDir, the folder the stopped run is copied to before any change' }
+if ($ResumeOf -and -not (Test-Path -LiteralPath "$ResumeOf/dist" -PathType Container)) { Stop-Launch "-ResumeOf $ResumeOf holds no dist folder" }
+if ($CaptureDir -and -not (Test-Path -LiteralPath $CaptureDir -PathType Container)) { Stop-Launch "-CaptureDir $CaptureDir is not a folder" }
 if ($Retry -eq 4 -or $Retry -eq 5) {
   foreach ($marker in @("$Root/raise/done/$Key-w2", "$Root/raise/done/$Key")) {
     if (Test-Path -LiteralPath $marker) { Stop-Launch "$marker exists, so $Key is settled and -Retry $Retry would be read as its run (Amendment J or K)" }
@@ -114,7 +120,9 @@ if (-not $DryRun -and -not $PlanOnly) {
   }
 }
 
-$pinsRun = Invoke-Native $node @("$Checkout/scripts/token-eval/z0-pins-check.mjs", '--pins', $pins, '--checkout', $Checkout, '--roles', "$Root/pin-roles.txt", '--poetry', $POETRY)
+$pinsArgs = @("$Checkout/scripts/token-eval/z0-pins-check.mjs", '--pins', $pins, '--checkout', $Checkout, '--roles', "$Root/pin-roles.txt", '--poetry', $POETRY)
+if ($ResumeOf) { $pinsArgs += '--resume-of', $ResumeOf }
+$pinsRun = Invoke-Native $node $pinsArgs
 if ($pinsRun.code -ne 0) {
   foreach ($l in (Lines ($pinsRun.out + "`n" + $pinsRun.err))) { Write-Output $l }
   Stop-Launch "pins check failed (exit $($pinsRun.code))" $(if ($pinsRun.code -eq 3) { 3 } else { 1 })
@@ -143,7 +151,7 @@ $own = ($Folder -replace '/', '\') + '\venv\Scripts'
 $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and ($_.TrimEnd('\') -ne $own) }) -join ';'
 Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
 
-$out = if ($PlanOnly) { "$Folder/dry" } else { "$Folder/run" }
+$out = if ($PlanOnly -and -not $Resume) { "$Folder/dry" } else { "$Folder/run" }
 $a = @("$Checkout/scripts/token-eval/ab-run.mjs", '--tasks', $tasks, '--out', $out, '--design', 'r4', '--effort', $Effort, '--pins', $pins, '--arms', $Arms)
 if ($Seeds) { $a += '--seeds', $Seeds }
 if ($SeedRule) { $a += '--seed-rule', $SeedRule }
@@ -157,6 +165,9 @@ if ($dryRoot) { $a += '--fake-agent', $FakeAgent } else {
   $a += '--claude-bin', $CLAUDE
   if ($TokenSchedule) { $a += '--token-schedule', $TokenSchedule, '--token-var', $TokenVar }
 }
+if ($Resume) { $a += '--resume', $Resume, '--backup-dir', $BackupDir }
+if ($ResumeOf) { $a += '--resume-of', $ResumeOf }
+if ($CaptureDir) { $a += '--capture-dir', $CaptureDir }
 
 if ($DryRun) {
   Write-Output ('ab-run argv ' + (ConvertTo-Json -Compress -InputObject @($a)))
@@ -174,7 +185,8 @@ if ($PlanOnly) {
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $env:CLAUDE_CODE_OAUTH_TOKEN = $token
 $argText = @($a | ForEach-Object { Quote-Arg $_ })
-$p = Start-Process -FilePath $node -ArgumentList $argText -RedirectStandardOutput "$Folder/run.log" -RedirectStandardError "$Folder/run.err" -WorkingDirectory $Folder -WindowStyle Hidden -PassThru
+$logBase = if ($Resume) { "$Folder/resume-" + (@(Get-ChildItem -LiteralPath $Folder -Filter 'resume-*.log').Count + 1) } else { "$Folder/run" }
+$p = Start-Process -FilePath $node -ArgumentList $argText -RedirectStandardOutput "$logBase.log" -RedirectStandardError "$logBase.err" -WorkingDirectory $Folder -WindowStyle Hidden -PassThru
 Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN
 # Read now, since PowerShell 5.1 loses the exit code of a process whose handle it never took.
 $handle = $p.Handle
@@ -183,6 +195,12 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 Write-Output "run pid $($p.Id)"
 $p.WaitForExit()
 $code = $p.ExitCode
+if ($Resume) {
+  [System.IO.File]::WriteAllText("$logBase.exit.txt", "$code`n", $utf8)
+  $lock = "$Folder/run/resume.lock"
+  $holder = if (Test-Path -LiteralPath $lock) { (Get-Content -Raw -LiteralPath $lock | ConvertFrom-Json).pid } else { $null }
+  if ($holder -ne $p.Id -or (Test-Path -LiteralPath "$Folder/run/exit.txt")) { exit $code }
+}
 New-Item -ItemType Directory -Force "$Folder/run" | Out-Null
 [System.IO.File]::WriteAllText("$Folder/run/exit.txt", "$code`n", $utf8)
 exit $code

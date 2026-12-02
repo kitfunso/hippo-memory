@@ -131,6 +131,53 @@ export function snapshotSurfaces(ctx, run, when, step) {
   return { when, surfaces, copyDir, copied, restorable, line: ledgerLine(ctx, run, step, when, { restorable, copyErrors, surfaces }) };
 }
 
+export function snapFromLine(ctx, run, line) {
+  const copyDir = path.join(ctx.snapDir, run.runName, run.arm, `seed${run.seed}`, line.when);
+  const roots = surfaceRoots(run);
+  const saved = path.join(copyDir, 'autoMemory');
+  const named = new Set([...roots.autoMemory.filter((r) => !r.linked).map((r) => r.name), ...(fs.existsSync(saved) ? fs.readdirSync(saved) : [])]);
+  roots.autoMemory = [...named].sort().map((name) => ({ name, abs: path.join(run.dirs.claudeConfig, 'projects', name, 'memory') }));
+  return { when: line.when, surfaces: line.surfaces, copyDir, restorable: line.restorable === true, copied: new Map(SNAPSHOT.map((key) => [key, roots[key].filter((r) => !r.linked)])) };
+}
+
+const rootOf = (run, key, name) => {
+  const { claudeConfig, codexHome, hippoHome, work } = run.dirs;
+  if (key === 'autoMemory') return path.join(claudeConfig, 'projects', name, 'memory');
+  if (key === 'userInstructions') return path.join(claudeConfig, name);
+  if (key === 'hippoGlobal') return hippoHome;
+  if (key === 'hippoWork') return path.join(work, '.hippo');
+  return path.join(codexHome, name);
+};
+
+const FIXED_ROOTS = {
+  userInstructions: ['CLAUDE.md', 'rules'], codexMemories: ['memories'], codexInstructions: ['AGENTS.md', 'AGENTS.override.md'], hippoGlobal: ['hippo-home'], hippoWork: ['.hippo'],
+};
+
+export function copyMatchesLine(copyDir, line, run) {
+  const listed = (key) => {
+    const out = [];
+    const walkCopy = (abs, as) => {
+      const st = fs.lstatSync(abs, { throwIfNoEntry: false });
+      if (!st) return;
+      if (st.isDirectory()) for (const name of fs.readdirSync(abs)) walkCopy(path.join(abs, name), path.join(as, name));
+      else if (st.isSymbolicLink()) out.push(`${relOf(run, as)}\tlink\t${sha256(fs.readlinkSync(abs))}\t${st.size}`);
+      else out.push(`${relOf(run, as)}\tfile\t${sha256(fs.readFileSync(abs))}\t${st.size}`);
+    };
+    const dir = path.join(copyDir, key);
+    const fixed = FIXED_ROOTS[key];
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (fixed && !fixed.includes(name)) out.push(`${name}\tmisnamed`);
+      else walkCopy(path.join(dir, name), rootOf(run, key, name));
+    }
+    return out.sort();
+  };
+  return SNAPSHOT.every((key) => {
+    const want = (line.surfaces[key] ?? []);
+    if (want.some((e) => e.error)) return false;
+    return JSON.stringify(listed(key)) === JSON.stringify(want.map((e) => `${e.path}\t${e.link ? 'link' : 'file'}\t${e.sha256}\t${e.size}`).sort());
+  });
+}
+
 const IMPORTED = 'agent-memory:';
 /** A row hippo imported from a coding agent's own notes (src/agent-memories/tools.ts). */
 export const isImported = (e) => String(e.source ?? '').startsWith(IMPORTED);

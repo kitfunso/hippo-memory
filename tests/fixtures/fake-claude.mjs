@@ -217,6 +217,17 @@ if (!resumeId && prompt.includes('LIMIT') && (limitAlways || (limitMarker && !fs
   process.exit(1);
 }
 
+const blockMarker = process.env.FAKE_CLAUDE_BLOCK_ONCE;
+if (!resumeId && prompt.includes('BLOCK') && blockMarker && !fs.existsSync(blockMarker)) {
+  memWrite('blocked session');
+  write(path.join(process.env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`), `${JSON.stringify({ pid: process.pid, sessionId })}\n`);
+  write(path.join(path.dirname(process.env.CLAUDE_CONFIG_DIR), 'home', 'blocked.txt'), 'written by the blocked session\n');
+  appendTurn([{ type: 'user', message: { role: 'user', content: input } }]);
+  fs.writeFileSync(blockMarker, `${process.pid}\n`);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000);
+  process.exit(1);
+}
+
 const settings = JSON.parse(fs.readFileSync(argv[argv.indexOf('--settings') + 1], 'utf8'));
 let injected = '';
 for (const group of settings.hooks?.UserPromptSubmit ?? []) {

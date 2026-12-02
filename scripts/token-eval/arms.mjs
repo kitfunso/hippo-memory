@@ -412,7 +412,8 @@ export function childEnv(env, { keepBin = false } = {}) {
 }
 
 /** A `hippo` on PATH that runs this checkout; `sham` turns the capture commands into silent no-ops (A5). */
-export function writeHippoShim(binDir, fakeHome, mode) {
+export function writeHippoShim(binDir, fakeHome, mode, hippoJs = null) {
+  const js = hippoJs ?? HIPPO_JS;
   if (mode !== 'real' && mode !== 'sham') throw new Error(`unknown shim mode ${mode}`);
   // A fake HOME keeps hippo off the operator's ~/.claude (MEMORY.md import, capture scans, hook installs).
   fs.mkdirSync(binDir, { recursive: true });
@@ -420,9 +421,9 @@ export function writeHippoShim(binDir, fakeHome, mode) {
   // Only the prereg's capture commands are sham; note, customer-note, sleep and import stay real.
   const shCase = mode === 'sham' ? `case "$1" in ${SHAM_COMMANDS.join('|')}) exit 0;; esac\n` : '';
   const cmdIfs = mode === 'sham' ? SHAM_COMMANDS.map((c) => `@if /i "%~1"=="${c}" exit /b 0\r\n`).join('') : '';
-  fs.writeFileSync(path.join(binDir, 'hippo'), `#!/bin/sh\n${shCase}export HOME="${fakeHome}" USERPROFILE="${fakeHome}"\nexec "${process.execPath}" "${HIPPO_JS}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, 'hippo'), `#!/bin/sh\n${shCase}export HOME="${fakeHome}" USERPROFILE="${fakeHome}"\nexec "${process.execPath}" "${js}" "$@"\n`, { mode: 0o755 });
   // @setlocal: a caller that runs hippo inside a longer cmd line keeps its own HOME afterwards.
-  fs.writeFileSync(path.join(binDir, 'hippo.cmd'), `@setlocal\r\n${cmdIfs}@set "HOME=${fakeHome}"\r\n@set "USERPROFILE=${fakeHome}"\r\n@"${process.execPath}" "${HIPPO_JS}" %*\r\n`);
+  fs.writeFileSync(path.join(binDir, 'hippo.cmd'), `@setlocal\r\n${cmdIfs}@set "HOME=${fakeHome}"\r\n@set "USERPROFILE=${fakeHome}"\r\n@"${process.execPath}" "${js}" %*\r\n`);
 }
 
 function normaliseEntry(entry, env, cwd, platform) {

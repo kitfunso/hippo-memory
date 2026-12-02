@@ -2,6 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { REPO, git } from './exec.mjs';
 import { ARM_TABLE, DESIGNS, claudeModelOf } from './arms.mjs';
 import { claudeVersionToken } from '../z7-sidechain-lib.mjs';
@@ -25,6 +26,37 @@ export function hippoBuild(repo = REPO) {
     hippoDirty: git(['status', '--porcelain'], repo).trim() !== '',
     hippoDistHash: treeHash(path.join(repo, 'dist')),
   };
+}
+
+const distFiles = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/')).sort();
+
+export function distDifferences(oldDist, newDist) {
+  const missing = [oldDist, newDist].filter((d) => !fs.statSync(d, { throwIfNoEntry: false })?.isDirectory());
+  if (missing.length) return missing.map((d) => `${d} is not a folder`);
+  const [before, after] = [distFiles(oldDist), distFiles(newDist)];
+  const [inBefore, inAfter] = [new Set(before), new Set(after)];
+  return [
+    ...before.filter((f) => !inAfter.has(f)).map((f) => `${f} is missing from the new build`),
+    ...after.filter((f) => !inBefore.has(f)).map((f) => `${f} is only in the new build`),
+    ...before.filter((f) => inAfter.has(f) && !fs.readFileSync(path.join(oldDist, f)).equals(fs.readFileSync(path.join(newDist, f)))).map((f) => `${f} differs`),
+  ];
+}
+
+export function resumeBuild({ pins, resumeOf, repo = REPO }) {
+  const diff = distDifferences(path.join(resumeOf, 'dist'), path.join(repo, 'dist'));
+  if (diff.length) throw new Error(`the resume checkout's hippo build is not the stopped run's: ${diff.length} difference(s), first ${diff.slice(0, 3).join('; ')}`);
+  const bin = distDifferences(path.join(resumeOf, 'bin'), path.join(repo, 'bin'));
+  if (bin.length) throw new Error(`the resume checkout's bin folder is not the stopped run's: first ${bin[0]}`);
+  const now = hippoBuild(repo);
+  if (now.hippoDirty) throw new Error(`${repo} has changes beyond its commit, so its commit does not name the resume entry`);
+  const tag = spawnSync('git', ['describe', '--exact-match', '--tags', '--match', 'z0-r4-freeze-*', 'HEAD'], { cwd: repo, encoding: 'utf8' });
+  if (tag.status !== 0) throw new Error('the resume checkout\'s commit carries no z0-r4-freeze tag, so it is not a reviewed freeze');
+  if (pins.hippoDistHash !== now.hippoDistHash) throw new Error('the pins file pins another hippo dist hash than the resume checkout builds');
+  if (!/^[0-9a-f]{40}$/.test(String(pins.hippoCommit))) throw new Error('the pins file names no hippo commit');
+  const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', pins.hippoCommit, 'HEAD'], { cwd: repo, encoding: 'utf8' });
+  if (ancestor.status !== 0) throw new Error(`the pinned hippo commit ${pins.hippoCommit} is not an ancestor of the resume checkout's commit`);
+  return { scored: { hippoCommit: pins.hippoCommit, hippoDirty: false, hippoDistHash: now.hippoDistHash }, resumeCommit: now.hippoCommit };
 }
 
 /** The pins a run's start differs from, one line each; a key in `actual` that the pins file lacks counts as a difference. */

@@ -92,8 +92,8 @@ export function cacheTaskRepos(spec, cacheDir, { screen = false } = {}) {
 
 /** The warm-up calls: round 3 one on the --model flag; round 4 one per distinct model of the run's arms, in arm order, each in its own config dir.
  * Each entry holds the call's env, its `--model` args and the dir it runs in. */
-function warmupCalls(ctx, effort) {
-  const base = path.join(ctx.outDir, 'warmup');
+function warmupCalls(ctx, effort, tag = '') {
+  const base = path.join(ctx.outDir, `warmup${tag}`);
   const dirsAt = (warmDir) => ({ ...runDirs(warmDir, '', '', 0), claudeConfig: path.join(warmDir, 'claude-config') });
   if (ctx.design !== DESIGNS.r4) {
     const env = armEnv(DESIGNS.r3.noMemory, dirsAt(base), process.env, { passEnv: ctx.passEnv });
@@ -109,7 +109,7 @@ function warmupCalls(ctx, effort) {
 
 /** One unrecorded call per entry, so the first recorded run does not alone pay the cold prompt-cache write.
  * Round 4 leaves warmups/<model>.start.json before the call and <model>.json after it, which the spend ledger reads. */
-function warmUp(ctx, claude, calls) {
+function warmUp(ctx, claude, calls, tag = '') {
   for (const w of calls) {
     fs.mkdirSync(w.env.CLAUDE_CONFIG_DIR, { recursive: true });
     const command = `${claude} ${['-p', '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', ...w.args].join(' ')}`;
@@ -117,7 +117,7 @@ function warmUp(ctx, claude, calls) {
       sh(command, w.warmDir, w.env, 10 * 60_000, 'Reply with the single word OK.');
       continue;
     }
-    const file = (suffix) => path.join(ctx.outDir, 'warmups', `${w.model}${suffix}`);
+    const file = (suffix) => path.join(ctx.outDir, 'warmups', `${w.model}${tag}${suffix}`);
     writeFileAtomic(file('.start.json'), `${JSON.stringify({ model: w.model, configDir: w.env.CLAUDE_CONFIG_DIR })}\n`);
     const r = sh(command, w.warmDir, w.env, 10 * 60_000, 'Reply with the single word OK.');
     const result = lastJson(r.stdout);
@@ -144,14 +144,15 @@ export async function openContext(opts) {
     design: opts.design ?? DESIGNS.r3, arms: opts.arms ?? [], upstream: opts.upstream ?? null,
     // --venv's poetry folder and pip pin, or null; `removeTree` is the test seam for removing a task's venv.
     venv: opts.venv ?? null, removeTree: opts.removeTree ?? null,
+    crashAt: opts.crashAt ?? null, stateDump: opts.stateDump ?? null, hippoJs: opts.hippoJs ?? null,
   };
   cacheTaskRepos(spec, ctx.cacheDir, { screen: opts.screen === true });
-  const calls = warmupCalls(ctx, opts.effort);
+  const calls = warmupCalls(ctx, opts.effort, opts.warmupTag ?? '');
   // The effort every spawn and the pins use: round 4's --effort, else its table's, read back from the env the call gets.
   if (ctx.design === DESIGNS.r4) ctx.effort = calls[0].env.CLAUDE_CODE_EFFORT_LEVEL;
   ctx.claudeVersion = sh(`${claude} --version`, outDir, calls[0].env).stdout.trim() || null;
   refuseOffPins(opts.pins, claudePinned(ctx), ctx);
-  if (warmup) warmUp(ctx, claude, calls);
+  if (warmup) warmUp(ctx, claude, calls, opts.warmupTag ?? '');
   // Last, so a refused step above leaves no login copy; runAll closes the vault in its catch and after runSteps, and a screen never opens it.
   if ((opts.arms ?? []).some((a) => armSet(a) === 'X')) Object.assign(ctx, codexContext(opts, process.env, (tools) => refuseOffPins(opts.pins, codexPinned(tools), ctx)));
   return ctx;
@@ -161,17 +162,24 @@ export async function openContext(opts) {
 export function startRun(ctx, s, arm, seed, name = s.id) {
   const dirs = runDirs(ctx.outDir, name, arm, seed);
   freshRunDirs(dirs);
+  const run = runShape(ctx, s, arm, seed, name);
+  if (HIPPO_ARMS.has(arm)) writeHippoShim(dirs.bin, ctx.fakeHome, ARM_TABLE[arm].shim, ctx.hippoJs);
+  fs.mkdirSync(path.dirname(run.settingsFile), { recursive: true });
+  fs.writeFileSync(run.settingsFile, settingsText(ctx, arm));
+  if (armSet(arm) === 'X') writeCodexHome(ctx, run);
+  return run;
+}
+
+export const settingsText = (ctx, arm, hookHome = ctx.hookHome) => JSON.stringify(armSettings(arm, HIPPO_ARMS.has(arm) ? hippoHookSettings(hookHome) : null), null, 2);
+
+export function runShape(ctx, s, arm, seed, name = s.id) {
+  const dirs = runDirs(ctx.outDir, name, arm, seed);
   const env = armEnv(arm, dirs, process.env, { passEnv: ctx.passEnv, effort: ctx.effort, allowlist: allowlistOf(ctx.design) });
-  if (HIPPO_ARMS.has(arm)) writeHippoShim(dirs.bin, ctx.fakeHome, ARM_TABLE[arm].shim);
   const settingsFile = path.join(ctx.outDir, 'settings', `${name}-${arm}-seed${seed}.json`);
-  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
-  fs.writeFileSync(settingsFile, JSON.stringify(armSettings(arm, HIPPO_ARMS.has(arm) ? hippoHookSettings(ctx.hookHome) : null), null, 2));
-  const run = {
+  return {
     s, arm, seed, dirs, env, launchEnv: env, settingsFile, cached: path.join(ctx.cacheDir, s.id), seenErrors: new Set(), changes: new Map(), taught: [], teachSeen: new Set(), captured: new Map(),
     rawDir: path.join(ctx.outDir, 'raw', name, arm, `seed${seed}`), runName: name,
   };
-  if (armSet(arm) === 'X') writeCodexHome(ctx, run);
-  return run;
 }
 
 /** hippo init on the stub base (A2/A5, first task that runs), through the child env, with LLM extraction off and prompt recall pinned on. */
