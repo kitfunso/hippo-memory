@@ -37,25 +37,39 @@ const log = join(repo, 'prompts.log');
 const planFile = join(repo, 'serve-plan.json');
 const plan = existsSync(planFile) ? JSON.parse(readFileSync(planFile, 'utf8')) : {};
 const budgetMs = Number(process.env.HIPPO_PROMPT_RECALL_MS ?? 4000);
+const requestMs = Number(process.env.HIPPO_REQUEST_DEADLINE_MS ?? 120000);
+appendFileSync(join(repo, 'runs.log'), process.argv[2] + '\\n');
 const pinned = ${JSON.stringify(hookReply(PIN_BLOCK))};
 const recalled = ${JSON.stringify(hookReply(`${PIN_BLOCK}\n\n${RECALL_BLOCK}`))};
 let turn = 0;
+let paused = false;
 const server = createServer((req, res) => {
   let body = '';
   req.on('data', (chunk) => { body += chunk; });
   req.on('end', () => {
     const at = turn++;
     appendFileSync(log, JSON.parse(body).prompt + '\\n');
-    const slowRecall = req.headers['x-claude-hippo-recall'] !== 'off' && (plan.late ?? []).includes(at);
+    const recallOn = req.headers['x-claude-hippo-recall'] !== 'off';
+    if (recallOn && requestMs > 0 && plan.workerMiss === at) paused = true;
+    const slowRecall = recallOn && !paused && (plan.late ?? []).includes(at);
     const recallMs = slowRecall ? Math.min(plan.lateMs, budgetMs) : 0;
-    const pinsAlone = (slowRecall && plan.lateMs >= budgetMs) || (plan.pinsAlone ?? []).includes(at);
+    const pinsAlone = paused || (slowRecall && plan.lateMs >= budgetMs) || (plan.pinsAlone ?? []).includes(at);
+    const replyMs = ((plan.slow ?? []).includes(at) ? plan.slowMs : 0) + recallMs;
+    if (requestMs > 0 && replyMs > requestMs) {
+      setTimeout(() => { res.writeHead(504); res.end(); }, requestMs);
+      return;
+    }
     setTimeout(() => {
       if (plan.failFirst && at === 0) { res.writeHead(503); res.end(); return; }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(pinsAlone ? pinned : recalled);
-    }, ((plan.slow ?? []).includes(at) ? plan.slowMs : 0) + recallMs);
+    }, replyMs);
   });
 });
+if (process.argv[2] === 'context' && plan.cliFails) {
+  process.stderr.write('fake cli failure\\n');
+  process.exit(1);
+}
 if (process.argv[2] === 'context') process.stdout.write((readFileSync(0, 'utf8').trim() ? recalled : pinned) + '\\n');
 if (process.argv[2] === 'serve') {
   server.listen(0, '127.0.0.1', () => {
@@ -83,6 +97,8 @@ export interface ServePlan {
   readonly late?: readonly number[];
   readonly lateMs?: number;
   readonly pinsAlone?: readonly number[];
+  readonly workerMiss?: number;
+  readonly cliFails?: boolean;
 }
 
 export interface FakeBuild {

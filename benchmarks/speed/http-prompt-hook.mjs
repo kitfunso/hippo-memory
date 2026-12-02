@@ -12,14 +12,17 @@ import { cliApiContext } from '../../dist/surface/cli/api-context.js';
 import { registerWorkspace } from '../../dist/host/workspace-registry.js';
 
 const USAGE =
-  'usage: node benchmarks/speed/http-prompt-hook.mjs <stores dir> [steady turns] [--step parity|time] [--record <file>]\n' +
-  '  [--prompts <file>]\n' +
+  'usage: node benchmarks/speed/http-prompt-hook.mjs <stores dir> [steady turns] [--step parity|time]\n' +
+  '  [--parity <file>] [--record <file>] [--prompts <file>]\n' +
   '  <stores dir> holds global/.hippo/hippo.db and project/.hippo/hippo.db, copies made with VACUUM INTO.\n' +
-  '  The script copies them again into a temp folder for each step, so the given copies stay as they are. Run\n' +
-  '  `npm run build` first. The parity step starts the server with the recall deadline lifted, sends the first\n' +
-  '  prompt and compares the reply with the CLI hook path; a mismatch exits 1. The time step sends every turn under\n' +
-  "  the build's recall budget, checks no reply text, and voids the run when a turn failed, a recall failed or a\n" +
-  '  recall turn took the whole recall budget. Without --step the script runs the parity step, then the time step.\n' +
+  '  The script copies them again into a temp folder for the CLI and for each server, so the given copies stay as\n' +
+  '  they are. Run `npm run build` first. The parity step runs the CLI hook path on the first prompt, then starts\n' +
+  '  the server with the recall and request deadlines lifted, compares its first reply with the CLI text, sends the\n' +
+  '  other recall turns and prints which turns carried a recall block; a mismatch or a failed turn exits 1. The time\n' +
+  "  step sends every turn under the build's own deadlines and checks no reply text. It voids the run when a turn\n" +
+  '  failed, when a recall turn lacks the recall block it carried in the parity step, when a recall failed, or when\n' +
+  '  a recall turn took the whole recall budget. --step time reads the parity step output from --parity. Without\n' +
+  '  --step the script runs the parity step, then the time step.\n' +
   '  Each turn sends a prompt with its own set of search words. --prompts reads the list from the `prompts` field of\n' +
   "  a file, such as another run's --record file, so two builds see the same session history; without it this\n" +
   "  checkout's build makes the list. --record writes the prompts, each turn (status, reply hash, ms) and the ledger\n" +
@@ -46,8 +49,9 @@ const UNSTABLE_COLUMN = /^(id|ts|at|created.*|.*_at|.*_ms)$/;
 const STORE_PATH_COLUMN = 'store_hash';
 const DELIVERY_ON = `${JSON.stringify({ deliveryLedger: { enabled: true } })}\n`;
 const FAILED_RECALL = 'prompt recall failed';
-const LIFTED_RECALL_MS = '600000';
-const VALUE_FLAGS = ['--record', '--prompts', '--step'];
+const LIFTED_DEADLINES = { HIPPO_PROMPT_RECALL_MS: '600000', HIPPO_REQUEST_DEADLINE_MS: '0' };
+const VALUE_FLAGS = ['--record', '--prompts', '--step', '--parity'];
+const COUNT = /^[1-9]\d*$/;
 const STEPS = ['parity', 'time'];
 
 function copies(storesDir) {
@@ -146,6 +150,7 @@ async function post(url, key, body, extra = {}) {
 }
 
 function spread(samples) {
+  if (samples.length === 0) return { n: 0, median: null, p90: null };
   const sorted = [...samples].sort((a, b) => a - b);
   const at = (q) => sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)];
   return { n: sorted.length, median: Number(at(0.5).toFixed(1)), p90: Number(at(0.9).toFixed(1)) };
@@ -155,8 +160,12 @@ function answered({ status }) {
   return status === 200 || status === 204;
 }
 
-function turnRecord(phase, i, { ms, status, bytes, sha }) {
-  return { phase, i, status, bytes, sha, ms: Number(ms.toFixed(2)) };
+function turnRecord(phase, i, { ms, status, bytes, sha, context }) {
+  return { phase, i, status, bytes, sha, recalled: context.includes(RECALL_HEADING), ms: Number(ms.toFixed(2)) };
+}
+
+function turnKey({ phase, i }) {
+  return `${phase}:${i}`;
 }
 
 async function turns(url, key, run, phase) {
@@ -168,12 +177,15 @@ async function turns(url, key, run, phase) {
   return records;
 }
 
-async function measure(url, key, run, prompts) {
-  const phases = [
+function laterPhases(prompts) {
+  return [
     { name: 'steady', prompts: prompts.steady, sessionOf: () => 'bench-steady' },
     { name: 'fresh', prompts: prompts.fresh, sessionOf: (i) => `bench-fresh-${i}` },
     { name: 'recall-off', prompts: prompts.recallOff, sessionOf: () => 'bench-recall-off', headers: RECALL_OFF },
   ];
+}
+
+async function measure(url, key, run, phases) {
   const records = [];
   for (const phase of phases) records.push(...(await turns(url, key, run, phase)));
   return records;
@@ -227,14 +239,23 @@ function argsOf(argv) {
     else flags[arg.slice(2)] = argv[++i];
   }
   if (flags.step !== undefined && !STEPS.includes(flags.step)) usage('--step takes parity or time');
+  if ((flags.step === 'time') !== (flags.parity !== undefined)) usage('--step time and --parity <file> go together');
   const [storesDir, steadyArg = '60'] = rest;
+  if (!COUNT.test(steadyArg)) usage('steady turns must be a positive integer');
   return {
     storesDir,
     steady: Number(steadyArg),
     step: flags.step,
     file: flags.record,
     promptsFile: flags.prompts,
+    parityFile: flags.parity,
   };
+}
+
+function recalledTurnsOf(parityFile) {
+  const { recalledTurns } = JSON.parse(readFileSync(parityFile, 'utf8'));
+  if (!Array.isArray(recalledTurns)) usage(`${parityFile} holds no recalledTurns list from a parity step`);
+  return recalledTurns;
 }
 
 async function promptsOf(promptsFile, steady) {
@@ -251,8 +272,10 @@ function late(record, budgetMs) {
   return record.phase !== 'recall-off' && record.ms >= budgetMs;
 }
 
-function summary(records, stderr) {
+function summary(records, stderr, recalledTurns) {
   const failedTurns = records.filter((r) => !answered(r)).length;
+  const recalledBefore = new Set(recalledTurns);
+  const recallMissing = records.filter((r) => recalledBefore.has(turnKey(r)) && !r.recalled).length;
   const recallFailed = stderr.split('\n').filter((line) => line.includes(FAILED_RECALL)).length;
   const recallBudgetMs = recallBudget();
   const recallLate = records.filter((r) => late(r, recallBudgetMs)).length;
@@ -264,18 +287,28 @@ function summary(records, stderr) {
     fresh: by('fresh'),
     recallOff: by('recall-off'),
     failedTurns,
+    recallMissing,
     recallFailed,
     recallBudgetMs,
     recallLate,
-    void: failedTurns > 0 || recallFailed > 0 || recallLate > 0,
+    void: failedTurns > 0 || recallMissing > 0 || recallFailed > 0 || recallLate > 0,
   };
 }
 
-async function prepared(storesDir, extraEnv = {}) {
+function registered(storesDir, extraEnv = {}) {
   const copied = copies(resolve(storesDir));
   const run = { ...copied, env: { ...copied.env, ...extraEnv } };
-  process.env.HIPPO_HOME = run.home;
   registerWorkspace(run.home, run.project);
+  return run;
+}
+
+function removeCopies(run) {
+  rmSync(run.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
+async function prepared(storesDir, extraEnv) {
+  const run = registered(storesDir, extraEnv);
+  process.env.HIPPO_HOME = run.home;
   const ctx = cliApiContext(run.home, 'default');
   const { plaintext: key } = await authCreateHookKey(ctx, { label: 'http-prompt-hook bench' });
   await ctx.store.close?.();
@@ -293,34 +326,57 @@ async function onServer(storesDir, extraEnv, work) {
     return await work(run, key, server);
   } finally {
     await stopServer(server);
-    rmSync(run.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    removeCopies(run);
+  }
+}
+
+function cliHook(storesDir, prompts) {
+  const run = registered(storesDir);
+  try {
+    const started = performance.now();
+    const text = pythonHookText(run, { ...firstPrompt(run, prompts), session_id: 'bench-cli' });
+    return { text, ms: performance.now() - started };
+  } finally {
+    removeCopies(run);
   }
 }
 
 function parityStep(storesDir, prompts) {
-  return onServer(storesDir, { HIPPO_PROMPT_RECALL_MS: LIFTED_RECALL_MS }, async (run, key, server) => {
-    const first = firstPrompt(run, prompts);
-    const cliStarted = performance.now();
-    const expected = pythonHookText(run, { ...first, session_id: 'bench-cli' });
-    const cliHookMs = performance.now() - cliStarted;
-    const reply = await post(await server.url, key, first);
-    if (!answered(reply) || reply.context !== expected) {
+  const cli = cliHook(storesDir, prompts);
+  return onServer(storesDir, LIFTED_DEADLINES, async (run, key, server) => {
+    const url = await server.url;
+    const reply = await post(url, key, firstPrompt(run, prompts));
+    if (!answered(reply) || reply.context !== cli.text) {
       process.stderr.write(
-        `parity failed (status ${reply.status})\n--- CLI hook path\n${expected}\n--- route\n${reply.context}\n`,
+        `parity failed (status ${reply.status})\n--- CLI hook path\n${cli.text}\n--- route\n${reply.context}\n`,
       );
       return null;
     }
-    return { parity: true, contextChars: expected.length, cliHookMs: Number(cliHookMs.toFixed(1)) };
+    const recallOn = laterPhases(prompts).filter((phase) => phase.headers === undefined);
+    const records = [turnRecord('first', 0, reply), ...(await measure(url, key, run, recallOn))];
+    const failed = records.find((r) => !answered(r));
+    if (failed !== undefined) {
+      process.stderr.write(
+        `parity failed: turn ${turnKey(failed)} answered ${failed.status} with the deadlines lifted\n`,
+      );
+      return null;
+    }
+    return {
+      parity: true,
+      contextChars: cli.text.length,
+      cliHookMs: Number(cli.ms.toFixed(1)),
+      recalledTurns: records.filter((r) => r.recalled).map(turnKey),
+    };
   });
 }
 
-function timeStep(storesDir, prompts, file) {
+function timeStep(storesDir, prompts, file, recalledTurns) {
   return onServer(storesDir, {}, async (run, key, server) => {
     const url = await server.url;
     const firstTurn = await post(url, key, firstPrompt(run, prompts));
-    const records = [turnRecord('first', 0, firstTurn), ...(await measure(url, key, run, prompts))];
+    const records = [turnRecord('first', 0, firstTurn), ...(await measure(url, key, run, laterPhases(prompts)))];
     await stopServer(server);
-    const result = summary(records, server.out.stderr);
+    const result = summary(records, server.out.stderr, recalledTurns);
     if (file) {
       const labels = new Map();
       const ledger = {
@@ -333,17 +389,26 @@ function timeStep(storesDir, prompts, file) {
   });
 }
 
+function printed(result) {
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+}
+
 async function main() {
-  const { storesDir, steady, step, file, promptsFile } = argsOf(process.argv.slice(2));
+  const { storesDir, steady, step, file, promptsFile, parityFile } = argsOf(process.argv.slice(2));
   if (!storesDir) usage();
   const prompts = await promptsOf(promptsFile, steady);
-  const parity = step === 'time' ? {} : await parityStep(storesDir, prompts);
+  if (step === 'time') {
+    printed(await timeStep(storesDir, prompts, file, recalledTurnsOf(parityFile)));
+    return;
+  }
+  const parity = await parityStep(storesDir, prompts);
   if (parity === null) {
     process.exitCode = 1;
     return;
   }
-  const result = step === 'parity' ? {} : await timeStep(storesDir, prompts, file);
-  process.stdout.write(`${JSON.stringify({ ...parity, ...result })}\n`);
+  printed(
+    step === 'parity' ? parity : { ...parity, ...(await timeStep(storesDir, prompts, file, parity.recalledTurns)) },
+  );
 }
 
 await main();

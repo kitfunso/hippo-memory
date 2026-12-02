@@ -111,8 +111,8 @@ describe('http-prompt-hook-pairs runs', () => {
       expect(ran.status, String(ran.stderr)).toBe(0);
       const report = JSON.parse(String(ran.stdout));
       expect(report.parity.base).toMatchObject({ parity: true });
-      expect(report.runs[0].base).toMatchObject({ recallLate: 1, void: true });
-      expect(report.runs[0].head).toMatchObject({ recallLate: 0, void: false });
+      expect(report.runs[0].base).toMatchObject({ recallLate: 1, recallMissing: 1, void: true });
+      expect(report.runs[0].head).toMatchObject({ recallLate: 0, recallMissing: 0, void: false });
       expect(report.voidRuns).toBe(1);
       expect(report.stats.first).toEqual({ pairs: 0, base: NO_STATS, head: NO_STATS, headOverBase: NO_STATS });
     },
@@ -125,8 +125,20 @@ describe('http-prompt-hook-pairs runs', () => {
     expect(ran.status).toBe(1);
     expect(String(ran.stderr)).toContain('parity failed');
     const sent = (repo: string): string[] => readFileSync(join(repo, 'prompts.log'), 'utf8').trim().split('\n');
-    expect(sent(base)).toHaveLength(1);
+    const firstSteadyAndFresh = 1 + 1 + 10;
+    expect(sent(base)).toHaveLength(firstSteadyAndFresh);
     expect(sent(head)).toHaveLength(1);
+  });
+
+  it.each([
+    [['0'], 'pairs must be a positive integer'],
+    [['1.5'], 'pairs must be a positive integer'],
+    [['1', '0'], 'steady turns must be a positive integer'],
+    [['1', 'ten'], 'steady turns must be a positive integer'],
+  ])('refuses the counts %j', { timeout: RUN_MS }, (counts, problem) => {
+    const ran = pairs([join(root, 'base'), join(root, 'head'), join(root, 'stores'), ...counts]);
+    expect(String(ran.stderr)).toContain(problem);
+    expect(ran.status).toBe(2);
   });
 
   it('removes only the runner files it made, also when a copy fails part way', { timeout: RUN_MS }, () => {

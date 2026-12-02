@@ -8,18 +8,20 @@ import { benchPrompts } from './http-prompt-hook-prompts.mjs';
 
 const USAGE =
   'usage: node benchmarks/speed/http-prompt-hook-pairs.mjs <base repo> <head repo> <stores dir> [pairs] [steady turns]\n' +
-  '  First runs the parity step of http-prompt-hook.mjs once on each built repo: its server answers the first\n' +
-  '  prompt with the recall deadline lifted, and a reply that differs from the CLI hook path stops the bench. Then\n' +
-  '  it runs the time step on each repo as adjacent pairs in balanced order (base-head, head-base, ...), one run\n' +
-  '  at a time, and records the CPU load of each run (Windows typeperf). A run is void, and its pair is left out of\n' +
-  '  the medians, when a turn failed (the first turn too), a recall failed, or a recall turn took the whole recall\n' +
-  '  budget, the same rule for both builds. Parity across runs compares every turn (status and reply hash) and\n' +
-  '  the ordered token and delivery ledger rows of head against base in each pair; base against base across\n' +
-  "  pairs shows how much differs from timing alone. The prompt list is made once, by this checkout's build, and\n" +
-  '  every run reads it, so a change to how a build picks search terms cannot give the two builds different\n' +
-  '  prompts.';
+  '  First runs the parity step of http-prompt-hook.mjs once on each built repo: its server runs with the recall\n' +
+  '  and request deadlines lifted, a first reply that differs from the CLI hook path stops the bench, and the step\n' +
+  '  notes which recall turns carry a recall block. Then it runs the time step on each repo as adjacent pairs in\n' +
+  '  balanced order (base-head, head-base, ...), one run at a time, and records the CPU load of each run (Windows\n' +
+  '  typeperf). A run is void, and its pair is left out of the medians, when a turn failed (the first turn too), a\n' +
+  "  recall turn lacks the recall block it carried in that build's parity step, a recall failed, or a recall turn\n" +
+  '  took the whole recall budget, the same rule for both builds. Parity across runs compares every turn (status\n' +
+  '  and reply hash) and the ordered token and delivery ledger rows of head against base in each pair; base\n' +
+  '  against base across pairs shows how much differs from timing alone. The prompt list is made once, by this\n' +
+  "  checkout's build, and every run reads it, so a change to how a build picks search terms cannot give the two\n" +
+  '  builds different prompts. [pairs] and [steady turns] are positive integers.';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PHASES = ['steady', 'fresh', 'recallOff'];
+const COUNT = /^[1-9]\d*$/;
 
 function loadMeter() {
   if (process.platform !== 'win32') return { stop: async () => null };
@@ -59,15 +61,21 @@ async function runBench(repo, runner, args) {
   return { code, ...out };
 }
 
-async function checkParity(repo, runner, { storesDir, promptsFile }) {
+function parityFile(work, side) {
+  return join(work, `parity-${side}.json`);
+}
+
+async function checkParity(repo, runner, { storesDir, promptsFile }, file) {
   const ran = await runBench(repo, runner, [storesDir, '--step', 'parity', '--prompts', promptsFile]);
   if (ran.code !== 0) throw new Error(`parity step on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
+  writeFileSync(file, ran.stdout);
   return JSON.parse(ran.stdout);
 }
 
-async function runOnce(repo, runner, { storesDir, steady, promptsFile }, file) {
+async function runOnce(repo, runner, { storesDir, steady, promptsFile }, parity, file) {
   const meter = loadMeter();
-  const args = [storesDir, String(steady), '--step', 'time', '--record', file, '--prompts', promptsFile];
+  const timed = ['--step', 'time', '--parity', parity, '--record', file, '--prompts', promptsFile];
+  const args = [storesDir, String(steady), ...timed];
   const ran = await runBench(repo, runner, args);
   const load = await meter.stop();
   if (ran.code !== 0) throw new Error(`bench on ${repo} exited ${ran.code}: ${ran.stderr.slice(-2000)}`);
@@ -105,12 +113,16 @@ function pairStats(pairs, phase) {
   return { pairs: kept.length, base: range(base), head: range(head), headOverBase: range(ratios) };
 }
 
+function usage(problem) {
+  process.stderr.write(`${problem === undefined ? '' : `${problem}\n`}${USAGE}\n`);
+  process.exit(2);
+}
+
 function args(argv) {
   const [baseRepo, headRepo, storesDir, pairsArg = '3', steadyArg = '60'] = argv;
-  if (!baseRepo || !headRepo || !storesDir) {
-    process.stderr.write(`${USAGE}\n`);
-    process.exit(2);
-  }
+  if (!baseRepo || !headRepo || !storesDir) usage();
+  if (!COUNT.test(pairsArg)) usage('pairs must be a positive integer');
+  if (!COUNT.test(steadyArg)) usage('steady turns must be a positive integer');
   return {
     repos: { base: resolve(baseRepo), head: resolve(headRepo) },
     storesDir: resolve(storesDir),
@@ -125,7 +137,8 @@ async function runPairs({ repos, runners, pairs, ...given }, work) {
     const order = k % 2 === 0 ? ['base', 'head'] : ['head', 'base'];
     const pair = {};
     for (const side of order) {
-      pair[side] = await runOnce(repos[side], runners[side], given, join(work, `${side}-${k}.json`));
+      const file = join(work, `${side}-${k}.json`);
+      pair[side] = await runOnce(repos[side], runners[side], given, parityFile(work, side), file);
       const { result, load } = pair[side];
       process.stderr.write(
         `pair ${k} ${side}: steady ${result.steady.median} ms, load ${load}%, void ${result.void}\n`,
@@ -156,13 +169,13 @@ async function main() {
     const promptsFile = join(work, 'prompts.json');
     writeFileSync(promptsFile, JSON.stringify({ prompts: benchPrompts(opts.steady) }));
     const given = { ...opts, runners, promptsFile };
-    const firstTurnParity = {
-      base: await checkParity(opts.repos.base, runners.base, given),
-      head: await checkParity(opts.repos.head, runners.head, given),
+    const paritySteps = {
+      base: await checkParity(opts.repos.base, runners.base, given, parityFile(work, 'base')),
+      head: await checkParity(opts.repos.head, runners.head, given, parityFile(work, 'head')),
     };
     const pairs = await runPairs(given, work);
     const report = {
-      parity: firstTurnParity,
+      parity: paritySteps,
       runs: pairs.map((p, k) => ({
         pair: k,
         base: { ...p.base.result, load: p.base.load },
