@@ -11,6 +11,7 @@ import { rankRecall, type RankRecallCtx, type RankRecallOptions } from '../../sr
 import { BUDGET_RANKED } from '../../src/api/recall/profiles.js';
 import type { RerankerFn } from '../../src/base/ports/reranker.js';
 import { makeStore } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { pushGoal, writeEntry } from '../_helpers/root-forms.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
@@ -247,5 +248,34 @@ describe('rankRecall re-rank stages', () => {
     expect(ids((await rank({ asOf: '2025-01-01T00:00:00.000Z' })).results)).toEqual(['mem_v1']);
     expect(ids((await rank({ asOf: '2026-01-01T00:00:00.000Z' })).results)).toEqual(['mem_v2']);
     expect(ids((await rank({ asOf: '2023-01-01T00:00:00.000Z' })).results)).toEqual([]);
+  });
+
+  it('salience re-sort keeps finite, infinite, and NaN reranker scores in total descending order', async () => {
+    put('mem_a', 'deploy deploy deploy deploy note');
+    put('mem_b', 'deploy deploy deploy note');
+    put('mem_c', 'deploy deploy note');
+    put('mem_d', 'deploy note');
+    const scorePool = [Number.POSITIVE_INFINITY, 10, 2, 0, Number.NEGATIVE_INFINITY];
+    const spec = both(int(0, 2), arr(pick(scorePool), 3, 3));
+    await forAll(0x6101, 20, spec, async ([nanPos, others]) => {
+      const scores = [...others.slice(0, nanPos), Number.NaN, ...others.slice(nanPos)];
+      const fn: RerankerFn = async (_q, items) =>
+        items.map((item, i) => ({
+          ...item,
+          rerankScore: scores[i]!,
+          preRerankRank: item.preRerankRank ?? 0,
+          postRerankRank: 0,
+        }));
+      const ranked = await rank({ reranker: { fn, topK: 4 }, salienceThreshold: 5 });
+      expect(ranked.results).toHaveLength(4);
+      for (let i = 1; i < ranked.results.length; i++) {
+        const prev = ranked.results[i - 1]!.score;
+        const curr = ranked.results[i]!.score;
+        if (!Number.isNaN(curr)) {
+          expect(Number.isNaN(prev)).toBe(false);
+          expect(prev).toBeGreaterThanOrEqual(curr);
+        }
+      }
+    });
   });
 });

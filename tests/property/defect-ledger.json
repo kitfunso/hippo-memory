@@ -328,7 +328,9 @@
         "#1177",
         "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/sessions-conformance.test.ts",
+      "plant": "tests/property/plants/D-0033.patch"
     },
     {
       "id": "D-0034",
@@ -427,7 +429,9 @@
         "#1054",
         "CHANGELOG 3.0.0 Fixed: A graph hop over more than 400 entities now returns at most `limit` relations in total, newest first, not `limit` for each batch of 400."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/graph-reads-conformance.test.ts",
+      "plant": "tests/property/plants/D-0042.patch"
     },
     {
       "id": "D-0043",
@@ -465,7 +469,9 @@
         "#937",
         "CHANGELOG 3.0.0 Security: A member key can only write memories under its own owner."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/remember-owner-caller.server.test.ts",
+      "plant": "tests/property/plants/D-0046.patch"
     },
     {
       "id": "D-0047",
@@ -522,7 +528,9 @@
         "#838",
         "CHANGELOG 2.0.0 Fixed: Resolving a conflict no longer fails when a memory's conflict list is damaged; the other side is still cleaned."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/resolve-conflict.test.ts",
+      "plant": "tests/property/plants/D-0052.patch"
     },
     {
       "id": "D-0053",
@@ -604,7 +612,9 @@
         "#660",
         "CHANGELOG 1.70.0 Fixed: Recall order no longer depends on arrival order when a score is infinite or not a number."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/rank-recall.test.ts",
+      "plant": "tests/property/plants/D-0061.patch"
     },
     {
       "id": "D-0062",
@@ -620,7 +630,9 @@
         "#523",
         "CHANGELOG 1.66.0 Fixed: `decodeVector` no longer throws on a Node `Buffer` that starts at an odd byte offset."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+      "plant": "tests/property/plants/D-0063.patch"
     },
     {
       "id": "D-0064",
@@ -691,7 +703,8 @@
         "#475",
         "CHANGELOG 1.63.0 Fixed: A memory queued twice for a dormant move binds one value per placeholder."
       ],
-      "state": "listed"
+      "state": "notabug",
+      "reason": "The old code bound fewer values than its IN list had placeholders. node:sqlite binds a missing value as NULL, and `id IN (a, NULL)` selects the same rows, so the fix changed no behaviour: a property with the old code put back stays green."
     },
     {
       "id": "D-0071",

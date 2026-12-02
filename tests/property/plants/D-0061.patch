@@ -1,0 +1,15 @@
+diff --git a/src/base/rank/compare.ts b/src/base/rank/compare.ts
+index a713a9e04..eb57eba7f 100644
+--- a/src/base/rank/compare.ts
++++ b/src/base/rank/compare.ts
+@@ -80,9 +80,7 @@ export function compareScoredResults(a: ScoredEntryLike, b: ScoredEntryLike): nu
+  * any NaN, subtract to NaN, which a sort reads as a tie.
+  */
+ export function compareScoresDesc(a: number, b: number): number {
+-  if (a > b) return -1;
+-  if (a < b) return 1;
+-  return Number(Number.isNaN(a)) - Number(Number.isNaN(b));
++  return b - a;
+ }
+ 
+ /**

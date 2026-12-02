@@ -9,6 +9,7 @@ import { conflictResolve } from '../../src/api/index.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../src/base/errors/api-errors.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { forAll, just, map, oneOf, str } from '../_helpers/property.js';
 import { replaceDetectedConflicts, listMemoryConflicts } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
@@ -113,6 +114,29 @@ describe('resolveConflict', () => {
 
     expect(readEntry(tmpDir, bId)!.conflictsWith).not.toContain(aId);
     expect(readEntry(tmpDir, aId)!.conflictsWith).toEqual([]);
+  });
+
+  it('resolves cleanly when a side holds arbitrary corrupt or non-array conflicts_with_json', async () => {
+    const corrupt = oneOf([
+      just('{not json'),
+      just('[1, 2'),
+      just('{}'),
+      just('42'),
+      just('"oops"'),
+      map(str('{[":,x', 1, 8), (s) => (s === '[]' || s === '""' ? '{' : s)),
+    ]);
+    await forAll(0x5201, 15, corrupt, async (rawJson) => {
+      const { aId, bId, conflictId } = await seedConflict();
+      const db = openHippoDb(tmpDir);
+      try {
+        db.prepare('UPDATE memories SET conflicts_with_json = ? WHERE id = ?').run(rawJson, aId);
+      } finally {
+        closeHippoDb(db);
+      }
+      await expect(resolve(conflictId, aId)).resolves.toEqual({ conflictId, keptId: aId, loserId: bId });
+      expect(readEntry(tmpDir, bId)!.conflictsWith).not.toContain(aId);
+      expect(readEntry(tmpDir, aId)!.conflictsWith).toEqual([]);
+    });
   });
 
   it('answers not-found for an unknown conflict id from one read by id, with no list read', async () => {
