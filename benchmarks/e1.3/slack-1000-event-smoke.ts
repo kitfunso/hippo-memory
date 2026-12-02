@@ -18,6 +18,7 @@ import { ingestMessage } from '../../src/entry/eval-scripts.js';
 import { loadAllEntries } from '../../src/entry/testing.js';
 import { adminActor } from '../../src/api/index.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import type { RequestStores } from '../../src/db/request-stores.js';
 import { loadConfig } from '../../src/host/config-file.js';
 
@@ -41,7 +42,7 @@ export async function runSlackSmoke(opts: SmokeOptions): Promise<SmokeResult> {
     hippoRoot: opts.hippoRoot,
     tenantId: 'default',
     actor: adminActor('connector:slack'),
-    store: sqliteStore(opts.hippoRoot, { session: opts.session }),
+    store: sqliteStore(opts.hippoRoot, { session: opts.session, globalRoot: hippoHomeDir() }),
     config: loadConfig(opts.hippoRoot),
   };
   const start = Date.now();

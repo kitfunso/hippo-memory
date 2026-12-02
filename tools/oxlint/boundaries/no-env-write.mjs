@@ -19,14 +19,13 @@ const isEnv = (node) => node?.type === 'MemberExpression' && isDotted(node, 'env
  */
 const isEnvMember = (node) => node?.type === 'MemberExpression' && isEnv(node.object);
 
-/** Bars a test from writing process.env: vi.stubEnv with vi.unstubAllEnvs in afterEach restores
- * what vitest.config.ts set, so one test cannot leak env into the next. */
 export const noEnvWriteRule = defineRule({
   meta: {
     type: 'problem',
     docs: { description: 'Disallow writing process.env by hand in a test.' },
     messages: {
-      write: 'Set env with vi.stubEnv(name, value) or vi.stubEnv(name, undefined), and call vi.unstubAllEnvs() in afterEach.',
+      write:
+        'Set env with vi.stubEnv(name, value) or vi.stubEnv(name, undefined) in a test or beforeEach. tests/_unstub-envs.ts restores it after every test; a stub made once needs restubBeforeEach(name).',
     },
   },
   createOnce(context) {

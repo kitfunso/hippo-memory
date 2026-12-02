@@ -1,6 +1,6 @@
 // An untrusted row reaches the prompt hook framed as data: connector text always, and a member key's flagged row in
 // a shared scope, held first where the store reviews. An admin's row and a member's personal row are not checked.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -43,10 +43,6 @@ beforeEach(() => {
   initTestStore(store);
   initTestStore(global);
   vi.stubEnv('HIPPO_HOME', global);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 async function hookText(prompt: string): Promise<string> {

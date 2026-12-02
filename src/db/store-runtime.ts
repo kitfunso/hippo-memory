@@ -65,7 +65,6 @@ export interface StoreRuntimeOptions {
   /** Every connection opened under the runtime refuses writes once its schema is settled. */
   readonly readOnly?: boolean;
   readonly sealed?: boolean;
-  readonly globalRoot?: string | undefined;
 }
 
 export class StoreRuntime {
@@ -73,7 +72,6 @@ export class StoreRuntime {
   readonly held = new HeldWrites();
   readonly readOnly: boolean;
   readonly sealed: boolean;
-  readonly globalRoot: string | undefined;
   readonly #settled = new Map<string, Set<string>>();
   readonly #open = new Set<OpenSession>();
   readonly #idle = new Map<string, DatabaseSyncLike[]>();
@@ -85,7 +83,6 @@ export class StoreRuntime {
   constructor(opts: StoreRuntimeOptions = {}) {
     this.sealed = opts.sealed === true;
     this.readOnly = opts.readOnly === true || this.sealed;
-    this.globalRoot = opts.globalRoot;
   }
 
   /** Whether `step` has run to its end on the store at `key`. */

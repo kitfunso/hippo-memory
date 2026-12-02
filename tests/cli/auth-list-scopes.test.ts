@@ -1,14 +1,10 @@
 // `hippo auth list` prints each key's grants in a last `scopes` column, so an operator sees who reads what.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { handleAuth } from '../../src/surface/cli/auth.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('hippo auth list scopes column', () => {
   let home: string;

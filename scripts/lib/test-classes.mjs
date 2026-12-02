@@ -40,16 +40,6 @@ export const STARTS_A_CHILD = /\bchild_process\b/;
 /** The worker store and the dashboard start their threads inside src, so a test that builds one never names the thread module. */
 export const STARTS_A_SERVER = /\bworker_threads\b|\bserve\(|\bserveDashboard\(|\bworkerSqliteStore\(/;
 
-/**
- * The project a test file's name puts it in.
- * @param {string} file
- * @returns {'process' | 'server' | 'slow' | 'unit'}
- */
-export function projectOfName(file) {
-  const m = /\.(process|server|slow)\.test\.(ts|mjs)$/.exec(file);
-  return m ? /** @type {'process' | 'server' | 'slow'} */ (m[1]) : 'unit';
-}
-
 const OWN_TIMEOUT = /\}, *(\d[\d_]*)\)|\btestTimeout: *(\d[\d_]*)/g;
 
 /**

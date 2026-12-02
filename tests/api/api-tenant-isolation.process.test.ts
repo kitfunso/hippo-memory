@@ -1,7 +1,7 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { rmSync } from 'node:fs';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
@@ -39,7 +39,6 @@ describe('api tenant isolation', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(globalHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
@@ -238,7 +237,6 @@ describe('authCreate HTTP body.tenantId ignored', () => {
 
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(globalHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });

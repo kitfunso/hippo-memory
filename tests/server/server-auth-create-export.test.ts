@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { authCreate, authCreateHookKey, ForbiddenError, type Context } from '../../src/server.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { sqliteStore, StoreBusyError, type HippoStore } from '../../src/entry/store-kit.js';
 import { validateApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -67,8 +67,22 @@ describe('hippo-memory/server exports authCreate and authCreateHookKey', () => {
       actor: { subject: 'addon:install', role: 'admin', hostAdmin: true },
     };
     await expect(authCreateHookKey(ctx, { label: 'prompt-hook' })).rejects.toBeInstanceOf(StoreNotPortedError);
+    await expect(authCreateHookKey(ctx, { label: 'bad-ttl', ttlDays: -1 })).rejects.toBeInstanceOf(StoreNotPortedError);
     expect(await listApiKeys({ tenantId: 'acme', active: false })).toEqual([]);
     await expect(authCreate(ctx, { label: 'plain', role: 'member' })).resolves.toMatchObject({ role: 'member' });
+  });
+
+  it('refuses a member a prompt hook key as forbidden before it asks whether the store can keep one', async () => {
+    const root = makeRoot('server-hook-key-member-first', { init: false });
+    const sqlite = sqliteStore(root);
+    const { changeApiKey, listApiKeys } = sqlite.keyWrites;
+    const ctx: Context = {
+      store: { ...sqlite, keyWrites: { changeApiKey, listApiKeys } },
+      config: loadConfig(root),
+      tenantId: 'acme',
+      actor: { subject: 'member-key', role: 'member' },
+    };
+    await expect(authCreateHookKey(ctx, { label: 'prompt-hook' })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refuses an audience key with no audience or another one before it writes', async () => {

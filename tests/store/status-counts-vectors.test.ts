@@ -1,5 +1,5 @@
 // `hippo status` counts stored vectors from ids and one blob length; it must never decode a vector.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { calculateStrength, confidenceFacets, createMemory } from '../../src/entry/memory.js';
@@ -63,10 +63,6 @@ async function status(): Promise<string[]> {
 
 beforeEach(() => {
   ({ base: home, root } = makeStore('status-vec'));
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('storedVectorSummary', () => {

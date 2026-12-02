@@ -13,15 +13,11 @@ import { rankRecall, type RankRecallOptions } from '../../src/api/recall/pipelin
 import { BUDGET_RANKED } from '../../src/api/recall/profiles.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { saveEmbeddingIndex } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const TENANT = 'default';
 const CUT = '2026-06-01T00:00:00.000Z';

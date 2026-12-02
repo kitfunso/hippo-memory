@@ -16,10 +16,6 @@ import { DAY_MS } from '../../src/base/util/time.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalSwitches } from '../../src/infra/eval-switches.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const BASE = Date.UTC(2026, 5, 1);
 const HALF_LIVES = [0, 0.5, 1, 3, 7, 14, 30, 90, 365];
 const BAD_DATES = ['', 'not-a-date', '2026-13-45T99:00:00Z'];

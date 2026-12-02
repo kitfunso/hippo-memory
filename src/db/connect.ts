@@ -30,6 +30,10 @@ export interface StoreAt {
   readonly runtime: StoreRuntime | undefined;
 }
 
+export interface OpenAt extends StoreAt {
+  readonly globalRoot: string;
+}
+
 /** Runs `step` on the store unless it already ran to the end under the store's runtime; a throw
  * leaves it due, and with no runtime it always runs. */
 export function oncePerStore(
@@ -119,8 +123,8 @@ export function reproveStoreSchema({ hippoRoot, runtime }: StoreAt): void {
 // Once the runtime has proven a store's schema, a new connection re-reads only the two version
 // stamps and the binary floor: a migration by another process moves a stamp and sends the open down
 // the full path.
-function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): OpenFacts | null {
-  const { hippoRoot, runtime } = at;
+function settleSchema(db: DatabaseSyncLike, at: OpenAt, busyWaitMs: number): OpenFacts | null {
+  const { hippoRoot, runtime, globalRoot } = at;
   if (runtime?.hasRun(storeKey(hippoRoot), SCHEMA_STEP)) {
     const settled = settledStoreFacts(db);
     if (settled) {
@@ -129,7 +133,7 @@ function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): Op
       return settled;
     }
   }
-  const facts = runMigrations(db, { hippoRoot, globalRoot: runtime?.globalRoot }, busyWaitMs);
+  const facts = runMigrations(db, { hippoRoot, globalRoot }, busyWaitMs);
   oncePerStore(at, SCHEMA_STEP, () => undefined);
   return facts;
 }
@@ -197,6 +201,23 @@ interface FileStamp {
   readonly ino: bigint;
 }
 
+const HEADER_SQL =
+  'SELECT * FROM pragma_schema_version, pragma_user_version, pragma_page_count, ' +
+  'pragma_freelist_count, pragma_application_id';
+
+function headerOn(db: DatabaseSyncLike): string {
+  return JSON.stringify(db.prepare(HEADER_SQL).get());
+}
+
+function headerOf(file: string): string {
+  const db = new DatabaseSync(immutableFileUri(file), { readOnly: true });
+  try {
+    return headerOn(db);
+  } finally {
+    db.close();
+  }
+}
+
 function stampOf(file: string): FileStamp | undefined {
   const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
   if (stat === undefined) return undefined;
@@ -219,11 +240,20 @@ function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
 }
 
+function sameHeader(file: string, before: FileStamp, header: string): SnapshotCheck {
+  return () => {
+    try {
+      return headerOf(file) === header;
+    } catch (err) {
+      if (sameStamp(before, stampOf(file))) throw err;
+      return false;
+    }
+  };
+}
+
 const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
 
-/** The URI SQLite opens `file` by as immutable; SQLite refuses a URI authority, so a UNC share's
- * server goes in the path. */
-export function immutableFileUri(file: string): string {
+function immutableFileUri(file: string): string {
   const server = process.platform === 'win32' ? UNC_SERVER.exec(file)?.[1] : undefined;
   const share = server === undefined ? '' : `//${encodeURIComponent(server)}`;
   return `file://${share}${pathToFileURL(file).pathname}?immutable=1`;
@@ -238,6 +268,7 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
   if (!live) runtime.noteSnapshot(heldStill(file, before));
   const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
+    if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
     db.exec(READER_MMAP);
@@ -279,7 +310,7 @@ export interface OpenedDb {
  * it is due; the caller owns and closes it. `busyWaitMs` is the default lock wait when unset. An
  * open with no session takes this path; a session's first open on a store does too.
  */
-export function connectWithFacts(at: StoreAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
+export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
   const { hippoRoot } = at;
   const readOnly = at.runtime?.readOnly === true;
   const settled = readOnly ? readOnlyStore(at, busyWaitMs) : null;

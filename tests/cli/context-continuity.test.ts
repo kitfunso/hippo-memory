@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'node:path';
 import { handleContext } from '../../src/surface/cli/context.js';
 import { withHookStdin } from '../_helpers/hook-stdin.js';
@@ -17,10 +17,6 @@ beforeEach(() => {
   // The caller's session comes from the payload alone, never from the host running this suite.
   vi.stubEnv('HIPPO_SESSION_ID', '');
   vi.stubEnv('CLAUDE_CODE_SESSION_ID', '');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** `hippo context` run in this process against the temp store; a non-zero exit fails the test as a spawn would. */

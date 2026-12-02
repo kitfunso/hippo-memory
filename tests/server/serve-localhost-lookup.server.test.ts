@@ -8,7 +8,6 @@ import { makeStore } from '../_helpers/make-root.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 const answering =

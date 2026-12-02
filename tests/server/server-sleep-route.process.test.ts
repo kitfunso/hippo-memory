@@ -54,7 +54,6 @@ describe('POST /v1/sleep', () => {
     await handle.stop();
     rmSync(home, { recursive: true, force: true });
     rmSync(globalHome, { recursive: true, force: true });
-    vi.unstubAllEnvs();
   });
 
   it.skipIf(needsHippoDb('sleep'))('empty body returns SleepResult (200)', async () => {
@@ -380,7 +379,6 @@ describe("the sleep child's end", () => {
     vi.restoreAllMocks();
     syncBuiltinESMExports();
     vi.useRealTimers();
-    vi.unstubAllEnvs();
   });
 
   it.each([true, false])('sends the child a job with shared %s when the request reach says so', async (shared) => {

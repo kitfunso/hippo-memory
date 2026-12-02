@@ -26,7 +26,7 @@ import {
 import { WRITE_BUDGET, type WriteBudget } from '../../src/base/util/write-budget.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { objectsAt } from '../_helpers/objects-at.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { deleteEntry, loadNeighborRelations, loadEntities, loadRelations } from '../_helpers/root-forms.js';
 import { copyTree } from '../_helpers/copy-tree.js';

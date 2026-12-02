@@ -8,7 +8,7 @@ import { anthropicLlm } from './anthropic-llm.js';
 import { readLlmChoice } from './llm-route.js';
 import { openAiChatLlm } from './openai-chat-llm.js';
 import { resolveEmbeddingProvider } from './embedding-provider.js';
-import { createHost, type Host } from '../host/host.js';
+import type { Host } from '../host/host.js';
 import { currentMachine } from './machine.js';
 import { realRerankers } from './rerankers/index.js';
 import { readApiCalls } from './transcript-calls.js';
@@ -52,9 +52,9 @@ function realInfra({ reranker, failureNotices }: RootKept, host: Host): InfraPor
 /** A root's infra source: its rerankers are built on the first Context and kept, never once per
  * request, and its `host` keeps the project walks for the root's life. */
 export function rootInfra(
-  host: Host = createHost(),
+  host: () => Host,
   failureNotices = new FailureNotices(),
 ): () => InfraPorts {
   let rerankers: RerankerLookup | undefined;
-  return () => realInfra({ reranker: (rerankers ??= realRerankers()), failureNotices }, host);
+  return () => realInfra({ reranker: (rerankers ??= realRerankers()), failureNotices }, host());
 }

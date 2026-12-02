@@ -12,12 +12,12 @@ import { log, type LogFields } from '../../src/base/util/log.js';
 import type { AddonCall, AuthResolver, ServeOptions, ServerHandle } from '../../src/server.js';
 import {
   type CallOptions,
-  createSqliteExecutor,
   type ExecutorOptions,
   type SqliteExecutor,
 } from '../../src/store/sqlite/runtime/executor.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { storeForRequest, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
+import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
@@ -42,7 +42,6 @@ const cleanups: Cleanup[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   for (const undo of cleanups.splice(0).reverse()) await undo();
-  vi.unstubAllEnvs();
 });
 
 const newRoot = (): string => makeRoot('store-deadlines');
@@ -75,6 +74,7 @@ function watched(inner: SqliteExecutor) {
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
   const sent = (op: string, times: number): Promise<void> =>
@@ -89,7 +89,7 @@ function watched(inner: SqliteExecutor) {
 }
 
 /** A worker-backed store whose threads wait on a lock for as long as the test holds it. */
-function patientStore(root: string, opts: ExecutorOptions = {}) {
+function patientStore(root: string, opts: Omit<ExecutorOptions, 'globalRoot'> = {}) {
   const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
   return { sent, store: workerSqliteStore(root, executor) };
 }

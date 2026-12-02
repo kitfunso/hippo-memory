@@ -608,29 +608,51 @@ describe('write rights on a team row', () => {
   });
 });
 
-describe('a forget by id from any member key on any rows', () => {
-  const answer = (outcome: Outcome<unknown>): string =>
-    'error' in outcome ? outcome.error.split(':')[0]! : 'forgotten';
+describe('a write by id from any member key on any rows', () => {
+  type Verb = 'forget' | 'archiveRaw' | 'setPinned' | 'supersede';
+  const VERBS: readonly Verb[] = ['forget', 'archiveRaw', 'setPinned', 'supersede'];
+  const answer = (outcome: Outcome<void>): string => ('error' in outcome ? outcome.error.split(':')[0]! : 'changed');
   const throwAny = (side: Side): void => {
     for (const outcome of side.outcomes) if ('error' in outcome) throw new Error(outcome.error);
   };
+  let made = 0;
+  const rowFor = (verb: Verb, extra: Parameters<typeof createMemory>[1]): MemoryEntry =>
+    fresh(`written row ${made++}`, verb === 'archiveRaw' ? { ...extra, kind: 'raw' } : extra);
+  const write = async (g: Parameters<Call>[0], verb: Verb, at: ReturnType<typeof target>): Promise<void> => {
+    if (verb === 'archiveRaw') await g.archiveRaw({ ...at, reason: 'r' });
+    else if (verb === 'setPinned') await g.setPinned({ ...at, pinned: true });
+    else if (verb === 'supersede') await g.supersede({ ...at, oldId: at.id, successor: fresh(`successor ${made++}`) });
+    else await g.forget(at);
+  };
 
   it('answers missing on exactly the rows the key may not read, whatever their scope and its grants', async () => {
-    const scopes = [null, 'slack:private:Cops', 'slack:private:Cother', ALICE, 'personal:private:carol'];
-    const draws = both(arr(pick(scopes), 1, 4), both(pick([[], ['slack:private:Cops']]), pick([null, ALICE])));
-    let made = 0;
+    const QUARANTINE = 'quarantine:private:slack';
+    const MIXED = 'Slack:PRIVATE:Cops';
+    const scopes = [
+      [null, 'open'],
+      ['slack:private:Cops', 'restricted'],
+      ['slack:private:Cother', 'restricted'],
+      [QUARANTINE, 'restricted'],
+      [MIXED, 'restricted'],
+      [ALICE, 'personal'],
+      ['personal:private:carol', 'personal'],
+    ] as const;
+    const grantSets = [[], ['slack:private:Cops'], [QUARANTINE, MIXED]];
+    const draws = both(arr(both(pick(scopes), pick(VERBS)), 1, 4), both(pick(grantSets), pick([null, ALICE])));
     const side = await conforms([
       async (g) => {
-        await forAll(0x1003, 25, draws, async ([rowScopes, [grants, ownScope]]) => {
+        await forAll(0x1003, 25, draws, async ([rowDraws, [grants, ownScope]]) => {
           const reader: Reader = { role: 'member', grants, owner: BOB };
-          for (const scope of rowScopes) {
-            const entry = fresh(`reach row ${made++}`, { scope, owner: BOB });
+          for (const [[scope, reach], verb] of rowDraws) {
+            const entry = rowFor(verb, { scope, owner: BOB });
             await g.writeEntry({ entry, actor: ACTOR });
-            const reads = scope?.startsWith('personal:')
-              ? scope === ownScope
-              : !scope?.startsWith('slack:private:') || grants.includes(scope);
-            const forgot = await outcomeOf(() => g.forget(target(entry.id, ownScope, TENANT_A, reader)));
-            expect({ answer: answer(forgot), scope }).toEqual({ answer: reads ? 'forgotten' : 'NotFoundError', scope });
+            const reads = reach === 'personal' ? scope === ownScope : reach === 'open' || grants.includes(scope!);
+            const done = await outcomeOf(() => write(g, verb, target(entry.id, ownScope, TENANT_A, reader)));
+            expect({ answer: answer(done), verb, scope }).toEqual({
+              answer: reads ? 'changed' : 'NotFoundError',
+              verb,
+              scope,
+            });
           }
         });
       },
@@ -640,18 +662,18 @@ describe('a forget by id from any member key on any rows', () => {
 
   it('changes a team row only for the member key that owns it, for any owners', async () => {
     const owners = [BOB, 'user:carol', undefined];
-    let made = 0;
     const side = await conforms([
       async (g) => {
-        await forAll(0x1060, 25, arr(both(pick(owners), pick(owners)), 1, 4), async (pairs) => {
-          for (const [rowOwner, keyOwner] of pairs) {
-            const entry = fresh(`team row ${made++}`, rowOwner ? { owner: rowOwner } : {});
+        await forAll(0x1060, 25, arr(both(both(pick(owners), pick(owners)), pick(VERBS)), 1, 4), async (draws) => {
+          for (const [[rowOwner, keyOwner], verb] of draws) {
+            const entry = rowFor(verb, rowOwner ? { owner: rowOwner } : {});
             await g.writeEntry({ entry, actor: ACTOR });
             const reader: Reader = keyOwner ? { role: 'member', owner: keyOwner } : { role: 'member' };
-            const forgot = await outcomeOf(() => g.forget(target(entry.id, null, TENANT_A, reader)));
+            const done = await outcomeOf(() => write(g, verb, target(entry.id, null, TENANT_A, reader)));
             const owns = keyOwner !== undefined && rowOwner === keyOwner;
-            expect({ answer: answer(forgot), rowOwner, keyOwner }).toEqual({
-              answer: owns ? 'forgotten' : 'ForbiddenError',
+            expect({ answer: answer(done), verb, rowOwner, keyOwner }).toEqual({
+              answer: owns ? 'changed' : 'ForbiddenError',
+              verb,
               rowOwner,
               keyOwner,
             });

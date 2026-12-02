@@ -9,7 +9,7 @@ import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { adminActor } from '../../src/api/index.js';
 import type { ServerHandle } from '../../src/server.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { isJsonObject, tryParseJson } from '../../src/base/util/json.js';
@@ -75,7 +75,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 describe('member keys read only their own tenant on the audit route', () => {
@@ -131,13 +130,11 @@ describe('host admin is unchanged', () => {
 });
 
 describe('hippo_learn needs a host admin', () => {
-  it('gives a member key a permission error over HTTP MCP', async () => {
-    const res = await mcpCall('hippo_learn', { days: 1 }, key('default', 'member'));
-    expect(res.error?.message).toContain('host admin');
-  });
-
-  it('gives a tenant admin a permission error over HTTP MCP', async () => {
-    const res = await mcpCall('hippo_learn', { days: 1 }, key('acme', 'admin'));
+  it.each([
+    ['gives a member key a permission error over HTTP MCP', 'default', 'member'],
+    ['gives a tenant admin a permission error over HTTP MCP', 'acme', 'admin'],
+  ] as const)('%s', async (_title, tenantId, role) => {
+    const res = await mcpCall('hippo_learn', { days: 1 }, key(tenantId, role));
     expect(res.error?.message).toContain('host admin');
   });
 

@@ -6,7 +6,8 @@ import { passesScopeFilterForRecall } from '../../src/base/scope/recall-scope.js
 import { scopeAdmitSql } from '../../src/store/sqlite/runtime/rule-sql.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 
 const OWN_A = 'personal:private:a';
 const SCOPES: ReadonlyArray<string | null> = [

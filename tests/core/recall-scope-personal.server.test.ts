@@ -1,5 +1,5 @@
 // Personal scopes answer to their owner alone, and an HttpError can carry Retry-After.
-import { afterAll, beforeAll, describe, expect, it, vi, afterEach } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { HttpError } from '../../src/base/errors/http-errors.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
@@ -19,10 +19,6 @@ import {
 import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const A_SCOPE = 'personal:private:a';
 const B_SCOPE = 'personal:private:b';

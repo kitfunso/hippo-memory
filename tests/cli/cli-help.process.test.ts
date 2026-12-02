@@ -15,6 +15,7 @@ import type { VerbRow } from '../../src/surface/cli/verb-row.js';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
 import { ownStderr } from '../_helpers/own-stderr.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 // Read from the dispatch table so a verb added later is covered without editing this file.
 const ROWS = Object.entries<VerbRow>(COMMANDS);
@@ -134,6 +135,8 @@ beforeAll(async () => {
   process.chdir(dirs.cwd);
   full = pick(await run(['--help']));
 });
+
+restubBeforeEach('HOME', 'USERPROFILE', 'HIPPO_HOME', 'HIPPO_SKIP_AUTO_INTEGRATIONS');
 
 afterAll(() => {
   process.chdir(savedCwd);

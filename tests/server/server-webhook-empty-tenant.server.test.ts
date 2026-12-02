@@ -1,13 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import type { ServerHandle } from '../../src/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const GH_SECRET = 'gh-secret';
 const SLACK_SECRET = 'slack-secret';

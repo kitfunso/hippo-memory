@@ -120,13 +120,16 @@ export function insertInto(db: DatabaseSyncLike, table: string, row: Row): Write
 export function updateOf(db: DatabaseSyncLike, table: string, row: Row, set: Row): Write {
   const where = whereKey(layoutOf(db, table), row);
   const names = [...set.keys()].map((name) => `"${name}" = ?`).join(', ');
-  const error = attempt(db, `UPDATE "${table}" SET ${names} WHERE ${where.sql}`, [...set.values(), ...where.values]);
-  return { error, landed: error === null && oneRowChanged(db) && present(db, table, row, set) };
+  const error = attempt(db, `UPDATE main."${table}" SET ${names} WHERE ${where.sql}`, [
+    ...set.values(),
+    ...where.values,
+  ]);
+  return { error, landed: error === null && oneRowChanged(db) && present(db, table, new Map([...row, ...set]), set) };
 }
 
 export function deleteOf(db: DatabaseSyncLike, table: string, row: Row): Write {
   const where = whereKey(layoutOf(db, table), row);
-  const error = attempt(db, `DELETE FROM "${table}" WHERE ${where.sql}`, where.values);
+  const error = attempt(db, `DELETE FROM main."${table}" WHERE ${where.sql}`, where.values);
   return { error, landed: error === null && oneRowChanged(db) && !present(db, table, row, new Map()) };
 }
 

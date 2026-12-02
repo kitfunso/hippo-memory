@@ -16,7 +16,6 @@ const tmp = (): string => {
 };
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   // Retries: a killed git's sleeping hook still holds its repo as cwd for a moment on Windows.
   for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 100 });
 });

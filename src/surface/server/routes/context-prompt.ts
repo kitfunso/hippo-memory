@@ -63,11 +63,33 @@ function hookHeaders(req: IncomingMessage): HookHeaders {
   };
 }
 
-function keyReader(opts: ResolvedServeOptions): HippoStore {
-  if (!opts.promptHook.builtInAuth) return opts.store;
+const sealedTurns = new WeakSet<IncomingMessage>();
+
+export function wasSealedTurn(req: IncomingMessage): boolean {
+  return sealedTurns.has(req);
+}
+
+function sealedTurn(req: IncomingMessage): boolean {
+  const spelled = flagSpelling(header(req, HEADER.readOnly));
+  return spelled === 'on' || spelled === 'unknown';
+}
+
+function sealedServer(opts: ResolvedServeOptions): boolean {
+  return opts.configAt(opts.promptHook.storeDir).runtime?.readOnly === true;
+}
+
+function keyReader(opts: ResolvedServeOptions, sealed: boolean): HippoStore {
+  const { builtInAuth, storeDir, storesAt } = opts.promptHook;
+  if (!builtInAuth) return opts.store;
   const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
-  return opts.promptHook.storesAt(opts.promptHook.storeDir, { deadline, signal: opts.signal })
-    .reader;
+  const stores = storesAt(storeDir, { deadline, signal: opts.signal });
+  return sealed ? stores.sealedReader : stores.reader;
+}
+
+export function sealPromptTurn(req: IncomingMessage, opts: ResolvedServeOptions): boolean {
+  const sealed = sealedTurn(req) || sealedServer(opts);
+  if (sealed) sealedTurns.add(req);
+  return sealed;
 }
 
 export async function promptHookCaller(
@@ -75,8 +97,9 @@ export async function promptHookCaller(
   opts: ResolvedServeOptions,
   label: string,
 ): Promise<Context> {
+  const sealed = sealPromptTurn(req, opts);
   if (!isLocalCaller(req)) throw new HttpError(403, `${label} is loopback-only`);
-  return buildContextWithAuth(req, { ...opts, store: keyReader(opts) }, 'prompt-hook');
+  return buildContextWithAuth(req, { ...opts, store: keyReader(opts, sealed) }, 'prompt-hook');
 }
 
 interface HookScope {
@@ -168,13 +191,16 @@ async function hookTurnText(
   if (!isJsonString(cwd) || cwd.trim() === '') {
     throw new HttpError(400, 'the hook payload names no cwd');
   }
-  const target = hookTarget(cwd, opts.promptHook.storeDir, opts.promptHook.globalRoot);
+  const { storeDir, globalRoot } = opts.promptHook;
+  const target = hookTarget(cwd, storeDir, globalRoot, headers.readOnly || sealedServer(opts));
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
   const contextFor = hookContexts(scope);
   const hook = contextFor();
   if (hook.config.runtime?.readOnly === true) {
     await opts.promptHook.storesAt(target.root).sealedReader.readiness.ping();
+  } else {
+    await opts.promptHook.setUp(target.root);
   }
   return claudeHookTurn(hook, {
     stdinText,

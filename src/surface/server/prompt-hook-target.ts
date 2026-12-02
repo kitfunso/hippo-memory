@@ -1,13 +1,15 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HttpError } from '../../base/errors/http-errors.js';
+import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import {
-  listRegisteredWorkspaces,
+  type CorruptRegistry,
   normalizeWorkspace,
+  workspaceEntriesIn,
   workspaceRegistryPath,
+  workspaceRegistryText,
 } from '../../host/workspace-registry.js';
 
 export interface HookTarget {
@@ -16,8 +18,9 @@ export interface HookTarget {
 }
 
 interface ListedFolders {
-  readonly stamp: string;
-  readonly folders: ReadonlySet<string>;
+  readonly text: string | undefined;
+  readonly entries: readonly string[];
+  readonly byFolder: ReadonlyMap<string, readonly string[]>;
 }
 
 const UNLISTED_STORE =
@@ -25,27 +28,43 @@ const UNLISTED_STORE =
 
 const listedByRegistry = new Map<string, ListedFolders>();
 
-function registryStamp(registry: string): string {
-  const stat = fs.statSync(registry, { throwIfNoEntry: false });
-  return stat === undefined ? 'missing' : `${stat.mtimeMs}:${stat.size}`;
+const SEALED_CORRUPT =
+  'is not a workspace registry; a read-only prompt leaves it as it is, and the next normal prompt sets it aside';
+
+const refuseCorrupt: CorruptRegistry = (registryPath, err) => {
+  throw new HttpError(409, `${registryPath} ${SEALED_CORRUPT}: ${errorMessage(err)}`);
+};
+
+function byFolderOf(entries: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  const byFolder = new Map<string, string[]>();
+  for (const entry of entries) {
+    const folder = normalizeWorkspace(entry);
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), entry]);
+  }
+  return byFolder;
 }
 
-function listedFolders(globalRoot: string): ReadonlySet<string> {
+function isListed(folder: string, globalRoot: string, sealed: boolean): boolean {
   const registry = workspaceRegistryPath(globalRoot);
-  const stamp = registryStamp(registry);
+  const text = workspaceRegistryText(registry);
   const known = listedByRegistry.get(registry);
-  if (known?.stamp === stamp) return known.folders;
-  const folders = new Set(listRegisteredWorkspaces(globalRoot));
-  listedByRegistry.set(registry, { stamp, folders });
-  return folders;
+  const fresh = known !== undefined && known.text === text ? known : undefined;
+  const named = fresh?.byFolder.get(folder) ?? [];
+  if (named.some((entry) => normalizeWorkspace(entry) === folder)) return true;
+  const onCorrupt = sealed ? refuseCorrupt : undefined;
+  const entries =
+    fresh?.entries ?? (text === undefined ? [] : workspaceEntriesIn(registry, text, onCorrupt));
+  if (entries === undefined) return false;
+  const byFolder = byFolderOf(entries);
+  listedByRegistry.set(registry, { text, entries, byFolder });
+  return byFolder.has(folder);
 }
 
-function listedStore(storeDir: string, globalRoot: string): string {
+function listedStore(storeDir: string, globalRoot: string, sealed: boolean): string {
   const real = realpathOrResolve(storeDir);
   const folder = path.dirname(real);
-  const listed =
-    path.basename(real) === HIPPO_DIR && listedFolders(globalRoot).has(normalizeWorkspace(folder));
-  if (listed) return real;
+  const storeFolder = real === realpathOrResolve(path.join(folder, HIPPO_DIR));
+  if (storeFolder && isListed(normalizeWorkspace(folder), globalRoot, sealed)) return real;
   throw new HttpError(409, `${folder} ${UNLISTED_STORE}`);
 }
 
@@ -59,13 +78,18 @@ function servedProject(project: string | null, servedDir: string, globalRoot: st
   throw new HttpError(403, `${OTHER_FOLDER} ${servedDir}`);
 }
 
-export function hookTarget(cwd: string, servedDir: string, globalRoot: string): HookTarget | null {
+export function hookTarget(
+  cwd: string,
+  servedDir: string,
+  globalRoot: string,
+  sealed: boolean,
+): HookTarget | null {
   const found = findHippoStoreDir(cwd);
   const project =
     found !== null && isInitialized(found) && realpathOrResolve(found) !== globalRoot
       ? found
       : null;
   if (servedDir !== globalRoot) return servedProject(project, servedDir, globalRoot);
-  if (project !== null) return { root: listedStore(project, globalRoot), globalRoot };
+  if (project !== null) return { root: listedStore(project, globalRoot, sealed), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

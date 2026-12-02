@@ -15,7 +15,7 @@ import {
   pruneConsolidationRuns,
   type DbGrant,
 } from '../../../db/index.js';
-import type { StoreAt } from '../../../db/connect.js';
+import type { OpenAt } from '../../../db/connect.js';
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { type HippoIndex } from './rows.js';
@@ -40,7 +40,7 @@ export interface StoreModel {
 /** The folder a store keeps its mirror files in, beside hippo.db, with the model its root opened
  * it with; an adapter hands it on and never reads it. `host` keeps the folder's project walk and
  * shared flag for the store's life. */
-export interface StoreFiles extends StoreModel, StoreAt {
+export interface StoreFiles extends StoreModel, OpenAt {
   readonly host: Host;
   /** What each open of the store passes: its grant and its lock wait. */
   readonly opens: GrantedOpens;

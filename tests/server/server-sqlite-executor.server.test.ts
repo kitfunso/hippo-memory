@@ -6,9 +6,8 @@ import { log } from '../../src/base/util/log.js';
 import type { ServerHandle } from '../../src/server.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
-import { createSqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
 import {
   auditFailures,
   auditRows,
@@ -31,10 +30,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const SAVE = 'objects.saveObject';
 

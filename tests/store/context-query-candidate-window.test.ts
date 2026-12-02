@@ -1,6 +1,6 @@
 // P7 gate: contextGet with a query ranks recall's FTS candidate window from each store, never the whole store.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
@@ -95,8 +95,6 @@ afterAll(() => {
   rmSync(local, { recursive: true, force: true });
   rmSync(global, { recursive: true, force: true });
 });
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe('contextGet with a query reads the FTS candidate window', () => {
   it('ranks at most the window from a local store of many windows', async () => {

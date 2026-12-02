@@ -73,19 +73,19 @@ export class DashboardListenError extends Error {
  * the store's workers. */
 function servingFor(
   opts: DashboardOptions,
-  { store, storeFor, host }: ServerRuntime,
+  { store, storeFor, host, globalRoot }: ServerRuntime,
 ): DashboardServing {
   const { hippoRoot, tenantId } = opts;
   const clock = evalClock();
   const now = opts.now ?? ((): number => clock().getTime());
   const configAt = configReader(envRuntimeSettings);
-  const infra = rootInfra(host);
+  const infra = rootInfra(() => host);
   // Proved once, so a store without the Board's groups refuses at start, never on a request.
   const dashboardStore = requireGroups(store, DASHBOARD_GROUPS);
   return {
     access: { token: opts.token, port: opts.port, tickets: dashboardTickets() },
     reader: startDashboardReader(
-      { hippoRoot, tenantId },
+      { hippoRoot, tenantId, globalRoot },
       { now, cacheClock: opts.cacheClock ?? Date.now },
     ),
     context: (limits) => ({

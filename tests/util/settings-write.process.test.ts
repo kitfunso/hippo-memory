@@ -22,7 +22,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   env.cleanup();
-  vi.unstubAllEnvs();
 });
 
 function seed(): string {
@@ -189,6 +188,38 @@ describe('a rename the platform refuses (a bind-mounted file, a mount point)', (
     expect(fs.readFileSync(file, 'utf8')).toBe('{"theme":"dark"}');
     expect(fs.readdirSync(path.dirname(file))).toEqual(['settings.json']);
   });
+
+  it('removes the temp file when writing it fails, and writes the settings in place instead', () => {
+    const file = seed();
+    const open = fs.openSync.bind(fs);
+    const write = fs.writeFileSync.bind(fs);
+    const created: string[] = [];
+    let tempFd = -1;
+    vi.spyOn(fs, 'openSync').mockImplementation((target, flags, mode) => {
+      const fd = open(target, flags, mode);
+      if (String(target).endsWith('.tmp')) {
+        created.push(String(target));
+        tempFd = fd;
+      }
+      return fd;
+    });
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((dest, data, options) => {
+      if (dest === tempFd) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      write(dest, data, options);
+    });
+    syncBuiltinESMExports();
+
+    try {
+      expect(installJsonHooks('claude-code').installedSessionEnd).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    }
+
+    expect(created.length).toBeGreaterThan(0);
+    expect(created.filter((tmp) => fs.existsSync(tmp))).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.SessionEnd).toHaveLength(1);
+  });
 });
 
 describe.skipIf(ROOT)('a read-only settings.json', () => {
@@ -206,18 +237,6 @@ describe.skipIf(ROOT)('a read-only settings.json', () => {
 
     expect(fs.readFileSync(file, 'utf8')).toBe('{"theme":"dark"}');
     expect(fs.readdirSync(path.dirname(file))).toEqual(['settings.json']);
-  });
-
-  // A write that dies half way leaves its temp file; a stale read-only one at the temp name makes the temp write fail, so the file is written in place.
-  it('removes the temp file when writing it fails, and writes the settings in place instead', () => {
-    const file = seed();
-    const tmp = `${fs.realpathSync(file)}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, 'stale', { mode: 0o444 });
-
-    expect(installJsonHooks('claude-code').installedSessionEnd).toBe(true);
-
-    expect(fs.existsSync(tmp)).toBe(false);
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.SessionEnd).toHaveLength(1);
   });
 });
 

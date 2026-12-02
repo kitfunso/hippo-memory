@@ -1,5 +1,5 @@
 // Real homes are never read: the process's homes and tool variables point at canaries, the injected machine at a clean tree.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,14 +27,19 @@ const WORKER = `
 const [, , syncUrl, mode, root, cleanHome, storeless] = process.argv;
 const { importForStore, importAtSessionEnd } = await import(syncUrl);
 const { currentMachine } = await import(new URL('../infra/machine.js', syncUrl).href);
+const { createHost } = await import(new URL('../host/host.js', syncUrl).href);
+const { hippoHomeDir } = await import(new URL('../host/agent-homes.js', syncUrl).href);
 const { homedir } = await import('node:os');
 const { loadConfig } = await import(new URL('../host/config-file.js', syncUrl).href);
 const { sqliteImportStores } = await import(new URL('../store/sqlite/maintenance/agent-import-stores.js', syncUrl).href);
 const { evalNow } = await import(new URL('../infra/eval-switches.js', syncUrl).href);
-const machine = mode === 'negative' ? { ...currentMachine(), home: cleanHome, env: {} }
-  : mode === 'env' ? currentMachine() : { ...currentMachine(), home: homedir(), env: {} };
-const warnings = [...(await importForStore(root, { configAt: loadConfig, tenantId: 'default', stores: sqliteImportStores({}), machine, run: { clock: evalNow } })).warnings];
-if (mode === 'negative') warnings.push(...(await importAtSessionEnd(storeless, undefined, { configAt: loadConfig, tenantId: 'default', stores: sqliteImportStores({}), machine, run: { clock: evalNow } })).warnings);
+const globalRoot = hippoHomeDir();
+const here = currentMachine(createHost(globalRoot));
+const machine = mode === 'negative' ? { ...here, home: cleanHome, env: {} }
+  : mode === 'env' ? here : { ...here, home: homedir(), env: {} };
+const stores = sqliteImportStores({ globalRoot });
+const warnings = [...(await importForStore(root, { configAt: loadConfig, tenantId: 'default', stores, machine, run: { clock: evalNow } })).warnings];
+if (mode === 'negative') warnings.push(...(await importAtSessionEnd(storeless, undefined, { configAt: loadConfig, tenantId: 'default', stores, machine, run: { clock: evalNow } })).warnings);
 process.stdout.write(JSON.stringify({ warnings }));
 `;
 const CLEAN_PROJECT = 'Clean project note for the injected machine.';
@@ -224,7 +229,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 describe('agent memory sync: real homes are never read', () => {

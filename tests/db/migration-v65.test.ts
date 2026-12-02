@@ -10,7 +10,7 @@ import {
 import { v65 } from '../../src/db/migrations/v65.js';
 import type { QueryAuditOptions } from '../../src/base/ports/store/audit.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
-import { initStore } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore } from '../_helpers/env-global-opens.js';
 import { recordStatements } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';

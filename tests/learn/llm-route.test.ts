@@ -1,15 +1,11 @@
 // Which model a process calls: the endpoint wins, a half-set or unsafe setting is refused and never falls back to Anthropic.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isPermanentFailure, type LlmReply } from '../../src/base/ports/llm.js';
 import { llmFromEnv } from '../../src/infra/ports.js';
 import { llmRoute } from '../../src/infra/llm-route.js';
 
 const BASE = 'http://127.0.0.1:9/v1';
 const ZEBRA = 'zebra-7731';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function recorder() {
   return vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] })));

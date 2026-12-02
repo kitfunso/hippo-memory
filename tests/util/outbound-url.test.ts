@@ -112,7 +112,6 @@ describe('HIPPO_LLM_RERANKER_URL', () => {
     vi.stubEnv('HIPPO_LLM_RERANKER_KEY', 'reranker-key');
   });
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

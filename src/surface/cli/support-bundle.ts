@@ -28,6 +28,7 @@ import { escapeRegex } from '../../base/util/escape.js';
 import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { TAIL_MAX_LINES } from '../../base/util/limits.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 export interface SupportBundleOptions extends DoctorOptions {
   readonly cwd: string;
@@ -150,7 +151,7 @@ async function buildStores(opts: SupportBundleOptions): Promise<JsonValue[]> {
   const projectDir = findHippoStoreDir(opts.cwd, { homeDir: opts.home });
   if (projectDir !== null) stores.push(await buildStoreEntry(opts, 'project', projectDir));
 
-  const globalDir = hippoHomeDir();
+  const globalDir = cliGlobalRoot();
   const alreadyListed = projectDir !== null && isGlobalStoreRoot(projectDir);
   if (isInitialized(globalDir) && !alreadyListed) {
     stores.push(await buildStoreEntry(opts, 'global', globalDir));
@@ -393,12 +394,9 @@ export async function buildSupportBundle(opts: SupportBundleOptions): Promise<Js
     env: listSetEnvNames(),
     logs: buildLogsSection(opts),
   };
-  // Store paths found from the working folder arrive resolved; the global root arrives as
-  // HIPPO_HOME was typed, and log lines often quote the temp folder, which usually sits under the
-  // home.
   const redacted = redactStrings(
     bundle,
-    buildHomePattern(opts.home, [hippoHomeDir(), os.tmpdir()]),
+    buildHomePattern(opts.home, [hippoHomeDir(), cliGlobalRoot(), os.tmpdir()]),
   );
   // SAFETY: the value built above is always a JsonObject; redactStrings preserves object shape.
   return redacted as JsonObject;

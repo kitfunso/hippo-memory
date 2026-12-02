@@ -14,7 +14,6 @@ import { configReader, type ConfigReader } from '../../host/config-file.js';
 import { autoSleepConsolidate, type AutoSleepRunner } from '../../api/sleep/auto-sleep.js';
 import { sleepWasRefused } from '../../api/sleep/one-sleep.js';
 import { rerankerWithClef } from '../../api/recall/rows.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import type { McpContext, McpHost } from '../mcp/protocol.js';
 import { allMcpTools } from '../mcp/request.js';
 import type { ImportFiles } from '../importers/core.js';
@@ -33,6 +32,9 @@ import {
   type StoreSession,
 } from '../open-store.js';
 import { cliRuntime } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
+import { hostOnRealPath, hostsByGlobal, type Host } from '../../host/host.js';
+import { currentMachine } from '../../infra/machine.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import {
   envClefSettings,
@@ -49,18 +51,23 @@ import {
   type CallerState,
 } from '../../api/callers.js';
 import { rootInfra } from '../../infra/ports.js';
-import { createHost } from '../../host/host.js';
 import { serverNearestAsk } from './server-nearest.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 import { DetachedSet } from '../../base/util/detached-set.js';
 
+const hostFor = hostsByGlobal();
+
+export function cliHost(): Host {
+  return hostFor(cliGlobalRoot());
+}
+
+export function cliMachine(): Machine {
+  return currentMachine(hostOnRealPath(cliGlobalRoot()));
+}
+
 /** The CLI process's config reader: the stdio MCP server lives as long as its host, so each call
  * parses an unchanged config.json once. */
 export const cliConfig: ConfigReader = configReader(envRuntimeSettings);
-
-/** The CLI process's Host: one command, or one stdio MCP loop, walks each folder and reads each
- * shared flag once. */
-const cliHost = createHost();
 
 /** The CLI process's outside services: one reranker registry for every command and stdio MCP
  * call it runs. */
@@ -83,6 +90,7 @@ function cliStoreOptions(session: StoreSession | undefined): StoreOptions {
     ...evalStoreRules(envLossAversionRatio()),
     runtime: session?.runtime ?? cliRuntime(),
     session,
+    globalRoot: cliGlobalRoot(),
   };
 }
 
@@ -133,7 +141,8 @@ export function cliImportBatch(hippoRoot: string): <T>(run: (files: ImportFiles)
 /** Creates the global store, or finishes one that was partly made: what a first share needs of
  * it. */
 export function cliInitGlobal(): void {
-  defaultImportFiles(hippoHomeDir()).ensure();
+  const globalRoot = cliGlobalRoot();
+  defaultImportFiles(globalRoot, { globalRoot }).ensure();
 }
 
 async function asCommand<T>(session: StoreSession, run: () => T | Promise<T>): Promise<T> {
@@ -203,7 +212,7 @@ function cliReach(
       hippoRoot,
       store,
       openGlobal: (root) => cliStore(root, session),
-      host: cliHost,
+      host: cliHost(),
     }),
     cliConfig,
     embedderFor,

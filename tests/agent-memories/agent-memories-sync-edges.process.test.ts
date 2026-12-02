@@ -1,5 +1,5 @@
 // Design 6's edge rows from the plan's Added list: supersede, restore, collapse, pin, refuse and the dormant lookups.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { forget, reject, dormantRestore, supersede } from '../../src/api/index.js';
@@ -29,7 +29,7 @@ import {
   type World,
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { objectsAt } from '../_helpers/objects-at.js';
@@ -50,7 +50,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const sync = (): Promise<ImportReport> =>

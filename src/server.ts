@@ -1,8 +1,6 @@
 import {
   type Actor,
   authCreate as authCreateIn,
-  authCreateHookKey as authCreateHookKeyIn,
-  type AuthCreateHookKeyOptions,
   type AuthCreateOptions,
   type AuthCreateResult,
   authCreateSelf as authCreateSelfIn,
@@ -12,6 +10,10 @@ import {
   type AuthRevokeResult,
   type EntryContext as Context,
 } from './api/index.js';
+import {
+  authCreateHookKey as authCreateHookKeyIn,
+  type AuthCreateHookKeyOptions,
+} from './api/auth/hook-key.js';
 import { withEntryInfra } from './surface/entry-infra.js';
 import type { ConnectorEntryContext as ConnectorCommandContext } from './surface/cli/connector-source.js';
 import {

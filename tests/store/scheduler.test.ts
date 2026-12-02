@@ -39,6 +39,19 @@ describe('scheduler', () => {
     expect(registryOf(globalRoot)).toEqual({ version: 1, workspaces: [norm(repoA), norm(repoB)].sort() });
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'keeps a backslash in a POSIX folder name, so two folders stay two workspaces',
+    () => {
+      const nested = join(root, 'a', 'b');
+      const named = join(root, 'a\\b');
+      mkdirSync(nested, { recursive: true });
+      mkdirSync(named);
+      registerWorkspace(globalRoot, nested);
+      registerWorkspace(globalRoot, named);
+      expect(registryOf(globalRoot).workspaces).toEqual([nested, named].sort());
+    },
+  );
+
   it('moves a damaged registry aside and writes a fresh one', () => {
     mkdirSync(globalRoot, { recursive: true });
     const registryFile = workspaceRegistryPath(globalRoot);

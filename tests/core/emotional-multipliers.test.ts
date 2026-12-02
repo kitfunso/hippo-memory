@@ -19,10 +19,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // One instant for every entry age and strength call: two real-clock reads a pause apart moved a ratio past its tolerance.
 const NOW = new Date();
 const RATIO_ENV = 'HIPPO_LOSS_AVERSION_RATIO';
@@ -72,8 +68,14 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
     expect(posStrength).toBeCloseTo(neuStrength, 6);
   });
 
-  it('2. env var scaling: HIPPO_LOSS_AVERSION_RATIO=0.5 halves negative multiplier', () => {
-    expect(scaledOverBaseline('negative', '0.5')).toBeCloseTo(0.5, 6);
+  it.each([
+    ['2. env var scaling: HIPPO_LOSS_AVERSION_RATIO=0.5 halves negative multiplier', 'negative', '0.5', 0.5],
+    ['4. env=0: REJECTED as invalid (below 0.5 floor), silent fallback to 1.0', 'negative', '0', 1.0],
+    ['6. negative-only invariant: env var does NOT affect positive multiplier', 'positive', '0.6', 1.0],
+    ['7. negative-only invariant: env var does NOT affect critical multiplier', 'critical', '0.6', 1.0],
+    ['8. negative-only invariant: env var does NOT affect neutral multiplier', 'neutral', '0.6', 1.0],
+  ] as const)('%s', (_title, emotion, ratioEnv, expected) => {
+    expect(scaledOverBaseline(emotion, ratioEnv)).toBeCloseTo(expected, 6);
   });
 
   it('3. env var off (no env set): defaults to 1.0 ratio (negative multiplier intact)', () => {
@@ -85,10 +87,6 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
       withLossAversion(PRODUCTION_STRENGTH, envRuntimeSettings().lossAversionRatio),
     );
     expect(unset).toBeCloseTo(calculateStrength(e, NOW, underEnv('1.0')), 6);
-  });
-
-  it('4. env=0: REJECTED as invalid (below 0.5 floor), silent fallback to 1.0', () => {
-    expect(scaledOverBaseline('negative', '0')).toBeCloseTo(1.0, 6);
   });
 
   describe('5. env invalid -> silent fallback to 1.0', () => {
@@ -126,18 +124,6 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
       expect(calculateStrength(e, NOW, underEnv('0x10'))).toBe(1.0);
       expect(calculateStrength(e, NOW)).toBeLessThan(1.0);
     });
-  });
-
-  it('6. negative-only invariant: env var does NOT affect positive multiplier', () => {
-    expect(scaledOverBaseline('positive', '0.6')).toBeCloseTo(1.0, 6);
-  });
-
-  it('7. negative-only invariant: env var does NOT affect critical multiplier', () => {
-    expect(scaledOverBaseline('critical', '0.6')).toBeCloseTo(1.0, 6);
-  });
-
-  it('8. negative-only invariant: env var does NOT affect neutral multiplier', () => {
-    expect(scaledOverBaseline('neutral', '0.6')).toBeCloseTo(1.0, 6);
   });
 
   it('10. a ratio handed down as a number follows the same floor', () => {

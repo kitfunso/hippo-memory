@@ -23,10 +23,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 let handle: ServerHandle;
 

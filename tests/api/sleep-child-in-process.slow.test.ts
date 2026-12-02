@@ -12,10 +12,6 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { clusteredVectors, seedVectorRows } from '../_helpers/vector-rows.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 let exit: MockInstance;
 let sent: Array<SleepReply<SleepResult>>;

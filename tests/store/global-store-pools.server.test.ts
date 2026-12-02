@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileS
 import { join } from 'node:path';
 import { currentMachine } from '../../src/infra/machine.js';
 import { sqliteServerRuntime } from '../../src/store/sqlite/runtime/server-runtime.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { globalStoresFor, workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { globalStoresFor, workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { makeRoot, makeStore, type MadeStore } from '../_helpers/make-root.js';
 import { onDb } from '../_helpers/store-worker-server.js';
 import { trySymlink } from '../_helpers/symlink.js';
+import { waitFor } from '../_helpers/wait-for.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -208,6 +209,24 @@ describe('the store pools a server opens on one hippo.db', () => {
       const before = stores.open(join(link, 'global'));
       mkdirSync(join(parent, 'global'));
       expect(stores.open(join(link, 'global'))).toBe(before);
+    } finally {
+      await stores.close();
+      await served.close();
+    }
+  });
+
+  it('stops the threads of a pool idle past its bound, and starts them again on the next call', async () => {
+    const served = workerSqliteStore(makeRoot('pools-idle-served'));
+    const stores = globalStoresFor(served, { idleStopMs: 50 });
+    const root = makeRoot('pools-idle');
+    try {
+      const before = workerThreads();
+      await stores.open(root).ledger.pilotArm('default', 's-idle-1', 1, { write: true });
+      const busy = workerThreads();
+      await waitFor(() => workerThreads() === before, { what: 'the idle pool threads to stop' });
+      await stores.open(root).ledger.pilotArm('default', 's-idle-2', 1, { write: true });
+      const booked = armsIn(root, 's-idle-1') + armsIn(root, 's-idle-2');
+      expect({ started: busy > before, booked }).toEqual({ started: true, booked: 2 });
     } finally {
       await stores.close();
       await served.close();

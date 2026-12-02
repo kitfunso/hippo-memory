@@ -103,13 +103,17 @@ function mintExpiry({ ttlDays, noExpiry }: AuthCreateOptions, now: Date): string
   return new Date(now.getTime() + days * DAY_MS).toISOString();
 }
 
-export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMint> {
+export function assertKeyMinter(ctx: Context, opts: AuthCreateOptions): void {
   if (ctx.actor.role !== 'admin') {
     throw new ForbiddenError('Only an admin key can create API keys');
   }
   if (ctx.actor.viaAuthResolver && opts.role === 'admin') {
     throw new ForbiddenError('A key minted through the auth resolver can only be a member key');
   }
+}
+
+export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMint> {
+  assertKeyMinter(ctx, opts);
   const role = opts.role ?? 'member';
   const label = opts.label ?? null;
   const expiresAt = mintExpiry(opts, ctx.infra.clock());

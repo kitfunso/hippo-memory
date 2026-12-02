@@ -1,8 +1,7 @@
-import { initStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore, storeFilesOf } from '../_helpers/env-global-opens.js';
 import { compactionOrigin } from '../../src/store/sqlite/capture/compactions-record.js';
-import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -18,10 +17,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry } = sessionPerTest();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmpRoot: string;
 
 function makeProjectStore(projectName: string): string {
@@ -32,8 +27,8 @@ function makeProjectStore(projectName: string): string {
   return storeRoot;
 }
 
-function fixedRuntime(globalRoot: string): StoreRuntime {
-  return new StoreRuntime({ globalRoot: fs.realpathSync.native(globalRoot) });
+function fixedGlobal(globalRoot: string): string {
+  return fs.realpathSync.native(globalRoot);
 }
 
 beforeEach(() => {
@@ -48,20 +43,15 @@ describe('writeEntry origin stamping (v39)', () => {
     expect(entry.originProject).toBe('proj-a');
   });
 
-  it('preserves an explicitly set origin', () => {
+  it.each([
+    ['preserves an explicitly set origin', 'a row shared from elsewhere', 'proj-b'],
+    ["preserves an explicit '' (user-global) origin", 'a user-global preference', ''],
+  ] as const)('%s', (_title, content, originProject) => {
     const storeRoot = makeProjectStore('proj-a');
-    const entry = { ...createMemory('a row shared from elsewhere'), originProject: 'proj-b' };
+    const entry = { ...createMemory(content), originProject };
     writeEntry(storeRoot, entry);
     const [loaded] = loadAllEntries(storeRoot, 'default');
-    expect(loaded.originProject).toBe('proj-b');
-  });
-
-  it("preserves an explicit '' (user-global) origin", () => {
-    const storeRoot = makeProjectStore('proj-a');
-    const entry = { ...createMemory('a user-global preference'), originProject: '' };
-    writeEntry(storeRoot, entry);
-    const [loaded] = loadAllEntries(storeRoot, 'default');
-    expect(loaded.originProject).toBe('');
+    expect(loaded.originProject).toBe(originProject);
   });
 
   it('stamps origins on the batch write path too (consolidate bypasses writeEntry)', () => {
@@ -246,7 +236,7 @@ describe('v39 migration backfill', () => {
     expect(entry.originProject).toBe('');
   });
 
-  it('backfills a global store user-global under the global folder its runtime fixed, after HIPPO_HOME moves', () => {
+  it('backfills a global store user-global under the global folder its opener fixed, after HIPPO_HOME moves', () => {
     const dotfiles = path.join(tmpRoot, 'dotfiles-fixed');
     fs.mkdirSync(path.join(dotfiles, '.git'), { recursive: true });
     const globalRoot = path.join(dotfiles, 'hippo-global');
@@ -254,9 +244,7 @@ describe('v39 migration backfill', () => {
     writeEntry(globalRoot, { ...createMemory('a user-global lesson kept by the fixed folder'), originProject: '' });
     regressStoreToV38(globalRoot);
     vi.stubEnv('HIPPO_HOME', makeRoot('origin-moved-home'));
-    const runtime = fixedRuntime(globalRoot);
-    initStore(globalRoot, { runtime });
-    runtime.closeNow();
+    initStore(globalRoot, { globalRoot: fixedGlobal(globalRoot) });
     expect(loadAllEntries(globalRoot, 'default').map((e) => e.originProject)).toEqual(['']);
   });
 
@@ -272,7 +260,7 @@ describe('v39 migration backfill', () => {
   });
 });
 
-describe('a store under a runtime that fixed the global folder, after HIPPO_HOME moves', () => {
+describe('a store opened with a fixed global folder, after HIPPO_HOME moves', () => {
   it("names a bootstrapped legacy row's project by the fixed global store's remote rule", () => {
     vi.stubEnv('HIPPO_HOME', makeRoot('origin-moved-home', { config: { projectIdentity: { remote: false } } }));
     const projectDir = path.join(tmpRoot, 'proj-legacy-remote');
@@ -285,17 +273,15 @@ describe('a store under a runtime that fixed the global folder, after HIPPO_HOME
     fs.mkdirSync(path.join(storeRoot, 'episodic'), { recursive: true });
     const row = createMemory('markdown row written before the store had a database');
     fs.writeFileSync(path.join(storeRoot, 'episodic', `${row.id}.md`), serializeEntry(row));
-    const runtime = fixedRuntime(makeRoot('origin-fixed-home'));
-    initStore(storeRoot, { runtime });
-    runtime.closeNow();
+    initStore(storeRoot, { globalRoot: fixedGlobal(makeRoot('origin-fixed-home')) });
     expect(loadAllEntries(storeRoot, 'default').map((e) => e.originProject)).toEqual(['github.com/acme/legacy-rule']);
   });
 
   it("records a compaction in the fixed global store under the session's project", () => {
     const globalRoot = makeRoot('origin-compaction-global');
     vi.stubEnv('HIPPO_HOME', makeRoot('origin-moved-home'));
-    const runtime = fixedRuntime(globalRoot);
     const cwd = makeStore('origin-compaction-cwd').base;
-    expect(compactionOrigin(storeFilesOf(globalRoot, { runtime }), cwd)).toBe(resolveProjectIdentity(cwd).name);
+    const files = storeFilesOf(globalRoot, { globalRoot: fixedGlobal(globalRoot) });
+    expect(compactionOrigin(files, cwd)).toBe(resolveProjectIdentity(cwd).name);
   });
 });

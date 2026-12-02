@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openHippoDbReadOnly } from '../../dist/db/open.js';
-import { initStore } from '../../dist/store/sqlite/runtime/handles.js';
+import { initStore } from '../../dist/entry/testing.js';
 
 let held;
 

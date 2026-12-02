@@ -1,5 +1,5 @@
 // The KeyWrites group: minting, listing, granting and revoking API keys.
-import type { HookAudience } from '../../scope/hook-audience.js';
+import type { HookAudience } from '../../scope/api-key.js';
 import type { JsonValue } from '../../util/json.js';
 import type { KeysetPosition } from '../../util/keyset.js';
 import type { TenantId } from '../../util/tenant.js';

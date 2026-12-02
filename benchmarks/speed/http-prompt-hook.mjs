@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { authCreateHookKey } from '../../dist/api/index.js';
+import { authCreateHookKey } from '../../dist/api/auth/hook-key.js';
 import { promptSearchTerms } from '../../dist/base/rank/prompt-recall.js';
 import { cliApiContext } from '../../dist/surface/cli/api-context.js';
 import { registerWorkspace } from '../../dist/host/workspace-registry.js';

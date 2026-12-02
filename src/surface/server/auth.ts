@@ -19,7 +19,7 @@ import { MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
 import { deadlineMsOr, withDeadline } from '../../base/util/deadline.js';
 import { assertKeyAudience, type KeyAudience } from './key-audience.js';
-import { withoutHookAudience } from '../../base/scope/hook-audience.js';
+import { withoutHookAudience } from '../../base/scope/api-key.js';
 
 /** Kept under its old name because src/server.ts publishes it. */
 export const isLoopback = isLoopbackAddress;

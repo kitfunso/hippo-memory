@@ -1,7 +1,7 @@
 // Z1: recall against the prompt, gated (docs/plans/2026-09-26-z1-prompt-recall.md).
 // Real SQLite stores in tmp dirs, no mocks.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
@@ -20,9 +20,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry, sqliteStore, apiCtx } = sessionPerTest();
 
 const PROJECT = 'proj-a';

@@ -15,6 +15,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ADMIN_LEVEL, READ_POSTS, V1_ROWS, VIEWER_WRITES } from '../_helpers/v1-route-rows.js';
 import { routeLabel } from '../../src/surface/server/route-table.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const TENANT = 't-roles';
 // A role outside the ladder is deliberately wrong, to prove the core reads it as a viewer.
@@ -111,6 +112,8 @@ beforeAll(async () => {
   initTestStore(root);
   handle = await serve({ hippoRoot: root, ...SERVE_OPTIONS });
 });
+
+restubBeforeEach('HIPPO_V1_RPS');
 
 afterAll(async () => {
   await handle.stop();
@@ -223,6 +226,8 @@ describe('the request trail', () => {
     initTestStore(trailRoot);
     trailHandle = await serve({ hippoRoot: trailRoot, ...SERVE_OPTIONS, authResolver: leaky, routes: [] });
   });
+
+  restubBeforeEach('HIPPO_LOG', 'HIPPO_LOG_FORMAT');
 
   afterAll(async () => {
     await trailHandle.stop();

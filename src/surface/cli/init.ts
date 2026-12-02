@@ -12,9 +12,8 @@ import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
-import { cliApiContext, cliInitGlobal, cliSyncOptions } from './api-context.js';
+import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import {
@@ -48,6 +47,7 @@ import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
 import { installLocalEmbedder } from './embedder-install.js';
 import { loadConfig } from '../../host/config-file.js';
 import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // An unreadable or vanished folder is expected while scanning; any other failure is worth a line.
 const QUIET_SCAN_ERRORS: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR']);
@@ -156,7 +156,7 @@ function installScanHooks(repos: readonly string[]): void {
 }
 
 function initGlobalFirst(): string {
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   if (!isInitialized(globalRoot)) {
     cliInitGlobal();
     console.log(`Initialized global store at ${globalRoot}\n`);
@@ -228,12 +228,12 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
 
   console.log(`Found ${repos.length} repositories:\n`);
 
-  const stores = [hippoHomeDir(), ...repos.map((repo) => path.join(repo, HIPPO_DIR))];
+  const stores = [cliGlobalRoot(), ...repos.map((repo) => path.join(repo, HIPPO_DIR))];
   const hadStores = stores.some((store) => isInitialized(store));
-  const embedderAdded = maybeInstallEmbedder(hippoHomeDir(), flags);
+  const embedderAdded = maybeInstallEmbedder(cliGlobalRoot(), flags);
   const globalRoot = initGlobalFirst();
   const seedDays = numberFlag(flags, 'days') ?? SEED_DAYS_SCAN;
-  const machine = currentMachine();
+  const machine = cliMachine();
   const agentImport = emptyReport();
   const learn = !boolFlag(flags, 'no-learn');
   const scan: RepoScan = { tenantId, globalRoot, seedDays, learn, machine, agentImport };
@@ -262,7 +262,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
 }
 
 async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> {
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   const embedderAdded = maybeInstallEmbedder(globalRoot, flags);
   if (isInitialized(globalRoot)) {
     console.log('Already initialized global store at', globalRoot);
@@ -272,9 +272,7 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
     console.log('Initialized global Hippo store at', globalRoot);
   }
   if (!boolFlag(flags, 'no-learn')) {
-    printAgentImport(
-      await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine())),
-    );
+    printAgentImport(await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())));
   }
 }
 
@@ -319,7 +317,7 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
     console.log('   Files: hippo.db stats.json');
   }
 
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   registerWorkspace(globalRoot, path.dirname(hippoRoot));
 
   if (initInstallsIntegrations(flags)) {
@@ -339,7 +337,7 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
 
   // Every run, not only the first: an agent's notes change between inits.
   if (learn) {
-    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine())));
+    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
   }
 }
 

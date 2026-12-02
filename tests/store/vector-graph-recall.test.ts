@@ -10,7 +10,7 @@ import { listVectorCandidateEntries } from '../../src/store/sqlite/recall/search
 import { log } from '../../src/base/util/log.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { clusteredVectors, near, seedVectorRows, type VectorRowSeed } from '../_helpers/vector-rows.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
+import { grantFor } from '../_helpers/env-global-opens.js';
 
 const DIM = 32;
 const THRESHOLD = 300;

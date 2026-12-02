@@ -33,11 +33,11 @@ import {
  * thread's one connection; stored vectors answer as a pack, which worker-store.ts turns back
  * into the port's Map. */
 function workerOps(
-  { hippoRoot, rules }: WorkerInit,
+  { hippoRoot, rules, globalRoot }: WorkerInit,
   graphs: VectorGraphs | undefined,
   session: WorkerStores,
 ) {
-  const handles = handlesOf(hippoRoot, { ...rules, session });
+  const handles = handlesOf(hippoRoot, { ...rules, session, globalRoot });
   const store = sqliteStoreOn(handles);
   const vectors = sqliteVectorReads(handles, graphs);
   const stored = async (part: StoredPart, ids: readonly string[]) =>
@@ -69,7 +69,10 @@ class WorkerStores extends RequestStores {
   }
 
   // The one path every open of the scope takes.
-  override [SESSION_OPEN](hippoRoot: string, opts?: { busyWaitMs?: number }): OpenedDb {
+  override [SESSION_OPEN](
+    hippoRoot: string,
+    opts: { busyWaitMs?: number | undefined; globalRoot: string },
+  ): OpenedDb {
     const opened = super[SESSION_OPEN](hippoRoot, opts);
     const { db } = opened;
     if (!this.#prepared.has(db)) {
@@ -136,7 +139,7 @@ interface Thread {
 async function answer(
   ops: Ops,
   { runtime, stores }: Thread,
-  hippoRoot: string,
+  { hippoRoot, globalRoot }: WorkerInit,
   job: Job,
 ): Promise<Reply> {
   const failuresBefore = auditWriteFailureCount();
@@ -145,7 +148,7 @@ async function answer(
   try {
     const value = await runWithRequestId(job.requestId, () =>
       job.op === STORE_SETUP_OP
-        ? initStore(hippoRoot, { session: stores })
+        ? initStore(hippoRoot, { session: stores, globalRoot })
         : runtime.steadyRead<unknown>(() =>
             runOp(ops, job.op, restoreAllTenants(job.args, job.allTenants)),
           ),
@@ -204,14 +207,17 @@ export function serveJobs(port: MessagePort, init: WorkerInit): void {
   const runtime = new StoreRuntime({
     readOnly: init.readOnly,
     sealed: init.sealed,
-    globalRoot: init.globalRoot,
   });
   const thread: Thread = { runtime, stores: new WorkerStores(init, runtime) };
   const graphs = init.pinned
-    ? new VectorGraphs(init.hippoRoot, grantFor({ session: thread.stores }), {
-        threshold: init.vectorGraphThreshold,
-        maxVectors: init.vectorGraphMaxVectors,
-      })
+    ? new VectorGraphs(
+        init.hippoRoot,
+        grantFor({ session: thread.stores, globalRoot: init.globalRoot }),
+        {
+          threshold: init.vectorGraphThreshold,
+          maxVectors: init.vectorGraphMaxVectors,
+        },
+      )
     : undefined;
   const ops = workerOps(init, graphs, thread.stores);
   // A thread is sent one job at a time, so only 'stop' can arrive while a vector scan yields, and
@@ -230,7 +236,7 @@ export function serveJobs(port: MessagePort, init: WorkerInit): void {
     }
     // Ends in a catch, so `last` never rejects and skips the stop; a reply that cannot be posted
     // ends the thread, so the server rejects every call left.
-    last = answer(ops, thread, init.hippoRoot, message)
+    last = answer(ops, thread, init, message)
       .then((reply) => post(port, reply, stopThread))
       .catch((err) =>
         log.error(`store worker: no reply was posted for job ${message.id}`, errorFields(err)),

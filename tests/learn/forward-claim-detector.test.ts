@@ -12,41 +12,29 @@ import { describe, it, expect } from 'vitest';
 import { detectForwardClaim } from '../../src/domain/learn/forward-claim-detector.js';
 
 describe('detectForwardClaim — positive matches', () => {
-  it('matches "will take" verb phrase', () => {
-    const m = detectForwardClaim('this migration will take 3 days');
+  it.each([
+    ['matches "will take" verb phrase', 'this migration will take 3 days', 'will take'],
+    ['matches "estimate <N>"', 'estimate 5 days for the auth rewrite', 'estimate'],
+  ] as const)('%s', (_title, text, expected) => {
+    const m = detectForwardClaim(text);
     expect(m).not.toBeNull();
-    expect(m!.phrase.toLowerCase()).toContain('will take');
+    expect(m!.phrase.toLowerCase()).toContain(expected);
   });
 
-  it('matches "should take" verb phrase', () => {
-    const m = detectForwardClaim('the refactor should take a week');
-    expect(m?.phrase.toLowerCase()).toContain('should take');
-  });
-
-  it('matches "ship by" verb phrase', () => {
-    const m = detectForwardClaim('we should ship by Friday');
-    expect(m?.phrase.toLowerCase()).toContain('ship by');
-  });
-
-  it('matches "estimate <N>"', () => {
-    const m = detectForwardClaim('estimate 5 days for the auth rewrite');
-    expect(m).not.toBeNull();
-    expect(m!.phrase.toLowerCase()).toContain('estimate');
-  });
-
-  it('matches "ETA 10 days"', () => {
-    const m = detectForwardClaim('ETA: 10 days');
-    expect(m?.phrase.toLowerCase()).toContain('eta');
-  });
-
-  it('matches "by next <day>"', () => {
-    const m = detectForwardClaim('done by next Monday');
-    expect(m?.phrase.toLowerCase()).toContain('by next');
-  });
-
-  it('matches "in ~2 weeks"', () => {
-    const m = detectForwardClaim('in ~2 weeks');
-    expect(m?.phrase.toLowerCase()).toContain('~2 weeks');
+  it.each([
+    ['matches "should take" verb phrase', 'the refactor should take a week', 'should take'],
+    ['matches "ship by" verb phrase', 'we should ship by Friday', 'ship by'],
+    ['matches "ETA 10 days"', 'ETA: 10 days', 'eta'],
+    ['matches "by next <day>"', 'done by next Monday', 'by next'],
+    ['matches "in ~2 weeks"', 'in ~2 weeks', '~2 weeks'],
+    ['matches "estimate ~3 days" (tilde after whitespace)', 'estimate ~3 days', 'estimate ~3'],
+    ['matches "~5 hour build" (tilde after newline)', 'build target:\n~5 hour build', '~5 hour'],
+    ['matches "should finish by"', 'should finish by Tuesday', 'should finish by'],
+    ['matches "will take 1 hour"', 'this will take 1 hour', 'will take 1 hour'],
+    ['case-insensitive', 'Will Take 3 Days', 'will take'],
+  ] as const)('%s', (_title, text, expected) => {
+    const m = detectForwardClaim(text);
+    expect(m?.phrase.toLowerCase()).toContain(expected);
   });
 
   // Codex review round 1 caught: \b before ~ requires a word char
@@ -55,60 +43,23 @@ describe('detectForwardClaim — positive matches', () => {
     const m = detectForwardClaim('~3 days for migration');
     expect(m?.phrase.toLowerCase()).toContain('~3 days');
   });
-
-  it('matches "estimate ~3 days" (tilde after whitespace)', () => {
-    const m = detectForwardClaim('estimate ~3 days');
-    expect(m?.phrase.toLowerCase()).toContain('estimate ~3');
-  });
-
-  it('matches "~5 hour build" (tilde after newline)', () => {
-    const m = detectForwardClaim('build target:\n~5 hour build');
-    expect(m?.phrase.toLowerCase()).toContain('~5 hour');
-  });
-
-  it('matches "should finish by"', () => {
-    const m = detectForwardClaim('should finish by Tuesday');
-    expect(m?.phrase.toLowerCase()).toContain('should finish by');
-  });
-
-  it('matches "will take 1 hour"', () => {
-    const m = detectForwardClaim('this will take 1 hour');
-    expect(m?.phrase.toLowerCase()).toContain('will take 1 hour');
-  });
-
-  it('case-insensitive', () => {
-    const m = detectForwardClaim('Will Take 3 Days');
-    expect(m?.phrase.toLowerCase()).toContain('will take');
-  });
 });
 
 describe('detectForwardClaim — negative cases (no false positives)', () => {
-  it('returns null for past-tense statement', () => {
-    expect(detectForwardClaim('the migration took 3 days last week')).toBeNull();
-  });
-
-  it('returns null for query without quantifier', () => {
-    expect(detectForwardClaim('what should I do?')).toBeNull();
-  });
-
-  it('returns null for "by friday" alone (no "next" prefix)', () => {
-    expect(detectForwardClaim('by friday')).toBeNull();
-  });
-
-  it('returns null for empty string', () => {
-    expect(detectForwardClaim('')).toBeNull();
-  });
-
-  it('returns null for unrelated knowledge query', () => {
-    expect(detectForwardClaim('tell me about the auth flow')).toBeNull();
-  });
-
-  it('returns null for code snippet without forward verb', () => {
-    expect(detectForwardClaim('useEffect cleanup function pattern')).toBeNull();
-  });
-
-  it('returns null for "BETAtesting" — word boundary respected on ETA', () => {
-    expect(detectForwardClaim('BETAtesting documentation')).toBeNull();
+  it.each([
+    ['returns null for past-tense statement', 'the migration took 3 days last week'],
+    ['returns null for query without quantifier', 'what should I do?'],
+    ['returns null for "by friday" alone (no "next" prefix)', 'by friday'],
+    ['returns null for empty string', ''],
+    ['returns null for unrelated knowledge query', 'tell me about the auth flow'],
+    ['returns null for code snippet without forward verb', 'useEffect cleanup function pattern'],
+    ['returns null for "BETAtesting" — word boundary respected on ETA', 'BETAtesting documentation'],
+    ['returns null for "how does this ship in Docker?" (ship-in without duration)', 'how does this ship in Docker?'],
+    ['returns null for "should ship by EOD" (no duration unit)', 'should ship by EOD'],
+    ['returns null for "ship by close of business" (no duration unit)', 'ship by close of business'],
+    ['returns null for "estimate ownership transfer" (no digit after estimate)', 'estimate ownership transfer'],
+  ] as const)('%s', (_title, text) => {
+    expect(detectForwardClaim(text)).toBeNull();
   });
 
   // Codex round 2 P2: verb-only matches without a quantifier produced
@@ -117,22 +68,6 @@ describe('detectForwardClaim — negative cases (no false positives)', () => {
   // with an existing prediction class.
   it('returns null for "who will take ownership of auth?" (no time quantifier)', () => {
     expect(detectForwardClaim('who will take ownership of auth?')).toBeNull();
-  });
-
-  it('returns null for "how does this ship in Docker?" (ship-in without duration)', () => {
-    expect(detectForwardClaim('how does this ship in Docker?')).toBeNull();
-  });
-
-  it('returns null for "should ship by EOD" (no duration unit)', () => {
-    expect(detectForwardClaim('should ship by EOD')).toBeNull();
-  });
-
-  it('returns null for "ship by close of business" (no duration unit)', () => {
-    expect(detectForwardClaim('ship by close of business')).toBeNull();
-  });
-
-  it('returns null for "estimate ownership transfer" (no digit after estimate)', () => {
-    expect(detectForwardClaim('estimate ownership transfer')).toBeNull();
   });
 });
 
@@ -187,17 +122,13 @@ describe('detectForwardClaim — token extraction', () => {
     expect(m!.classQueryTokens).not.toContain('day');
   });
 
-  it('strips week, month, hour, minute units too', () => {
-    const m = detectForwardClaim('auth refactor will take 2 weeks');
+  it.each([
+    ['strips week, month, hour, minute units too', 'auth refactor will take 2 weeks', 'weeks', 'week'],
+    ['strips singular and plural duration units', 'this should take 1 hour', 'hour', 'hours'],
+  ] as const)('%s', (_title, text, firstToken, secondToken) => {
+    const m = detectForwardClaim(text);
     expect(m).not.toBeNull();
-    expect(m!.classQueryTokens).not.toContain('weeks');
-    expect(m!.classQueryTokens).not.toContain('week');
-  });
-
-  it('strips singular and plural duration units', () => {
-    const m = detectForwardClaim('this should take 1 hour');
-    expect(m).not.toBeNull();
-    expect(m!.classQueryTokens).not.toContain('hour');
-    expect(m!.classQueryTokens).not.toContain('hours');
+    expect(m!.classQueryTokens).not.toContain(firstToken);
+    expect(m!.classQueryTokens).not.toContain(secondToken);
   });
 });

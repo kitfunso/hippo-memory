@@ -178,18 +178,18 @@ export function settledStoreFacts(db: DatabaseSyncLike): OpenFacts | null {
  * already, null after any repair. */
 export function runMigrations(
   db: DatabaseSyncLike,
-  at: MigrationContext = {},
+  at?: MigrationContext,
   busyWaitMs?: number,
 ): OpenFacts | null {
   const facts = currentStoreFacts(db);
   if (!facts) migrateAndHeal(db, at, busyWaitMs);
-  if (at.hippoRoot) importLegacyVectors(db, at.hippoRoot);
+  if (at?.hippoRoot) importLegacyVectors(db, at.hippoRoot);
   return facts;
 }
 
 function migrateAndHeal(
   db: DatabaseSyncLike,
-  at: MigrationContext,
+  at: MigrationContext | undefined,
   busyWaitMs: number | undefined,
 ): void {
   ensureMetaTable(db);
@@ -219,7 +219,7 @@ function migrateAndHeal(
 function applyMigration(
   db: DatabaseSyncLike,
   migration: (typeof MIGRATIONS)[number],
-  at: MigrationContext,
+  at: MigrationContext | undefined,
   busyWaitMs: number | undefined,
 ): number {
   return withWriteScope(

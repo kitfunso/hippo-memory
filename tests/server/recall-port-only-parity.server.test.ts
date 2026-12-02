@@ -1,6 +1,6 @@
 // Every recall the surface goldens pin, plus the branches they skip, run over serve() once on hippo.db and once on a
 // store that answers only through the port; the replies and the rows written must match.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { sqliteStore, type HippoStore } from '../../src/entry/store-kit.js';
 import { shareRoot } from '../_helpers/share-root.js';
@@ -152,10 +152,6 @@ describe.skipIf(needsHippoDb('parity'))('recall over the port matches recall on 
     vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
     vi.stubEnv('HIPPO_V1_RPS', '0');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it.each(SCENARIOS.map((s) => [s.name, s] as const))('%s', async (_name, scenario) => {

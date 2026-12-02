@@ -9,7 +9,7 @@ import { TOOLS } from '../../src/surface/mcp/tools.js';
 import type { ServerHandle } from '../../src/server.js';
 import { serve } from '../_helpers/store-switch.js';
 import { type HippoStore, type MemoryEntry } from '../../src/entry/store-kit.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { withoutFolderGroups, portOnlySide, portOnlyStore } from '../_helpers/port-only-store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
@@ -146,7 +146,6 @@ describe('POST /mcp on a caller-supplied store, with hippo.db blocked', () => {
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
     rmSync(fixture.dir, { recursive: true, force: true });
   });
 

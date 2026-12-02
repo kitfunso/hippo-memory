@@ -8,6 +8,7 @@ import { assertStoreFolder, openHippoDbReadOnly } from './open.js';
 import { SESSION_OPEN, type RequestStores } from './request-stores.js';
 import type { StoreRuntime } from './store-runtime.js';
 import { SqliteBlockedError } from './sqlite-blocked.js';
+import { requireGlobalRoot } from '../host/agent-homes.js';
 
 const MINT = Symbol('hippo.db grant');
 
@@ -24,6 +25,7 @@ export interface GrantScope {
   /** The server thread's part of a worker store: its work runs on worker threads, so an open
    * here is a defect. */
   readonly workerOnly: boolean;
+  readonly globalRoot: string;
 }
 
 /** The right to open hippo.db with a runtime, a request's session or a worker-thread fence. */
@@ -31,12 +33,14 @@ export class DbGrant {
   readonly #runtime: StoreRuntime | undefined;
   readonly #session: RequestStores | undefined;
   readonly #workerOnly: boolean;
+  readonly #globalRoot: string;
 
   constructor(mint: symbol, scope: GrantScope) {
     if (mint !== MINT) throw new Error('hippo.db opens need a grant from the SQLite adapter');
     this.#runtime = scope.runtime;
     this.#session = scope.session;
     this.#workerOnly = scope.workerOnly;
+    this.#globalRoot = requireGlobalRoot('mintDbGrant', scope.globalRoot);
   }
 
   get runtime(): StoreRuntime | undefined {
@@ -45,6 +49,10 @@ export class DbGrant {
 
   get session(): RequestStores | undefined {
     return this.#session;
+  }
+
+  get globalRoot(): string {
+    return this.#globalRoot;
   }
 
   /** A read-write handle; `busyWaitMs` shortens its lock waits, a session's own wait when
@@ -57,14 +65,18 @@ export class DbGrant {
   openWithFacts(hippoRoot: string, busyWaitMs?: number): OpenedDb {
     DbGrant.#allow(this, hippoRoot);
     const session = this.#session;
-    if (session !== undefined) return session[SESSION_OPEN](hippoRoot, { busyWaitMs });
-    return connectWithFacts({ hippoRoot, runtime: this.#runtime }, busyWaitMs);
+    const globalRoot = this.#globalRoot;
+    if (session !== undefined) return session[SESSION_OPEN](hippoRoot, { busyWaitMs, globalRoot });
+    return connectWithFacts({ hippoRoot, runtime: this.#runtime, globalRoot }, busyWaitMs);
   }
 
   /** An existing store, unchanged: no mkdir, WAL switch, migration or mirror cleanup. */
   openReadOnly(hippoRoot: string): DatabaseSyncLike {
     DbGrant.#allow(this, hippoRoot);
-    if (this.#runtime?.sealed) return connectWithFacts({ hippoRoot, runtime: this.#runtime }).db;
+    if (this.#runtime?.sealed) {
+      return connectWithFacts({ hippoRoot, runtime: this.#runtime, globalRoot: this.#globalRoot })
+        .db;
+    }
     return openHippoDbReadOnly(hippoRoot);
   }
 

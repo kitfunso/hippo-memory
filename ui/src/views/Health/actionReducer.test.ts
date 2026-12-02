@@ -42,6 +42,7 @@ const pin = (pinned: boolean, id = "m1"): ActionEvent => ({ type: "pin", id, pin
 const notify = (text: string): ActionEvent => ({ type: "notify", text });
 const commit = (keepalive = false): ActionEvent => ({ type: "commit", keepalive });
 const bound = (id: string | null): ActionEvent => ({ type: "drawerBound", id });
+const listed = (...ids: string[]): ActionEvent => ({ type: "listBound", ids });
 const settled = (job: Job, over: Partial<Ev<"settled">> = {}): ActionEvent => ({
   type: "settled",
   job,
@@ -356,6 +357,78 @@ describe("drawerBound and released: held rows follow the open drawer", () => {
   });
 });
 
+describe("listBound: settled rows of a shown list are held until released", () => {
+  const sentOnList = (first: ActionEvent, ids: string[], drawer: string | null = null) => {
+    const queued = fold(bound(drawer), listed(...ids), first);
+    return { job: jobOf(queued), state: reduce(queued, commit(), 0).state };
+  };
+  const heldForget = () => {
+    const { job, state } = sentOnList(forget("m1"), ["m1", "m2"]);
+    return reduce(state, settled(job, { snapshotId: 5 }), 0).state;
+  };
+
+  it("a settle on a list-bound id holds a settled entry at the snapshot", () => {
+    expect(rows(heldForget())).toEqual(["1 m1 forget settled@5"]);
+  });
+
+  it("holds a pin on a list-bound id the same way", () => {
+    const sent = reduce(fold(listed("m1", "m2")), pin(true, "m2"), 0);
+    const next = reduce(sent.state, settled(runJobOf(sent.effects), { snapshotId: 4 }), 0).state;
+    expect(rows(next)).toEqual(["1 m2 pin:true settled@4"]);
+  });
+
+  it("an id neither in the list nor in the drawer drops at settle, as before", () => {
+    const { job, state } = sentOnList(forget("m9"), ["m1", "m2"], "m3");
+    expect(reduce(state, settled(job, { snapshotId: 5 }), 0).state.entries).toEqual([]);
+  });
+
+  it("an overview refresh with no snapshot drops the list-bound row", () => {
+    const { job, state } = sentOnList(forget("m1"), ["m1"]);
+    expect(reduce(state, settled(job, { snapshotId: null }), 0).state.entries).toEqual([]);
+  });
+
+  it("a release at the held snapshot drops it, and a release below it does not", () => {
+    const start = heldForget();
+    expect(reduce(start, { type: "released", id: "m1", snapshotId: 4 }, 0).state).toBe(start);
+    expect(reduce(start, { type: "released", id: "m1", snapshotId: 5 }, 0).state.entries).toEqual([]);
+  });
+
+  it("a rebind without the id drops its held entry", () => {
+    const next = reduce(heldForget(), listed("m2", "m3"), 0).state;
+    expect(next.entries).toEqual([]);
+    expect([...next.listIds]).toEqual(["m2", "m3"]);
+  });
+
+  it("a rebind that still shows the id keeps its held entry", () => {
+    expect(rows(reduce(heldForget(), listed("m1", "m5"), 0).state)).toEqual(["1 m1 forget settled@5"]);
+  });
+
+  it("unbinding the list drops what it held", () => {
+    expect(reduce(heldForget(), listed(), 0).state.entries).toEqual([]);
+  });
+
+  it("a rebind keeps entries that are not settled", () => {
+    const live = fold(listed("m1"), forget("m1"));
+    expect(rows(reduce(live, listed("m2"), 0).state)).toEqual(["1 m1 forget pending"]);
+  });
+
+  it("a drawer rebind keeps a list-bound held entry", () => {
+    expect(rows(reduce(heldForget(), bound("m7"), 0).state)).toEqual(["1 m1 forget settled@5"]);
+  });
+
+  it("a list rebind keeps the drawer's held entry", () => {
+    const { job, state } = sentJob(wrong("m1"), "m1");
+    const held = reduce(state, settled(job, { snapshotId: 3 }), 0).state;
+    expect(rows(reduce(held, listed("m5"), 0).state)).toEqual(["1 m1 wrong settled@3"]);
+  });
+
+  it("the same ids return the identical state, and so does unbinding an empty list", () => {
+    const start = fold(listed("m1", "m2"));
+    expect(reduce(start, listed("m2", "m1"), 0).state).toBe(start);
+    expect(reduce(INITIAL_STATE, listed(), 0).state).toBe(INITIAL_STATE);
+  });
+});
+
 describe("restored: drops every row and asks for a reload", () => {
   it("empties the entries, asks for a reload, and leaves the toast alone", () => {
     const start = fold(forget());
@@ -446,6 +519,7 @@ describe("identity: no-op events return the same state, unrelated events keep th
     ["7 a silent failure of an absent owner", INITIAL_STATE, failed(99, null)],
     ["8 a settle of an absent owner with no message", INITIAL_STATE, settled(ABSENT)],
     ["9 drawerBound with the same id", fold(bound("m1")), bound("m1")],
+    ["9b listBound with the same ids", fold(listed("m1")), listed("m1")],
     ["10 released with nothing to drop", fold(forget()), { type: "released", id: "m1", snapshotId: 9 }],
     ["12b toastPaused with the timer off", INITIAL_STATE, PAUSED],
     ["13b toastResumed with the timer running", fold(forget()), RESUMED],
@@ -459,6 +533,7 @@ describe("identity: no-op events return the same state, unrelated events keep th
   const unrelated: [string, ActionEvent][] = [
     ["a notice that queues", notify("x")],
     ["a drawer bind", bound("m3")],
+    ["a list bind", listed("m3")],
     ["a release", { type: "released", id: "m3", snapshotId: 1 }],
     ["a failure of another owner", failed(99, "x")],
     ["a settle of another owner", settled(ABSENT, { message: "x" })],

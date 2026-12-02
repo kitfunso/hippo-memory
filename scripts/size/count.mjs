@@ -2,7 +2,9 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { gitEnv } from '../lib/git-env.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const SLASH = new Set(['ts', 'tsx', 'mts', 'mjs', 'cjs', 'js', 'astro', 'css']);
 const HASH = new Set(['py', 'sh', 'ps1', 'yml', 'yaml']);
@@ -66,7 +68,7 @@ export function countCodeLines(files) {
 const decode = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 
 function git(repo, args, input) {
-  const run = spawnSync('git', ['-C', repo, ...args], { input, maxBuffer: 2 ** 31 - 1 });
+  const run = spawnSync('git', ['-C', repo, ...args], { input, env: gitEnv(), maxBuffer: 2 ** 31 - 1 });
   if (run.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${run.stderr || run.error}`);
   return run.stdout;
 }
@@ -129,4 +131,4 @@ function main() {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();
+if (isMainModule(import.meta.url)) process.exitCode = main();

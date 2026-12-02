@@ -11,10 +11,6 @@ import { sqliteStore, type HippoStore } from '../../src/entry/store-kit.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { scryptRuns } from '../_helpers/scrypt-count.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /** Node's own record of scrypt jobs. One that hands its result to a callback ran on the thread pool; `scryptSync` never does, so it stays in `running`. */
 const pool = { running: new Set<number>(), peak: 0, delivered: 0 };
 const scryptJobs = createHook({

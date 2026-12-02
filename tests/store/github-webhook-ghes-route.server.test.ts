@@ -5,7 +5,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 import { log } from '../../src/base/util/log.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { hostMismatch, mismatchSender, parseGitHubEnterpriseUrl } from '../../src/surface/connectors/github/site.js';
 import {
   SECRET,
@@ -15,10 +15,6 @@ import {
   postWebhook,
   prReviewCommentBody,
 } from '../_helpers/github-webhook-route.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('POST /v1/connectors/github/events on GHES', () => {
   const GHES_URL = 'https://ghes.example.com';

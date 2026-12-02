@@ -7,7 +7,7 @@ import { readDeliveryEvents } from '../_helpers/delivery-events.js';
 import type { TokenUse } from '../../src/base/ports/store/ledger.js';
 import { countMatching, recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { log } from '../../src/base/util/log.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 

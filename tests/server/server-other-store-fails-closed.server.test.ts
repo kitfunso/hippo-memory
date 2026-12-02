@@ -17,7 +17,7 @@ import {
   type HippoStore,
 } from '../../src/entry/store-kit.js';
 import { V1_ROWS } from '../_helpers/v1-route-rows.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import {
   requestLine,
@@ -28,6 +28,7 @@ import {
   newKey,
   bearer,
 } from '../_helpers/other-store-server.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 describe('serve() under a store that is not hippo.db', () => {
   let root: string;
@@ -119,6 +120,8 @@ describe('serve() under a store that is not hippo.db', () => {
       ],
     });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();
@@ -349,6 +352,8 @@ describe('serve() under another store reads its folder as shared, though no conf
     root = makeRoot('other-store-shared', { init: false });
     handle = await serve({ hippoRoot: root, port: 0, store: stubStore(root, base) });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();

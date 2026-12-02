@@ -65,7 +65,6 @@ describe('the request trail', () => {
   });
   afterEach(() => {
     write.mockRestore();
-    vi.unstubAllEnvs();
   });
   const out = (): string => write.mock.calls.map((c: unknown[]) => String(c[0])).join('');
 

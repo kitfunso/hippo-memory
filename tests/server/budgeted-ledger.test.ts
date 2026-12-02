@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Ledger } from '../../src/base/ports/store/ledger.js';
 import { hashArm } from '../../src/base/session/pilot-arm.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
 import { makeRoot } from '../_helpers/make-root.js';
 

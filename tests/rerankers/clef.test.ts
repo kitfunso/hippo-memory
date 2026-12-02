@@ -18,10 +18,6 @@ function clefUnderEnv(model: ClefModel): RerankerFn {
   return (query, results, options) => rerank(query, results, { ...options, clef: envClefSettings() });
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const FAKE_TOKEN = 'fake-cloudflare-token-for-tests';
 const ENV_KEYS = [

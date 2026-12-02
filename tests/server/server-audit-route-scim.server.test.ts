@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import type { ServerHandle } from '../../src/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
@@ -35,10 +35,6 @@ interface Row {
   targetId?: string;
   metadata?: unknown;
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('SCIM user and group ops and team grant ops through the audit readers', () => {
   let base: string;

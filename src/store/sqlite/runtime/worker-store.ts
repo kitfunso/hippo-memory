@@ -26,6 +26,7 @@ import {
 } from './worker-ops.js';
 import { asHippoDb } from './hippo-db-stores.js';
 import { handlesOf } from './handles.js';
+import type { SqliteStoreOptions } from './grant.js';
 import { checkedRealpaths } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
@@ -177,6 +178,7 @@ function plainGroups(sender: Sender, inProcess: StoreGroups): Pick<StoreGroups, 
  * under. */
 export interface WorkerStoreOptions extends StoreRules {
   readonly runtime?: StoreRuntime | undefined;
+  readonly globalRoot: string;
 }
 
 /** `sqliteStore` with every method the op table places on a worker answered from one; close()
@@ -184,8 +186,8 @@ export interface WorkerStoreOptions extends StoreRules {
  * the store's own, with the server's lock wait; `opts` must hold the rules it was built with. */
 export function workerSqliteStore(
   hippoRoot: string,
-  executor: SqliteExecutor = createSqliteExecutor(hippoRoot),
-  { runtime, ...rules }: WorkerStoreOptions = {},
+  executor: SqliteExecutor,
+  { runtime, ...rules }: WorkerStoreOptions,
 ): HippoStore & StoreGroups {
   // A method the op table missed would run here, on the server thread, where every open of this
   // part refuses.
@@ -235,58 +237,87 @@ export function storeForRequest<S extends HippoStore>(store: S, limits: RequestL
 }
 
 export const STORE_PATHS_KEPT = 256;
+const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
 
 export interface GlobalStores {
   readonly open: (root: string) => HippoStore & StoreGroups;
   readonly close: () => Promise<void>;
 }
 
-/** On threads of their own when `served` answers from workers; each is built at first use, since
- * the global store can appear while the server runs. Beside any other store, a global one opens
- * on the server thread at the server's wait. */
-export function globalStoresFor(
-  served: HippoStore,
-  executorOpts: ExecutorOptions = {},
-): GlobalStores {
-  const { runtime, strength, lossAversionRatio, fakeNowMs } = executorOpts;
-  const rules = { runtime, strength, lossAversionRatio, fakeNowMs };
-  if (!runsOffLoop(served)) {
-    return {
-      open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
-      close: async () => {},
-    };
+export interface WriterStores extends GlobalStores {
+  readonly setUp: (root: string) => Promise<void>;
+}
+
+interface WorkerPoolStore {
+  readonly store: HippoStore & StoreGroups;
+  readonly executor: SqliteExecutor;
+}
+
+async function setUpOnWorker(dir: string, executorOpts: ExecutorOptions): Promise<void> {
+  const executor = createSqliteExecutor(dir, executorOpts);
+  try {
+    await executor.setUp();
+  } finally {
+    await executor.close();
   }
-  const opened = new Map<string, HippoStore & StoreGroups>();
+}
+
+function inProcessStores(executorOpts: ExecutorOptions, rules: SqliteStoreOptions): WriterStores {
+  const setUps = new Map<string, Promise<void>>();
   const folderOf = checkedRealpaths(STORE_PATHS_KEPT);
   return {
-    open(root) {
+    open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
+    setUp(root) {
       const dir = folderOf(root);
-      const known = opened.get(dir);
+      const known = setUps.get(dir);
       if (known !== undefined) return known;
-      const made = workerSqliteStore(dir, createSqliteExecutor(dir, executorOpts), rules);
-      opened.set(dir, made);
-      return made;
+      const running = setUpOnWorker(dir, executorOpts);
+      setUps.set(dir, running);
+      running.catch(() => setUps.delete(dir));
+      return running;
     },
-    async close() {
-      const closing = [...opened.values()];
-      opened.clear();
-      await Promise.all(closing.map((store) => store.close()));
+    close: async () => {
+      await Promise.allSettled(setUps.values());
     },
   };
 }
 
-export function readerStoresFor(
-  served: HippoStore,
-  executorOpts: ExecutorOptions = {},
-): GlobalStores {
+/** On threads of their own when `served` answers from workers; each is built at first use, since
+ * the global store can appear while the server runs. Beside any other store, a global one opens
+ * on the server thread at the server's wait. */
+export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOptions): WriterStores {
+  const { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
+  const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot };
+  if (!runsOffLoop(served)) return inProcessStores(executorOpts, rules);
+  const opened = new Map<string, WorkerPoolStore>();
+  const folderOf = checkedRealpaths(STORE_PATHS_KEPT);
+  const poolAt = (root: string): WorkerPoolStore => {
+    const dir = folderOf(root);
+    const known = opened.get(dir);
+    if (known !== undefined) return known;
+    const idleStopMs = executorOpts.idleStopMs ?? VISITED_POOL_IDLE_STOP_MS;
+    const executor = createSqliteExecutor(dir, { ...executorOpts, idleStopMs });
+    const made = { store: workerSqliteStore(dir, executor, rules), executor };
+    opened.set(dir, made);
+    return made;
+  };
+  return {
+    open: (root) => poolAt(root).store,
+    setUp: (root) => poolAt(root).executor.setUp(),
+    async close() {
+      const closing = [...opened.values()];
+      opened.clear();
+      await Promise.all(closing.map(({ store }) => store.close()));
+    },
+  };
+}
+
+export function readerStoresFor(served: HippoStore, executorOpts: ExecutorOptions): GlobalStores {
   if (runsOffLoop(served)) return globalStoresFor(served, { ...executorOpts, readOnly: true });
-  const runtime = new StoreRuntime({
-    readOnly: true,
-    sealed: executorOpts.sealed,
-    globalRoot: executorOpts.runtime?.globalRoot,
-  });
-  const { strength, lossAversionRatio, fakeNowMs } = executorOpts;
-  const rules = { runtime, strength, lossAversionRatio, fakeNowMs, busyWaitMs: SERVER_DB_WAIT_MS };
+  const runtime = new StoreRuntime({ readOnly: true, sealed: executorOpts.sealed });
+  const { strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
+  const busyWaitMs = SERVER_DB_WAIT_MS;
+  const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot, busyWaitMs };
   return {
     open: (root) => sqliteStore(root, rules),
     close: async () => runtime.closeNow(),

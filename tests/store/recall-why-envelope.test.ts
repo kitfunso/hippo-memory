@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
@@ -27,10 +27,6 @@ describe('hippo recall --why exposes envelope', () => {
     // The local store `init` makes, and the global one `init --global` makes at HIPPO_HOME.
     initTestStore(join(home, '.hippo'));
     initTestStore(home);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('text output includes kind, scope, owner, artifact_ref', async () => {

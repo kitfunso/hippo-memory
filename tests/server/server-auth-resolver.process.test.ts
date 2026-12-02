@@ -20,7 +20,7 @@ import {
 } from '../../src/server.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 import { createApiKey, type CreateApiKeyResult } from '../../src/store/sqlite/keys/auth.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { openHippoDb, closeHippoDb, getHippoDbPath } from '../../src/db/index.js';
 import { appendAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
@@ -30,10 +30,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { runModuleScript } from '../_helpers/run-module-script.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const EXT = 'ext.good';
 const GOOD: ResolvedBearer = { tenantId: 'ext-tenant', subject: 'user-1', role: 'member', scopes: [] };
@@ -318,14 +314,12 @@ describe('auth resolver failure', () => {
 });
 
 describe('auth resolver sanitising', () => {
-  it('downgrades an unknown role to member', async () => {
-    await start(tokenResolver({ role: 'superuser' }));
-    expect((await get('/v1/quarantine', EXT)).status).toBe(403);
-  });
-
-  it('keeps an exact admin role', async () => {
-    await start(tokenResolver({ role: 'admin' }));
-    expect((await get('/v1/quarantine', EXT)).status).toBe(200);
+  it.each([
+    ['downgrades an unknown role to member', 'superuser', 403],
+    ['keeps an exact admin role', 'admin', 200],
+  ] as const)('%s', async (_title, role, expected) => {
+    await start(tokenResolver({ role }));
+    expect((await get('/v1/quarantine', EXT)).status).toBe(expected);
   });
 
   it.each(['', '   '])('rejects blank tenant %j', async (tenantId) => {

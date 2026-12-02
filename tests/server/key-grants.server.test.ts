@@ -5,7 +5,7 @@ import { createApiKey, grantScope, type CreateApiKeyOptions } from '../../src/st
 import type { KeyGrants, KeyGrantsCall, ServeOptions } from '../../src/server.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/hook-audience.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
@@ -41,7 +41,6 @@ afterEach(async () => {
   await stop?.();
   stop = undefined;
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
 

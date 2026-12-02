@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -27,10 +27,6 @@ describe('hippo dag', () => {
   beforeEach(() => {
     hippoRoot = makeStore('cli-dag').base;
     vi.stubEnv('HIPPO_HOME', hippoRoot);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('counts rows per DAG level and the level-1 facts with no parent', async () => {

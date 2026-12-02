@@ -16,7 +16,7 @@ import {
 import { handleAuth } from '../../src/surface/cli/auth.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { EXPIRING_KEYS_MIN_BINARY } from '../../src/base/util/version.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
@@ -27,10 +27,6 @@ import { scryptRuns } from '../_helpers/scrypt-count.js';
 
 // One server's key checks, as boot makes them.
 const keys = new KeyVerifier();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let home: string;
 

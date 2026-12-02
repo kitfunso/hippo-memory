@@ -1,6 +1,6 @@
 // What each recall path of retrieve() returns and writes over one fixed store: the ids in order, the audit rows, the
 // strengthened ids, the trace and last_retrieval_ids, pinned so folding the paths into one ranker cannot move any of it.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { adminActor, type RecallResult } from '../../src/api/index.js';
 import { retrieve, retrieveRanking } from '../../src/api/recall/recall.js';
@@ -133,10 +133,6 @@ beforeEach(() => {
   for (const row of ROWS) writeEntry(root, row);
   pinUpdatedAt(root);
   seededAuditId = Math.max(0, ...auditRows().map((e) => e.id));
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('retrieve paths: order and writes', () => {

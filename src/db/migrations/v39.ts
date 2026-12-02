@@ -18,8 +18,8 @@ export const v39: Migration = {
     // <project> (home-dir basename maps to '' user-global); every other row takes this store's
     // origin (`<project>/.hippo` -> '<project>', global store -> ''). Rows stay NULL only when no
     // hippoRoot was provided.
-    const hippoRoot = ctx?.hippoRoot;
-    if (hippoRoot) {
+    if (ctx?.hippoRoot) {
+      const { hippoRoot, globalRoot } = ctx;
       // Provenance-source evidence first (shared:<project>: / promoted:<localRoot>, parsed by the
       // markdown-import stamp's helper), then the store's own location for everything else.
       const homeName = path.basename(os.homedir()).toLowerCase();
@@ -35,7 +35,7 @@ export const v39: Migration = {
         if (origin === null) continue;
         setOrigin.run(origin, row.id);
       }
-      const host = createHost(ctx?.globalRoot);
+      const host = createHost(globalRoot);
       const storeOrigin = host.isGlobalRoot(hippoRoot)
         ? ''
         : host.projectIdentityNow(path.dirname(hippoRoot)).name;

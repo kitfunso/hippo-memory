@@ -48,7 +48,6 @@ afterEach(async () => {
   await handle?.stop();
   handle = undefined;
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 /** The claim, held by a connection of the test's own, as another process would hold it. */
