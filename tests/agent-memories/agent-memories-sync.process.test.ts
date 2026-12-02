@@ -71,7 +71,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const sync = (): Promise<ImportReport> =>

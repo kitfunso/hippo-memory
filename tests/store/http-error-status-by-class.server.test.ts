@@ -20,10 +20,6 @@ import {
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 type ReplyBody = Record<string, string>;
 
 interface Reply {

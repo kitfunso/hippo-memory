@@ -1,6 +1,6 @@
 // The domain rankers take the eval switches as input; the `./search` and `./testing` entries fill them from the
 // environment, so frozen evals that set HIPPO_ABLATE_*, HIPPO_EVAL_RECENCY_DAYS or HIPPO_FAKE_NOW still see each one.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyOutcome, createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -26,9 +26,6 @@ const NOW = new Date('2026-06-11T12:00:00.000Z');
 
 beforeEach(() => {
   for (const name of SWITCHES) vi.stubEnv(name, undefined);
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** A deploy-runbook memory created `createdDaysAgo` and last read `readDaysAgo` days before NOW. */

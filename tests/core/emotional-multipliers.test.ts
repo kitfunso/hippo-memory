@@ -19,10 +19,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // One instant for every entry age and strength call: two real-clock reads a pause apart moved a ratio past its tolerance.
 const NOW = new Date();
 const RATIO_ENV = 'HIPPO_LOSS_AVERSION_RATIO';

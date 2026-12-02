@@ -1,5 +1,5 @@
 import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -14,10 +14,6 @@ import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry } = sessionPerTest();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let tmpRoot: string;
 

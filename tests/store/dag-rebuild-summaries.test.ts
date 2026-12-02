@@ -6,7 +6,7 @@
  * statement), apiKey/dryRun gate, born-dirty regression lock (E3 HIGH #2),
  * race-loser no-op (E3 MED #5), cap hard-ceiling clamping (E3 R2 must-fix).
  */
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { rebuildDirtySummaries } from '../../src/domain/consolidate/dag.js';
@@ -29,9 +29,6 @@ import {
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry, sqliteStore } = sessionPerTest();
 
 describe('sleep-cycle rebuildDirtySummaries', () => {

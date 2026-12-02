@@ -1,5 +1,5 @@
 // How a session digest picks its sentences and the files it lists, read back from the row a fresh store keeps.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadConfig } from '../../src/host/config-file.js';
@@ -31,10 +31,6 @@ beforeEach(() => {
   repo = fs.realpathSync.native(path.join(tmp, 'repo'));
   hippoRoot = path.join(repo, '.hippo');
   vi.stubEnv('HIPPO_HOME', path.join(tmp, 'global'));
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** The digest a session ending on `finalText` stores, '' for none. A fresh store each call, so no earlier digest echoes.

@@ -225,6 +225,69 @@
     "build": "none"
   },
   {
+    "id": "D-0033",
+    "patch": "tests/property/plants/D-0033.patch",
+    "files": ["src/store/sqlite/sessions/sessions.ts", "src/store/sqlite/runtime/status-transitions.ts"],
+    "owner": "tests/store/sessions-conformance.test.ts",
+    "assertion": "rejects any close status outside SNAPSHOT_CLOSE_STATUSES and leaves the active snapshot active",
+    "failure": "invalid task_snapshots status",
+    "build": "none"
+  },
+  {
+    "id": "D-0042",
+    "patch": "tests/property/plants/D-0042.patch",
+    "files": ["src/store/sqlite/graph/graph-reads.ts"],
+    "owner": "tests/store/graph-reads-conformance.test.ts",
+    "assertion": "keeps the newest limit neighbor relations regardless of how many batches ids span or where each sits",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0046",
+    "patch": "tests/property/plants/D-0046.patch",
+    "files": ["src/api/memories/remember.ts"],
+    "owner": "tests/db/remember-owner-caller.server.test.ts",
+    "assertion": "refuses a member naming any owner other than its own and writes nothing",
+    "failure": "to be 403",
+    "build": "dist"
+  },
+  {
+    "id": "D-0052",
+    "patch": "tests/property/plants/D-0052.patch",
+    "files": ["src/store/sqlite/review/conflicts.ts"],
+    "owner": "tests/store/resolve-conflict.test.ts",
+    "assertion": "resolves cleanly when a side holds arbitrary corrupt or non-array conflicts_with_json",
+    "failure": "expected 'threw TypeError",
+    "build": "none"
+  },
+  {
+    "id": "D-0061",
+    "patch": "tests/property/plants/D-0061.patch",
+    "files": ["src/base/rank/compare.ts"],
+    "owner": "tests/core/property-ranking.test.ts",
+    "assertion": "any arrival order of the same candidates ranks them the same, ties included",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0063",
+    "patch": "tests/property/plants/D-0063.patch",
+    "files": ["src/db/vector-store.ts"],
+    "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+    "assertion": "round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views",
+    "failure": "start offset of Float32Array",
+    "build": "none"
+  },
+  {
+    "id": "D-0070",
+    "patch": "tests/property/plants/D-0070.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/batch-fts-set-delete.test.ts",
+    "assertion": "moves each dormant memory once when its copies push the queue past the SQL variable limit",
+    "failure": "too many SQL variables",
+    "build": "none"
+  },
+  {
     "id": "DI-0004",
     "patch": "tests/property/plants/DI-0004.patch",
     "files": ["src/store/sqlite/consolidation/sleep-scans.ts"],

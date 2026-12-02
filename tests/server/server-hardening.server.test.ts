@@ -9,10 +9,6 @@ import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { CONNECTOR_GROUPS } from '../../src/surface/connectors/ingest.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // v0.39 commit 5 — Server hardening regressions:
 //   - Fix 5.3: /mcp/stream heartbeat re-validates bearer; MCP_SSE_MAX_AGE_SEC
 //     caps stream age. MCP_SSE_HEARTBEAT_MS makes the interval testable.

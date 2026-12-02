@@ -17,10 +17,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 type DrillArgs = { summary_id: string; depth?: number };
 
 function safeRmSync(p: string): void {

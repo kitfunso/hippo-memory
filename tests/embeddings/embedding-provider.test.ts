@@ -11,10 +11,6 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { saveEmbeddingIndex } from '../_helpers/root-forms.js';
 import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 interface EmbeddingsConfig {
   provider?: string;
   model?: string;

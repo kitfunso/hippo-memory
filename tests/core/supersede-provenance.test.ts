@@ -1,7 +1,7 @@
 // Supersede hands the old row's origin and session to its replacement, so a project row stays in its project.
 // Real SQLite stores in tmp dirs, no mocks.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
@@ -37,10 +37,6 @@ beforeEach(() => {
   initTestStore(projectStore);
   initTestStore(globalStore);
   vi.stubEnv('HIPPO_HOME', globalStore);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('supersede keeps provenance', () => {

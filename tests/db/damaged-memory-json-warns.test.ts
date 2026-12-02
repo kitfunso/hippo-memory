@@ -46,7 +46,6 @@ beforeEach(() => {
 
 afterEach(() => {
   stderr.mockRestore();
-  vi.unstubAllEnvs();
 });
 
 afterAll(() => {

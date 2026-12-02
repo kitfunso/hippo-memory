@@ -1,7 +1,7 @@
 // A rule the person states is pinned at capture, so the prompt hook injects it on a later prompt that shares none of its words.
 // Real SQLite stores in tmp dirs, no mocks.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
@@ -47,10 +47,6 @@ describe('capture pins the rules a person states', () => {
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
     ctx = apiCtx(root, 'default', { subject: 'cli', role: 'admin' });
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it("pins the person's rule and leaves their decision and the agent's rule unpinned", async () => {

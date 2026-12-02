@@ -285,7 +285,6 @@ describe('bearer requests through the server', () => {
 
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
     rmSync(globalHome, { recursive: true, force: true });
   });

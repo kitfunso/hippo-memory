@@ -11,9 +11,6 @@ import { g1 } from '../../scripts/token-eval/z0-gates.mjs';
 import { validateCorpus } from '../fixtures/z0-contract.js';
 import { cleanup, tmp, isolate, makeRepo, task, plain, spec, oneLesson, run, readRecords, readPlan, find, logLines, runRoot, type RunRecord } from '../fixtures/z0-harness.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const classes = (r: RunRecord) => (r.voidHits ?? []).map((h) => h.class);
 interface SettledRun { arm: string }

@@ -13,10 +13,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('server auth middleware', () => {
   let home: string;
   let globalHome: string;

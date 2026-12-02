@@ -8,6 +8,7 @@ import { OBJECT_ROW, V1_ROWS } from '../_helpers/v1-route-rows.js';
 import { seedTwoTenants, TENANT_A, type TwoTenantFixture } from '../_helpers/store-conformance.js';
 import { requestLine } from '../_helpers/other-store-server.js';
 import { type PortOnlySide, portOnlySide } from '../_helpers/port-only-store.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 describe('serve() under a store that has the objects group', () => {
   let fixture: TwoTenantFixture;
@@ -86,6 +87,8 @@ describe('serve() under a store that has the objects group', () => {
     side = portOnlySide(fixture.dir, ['objects'], session);
     handle = await serve({ hippoRoot: fixture.dir, port: 0, store: side.store });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();

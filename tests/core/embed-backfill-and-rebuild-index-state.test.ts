@@ -207,7 +207,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 describe('embedAll backfill on hippo.db', () => {

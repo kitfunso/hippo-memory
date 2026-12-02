@@ -115,6 +115,38 @@ export interface ListedRow {
   readonly facts: MemoryFacts;
 }
 
+export const LESSON_ORIGINS = ['rule', 'mistake', 'written', 'teammate', 'auto'] as const;
+export type LessonOrigin = (typeof LESSON_ORIGINS)[number];
+
+export interface LessonQuery {
+  readonly days: 7 | 30;
+  readonly origins: readonly LessonOrigin[];
+  readonly limit: number;
+}
+
+export interface LessonTally {
+  readonly origin: LessonOrigin;
+  readonly total: number;
+  readonly linked: number;
+  readonly cameBack: number;
+}
+
+export interface LessonListed extends ListedRow {
+  readonly origin: LessonOrigin;
+  readonly source: string | null;
+  readonly originProject: Origin;
+  readonly created: string;
+  readonly linked: boolean;
+  readonly times: number;
+  readonly sessions: number;
+}
+
+export interface LessonRead {
+  readonly storeEmpty: boolean;
+  readonly tally: readonly LessonTally[];
+  readonly rows: readonly LessonListed[];
+}
+
 /** One live row as the scatter plots it; `layer` and `band` are indices. */
 interface ScatterPoint {
   readonly id: string;
@@ -143,30 +175,21 @@ export interface SearchTally {
 }
 
 export interface DashboardReads {
-  /** Moves when another connection commits; null while no hippo.db exists, and no other read
-   * then creates one. */
   commitCount(): Promise<number | null>;
   totals(tenantId: string, nowMs: number): Promise<DashboardTotals>;
-  /** The project's tally and scatter from one read, or null when it holds no live row. */
   project(
     tenantId: string,
     origin: Origin,
     nowMs: number,
   ): Promise<{ tally: ProjectTally; scatter: ScatterRows } | null>;
-  /** The filter's tally and the chip's page of it, sorted, from one read; null when the project
-   * holds no live row. */
   memoryPage(
     tenantId: string,
     query: DashboardPageQuery,
     nowMs: number,
   ): Promise<{ tally: FilterTally; rows: ListedRow[] } | null>;
-  /** `needle` is lower-case, matched against lower-cased content and tags. */
+  lessons(tenantId: string, query: LessonQuery, nowMs: number): Promise<LessonRead>;
   search(tenantId: string, needle: string): Promise<SearchTally[]>;
-  /** The tenant's open conflicts naming `memoryId`, newest change first, each with both members'
-   * columns. */
   openConflictsOf(tenantId: string, memoryId: string): Promise<ConflictRow[]>;
-  /** Whether a vector is stored for `id`, whatever its tenant. */
   hasVector(id: string): Promise<boolean>;
-  /** Releases the connection commitCount holds; the next call opens it again. */
   close(): Promise<void>;
 }

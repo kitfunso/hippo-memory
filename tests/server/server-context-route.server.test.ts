@@ -35,10 +35,6 @@ import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /**
  * Parses a fetch Response body as the shape `T` the caller asserts on.
  * SAFETY: every call site here reads a JSON body produced by the

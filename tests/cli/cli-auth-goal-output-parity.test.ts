@@ -1,6 +1,6 @@
 // The published stdout, stderr and exit codes of `hippo auth revoke|grant|ungrant` and `hippo goal`, in process on a
 // real store, and the key, grant, audit, goal and policy rows each run leaves.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleAuth } from '../../src/surface/cli/auth.js';
 import { handleGoal } from '../../src/surface/cli/goals.js';
 import * as api from '../../src/api/index.js';
@@ -38,10 +38,6 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', `${root}-global`);
   vi.stubEnv('HIPPO_TENANT', '');
   vi.stubEnv('HIPPO_SESSION_ID', '');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 /** Replaces each distinct id matching `pattern` with its first-seen order, and every ISO timestamp with <ts>. */

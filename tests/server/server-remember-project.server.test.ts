@@ -14,10 +14,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const ROW = 'the zorblaxian quintessor needs a restart every monday';
 const PROMPT = 'how do I restart the zorblaxian quintessor';
 

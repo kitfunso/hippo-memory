@@ -14,7 +14,8 @@ import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { lessonFromFailure, failureSignature } from '../../src/surface/capture/failure-reading.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
+import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
 import { runDoctor } from '../../src/surface/cli/doctor.js';
@@ -24,10 +25,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 /** A scratch directory and a child environment rooted in it. */
 interface Scratch {

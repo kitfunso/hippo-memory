@@ -1,5 +1,5 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -17,10 +17,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { testInfra } from '../_helpers/infra.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const HIPPO_BIN = join(process.cwd(), 'bin', 'hippo.js');
 const CANARY = 'zqcanaryneedle';

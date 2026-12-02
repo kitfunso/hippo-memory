@@ -28,7 +28,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

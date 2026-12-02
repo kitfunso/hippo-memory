@@ -15,7 +15,6 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'hippo-git-lookup-'));
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 

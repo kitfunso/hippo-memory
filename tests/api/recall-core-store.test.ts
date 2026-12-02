@@ -1,7 +1,7 @@
 // The CLI ranking core writes through the store the context carries, and the port names no SQLite code.
 
 import type { Context } from '../../src/api/types.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
@@ -76,10 +76,6 @@ beforeEach(() => {
   ].entries()) {
     writeEntry(hippoRoot, { ...createMemory(text), id: `mem_core_${i}`, strength: 1 });
   }
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('retrieve with the CLI ranking core', () => {

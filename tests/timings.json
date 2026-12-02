@@ -1,4 +1,5 @@
 {
+  "tests/_helpers/restub-before-each.test.ts": 43,
   "tests/_helpers/root-forms.test.ts": 1071,
   "tests/agent-memories/agent-memories-canary.process.test.ts": 2809,
   "tests/agent-memories/agent-memories-claude-code.process.test.ts": 796,
@@ -457,6 +458,7 @@
   "tests/dashboard/dashboard-failure-log.server.test.ts": 1671,
   "tests/dashboard/dashboard-json-golden.server.test.ts": 2796,
   "tests/dashboard/dashboard-json-pin.server.test.ts": 7899,
+  "tests/dashboard/dashboard-lessons.server.test.ts": 5810,
   "tests/dashboard/dashboard-list-filters.server.test.ts": 2715,
   "tests/dashboard/dashboard-listener.process.test.ts": 4629,
   "tests/dashboard/dashboard-local-token.server.test.ts": 7893,
@@ -1300,6 +1302,8 @@
   "tests/util/stopwords.test.ts": 72,
   "tests/util/stream-tee.test.ts": 104,
   "tests/util/thread-reply.test.ts": 73,
+  "tests/util/unstub-envs-after-each-throws.process.test.ts": 461,
+  "tests/util/unstub-envs-hook.test.ts": 36,
   "tests/util/yaml-frontmatter-roundtrip.test.ts": 92,
   "tests/util/yaml-parse-edges.test.ts": 74
 }

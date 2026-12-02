@@ -11,10 +11,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, readEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmp: string;
 let handle: ServerHandle | null = null;
 

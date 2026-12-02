@@ -60,7 +60,6 @@ function summarizer(text: string) {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
   for (const r of roots.splice(0)) removeDir(r);
 });
 const { writeEntry, readEntry, sqliteStore, apiCtx } = sessionPerTest();

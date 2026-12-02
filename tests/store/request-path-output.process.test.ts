@@ -19,9 +19,6 @@ import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { sqliteStore } = sessionPerTest();
 
 // Newest first, as git log prints them.

@@ -110,7 +110,6 @@ beforeEach(() => {
 
 afterEach(() => {
   Error.stackTraceLimit = STACK_LIMIT;
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   rmSync(root, { recursive: true, force: true });
 });

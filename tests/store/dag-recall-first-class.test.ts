@@ -9,7 +9,7 @@
  * interactions.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -31,10 +31,6 @@ import { envRuntimeSettings } from '../../src/base/util/env.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function makeL2Summary(
   content: string,

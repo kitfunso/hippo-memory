@@ -1,5 +1,5 @@
 // A Context with no reach (an integrator's own store) reads one project and no global store, as the old "other" branch did.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { contextGet } from '../../src/api/index.js';
@@ -11,10 +11,6 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const PROJECT = 'proj-a';
 let tmpRoot: string;

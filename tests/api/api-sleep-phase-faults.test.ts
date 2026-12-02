@@ -33,10 +33,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, apiCtx } = sessionPerTest();
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function newCtx() {
   const { base: tmpDir, root: hippoRoot } = makeStore('sleep-fault');
 
