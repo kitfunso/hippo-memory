@@ -322,7 +322,7 @@
     },
     {
       "id": "D-0033",
-      "behaviour": "The store refuses a task snapshot or conflict status outside its list.",
+      "behaviour": "The store refuses a task snapshot status outside its list.",
       "sources": [
         "fe8f7bb45",
         "#1177",
@@ -613,7 +613,7 @@
         "CHANGELOG 1.70.0 Fixed: Recall order no longer depends on arrival order when a score is infinite or not a number."
       ],
       "state": "proved",
-      "test": "tests/store/rank-recall.test.ts",
+      "test": "tests/core/property-ranking.test.ts",
       "plant": "tests/property/plants/D-0061.patch"
     },
     {
@@ -703,8 +703,9 @@
         "#475",
         "CHANGELOG 1.63.0 Fixed: A memory queued twice for a dormant move binds one value per placeholder."
       ],
-      "state": "notabug",
-      "reason": "The old code bound fewer values than its IN list had placeholders. node:sqlite binds a missing value as NULL, and `id IN (a, NULL)` selects the same rows, so the fix changed no behaviour: a property with the old code put back stays green."
+      "state": "proved",
+      "test": "tests/db/batch-fts-set-delete.test.ts",
+      "plant": "tests/property/plants/D-0070.patch"
     },
     {
       "id": "D-0071",
@@ -1753,6 +1754,16 @@
       "state": "proved",
       "test": "tests/invariants/sort-total-order.test.ts",
       "plant": "tests/property/plants/DI-0004.patch"
+    },
+    {
+      "id": "DI-0005",
+      "behaviour": "The store refuses a conflict status outside its list.",
+      "sources": [
+        "fe8f7bb45",
+        "#1177",
+        "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
+      ],
+      "state": "listed"
     }
   ]
 }

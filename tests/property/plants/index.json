@@ -264,9 +264,9 @@
     "id": "D-0061",
     "patch": "tests/property/plants/D-0061.patch",
     "files": ["src/base/rank/compare.ts"],
-    "owner": "tests/store/rank-recall.test.ts",
-    "assertion": "salience re-sort keeps finite, infinite, and NaN reranker scores in total descending order",
-    "failure": "to be false",
+    "owner": "tests/core/property-ranking.test.ts",
+    "assertion": "any arrival order of the same candidates ranks them the same, ties included",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {
@@ -276,6 +276,15 @@
     "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
     "assertion": "round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views",
     "failure": "start offset of Float32Array",
+    "build": "none"
+  },
+  {
+    "id": "D-0070",
+    "patch": "tests/property/plants/D-0070.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/batch-fts-set-delete.test.ts",
+    "assertion": "moves each dormant memory once when its copies push the queue past the SQL variable limit",
+    "failure": "too many SQL variables",
     "build": "none"
   },
   {
