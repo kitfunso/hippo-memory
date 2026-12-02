@@ -139,34 +139,28 @@ describe('ci-ok job', () => {
 });
 
 describe('ci.yml wiring the gate relies on', () => {
-  it('runs on pull_request, push and workflow_call, and no caller runs it on a pull_request', () => {
+  it('runs on pull_request, push and workflow_call, and no other workflow runs ci-ok on a pull_request', () => {
     expect(Object.keys(readWorkflow('ci.yml').on ?? {}).sort()).toEqual(['pull_request', 'push', 'workflow_call']);
-    const callers = readdirSync('.github/workflows')
-      .filter((file) => file.endsWith('.yml'))
-      .map((file) => ({ file, workflow: readWorkflow(file) }))
-      .filter(({ workflow }) =>
-        Object.values(workflow.jobs ?? {}).some((job) => job.uses === './.github/workflows/ci.yml'),
-      );
-    expect(callers.map(({ file }) => file)).toContain('nightly.yml');
-    for (const { file, workflow } of callers) {
-      expect({ file, onPullRequest: Object.hasOwn(workflow.on ?? {}, 'pull_request') }).toEqual({
-        file,
-        onPullRequest: false,
-      });
-    }
+    const graph = jobGraph('.');
+    const gatesIn = (byFile: Record<string, string[]>): string[] =>
+      Object.entries(byFile)
+        .filter(([file]) => file !== 'ci.yml')
+        .flatMap(([file, names]) =>
+          names.filter((name) => / \/ ci-ok\??$/.test(name)).map((name) => `${file}: ${name}`),
+        );
+    expect(gatesIn(graph.pull_request)).toEqual([]);
+    expect(gatesIn(graph.schedule)).toEqual(['nightly.yml: ci / ci-ok']);
   });
 
   it('uses the length of the test matrix as the shard count in every step that names one', () => {
     const count = jobs.test?.strategy?.matrix?.shard?.length ?? 0;
     expect(count).toBeGreaterThan(1);
-    const text = (id: string): string => JSON.stringify(jobs[id]?.steps ?? []);
-    const named = [
-      ...text('test').matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g),
-      ...text('coverage').matchAll(/check-(?:shards|timings)\.mjs (\d+)/g),
-      ...text('coverage').matchAll(/"TIMINGS_SHARDS":"(\d+)"/g),
-    ].map((match) => Number(match[1]));
-    expect(named).toHaveLength(4);
-    expect(named).toEqual([count, count, count, count]);
+    const named = (id: string, pattern: RegExp): number[] =>
+      Array.from(JSON.stringify(jobs[id]?.steps ?? []).matchAll(pattern), (match) => Number(match[1]));
+    expect(named('test', /--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)).toEqual([count]);
+    expect(named('coverage', /check-shards\.mjs (\d+)/g)).toEqual([count]);
+    expect(named('coverage', /check-timings\.mjs (\d+)/g)).toEqual([count]);
+    expect(named('coverage', /"TIMINGS_SHARDS":"(\d+)"/g)).toEqual([count]);
   });
 });
 
@@ -224,6 +218,13 @@ describe('gateProblems', () => {
     ]);
     expect(gateProblems({ ...allPass, 'windows-pr': { result: 'skipped' } }, 'pull_request')).toEqual([
       "windows-pr ended skipped; open that job's log",
+    ]);
+  });
+
+  it('judges a job NEEDS holds that JOBS does not list, so the gate of a base branch sees a new job', () => {
+    expect(gateProblems({ ...allPass, 'brand-new': { result: 'success' } }, 'pull_request')).toEqual([]);
+    expect(gateProblems({ ...allPass, 'brand-new': { result: 'failure' } }, 'pull_request')).toEqual([
+      "brand-new ended failure; open that job's log",
     ]);
   });
 
@@ -289,6 +290,13 @@ describe('legProblems', () => {
     expect(legProblems(skipped, prNeeds, 'pull_request')).toEqual(["micro-eval ended skipped; open that job's log"]);
     expect(legProblems(withLeg(pushRun, 'suite (macos-latest, 1/3)', 'skipped'), pushNeeds, 'push')).toEqual([
       "suite (macos-latest, 1/3) ended skipped; open that job's log",
+    ]);
+  });
+
+  it('judges the legs of a job NEEDS holds that JOBS does not list', () => {
+    const run = [...PR_RUN, { name: 'brand-new (1)', conclusion: 'cancelled' }];
+    expect(legProblems(run, { ...prNeeds, 'brand-new': { result: 'success' } }, 'pull_request')).toEqual([
+      "brand-new (1) ended cancelled; open that job's log",
     ]);
   });
 
