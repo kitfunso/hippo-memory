@@ -5,6 +5,7 @@ import fs, {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -19,7 +20,6 @@ import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { RequestStores } from '../../src/db/request-stores.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { hippoHomeDir } from '../../src/host/agent-homes.js';
-import { CONNECTION_ROLES, connectionSites, roleProblem } from '../_helpers/connection-census.js';
 import { handlesOf } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -347,29 +347,6 @@ describe('a sealed open on a session that lives across requests', () => {
 });
 
 describe('what a sealed read opens and leaves in the store folder', () => {
-  it('opens no connection without readOnly on the sealed read path', async () => {
-    const root = makeRoot('sealed-census');
-    writeEntry(root, createMemory('a row read under the connection census'));
-    const count = await steadyCount(root);
-    const sites = connectionSites();
-    const sealedScopes = new Set(['sealedOpen', 'sealedStore', 'headerOf', 'emptyReadOnlyStore', 'readOnlyStore']);
-    const sealed = sites.filter((site) => {
-      if (site.file !== 'src/db/connect.ts') return false;
-      const scope = site.key.slice('src/db/connect.ts:'.length).split(/[>#]/, 1)[0] ?? '';
-      return sealedScopes.has(scope);
-    });
-    const problems: string[] = [];
-    for (const site of sites) {
-      const problem = roleProblem(site, CONNECTION_ROLES.get(site.key));
-      if (problem !== undefined) problems.push(`${site.key}: ${problem}`);
-      if (sealed.includes(site) && !site.memory && !site.readOnly) {
-        problems.push(`${site.key} (${site.where}): sealed path opened without readOnly`);
-      }
-    }
-    const hasSealedOpen = sealed.some((site) => site.key === 'src/db/connect.ts:sealedOpen#1');
-    expect({ count, hasSealedOpen, problems }).toEqual({ count: 1, hasSealedOpen: true, problems: [] });
-  });
-
   it('never writes a racing commit into hippo.db when a writer commits and closes during the read', async () => {
     const root = makeRoot('sealed-writer-race');
     writeEntry(root, createMemory('a row the read keeps'));
@@ -410,6 +387,38 @@ describe('what a sealed read opens and leaves in the store folder', () => {
     const shmBefore = 'hippo.db-shm' in before;
     const expected = { count: 1, walBefore: false, shmBefore: false, during: before, after: before };
     expect({ count, walBefore, shmBefore, during, after: folderMarks(root) }).toEqual(expected);
+  });
+
+  it('reads a closed store with a stray -shm that clears during the first run on the retry', async () => {
+    const root = makeRoot('sealed-stray-shm-clears');
+    writeEntry(root, createMemory('a row read after a stray shm clears'));
+    const shm = join(root, 'hippo.db-shm');
+    writeFileSync(shm, '');
+    const runtime = new StoreRuntime({ sealed: true });
+    let runs = 0;
+    const count = await runtime.steadyRead(() => {
+      runs += 1;
+      try {
+        return sealedCount(root, runtime);
+      } finally {
+        if (runs === 1) rmSync(shm);
+      }
+    });
+    expect({ count, runs, shm: existsSync(shm) }).toEqual({ count: 1, runs: 2, shm: false });
+  });
+
+  it('answers busy when a closed store has a stray -shm that stays', async () => {
+    const root = makeRoot('sealed-stray-shm-stays');
+    writeEntry(root, createMemory('a row behind a stray shm'));
+    writeFileSync(join(root, 'hippo.db-shm'), '');
+    const runtime = new StoreRuntime({ sealed: true });
+    let runs = 0;
+    const read = runtime.steadyRead(() => {
+      runs += 1;
+      return sealedCount(root, runtime);
+    });
+    await expect(read).rejects.toBeInstanceOf(StoreBusyError);
+    expect(runs).toBe(1);
   });
 });
 

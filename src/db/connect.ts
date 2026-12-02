@@ -240,6 +240,10 @@ function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
 }
 
+function sameSidePresence(file: string, wal: boolean, shm: boolean): SnapshotCheck {
+  return () => fs.existsSync(`${file}-wal`) === wal && fs.existsSync(`${file}-shm`) === shm;
+}
+
 function sameHeader(file: string, before: FileStamp, header: string): SnapshotCheck {
   return () => {
     try {
@@ -270,7 +274,11 @@ function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number
   const before = stampOf(file);
   if (before === undefined) return emptyReadOnlyStore(busyWaitMs);
   const live = fs.existsSync(`${file}-wal`);
-  if (live !== fs.existsSync(`${file}-shm`)) throw new StoreBusyError();
+  const shm = fs.existsSync(`${file}-shm`);
+  if (live !== shm) {
+    runtime.noteSnapshot(sameSidePresence(file, live, shm));
+    throw new StoreBusyError();
+  }
   if (!live) runtime.noteSnapshot(heldStill(file, before));
   const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
