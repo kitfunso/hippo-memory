@@ -19,6 +19,11 @@ const WORKING_EXPORTS = new Map(
   }),
 );
 
+const BENCH_PIN = 'the bench pin each turn may send';
+const PINNED_REPLY = JSON.stringify({
+  hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `## Project Memory\n\n- ${BENCH_PIN}` },
+});
+
 const FAKE_HIPPO_BIN = `import { appendFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -26,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 
 const log = join(dirname(fileURLToPath(import.meta.url)), '..', 'prompts.log');
 const plan = JSON.parse(process.env.FAKE_SERVE_PLAN ?? '{}');
+const pinned = ${JSON.stringify(PINNED_REPLY)};
 let turn = 0;
 const server = createServer((req, res) => {
   let body = '';
@@ -34,9 +40,14 @@ const server = createServer((req, res) => {
     const at = turn++;
     appendFileSync(log, JSON.parse(body).prompt + '\\n');
     const wait = (plan.slow ?? []).includes(at) ? plan.slowMs : 0;
-    setTimeout(() => { res.writeHead(plan.failFirst && at === 0 ? 503 : 204); res.end(); }, wait);
+    setTimeout(() => {
+      if (plan.failFirst && at === 0) { res.writeHead(503); res.end(); return; }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(pinned);
+    }, wait);
   });
 });
+if (process.argv[2] === 'context') process.stdout.write(pinned + '\\n');
 if (process.argv[2] === 'serve') {
   server.listen(0, '127.0.0.1', () => {
     process.stdout.write('listening on http://127.0.0.1:' + server.address().port + ' (fake)\\npress Ctrl+C to stop\\n');
@@ -99,7 +110,7 @@ function storeCopy(root: string, stores: string, name: string): void {
 export function benchStores(root: string): string {
   const stores = join(root, 'stores');
   const project = makeRoot('bench-project');
-  writeEntry(project, { ...createMemory('the bench pin each turn may send'), pinned: true });
+  writeEntry(project, { ...createMemory(BENCH_PIN), pinned: true });
   storeCopy(makeRoot('bench-global'), stores, 'global');
   storeCopy(project, stores, 'project');
   return stores;

@@ -78,7 +78,7 @@ describe('http-prompt-hook bench', () => {
   });
 
   it('voids a run whose first request failed, though a failed reply reads as no context', { timeout: RUN_MS }, () => {
-    expect(fakeBuildRun(root, { failFirst: true })).toMatchObject({ failedTurns: 1, void: true });
+    expect(fakeBuildRun(root, { failFirst: true })).toMatchObject({ parity: false, failedTurns: 1, void: true });
   });
 
   it(

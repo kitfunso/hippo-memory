@@ -142,6 +142,10 @@ function spread(samples) {
   return { n: sorted.length, median: Number(at(0.5).toFixed(1)), p90: Number(at(0.9).toFixed(1)) };
 }
 
+function answered({ status }) {
+  return status === 200 || status === 204;
+}
+
 function turnRecord(phase, i, { ms, status, bytes, sha }) {
   return { phase, i, status, bytes, sha, ms: Number(ms.toFixed(2)) };
 }
@@ -225,16 +229,17 @@ function lateRecalls(records, budgetMs) {
 }
 
 function summary(records, expected, cliHookMs, stderr) {
-  const failedTurns = records.filter((r) => r.status !== 200 && r.status !== 204).length;
+  const failedTurns = records.filter((r) => !answered(r)).length;
   const recallFailed = recallFailures(stderr);
   const recallBudgetMs = envPromptRecallMs() ?? PROMPT_RECALL_MS;
   const recallLate = lateRecalls(records, recallBudgetMs);
   const by = (phase) => spread(records.filter((r) => r.phase === phase).map((r) => r.ms));
+  const first = records.find((r) => r.phase === 'first');
   return {
-    parity: true,
+    parity: answered(first),
     contextChars: expected.length,
     cliHookMs: Number(cliHookMs.toFixed(1)),
-    firstTurnMs: Number(records.find((r) => r.phase === 'first').ms.toFixed(1)),
+    firstTurnMs: Number(first.ms.toFixed(1)),
     steady: by('steady'),
     fresh: by('fresh'),
     recallOff: by('recall-off'),
@@ -277,7 +282,7 @@ async function main() {
   try {
     const url = await server.url;
     const firstTurn = await post(url, key, first);
-    if (firstTurn.context !== expected) {
+    if (answered(firstTurn) && firstTurn.context !== expected) {
       process.stderr.write(`parity failed\n--- CLI hook path\n${expected}\n--- route\n${firstTurn.context}\n`);
       process.exitCode = 1;
       return;
