@@ -257,7 +257,7 @@
     "files": ["src/store/sqlite/review/conflicts.ts"],
     "owner": "tests/store/resolve-conflict.test.ts",
     "assertion": "resolves cleanly when a side holds arbitrary corrupt or non-array conflicts_with_json",
-    "failure": "expected 'threw",
+    "failure": "expected 'threw TypeError",
     "build": "none"
   },
   {
