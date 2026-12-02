@@ -27,7 +27,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   env.cleanup();
-  vi.unstubAllEnvs();
 });
 
 function seed(settings: JsonValue): string {

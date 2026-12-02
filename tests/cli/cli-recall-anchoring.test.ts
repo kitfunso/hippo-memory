@@ -1,6 +1,6 @@
 // `hippo recall` anchoring hint, run through handleRecall in this process. A hippo process starts empty rings for its one
 // command, so each case hands its recalls one CallerState, as a caller running several in one process would.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { handleRecall } from '../../src/surface/cli/recall.js';
 import { cliRequest } from '../../src/surface/cli/api-context.js';
@@ -69,10 +69,6 @@ describe('hippo recall anchoring hint', () => {
     for (const name of ['HIPPO_TENANT', 'HIPPO_SESSION_ID', 'HIPPO_ANCHORING']) vi.stubEnv(name, '');
     callers = createCallerState();
     memoryId = seed('default');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('prints the anchored_on line above the results on the third distinct query one memory tops, and not again on the fourth', async () => {

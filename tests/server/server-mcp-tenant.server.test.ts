@@ -6,10 +6,6 @@ import type { ServerHandle } from '../../src/server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // Regression: MCP-over-HTTP must thread the auth-resolved tenant into the
 // MCP dispatcher. Before the fix, executeTool resolved tenantId from
 // HIPPO_TENANT (env), so a Bearer for tenant 'alpha' silently dropped to

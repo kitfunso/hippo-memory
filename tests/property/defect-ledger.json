@@ -71,7 +71,7 @@
     },
     {
       "id": "D-0008",
-      "behaviour": "A legacy index.json or stats.json that holds null, an array or a string fails every open of the store that imports it.",
+      "behaviour": "A legacy index.json or stats.json that holds null fails every open of the store that imports it.",
       "sources": [
         "a5131c883",
         "#804",

@@ -1,5 +1,5 @@
 // Design 4, 5, 8 and 11: tool switches, busy stores, dry runs, the summary line and the item's own time.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { unlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { contextGet } from '../../src/api/index.js';
@@ -51,7 +51,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const withEnv = (env: Machine['env']): Machine => ({ ...w.machine, env });

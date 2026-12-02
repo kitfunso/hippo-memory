@@ -15,6 +15,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { deleteEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 type Body = { [key: string]: JsonValue };
 
@@ -491,6 +492,9 @@ describe('typed-object CLI verbs', () => {
     process.chdir(root);
     for (const row of NOUNS) expect(await hippo(...row.seed)).toMatch(/^exit 0: /);
   });
+
+  restubBeforeEach('HIPPO_SKIP_AUTO_INTEGRATIONS', 'HIPPO_TENANT');
+
   afterAll(() => {
     process.chdir(savedCwd);
     vi.unstubAllEnvs();

@@ -37,10 +37,6 @@ import { metaPathFor, featuresPathFor, readJson, readJsonl } from '../../benchma
 import { clearAblationEnv, QUESTIONS } from './memory-value-fixtures.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 beforeEach(clearAblationEnv);
 afterEach(clearAblationEnv);
 

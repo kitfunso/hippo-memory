@@ -5,7 +5,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { detectSecret, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
@@ -25,10 +25,6 @@ import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, apiCtx } = sessionPerTest();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // Built at runtime, so no secret-shaped literal sits in source.
 const HIPPO_KEY = 'hk_' + 'a'.repeat(24) + '.' + 'b'.repeat(32);

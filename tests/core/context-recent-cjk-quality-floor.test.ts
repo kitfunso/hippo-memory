@@ -13,7 +13,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { isContentWorthStoring } from '../../src/base/memory/memory-quality.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -23,10 +23,6 @@ import { contextGet } from '../../src/api/index.js';
 import { apiCtx, cwdProject } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function tmpHome() {
   const home = makeRoot('df3-cjk');

@@ -118,10 +118,6 @@ const CASES = {
     ),
   'sort:src/entry/store-conformance.ts:ownRowsOf#1': async (key: string) =>
     everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
-  'sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1': async (key: string) => {
-    const compare = await comparatorAt<MaybeDated>(key, 'byCreatedThenId');
-    return [...everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS), ...withNullIds(compare)];
-  },
   'sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1': async (key: string) =>
     everyRow(await comparatorAt<Picked>(key, 'byPickOrder'), picked, ONE, product(ONE)),
   'sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1': async (key: string) =>
@@ -134,6 +130,11 @@ describe('every sort comparator in src/store and src/entry is a total order on i
       expect(await violations(key)).toEqual([]);
     });
   }
+
+  it('sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1', async ({ task }) => {
+    const compare = await comparatorAt<MaybeDated>(task.name, 'byCreatedThenId');
+    expect([...everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS), ...withNullIds(compare)]).toEqual([]);
+  });
 });
 
 describe('the checker rejects a comparator that is not a total order', () => {

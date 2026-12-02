@@ -1,7 +1,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, MockInstance } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi, MockInstance } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { extractFacts, type ExtractedFact } from '../../src/domain/learn/extract.js';
 import { generateDagSummary } from '../../src/domain/consolidate/dag-summary.js';
@@ -201,7 +201,7 @@ const callers: CallerSpec[] = [
 const MODES: Mode[] = ['ok', 'http400', 'http500', 'badjson', 'empty', 'hang', 'refused'];
 let stderr: MockInstance<typeof process.stderr.write>;
 
-beforeAll(() => {
+beforeEach(() => {
   vi.stubEnv('HIPPO_LLM_TIMEOUT_MS', '300');
 });
 beforeEach(() => {

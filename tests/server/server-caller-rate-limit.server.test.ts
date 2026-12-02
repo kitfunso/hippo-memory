@@ -16,10 +16,6 @@ import { withoutFolderGroups } from '../_helpers/port-only-store.js';
 import { scryptRuns } from '../_helpers/scrypt-count.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const ENV_KEYS = [
   'HIPPO_V1_RPS',
   'HIPPO_CALLER_RPS',

@@ -5,9 +5,6 @@ import { join } from 'node:path';
 import { __setSurfaceCopy } from '../../scripts/token-eval/surfaces.mjs';
 import { cleanup, isolate, makeRepo, task, plain, spec, run, readRecords, readPlan, readLedger, find } from '../fixtures/z0-harness.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 afterEach(() => {
   __setSurfaceCopy(null);

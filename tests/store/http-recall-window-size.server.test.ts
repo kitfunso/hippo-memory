@@ -9,7 +9,7 @@
  * exposure deferred to v1.7.2). This test only covers the OUTPUT side.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
@@ -18,10 +18,6 @@ import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let home: string;
 let handle: ServerHandle;

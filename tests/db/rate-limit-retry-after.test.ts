@@ -13,10 +13,6 @@ import { KeyVerifier } from '../../src/surface/server/api-key.js';
 import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const repoRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const limiter = (ratePerSec: number, burst = 1) =>
   createRateLimiter({ ratePerSec, burst, idleEvictMs: 60000, maxKeys: 10 });

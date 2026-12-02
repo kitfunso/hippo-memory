@@ -84,7 +84,6 @@ describe('a reply with broken framing that echoes a secret', () => {
     await raw?.close();
     raw = undefined;
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
   });
 
   function shown(err: Error): string {

@@ -37,7 +37,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   syncBuiltinESMExports();
-  vi.unstubAllEnvs();
 });
 
 const touched = (): string[] => probes.filter((p) => HOST.test(p));

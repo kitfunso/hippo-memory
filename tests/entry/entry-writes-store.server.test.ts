@@ -138,7 +138,6 @@ describe('the entry write routes', () => {
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
   });
 
   it('serve every entry write through the store that has entryWrites; a no-ids outcome needs no last recall', async () => {

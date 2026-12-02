@@ -39,7 +39,6 @@ describe('api tenant isolation', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(globalHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
@@ -238,7 +237,6 @@ describe('authCreate HTTP body.tenantId ignored', () => {
 
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(globalHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });

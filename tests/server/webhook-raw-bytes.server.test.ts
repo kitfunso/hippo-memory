@@ -28,7 +28,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 function postSlack(signedOver: Buffer): Promise<Response> {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { mintAdminKey } from '../_helpers/admin-server.js';
 import { rmSync, existsSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,10 +14,6 @@ import { boundPort } from '../_helpers/listen.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { ROUTED_CLI_ENV } from '../_helpers/routed-cli-env.js';
 import { makeStore } from '../_helpers/make-root.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 /**
  * Headline parity test for A1: when `hippo serve` is running, CLI invocations

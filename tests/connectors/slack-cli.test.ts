@@ -77,7 +77,6 @@ describe('runConnectorCommand on a handed store', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     process.chdir(savedCwd);
   });
 

@@ -1,6 +1,6 @@
 // A person's reply is their rule only with a rule or preference word; other replies stay unpinned notes.
 // Real SQLite stores in tmp dirs, no mocks.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
@@ -50,10 +50,6 @@ describe('capture keeps what a person says in reply', () => {
     const global = join(scratch, 'global');
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('keeps a reply with no rule word as a note, and leaves the request and a thanks out', async () => {
@@ -500,35 +496,43 @@ describe('capture keeps what a person says in reply', () => {
   });
 
   it('a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy', async () => {
-    let run = 0;
-    const flags = [false, true] as const;
-    await forAll(0x1156, 16, both(both(pick(flags), pick(flags)), pick(['project', 'billing'])), async (input) => {
-      const [[pinned, tagged], project] = input;
-      const rule = `Use \`pnpm${run++}\` instead of \`npm\``;
+    const bit = (n: number, k: number): boolean => Math.floor(n / 2 ** k) % 2 === 1;
+    const copies = Array.from({ length: 64 }, (_, n) => ({
+      pinned: bit(n, 0),
+      tagged: bit(n, 1),
+      project: bit(n, 2) ? 'billing' : 'project',
+      source: bit(n, 3) ? 'cli' : 'capture',
+      confidence: bit(n, 4) ? ('inferred' as const) : ('observed' as const),
+      superseded: bit(n, 5),
+    }));
+    const heldAs = (p: string, pin: boolean, tag: boolean, isLive: boolean) => `${p} ${pin} ${tag} ${isLive}`;
+    for (const [run, copy] of copies.entries()) {
+      const { pinned, tagged, project, source, confidence, superseded } = copy;
+      const rule = `Use \`pnpm${run}\` instead of \`npm\``;
       writeEntry(root, {
-        ...createMemory(rule, {
-          source: 'capture',
-          confidence: 'observed',
-          pinned,
-          tags: tagged ? [USER_RULE_TAG] : [],
-        }),
+        ...createMemory(rule, { source, confidence, pinned, tags: tagged ? [USER_RULE_TAG] : [] }),
         originProject: project,
+        supersededBy: superseded ? 'mem_a_later_copy' : null,
       });
       await capture([done, user(`${rule}.`)], false);
-      const heldAs = (p: string, pin: boolean, tag: boolean, isLive: boolean) => `${p} ${pin} ${tag} ${isLive}`;
-      const replaced = project === 'project' && (!pinned || !tagged);
-      const expected = [heldAs(project, pinned, tagged, !replaced)];
+      const ownCopy = project === 'project' && source === 'capture' && confidence === 'observed' && !superseded;
+      const replaced = ownCopy && (!pinned || !tagged);
+      const expected = [heldAs(project, pinned, tagged, !replaced && !superseded)];
       if (replaced) expected.push(heldAs('project', true, true, true));
       const held = rows()
         .filter((e) => e.content === rule)
         .map((e) => heldAs(e.originProject ?? '', e.pinned, e.tags.includes(USER_RULE_TAG), e.supersededBy === null));
-      expect({ count: held.length, rows: held.sort() }).toEqual({ count: expected.length, rows: expected.sort() });
-    });
+      expect({ count: held.length, rows: held.sort() }, JSON.stringify(copy)).toEqual({
+        count: expected.length,
+        rows: expected.sort(),
+      });
+    }
   });
 
   it('a rule replaces an unpinned held copy of its project, tagged or not, for any copy', async () => {
     let run = 0;
-    await forAll(0x1024, 8, both(pick([false, true]), pick(['pnpm', 'yarn', 'bun'])), async ([tagged, tool]) => {
+    const copies = [false, true].flatMap((tagged) => ['pnpm', 'yarn', 'bun'].map((tool) => [tagged, tool] as const));
+    for (const [tagged, tool] of copies) {
       const rule = `Use \`${tool}${run++}\` instead of \`npm\``;
       writeEntry(root, {
         ...createMemory(rule, {
@@ -543,10 +547,10 @@ describe('capture keeps what a person says in reply', () => {
       const held = rows()
         .filter((e) => e.content === rule)
         .map((e) => `${e.originProject} ${e.pinned} ${e.tags.includes(USER_RULE_TAG)} ${e.supersededBy === null}`);
-      expect({ held: held.sort() }).toEqual({
+      expect({ held: held.sort() }, `${tool}, tagged ${tagged}`).toEqual({
         held: [`project false ${tagged} false`, 'project true true true'].sort(),
       });
-    });
+    }
   });
 
   it('a rule repeated in a later turn capture stays one row', async () => {

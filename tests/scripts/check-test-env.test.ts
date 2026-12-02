@@ -5,32 +5,59 @@ import { dirname, join } from 'node:path';
 import { earlyUnstubs, misnamedTests, onceStubs, unscrubbedEnvReads } from '../../scripts/checks/check-test-env.mjs';
 
 describe('onceStubs', () => {
-  it('flags a stub made once under an afterEach unstub, at module scope, in a describe body or in beforeAll', () => {
+  it('flags a stub made once at module scope, in a describe body or in beforeAll, whatever unstubs it later', () => {
     const text = [
       "vi.stubEnv('A', '1');",
       "describe('x', () => {",
       "  beforeAll(() => { vi.stubEnv('B', '1'); });",
       "  vi.stubEnv('C', '1');",
       '  afterEach(() => { vi.unstubAllEnvs(); });',
+      '  afterAll(() => { vi.unstubAllEnvs(); });',
       '});',
-      'afterEach(() => { vi.unstubAllEnvs(); });',
     ].join('\n');
     expect(onceStubs(text).map((hit) => hit.line)).toEqual([1, 3, 4]);
   });
 
-  it('passes beforeEach stubs, a beforeAll stub with afterAll, a sibling afterEach and a helper', () => {
+  it('passes a beforeEach stub, a stub in a helper, and a stub set and unstubbed inside one beforeAll', () => {
     const text = [
       "describe('a', () => {",
       "  beforeEach(() => { vi.stubEnv('A', '1'); });",
-      '  afterEach(() => { vi.unstubAllEnvs(); });',
       '});',
       "describe('b', () => {",
-      "  beforeAll(() => { vi.stubEnv('B', '1'); });",
-      '  afterAll(() => { vi.unstubAllEnvs(); });',
+      "  beforeAll(async () => { vi.stubEnv('B', '1'); await boot(); vi.unstubAllEnvs(); });",
+      "  beforeAll(() => { try { vi.stubEnv('D', '1'); } finally { vi.unstubAllEnvs(); } });",
       '});',
       "function setup() { vi.stubEnv('C', '1'); }",
     ].join('\n');
     expect(onceStubs(text)).toEqual([]);
+  });
+
+  it('passes a once stub that restubBeforeEach names, spreads or follows, and nothing else', () => {
+    const text = [
+      "describe('a', () => {",
+      "  beforeAll(() => { vi.stubEnv('A', '1'); vi.stubEnv('B', '1'); });",
+      "  restubBeforeEach('A', 'B');",
+      '});',
+      "describe('b', () => {",
+      "  beforeAll(() => { for (const k of NAMES) vi.stubEnv(k, ''); vi.stubEnv('C', '1'); });",
+      "  restubBeforeEach(...NAMES, 'C');",
+      '});',
+      "describe('c', () => {",
+      "  beforeAll(() => { vi.stubEnv('D', '1'); vi.stubEnv('E', '1'); });",
+      "  restubBeforeEach('D');",
+      '});',
+    ].join('\n');
+    expect(onceStubs(text).map((hit) => hit.line)).toEqual([10]);
+  });
+
+  it('flags a stub that restubBeforeEach is called before, since it would hold the unstubbed value', () => {
+    const text = [
+      "describe('a', () => {",
+      "  restubBeforeEach('A');",
+      "  beforeAll(() => { vi.stubEnv('A', '1'); });",
+      '});',
+    ].join('\n');
+    expect(onceStubs(text).map((hit) => hit.line)).toEqual([3]);
   });
 });
 

@@ -30,6 +30,7 @@ import {
   writeEntry,
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -217,6 +218,8 @@ beforeAll(async () => {
     sourceSessionId: SESSION,
   }).id;
 });
+
+restubBeforeEach('HIPPO_HOME', 'HIPPO_V1_RPS');
 
 afterAll(async () => {
   await handle?.stop();

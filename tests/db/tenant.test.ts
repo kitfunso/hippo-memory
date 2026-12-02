@@ -1,12 +1,8 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { resolveTenantId } from '../../src/surface/server/boot.js';
 import { makeRoot } from '../_helpers/make-root.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('resolveTenantId', () => {
   it('returns "default" with no env, no api key', () => {

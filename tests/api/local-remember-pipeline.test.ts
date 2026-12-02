@@ -1,6 +1,6 @@
 // rememberLocally and extractRememberedFacts on a real store: what each ending stores, counts and answers.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import {
   adminActor,
@@ -29,9 +29,6 @@ const SALIENCE_ON = { salience: { enabled: true } };
 const roots: string[] = [];
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 function store(config?: MakeRootOptions['config']): FullContext {

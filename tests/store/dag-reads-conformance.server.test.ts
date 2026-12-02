@@ -1,6 +1,6 @@
 // DagReads answers, with no audit row written, and the assemble and drill
 // routes built on it answer the same over serve().
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -385,10 +385,6 @@ describe('assemble and drill over serve()', () => {
     for (const k of CLEARED_ENV) vi.stubEnv(k, '');
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
     vi.stubEnv('HIPPO_V1_RPS', '0');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('answer the same on hippo.db and through the port alone', async () => {

@@ -1,6 +1,6 @@
 // A rule the person stated prints first and plain, as an order; only capture's tag makes a row one, so a typed tag, a
 // pin or a supersede cannot forge it, and a block with no such rule is the block it always was.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { adminActor, contextGet, remember, supersede } from '../../src/api/index.js';
@@ -71,10 +71,6 @@ beforeEach(() => {
   initTestStore(store);
   initTestStore(global);
   vi.stubEnv('HIPPO_HOME', global);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 const ctx = () => apiCtx(store, 'default', adminActor('user-rule-test'));

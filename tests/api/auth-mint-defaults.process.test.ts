@@ -12,10 +12,6 @@ import { hippoRun } from '../_helpers/spawn-hippo.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 interface Minted {
   keyId: string;
   plaintext: string;

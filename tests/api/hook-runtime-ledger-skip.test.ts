@@ -11,10 +11,6 @@ import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { testInfra } from '../_helpers/infra.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('startDeliveryRecorder when the recorder cannot start', () => {
   afterEach(() => {
     vi.restoreAllMocks();

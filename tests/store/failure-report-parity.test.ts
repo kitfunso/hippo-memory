@@ -1,5 +1,5 @@
 // A failure read with no store must hash like the local failure log, or repeat counts split between a laptop and its server.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
@@ -25,10 +25,6 @@ beforeEach(() => {
   for (const name of ['HOME', 'USERPROFILE', 'HIPPO_HOME']) vi.stubEnv(name, dir);
   root = path.join(dir, '.hippo');
   initTestStore(root);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 function logRows(): LogRow[] {

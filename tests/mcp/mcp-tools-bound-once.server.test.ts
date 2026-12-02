@@ -70,7 +70,6 @@ describe('MCP tools on a served store', () => {
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
     rmSync(fixture.dir, { recursive: true, force: true });
   });
 

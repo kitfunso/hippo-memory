@@ -13,10 +13,6 @@ import { generateProtocol } from '../../scripts/e1-lifecycle/generate.mjs';
 import { runArmSeed } from '../../scripts/e1-lifecycle/run.mjs';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const ABLATION_ENV_VARS = [
   'HIPPO_ABLATE_DECAY',
   'HIPPO_ABLATE_RECALL_BOOST',
