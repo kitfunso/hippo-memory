@@ -54,6 +54,7 @@ function isListed(folder: string, globalRoot: string, sealed: boolean): boolean 
   const onCorrupt = sealed ? refuseCorrupt : undefined;
   const entries =
     fresh?.entries ?? (text === undefined ? [] : workspaceEntriesIn(registry, text, onCorrupt));
+  if (entries === undefined) return false;
   const byFolder = byFolderOf(entries);
   listedByRegistry.set(registry, { text, entries, byFolder });
   return byFolder.has(folder);

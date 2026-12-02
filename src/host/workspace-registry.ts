@@ -33,7 +33,7 @@ export function listedWorkspaceEntries(
 ): string[] {
   const registryPath = workspaceRegistryPath(globalRoot);
   const text = workspaceRegistryText(registryPath);
-  return text === undefined ? [] : workspaceEntriesIn(registryPath, text, onCorrupt);
+  return text === undefined ? [] : (workspaceEntriesIn(registryPath, text, onCorrupt) ?? []);
 }
 
 export function workspaceRegistryText(registryPath: string): string | undefined {
@@ -53,7 +53,7 @@ export function workspaceEntriesIn(
   registryPath: string,
   text: string,
   onCorrupt: CorruptRegistry = setAsideCorruptRegistry,
-): string[] {
+): string[] | undefined {
   try {
     const parsed = parseJson(text);
     const listed = isJsonObject(parsed) ? parsed['workspaces'] : undefined;
@@ -67,7 +67,7 @@ export function workspaceEntriesIn(
     return strings;
   } catch (err) {
     onCorrupt(registryPath, err);
-    return [];
+    return undefined;
   }
 }
 

@@ -69,7 +69,6 @@ import {
   dispatchHostRoute,
   dispatchPublicJson,
   dispatchV1Route,
-  type V1RouteMatch,
   HOST_ROUTES,
 } from './route-table.js';
 import type {
@@ -120,11 +119,10 @@ async function handleRequest(
   const request = { method, path };
   if (await dispatchProbeRoute(routeRequest, request, options)) return;
 
-  const v1 = opts.v1Routes(method, path);
-  if (v1?.route.auth === 'prompt-hook-key') sealPromptTurn(req, opts);
+  if (opts.v1Routes.literal(method, path)?.auth === 'prompt-hook-key') sealPromptTurn(req, opts);
   enforceRateLimit(req, path, limiter);
 
-  if (await dispatchLimitedRoute(routeRequest, request, v1)) return;
+  if (await dispatchLimitedRoute(routeRequest, method, path)) return;
 
   // Store-ready: the stream only authenticates, through the port.
   if (
@@ -156,10 +154,10 @@ async function dispatchProbeRoute(
  * and POST /mcp. */
 async function dispatchLimitedRoute(
   r: RouteRequest,
-  { method, path }: { method: string; path: string },
-  v1: V1RouteMatch | null,
+  method: string,
+  path: string,
 ): Promise<boolean> {
-  if (await dispatchV1Route(r, v1)) return true;
+  if (await dispatchV1Route(r, method, path)) return true;
   if (dispatchPublicJson(r, method, path)) return true;
   if (await dispatchAddonRoute(r, method, path)) return true;
   // Store-ready: under another store the MCP layer lists and runs only the tools ported to the

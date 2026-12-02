@@ -253,6 +253,21 @@ describe('a sealed read of a closed store', () => {
 });
 
 describe('a sealed open of a closed store, which opens it by an immutable file URI', () => {
+  it('reads the store file through SQLite alone, so no other descriptor can drop the locks SQLite holds on it', async () => {
+    const root = makeRoot('sealed-sqlite-only');
+    const file = join(root, 'hippo.db');
+    const opens = vi.spyOn(fs, 'openSync');
+    syncBuiltinESMExports();
+    try {
+      const runtime = new StoreRuntime({ sealed: true });
+      expect(await runtime.steadyRead(() => sealedCount(root, runtime))).toBe(plainCount(root));
+      expect(opens.mock.calls.filter(([at]) => String(at) === file)).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    }
+  });
+
   it('opens a store whose folder name has a space, a # and, off Windows, a ?', () => {
     const root = makeRoot(process.platform === 'win32' ? 'sealed a#b' : 'sealed a#b?');
     writeEntry(root, createMemory('a row in a folder whose name a URI must escape'));

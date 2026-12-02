@@ -338,7 +338,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(await contextOf(await turn(w, payload(moved, 's-4')))).toContain('the moved junction pin');
   });
 
-  it('x-hippo-read-only refuses a project while workspaces.json is corrupt and leaves the file for a normal turn', async () => {
+  it('x-hippo-read-only refuses a project while workspaces.json is corrupt and leaves the file for a normal turn, each time it comes back', async () => {
     const w = await world();
     const cwd = project(w, 'corrupt-registry', undefined, false);
     const registry = join(w.home, 'workspaces.json');
@@ -347,6 +347,11 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(refused).toEqual({ status: 409, text: expect.stringContaining('read-only prompt leaves it') });
     expect(readFileSync(registry, 'utf8')).toBe('{ not json');
     expect((await refusal(await turn(w, payload(cwd, 's-2')))).status).toBe(409);
+    expect(existsSync(registry)).toBe(false);
+    writeFileSync(registry, '{ not json');
+    const again = await refusal(await turn(w, payload(cwd, 's-3'), { 'x-hippo-read-only': '1' }));
+    expect(again).toEqual({ status: 409, text: expect.stringContaining('read-only prompt leaves it') });
+    expect((await refusal(await turn(w, payload(cwd, 's-4')))).status).toBe(409);
     expect(existsSync(registry)).toBe(false);
   });
 

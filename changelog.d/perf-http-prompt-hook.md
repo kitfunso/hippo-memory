@@ -32,7 +32,7 @@
 
 - **A read-only prompt turn to `serve()` with a supplied store-kit `sqliteStore` checks its key on the sealed reader.** Before, the store's own key lookup opened its database read-write and could create or upgrade it. A store with its own `findApiKey` keeps that lookup.
 
-- **A sealed read also compares the first 100 bytes of `hippo.db`, the SQLite header.** A same-size backup restored in place with every file time kept no longer reads as the store that was there before.
+- **A sealed read also compares the database header fields SQLite reports: schema cookie, user version, page count, free page count and application id.** It reads them through SQLite only, so it never opens `hippo.db` with a second file descriptor that could drop SQLite's POSIX locks. A same-size backup restored in place with every file time kept no longer reads as the store that was there before.
 
 - **The prompt hook route reads `workspaces.json` on each turn.** Before, a same-size rewrite that kept the file time left a removed project listed until the server restarted.
 

@@ -196,33 +196,36 @@ interface FileStamp {
   readonly ctimeNs: bigint;
   readonly dev: bigint;
   readonly ino: bigint;
-  readonly header: Buffer;
 }
 
-const SQLITE_HEADER_BYTES = 100;
+const HEADER_SQL =
+  'SELECT * FROM pragma_schema_version, pragma_user_version, pragma_page_count, ' +
+  'pragma_freelist_count, pragma_application_id';
 
-function headerOf(file: string): Buffer | undefined {
-  let fd: number;
+function headerOn(db: DatabaseSyncLike): string {
+  return JSON.stringify(db.prepare(HEADER_SQL).get());
+}
+
+function headerOf(file: string): string | undefined {
+  let db: DatabaseSyncLike;
   try {
-    fd = fs.openSync(file, 'r');
+    db = new DatabaseSync(immutableFileUri(file), { readOnly: true });
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return undefined;
+    if (!fs.existsSync(file)) return undefined;
     throw err;
   }
   try {
-    const header = Buffer.alloc(SQLITE_HEADER_BYTES);
-    return header.subarray(0, fs.readSync(fd, header, 0, SQLITE_HEADER_BYTES, 0));
+    return headerOn(db);
   } finally {
-    fs.closeSync(fd);
+    db.close();
   }
 }
 
 function stampOf(file: string): FileStamp | undefined {
   const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
-  const header = stat === undefined ? undefined : headerOf(file);
-  if (stat === undefined || header === undefined) return undefined;
+  if (stat === undefined) return undefined;
   const { size, mtimeNs, ctimeNs, dev, ino } = stat;
-  return { size, mtimeNs, ctimeNs, dev, ino, header };
+  return { size, mtimeNs, ctimeNs, dev, ino };
 }
 
 function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
@@ -232,13 +235,16 @@ function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
     a.mtimeNs === b.mtimeNs &&
     a.ctimeNs === b.ctimeNs &&
     a.dev === b.dev &&
-    a.ino === b.ino &&
-    a.header.equals(b.header)
+    a.ino === b.ino
   );
 }
 
 function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
+}
+
+function sameHeader(file: string, header: string): SnapshotCheck {
+  return () => headerOf(file) === header;
 }
 
 const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
@@ -258,6 +264,7 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
   if (!live) runtime.noteSnapshot(heldStill(file, before));
   const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
+    if (!live) runtime.noteSnapshot(sameHeader(file, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
     const facts = currentStoreFacts(db);
