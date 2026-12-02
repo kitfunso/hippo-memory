@@ -8,7 +8,6 @@ import { DatabaseSync } from '../../src/db/sqlite.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { enableLedger } from '../_helpers/copilot-hooks-cli.js';
 import { readDeliveryEvents } from '../_helpers/delivery-events.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -62,8 +61,7 @@ describe('claudeHookTurn session order', () => {
 
   it('writes the delivery event of a turn that sent nothing before the next turn of its session starts', async () => {
     vi.stubEnv('HIPPO_HOME', makeRoot('hook-order-home'));
-    const root = makeRoot('hook-order-empty');
-    enableLedger(root);
+    const root = makeRoot('hook-order-empty', { config: { deliveryLedger: { enabled: true } } });
     const sessionTurns = new SerialQueues<string>();
     const signal = new AbortController().signal;
     let seenByNextTurn: Promise<number> | undefined;
