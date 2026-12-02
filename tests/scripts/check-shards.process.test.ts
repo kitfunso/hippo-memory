@@ -8,19 +8,19 @@ const SCRIPT = resolve('scripts/ci/check-shards.mjs');
 const COUNT = 4;
 const dirs: string[] = [];
 
-function run(seconds: readonly number[], skipTime?: number) {
+function run(seconds: readonly number[], skipTime?: number, count = COUNT) {
   const dir = mkdtempSync(join(tmpdir(), 'check-shards-'));
   dirs.push(dir);
   mkdirSync(join(dir, '.vitest', 'blob'), { recursive: true });
   mkdirSync(join(dir, '.vitest', 'shard-time'), { recursive: true });
   seconds.forEach((value, i) => {
     const shard = i + 1;
-    writeFileSync(join(dir, '.vitest', 'blob', `blob-${shard}-${COUNT}.json`), '{}');
+    writeFileSync(join(dir, '.vitest', 'blob', `blob-${shard}-${count}.json`), '{}');
     if (shard === skipTime) return;
     writeFileSync(join(dir, '.vitest', 'shard-time', `shard-${shard}.json`), JSON.stringify({ shard, seconds: value }));
   });
   const summary = join(dir, 'summary.md');
-  const result = spawnSync(process.execPath, [SCRIPT, String(COUNT)], {
+  const result = spawnSync(process.execPath, [SCRIPT, String(count)], {
     cwd: dir,
     encoding: 'utf8',
     env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
@@ -60,5 +60,29 @@ describe('check-shards', () => {
     const { status, stderr } = run([100, 100, 100]);
     expect(status).toBe(1);
     expect(stderr).toContain('shard 4: no blob in .vitest/blob');
+  });
+
+  it('checks eight shards the same way', () => {
+    expect(
+      run(
+        Array.from({ length: 8 }, () => 120),
+        undefined,
+        8,
+      ).status,
+    ).toBe(0);
+    const { status, stderr } = run(
+      Array.from({ length: 7 }, () => 120),
+      undefined,
+      8,
+    );
+    expect(status).toBe(1);
+    expect(stderr).toContain('shard 8: no blob in .vitest/blob');
+    expect(
+      run(
+        Array.from({ length: 8 }, () => 120),
+        8,
+        8,
+      ).stderr,
+    ).toContain('shard 8: no .vitest/shard-time/shard-8.json');
   });
 });
