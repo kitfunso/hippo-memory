@@ -6,7 +6,7 @@
  * goal_recall_log writes.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync } from 'node:fs';
 import { remember } from '../../src/api/index.js';
 import { serve, type ServerHandle } from '../../src/server.js';
@@ -15,10 +15,6 @@ import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/i
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { pushGoal } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function countGoalRecallLogRows(db: DatabaseSyncLike, sessionId: string): number {
   // SAFETY: `SELECT COUNT(*) AS c ...` always returns exactly one row with a

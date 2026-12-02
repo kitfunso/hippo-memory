@@ -16,7 +16,6 @@ const holders: { release: () => void }[] = [];
 
 afterEach(() => {
   for (const holder of holders.splice(0)) holder.release();
-  vi.unstubAllEnvs();
 });
 
 /** A store with one row, and a sleep claim held by a connection of its own, as another process would hold it. */

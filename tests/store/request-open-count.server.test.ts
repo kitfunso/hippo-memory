@@ -18,6 +18,7 @@ import { testInfra } from '../_helpers/infra.js';
 import { withEntryInfra } from '../../src/surface/entry-infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -112,6 +113,8 @@ beforeAll(async () => {
   };
   server = await serveKeyed({ hippoRoot: root, port: 0, routes: [addon] }, serve);
 });
+
+restubBeforeEach('HIPPO_HOME');
 
 afterAll(async () => {
   await server.stop();

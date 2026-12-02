@@ -13,7 +13,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { retrieve, RecallContractError } from '../../src/api/index.js';
@@ -21,9 +21,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { envRuntimeSettings } from '../../src/base/util/env.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry, apiCtx } = sessionPerTest();
 
 // The settings a root reads per request, so each case's stubbed variable reaches recall as it does in production.

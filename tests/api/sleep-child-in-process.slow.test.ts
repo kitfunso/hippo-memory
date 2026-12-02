@@ -10,10 +10,6 @@ import { fire, recordListeners, stubExit, type Listener } from '../_helpers/proc
 import { makeRoot } from '../_helpers/make-root.js';
 import { clusteredVectors, seedVectorRows } from '../_helpers/vector-rows.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 let exit: MockInstance;
 let sent: Array<SleepReply<SleepResult>>;

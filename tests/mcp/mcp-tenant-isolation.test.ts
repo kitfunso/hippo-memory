@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
@@ -47,10 +47,6 @@ describe('mcp tenant + client-key isolation', () => {
     home = makeRoot('mcp-tenant');
     globalHome = makeRoot('mcp-tenant-global');
     vi.stubEnv('HIPPO_HOME', globalHome);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   // ---- Test 1: last-shown list keyed by clientKey --------------------------

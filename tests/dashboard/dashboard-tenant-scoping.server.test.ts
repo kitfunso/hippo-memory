@@ -12,10 +12,6 @@ import { DASHBOARD_TOKEN, sessionCookie } from '../_helpers/dashboard-fixture.js
 import { makeStore } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function post(port: number, path: string, payload: string = '{}'): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(

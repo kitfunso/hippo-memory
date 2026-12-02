@@ -7,7 +7,6 @@ import hippoAdapter from '../../benchmarks/sequential-learning/adapters/hippo.mj
 let operator: string;
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   fs.rmSync(operator, { recursive: true, force: true });
 });
 

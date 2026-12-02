@@ -1,6 +1,6 @@
 // promptHookContext answers a store-less laptop's per-prompt hook with the bytes the local hook would print.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,10 +22,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { copyTree } from '../_helpers/copy-tree.js';
 import { runModuleScript } from '../_helpers/run-module-script.js';
 import { blockHash } from '../../src/base/util/token-text.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const REPO = path.resolve(__dirname, '..', '..');
 // The command Claude Code runs on every prompt, so a change to its flags fails the parity case below.

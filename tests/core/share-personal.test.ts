@@ -1,5 +1,5 @@
 // E10 lane A: a personal row never reaches the global store, by hand or by autoShare. Real stores, temp HIPPO_HOME.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -13,10 +13,6 @@ import { copyToGlobal, writeEntry, loadAllEntries } from '../_helpers/root-forms
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const TEAM = 'gotcha: powershell 5.1 has no pipeline chain operators, use if blocks';
 const MINE = 'gotcha: the staging vpn drops idle sessions after ten minutes, reconnect first';

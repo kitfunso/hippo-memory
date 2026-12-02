@@ -9,10 +9,6 @@ import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('server HTTP routes — memories', () => {
   let home: string;
   let globalHome: string;

@@ -22,10 +22,6 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmpRoot: string;
 let home: string;
 

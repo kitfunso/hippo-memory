@@ -2,14 +2,10 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
 import { withScratchEnv, transcriptJsonl, runHippo, initHippo } from '../_helpers/pre-compact-e2e.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('redaction, per-session fallback and oversized-record regressions', () => {
   let dir: string;

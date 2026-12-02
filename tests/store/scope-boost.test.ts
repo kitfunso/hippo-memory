@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'node:path';
 import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -33,10 +33,6 @@ async function runHippo(args: string[], env: Record<string, string> = {}): Promi
 
 beforeEach(() => {
   ({ base: tmpDir, root: hippoDir } = makeStore('scope-boost'));
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('scope boost scoring', () => {

@@ -63,7 +63,6 @@ describe('outcome propagation E2E (recall -> log -> completeGoal)', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
     removeDir(env.cwd);
   });
 

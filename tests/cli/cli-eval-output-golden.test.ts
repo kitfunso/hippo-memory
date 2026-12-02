@@ -33,7 +33,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   removeDir(root);
 });
 

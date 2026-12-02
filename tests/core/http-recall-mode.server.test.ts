@@ -2,7 +2,7 @@
 // so HTTP callers got a flat BM25 band and their memories decayed as if unread.
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { serve, type ServerHandle } from '../../src/server.js';
@@ -11,10 +11,6 @@ import { retrieve, supersede } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEntriesByIds, loadLastRecall, writeEntry } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let home: string;
 let handle: ServerHandle;

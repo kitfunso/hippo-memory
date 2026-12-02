@@ -11,10 +11,6 @@ import { jsonAs } from '../_helpers/http-objects-server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { SECRET, defaultHeaders, issueBody, postWebhook, sign } from '../_helpers/github-webhook-route.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('POST /v1/connectors/github/events parks in the tenant the delivery routes to', () => {
   let root: string;
   let handle: ServerHandle;

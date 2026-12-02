@@ -24,10 +24,6 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('GET /v1/audit?op=<op> — consolidate + outcome wiring', () => {
   let home: string;
   let globalHome: string;

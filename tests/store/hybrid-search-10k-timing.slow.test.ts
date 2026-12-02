@@ -16,6 +16,7 @@ import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -94,6 +95,8 @@ describe('hybrid recall at 10k rows', () => {
       vi.fn(async () => new Response(JSON.stringify({ data: [{ embedding: queryVector }] }), { status: 200 })),
     );
   });
+
+  restubBeforeEach('OPENAI_API_KEY');
 
   // Each case scans every stored 384-dim vector, which a shared CI runner takes seconds over.
   it('a recall over ten times the rows runs only its extra scan pages more and reads at most ten times the rows', async () => {

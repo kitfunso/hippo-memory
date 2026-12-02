@@ -7,10 +7,6 @@ import type { AuthResolver } from '../../src/server.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 let handle: KeyedServer;
 

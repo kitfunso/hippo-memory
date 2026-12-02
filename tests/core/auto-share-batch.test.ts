@@ -28,7 +28,6 @@ describe('autoShare batching', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     removeDir(tmp);
   });
 

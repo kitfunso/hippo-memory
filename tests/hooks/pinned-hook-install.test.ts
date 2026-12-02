@@ -20,10 +20,6 @@ import {
   HIPPO_SESSION_RULES_MARKER,
 } from '../../src/surface/hooks-install/rules/shared.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /**
  * Tests for the mid-session pinned-rule re-injection hook.
  *

@@ -12,10 +12,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { loadEmbeddingIndex } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 interface Reply {
   readonly id: number | string | null;
   readonly result?: {

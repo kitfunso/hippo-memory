@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { calculateStrength } from '../../src/entry/memory.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { calculateStrength as strengthUnder } from '../../src/base/memory/strength.js';
@@ -10,9 +10,6 @@ import { loadContextCandidates, tallySources, loadTextsHolding } from '../_helpe
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry } = sessionPerTest();
 
 const NOW = new Date('2026-06-01T00:00:00.000Z');

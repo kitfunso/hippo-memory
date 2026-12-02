@@ -26,10 +26,6 @@ import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.j
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /** A scratch directory and a child environment rooted in it. */
 interface Scratch {
   dir: string;

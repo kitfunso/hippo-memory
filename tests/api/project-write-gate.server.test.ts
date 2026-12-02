@@ -13,6 +13,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { deleteEntry, readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -162,6 +163,8 @@ beforeAll(async () => {
   });
   plain = await serve({ ...base, hippoRoot: plainStore });
 });
+
+restubBeforeEach('HIPPO_HOME', 'HIPPO_V1_RPS');
 
 afterAll(async () => {
   await gated?.stop();

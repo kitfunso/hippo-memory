@@ -6,6 +6,7 @@ import { routeLabel, V1_ROUTES } from '../../src/surface/server/route-table.js';
 import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const METHODS = ['GET', 'POST', 'DELETE', 'PUT'] as const;
 
@@ -92,6 +93,8 @@ describe('every /v1 route shape under every method', () => {
     vi.stubEnv('HIPPO_HOME', makeRoot('route-shapes-global'));
     handle = await serveAsAdmin({ hippoRoot: makeRoot('route-shapes'), port: 0 });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_HOME');
 
   afterAll(async () => {
     await handle.stop();

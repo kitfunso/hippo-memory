@@ -1,7 +1,7 @@
 // `hippo context` renders the ambient state contextGet returns, so the printed summary counts the rows the context admitted.
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -19,10 +19,6 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const FAKE_NOW = '2026-09-06T12:00:00.000Z';
 

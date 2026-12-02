@@ -3,7 +3,7 @@
  * Also covers confidence tiers, dedup, dry-run, --global, and min-length filter.
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -17,10 +17,6 @@ import {
 import type { ImportOptions } from '../../src/surface/importers/core.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // ---------------------------------------------------------------------------
 // Setup

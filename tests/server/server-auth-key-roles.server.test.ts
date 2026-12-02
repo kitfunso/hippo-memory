@@ -9,10 +9,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('/v1/auth/keys role rules', () => {
   let home: string;
   let globalHome: string;

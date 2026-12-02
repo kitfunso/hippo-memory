@@ -1,6 +1,6 @@
 // The four dashboard writes (pin, wrong, resolve, forget): their result mapping, tenant and live-only guards, and the request guards in front of them.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { request as httpRequest } from 'node:http';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { quarantineScopeFor } from '../../src/domain/trust/quarantine.js';
@@ -21,10 +21,6 @@ import {
   type TmpStore,
 } from '../_helpers/dashboard-fixture.js';
 import { replaceDetectedConflicts, listMemoryConflicts, readEntry } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const AT_RISK = { halfLifeDays: 10, created: isoAgo(0), lastRetrieved: isoAgo(0) } as const;
 
