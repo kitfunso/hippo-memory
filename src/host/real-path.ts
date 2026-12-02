@@ -42,12 +42,21 @@ function folderIdentity(p: string): string {
   return stat === undefined ? '' : `${stat.dev}:${stat.ino}`;
 }
 
+function stillNames(known: ResolvedPath | undefined, identity: string): known is ResolvedPath {
+  return (
+    known !== undefined &&
+    identity !== '' &&
+    known.identity === identity &&
+    folderIdentity(known.found) === identity
+  );
+}
+
 export function checkedRealpaths(capacity: number): (p: string) => string {
   const seen = new Lru<ResolvedPath>(capacity);
   return (p) => {
     const identity = folderIdentity(p);
     const known = seen.get(p);
-    if (known !== undefined && identity !== '' && known.identity === identity) return known.found;
+    if (stillNames(known, identity)) return known.found;
     const found = realpathOfNearest(p);
     seen.set(p, { found, identity });
     return found;
