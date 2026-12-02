@@ -19,6 +19,7 @@ import {
 import type { JsonValue, JsonObject } from '../../src/base/util/json.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { trySymlink } from '../_helpers/symlink.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
@@ -303,6 +304,20 @@ ${keyCanary}
     // Exact, so a swap of only the user's own home (~\AppData\...\global) does not pass for this one.
     const globalStore = JSON.parse(JSON.stringify(bundle)).stores.find((st: { kind: string }) => st.kind === 'global');
     expect(globalStore.path).toBe(join('~', 'global'));
+  });
+
+  it('swaps a home alias that only HIPPO_HOME spells, through a folder link', async ({ skip }) => {
+    const s = seed();
+    const link = join(tmp('hippo-bundle-link-'), 'home');
+    if (!trySymlink(s.home, link, 'junction')) return skip('this machine cannot make a folder link');
+    vi.stubEnv('HIPPO_HOME', join(link, 'unused-global'));
+    writeFileSync(join(s.home, '.hippo', 'logs', 'link.log'), `wrote ${join(link, 'proj', 'notes.txt')}\n`);
+    const bundle = await buildSupportBundle(
+      supportBundleOptions({ tenantId: 'default', cwd: s.cwd, home: s.home, version: 'test', includeLogs: true }),
+    );
+    expect(JSON.parse(JSON.stringify(bundle)).logs.tails['link.log']).toEqual([
+      `wrote ${join('~', 'proj', 'notes.txt')}`,
+    ]);
   });
 
   it('swaps a home alias that a log line quotes through the temp folder', async () => {

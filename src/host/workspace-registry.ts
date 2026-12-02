@@ -16,7 +16,8 @@ export function workspaceRegistryPath(globalRoot: string): string {
 }
 
 export function normalizeWorkspace(projectDir: string): string {
-  return realpathOrResolve(projectDir).replace(/\\/g, '/');
+  const real = realpathOrResolve(projectDir);
+  return process.platform === 'win32' ? real.replace(/\\/g, '/') : real;
 }
 
 function loadWorkspaceRegistry(globalRoot: string): WorkspaceRegistry {
@@ -31,18 +32,28 @@ export function listedWorkspaceEntries(
   onCorrupt: CorruptRegistry = setAsideCorruptRegistry,
 ): string[] {
   const registryPath = workspaceRegistryPath(globalRoot);
-  if (!fs.existsSync(registryPath)) return [];
+  const text = workspaceRegistryText(registryPath);
+  return text === undefined ? [] : workspaceEntriesIn(registryPath, text, onCorrupt);
+}
 
-  let text: string;
+export function workspaceRegistryText(registryPath: string): string | undefined {
+  if (!fs.existsSync(registryPath)) return undefined;
   try {
-    text = fs.readFileSync(registryPath, 'utf8');
+    return fs.readFileSync(registryPath, 'utf8');
   } catch (err) {
     log.warn(
       `workspace registry ${registryPath} could not be read (${errorMessage(err)}); starting with no workspaces`,
       errorFields(err),
     );
-    return [];
+    return undefined;
   }
+}
+
+export function workspaceEntriesIn(
+  registryPath: string,
+  text: string,
+  onCorrupt: CorruptRegistry = setAsideCorruptRegistry,
+): string[] {
   try {
     const parsed = parseJson(text);
     const listed = isJsonObject(parsed) ? parsed['workspaces'] : undefined;

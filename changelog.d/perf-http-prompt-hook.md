@@ -12,6 +12,14 @@
 
 - **A server stops the threads of a project or global store pool that has had no call for 30 minutes**, and starts them again on the next call, so a long-running server that serves many projects does not keep every pool open.
 
+- **A POSIX folder name with a backslash stays its own `workspaces.json` entry.** Only Windows turns backslashes into forward slashes.
+
+- **The prompt hook route accepts a listed project whose store folder has other letter case on disk, such as `.Hippo` on Windows.**
+
+- **A store-kit `sqliteStore` resolves its folder and `HIPPO_HOME` once, when it is made.** A `HIPPO_HOME` link that moves later moves neither its writes nor its global identity.
+
+- **`hippo support-bundle --include-logs` again replaces a home path that only `HIPPO_HOME` spells, such as one through a folder link, with `~`.**
+
 - **The prompt hook route resolves each `workspaces.json` entry that is a link when it checks a folder**, so a moved link lists its new target and stops listing the old one without a registry edit or a restart.
 
 ### Security
@@ -21,5 +29,13 @@
 - **A read-only prompt turn checks its key on the sealed reader and makes the server hold no new connection.** A turn is read-only by its `x-hippo-read-only` header or by `HIPPO_READ_ONLY` on the server. Before, a store made after start got `-wal` and `-shm` files and a held write connection from a read-only turn. Other routes ignore the header and hold the store as before.
 
 - **A read-only prompt turn never sets a malformed `workspaces.json` aside.** It answers 409 and leaves the file as it is; the next normal turn moves it.
+
+- **A read-only prompt turn to `serve()` with a supplied store-kit `sqliteStore` checks its key on the sealed reader.** Before, the store's own key lookup opened its database read-write and could create or upgrade it. A store with its own `findApiKey` keeps that lookup.
+
+- **A sealed read also compares the first 100 bytes of `hippo.db`, the SQLite header.** A same-size backup restored in place with every file time kept no longer reads as the store that was there before.
+
+- **The prompt hook route reads `workspaces.json` on each turn.** Before, a same-size rewrite that kept the file time left a removed project listed until the server restarted.
+
+- **A rate-limited read-only prompt turn makes the server hold no new connection.** The server marks the turn read-only before the rate limit.
 
 - **A `keyGrants` hook cannot give a member key the prompt hook audience.** The server drops `route:context-prompt` from the scopes a hook adds, so a member key keeps its routes and the prompt route still refuses it.

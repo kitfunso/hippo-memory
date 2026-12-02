@@ -196,13 +196,33 @@ interface FileStamp {
   readonly ctimeNs: bigint;
   readonly dev: bigint;
   readonly ino: bigint;
+  readonly header: Buffer;
+}
+
+const SQLITE_HEADER_BYTES = 100;
+
+function headerOf(file: string): Buffer | undefined {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, 'r');
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return undefined;
+    throw err;
+  }
+  try {
+    const header = Buffer.alloc(SQLITE_HEADER_BYTES);
+    return header.subarray(0, fs.readSync(fd, header, 0, SQLITE_HEADER_BYTES, 0));
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function stampOf(file: string): FileStamp | undefined {
   const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
-  if (stat === undefined) return undefined;
+  const header = stat === undefined ? undefined : headerOf(file);
+  if (stat === undefined || header === undefined) return undefined;
   const { size, mtimeNs, ctimeNs, dev, ino } = stat;
-  return { size, mtimeNs, ctimeNs, dev, ino };
+  return { size, mtimeNs, ctimeNs, dev, ino, header };
 }
 
 function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
@@ -212,7 +232,8 @@ function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
     a.mtimeNs === b.mtimeNs &&
     a.ctimeNs === b.ctimeNs &&
     a.dev === b.dev &&
-    a.ino === b.ino
+    a.ino === b.ino &&
+    a.header.equals(b.header)
   );
 }
 
@@ -222,9 +243,7 @@ function heldStill(file: string, before: FileStamp): SnapshotCheck {
 
 const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
 
-/** The URI SQLite opens `file` by as immutable; SQLite refuses a URI authority, so a UNC share's
- * server goes in the path. */
-export function immutableFileUri(file: string): string {
+function immutableFileUri(file: string): string {
   const server = process.platform === 'win32' ? UNC_SERVER.exec(file)?.[1] : undefined;
   const share = server === undefined ? '' : `//${encodeURIComponent(server)}`;
   return `file://${share}${pathToFileURL(file).pathname}?immutable=1`;

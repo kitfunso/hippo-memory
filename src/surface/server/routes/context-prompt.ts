@@ -86,13 +86,18 @@ function keyReader(opts: ResolvedServeOptions, sealed: boolean): HippoStore {
   return sealed ? stores.sealedReader : stores.reader;
 }
 
+export function sealPromptTurn(req: IncomingMessage, opts: ResolvedServeOptions): boolean {
+  const sealed = sealedTurn(req) || sealedServer(opts);
+  if (sealed) sealedTurns.add(req);
+  return sealed;
+}
+
 export async function promptHookCaller(
   req: IncomingMessage,
   opts: ResolvedServeOptions,
   label: string,
 ): Promise<Context> {
-  const sealed = sealedTurn(req) || sealedServer(opts);
-  if (sealed) sealedTurns.add(req);
+  const sealed = sealPromptTurn(req, opts);
   if (!isLocalCaller(req)) throw new HttpError(403, `${label} is loopback-only`);
   return buildContextWithAuth(req, { ...opts, store: keyReader(opts, sealed) }, 'prompt-hook');
 }

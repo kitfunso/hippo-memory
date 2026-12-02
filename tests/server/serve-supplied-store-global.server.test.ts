@@ -1,4 +1,4 @@
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { adminActor } from '../../src/api/index.js';
@@ -72,6 +72,27 @@ it('serve() sets up a supplied store-kit store project on a worker, so the event
   } finally {
     clearTimeout(release);
     lock.close();
+    await handle.stop();
+  }
+});
+
+it('serve() checks a read-only prompt key for a supplied store-kit store without making its database', async () => {
+  const home = makeRoot('supplied-sealed-key', { init: false });
+  vi.stubEnv('HIPPO_HOME', home);
+  const handle = await serve({ hippoRoot: home, store: sqliteStore(home), port: 0 });
+  try {
+    const res = await fetch(`${handle.url}/v1/context/prompt`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer hk_${'a'.repeat(24)}.${'b'.repeat(32)}`,
+        'content-type': 'application/json',
+        'x-hippo-read-only': '1',
+      },
+      body: JSON.stringify({ session_id: 's-1', cwd: home, prompt: 'what next', hook_event_name: 'UserPromptSubmit' }),
+    });
+    await res.arrayBuffer();
+    expect({ status: res.status, made: existsSync(join(home, 'hippo.db')) }).toEqual({ status: 401, made: false });
+  } finally {
     await handle.stop();
   }
 });

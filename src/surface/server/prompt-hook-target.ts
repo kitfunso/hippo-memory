@@ -1,4 +1,3 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { errorMessage } from '../../base/util/log.js';
@@ -7,9 +6,10 @@ import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js
 import { realpathOrResolve } from '../../host/real-path.js';
 import {
   type CorruptRegistry,
-  listedWorkspaceEntries,
   normalizeWorkspace,
+  workspaceEntriesIn,
   workspaceRegistryPath,
+  workspaceRegistryText,
 } from '../../host/workspace-registry.js';
 
 export interface HookTarget {
@@ -18,7 +18,7 @@ export interface HookTarget {
 }
 
 interface ListedFolders {
-  readonly stamp: string;
+  readonly text: string | undefined;
   readonly entries: readonly string[];
   readonly byFolder: ReadonlyMap<string, readonly string[]>;
 }
@@ -35,11 +35,6 @@ const refuseCorrupt: CorruptRegistry = (registryPath, err) => {
   throw new HttpError(409, `${registryPath} ${SEALED_CORRUPT}: ${errorMessage(err)}`);
 };
 
-function registryStamp(registry: string): string {
-  const stat = fs.statSync(registry, { throwIfNoEntry: false });
-  return stat === undefined ? 'missing' : `${stat.mtimeMs}:${stat.size}`;
-}
-
 function byFolderOf(entries: readonly string[]): ReadonlyMap<string, readonly string[]> {
   const byFolder = new Map<string, string[]>();
   for (const entry of entries) {
@@ -51,30 +46,24 @@ function byFolderOf(entries: readonly string[]): ReadonlyMap<string, readonly st
 
 function isListed(folder: string, globalRoot: string, sealed: boolean): boolean {
   const registry = workspaceRegistryPath(globalRoot);
-  const stamp = registryStamp(registry);
+  const text = workspaceRegistryText(registry);
   const known = listedByRegistry.get(registry);
-  const fresh = known?.stamp === stamp ? known : undefined;
+  const fresh = known !== undefined && known.text === text ? known : undefined;
   const named = fresh?.byFolder.get(folder) ?? [];
   if (named.some((entry) => normalizeWorkspace(entry) === folder)) return true;
+  const onCorrupt = sealed ? refuseCorrupt : undefined;
   const entries =
-    fresh?.entries ??
-    (sealed
-      ? listedWorkspaceEntries(globalRoot, refuseCorrupt)
-      : listedWorkspaceEntries(globalRoot));
+    fresh?.entries ?? (text === undefined ? [] : workspaceEntriesIn(registry, text, onCorrupt));
   const byFolder = byFolderOf(entries);
-  listedByRegistry.set(registry, { stamp, entries, byFolder });
+  listedByRegistry.set(registry, { text, entries, byFolder });
   return byFolder.has(folder);
 }
 
 function listedStore(storeDir: string, globalRoot: string, sealed: boolean): string {
   const real = realpathOrResolve(storeDir);
   const folder = path.dirname(real);
-  if (
-    path.basename(real) === HIPPO_DIR &&
-    isListed(normalizeWorkspace(folder), globalRoot, sealed)
-  ) {
-    return real;
-  }
+  const storeFolder = real === realpathOrResolve(path.join(folder, HIPPO_DIR));
+  if (storeFolder && isListed(normalizeWorkspace(folder), globalRoot, sealed)) return real;
   throw new HttpError(409, `${folder} ${UNLISTED_STORE}`);
 }
 

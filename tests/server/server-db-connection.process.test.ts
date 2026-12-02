@@ -160,6 +160,27 @@ describe.skipIf(needsHippoDb('lock'))('hippo serve store connection', () => {
     }
   });
 
+  it('holds no store made after start for a read-only prompt turn the rate limit refuses', async () => {
+    const root = makeRoot('srv-conn-ro-429', { init: false });
+    const cwd = makeRoot('srv-conn-ro-429-cwd', { init: false });
+    dirs.push(root, cwd);
+    vi.stubEnv('HIPPO_HOME', root);
+    const rateLimits = { perAddress: { ratePerSec: 0.001, burst: 1 } };
+    const handle = await serveKeyed({ hippoRoot: root, port: 0, rateLimits });
+    try {
+      initTestStore(root);
+      const key = await hookKey(root);
+      const statuses: number[] = [];
+      for (const session of ['rl-1', 'rl-2']) {
+        statuses.push(await promptTurn(handle, { key, cwd, session }, { 'x-hippo-read-only': '1' }));
+      }
+      expect(statuses).toEqual([204, 429]);
+      expect(['-wal', '-shm'].map((end) => existsSync(join(root, `hippo.db${end}`)))).toEqual([false, false]);
+    } finally {
+      await handle.stop();
+    }
+  });
+
   it('holds a store made after start by writes that carry x-hippo-read-only, a header only the prompt route reads', async () => {
     const root = makeRoot('srv-conn-ro-write', { init: false });
     const other = makeRoot('srv-conn-ro-write-limit');

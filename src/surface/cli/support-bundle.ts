@@ -10,6 +10,7 @@ import {
   isGlobalStoreRoot,
   isInitialized,
 } from '../../host/project-identity.js';
+import { hippoHomeDir } from '../../host/agent-homes.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import { runDoctor, type DoctorOptions } from './doctor.js';
 import { loadConfig } from '../../host/config-file.js';
@@ -395,7 +396,7 @@ export async function buildSupportBundle(opts: SupportBundleOptions): Promise<Js
   };
   const redacted = redactStrings(
     bundle,
-    buildHomePattern(opts.home, [cliGlobalRoot(), os.tmpdir()]),
+    buildHomePattern(opts.home, [hippoHomeDir(), cliGlobalRoot(), os.tmpdir()]),
   );
   // SAFETY: the value built above is always a JsonObject; redactStrings preserves object shape.
   return redacted as JsonObject;

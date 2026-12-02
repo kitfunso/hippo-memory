@@ -4,6 +4,7 @@
 // store layers install none.
 import type { StoreRules } from '../base/ports/infra.js';
 import { hippoHomeDir } from '../host/agent-homes.js';
+import { realpathOfNearest } from '../host/real-path.js';
 import type { HippoStore, StoreGroups } from '../base/ports/store-index.js';
 import {
   initStore,
@@ -60,7 +61,10 @@ export const publishedDefaultStore: (
   hippoRoot: string,
   rules?: StoreRules,
 ) => HippoStore & StoreGroups = (root, rules) =>
-  sqliteStoreWith(root, { ...rules, globalRoot: hippoHomeDir() });
+  sqliteStoreWith(realpathOfNearest(root), {
+    ...rules,
+    globalRoot: realpathOfNearest(hippoHomeDir()),
+  });
 
 /** initStore as ./store-kit publishes it: the folder's own setup, with no runtime or session
  * option, which belong to a composition root. */

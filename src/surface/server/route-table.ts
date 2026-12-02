@@ -19,7 +19,7 @@ import {
 import { assertCrossTenantAdmin, buildContextWithAuth, isLocalCaller } from './auth.js';
 import { INT_PARAM, matchPath, noteAccess } from './request.js';
 import { canWrite, VIEWER_REFUSAL, type RoleLevel } from '../../base/scope/role.js';
-import { routeLookup, type RouteLookup } from './route-lookup.js';
+import { routeLookup, type RouteLookup, type RouteMatch } from './route-lookup.js';
 import {
   handleApproveQuarantine,
   handleCreateAuthKey,
@@ -431,13 +431,13 @@ export function bindV1Routes(
   );
 }
 
+export type V1RouteMatch = RouteMatch<BoundRoute>;
+
 /** Run the first /v1 route whose method and path match. */
 export async function dispatchV1Route(
   r: RouteRequest,
-  method: string,
-  path: string,
+  match: V1RouteMatch | null,
 ): Promise<boolean> {
-  const match = r.opts.v1Routes(method, path);
   if (match === null) return false;
   const { route, run } = match;
   noteAccess(r.req, { route: routeLabel(route) });

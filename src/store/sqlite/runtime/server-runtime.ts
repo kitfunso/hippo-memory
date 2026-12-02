@@ -9,7 +9,7 @@ import { createSqliteExecutor, type ExecutorOptions } from './executor.js';
 import { workerCounts } from './executor-counts.js';
 import { isHippoDbStore } from './hippo-db-stores.js';
 import { createStoreHolder, type StoreHolder } from './held-connection.js';
-import { inSqliteSession, pinnedSqliteStore, sqliteReach } from '../store.js';
+import { inSqliteSession, ownSqliteStoreRoot, pinnedSqliteStore, sqliteReach } from '../store.js';
 import { runSqliteRequest } from './request-scope.js';
 import {
   type GlobalStores,
@@ -59,6 +59,7 @@ export interface SqliteServerRuntime extends Omit<StoreHolder, 'release'> {
   readonly reachOf: (shared: boolean, limits: RequestLimits, session?: RequestStores) => StoreReach;
   readonly hookStores: (root: string, limits: RequestLimits, session?: RequestStores) => HookStores;
   readonly hookSetUp: (root: string) => Promise<void>;
+  readonly builtInKeys: boolean;
   /** Runs one request on a session of the server's runtime, so its in-process opens reuse the
    * runtime's idle handles. */
   readonly runRequest: <T>(run: (session: RequestStores) => Promise<T>) => Promise<T>;
@@ -99,6 +100,7 @@ interface ServedStore {
   readonly store: HippoStore;
   readonly own?: HippoStore & StoreGroups;
   readonly ownSetUp?: () => Promise<void>;
+  readonly builtInKeys: boolean;
 }
 
 function servedStore(
@@ -107,10 +109,13 @@ function servedStore(
   rules: ExecutorOptions,
 ): ServedStore {
   const storeDir = realpathOfNearest(hippoRoot);
-  if (given !== undefined) return { storeDir, store: pinnedSqliteStore(given, rules.globalRoot) };
+  if (given !== undefined) {
+    const store = pinnedSqliteStore(given, rules.globalRoot);
+    return { storeDir, store, builtInKeys: ownSqliteStoreRoot(store) === storeDir };
+  }
   const executor = createSqliteExecutor(storeDir, rules);
   const own = workerSqliteStore(storeDir, executor, rules);
-  return { storeDir, store: own, own, ownSetUp: () => executor.setUp() };
+  return { storeDir, store: own, own, ownSetUp: () => executor.setUp(), builtInKeys: true };
 }
 
 function hookSetUpOf(
@@ -192,6 +197,7 @@ export function sqliteServerRuntime(
     reachOf: reachOfServed(served, globalStores, host),
     hookStores: hookStoresOf({ readers, sealedReaders, writerAt }),
     hookSetUp: hookSetUpOf(served, globalStores),
+    builtInKeys: served.builtInKeys,
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,
     detached: runtime,

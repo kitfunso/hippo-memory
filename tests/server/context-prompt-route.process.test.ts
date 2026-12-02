@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { request } from 'node:http';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { adminActor, authCreate } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -19,6 +28,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { cleanups, holdWriteLock, keyFor, onDb, start, undoAll } from '../_helpers/store-worker-server.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
+import { ageSchema, churnWal, storeFileHashes } from '../_helpers/store-file-fixtures.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { trySymlink } from '../_helpers/symlink.js';
@@ -140,25 +150,6 @@ function ledgerRows(root: string, session: string): unknown[] {
   );
 }
 
-function storeFileHashes(root: string): Record<string, string | null> {
-  const names = ['hippo.db', 'hippo.db-wal', 'hippo.db-shm'];
-  return Object.fromEntries(
-    names.map((name) => {
-      const file = join(root, name);
-      return [name, existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : null];
-    }),
-  );
-}
-
-function ageSchema(root: string): void {
-  const raw = new DatabaseSync(join(root, 'hippo.db'));
-  try {
-    raw.exec('PRAGMA user_version = 1');
-  } finally {
-    raw.close();
-  }
-}
-
 function heldOpen(file: string): DatabaseSyncLike {
   const holder = new DatabaseSync(file);
   holder.prepare('SELECT count(*) FROM sqlite_master').get();
@@ -246,39 +237,6 @@ async function warmLedger(w: World, cwd: string): Promise<void> {
     await new Promise((settle) => setTimeout(settle, WARM_GAP_MS));
   }
   expect(statuses.at(-1), `warm-up statuses ${statuses.join(', ')}`).toBe(204);
-}
-
-const CHURN_SRC = `
-const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync(process.argv[1]);
-db.exec('PRAGMA busy_timeout = 5000');
-db.exec('CREATE TABLE IF NOT EXISTS churn (n INTEGER)');
-process.stdout.write('churning\\n');
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const until = Date.now() + Number(process.argv[2]);
-while (Date.now() < until) {
-  db.exec('BEGIN IMMEDIATE');
-  db.exec('INSERT INTO churn VALUES (1)');
-  pause(2);
-  db.exec('COMMIT');
-  pause(1);
-}
-db.close();
-`;
-
-function churnWal(root: string, ms: number): Promise<void> {
-  const child = spawn(process.execPath, ['--no-warnings', '-e', CHURN_SRC, join(root, 'hippo.db'), String(ms)], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  cleanups.push(() => {
-    if (child.exitCode === null) child.kill();
-  });
-  return new Promise((resolve, reject) => {
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (chunk.toString().includes('churning')) resolve();
-    });
-    child.on('exit', (code) => reject(new Error(`the WAL writer exited early with ${code}`)));
-  });
 }
 
 describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
@@ -391,6 +349,37 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect((await refusal(await turn(w, payload(cwd, 's-2')))).status).toBe(409);
     expect(existsSync(registry)).toBe(false);
   });
+
+  it('drops a project from a same-size workspaces.json rewrite that keeps the file times', async () => {
+    const w = await world();
+    const cwd = project(w, 'registry-rewrite');
+    pin(join(cwd, '.hippo'), 'the rewritten registry pin');
+    const registry = join(w.home, 'workspaces.json');
+    const still = Math.floor(Date.now() / 1000) - 60;
+    utimesSync(registry, still, still);
+    expect(await contextOf(await turn(w, payload(cwd)))).toContain('the rewritten registry pin');
+    const text = readFileSync(registry, 'utf8');
+    const name = basename(cwd);
+    const rewritten = text.replace(name, `${name.slice(0, -1)}${name.endsWith('x') ? 'y' : 'x'}`);
+    writeFileSync(registry, rewritten);
+    utimesSync(registry, still, still);
+    const refused = await refusal(await turn(w, payload(cwd, 's-2')));
+    expect({ sameSize: rewritten.length === text.length, status: refused.status }).toEqual({
+      sameSize: true,
+      status: 409,
+    });
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'answers a listed project whose store folder is spelled .Hippo on disk',
+    async () => {
+      const w = await world();
+      const cwd = project(w, 'native-case');
+      pin(join(cwd, '.hippo'), 'the native case pin');
+      renameSync(join(cwd, '.hippo'), join(cwd, '.Hippo'));
+      expect(await contextOf(await turn(w, payload(cwd)))).toContain('the native case pin');
+    },
+  );
 
   it('a listed project whose empty hippo.db has legacy Markdown pins gets them on its first normal turn', async () => {
     const w = await world();

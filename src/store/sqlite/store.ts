@@ -275,6 +275,7 @@ export function sqliteDiagnosticsStore(
 
 // Non-enumerable, so a caller's spread copy of the store is not reopened as sqliteStore's own.
 const REOPEN = Symbol('sqliteStore reopen');
+const storeRoots = new WeakMap<HippoStore, string>();
 
 type Reopening = Pick<SqliteStoreOptions, 'session'> | Pick<SqliteStoreOptions, 'globalRoot'>;
 
@@ -298,7 +299,12 @@ export function sqliteStore(hippoRoot: string, opts: SqliteStoreOptions): HippoS
   const reopen: Reopenable[typeof REOPEN] = (over, rootOf = (at) => at) =>
     sqliteStore(rootOf(hippoRoot), { ...opts, ...over });
   Object.defineProperty(store, REOPEN, { value: reopen });
+  storeRoots.set(store, hippoRoot);
   return store;
+}
+
+export function ownSqliteStoreRoot(store: HippoStore): string | undefined {
+  return storeRoots.get(store);
 }
 
 /** `store` on `session`'s handles when sqliteStore built it, so a pass of many calls opens
