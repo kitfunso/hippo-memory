@@ -792,7 +792,7 @@
   "tests/scripts/check-test-stores.test.ts": 501,
   "tests/scripts/check-timings.process.test.ts": 1860,
   "tests/scripts/child-process-window-hide.test.ts": 174,
-  "tests/scripts/ci-gate.test.ts": 200,
+  "tests/scripts/ci-gate.process.test.ts": 2000,
   "tests/scripts/ci-job-graph-check-run.process.test.ts": 558,
   "tests/scripts/ci-job-graph-conditions.test.ts": 600,
   "tests/scripts/ci-job-graph.test.ts": 1099,

@@ -488,6 +488,9 @@ jobs:
     needs: [checks, test, coverage, open-core, server-json, port-only, paths, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -496,3 +499,4 @@ jobs:
       - run: node scripts/ci/ci-gate.mjs
         env:
           NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}

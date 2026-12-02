@@ -1,0 +1,5 @@
+### Internal
+
+- **PR CI runs its tests in 8 shards instead of 4.** Each shard now runs about half the test time, so a PR run should end about 2 minutes sooner. The shards still split by recorded test time.
+- **One `ci-ok` job sums up every CI job.** It fails when any job is missing from its `needs`, or fails, is cancelled or is skipped where its event does not skip it. It also reads the job list of the run and checks each matrix leg, because a leg cancelled before it gets a runner can leave its job reported as a success. `micro-eval` may skip on a PR only when `paths` succeeded and found no retrieval change. `ci-ok` needs `actions: read`, so `nightly.yml`, `npm-publish.yml` and `release-rehearsal.yml` grant it to their `ci` job.
+- **Rollout.** The jobs keep their names, so this PR merges under the current branch protection. After a fresh run shows `ci-ok` green, protection requires `ci-ok` and `gitleaks` (the secret scan runs in another workflow) instead of each job by name. A later change to the shard count then needs no protection edit.

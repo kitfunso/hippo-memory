@@ -1,0 +1,321 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { spawn } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { resolve } from 'node:path';
+import { parseDocument } from 'yaml';
+import { JOBS, SKIPPABLE, gateProblems, legProblems, type NeedResult, type RunJob } from '../../scripts/ci/ci-gate.mjs';
+import { boundPort } from '../_helpers/listen.js';
+import { jobGraph } from '../../scripts/ci/job-graph.mjs';
+
+interface Step {
+  run?: string;
+  env?: Record<string, string>;
+}
+interface CiJob {
+  needs?: string | string[];
+  if?: string;
+  uses?: string;
+  permissions?: Record<string, string>;
+  steps?: Step[];
+}
+
+const SCRIPT = resolve('scripts/ci/ci-gate.mjs');
+const readWorkflow = (file: string): { jobs: Record<string, CiJob> } =>
+  parseDocument(readFileSync(`.github/workflows/${file}`, 'utf8')).toJS();
+const jobs = readWorkflow('ci.yml').jobs;
+const others = Object.keys(jobs).filter((id) => id !== 'ci-ok');
+const idOf = (name: string): string => name.replace(/\?$/, '').replace(/ \(.*\)$/, '');
+const allPass = Object.fromEntries(JOBS.map((id) => [id, { result: 'success' }]));
+const prNeeds = {
+  ...allPass,
+  paths: { result: 'success', outputs: { retrieval: 'true' } },
+  'node-floor': { result: 'skipped' },
+  suite: { result: 'skipped' },
+};
+
+const PR_RUN: RunJob[] = [
+  ['server-json', 'success'],
+  ['python', 'success'],
+  ['port-only', 'success'],
+  ['test (1)', 'success'],
+  ['hermes-provider (ubuntu-latest, 3.11)', 'success'],
+  ['checks', 'success'],
+  ['hermes-provider (ubuntu-latest, 3.14)', 'success'],
+  ['ui', 'success'],
+  ['windows-pr', 'success'],
+  ['paths', 'success'],
+  ['test (6)', 'success'],
+  ['test (2)', 'success'],
+  ['test (5)', 'success'],
+  ['open-core', 'success'],
+  ['test (3)', 'success'],
+  ['test (4)', 'success'],
+  ['test (8)', 'success'],
+  ['test (7)', 'success'],
+  ['node-floor', 'skipped'],
+  ['suite (${{ matrix.os }}, ${{ matrix.shard }})', 'skipped'],
+  ['micro-eval', 'success'],
+  ['coverage', 'success'],
+  ['ci-ok', null],
+].map(([name, conclusion]) => ({ name: String(name), conclusion }));
+
+const withLeg = (run: readonly RunJob[], name: string, conclusion: string | null): RunJob[] =>
+  run.map((job) => (job.name === name ? { name, conclusion } : job));
+
+function notCertain(names: readonly string[]): string[] {
+  const certain = new Set(names.filter((name) => !name.endsWith('?')).map(idOf));
+  return others.filter((id) => !certain.has(id)).sort();
+}
+
+describe('ci-ok job', () => {
+  it('needs every other ci.yml job, lists them in JOBS and runs even when one fails', () => {
+    expect([jobs['ci-ok']?.needs ?? []].flat().sort()).toEqual([...others].sort());
+    expect([...JOBS].sort()).toEqual([...others].sort());
+    expect(jobs['ci-ok']?.if).toBe('always()');
+  });
+
+  it('runs the gate script with the needs of the job and the run token', () => {
+    const gate = (jobs['ci-ok']?.steps ?? []).filter((step) => step.run === 'node scripts/ci/ci-gate.mjs');
+    expect(gate).toHaveLength(1);
+    expect(gate[0]?.env).toEqual({ NEEDS: '${{ toJSON(needs) }}', GITHUB_TOKEN: '${{ github.token }}' });
+  });
+
+  it('may read the job list of the run, and so may every workflow that calls ci.yml', () => {
+    expect(jobs['ci-ok']?.permissions).toEqual({ contents: 'read', actions: 'read' });
+    const callers = readdirSync('.github/workflows')
+      .filter((file) => file.endsWith('.yml'))
+      .flatMap((file) =>
+        Object.entries(readWorkflow(file).jobs ?? {})
+          .filter(([, job]) => job.uses === './.github/workflows/ci.yml')
+          .map(([id, job]) => ({ at: `${file} ${id}`, actions: job.permissions?.actions })),
+      );
+    expect(callers.map((caller) => caller.at)).toContain('release-rehearsal.yml ci');
+    for (const caller of callers) expect(caller).toEqual({ at: caller.at, actions: 'read' });
+  });
+
+  it('permits a skip only where the job graph says the job is absent or conditional', () => {
+    const graph = jobGraph('.');
+    expect([...SKIPPABLE.pull_request].sort()).toEqual(notCertain(graph.pull_request['ci.yml']));
+    expect([...SKIPPABLE.other].sort()).toEqual(notCertain(graph.push_master['ci.yml']));
+  });
+});
+
+describe('gateProblems', () => {
+  it('passes when every job succeeded', () => {
+    expect(gateProblems(allPass, 'pull_request')).toEqual([]);
+    expect(gateProblems(allPass, 'push')).toEqual([]);
+  });
+
+  it('passes the skips each event permits', () => {
+    const pr = {
+      ...prNeeds,
+      paths: { result: 'success', outputs: { retrieval: 'false' } },
+      'micro-eval': { result: 'skipped' },
+    };
+    expect(gateProblems(pr, 'pull_request')).toEqual([]);
+    expect(gateProblems({ ...allPass, 'windows-pr': { result: 'skipped' } }, 'schedule')).toEqual([]);
+  });
+
+  it('permits a skipped micro-eval only when paths succeeded and found no retrieval change', () => {
+    const skipped = { 'micro-eval': { result: 'skipped' } };
+    const microEval = "micro-eval ended skipped; open that job's log";
+    expect(gateProblems({ ...prNeeds, ...skipped }, 'pull_request')).toEqual([microEval]);
+    expect(gateProblems({ ...prNeeds, ...skipped, paths: { result: 'success' } }, 'pull_request')).toEqual([microEval]);
+    expect(
+      gateProblems(
+        { ...prNeeds, ...skipped, paths: { result: 'failure', outputs: { retrieval: 'false' } } },
+        'pull_request',
+      ),
+    ).toEqual(["paths ended failure; open that job's log", microEval]);
+  });
+
+  it('fails a failed, cancelled, unknown or missing result', () => {
+    const needs = {
+      ...allPass,
+      checks: { result: 'failure' },
+      test: { result: 'cancelled' },
+      coverage: { result: 'neutral' },
+      ui: {},
+    };
+    expect(gateProblems(needs, 'pull_request')).toEqual([
+      "checks ended failure; open that job's log",
+      "test ended cancelled; open that job's log",
+      "coverage ended neutral; open that job's log",
+      "ui ended with no result; open that job's log",
+    ]);
+  });
+
+  it('fails a skip the event does not permit', () => {
+    expect(gateProblems({ ...allPass, test: { result: 'skipped' } }, 'pull_request')).toEqual([
+      "test ended skipped; open that job's log",
+    ]);
+    expect(gateProblems({ ...allPass, suite: { result: 'skipped' } }, 'push')).toEqual([
+      "suite ended skipped; open that job's log",
+    ]);
+    expect(gateProblems({ ...allPass, 'windows-pr': { result: 'skipped' } }, 'pull_request')).toEqual([
+      "windows-pr ended skipped; open that job's log",
+    ]);
+  });
+
+  it('fails a job that is missing from NEEDS', () => {
+    const { checks: _checks, ...rest } = allPass;
+    expect(gateProblems(rest, 'pull_request')).toEqual(['checks is not in NEEDS; add it to ci-ok needs']);
+  });
+
+  it('fails when NEEDS holds no job', () => {
+    expect(gateProblems({}, 'pull_request')).toEqual([
+      'NEEDS holds no job; set NEEDS: ${{ toJSON(needs) }} on the ci-gate step',
+    ]);
+  });
+});
+
+describe('legProblems', () => {
+  it('passes the job list of a real PR run', () => {
+    expect(legProblems(PR_RUN, prNeeds, 'pull_request')).toEqual([]);
+  });
+
+  it('fails a cancelled or unfinished leg that a success of its job hides', () => {
+    const run = withLeg(withLeg(PR_RUN, 'test (3)', 'cancelled'), 'hermes-provider (ubuntu-latest, 3.14)', null);
+    expect(legProblems(run, prNeeds, 'pull_request')).toEqual([
+      "test (3) ended cancelled; open that job's log",
+      "hermes-provider (ubuntu-latest, 3.14) ended with no conclusion; open that job's log",
+    ]);
+  });
+
+  it('fails a successful job that the run does not list', () => {
+    const run = PR_RUN.filter((job) => job.name !== 'checks');
+    expect(legProblems(run, prNeeds, 'pull_request')).toEqual(['checks has no job in the job list of this run']);
+  });
+
+  it('reads only the jobs of its own workflow when a caller prefixes the names', () => {
+    const names: string[] = JSON.parse(readFileSync('scripts/ci/full-matrix.json', 'utf8'))['release-rehearsal.yml'];
+    const run = names.map((name) => ({ name, conclusion: name.startsWith('ci / ') ? 'success' : 'failure' }));
+    const needs = { ...allPass, 'windows-pr': { result: 'skipped' } };
+    expect(legProblems(run, needs, 'workflow_dispatch')).toEqual([]);
+    expect(legProblems(withLeg(run, 'ci / test (5)', 'cancelled'), needs, 'workflow_dispatch')).toEqual([
+      "ci / test (5) ended cancelled; open that job's log",
+    ]);
+  });
+
+  it('permits a skipped leg only where the event permits the skip', () => {
+    const skipped = withLeg(PR_RUN, 'micro-eval', 'skipped');
+    const noRetrieval = { ...prNeeds, paths: { result: 'success', outputs: { retrieval: 'false' } } };
+    expect(legProblems(skipped, noRetrieval, 'pull_request')).toEqual([]);
+    expect(legProblems(skipped, prNeeds, 'pull_request')).toEqual(["micro-eval ended skipped; open that job's log"]);
+    expect(legProblems(PR_RUN, allPass, 'push')).toEqual([
+      "node-floor ended skipped; open that job's log",
+      "suite (${{ matrix.os }}, ${{ matrix.shard }}) ended skipped; open that job's log",
+    ]);
+  });
+
+  it('fails when the run lists no ci-ok job', () => {
+    expect(
+      legProblems(
+        PR_RUN.filter((job) => job.name !== 'ci-ok'),
+        prNeeds,
+        'pull_request',
+      ),
+    ).toEqual(['no job named ci-ok in the job list of this run']);
+  });
+});
+
+describe('ci-gate CLI', () => {
+  const JOBS_PATH = '/repos/kitfunso/hippo-memory/actions/runs/7/attempts/2/jobs';
+  let answer: (url: URL) => { status: number; body: unknown } = () => ({ status: 500, body: {} });
+  const seen: { path: string; auth: string | undefined }[] = [];
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    seen.push({ path: `${url.pathname}?${url.searchParams}`, auth: req.headers.authorization });
+    const { status, body } = url.pathname === JOBS_PATH ? answer(url) : { status: 404, body: {} };
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(body));
+  });
+  let api = '';
+
+  beforeAll(async () => {
+    server.listen(0, '127.0.0.1');
+    api = `http://127.0.0.1:${await boundPort(server)}`;
+  });
+  afterAll(() => new Promise<void>((done) => server.close(() => done())));
+
+  function runGate(env: Record<string, string>): Promise<{ status: number | null; stdout: string; stderr: string }> {
+    return new Promise((done) => {
+      const child = spawn(process.execPath, [SCRIPT], {
+        env: { ...process.env, GITHUB_ACTIONS: '', GITHUB_EVENT_NAME: 'pull_request', GITHUB_TOKEN: '', ...env },
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => (stdout += chunk));
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.on('close', (status) => done({ status, stdout, stderr }));
+    });
+  }
+
+  const inActions = (needs: Readonly<Record<string, NeedResult>>) => ({
+    NEEDS: JSON.stringify(needs),
+    GITHUB_ACTIONS: 'true',
+    GITHUB_API_URL: api,
+    GITHUB_REPOSITORY: 'kitfunso/hippo-memory',
+    GITHUB_RUN_ID: '7',
+    GITHUB_RUN_ATTEMPT: '2',
+    GITHUB_TOKEN: 'run-scoped-fake',
+  });
+
+  it('exits 1 and names the job when a dependency failed', async () => {
+    const result = await runGate({ NEEDS: JSON.stringify({ ...allPass, checks: { result: 'failure' } }) });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("ci-gate: checks ended failure; open that job's log");
+  });
+
+  it('exits 0 when every job passed', async () => {
+    const result = await runGate({ NEEDS: JSON.stringify(allPass) });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`ci-gate: all ${JOBS.length} jobs passed`);
+  });
+
+  it('exits 1 when NEEDS is not JSON', async () => {
+    const result = await runGate({ NEEDS: '{not json' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('ci-gate: NEEDS is not JSON');
+  });
+
+  it('in Actions, exits 1 without the run token', async () => {
+    const result = await runGate({ ...inActions(prNeeds), GITHUB_TOKEN: '' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('GITHUB_TOKEN: ${{ github.token }}');
+  });
+
+  it('in Actions, passes a real PR run and sends the run token', async () => {
+    answer = () => ({ status: 200, body: { jobs: PR_RUN } });
+    seen.length = 0;
+    const result = await runGate(inActions(prNeeds));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(seen).toEqual([{ path: `${JOBS_PATH}?per_page=100&page=1`, auth: 'Bearer run-scoped-fake' }]);
+  });
+
+  it('in Actions, reads every page of the job list and fails a cancelled leg on page 2', async () => {
+    const filler = Array.from({ length: 100 }, (_, i) => ({ name: `lint (${i})`, conclusion: 'failure' }));
+    const run = [...filler, ...withLeg(PR_RUN, 'test (8)', 'cancelled')];
+    answer = (url) => {
+      const page = Number(url.searchParams.get('page'));
+      return { status: 200, body: { jobs: run.slice((page - 1) * 100, page * 100) } };
+    };
+    seen.length = 0;
+    const result = await runGate(inActions(prNeeds));
+    expect(result.status).toBe(1);
+    expect(result.stderr.trim()).toBe("ci-gate: test (8) ended cancelled; open that job's log");
+    expect(seen.map((hit) => hit.path)).toEqual([
+      `${JOBS_PATH}?per_page=100&page=1`,
+      `${JOBS_PATH}?per_page=100&page=2`,
+    ]);
+  });
+
+  it('in Actions, exits 1 when the API refuses the job list', async () => {
+    answer = () => ({ status: 403, body: { message: 'Resource not accessible by integration' } });
+    const result = await runGate(inActions(prNeeds));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('answered 403; ci-ok needs the actions: read permission');
+  });
+});

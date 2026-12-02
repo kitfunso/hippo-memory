@@ -1,21 +1,89 @@
 #!/usr/bin/env node
 import { isMainModule } from '../lib/is-main-module.mjs';
 
+export const JOBS = [
+  'checks',
+  'test',
+  'coverage',
+  'open-core',
+  'server-json',
+  'port-only',
+  'paths',
+  'micro-eval',
+  'node-floor',
+  'suite',
+  'windows-pr',
+  'ui',
+  'python',
+  'hermes-provider',
+];
+
 export const SKIPPABLE = {
   pull_request: ['micro-eval', 'node-floor', 'suite'],
   other: ['windows-pr'],
 };
 
+const GATE = 'ci-ok';
+const baseId = (name) => name.replace(/ \(.*\)$/, '');
+
+function skipAllowed(id, needs, eventName) {
+  if (eventName !== 'pull_request') return SKIPPABLE.other.includes(id);
+  if (id !== 'micro-eval') return SKIPPABLE.pull_request.includes(id);
+  return needs.paths?.result === 'success' && needs.paths?.outputs?.retrieval === 'false';
+}
+
 export function gateProblems(needs, eventName) {
-  const ids = Object.keys(needs);
-  if (ids.length === 0) return ['NEEDS holds no job; set NEEDS: ${{ toJSON(needs) }} on the ci-gate step'];
-  const allowed = SKIPPABLE[eventName === 'pull_request' ? 'pull_request' : 'other'];
-  return ids
+  if (Object.keys(needs).length === 0) {
+    return ['NEEDS holds no job; set NEEDS: ${{ toJSON(needs) }} on the ci-gate step'];
+  }
+  const missing = JOBS.filter((id) => !Object.hasOwn(needs, id)).map(
+    (id) => `${id} is not in NEEDS; add it to ci-ok needs`,
+  );
+  const ended = JOBS.filter((id) => Object.hasOwn(needs, id))
     .filter((id) => {
       const result = needs[id]?.result;
-      return result !== 'success' && !(result === 'skipped' && allowed.includes(id));
+      return result !== 'success' && !(result === 'skipped' && skipAllowed(id, needs, eventName));
     })
     .map((id) => `${id} ended ${needs[id]?.result ?? 'with no result'}; open that job's log`);
+  return [...missing, ...ended];
+}
+
+export function legProblems(runJobs, needs, eventName) {
+  const gate = runJobs.find((job) => job.name === GATE || job.name.endsWith(` / ${GATE}`));
+  if (!gate) return [`no job named ${GATE} in the job list of this run`];
+  const prefix = gate.name.slice(0, gate.name.length - GATE.length);
+  const idOf = (job) => (job.name.startsWith(prefix) ? baseId(job.name.slice(prefix.length)) : null);
+  const problems = [];
+  for (const id of JOBS) {
+    const legs = runJobs.filter((job) => idOf(job) === id);
+    if (legs.length === 0 && needs[id]?.result === 'success') {
+      problems.push(`${id} has no job in the job list of this run`);
+    }
+    for (const leg of legs) {
+      if (leg.conclusion === 'success') continue;
+      if (leg.conclusion === 'skipped' && skipAllowed(id, needs, eventName)) continue;
+      problems.push(`${leg.name} ended ${leg.conclusion ?? 'with no conclusion'}; open that job's log`);
+    }
+  }
+  return problems;
+}
+
+async function fetchRunJobs(env) {
+  const api = env.GITHUB_API_URL ?? 'https://api.github.com';
+  const url = `${api}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT ?? 1}/jobs`;
+  const jobs = [];
+  for (let page = 1; page <= 10; page++) {
+    const response = await fetch(`${url}?per_page=100&page=${page}`, {
+      headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) {
+      throw new Error(`GET ${url} answered ${response.status}; ci-ok needs the actions: read permission`);
+    }
+    const body = await response.json();
+    jobs.push(...body.jobs.map((job) => ({ name: job.name, conclusion: job.conclusion })));
+    if (body.jobs.length < 100) break;
+  }
+  return jobs;
 }
 
 function readNeeds(text) {
@@ -30,10 +98,26 @@ function readNeeds(text) {
     : { problem: 'NEEDS is not a JSON object of jobs' };
 }
 
+async function main(env) {
+  const { needs, problem } = readNeeds(env.NEEDS);
+  if (!needs) return [problem];
+  const problems = gateProblems(needs, env.GITHUB_EVENT_NAME);
+  if (env.GITHUB_ACTIONS !== 'true') return problems;
+  if (!env.GITHUB_RUN_ID || !env.GITHUB_TOKEN) {
+    return [...problems, 'GITHUB_RUN_ID or GITHUB_TOKEN is unset; set GITHUB_TOKEN: ${{ github.token }} on the step'];
+  }
+  let runJobs;
+  try {
+    runJobs = await fetchRunJobs(env);
+  } catch (error) {
+    return [...problems, `the job list of this run could not be read: ${error.message}`];
+  }
+  return [...problems, ...legProblems(runJobs, needs, env.GITHUB_EVENT_NAME)];
+}
+
 if (isMainModule(import.meta.url)) {
-  const { needs, problem } = readNeeds(process.env.NEEDS);
-  const problems = needs ? gateProblems(needs, process.env.GITHUB_EVENT_NAME) : [problem];
+  const problems = await main(process.env);
   for (const problem of problems) console.error(`ci-gate: ${problem}`);
-  if (problems.length === 0) console.log(`ci-gate: ${Object.keys(needs).length} jobs passed`);
-  process.exit(problems.length === 0 ? 0 : 1);
+  if (problems.length === 0) console.log(`ci-gate: all ${JOBS.length} jobs passed`);
+  process.exitCode = problems.length === 0 ? 0 : 1;
 }
