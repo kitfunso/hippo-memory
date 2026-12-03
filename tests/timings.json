@@ -822,6 +822,7 @@
   "tests/scripts/long-lines.process.test.ts": 421,
   "tests/scripts/manifest-version-gate.process.test.ts": 1023,
   "tests/scripts/micro-eval-trace.test.ts": 906,
+  "tests/scripts/no-swallowed-error-rule.test.ts": 267,
   "tests/scripts/open-core-guard.process.test.ts": 1643,
   "tests/scripts/pack-install.process.test.ts": 427,
   "tests/scripts/prepublish-test-gate.process.test.ts": 8805,

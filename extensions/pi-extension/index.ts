@@ -83,18 +83,19 @@ const sessionErrorHashes = new Set<string>();
 // Hippo CLI wrapper (no shell, args as array)
 // ---------------------------------------------------------------------------
 
+function execHippo(args: readonly string[], cwd?: string): string {
+  return execFileSync('hippo', args, {
+    cwd: cwd || process.cwd(),
+    encoding: 'utf8',
+    timeout: 30_000,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  }).trim();
+}
+
 function runHippo(args: readonly string[], cwd?: string): string {
   try {
-    const result = execFileSync('hippo', args, {
-      cwd: cwd || process.cwd(),
-      encoding: 'utf8',
-      timeout: 30_000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    // `encoding: 'utf8'` above selects the ExecFileSyncOptionsWithStringEncoding
-    // overload, so `result` is always a `string` here — no runtime check needed.
-    return result.trim();
+    return execHippo(args, cwd);
   } catch (err: any) {
     return err.stdout?.trim() || err.message || 'hippo command failed';
   }
@@ -216,7 +217,7 @@ export default function (pi: any) {
     if (!hippoInitialized(cwd)) return;
 
     try {
-      runHippo(['sleep'], cwd);
+      execHippo(['sleep'], cwd);
     } catch (err) {
       console.error(`[hippo] hippo sleep failed at session shutdown: ${err instanceof Error ? err.message : String(err)}`);
     }
