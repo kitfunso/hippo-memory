@@ -9,6 +9,7 @@ import {
   ledgerLastSent,
   ledgerReachOf,
   startDeliveryRecorder,
+  type LedgerReach,
 } from './ledger-db.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
 import { earlyRead, type EarlyRead } from '../base/util/early-read.js';
@@ -78,6 +79,22 @@ async function recordedHookText(
   return text;
 }
 
+async function isHoldout(
+  ctx: Context,
+  session: ContextSession,
+  rec: DeliveryRecorder | null,
+  reach: LedgerReach,
+): Promise<boolean> {
+  const write = session.payloadSessionId !== undefined;
+  const arm = await sessionPilotArm(ctx.tenantId, session.currentSessionId, write, {
+    reach,
+    ownTenantOnly: true,
+  });
+  if (arm !== 'holdout') return false;
+  rec?.disabled();
+  return true;
+}
+
 async function hookText(
   ctx: Context,
   turn: ClaudeHookTurn,
@@ -85,15 +102,7 @@ async function hookText(
   rec: DeliveryRecorder | null,
 ): Promise<string> {
   const reach = ledgerReachOf(ctx);
-  const write = session.payloadSessionId !== undefined;
-  const arm = await sessionPilotArm(ctx.tenantId, session.currentSessionId, write, {
-    reach,
-    ownTenantOnly: true,
-  });
-  if (arm === 'holdout') {
-    rec?.disabled();
-    return '';
-  }
+  if (await isHoldout(ctx, session, rec, reach)) return '';
   const now = ctx.infra.clock();
   const sharedTaskState: SharedTaskState = { ctx };
   const options = (prompt: string | undefined): ContextOptions => ({
@@ -101,14 +110,20 @@ async function hookText(
     sharedTaskState,
   });
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
-  const recallOn = recallsOn(ctx, turn, session);
   const hookLastSent = earlyLastSent(ctx, turn, session);
-  const [recall, pins] = await Promise.allSettled([
-    recallOn ? recallWithin(turn.recall, options(session.prompt)) : undefined,
-    assembleContext(ctx, pinsOpts),
-  ]);
-  if (pins.status === 'rejected') throw pins.reason;
-  if (recall.status === 'rejected') throw recall.reason;
+  const stopRecall = new AbortController();
+  const pinsPromise = assembleContext(ctx, pinsOpts);
+  const recallPromise = recallsOn(ctx, turn, session)
+    ? recallWithin(turn.recall, options(session.prompt), stopRecall.signal, ctx.signal)
+    : undefined;
+  let pins: ContextResult;
+  try {
+    pins = await pinsPromise;
+  } catch (err) {
+    stopRecall.abort(err);
+    throw err;
+  }
+  const recall = recallPromise ? await recallPromise : undefined;
   const view: ContextView = {
     config: ctx.config,
     tenantId: ctx.tenantId,
@@ -118,14 +133,14 @@ async function hookText(
     pinnedOnly: true,
     framing: HOOK_FRAMING,
     rec,
-    result: pins.value,
+    result: pins,
     reach,
     now,
     strength: strengthOf(ctx),
     skipUnchanged: turn.dedupe ? undefined : false,
     hookLastSent,
   };
-  return claudeHookText(view, recall.value);
+  return claudeHookText(view, recall);
 }
 
 function recallsOn(ctx: Context, turn: ClaudeHookTurn, session: ContextSession): boolean {
@@ -168,13 +183,20 @@ function earlyLastSent(
 async function recallWithin(
   recall: ClaudeHookRecall,
   recallOpts: ContextOptions,
+  stopRecall: AbortSignal,
+  requestSignal: AbortSignal | undefined,
 ): Promise<ContextResult | undefined> {
   const deadline = new RequestDeadline(Date.now() + recall.budgetMs);
+  const combined = (budgetSignal: AbortSignal): AbortSignal =>
+    requestSignal === undefined
+      ? AbortSignal.any([budgetSignal, stopRecall])
+      : AbortSignal.any([budgetSignal, stopRecall, requestSignal]);
   try {
-    return await withDeadline(recall.budgetMs, (signal) =>
-      assembleContext(recall.within({ deadline, signal }), recallOpts),
+    return await withDeadline(recall.budgetMs, (budgetSignal) =>
+      assembleContext(recall.within({ deadline, signal: combined(budgetSignal) }), recallOpts),
     );
   } catch (err) {
+    if (stopRecall.aborted || requestSignal?.aborted) return undefined;
     const late = err instanceof DeadlineError || Date.now() >= deadline.at;
     if (!late) {
       log.warn(

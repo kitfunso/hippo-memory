@@ -87,14 +87,32 @@ export function holdWholeFile(root: string) {
   cleanups.push(() => {
     if (other.isOpen !== false) other.close();
   });
-  other.exec('PRAGMA locking_mode = EXCLUSIVE');
-  other.exec('BEGIN EXCLUSIVE');
+  try {
+    other.exec('PRAGMA locking_mode = EXCLUSIVE');
+    other.exec('BEGIN EXCLUSIVE');
+  } catch (err) {
+    other.close();
+    throw err;
+  }
   return {
     release: () => {
       other.exec('COMMIT');
       other.close();
     },
   };
+}
+
+export async function holdWholeFileWhenFree(root: string, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return holdWholeFile(root);
+    } catch (err) {
+      const locked = err instanceof Error && err.message.includes('database is locked');
+      if (!locked || Date.now() >= deadline) throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 /** Runs `use` on a connection of the test's own, closed before it returns. */
@@ -148,12 +166,21 @@ export async function auditFailures(server: ServerHandle): Promise<number> {
 /** The real executor, the ops handed to it in order, and a promise that settles once an op has been handed to it a given number of times. */
 export function watched(inner: SqliteExecutor) {
   const ops: string[] = [];
+  const done: string[] = [];
   const checks: Array<() => void> = [];
+  const notify = (): void => {
+    for (const check of checks) check();
+  };
   const executor: SqliteExecutor = {
     call: <T>(op: string, args: readonly unknown[], opts: CallOptions) => {
       const result = inner.call<T>(op, args, opts);
       ops.push(op);
-      for (const check of checks) check();
+      notify();
+      const record = (): void => {
+        done.push(op);
+        notify();
+      };
+      void result.then(record, record);
       return result;
     },
     close: () => inner.close(),
@@ -161,21 +188,85 @@ export function watched(inner: SqliteExecutor) {
     setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
-  const sent = (op: string, times: number): Promise<void> =>
+  const until = (list: readonly string[], op: string, times: number): Promise<void> =>
     new Promise((resolve) => {
       const check = (): void => {
-        if (ops.filter((name) => name === op).length >= times) resolve();
+        if (list.filter((name) => name === op).length >= times) resolve();
       };
       checks.push(check);
       check();
     });
-  return { executor, ops, sent };
+  const sent = (op: string, times: number): Promise<void> => until(ops, op, times);
+  const settled = (op: string, times: number): Promise<void> => until(done, op, times);
+  return { executor, ops, sent, settled };
+}
+
+export function gated(inner: SqliteExecutor, match: (op: string, args: readonly unknown[]) => boolean) {
+  let enter = (): void => {};
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve;
+  });
+  let open = (): void => {};
+  const wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const jobs: Array<Promise<void>> = [];
+  let held = false;
+  let released = false;
+  let settled = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    open();
+  };
+  const executor: SqliteExecutor = {
+    call: <T>(op: string, args: readonly unknown[], opts: CallOptions): Promise<T> => {
+      if (held || !match(op, args)) return inner.call<T>(op, args, opts);
+      held = true;
+      enter();
+      const run = wait.then(() => inner.call<T>(op, args, opts));
+      const mark = (): void => {
+        settled = true;
+      };
+      jobs.push(run.then(mark, mark));
+      return run;
+    },
+    close: () => {
+      release();
+      return inner.close();
+    },
+    liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
+    terminateWriter: () => inner.terminateWriter(),
+  };
+  const finish = async (): Promise<void> => {
+    release();
+    await Promise.all(jobs);
+  };
+  return {
+    executor,
+    gate: {
+      entered,
+      settled: () => settled,
+      release,
+      finish,
+    },
+  };
 }
 
 /** A worker-backed store whose threads wait on the write lock for as long as the test holds it. */
 export function patientStore(root: string, opts: Omit<ExecutorOptions, 'globalRoot'> = {}) {
-  const { executor, ops, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
-  return { executor, ops, sent, store: workerSqliteStore(root, executor) };
+  const { executor, ops, sent, settled } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
+  return { executor, ops, sent, settled, store: workerSqliteStore(root, executor) };
+}
+
+export function gatedStore(
+  root: string,
+  match: (op: string, args: readonly unknown[]) => boolean,
+  opts: Omit<ExecutorOptions, 'globalRoot'> = {},
+) {
+  const { executor, gate } = gated(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }), match);
+  return { executor, gate, store: workerSqliteStore(root, executor) };
 }
 
 /** What differs between two stores by construction: generated ids, key ids and secrets, clock readings, and what is computed from a clock reading. */
