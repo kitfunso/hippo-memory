@@ -257,15 +257,7 @@ describe("a store thread's queue", () => {
 });
 
 describe("a read still running at its request's deadline", () => {
-  it('answers 504 while the lock is still held, then serves the next read on a fresh thread', async () => {
-    // No hippo.db at boot, so the server holds no connection and another one can lock the whole file.
-    const root = makeRoot('store-deadlines-bare', { init: false });
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
-    const server = await start(root, { store: workerSqliteStore(root, executor) });
-    const before = await counts(server);
-    mkdirSync(join(root, '.hippo'), PRIVATE_DIR);
-    initTestStore(root);
-    // The setup runs on the writer before any read. It is asked of the executor, since after any response the server would hold a connection, as the idle writer would.
+  async function lockStoreFile(root: string, executor: ReturnType<typeof createSqliteExecutor>) {
     await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
     executor.terminateWriter();
     while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
@@ -275,6 +267,17 @@ describe("a read still running at its request's deadline", () => {
     });
     other.exec('PRAGMA locking_mode = EXCLUSIVE');
     other.exec('BEGIN EXCLUSIVE');
+    return other;
+  }
+
+  it('answers 504 while the lock is still held, then serves the next read on a fresh thread', async () => {
+    const root = makeRoot('store-deadlines-bare', { init: false });
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
+    const server = await start(root, { store: workerSqliteStore(root, executor) });
+    const before = await counts(server);
+    mkdirSync(join(root, '.hippo'), PRIVATE_DIR);
+    initTestStore(root);
+    const other = await lockStoreFile(root, executor);
 
     deadline(SHORT_DEADLINE_MS);
     const late = await get(server, '/v1/predictions');
@@ -295,15 +298,47 @@ describe("a read still running at its request's deadline", () => {
       (await Promise.all([get(server, '/v1/predictions'), get(server, '/v1/predictions')])).map((res) => res.status),
     ).toEqual([200, 200]);
   });
+
+  it('answers a busy reply that lands after its deadline with 504 even when the deadline timer has not run yet', async () => {
+    const root = newRoot();
+    const executor = createSqliteExecutor(root, { busyWaitMs: 500 });
+    cleanups.push(() => executor.close());
+    await lockStoreFile(root, executor);
+    const expired = logged('warn', PAST_DEADLINE);
+    const realSetTimeout = globalThis.setTimeout;
+    const timerSpy = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation((callback, delay) =>
+        realSetTimeout(callback, delay !== undefined && delay > 0 && delay <= 50 ? LONG_WAIT_MS : delay),
+      );
+    let call: ReturnType<typeof executor.call>;
+    try {
+      call = executor.call('objects.listObjects', ['default', 'prediction', { limit: 1 }], {
+        mode: 'read',
+        requestId: undefined,
+        deadlineAt: Date.now() + 50,
+      });
+    } finally {
+      timerSpy.mockRestore();
+    }
+    await expect(call).rejects.toBeInstanceOf(DeadlineExceededError);
+    await expect(call).rejects.toThrow('did not answer the read');
+    await expired;
+  });
 });
 
 describe("a write still running at its request's deadline", () => {
-  it('before it could commit: stops the thread, answers 504 only once the thread has exited, saves nothing, and the next write lands', async () => {
+  async function warmGraceServer(writeGraceMs = LONG_WAIT_MS) {
     const root = newRoot();
     deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
+    const { store } = patientStore(root, { writeGraceMs });
     const server = await start(root, { store });
     expect((await save(server, 'warms the writer')).status).toBe(201);
+    return { root, server };
+  }
+
+  it('before it could commit: stops the thread, answers 504 only once the thread has exited, saves nothing, and the next write lands', async () => {
+    const { root, server } = await warmGraceServer();
     const before = await counts(server);
     const lock = holdWriteLock(root);
     const expired = logged('warn', PAST_DEADLINE);
@@ -328,11 +363,7 @@ describe("a write still running at its request's deadline", () => {
   });
 
   it('after it may have committed: leaves the thread running and answers 504 with the outcome unknown once the grace has passed', async () => {
-    const root = newRoot();
-    deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: 1 });
-    const server = await start(root, { store });
-    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const { root, server } = await warmGraceServer(1);
     const before = await counts(server);
     const lock = holdWriteLock(root);
 
@@ -348,11 +379,7 @@ describe("a write still running at its request's deadline", () => {
   });
 
   it('after it may have committed: answers as usual when the write finishes within the grace', async () => {
-    const root = newRoot();
-    deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
-    const server = await start(root, { store });
-    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const { root, server } = await warmGraceServer();
     const lock = holdWriteLock(root);
     const expired = logged('warn', PAST_DEADLINE);
 
@@ -368,11 +395,7 @@ describe("a write still running at its request's deadline", () => {
   });
 
   it('answers a finished /mcp tool call with its result when the write finishes within the grace', async () => {
-    const root = newRoot();
-    deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
-    const server = await start(root, { store });
-    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const { root, server } = await warmGraceServer();
     const lock = holdWriteLock(root);
     const expired = logged('warn', PAST_DEADLINE);
 
@@ -397,18 +420,20 @@ describe("a write still running at its request's deadline", () => {
 });
 
 describe('the handler deadline', () => {
+  function latch() {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { gate, release };
+  }
+
   it.skipIf(needsHippoDb('addon'))(
     'answers 504 with the request id while the handler still runs, and drops what the handler returns later',
     async () => {
       const root = newRoot();
-      let release = (): void => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let returned = (): void => {};
-      const handlerDone = new Promise<void>((resolve) => {
-        returned = resolve;
-      });
+      const { gate, release } = latch();
+      const { gate: handlerDone, release: returned } = latch();
       const routes = [
         {
           path: '/v1/slow',
@@ -451,10 +476,7 @@ describe('the handler deadline', () => {
     'aborts the signal of a handler that runs past the deadline, and not one that finishes inside it',
     async () => {
       const root = newRoot();
-      let release = (): void => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { gate, release } = latch();
       let seen = (_aborted: boolean): void => {};
       const afterGate = new Promise<boolean>((resolve) => {
         seen = resolve;
@@ -508,10 +530,7 @@ describe('the handler deadline', () => {
     'logs one warn line when the handler fails after the 504, with the request id and the route and none of the error text',
     async () => {
       const root = newRoot();
-      let release = (): void => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { gate, release } = latch();
       const routes = [
         {
           path: '/v1/slow',
@@ -558,10 +577,7 @@ describe('the handler deadline', () => {
 
   it('says nothing when a read finishes after its 504: nothing was written', async () => {
     const root = newRoot();
-    let release = (): void => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { gate, release } = latch();
     const authResolver: AuthResolver = async () => {
       await gate;
       return { tenantId: 'default', subject: 'user-1', role: 'member' };
@@ -661,6 +677,15 @@ describe('a write whose caller leaves', () => {
       actor: 'test',
     });
 
+  async function warmLockedWriter() {
+    const root = newRoot();
+    const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, queueMax: 1 }));
+    const store = workerSqliteStore(root, executor);
+    cleanups.push(() => store.close());
+    await saveRow(store, 'warms the writer');
+    return { root, sent, store, lock: holdWriteLock(root) };
+  }
+
   it('drops a queued write on ClientGoneError at once, frees its slot, and logs no deadline failure', async () => {
     const root = newRoot();
     deadline('0');
@@ -703,12 +728,7 @@ describe('a write whose caller leaves', () => {
   });
 
   it('handles non-late write aborts at submit, in queue and while running', async () => {
-    const root = newRoot();
-    const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, queueMax: 1 }));
-    const store = workerSqliteStore(root, executor);
-    cleanups.push(() => store.close());
-    await saveRow(store, 'warms the writer');
-    const lock = holdWriteLock(root);
+    const { root, sent, store, lock } = await warmLockedWriter();
 
     const runningAbort = new AbortController();
     const running = saveRow(storeForRequest(store, { signal: runningAbort.signal }), 'held running');
@@ -739,12 +759,7 @@ describe('a write whose caller leaves', () => {
   });
 
   it('drops a queued write on DeadlineError at once and leaves a running write alone', async () => {
-    const root = newRoot();
-    const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, queueMax: 1 }));
-    const store = workerSqliteStore(root, executor);
-    cleanups.push(() => store.close());
-    await saveRow(store, 'warms the writer');
-    const lock = holdWriteLock(root);
+    const { root, sent, store, lock } = await warmLockedWriter();
 
     const runningAbort = new AbortController();
     let runningSettled = false;

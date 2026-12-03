@@ -5,7 +5,7 @@ import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { addAuditWriteFailures } from '../../../base/records/audit-report.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
-import { StoreBusyError } from '../../../base/ports/store.js';
+import { isStoreBusy, StoreBusyError } from '../../../base/ports/store.js';
 import { autoCheckpointPages } from '../../../db/wal-checkpointer.js';
 import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { DeadlineError } from '../../../base/util/deadline.js';
@@ -201,6 +201,17 @@ function load(lane: Lane): number {
 
 function upAndBusy(lane: Lane): boolean {
   return lane.worker !== undefined && lane.stopping === undefined && load(lane) > 0;
+}
+
+function isLateBusyRead(lane: Lane, pending: Pending, reply: Reply): boolean {
+  return (
+    !pending.answered &&
+    lane.mode === 'read' &&
+    !reply.ok &&
+    pending.deadlineAt !== undefined &&
+    pending.deadlineAt <= Date.now() &&
+    isStoreBusy(portError(decodeError(reply.error)))
+  );
 }
 
 class WorkerPool implements SqliteExecutor {
@@ -408,6 +419,15 @@ class WorkerPool implements SqliteExecutor {
     this.#stopReader(lane, lane.worker, pending, stop.err);
   }
 
+  #warnPastDeadline(lane: Lane, pending: Pending): void {
+    log.warn(
+      `the store's ${lane.mode} worker ran '${pending.job.op}' past its request's deadline`,
+      {
+        requestId: pending.job.requestId,
+      },
+    );
+  }
+
   #expire(lane: Lane, pending: Pending): void {
     workerCounts.jobsExpired += 1;
     const place = lane.queue.indexOf(pending);
@@ -417,12 +437,7 @@ class WorkerPool implements SqliteExecutor {
       return;
     }
     if (lane.running !== pending || lane.worker === undefined) return;
-    log.warn(
-      `the store's ${lane.mode} worker ran '${pending.job.op}' past its request's deadline`,
-      {
-        requestId: pending.job.requestId,
-      },
-    );
+    this.#warnPastDeadline(lane, pending);
     if (lane.mode === 'read') {
       this.#stopReader(lane, lane.worker, pending, new DeadlineExceededError(READ_LATE));
     } else {
@@ -625,7 +640,13 @@ class WorkerPool implements SqliteExecutor {
     // A reply for a call that was already rejected with its thread has no caller left.
     if (lane.worker !== worker || done === undefined || done.job.id !== reply.id) return;
     addAuditWriteFailures(reply.auditFailures);
-    finish(done, () => done.settle(reply));
+    if (isLateBusyRead(lane, done, reply)) {
+      workerCounts.jobsExpired += 1;
+      this.#warnPastDeadline(lane, done);
+      finish(done, () => done.fail(new DeadlineExceededError(READ_LATE)));
+    } else {
+      finish(done, () => done.settle(reply));
+    }
     // A thread being stopped answered first; its lane stays taken until it has exited.
     if (lane.stopping === worker) return;
     this.#idle(lane, worker);
