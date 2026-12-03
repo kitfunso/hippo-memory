@@ -85,6 +85,8 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     { code: 'p.catch(() => fallback);', errors: emptyHandler },
     { code: 'use(p.catch(() => {}));', errors: emptyHandler },
     { code: 'const result = p.catch(() => {});', errors: emptyHandler },
+    { code: 'const result = p.catch(() => { return; });', errors: emptyHandler },
+    { code: 'const result = p.catch(() => { if (retry) return; });', errors: emptyHandler },
     { code: 'function g() { return p.then(done, () => {}); }', errors: emptyHandler },
     { code: 'p.catch(() => {}).then(render);', errors: emptyHandler },
     { code: 'const method = "catch"; p[method](() => {});', errors: emptyHandler },
