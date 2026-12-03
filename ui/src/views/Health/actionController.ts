@@ -96,8 +96,7 @@ function runEffect(rt: Runtime, effect: Effect): void {
 
 function sendPin(rt: Runtime, id: string, pinned: boolean): Promise<Outcome> {
   const run = rt.tail.then(() => postPin(id, pinned)).then((detail): Outcome => ({ note: null, detail }));
-  // Keeps the chain alive after a failure; runJob reports the same rejection through `run`.
-  rt.tail = run.catch(() => undefined);
+  rt.tail = Promise.allSettled([run]);
   return run;
 }
 

@@ -78,7 +78,6 @@ function hashError(toolName: string, error: string): string {
 
 let sessionErrorCount = 0;
 const sessionErrorHashes = new Set<string>();
-let sessionMemoryCount = 0;
 
 // ---------------------------------------------------------------------------
 // Hippo CLI wrapper (no shell, args as array)
@@ -139,7 +138,6 @@ export default function (pi: any) {
   pi.on('session_start', async (_event: any, ctx: any) => {
     sessionErrorCount = 0;
     sessionErrorHashes.clear();
-    sessionMemoryCount = 0;
 
     if (!config.autoContext) return;
 
@@ -203,7 +201,6 @@ export default function (pi: any) {
       if (result.includes('Remembered [')) {
         sessionErrorHashes.add(hash);
         sessionErrorCount++;
-        sessionMemoryCount++;
       }
     });
   }
@@ -218,17 +215,10 @@ export default function (pi: any) {
     const cwd = ctx.cwd || process.cwd();
     if (!hippoInitialized(cwd)) return;
 
-    // Only sleep if we captured some memories this session
-    if (sessionMemoryCount < 1) {
-      // Still run sleep for the auto-learn-from-git + auto-share features
-      try { runHippo(['sleep'], cwd); } catch { /* best effort */ }
-      return;
-    }
-
     try {
       runHippo(['sleep'], cwd);
-    } catch {
-      // Best effort — don't block shutdown
+    } catch (err) {
+      console.error(`[hippo] hippo sleep failed at session shutdown: ${err instanceof Error ? err.message : String(err)}`);
     }
   });
 
@@ -284,7 +274,6 @@ export default function (pi: any) {
         if (safe) args.push('--tag', safe);
       }
       const result = runHippo(args, cwd);
-      if (result.includes('Remembered [')) sessionMemoryCount++;
       return { content: [{ type: 'text', text: result || 'Memory stored.' }] };
     },
   });

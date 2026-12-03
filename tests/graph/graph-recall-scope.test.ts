@@ -10,7 +10,7 @@
  * no mocks (repo law).
  */
 import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
@@ -28,13 +28,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 /** Write a distilled memory (createMemory's default kind — the only kind graph writers
  *  accept per the E3.3 consolidated-source guard) and return the full entry. */
 function mem(home: string, tenant: string, text: string, opts: { scope?: string | null } = {}): MemoryEntry {
@@ -168,25 +161,20 @@ describe('graph-recall scope parity', () => {
 
   it('global-root: a private-scoped memory reachable only via the GLOBAL store graph is dropped by default', async () => {
     const glob = makeRoot('graphrecall-scope');
-    try {
-      // Seed + graph live entirely in the GLOBAL store; `home` (local) has no entities.
-      const seed = mem(glob, T, 'globally-stored seed decision about cache invalidation');
-      const priv = mem(glob, T, 'globally-stored private linked wording xyzzy plugh', { scope: 'slack:private:dm1' });
-      const eSeed = ent(glob, T, seed, 'SEED');
-      const ePriv = ent(glob, T, priv, 'PRIV');
-      insertRelationAt(glob, T, { fromEntityId: ePriv, toEntityId: eSeed, relType: 'supersedes', memoryId: priv.id });
+    const seed = mem(glob, T, 'globally-stored seed decision about cache invalidation');
+    const priv = mem(glob, T, 'globally-stored private linked wording xyzzy plugh', { scope: 'slack:private:dm1' });
+    const eSeed = ent(glob, T, seed, 'SEED');
+    const ePriv = ent(glob, T, priv, 'PRIV');
+    insertRelationAt(glob, T, { fromEntityId: ePriv, toEntityId: eSeed, relType: 'supersedes', memoryId: priv.id });
 
-      const out = await graphExpandRecall([sr(seed, 1.0)], {
-        hops: 1,
-        store: sqliteStore(home),
-        global: sqliteStore(glob),
-        tenantId: T,
-        budget: 4000,
-      });
-      expect(out.map((r) => r.entry.id)).not.toContain(priv.id);
-    } finally {
-      safeRmSync(glob);
-    }
+    const out = await graphExpandRecall([sr(seed, 1.0)], {
+      hops: 1,
+      store: sqliteStore(home),
+      global: sqliteStore(glob),
+      tenantId: T,
+      budget: 4000,
+    });
+    expect(out.map((r) => r.entry.id)).not.toContain(priv.id);
   });
 
   it('unlock composition: dm1 additive unlock surfaces the NULL-scope + dm1 neighbours but a second private scope (dm2) stays denied', async () => {

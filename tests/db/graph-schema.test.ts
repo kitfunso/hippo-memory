@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
@@ -16,11 +16,7 @@ describe('graph schema v37', () => {
     home = makeRoot('graph-schema');
   });
   afterEach(() => {
-    try {
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      /* ignore */
-    }
+    removeDir(home);
   });
 
   it('creates entities + relations + graph_extraction_queue tables', () => {

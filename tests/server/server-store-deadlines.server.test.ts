@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { STORE_BUSY_MESSAGE, StoreBusyError } from '../../src/base/ports/store.js';
+import { predictionMirror } from '../../src/base/records/prediction.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { RequestDeadline } from '../../src/base/util/request-scope.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
@@ -137,6 +139,15 @@ function columnOf(root: string, sql: string): string[] {
 
 const claims = (root: string): string[] => columnOf(root, 'SELECT claim_text AS value FROM predictions ORDER BY id');
 const auditOps = (root: string): string[] => columnOf(root, 'SELECT op AS value FROM audit_log ORDER BY id');
+
+const saveArgs = (claimText: string) => {
+  const saved = { classTag: 'release', claimText };
+  return [
+    'default',
+    'prediction',
+    { ...saved, mirror: predictionMirror('default', saved, 30, evalNow()), actor: 'test' },
+  ];
+};
 
 const JSON_TYPE = { 'content-type': 'application/json' };
 const post = (server: ServerHandle, path: string, body: JsonValue): Promise<Response> =>
@@ -538,9 +549,8 @@ describe('the handler deadline', () => {
     const { executor } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS }));
     cleanups.push(() => executor.close());
     const lock = holdWriteLock(root);
-    const first = executor.call(SAVE, [{ claim: 'held' }], { mode: 'write', requestId: 'a' });
-    first.catch(() => {});
-    const second = executor.call(SAVE, [{ claim: 'dropped' }], {
+    const first = executor.call(SAVE, saveArgs('held'), { mode: 'write', requestId: 'a' });
+    const second = executor.call(SAVE, saveArgs('dropped'), {
       mode: 'write',
       requestId: 'b',
       signal: controller.signal,
@@ -548,9 +558,9 @@ describe('the handler deadline', () => {
     const outcome = expect(second).rejects.toBeInstanceOf(StoreBusyError);
     controller.abort();
     lock.release();
-    await first.catch(() => {});
+    await first;
     await outcome;
-    expect(claims(root)).not.toContain('dropped');
+    expect(claims(root)).toEqual(['held']);
   });
 
   it.skipIf(needsHippoDb('addon'))(

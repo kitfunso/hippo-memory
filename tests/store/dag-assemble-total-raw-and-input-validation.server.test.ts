@@ -9,7 +9,7 @@
 
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -25,13 +25,6 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
   return apiCtx(root, tenantId, { subject: 'test:v163', role: 'admin' });
 }
@@ -54,7 +47,7 @@ describe('assemble.totalRaw reports unbounded count when truncated', () => {
   beforeEach(() => {
     root = makeRoot('v163-total');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('rowCap < session size: totalRaw reports the FULL session count', async () => {
     for (let i = 0; i < 12; i++) {
@@ -141,7 +134,7 @@ describe('countSessionRawMemories helper', () => {
   beforeEach(() => {
     root = makeRoot('v163-count');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('counts only matching session, tenant scoped, excluding superseded', () => {
     const a = makeRaw('row a', 'sess-A');
@@ -168,7 +161,7 @@ describe('MCP hippo_recall exposes fresh_tail_session_id', () => {
     vi.stubEnv('HIPPO_HOME', home);
   });
   afterEach(() => {
-    safeRmSync(home);
+    removeDir(home);
   });
 
   it('hippo_recall tool schema lists fresh_tail_session_id', async () => {
@@ -223,7 +216,7 @@ describe('HTTP /v1/memories input validation', () => {
   });
   afterEach(async () => {
     await handle.stop();
-    safeRmSync(home);
+    removeDir(home);
   });
 
   it('400 on fresh_tail_session_id > 256 chars', async () => {

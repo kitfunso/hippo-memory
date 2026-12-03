@@ -16,7 +16,7 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { serveKeyed } from '../_helpers/keyed-server.js';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -26,13 +26,6 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadSessionRawMemories, loadFreshRawMemories, writeEntry } from '../_helpers/root-forms.js';
 import { both, forAll, int } from '../_helpers/property.js';
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
   return apiCtx(root, tenantId, { subject: 'test:v162', role: 'admin' });
 }
@@ -55,7 +48,7 @@ describe('loadSessionRawMemories cap preserves NEWEST rows', () => {
   beforeEach(() => {
     root = makeRoot('v162-cap');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('cap=3 on 10-row session returns the NEWEST 3 (oldest-first within window)', () => {
     const ids: string[] = [];
@@ -118,7 +111,7 @@ describe('loadSessionRawMemories cap preserves NEWEST rows', () => {
         else if (tailIds.join() !== tail.join()) outcome = 'wrong fresh tail';
       } finally {
         await ctx.store.close();
-        safeRmSync(propRoot);
+        removeDir(propRoot);
       }
       expect(outcome).toBe('newest rows kept');
     });
@@ -130,7 +123,7 @@ describe('loadFreshRawMemories sessionId scope', () => {
   beforeEach(() => {
     root = makeRoot('v162-sess');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('without sessionId: tenant-wide (legacy behaviour)', () => {
     const a = makeRaw('row in session A', 'sess-A');
@@ -209,7 +202,7 @@ describe('HTTP /v1/memories accepts new RecallOptions', () => {
   });
   afterEach(async () => {
     await serverHandle.stop();
-    safeRmSync(root);
+    removeDir(root);
   });
 
   it('fresh_tail_session_id query param scopes fresh-tail correctly', async () => {

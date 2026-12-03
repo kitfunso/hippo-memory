@@ -180,10 +180,13 @@ export function stripForkPrefix(text) {
     if (end < 0) end = text.length;
     const line = text.slice(pos, end);
     if (line.includes('<fork-boilerplate')) {
+      let e = null;
       try {
-        const e = JSON.parse(line);
-        if (e.type === 'user' && contentText(e.message?.content).trimStart().startsWith('<fork-boilerplate')) return text.slice(end + 1);
-      } catch { /* a damaged line is not the boundary */ }
+        e = JSON.parse(line);
+      } catch (err) {
+        if (!(err instanceof SyntaxError)) throw err;
+      }
+      if (e?.type === 'user' && contentText(e.message?.content).trimStart().startsWith('<fork-boilerplate')) return text.slice(end + 1);
     }
     pos = end + 1;
   }
@@ -388,7 +391,7 @@ export function recheckList(real, decoy, rng) {
 export function parseJsonReply(stdout) {
   const t = (stdout ?? '').replace(/```(?:json)?/gi, '').trim();
   for (const s of [t, t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)]) {
-    try { const v = JSON.parse(s); if (isObj(v) && !Array.isArray(v)) return v; } catch { /* next candidate */ }
+    try { const v = JSON.parse(s); if (isObj(v) && !Array.isArray(v)) return v; } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
   }
   return null;
 }

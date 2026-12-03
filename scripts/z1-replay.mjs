@@ -140,13 +140,7 @@ function makeResolvers(home, storeMap) {
       let dir = path.resolve(cwd);
       let root = null;
       for (let i = 0; i < 64; i++) {
-        let isHippoDir = false;
-        try {
-          isHippoDir = fs.statSync(path.join(dir, '.hippo')).isDirectory();
-        } catch {
-          // no .hippo at this level; keep climbing
-        }
-        if (isHippoDir) {
+        if (fs.statSync(path.join(dir, '.hippo'), { throwIfNoEntry: false })?.isDirectory()) {
           root = dir;
           break;
         }

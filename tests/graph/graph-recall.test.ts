@@ -8,7 +8,6 @@
  * tenant isolation, base-dedup) and the new graph.ts read helpers.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -22,13 +21,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 /** Write a distilled memory and return the full entry. Pads sub-3-char labels
  *  (createMemory enforces a 3-char minimum) while keeping them distinct. */
 function mem(home: string, tenant: string, text: string): MemoryEntry {
@@ -286,26 +278,21 @@ describe('graph-recall engine', () => {
 
   it('expands the GLOBAL store too: a seed whose graph lives in globalRoot surfaces its neighbour', async () => {
     const glob = makeRoot('graphrecall');
-    try {
-      // The seed + its graph live in the GLOBAL store; the local store has no entities.
-      const seed = mem(glob, T, 'globally-stored seed decision');
-      const linked = mem(glob, T, 'a globally-stored linked predecessor');
-      const es = ent(glob, T, seed, 'S');
-      const el = ent(glob, T, linked, 'L');
-      insertRelationAt(glob, T, { fromEntityId: es, toEntityId: el, relType: 'supersedes', memoryId: seed.id });
-      const out = await graphExpandRecall([sr(seed, 1.0)], {
-        hops: 1,
-        store: sqliteStore(home),
-        global: sqliteStore(glob),
-        tenantId: T,
-        budget: 4000,
-        includeSuperseded: true,
-      });
-      expect(out.map((r) => r.entry.id)).toContain(linked.id);
-      expect(out.find((r) => r.entry.id === linked.id)?.graphVia).toMatchObject({ hops: 1, relType: 'supersedes' });
-    } finally {
-      safeRmSync(glob);
-    }
+    const seed = mem(glob, T, 'globally-stored seed decision');
+    const linked = mem(glob, T, 'a globally-stored linked predecessor');
+    const es = ent(glob, T, seed, 'S');
+    const el = ent(glob, T, linked, 'L');
+    insertRelationAt(glob, T, { fromEntityId: es, toEntityId: el, relType: 'supersedes', memoryId: seed.id });
+    const out = await graphExpandRecall([sr(seed, 1.0)], {
+      hops: 1,
+      store: sqliteStore(home),
+      global: sqliteStore(glob),
+      tenantId: T,
+      budget: 4000,
+      includeSuperseded: true,
+    });
+    expect(out.map((r) => r.entry.id)).toContain(linked.id);
+    expect(out.find((r) => r.entry.id === linked.id)?.graphVia).toMatchObject({ hops: 1, relType: 'supersedes' });
   });
 
   it('--hops 0 is a no-op (identity)', async () => {

@@ -127,7 +127,7 @@ function buildDerangement(sessions, seed) {
 const BASE64_KEYS = new Set(['signature', 'data']);
 function mentionsZ1c(line) {
   let s = line;
-  try { s = JSON.stringify(JSON.parse(line), (k, v) => (BASE64_KEYS.has(k) && !(v instanceof Object) ? '' : v)); } catch { /* raw line */ }
+  try { s = JSON.stringify(JSON.parse(line), (k, v) => (BASE64_KEYS.has(k) && !(v instanceof Object) ? '' : v)); } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
   return /\bz1c\b/i.test(s);
 }
 
@@ -210,9 +210,7 @@ function vacuumCopy(srcDb, destDb) {
 function findStoreRoot(cwd) {
   let dir = path.resolve(cwd);
   for (let i = 0; i < 64; i++) {
-    let isHippo = false;
-    try { isHippo = fs.statSync(path.join(dir, '.hippo')).isDirectory(); } catch { /* keep climbing */ }
-    if (isHippo) return dir;
+    if (fs.statSync(path.join(dir, '.hippo'), { throwIfNoEntry: false })?.isDirectory()) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;

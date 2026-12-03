@@ -13,25 +13,17 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { compareSemver } from '../../src/base/util/version.js';
 import { computeIdempotencyKey, computeDeletionKey } from '../../src/surface/connectors/github/signature.js';
 import { makeRoot } from '../_helpers/make-root.js';
-
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 
 describe('deletion key namespace separates ingest from deletion', () => {
   let home: string;
   beforeEach(() => {
     home = makeRoot('v132-deletion-key');
   });
-  afterEach(() => safeRmSync(home));
+  afterEach(() => removeDir(home));
 
   it('deletion key DIFFERS from ingest key for the same artifact + updated_at', () => {
     // First fix attempt: make deletion+ingest share keys (codex round 3 P0).

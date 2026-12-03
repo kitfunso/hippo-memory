@@ -58,11 +58,7 @@ describe('graph-view personal scope', () => {
     });
   });
   afterEach(() => {
-    try {
-      removeDir(home);
-    } catch {
-      /* best-effort */
-    }
+    removeDir(home);
   });
 
   it('A sees its own entity and the edge to it; B sees neither; a NULL-memory entity stays for both', async () => {
