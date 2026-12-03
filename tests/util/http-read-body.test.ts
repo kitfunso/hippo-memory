@@ -1,6 +1,7 @@
 // readBody's cap and deadline: a slow body fails with its own error class, and the deadline timer never outlives the read.
-import { describe, it, expect, vi } from 'vitest';
-import type { IncomingMessage } from 'node:http';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { connect, type AddressInfo, type Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { BodyTimeoutError, BodyTooLargeError, ClientGoneError } from '../../src/base/errors/http-errors.js';
 import { readBody } from '../../src/surface/http/http-util.js';
@@ -160,5 +161,95 @@ describe('readBody client disconnect', () => {
     const caughtBefore = await readBody(asRequest(preErrored), { deadlineMs: 60_000 }).catch((err: Error) => err);
     expect(caughtBefore).toBe(priorFault);
     expect(caughtBefore).not.toBeInstanceOf(ClientGoneError);
+  });
+});
+
+const servers: Server[] = [];
+const sockets: Socket[] = [];
+
+afterEach(async () => {
+  for (const socket of sockets.splice(0)) socket.destroy();
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    ),
+  );
+});
+
+function isAddressInfo(addr: string | AddressInfo | null): addr is AddressInfo {
+  return addr !== null && typeof addr !== 'string';
+}
+
+async function startHttpServer(onRequest: (req: IncomingMessage, res: ServerResponse) => void): Promise<number> {
+  const server = createServer((req, res) => {
+    res.on('error', () => undefined);
+    onRequest(req, res);
+  });
+  servers.push(server);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const addr = server.address();
+  if (!isAddressInfo(addr)) throw new Error('expected TCP server address');
+  return addr.port;
+}
+
+async function sendPartialRequest(port: number): Promise<Socket> {
+  const socket = connect({ host: '127.0.0.1', port });
+  sockets.push(socket);
+  socket.on('error', () => undefined);
+  await new Promise<void>((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.once('error', reject);
+  });
+  socket.write('POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n{"partial":');
+  return socket;
+}
+
+async function partialBodyRead(onFirstChunk?: (req: IncomingMessage) => void) {
+  let chunkSeen = (): void => {};
+  const gotChunk = new Promise<void>((resolve) => {
+    chunkSeen = resolve;
+  });
+  let resolveResult: (err: Error) => void = () => {};
+  const result = new Promise<Error>((resolve) => {
+    resolveResult = resolve;
+  });
+  const port = await startHttpServer((req) => {
+    void readBody(req, { deadlineMs: 60_000 }).then(
+      () => resolveResult(new Error('expected readBody to reject')),
+      resolveResult,
+    );
+    req.once('data', () => {
+      chunkSeen();
+      onFirstChunk?.(req);
+    });
+  });
+  const socket = await sendPartialRequest(port);
+  await gotChunk;
+  return { socket, result };
+}
+
+describe('readBody on a real HTTP server', () => {
+  it('preserves a req.destroy EIO error after the first chunk arrives', async () => {
+    const fault = Object.assign(new Error('disk fault'), { code: 'EIO' });
+    const { result } = await partialBodyRead((req) => req.destroy(fault));
+    const err = await result;
+    expect(err).toBe(fault);
+    expect(err).not.toBeInstanceOf(ClientGoneError);
+  });
+
+  it('rejects with ClientGoneError when the client destroys its socket after a partial body', async () => {
+    const { socket, result } = await partialBodyRead();
+    socket.destroy();
+    expect(await result).toBeInstanceOf(ClientGoneError);
   });
 });

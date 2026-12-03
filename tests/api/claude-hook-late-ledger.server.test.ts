@@ -585,13 +585,14 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     async ({ label, deadlineMs }) => {
       vi.stubEnv('HIPPO_LOG', 'info');
       if (deadlineMs !== undefined) vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', deadlineMs);
-      const { postPrompt, release } = await promptRoute(`hook-route-b5-${label.replaceAll(' ', '-')}`);
+      const { postPrompt, release, entered } = await promptRoute(`hook-route-b5-${label.replaceAll(' ', '-')}`);
       const stderr = captureStderr();
       const client = new AbortController();
       try {
+        const continuityEntered = entered('base.continuity');
         const gone = postPrompt('s-route-b5', { 'x-claude-hippo-dedupe': 'off' }, client.signal);
         const settled = Promise.allSettled([gone]);
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await Promise.race([continuityEntered, settled]);
         client.abort();
         await settled;
         await waitFor(() => stderr.some((line) => line.includes('because its request ended')), {

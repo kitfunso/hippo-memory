@@ -14,7 +14,7 @@ const SLOW_TIME_STEP =
   '  await new Promise((done) => setTimeout(done, 1500));\n' +
   '  throw new Error("fake build");\n' +
   '}\n';
-const TIMING_BUDGET = { HIPPO_PROMPT_RECALL_MS: '200' };
+const TIMING_BUDGET = { HIPPO_PROMPT_RECALL_MS: '2000' };
 const NO_STATS = { median: null, min: null, max: null };
 
 function slowBuild(root: string, name: string): string {
@@ -51,22 +51,26 @@ describe.skipIf(process.platform !== 'win32')('http-prompt-hook-pairs CPU meter'
     removeDir(root);
   });
 
-  it('reports a failed run when typeperf exited before the run ended, instead of waiting for an exit that already happened', () => {
-    const bin = typeperfThatExitsAtOnce(root);
-    const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
-    const ran = spawnSync(
-      process.execPath,
-      [PAIRS, slowBuild(root, 'base'), slowBuild(root, 'head'), benchStores(root), '1', '1'],
-      {
-        env: { ...process.env, [pathKey]: `${bin};${process.env[pathKey] ?? ''}` },
-        encoding: 'utf8',
-        timeout: 20_000,
-        windowsHide: true,
-      },
-    );
-    expect(ran.stderr).toContain('fake build');
-    expect(ran.status).toBe(1);
-  });
+  it(
+    'reports a failed run when typeperf exited before the run ended, instead of waiting for an exit that already happened',
+    { timeout: RUN_MS },
+    () => {
+      const bin = typeperfThatExitsAtOnce(root);
+      const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+      const ran = spawnSync(
+        process.execPath,
+        [PAIRS, slowBuild(root, 'base'), slowBuild(root, 'head'), benchStores(root), '1', '1'],
+        {
+          env: { ...process.env, [pathKey]: `${bin};${process.env[pathKey] ?? ''}` },
+          encoding: 'utf8',
+          timeout: RUN_MS - 10_000,
+          windowsHide: true,
+        },
+      );
+      expect(ran.stderr).toContain('fake build');
+      expect(ran.status).toBe(1);
+    },
+  );
 
   it('reports no CPU load when typeperf cannot start, and still finishes the pairs', { timeout: RUN_MS }, () => {
     const noTypeperf = join(root, 'no-typeperf');
@@ -123,7 +127,7 @@ describe('http-prompt-hook-pairs runs', () => {
     'voids a base run whose first timing turn took the whole recall budget with no server line, and keeps the comparison going',
     { timeout: RUN_MS },
     () => {
-      const base = fakeBenchRepo(root, 'base', { working: true, plan: { late: [0], lateMs: 400 } });
+      const base = fakeBenchRepo(root, 'base', { working: true, plan: { late: [0], lateMs: 2000 } });
       const head = fakeBenchRepo(root, 'head', { working: true });
       const ran = pairs([base, head, benchStores(root), '1', '1'], TIMING_BUDGET);
       expect(ran.status, String(ran.stderr)).toBe(0);
@@ -138,10 +142,10 @@ describe('http-prompt-hook-pairs runs', () => {
 
   it('voids a head run whose timing turn failed, and keeps the comparison going', { timeout: RUN_MS }, () => {
     const base = fakeBenchRepo(root, 'base', { working: true });
-    const head = fakeBenchRepo(root, 'head', { working: true, plan: { slow: [1], slowMs: 400 } });
+    const head = fakeBenchRepo(root, 'head', { working: true, plan: { slow: [1], slowMs: 3000 } });
     const ran = pairs([base, head, benchStores(root), '1', '1'], {
       ...TIMING_BUDGET,
-      HIPPO_REQUEST_DEADLINE_MS: '100',
+      HIPPO_REQUEST_DEADLINE_MS: '1500',
     });
     expect(ran.status, String(ran.stderr)).toBe(0);
     const report = JSON.parse(String(ran.stdout));

@@ -67,18 +67,17 @@ export async function readBody(
 
 const CLIENT_ABORTED_BODY = 'the client closed the connection before the body arrived';
 
-function isClientDisconnectError(req: IncomingMessage, err: Error): boolean {
-  if (req.aborted) return true;
+function isClientDisconnectError(err: Error): boolean {
   const code = errorCode(err);
   return code === 'ECONNRESET' || code === 'ECONNABORTED' || err.message === 'aborted';
 }
 
-function normalizeBodyError(req: IncomingMessage, err: Error): Error {
-  return isClientDisconnectError(req, err) ? new ClientGoneError(CLIENT_ABORTED_BODY) : err;
+function normalizeBodyError(err: Error): Error {
+  return isClientDisconnectError(err) ? new ClientGoneError(CLIENT_ABORTED_BODY) : err;
 }
 
 function earlyBodyFailure(req: IncomingMessage): Error | undefined {
-  if (req.errored instanceof Error) return normalizeBodyError(req, req.errored);
+  if (req.errored instanceof Error) return normalizeBodyError(req.errored);
   if (req.aborted) return new ClientGoneError(CLIENT_ABORTED_BODY);
   if ((req.destroyed || req.closed) && !req.complete && !req.readableEnded) {
     return new ClientGoneError(CLIENT_ABORTED_BODY);
@@ -88,7 +87,7 @@ function earlyBodyFailure(req: IncomingMessage): Error | undefined {
 
 function incompleteBodyError(req: IncomingMessage): Error {
   return req.errored instanceof Error
-    ? normalizeBodyError(req, req.errored)
+    ? normalizeBodyError(req.errored)
     : new ClientGoneError(CLIENT_ABORTED_BODY);
 }
 
@@ -123,11 +122,11 @@ function readBodyStream(
       stop();
       resolve(Buffer.concat(chunks));
     };
-    const onAbort = (): void => fail(new ClientGoneError(CLIENT_ABORTED_BODY));
+    const onAbort = (): void => fail(incompleteBodyError(req));
     const onClose = (): void => {
       if (!req.complete && !req.readableEnded) fail(incompleteBodyError(req));
     };
-    const onError = (err: Error): void => fail(normalizeBodyError(req, err));
+    const onError = (err: Error): void => fail(normalizeBodyError(err));
     const timer = setTimeout(
       () => fail(new BodyTimeoutError(`request body not received within ${deadlineMs} ms`)),
       deadlineMs,

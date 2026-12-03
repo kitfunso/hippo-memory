@@ -296,6 +296,7 @@ class WorkerPool implements SqliteExecutor {
     const [pinned, other] = this.#readers;
     if (mode === 'pinned-read') return { lane: pinned };
     if (pinned.worker === undefined && upAndBusy(other)) {
+      if (other.queue.length >= this.#queueMax) return { lane: pinned, spare: pinned };
       return { lane: other, spare: pinned };
     }
     // A tie goes to the reader with no graph, whose turns no graph build ever takes.
@@ -383,7 +384,7 @@ class WorkerPool implements SqliteExecutor {
   #abandon(lane: Lane, pending: Pending, stop: CallStop): void {
     if (pending.answered) return;
     if (stop.late) {
-      if (lane.mode === 'read') this.#expire(lane, pending);
+      if (lane.mode === 'read' || lane.queue.includes(pending)) this.#expire(lane, pending);
       return;
     }
     const place = lane.queue.indexOf(pending);

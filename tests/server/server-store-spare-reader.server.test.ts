@@ -85,7 +85,7 @@ describe("a read that overlaps the store's one busy reader", () => {
     }
   });
 
-  it('refuses a mode-read call on a full queue before starting a spare reader', async () => {
+  it("queues a mode-read call on the stopped spare reader when the busy reader's queue is full", async () => {
     const root = newRoot('spare-reader-queue-full');
     const executor = createSqliteExecutor(root, {
       busyWaitMs: LONG_WAIT_MS,
@@ -108,18 +108,24 @@ describe("a read that overlaps the store's one busy reader", () => {
 
     const held = list();
     const queued = list();
-    const settled = Promise.allSettled([held, queued]);
+    let settled: Promise<unknown> = Promise.allSettled([held, queued]);
     try {
       await waitFor(() => executor.liveThreads() === 1, {
         timeoutMs: 5000,
         what: 'the idle spare reader exited while the other reader stayed busy',
       });
 
-      await expect(list()).rejects.toBeInstanceOf(StoreBusyError);
-      expect(executor.liveThreads()).toBe(1);
+      const refusalsBefore = workerCounts.queueRefusals;
+      const third = list();
+      settled = Promise.allSettled([held, queued, third]);
+      await waitFor(() => executor.liveThreads() === 2, {
+        timeoutMs: 5000,
+        what: 'the spare reader started when the busy reader queue was full',
+      });
+      expect(workerCounts.queueRefusals).toBe(refusalsBefore);
 
       release();
-      await expect(Promise.all([held, queued])).resolves.toEqual([[], []]);
+      await expect(Promise.all([held, queued, third])).resolves.toEqual([[], [], []]);
     } finally {
       release();
       await settled;
@@ -169,7 +175,6 @@ describe('a running read whose request ends', () => {
   interface StoppedReaderProbe {
     readonly worker: Worker;
     readonly slot: 'drain' | 'stopping';
-    readonly startedAt: number;
   }
 
   function captureListWorkers(): ListWorkerTracker {
@@ -220,7 +225,6 @@ describe('a running read whose request ends', () => {
     for (const insideMs of [INSIDE_SQLITE_MS, 2 * INSIDE_SQLITE_MS, 4 * INSIDE_SQLITE_MS]) {
       const ended = new AbortController();
       const postsBefore = tracker.posts.length;
-      const startedAt = Date.now();
       const read = list(ended.signal);
       const settled = Promise.allSettled([read]);
       const worker = tracker.posts[postsBefore];
@@ -237,7 +241,7 @@ describe('a running read whose request ends', () => {
       await settled;
       const checkUntil = Date.now() + STUCK_CHECK_MS;
       while (!tracker.hasExited(worker) && Date.now() < checkUntil) await pause(25);
-      if (!tracker.hasExited(worker)) return { worker, slot, startedAt };
+      if (!tracker.hasExited(worker)) return { worker, slot };
     }
     throw new Error('no read stayed inside its SQLite call in three tries');
   }
@@ -247,12 +251,11 @@ describe('a running read whose request ends', () => {
     list: (signal?: AbortSignal) => Promise<ObjectByKind['decision'][]>,
     threads: number,
     reason: string,
-  ): Promise<number> {
+  ): Promise<void> {
     const tracker = captureListWorkers();
     try {
-      const probe = await probeStoppedReader(tracker, list, reason);
+      await probeStoppedReader(tracker, list, reason);
       expect(executor.liveThreads()).toBe(threads);
-      return probe.startedAt;
     } finally {
       tracker.restore();
     }
