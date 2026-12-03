@@ -6,10 +6,13 @@ import { connect } from 'node:net';
 import { makeRoot } from '../_helpers/make-root.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
-import { needsHippoDb } from '../_helpers/store-switch.js';
+import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
+import { waitFor } from '../_helpers/wait-for.js';
 import { CONNECTOR_GROUPS } from '../../src/surface/connectors/ingest.js';
+import type { AddonRoute, ServerHandle } from '../../src/server.js';
+import { readLocalKey } from '../../src/surface/server/local-key.js';
 
 /** An admin key, since only an admin passes the mint route's gate to its body read. */
 function adminKey(root: string): string {
@@ -197,5 +200,187 @@ describe('no route reads an unauthenticated body beyond a stated cap and deadlin
         ),
       ).toBe('HTTP/1.1 401 Unauthorized');
     }
+  });
+});
+
+function captureStderrLines(): string[] {
+  const lines: string[] = [];
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    lines.push(String(chunk));
+    return true;
+  });
+  onTestFinished(() => stderr.mockRestore());
+  return lines;
+}
+
+function waitForReadBodyStart(markerMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const realSetTimeout = globalThis.setTimeout;
+    const timerSpy = vi.spyOn(globalThis, 'setTimeout');
+    let seen = false;
+    timerSpy.mockImplementation((callback, delay) => {
+      const timer = realSetTimeout(callback, delay);
+      if (!seen && delay === markerMs) {
+        seen = true;
+        timerSpy.mockRestore();
+        setImmediate(resolve);
+      }
+      return timer;
+    });
+    onTestFinished(() => timerSpy.mockRestore());
+  });
+}
+
+function openBodySocket(port: number, rawRequest: string) {
+  let closedState = false;
+  let resolveFlushed: () => void = () => undefined;
+  const flushed = new Promise<void>((resolve) => {
+    resolveFlushed = resolve;
+  });
+  const socket = connect(port, '127.0.0.1', () => {
+    socket.write(rawRequest, () => resolveFlushed());
+  });
+  const closed = new Promise<void>((resolve) => {
+    socket.once('error', () => undefined);
+    socket.once('close', () => {
+      closedState = true;
+      resolveFlushed();
+      resolve();
+    });
+  });
+  return {
+    flushed,
+    closed,
+    settledBeforeDestroy: () => closedState,
+    destroy: () => socket.destroy(),
+  };
+}
+
+describe('body upload cut by the client', () => {
+  const BODY_CUT_PATH = '/v1/x-body-cut';
+  const BODY_MARKER_MS = 29_123;
+  let routeHandle: ServerHandle | undefined;
+  let abortWaitingHandler: () => void = () => undefined;
+
+  afterEach(async () => {
+    abortWaitingHandler();
+    abortWaitingHandler = () => undefined;
+    await routeHandle?.stop();
+    routeHandle = undefined;
+    vi.restoreAllMocks();
+  });
+
+  async function bootBodyCut(onWaitDisconnect: () => void = () => undefined) {
+    const bodyRoot = makeRoot('body-cut');
+    const route: AddonRoute = {
+      path: BODY_CUT_PATH,
+      storeReady: 'keyWrites',
+      handler: async ({ ctx, body }) => {
+        if (body['mode'] === 'wait-disconnect') {
+          onWaitDisconnect();
+          await new Promise<never>((_resolve, reject) => {
+            const fail = () => reject(new Error('unrelated failure after disconnect'));
+            abortWaitingHandler = fail;
+            if (ctx.signal?.aborted) {
+              fail();
+              return;
+            }
+            ctx.signal?.addEventListener('abort', fail, { once: true });
+          });
+        }
+        throw new Error('unrelated handler error');
+      },
+    };
+    routeHandle = await serve({
+      hippoRoot: bodyRoot,
+      host: '127.0.0.1',
+      port: 0,
+      rateLimits: { perCaller: 'off', perAddress: 'off' },
+      routes: [route],
+    });
+    return { server: routeHandle, localKey: readLocalKey(bodyRoot) };
+  }
+
+  it('logs a client-gone trail line with no failure line when a client cuts a POST body upload, and still logs a connected failure in the same handler', async () => {
+    vi.stubEnv('HIPPO_BODY_TIMEOUT_MS', String(BODY_MARKER_MS));
+    const { server, localKey } = await bootBodyCut();
+    const stderrLines = captureStderrLines();
+    const readStarted = waitForReadBodyStart(BODY_MARKER_MS);
+    const partialRequest =
+      `POST ${BODY_CUT_PATH} HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n` +
+      `Authorization: Bearer ${localKey}\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"partial":`;
+    const client = openBodySocket(server.port, partialRequest);
+    try {
+      await Promise.race([Promise.all([readStarted, client.flushed]), client.closed]);
+      expect(client.settledBeforeDestroy()).toBe(false);
+    } finally {
+      client.destroy();
+      await client.closed;
+    }
+    await waitFor(
+      () =>
+        stderrLines.some(
+          (line) =>
+            line.includes('request ended after its client closed the connection') &&
+            line.includes(`route=${BODY_CUT_PATH}`) &&
+            line.includes('errorClass=ClientGoneError'),
+        ),
+      { timeoutMs: 2000, what: 'client-gone trail line after mid-body disconnect' },
+    );
+    expect(
+      stderrLines.filter(
+        (line) => line.includes(' failed: ') || line.includes('request failed after its client closed the connection'),
+      ),
+    ).toEqual([]);
+
+    const beforeFailure = stderrLines.length;
+    const res = await fetch(`${server.url}${BODY_CUT_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${localKey}` },
+      body: '{}',
+    });
+    expect(res.status).toBe(500);
+    const failureLines = stderrLines.slice(beforeFailure);
+    expect(failureLines.some((line) => line.includes(`POST ${BODY_CUT_PATH} failed: unrelated handler error`))).toBe(
+      true,
+    );
+    expect(
+      failureLines.filter((line) => line.includes('request ended after its client closed the connection')),
+    ).toEqual([]);
+  });
+
+  it('logs a late failure rather than client-gone when the client disconnects after the body before an unrelated error in the same handler', async () => {
+    let notifyEntered: () => void = () => undefined;
+    const enteredHandler = new Promise<void>((resolve) => {
+      notifyEntered = resolve;
+    });
+    const { server, localKey } = await bootBodyCut(notifyEntered);
+    const stderrLines = captureStderrLines();
+    const payload = JSON.stringify({ mode: 'wait-disconnect' });
+    const fullRequest =
+      `POST ${BODY_CUT_PATH} HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n` +
+      `Authorization: Bearer ${localKey}\r\nContent-Type: application/json\r\n` +
+      `Content-Length: ${Buffer.byteLength(payload)}\r\n\r\n${payload}`;
+    const client = openBodySocket(server.port, fullRequest);
+    try {
+      await Promise.race([Promise.all([enteredHandler, client.flushed]), client.closed]);
+      expect(client.settledBeforeDestroy()).toBe(false);
+    } finally {
+      client.destroy();
+      await client.closed;
+    }
+    await waitFor(
+      () =>
+        stderrLines.some(
+          (line) =>
+            line.includes('request failed after its client closed the connection') &&
+            line.includes(`route=${BODY_CUT_PATH}`) &&
+            line.includes('failureStatus=500'),
+        ),
+      { timeoutMs: 2000, what: 'late failure warn line after post-body disconnect' },
+    );
+    expect(stderrLines.filter((line) => line.includes('request ended after its client closed the connection'))).toEqual(
+      [],
+    );
   });
 });

@@ -41,6 +41,7 @@ const EXPIRED_WAITING =
   "the call was still waiting for a store worker at its request's deadline, so it never ran";
 const READ_LATE = "the store did not answer the read by the request's deadline";
 const READ_ABANDONED = 'the request ended, so the store stopped its read';
+const WRITE_ABANDONED = 'the request ended, so the store dropped its write';
 const WRITE_NOT_SAVED =
   "the store did not finish the write by the request's deadline; the write was stopped and nothing was saved";
 const WRITE_UNKNOWN =
@@ -137,6 +138,11 @@ interface Lane {
   idleTimer: NodeJS.Timeout | undefined;
 }
 
+interface LaneChoice {
+  readonly lane: Lane;
+  readonly spare?: Lane;
+}
+
 function laneOf(mode: OpMode, pinned = false): Lane {
   return {
     mode,
@@ -169,18 +175,19 @@ function finish(pending: Pending, answer: () => void): void {
   answer();
 }
 
-type ReadStop = { readonly late: true } | { readonly late: false; readonly err: Error };
+type CallStop = { readonly late: true } | { readonly late: false; readonly err: Error };
 
-function readStop(signal: AbortSignal): ReadStop {
+function callStop(signal: AbortSignal, mode: OpMode): CallStop {
   const { reason } = signal;
   if (reason instanceof DeadlineError || reason instanceof DeadlineExceededError) {
     return { late: true };
   }
-  return { late: false, err: reason instanceof Error ? reason : new Error(READ_ABANDONED) };
+  const fallback = mode === 'read' ? READ_ABANDONED : WRITE_ABANDONED;
+  return { late: false, err: reason instanceof Error ? reason : new Error(fallback) };
 }
 
-function readStopError(signal: AbortSignal): Error {
-  const stop = readStop(signal);
+function stopError(signal: AbortSignal, mode: OpMode): Error {
+  const stop = callStop(signal, mode);
   return stop.late ? new StoreBusyError(EXPIRED_WAITING) : stop.err;
 }
 
@@ -260,12 +267,13 @@ class WorkerPool implements SqliteExecutor {
         // port method declares.
         resolve(reply.value as T);
       };
-      const lane = this.#laneFor(mode);
+      const { lane, spare } = this.#laneFor(mode);
       const refusal = this.#refusal(lane, deadlineAt, signal);
       if (refusal !== undefined) {
         reject(refusal);
         return;
       }
+      if (spare !== undefined) this.#startSpare(spare);
       const pending: Pending = {
         job: { id: this.#nextId++, op, ...markAllTenants(args), requestId },
         settle,
@@ -283,16 +291,15 @@ class WorkerPool implements SqliteExecutor {
     });
   }
 
-  #laneFor(mode: OpRoute): Lane {
-    if (mode === 'write') return this.#writer;
+  #laneFor(mode: OpRoute): LaneChoice {
+    if (mode === 'write') return { lane: this.#writer };
     const [pinned, other] = this.#readers;
-    if (mode === 'pinned-read') return pinned;
+    if (mode === 'pinned-read') return { lane: pinned };
     if (pinned.worker === undefined && upAndBusy(other)) {
-      this.#startSpare(pinned);
-      return other;
+      return { lane: other, spare: pinned };
     }
     // A tie goes to the reader with no graph, whose turns no graph build ever takes.
-    return load(pinned) < load(other) ? pinned : other;
+    return { lane: load(pinned) < load(other) ? pinned : other };
   }
 
   #startSpare(lane: Lane): void {
@@ -342,9 +349,9 @@ class WorkerPool implements SqliteExecutor {
   }
 
   #refusal(lane: Lane, deadlineAt: number | undefined, signal?: AbortSignal): Error | undefined {
-    if (lane.mode === 'read' && signal?.aborted) {
+    if (signal?.aborted) {
       workerCounts.jobsExpired += 1;
-      return readStopError(signal);
+      return stopError(signal, lane.mode);
     }
     if (lane.queue.length >= this.#queueMax) {
       workerCounts.queueRefusals += 1;
@@ -367,16 +374,16 @@ class WorkerPool implements SqliteExecutor {
 
   #watchAbort(lane: Lane, pending: Pending): void {
     const { signal } = pending;
-    if (lane.mode !== 'read' || signal === undefined || signal.aborted) return;
-    const stop = (): void => this.#abandon(lane, pending, readStop(signal));
+    if (signal === undefined || signal.aborted) return;
+    const stop = (): void => this.#abandon(lane, pending, callStop(signal, lane.mode));
     signal.addEventListener('abort', stop, { once: true });
     pending.unwatch = () => signal.removeEventListener('abort', stop);
   }
 
-  #abandon(lane: Lane, pending: Pending, stop: ReadStop): void {
+  #abandon(lane: Lane, pending: Pending, stop: CallStop): void {
     if (pending.answered) return;
     if (stop.late) {
-      this.#expire(lane, pending);
+      if (lane.mode === 'read') this.#expire(lane, pending);
       return;
     }
     const place = lane.queue.indexOf(pending);
@@ -386,7 +393,12 @@ class WorkerPool implements SqliteExecutor {
       finish(pending, () => pending.fail(stop.err));
       return;
     }
-    if (lane.running !== pending || lane.worker === undefined || lane.stopping !== undefined) {
+    if (
+      lane.mode !== 'read' ||
+      lane.running !== pending ||
+      lane.worker === undefined ||
+      lane.stopping !== undefined
+    ) {
       return;
     }
     log.info(`the store's read worker stopped '${pending.job.op}' because its request ended`, {
@@ -519,8 +531,7 @@ class WorkerPool implements SqliteExecutor {
     while (next?.signal?.aborted) {
       workerCounts.jobsExpired += 1;
       const dropped = next;
-      const err =
-        lane.mode === 'read' ? readStopError(next.signal) : new StoreBusyError(EXPIRED_WAITING);
+      const err = stopError(next.signal, lane.mode);
       finish(dropped, () => dropped.fail(err));
       next = lane.queue.shift();
     }

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { dirname, join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import { adminActor } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
@@ -236,7 +238,25 @@ async function promptRoute(label: string) {
   } finally {
     idleTimerSpy.mockRestore();
   }
-  return { server, postPrompt, release: releaseOnce(held.release) };
+  const entered = (op: string): Promise<void> =>
+    new Promise((resolve) => {
+      const realPostMessage = Worker.prototype.postMessage;
+      const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
+      postSpy.mockImplementation((value, transferList) => {
+        const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
+        if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
+        const matched = value instanceof Object && 'op' in value && value.op === op;
+        try {
+          realPostMessage.call(target, value, transferList);
+        } finally {
+          if (matched) {
+            postSpy.mockRestore();
+            resolve();
+          }
+        }
+      });
+    });
+  return { server, hookKey, cwd: proj.base, postPrompt, release: releaseOnce(held.release), entered };
 }
 
 describe('claudeHookTurn recall and shared task-state read on workers', () => {
@@ -457,7 +477,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 5000,
+        budgetMs: 60_000,
         pause,
         within: (limits) => {
           recallSignal = limits.signal;
@@ -465,26 +485,30 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
             ...ctx,
             store: storeForRequest(held.store, {
               ...limits,
-              deadline: new RequestDeadline(Date.now() + 5000),
+              deadline: new RequestDeadline(Date.now() + 60_000),
             }),
           };
         },
       },
       dedupe: false,
     };
-    const pending = claudeHookTurn(ctx, turn);
+    let gateReleased = false;
+    let settledWhileHeld = false;
+    const pending = claudeHookTurn(ctx, turn).finally(() => {
+      settledWhileHeld = !gateReleased && !held.gate.settled();
+    });
     try {
       const ready = Promise.all([pins.settled('contextReads.ambientCandidates', 1), held.gate.entered]);
       await Promise.race([ready, pending]);
-      const abortedAt = Date.now();
       controller.abort(new DeadlineExceededError('the request deadline passed'));
       await expect(pending).rejects.toThrow(DeadlineExceededError);
-      expect(Date.now() - abortedAt).toBeLessThan(1000);
+      expect(settledWhileHeld).toBe(true);
       expect(recallSignal?.aborted).toBe(true);
       expect(pause.paused(Date.now())).toBe(false);
       expect(stderr.filter((line) => line.includes(LATE_RECALL))).toEqual([]);
       expect(stderr.filter((line) => line.includes(RECALL_FAILED))).toEqual([]);
     } finally {
+      gateReleased = true;
       await held.gate.finish();
       await pending.catch(() => {});
     }
@@ -533,7 +557,12 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
       release();
     }
-    expect(stderr.filter((line) => line.includes("ran 'base.continuity' past its request's deadline"))).toHaveLength(1);
+    const pastDeadline = "ran 'base.continuity' past its request's deadline";
+    await waitFor(() => stderr.some((line) => line.includes(pastDeadline)), {
+      timeoutMs: 2000,
+      what: 'the store worker logged that base.continuity ran past its deadline',
+    });
+    expect(stderr.filter((line) => line.includes(pastDeadline))).toHaveLength(1);
     expect(await (await fetch(`${server.url}/health`)).json()).toMatchObject({ handler_deadlines: 0 });
 
     const ok = await postPrompt('s-route-b2');
@@ -591,13 +620,14 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
 
   it('stops a stalled ledger read of POST /v1/context/prompt when its client closes the connection, and logs no warning', async () => {
     vi.stubEnv('HIPPO_LOG', 'info');
-    const { postPrompt, release } = await promptRoute('hook-route-p3');
+    const { postPrompt, release, entered } = await promptRoute('hook-route-p3');
     const stderr = captureStderr();
     const client = new AbortController();
     try {
+      const ledgerEntered = entered('ledger.lastSent');
       const gone = postPrompt('s-route-p3', {}, client.signal);
       const settled = Promise.allSettled([gone]);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await Promise.race([ledgerEntered, settled]);
       client.abort();
       await settled;
       await waitFor(
@@ -622,6 +652,83 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     ).toEqual([]);
 
     const ok = await postPrompt('s-route-p3-next');
+    const text = await ok.text();
+    expect(ok.status, text).toBe(200);
+    expect(text).toContain(RECALL_HEADING);
+  });
+
+  function startRawPrompt(serverUrl: string, target: string, hookKey: string, bodyJson: string) {
+    const endpoint = new URL(serverUrl);
+    const req = httpRequest({
+      host: endpoint.hostname,
+      port: Number(endpoint.port),
+      method: 'POST',
+      path: target,
+      agent: false,
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${hookKey}`,
+        'x-claude-hippo-dedupe': 'off',
+      },
+    });
+    let earlyOutcome: string | undefined;
+    const settled = new Promise<void>((resolve) => {
+      req.once('error', () => undefined);
+      req.once('response', (res) => {
+        earlyOutcome = `unexpected status ${res.statusCode}`;
+        res.resume();
+      });
+      req.once('close', resolve);
+    });
+    req.end(bodyJson);
+    return {
+      req,
+      settled,
+      earlyOutcome: () => earlyOutcome,
+    };
+  }
+
+  it('gives an absolute-form POST /v1/context/prompt target a disconnect signal with deadlines off, and logs no failure', async () => {
+    vi.stubEnv('HIPPO_LOG', 'info');
+    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+    const { server, hookKey, cwd, postPrompt, release, entered } = await promptRoute('hook-route-abs');
+    const stderr = captureStderr();
+    const continuityEntered = entered('base.continuity');
+    const body = JSON.stringify({
+      session_id: 's-route-abs',
+      prompt: 'what does the deploy need first',
+      cwd,
+      hook_event_name: 'UserPromptSubmit',
+    });
+    const raw = startRawPrompt(server.url, 'http://host/v1/context/prompt', hookKey, body);
+    try {
+      await Promise.race([continuityEntered, raw.settled]);
+      expect(raw.earlyOutcome()).toBeUndefined();
+      raw.req.destroy();
+      await raw.settled;
+      await waitFor(
+        () =>
+          stderr.some((line) => line.includes('because its request ended')) &&
+          stderr.some((line) => line.includes('request ended after its client closed the connection')),
+        {
+          timeoutMs: 2000,
+          what: 'the stalled read of absolute-form POST /v1/context/prompt stopped on disconnect',
+        },
+      );
+    } finally {
+      release();
+    }
+    expect(
+      stderr.filter(
+        (line) =>
+          line.includes(' failed: ') ||
+          line.includes('failure reply not sent') ||
+          line.includes(RECALL_FAILED) ||
+          line.includes('request failed after'),
+      ),
+    ).toEqual([]);
+
+    const ok = await postPrompt('s-route-abs-next');
     const text = await ok.text();
     expect(ok.status, text).toBe(200);
     expect(text).toContain(RECALL_HEADING);

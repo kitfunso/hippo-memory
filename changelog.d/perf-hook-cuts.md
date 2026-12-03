@@ -9,6 +9,7 @@
 
 - **A prompt hook turn stops its recall read when the turn ends.** If the pins read fails, the request ends or the client closes the connection during recall, the store stops a recall read that is already on a worker, and the hook renders nothing after its request has ended. A read that is inside SQLite cannot be interrupted, so its lane starts a new reader thread at once and the stopped thread ends when SQLite returns; a lane keeps at most one such thread. Before, the read held its lane until the recall budget or the lock wait ran out.
 - **Client disconnects stop cancellable routes cleanly even with no deadline.** Every cancellable `/v1`, `/api`, and `/mcp` route gets a disconnect signal regardless of `HIPPO_REQUEST_DEADLINE_MS`, HTTP and prompt-hook ledger fallbacks log `ClientGoneError` as client-gone and other errors as failures, a second stopped reader promotes into the drain slot once the first thread exits, and the early global read excludes omitted transcript handoff digests from prompt recall rows as well.
+- **Queued writes leave on disconnect and refused reads start no spare reader.** A queued write whose client closes the connection leaves its queue slot at once and rejects with the abort reason, leaving running writes alone, and a read refused at submit never starts a spare reader thread.
 
 ### Internal
 

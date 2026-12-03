@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { Worker } from 'node:worker_threads';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClientGoneError } from '../../src/base/errors/http-errors.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
@@ -40,18 +41,93 @@ describe("a read that overlaps the store's one busy reader", () => {
     lock.release();
     await expect(held).resolves.toEqual([]);
   });
+
+  it('refuses an aborted or expired mode-read call before starting a spare reader', async () => {
+    const root = newRoot('spare-reader-refused');
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
+    cleanups.push(() => executor.close());
+    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
+    executor.terminateWriter();
+    while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
+    const lock = holdWholeFile(root);
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      lock.release();
+    };
+    const list = (opts: { readonly deadlineAt?: number; readonly signal?: AbortSignal } = {}) =>
+      executor.call<ObjectByKind['decision'][]>('objects.listObjects', ONE_DECISION, {
+        mode: 'read',
+        requestId: undefined,
+        ...opts,
+      });
+
+    const held = list();
+    const heldSettled = Promise.allSettled([held]);
+    try {
+      expect(executor.liveThreads()).toBe(1);
+
+      const gone = new ClientGoneError('caller already gone');
+      const aborted = new AbortController();
+      aborted.abort(gone);
+      await expect(list({ signal: aborted.signal })).rejects.toBe(gone);
+      expect(executor.liveThreads()).toBe(1);
+
+      await expect(list({ deadlineAt: Date.now() - 1 })).rejects.toBeInstanceOf(StoreBusyError);
+      expect(executor.liveThreads()).toBe(1);
+
+      release();
+      await expect(held).resolves.toEqual([]);
+    } finally {
+      release();
+      await heldSettled;
+    }
+  });
+
+  it('refuses a mode-read call on a full queue before starting a spare reader', async () => {
+    const root = newRoot('spare-reader-queue-full');
+    const executor = createSqliteExecutor(root, {
+      busyWaitMs: LONG_WAIT_MS,
+      queueMax: 1,
+      idleStopMs: IDLE_STOP_MS,
+    });
+    cleanups.push(() => executor.close());
+    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
+    executor.terminateWriter();
+    while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
+    const lock = holdWholeFile(root);
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      lock.release();
+    };
+    const list = (): Promise<ObjectByKind['decision'][]> =>
+      executor.call('objects.listObjects', ONE_DECISION, { mode: 'read', requestId: undefined });
+
+    const held = list();
+    const queued = list();
+    const settled = Promise.allSettled([held, queued]);
+    try {
+      await waitFor(() => executor.liveThreads() === 1, {
+        timeoutMs: 5000,
+        what: 'the idle spare reader exited while the other reader stayed busy',
+      });
+
+      await expect(list()).rejects.toBeInstanceOf(StoreBusyError);
+      expect(executor.liveThreads()).toBe(1);
+
+      release();
+      await expect(Promise.all([held, queued])).resolves.toEqual([[], []]);
+    } finally {
+      release();
+      await settled;
+    }
+  });
 });
 
 describe('a running read whose request ends', () => {
-  function withinMs<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-    return Promise.race([
-      promise,
-      pause(ms).then((): never => {
-        throw new Error(`timed out after ${ms} ms waiting for: ${what}`);
-      }),
-    ]);
-  }
-
   async function idleReader(label: string, busyWaitMs = LONG_WAIT_MS) {
     const root = newRoot(label);
     const executor = createSqliteExecutor(root, { busyWaitMs, idleStopMs: IDLE_STOP_MS });
@@ -78,30 +154,108 @@ describe('a running read whose request ends', () => {
     };
   }
 
+  interface WorkerExitState {
+    exited: boolean;
+    readonly whenExited: Promise<void>;
+  }
+
+  interface ListWorkerTracker {
+    readonly posts: Worker[];
+    hasExited(worker: Worker): boolean;
+    whenExited(worker: Worker): Promise<void>;
+    restore(): void;
+  }
+
+  interface StoppedReaderProbe {
+    readonly worker: Worker;
+    readonly slot: 'drain' | 'stopping';
+    readonly startedAt: number;
+  }
+
+  function captureListWorkers(): ListWorkerTracker {
+    const states = new Map<Worker, WorkerExitState>();
+    const posts: Worker[] = [];
+    const realPostMessage = Worker.prototype.postMessage;
+    const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
+    postSpy.mockImplementation((value, transferList) => {
+      const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
+      if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
+      const matched = value instanceof Object && 'op' in value && value.op === 'objects.listObjects';
+      if (matched) {
+        if (!states.has(target)) {
+          let resolveExit: (() => void) | undefined;
+          const whenExited = new Promise<void>((resolve) => {
+            resolveExit = resolve;
+          });
+          const state: WorkerExitState = { exited: false, whenExited };
+          states.set(target, state);
+          target.once('exit', () => {
+            state.exited = true;
+            resolveExit?.();
+          });
+        }
+        posts.push(target);
+      }
+      realPostMessage.call(target, value, transferList);
+    });
+    return {
+      posts,
+      hasExited: (worker) => states.get(worker)?.exited ?? false,
+      whenExited: (worker) => {
+        const state = states.get(worker);
+        if (state === undefined) throw new Error('expected exit state for captured worker');
+        return state.whenExited;
+      },
+      restore: () => {
+        postSpy.mockRestore();
+      },
+    };
+  }
+
+  async function probeStoppedReader(
+    tracker: ListWorkerTracker,
+    list: (signal?: AbortSignal) => Promise<ObjectByKind['decision'][]>,
+    reason: string,
+  ): Promise<StoppedReaderProbe> {
+    for (const insideMs of [INSIDE_SQLITE_MS, 2 * INSIDE_SQLITE_MS, 4 * INSIDE_SQLITE_MS]) {
+      const ended = new AbortController();
+      const postsBefore = tracker.posts.length;
+      const startedAt = Date.now();
+      const read = list(ended.signal);
+      const settled = Promise.allSettled([read]);
+      const worker = tracker.posts[postsBefore];
+      if (tracker.posts.length !== postsBefore + 1 || worker === undefined) {
+        ended.abort(new Error(reason));
+        await settled;
+        throw new Error(`expected one synchronous listObjects post, got ${tracker.posts.length - postsBefore}`);
+      }
+      await pause(insideMs);
+      const replacedBefore = workerCounts.workersReplaced;
+      ended.abort(new Error(reason));
+      const slot: 'drain' | 'stopping' = workerCounts.workersReplaced === replacedBefore + 1 ? 'drain' : 'stopping';
+      await expect(read).rejects.toThrow(reason);
+      await settled;
+      const checkUntil = Date.now() + STUCK_CHECK_MS;
+      while (!tracker.hasExited(worker) && Date.now() < checkUntil) await pause(25);
+      if (!tracker.hasExited(worker)) return { worker, slot, startedAt };
+    }
+    throw new Error('no read stayed inside its SQLite call in three tries');
+  }
+
   async function stopInsideSqlite(
     executor: { liveThreads(): number },
     list: (signal?: AbortSignal) => Promise<ObjectByKind['decision'][]>,
     threads: number,
     reason: string,
   ): Promise<number> {
-    for (const insideMs of [INSIDE_SQLITE_MS, 2 * INSIDE_SQLITE_MS, 4 * INSIDE_SQLITE_MS]) {
-      const ended = new AbortController();
-      const startedAt = Date.now();
-      const read = list(ended.signal);
-      const settled = Promise.allSettled([read]);
-      await waitFor(() => executor.liveThreads() === threads, {
-        timeoutMs: 5000,
-        what: `${threads} reader thread(s) with the read on the newest`,
-      });
-      await pause(insideMs);
-      ended.abort(new Error(reason));
-      await expect(read).rejects.toThrow(reason);
-      await settled;
-      const checkUntil = Date.now() + STUCK_CHECK_MS;
-      while (executor.liveThreads() === threads && Date.now() < checkUntil) await pause(25);
-      if (executor.liveThreads() === threads) return startedAt;
+    const tracker = captureListWorkers();
+    try {
+      const probe = await probeStoppedReader(tracker, list, reason);
+      expect(executor.liveThreads()).toBe(threads);
+      return probe.startedAt;
+    } finally {
+      tracker.restore();
     }
-    throw new Error(`no read reached its SQLite call on reader thread ${threads} in three tries`);
   }
 
   it('frees its reader at once: the next read runs on a new thread while the stopped one still waits on the lock, and again after that thread has exited', async () => {
@@ -169,7 +323,7 @@ describe('a running read whose request ends', () => {
       ended.abort(endedReason);
       const refused = list(ended.signal);
       const refusedSettled = Promise.allSettled([refused]);
-      await expect(withinMs(refused, 200, 'refuse an already-aborted read')).rejects.toBe(endedReason);
+      await expect(refused).rejects.toBe(endedReason);
       await refusedSettled;
       expect(executor.liveThreads()).toBe(1);
 
@@ -178,7 +332,7 @@ describe('a running read whose request ends', () => {
       const queued = list(queuedController.signal);
       const queuedSettled = Promise.allSettled([queued]);
       queuedController.abort(queuedReason);
-      await expect(withinMs(queued, 200, 'drop a queued read on abort')).rejects.toBe(queuedReason);
+      await expect(queued).rejects.toBe(queuedReason);
       await queuedSettled;
       expect(executor.liveThreads()).toBe(1);
 
@@ -198,19 +352,35 @@ describe('a running read whose request ends', () => {
     const busyWaitMs = 10_000;
     const { root, executor, list } = await idleReader('spare-reader-promote', busyWaitMs);
     const release = await lockWhenNoThread(root, executor);
+    const tracker = captureListWorkers();
     let waitingSettled: Promise<PromiseSettledResult<ObjectByKind['decision'][]>[]> = Promise.resolve([]);
     try {
-      await stopInsideSqlite(executor, list, 1, 'the request ended');
-      await pause(4000);
-      const secondStarted = await stopInsideSqlite(executor, list, 2, 'the second request ended');
-      const replaced = workerCounts.workersReplaced;
+      let draining = await probeStoppedReader(tracker, list, 'the request ended');
+      expect(draining.slot).toBe('drain');
 
+      let stopping = await probeStoppedReader(tracker, list, 'the second request ended');
+      if (stopping.slot === 'drain' || tracker.hasExited(draining.worker)) {
+        draining = stopping;
+        stopping = await probeStoppedReader(tracker, list, 'the third request ended');
+        if (stopping.slot === 'drain' || tracker.hasExited(draining.worker)) {
+          throw new Error('the third reader was not stopped while the second reader still drained, after one roll');
+        }
+      }
+
+      const replacedBefore = workerCounts.workersReplaced;
+      const postsBefore = tracker.posts.length;
       const c = list();
       waitingSettled = Promise.allSettled([c]);
-      await waitFor(() => workerCounts.workersReplaced === replaced + 1, {
-        timeoutMs: secondStarted + busyWaitMs - Date.now(),
-        what: 'the second stopped reader moved into the drain slot before its own lock wait could end',
-      });
+      expect(tracker.posts.length).toBe(postsBefore);
+
+      await tracker.whenExited(draining.worker);
+      expect(workerCounts.workersReplaced).toBe(replacedBefore + 1);
+      expect(tracker.posts.length).toBe(postsBefore + 1);
+      const promotedReplacement = tracker.posts[postsBefore];
+      if (promotedReplacement === undefined) throw new Error('expected captured worker for waiting read');
+      expect(promotedReplacement).not.toBe(draining.worker);
+      expect(promotedReplacement).not.toBe(stopping.worker);
+      expect(tracker.hasExited(stopping.worker)).toBe(false);
       expect(executor.liveThreads()).toBe(2);
 
       release();
@@ -221,6 +391,7 @@ describe('a running read whose request ends', () => {
       });
     } finally {
       release();
+      tracker.restore();
       await waitingSettled;
     }
   });

@@ -1,8 +1,10 @@
 // The deadline of a served request: past it the caller gets a 504 and the request's abort signal
 // fires, whatever the handler is still waiting on.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { HttpError } from '../../base/errors/http-errors.js';
 import { envRequestDeadlineMs } from '../../base/util/env.js';
 import { RequestDeadline, requestDeadlineMs } from '../../base/util/request-scope.js';
+import { parseRequest } from './request.js';
 
 // Each has a deadline of its own kind: sleep stops its child process, and the stream is meant to
 // stay open.
@@ -15,10 +17,22 @@ export function isAbandoned(res: ServerResponse): boolean {
   return abandoned.has(res);
 }
 
+function parsedRoute(req: IncomingMessage): { method: string; path: string } | undefined {
+  try {
+    return parseRequest(req);
+  } catch (err) {
+    if (err instanceof HttpError) return undefined;
+    throw err;
+  }
+}
+
 export function isCancellableRoute(req: IncomingMessage): boolean {
-  const path = (req.url ?? '/').split('?')[0] ?? '/';
-  if (EXEMPT.has(`${req.method ?? 'GET'} ${path}`)) return false;
-  return path.startsWith('/v1/') || path.startsWith('/api/') || path === '/mcp';
+  const parsed = parsedRoute(req);
+  if (parsed === undefined) return false;
+  if (EXEMPT.has(`${parsed.method} ${parsed.path}`)) return false;
+  return (
+    parsed.path.startsWith('/v1/') || parsed.path.startsWith('/api/') || parsed.path === '/mcp'
+  );
 }
 
 export function requestDeadlineFor(req: IncomingMessage): RequestDeadline | undefined {

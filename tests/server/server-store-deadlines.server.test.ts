@@ -5,7 +5,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
+import { ClientGoneError, DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { STORE_BUSY_MESSAGE, StoreBusyError } from '../../src/base/ports/store.js';
+import { predictionMirror } from '../../src/base/records/prediction.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { RequestDeadline } from '../../src/base/util/request-scope.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
@@ -18,6 +20,7 @@ import {
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
@@ -546,7 +549,7 @@ describe('the handler deadline', () => {
       signal: controller.signal,
     });
     const outcome = expect(second).rejects.toBeInstanceOf(StoreBusyError);
-    controller.abort();
+    controller.abort(new DeadlineExceededError('the request did not finish by its deadline'));
     lock.release();
     await first.catch(() => {});
     await outcome;
@@ -698,5 +701,91 @@ describe('a request that finishes inside its deadline and under the queue cap', 
     expect(withDeadline).toEqual(inProcess);
     expect(withoutDeadline).toEqual(inProcess);
     expect(withDeadline.map((reply) => reply.status)).toEqual([201, 400, 200, 200, 404, 200, 400, 200]);
+  });
+});
+
+describe('a write whose caller leaves', () => {
+  it('drops a queued write on ClientGoneError at once, frees its slot, and logs no deadline failure', async () => {
+    const root = newRoot();
+    deadline('0');
+    const { sent, store } = patientStore(root, { queueMax: 1 });
+    const server = await start(root, { store });
+    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const warns = vi.spyOn(log, 'warn');
+    const errors = vi.spyOn(log, 'error');
+    const clientGone = loggedFields('trail', 'request ended after its client closed the connection');
+    const lock = holdWriteLock(root);
+
+    const running = save(server, 'held in writer');
+    await sent(SAVE, 2);
+
+    const clientAbort = new AbortController();
+    const queued = fetch(`${server.url}/v1/predictions`, {
+      method: 'POST',
+      headers: JSON_TYPE,
+      body: JSON.stringify(claim('aborted in queue')),
+      signal: clientAbort.signal,
+    });
+    const queuedSettled = Promise.allSettled([queued]);
+    await sent(SAVE, 3);
+    await expectBusyReply(await save(server, 'queue full before disconnect'));
+
+    clientAbort.abort();
+    await queuedSettled;
+    expect(await clientGone).toMatchObject({ route: '/v1/predictions', errorClass: 'ClientGoneError' });
+
+    const admitted = save(server, 'admitted after disconnect');
+    await sent(SAVE, 5);
+    await expectBusyReply(await save(server, 'overflow after admitted'));
+
+    lock.release();
+    expect((await running).status).toBe(201);
+    expect((await admitted).status).toBe(201);
+    expect(claims(root)).toEqual(['warms the writer', 'held in writer', 'admitted after disconnect']);
+    expect(warns.mock.calls.filter(([message]) => !message.includes('full queue'))).toEqual([]);
+    expect(errors.mock.calls).toEqual([]);
+  });
+
+  it('handles non-late write aborts at submit, in queue and while running', async () => {
+    const root = newRoot();
+    const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, queueMax: 1 }));
+    const store = workerSqliteStore(root, executor);
+    cleanups.push(() => store.close());
+    const saveRow = (targetStore: typeof store, claimText: string) =>
+      targetStore.objects.saveObject('default', 'prediction', {
+        classTag: 'release',
+        claimText,
+        mirror: predictionMirror('default', { classTag: 'release', claimText }, 30, evalNow()),
+        actor: 'test',
+      });
+    await saveRow(store, 'warms the writer');
+    const lock = holdWriteLock(root);
+
+    const runningAbort = new AbortController();
+    const running = saveRow(storeForRequest(store, { signal: runningAbort.signal }), 'held running');
+    await sent(SAVE, 2);
+
+    const queuedAbort = new AbortController();
+    const goneQueued = new ClientGoneError('gone in queue');
+    const queued = saveRow(storeForRequest(store, { signal: queuedAbort.signal }), 'aborted in queue');
+
+    const submitAbort = new AbortController();
+    const goneSubmit = new ClientGoneError('gone at submit');
+    submitAbort.abort(goneSubmit);
+    await expect(saveRow(storeForRequest(store, { signal: submitAbort.signal }), 'aborted at submit')).rejects.toBe(
+      goneSubmit,
+    );
+
+    runningAbort.abort(new ClientGoneError('gone while running'));
+    queuedAbort.abort(goneQueued);
+    await expect(queued).rejects.toBe(goneQueued);
+
+    const admitted = saveRow(store, 'admitted after abort');
+    await expect(saveRow(store, 'overflow while held')).rejects.toBeInstanceOf(StoreBusyError);
+
+    lock.release();
+    await expect(running).resolves.toMatchObject({ claimText: 'held running' });
+    await expect(admitted).resolves.toMatchObject({ claimText: 'admitted after abort' });
+    expect(claims(root)).toEqual(['warms the writer', 'held running', 'admitted after abort']);
   });
 });

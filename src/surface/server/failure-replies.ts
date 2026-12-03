@@ -107,9 +107,12 @@ function handleRequestFailure<E>(
   requestId: string,
   abort: AbortController | undefined,
 ): void {
+  if (err instanceof ClientGoneError) {
+    logClientGone(req, err, requestId);
+    return;
+  }
   if (abort?.signal.reason instanceof ClientGoneError) {
-    if (err instanceof ClientGoneError) logClientGone(req, err, requestId);
-    else logLateFailure(req, err, requestId, CLIENT_GONE_FAILED);
+    logLateFailure(req, err, requestId, CLIENT_GONE_FAILED);
     return;
   }
   if (!isAbandoned(res)) {
