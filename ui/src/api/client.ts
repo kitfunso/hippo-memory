@@ -61,8 +61,8 @@ interface ErrorBody {
 async function failure(response: Response, path: string): Promise<ApiError> {
   let detail = "";
   try {
-    const body: ErrorBody = await response.json();
-    detail = body.error ?? body.message ?? "";
+    const body: ErrorBody | null = await response.json();
+    detail = body?.error ?? body?.message ?? "";
   } catch (err) {
     if (!(err instanceof SyntaxError)) throw err;
   }
