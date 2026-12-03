@@ -1,17 +1,34 @@
-hippo for teams: what exists today and what is planned
+hippo for teams: plans and prices
 Skip to content hippo Product
 Benchmarks
 Enterprise
 Docs
 GitHub
 Install
-Hippo for teams is planned. Here is what exists today.
-The commercial edition is planned; its private repository is a scaffold, not a released enterprise product.
-N What you can run today
-The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. Slack and GitHub connectors bring in what your team has already written down.
-N What is planned
-SSO, SCIM, SIEM export, a hosted service and an SLA are planned, with Jira and Notion connectors next. None of it is released.
-N How we would measure it with you
-The fair test is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. We have no team result to show. If your team wants to try, open an issue and tell us what you'd need.
-Open an issue (opens in new tab) Security policy (opens in new tab)
+Your company's memory, for every AI tool, on your own servers.
+Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work.
+N Plans
+Free
+£N
+The full MIT core: an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Slack and GitHub connectors bring in what your team has already written down.
+Install
+Team
+£N a developer a month, billed yearly
+N developers minimum
+Everything in Free, plus single sign-on, a Postgres store, an admin view and the holdout report.
+Founding price: £N for the first five teams who let us write up their results.
+Enterprise
+from £N a developer a month, billed yearly
+£N a year minimum
+Everything in Team, plus SCIM provisioning, SIEM export, a signed image with an SBOM, and support terms in your contract.
+Pilot
+£N for N days
+up to N developers
+The commercial edition on your own servers, with the holdout report at the end. The fee comes off your first year.
+Book a N-day pilot
+N Your memories stay on your servers
+Hippo runs where your code runs. We never host your memories, and the licence key is checked offline, so nothing calls home.
+N Measured on your own work
+Every pilot runs a holdout: a random share of sessions works without memory, and the report compares cost per merged PR and repeat mistakes between the two groups. You see the numbers before you commit to a year.
+Book a N-day pilot Security policy (opens in new tab)
 hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
