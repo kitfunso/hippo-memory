@@ -28,12 +28,7 @@ import {
   promptRecallRequest,
   openBlockBudget,
 } from './context-plan.js';
-import {
-  ambientAdmission,
-  earlyGlobalRecall,
-  loadPools,
-  userRuleReserve,
-} from './context-pools.js';
+import { ambientAdmission, earlyGlobalRead, loadPools, userRuleReserve } from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
@@ -61,7 +56,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
 
   const plan = planContext(ctx, opts, sourceOf(ctx.store));
   const recallRequest = promptRecallRequest(opts, plan);
-  const earlyGlobal = earlyGlobalRecall(ctx, opts, plan, recallRequest);
+  const earlyGlobal = earlyGlobalRead(ctx, opts, plan, recallRequest);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
   const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
   const pools = await loadPools(ctx, {

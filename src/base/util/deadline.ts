@@ -86,6 +86,15 @@ export async function withDeadline<T>(
   throw late;
 }
 
+export function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = (): void => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 export function deadlineMsOr(set: number | undefined, fallback: number): number {
   return set !== undefined && Number.isFinite(set) && set > 0 ? set : fallback;
 }

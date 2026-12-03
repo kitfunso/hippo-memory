@@ -17,7 +17,7 @@ import type { SerialQueues } from '../base/util/serial-queue.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
-import { DeadlineError, withDeadline } from '../base/util/deadline.js';
+import { DeadlineError, untilAborted, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
@@ -25,6 +25,7 @@ import type { ProjectRef } from '../base/scope/project-identity.js';
 
 export const PROMPT_RECALL_MS = 4000;
 const RECALL_PAUSE_MS = 300_000;
+const RECALL_STORE_GRACE_MS = 250;
 const HOOK_FRAMING = 'observe';
 
 export interface RecallPause {
@@ -124,6 +125,7 @@ async function hookText(
     throw err;
   }
   const recall = recallPromise ? await recallPromise : undefined;
+  ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
     tenantId: ctx.tenantId,
@@ -186,19 +188,22 @@ async function recallWithin(
   stopRecall: AbortSignal,
   requestSignal: AbortSignal | undefined,
 ): Promise<ContextResult | undefined> {
-  const deadline = new RequestDeadline(Date.now() + recall.budgetMs);
-  const combined = (budgetSignal: AbortSignal): AbortSignal =>
-    requestSignal === undefined
-      ? AbortSignal.any([budgetSignal, stopRecall])
-      : AbortSignal.any([budgetSignal, stopRecall, requestSignal]);
+  const deadline = new RequestDeadline(Date.now() + recall.budgetMs + RECALL_STORE_GRACE_MS);
+  const ended =
+    requestSignal === undefined ? stopRecall : AbortSignal.any([stopRecall, requestSignal]);
   try {
     return await withDeadline(recall.budgetMs, (budgetSignal) =>
-      assembleContext(recall.within({ deadline, signal: combined(budgetSignal) }), recallOpts),
+      untilAborted(
+        ended,
+        assembleContext(
+          recall.within({ deadline, signal: AbortSignal.any([budgetSignal, ended]) }),
+          recallOpts,
+        ),
+      ),
     );
   } catch (err) {
-    if (stopRecall.aborted || requestSignal?.aborted) return undefined;
-    const late = err instanceof DeadlineError || Date.now() >= deadline.at;
-    if (!late) {
+    if (ended.aborted) return undefined;
+    if (!(err instanceof DeadlineError)) {
       log.warn(
         `prompt recall failed, so the turn sends the pins alone: ${errorMessage(err)}`,
         errorFields(err),

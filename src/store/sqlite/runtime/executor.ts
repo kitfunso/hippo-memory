@@ -8,6 +8,7 @@ import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
 import { StoreBusyError } from '../../../base/ports/store.js';
 import { autoCheckpointPages } from '../../../db/wal-checkpointer.js';
 import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
+import { DeadlineError } from '../../../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { requestScopes } from '../../../base/util/request-scope.js';
 import { decodeError } from './error-codec.js';
@@ -39,6 +40,7 @@ const QUEUE_FULL = 'the store worker has a full queue, so the call was refused b
 const EXPIRED_WAITING =
   "the call was still waiting for a store worker at its request's deadline, so it never ran";
 const READ_LATE = "the store did not answer the read by the request's deadline";
+const READ_ABANDONED = 'the request ended, so the store stopped its read';
 const WRITE_NOT_SAVED =
   "the store did not finish the write by the request's deadline; the write was stopped and nothing was saved";
 const WRITE_UNKNOWN =
@@ -112,6 +114,7 @@ interface Pending {
   readonly deadlineAt: number | undefined;
   readonly signal?: AbortSignal | undefined;
   timer: NodeJS.Timeout | undefined;
+  unwatch: (() => void) | undefined;
   /** Set once the caller has its answer, so nothing that happens to the job later reaches it. */
   answered: boolean;
 }
@@ -158,7 +161,18 @@ function finish(pending: Pending, answer: () => void): void {
   if (pending.answered) return;
   pending.answered = true;
   clearTimeout(pending.timer);
+  pending.unwatch?.();
   answer();
+}
+
+type ReadStop = { readonly late: true } | { readonly late: false; readonly err: Error };
+
+function readStop(signal: AbortSignal): ReadStop {
+  const { reason } = signal;
+  if (reason instanceof DeadlineError || reason instanceof DeadlineExceededError) {
+    return { late: true };
+  }
+  return { late: false, err: reason instanceof Error ? reason : new Error(READ_ABANDONED) };
 }
 
 function mayHaveCommitted(lane: Lane, pending: Pending): boolean {
@@ -250,6 +264,7 @@ class WorkerPool implements SqliteExecutor {
         deadlineAt,
         signal,
         timer: undefined,
+        unwatch: undefined,
         answered: false,
       };
       this.#watchDeadline(lane, pending);
@@ -294,6 +309,7 @@ class WorkerPool implements SqliteExecutor {
       fail: (err) => this.#setupEnded(err),
       deadlineAt: undefined,
       timer: undefined,
+      unwatch: undefined,
       answered: false,
     };
     this.#writer.queue.unshift(pending);
@@ -330,10 +346,41 @@ class WorkerPool implements SqliteExecutor {
   }
 
   #watchDeadline(lane: Lane, pending: Pending): void {
+    this.#watchAbort(lane, pending);
     if (pending.deadlineAt === undefined) return;
     pending.timer = setTimeout(() => this.#expire(lane, pending), pending.deadlineAt - Date.now());
     // The request that waits on the call keeps the process alive; this timer alone must not.
     pending.timer.unref();
+  }
+
+  #watchAbort(lane: Lane, pending: Pending): void {
+    const { signal } = pending;
+    if (lane.mode !== 'read' || signal === undefined || signal.aborted) return;
+    const stop = (): void => this.#abandon(lane, pending, readStop(signal));
+    signal.addEventListener('abort', stop, { once: true });
+    pending.unwatch = () => signal.removeEventListener('abort', stop);
+  }
+
+  #abandon(lane: Lane, pending: Pending, stop: ReadStop): void {
+    if (pending.answered) return;
+    if (stop.late) {
+      this.#expire(lane, pending);
+      return;
+    }
+    const place = lane.queue.indexOf(pending);
+    if (place >= 0) {
+      lane.queue.splice(place, 1);
+      workerCounts.jobsExpired += 1;
+      finish(pending, () => pending.fail(new StoreBusyError(EXPIRED_WAITING)));
+      return;
+    }
+    if (lane.running !== pending || lane.worker === undefined || lane.stopping !== undefined) {
+      return;
+    }
+    log.info(`the store's read worker stopped '${pending.job.op}' because its request ended`, {
+      requestId: pending.job.requestId,
+    });
+    this.#stopReader(lane, lane.worker, pending, stop.err);
   }
 
   #expire(lane: Lane, pending: Pending): void {
@@ -351,14 +398,17 @@ class WorkerPool implements SqliteExecutor {
         requestId: pending.job.requestId,
       },
     );
-    if (lane.mode === 'read') this.#stopReader(lane, lane.worker, pending);
-    else this.#stopWriter(lane, lane.worker, pending);
+    if (lane.mode === 'read') {
+      this.#stopReader(lane, lane.worker, pending, new DeadlineExceededError(READ_LATE));
+    } else {
+      this.#stopWriter(lane, lane.worker, pending);
+    }
   }
 
   // A read changes nothing, so its caller is answered at once; the thread is replaced when it has
   // exited.
-  #stopReader(lane: Lane, worker: Worker, pending: Pending): void {
-    finish(pending, () => pending.fail(new DeadlineExceededError(READ_LATE)));
+  #stopReader(lane: Lane, worker: Worker, pending: Pending, err: Error): void {
+    finish(pending, () => pending.fail(err));
     lane.stopping = worker;
     terminateLogged(worker);
   }

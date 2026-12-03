@@ -197,13 +197,13 @@ function recentRequest(plan: ContextPlan): RecentRequest {
   return { needed: plan.includeRecent, origins: recentOrigins(plan) };
 }
 
-export function earlyGlobalRecall(
+export function earlyGlobalRead(
   ctx: Context,
   opts: ContextOptions,
   plan: ContextPlan,
   recall: AmbientRecallRequest | undefined,
 ): EarlyRead<AmbientRead> | undefined {
-  const early = plan.pinnedOnly && recall !== undefined && plan.hasGlobal && !plan.primaryIsGlobal;
+  const early = plan.pinnedOnly && plan.hasGlobal && !plan.primaryIsGlobal;
   if (!early) return undefined;
   const { rule } = ambientAdmission(opts, plan, null);
   const request = { recent: recentRequest(plan), admission: rule, recall };

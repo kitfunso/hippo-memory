@@ -20,6 +20,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { testInfra } from '../_helpers/infra.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { waitFor } from '../_helpers/wait-for.js';
 import {
   cleanups,
   execOn,
@@ -179,41 +180,48 @@ function isRecallAmbient(args: readonly unknown[]): boolean {
   return req instanceof Object && 'recall' in req && req.recall !== undefined;
 }
 
+function orderOf(order: string[]) {
+  return (op: string, args: readonly unknown[]): boolean => {
+    if (op === 'contextReads.ambientCandidates') order.push(isRecallAmbient(args) ? 'recall' : 'pins');
+    return false;
+  };
+}
+
 describe('claudeHookTurn recall and shared task-state read on workers', () => {
-  it('delivers the pins block within the request deadline on one reader when recall stalls', async () => {
-    vi.stubEnv('HIPPO_HOME', newRoot('hook-worker-a1-home'));
+  it('sends the pins read before the recall read on the local and the global store', async () => {
     vi.stubEnv('HIPPO_LOG', 'warn');
-    const ambientOrder: string[] = [];
-    const { root, executor, gate, store } = await warmGatedRecallWorker('hook-worker-a1', (op, args) => {
-      if (op !== 'contextReads.ambientCandidates') return false;
-      ambientOrder.push(isRecallAmbient(args) ? 'recall' : 'pins');
-      return isRecallAmbient(args);
-    });
-    expect(executor.liveThreads()).toBe(1);
-    const reqStore = storeForRequest(store, { deadline: new RequestDeadline(Date.now() + 300) });
-    const ctx = workerCtx(root, reqStore);
-    const pause = recallPause();
+    const localOrder: string[] = [];
+    const globalOrder: string[] = [];
+    const home = await warmGatedRecallWorker('hook-worker-a1-home', orderOf(globalOrder));
+    vi.stubEnv('HIPPO_HOME', home.root);
+    const { root, store, gate } = await warmGatedRecallWorker('hook-worker-a1', orderOf(localOrder));
+    const local = workerCtx(root, store);
+    const { reach } = local;
+    if (reach === undefined) throw new Error('the project store has no reach');
+    const global = { root: home.root, store: home.store, config: loadConfig(home.root) };
+    const ctx: Context = { ...local, reach: { ...reach, global } };
     const turn: ClaudeHookTurn = {
       stdinText: promptStdin(root, 's-a1'),
       project: resolveProjectIdentity(dirname(root)),
       scope: null,
       recall: {
         on: true,
-        budgetMs: 700,
-        pause,
+        budgetMs: 2000,
+        pause: recallPause(),
         within: (limits) => ({ ...ctx, store: storeForRequest(store, limits) }),
       },
       dedupe: false,
     };
     try {
       const text = await claudeHookTurn(ctx, turn);
-      expect(ambientOrder[0]).toBe('pins');
       expect(text).toContain(RECALL_PIN);
-      expect(text).not.toContain(RECALL_HEADING);
-      expect(pause.paused(Date.now())).toBe(true);
-      expect(executor.liveThreads()).toBe(1);
+      expect(localOrder[0]).toBe('pins');
+      expect(globalOrder[0]).toBe('pins');
+      expect(localOrder).toContain('recall');
+      expect(globalOrder).toContain('recall');
     } finally {
       await gate.finish();
+      await home.gate.finish();
     }
   });
 
@@ -306,60 +314,76 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     expect(after).toContain(RECALL_HEADING);
   });
 
-  it('rejects on a pins failure after loadRawTaskState without pausing recall or blocking the session', async () => {
+  it('stops the running recall read when pins fail, so a retry on the same store gets recall', async () => {
     vi.stubEnv('HIPPO_HOME', newRoot('hook-worker-b3-home'));
     vi.stubEnv('HIPPO_LOG', 'warn');
-    const { root, store } = await warmRecallWorker('hook-worker-b3-pins');
-    const held = await warmGatedRecallWorker('hook-worker-b3-held', (op) => op === 'contextReads.ambientCandidates');
-    const { root: nextRoot, store: nextStore } = await warmRecallWorker('hook-worker-b3-next');
-    execOn(root, 'DROP TABLE memories');
+    const pins = await warmGatedRecallWorker(
+      'hook-worker-b3-pins',
+      (op, args) => op === 'contextReads.ambientCandidates' && !isRecallAmbient(args),
+    );
+    const heldRoot = seedRecallRoot('hook-worker-b3-held');
+    const held = await workerAfterSetup(heldRoot);
+    const lock = holdWholeFile(heldRoot);
+    const unlock = releaseOnce(lock.release);
     const sessionTurns = new SerialQueues<string>();
-    const ctx = workerCtx(root, store);
+    const ctx = workerCtx(pins.root, pins.store);
     const pause = recallPause();
     const stderr = captureStderr();
-    let recallSignal: AbortSignal | undefined;
     const turn: ClaudeHookTurn = {
-      stdinText: promptStdin(root, 's-b3'),
-      project: resolveProjectIdentity(dirname(root)),
+      stdinText: promptStdin(pins.root, 's-b3'),
+      project: resolveProjectIdentity(dirname(pins.root)),
       scope: null,
       recall: {
         on: true,
-        budgetMs: 600,
+        budgetMs: 5000,
         pause,
-        within: (limits) => {
-          recallSignal = limits.signal;
-          return { ...ctx, store: storeForRequest(held.store, limits) };
-        },
+        within: (limits) => ({ ...ctx, store: storeForRequest(held.store, limits) }),
       },
       dedupe: false,
       sessionTurns,
     };
+    const pending = claudeHookTurn(ctx, turn);
+    const settled = Promise.allSettled([pending]);
     try {
-      await expect(claudeHookTurn(ctx, turn)).rejects.toThrow(/no such table: memories/);
-      expect(held.gate.settled()).toBe(false);
-      expect(recallSignal?.aborted).toBe(true);
-      expect(pause.paused(Date.now())).toBe(false);
-
-      const nextCtx = workerCtx(nextRoot, nextStore);
-      const nextText = await claudeHookTurn(nextCtx, {
-        stdinText: promptStdin(nextRoot, 's-b3'),
-        project: resolveProjectIdentity(dirname(nextRoot)),
-        scope: null,
-        recall: { on: false, budgetMs: 600, pause, within: () => nextCtx },
-        dedupe: false,
-        sessionTurns,
+      await pins.gate.entered;
+      await waitFor(() => held.executor.liveThreads() === 1, {
+        timeoutMs: 2000,
+        what: 'a recall read on the held store worker',
       });
-      expect(nextText).toContain(RECALL_PIN);
-      expect(held.gate.settled()).toBe(false);
+      execOn(pins.root, 'DROP TABLE memories');
+      pins.gate.release();
+      await expect(pending).rejects.toThrow(/no such table: memories/);
+      await waitFor(() => held.executor.liveThreads() === 0, {
+        timeoutMs: 1000,
+        what: 'the stalled recall read stopped while the store stays locked',
+      });
     } finally {
-      await held.gate.finish();
+      unlock();
+      await pins.gate.finish();
+      await settled;
     }
+    const heldCtx = workerCtx(heldRoot, held.store);
+    const retry = await claudeHookTurn(heldCtx, {
+      stdinText: promptStdin(heldRoot, 's-b3'),
+      project: resolveProjectIdentity(dirname(heldRoot)),
+      scope: null,
+      recall: {
+        on: true,
+        budgetMs: 2000,
+        pause,
+        within: (limits) => ({ ...heldCtx, store: storeForRequest(held.store, limits) }),
+      },
+      dedupe: false,
+      sessionTurns,
+    });
+    expect(retry).toContain(RECALL_PIN);
+    expect(retry).toContain(RECALL_HEADING);
     expect(pause.paused(Date.now())).toBe(false);
     expect(stderr.filter((line) => line.includes(RECALL_FAILED))).toEqual([]);
     expect(stderr.filter((line) => line.includes(LATE_RECALL))).toEqual([]);
   });
 
-  it('does not pause recall when ctx.signal aborts during recall', async () => {
+  it('stops waiting for recall and renders nothing when ctx.signal aborts during recall', async () => {
     vi.stubEnv('HIPPO_HOME', newRoot('hook-worker-b4-home'));
     vi.stubEnv('HIPPO_LOG', 'warn');
     const pins = await warmRecallWorker('hook-worker-b4-pins');
@@ -375,7 +399,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 120,
+        budgetMs: 5000,
         pause,
         within: (limits) => {
           recallSignal = limits.signal;
@@ -394,10 +418,10 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     try {
       const ready = Promise.all([pins.settled('contextReads.ambientCandidates', 1), held.gate.entered]);
       await Promise.race([ready, pending]);
+      const abortedAt = Date.now();
       controller.abort(new DeadlineExceededError('the request deadline passed'));
-      const text = await pending;
-      expect(text).toContain(RECALL_PIN);
-      expect(text).not.toContain(RECALL_HEADING);
+      await expect(pending).rejects.toThrow(DeadlineExceededError);
+      expect(Date.now() - abortedAt).toBeLessThan(1000);
       expect(recallSignal?.aborted).toBe(true);
       expect(pause.paused(Date.now())).toBe(false);
       expect(stderr.filter((line) => line.includes(LATE_RECALL))).toEqual([]);
