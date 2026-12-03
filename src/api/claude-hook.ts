@@ -167,7 +167,7 @@ function inSessionOrder<T>(
     return job();
   };
   return sessionTurns === undefined || id === undefined
-    ? job()
+    ? stillWanted()
     : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted);
 }
 

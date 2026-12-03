@@ -14,6 +14,7 @@ import { projectNames } from '../../base/scope/project-identity.js';
 import {
   ambientAdmits,
   ambientEnvelopeAdmits,
+  isHandoffDigest,
   type AmbientAdmission,
 } from '../../base/scope/read-admission.js';
 import type { ContextOptions } from './context-types.js';
@@ -130,6 +131,22 @@ async function readAmbient(
   return { kind: 'rows', rows };
 }
 
+function withoutHandoffDigest(read: AmbientRead, rule: AmbientAdmission): AmbientRead {
+  if (read.kind === 'rows') return read;
+  const { loaded } = read;
+  const digests = loaded.entries.filter((e) => isHandoffDigest(e, rule));
+  if (digests.length === 0) return read;
+  const refused: AmbientRefusal[] = digests.map((e) => ({ id: e.id, reason: 'admission' }));
+  return {
+    kind: 'ambient',
+    loaded: {
+      ...loaded,
+      entries: loaded.entries.filter((e) => !isHandoffDigest(e, rule)),
+      refused: [...loaded.refused, ...refused],
+    },
+  };
+}
+
 function keptAmbient(
   read: AmbientRead,
   tenantId: string,
@@ -203,7 +220,8 @@ export function earlyGlobalRead(
   plan: ContextPlan,
   recall: AmbientRecallRequest | undefined,
 ): EarlyRead<AmbientRead> | undefined {
-  const early = plan.pinnedOnly && plan.hasGlobal && !plan.primaryIsGlobal;
+  const early =
+    plan.pinnedOnly && plan.includeRecent < 1 && plan.hasGlobal && !plan.primaryIsGlobal;
   if (!early) return undefined;
   const { rule } = ambientAdmission(opts, plan, null);
   const request = { recent: recentRequest(plan), admission: rule, recall };
@@ -236,12 +254,13 @@ export async function loadPools(
   const localPending = plan.hasLocal ? readAmbient(plan.local, ctx.tenantId, localRead) : undefined;
   const globalPending =
     hasGlobal && !primaryIsGlobal
-      ? earlyGlobal !== undefined && admission.rule.handoffSessionId === undefined
-        ? earlyGlobal
-        : earlyRead(readAmbient(globalSource(ctx), ctx.tenantId, globalRead))
+      ? (earlyGlobal ?? earlyRead(readAmbient(globalSource(ctx), ctx.tenantId, globalRead)))
       : undefined;
   const local = await keptOrEmpty(localPending, ctx.tenantId, localRead);
-  const global = await keptOrEmpty(globalPending?.take(), ctx.tenantId, globalRead);
+  const globalTaken = globalPending
+    ?.take()
+    .then((read) => withoutHandoffDigest(read, admission.rule));
+  const global = await keptOrEmpty(globalTaken, ctx.tenantId, globalRead);
   return { local, global };
 }
 

@@ -187,6 +187,57 @@ function orderOf(order: string[]) {
   };
 }
 
+async function promptRoute(label: string) {
+  const home = newRoot(`${label}-home`);
+  vi.stubEnv('HIPPO_HOME', home);
+  vi.stubEnv('HIPPO_PROMPT_RECALL_MS', '4000');
+  const proj = makeStore(`${label}-proj`, { config: RECALL_ON });
+  writeEntry(proj.root, { ...createMemory(RECALL_PIN), pinned: true });
+  writeEntry(proj.root, createMemory(RECALLED));
+  registerWorkspace(home, proj.base);
+  const homeCtx = apiCtx(home, 'default', adminActor('test'));
+  let hookKey: string;
+  try {
+    hookKey = (await authCreateHookKey(homeCtx, { label: 'prompt-hook' })).plaintext;
+  } finally {
+    await homeCtx.store.close();
+  }
+  const server = await start(home);
+  await fetch(`${server.url}/ready`);
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${hookKey}` };
+  const postPrompt = (sessionId: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> =>
+    fetch(`${server.url}/v1/context/prompt`, {
+      method: 'POST',
+      headers: { ...headers, ...extra },
+      body: JSON.stringify({
+        session_id: sessionId,
+        prompt: 'what does the deploy need first',
+        cwd: proj.base,
+        hook_event_name: 'UserPromptSubmit',
+      }),
+      signal,
+    });
+  const realSetTimeout = globalThis.setTimeout;
+  const idleTimerSpy = vi
+    .spyOn(globalThis, 'setTimeout')
+    .mockImplementation((callback, delay) => realSetTimeout(callback, delay === 30 * 60_000 ? 10 : delay));
+  let held: Awaited<ReturnType<typeof holdWholeFileWhenFree>>;
+  try {
+    const warm = await postPrompt(`${label}-warm`);
+    expect(warm.status, await warm.text()).toBe(200);
+    const warmAuth = await fetch(`${server.url}/v1/context/prompt`, {
+      method: 'POST',
+      headers,
+      body: '{}',
+    });
+    expect(warmAuth.status).toBe(400);
+    held = await holdWholeFileWhenFree(proj.root);
+  } finally {
+    idleTimerSpy.mockRestore();
+  }
+  return { server, postPrompt, release: releaseOnce(held.release) };
+}
+
 describe('claudeHookTurn recall and shared task-state read on workers', () => {
   it('sends the pins read before the recall read on the local and the global store', async () => {
     vi.stubEnv('HIPPO_LOG', 'warn');
@@ -432,57 +483,36 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     }
   });
 
-  it('answers 504 deadline_exceeded on POST /v1/context/prompt when a shorter request deadline expires', async () => {
-    const home = newRoot('hook-route-b2-home');
-    vi.stubEnv('HIPPO_HOME', home);
+  it('starts no context read for a turn whose request ended before it ran, with no session queue', async () => {
+    vi.stubEnv('HIPPO_HOME', newRoot('hook-worker-b6-home'));
     vi.stubEnv('HIPPO_LOG', 'warn');
-    vi.stubEnv('HIPPO_PROMPT_RECALL_MS', '4000');
-    const proj = makeStore('hook-route-b2-proj', { config: RECALL_ON });
-    writeEntry(proj.root, { ...createMemory(RECALL_PIN), pinned: true });
-    writeEntry(proj.root, createMemory(RECALLED));
-    registerWorkspace(home, proj.base);
-    const homeCtx = apiCtx(home, 'default', adminActor('test'));
-    let hookKey: string;
-    try {
-      hookKey = (await authCreateHookKey(homeCtx, { label: 'prompt-hook' })).plaintext;
-    } finally {
-      await homeCtx.store.close();
-    }
-    const server = await start(home);
-    await fetch(`${server.url}/ready`);
-    const headers = { 'content-type': 'application/json', authorization: `Bearer ${hookKey}` };
-    const postPrompt = (sessionId: string, extra: Record<string, string> = {}): Promise<Response> =>
-      fetch(`${server.url}/v1/context/prompt`, {
-        method: 'POST',
-        headers: { ...headers, ...extra },
-        body: JSON.stringify({
-          session_id: sessionId,
-          prompt: 'what does the deploy need first',
-          cwd: proj.base,
-          hook_event_name: 'UserPromptSubmit',
-        }),
-      });
-    const realSetTimeout = globalThis.setTimeout;
-    const idleTimerSpy = vi
-      .spyOn(globalThis, 'setTimeout')
-      .mockImplementation((callback, delay) => realSetTimeout(callback, delay === 30 * 60_000 ? 10 : delay));
-    let held: Awaited<ReturnType<typeof holdWholeFileWhenFree>>;
-    try {
-      const warm = await postPrompt('s-route-warm');
-      expect(warm.status, await warm.text()).toBe(200);
-      const warmAuth = await fetch(`${server.url}/v1/context/prompt`, {
-        method: 'POST',
-        headers,
-        body: '{}',
-      });
-      expect(warmAuth.status).toBe(400);
-      held = await holdWholeFileWhenFree(proj.root);
-    } finally {
-      idleTimerSpy.mockRestore();
-    }
+    const root = seedRecallRoot('hook-worker-b6');
+    const { ops, store } = await workerAfterSetup(root);
+    const before = ops.length;
+    const controller = new AbortController();
+    controller.abort(new Error('the request ended before the turn ran'));
+    const ctx: Context = { ...workerCtx(root, store), signal: controller.signal };
+    const turn: ClaudeHookTurn = {
+      stdinText: promptStdin(root, 's-b6'),
+      project: resolveProjectIdentity(dirname(root)),
+      scope: null,
+      recall: {
+        on: true,
+        budgetMs: 2000,
+        pause: recallPause(),
+        within: (limits) => ({ ...ctx, store: storeForRequest(store, limits) }),
+      },
+      dedupe: false,
+    };
+    await expect(claudeHookTurn(ctx, turn)).rejects.toThrow('the request ended before the turn ran');
+    expect(ops.slice(before).filter((op) => op.startsWith('contextReads.') || op === 'base.continuity')).toEqual([]);
+  });
+
+  it('answers 504 deadline_exceeded on POST /v1/context/prompt when a shorter request deadline expires', async () => {
+    vi.stubEnv('HIPPO_LOG', 'warn');
+    const { server, postPrompt, release } = await promptRoute('hook-route-b2');
 
     const stderr = captureStderr();
-    const release = releaseOnce(held.release);
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '100');
     try {
       const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
@@ -508,6 +538,41 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         additionalContext: expect.stringContaining(RECALL_PIN),
       },
     });
+    expect(text).toContain(RECALL_HEADING);
+  });
+
+  it('stops the stalled reads of POST /v1/context/prompt when its client closes the connection, and logs no failure', async () => {
+    vi.stubEnv('HIPPO_LOG', 'info');
+    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '30000');
+    const { postPrompt, release } = await promptRoute('hook-route-b5');
+    const stderr = captureStderr();
+    const client = new AbortController();
+    try {
+      const gone = postPrompt('s-route-b5', { 'x-claude-hippo-dedupe': 'off' }, client.signal);
+      const settled = Promise.allSettled([gone]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      client.abort();
+      await settled;
+      await waitFor(() => stderr.some((line) => line.includes('because its request ended')), {
+        timeoutMs: 1000,
+        what: 'a stalled read stopped when the client closed the connection',
+      });
+    } finally {
+      release();
+    }
+    expect(
+      stderr.filter(
+        (line) =>
+          line.includes(' failed: ') ||
+          line.includes('failure reply not sent') ||
+          line.includes(RECALL_FAILED) ||
+          line.includes('request failed after'),
+      ),
+    ).toEqual([]);
+
+    const ok = await postPrompt('s-route-b5-next');
+    const text = await ok.text();
+    expect(ok.status, text).toBe(200);
     expect(text).toContain(RECALL_HEADING);
   });
 });

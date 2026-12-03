@@ -29,6 +29,8 @@ export class BodyTooLargeError extends Error {}
  * drops the socket. */
 export class BodyTimeoutError extends Error {}
 
+export class ClientGoneError extends Error {}
+
 export const INTERNAL_ERROR_MESSAGE = 'internal server error';
 
 /** The reply when a request under another store reaches code that still opens hippo.db. */

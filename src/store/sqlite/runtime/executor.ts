@@ -130,6 +130,7 @@ interface Lane {
   /** The thread while it is being stopped at a deadline; its job stays `running` until it has
    * exited, so nothing is sent meanwhile. */
   stopping: Worker | undefined;
+  draining: Worker | undefined;
   /** The writer's commit flag: the id of the last job that may have committed. */
   commitFlag: Int32Array | undefined;
   idleTimer: NodeJS.Timeout | undefined;
@@ -143,6 +144,7 @@ function laneOf(mode: OpMode, pinned = false): Lane {
     running: undefined,
     worker: undefined,
     stopping: undefined,
+    draining: undefined,
     commitFlag: undefined,
     idleTimer: undefined,
   };
@@ -405,12 +407,18 @@ class WorkerPool implements SqliteExecutor {
     }
   }
 
-  // A read changes nothing, so its caller is answered at once; the thread is replaced when it has
-  // exited.
   #stopReader(lane: Lane, worker: Worker, pending: Pending, err: Error): void {
     finish(pending, () => pending.fail(err));
-    lane.stopping = worker;
     terminateLogged(worker);
+    if (lane.draining !== undefined) {
+      lane.stopping = worker;
+      return;
+    }
+    lane.draining = worker;
+    lane.worker = undefined;
+    lane.running = undefined;
+    workerCounts.workersReplaced += 1;
+    if (!this.#closed) this.#pump(lane);
   }
 
   // Before its commit flag a stopped write is a known rollback; after it the thread is left to
@@ -562,6 +570,7 @@ class WorkerPool implements SqliteExecutor {
     const exited = new Promise<void>((resolve) => {
       worker.once('exit', () => {
         this.#exits.delete(worker);
+        if (lane.draining === worker) lane.draining = undefined;
         this.#retire(lane, worker);
         resolve();
       });
@@ -582,8 +591,6 @@ class WorkerPool implements SqliteExecutor {
     this.#pump(lane);
   }
 
-  // The lane keeps a stopped thread until it has exited, so a new thread never starts while the old
-  // one may still hold the write lock.
   #retire(lane: Lane, worker: Worker, cause?: Error): void {
     if (lane.worker !== worker) return;
     lane.worker = undefined;
