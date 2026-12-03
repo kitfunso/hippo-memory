@@ -17,7 +17,8 @@ import { spawnSync } from 'node:child_process';
 const REPO = join(import.meta.dirname, '..', '..');
 const RATCHET = join(REPO, 'scripts', 'checks', 'check-lint-ratchet.mjs');
 const removeLink = process.platform === 'win32' ? rmdirSync : unlinkSync;
-const loadsTsPlugin = process.features.typescript !== false;
+const stripTypes = process.features.typescript === false ? ['--experimental-strip-types'] : [];
+const NODE_OPTIONS = [process.env.NODE_OPTIONS, ...stripTypes].filter(Boolean).join(' ');
 
 function ratchetOn(source: string) {
   const root = mkdtempSync(join(tmpdir(), 'hippo-lint-ratchet-'));
@@ -31,7 +32,11 @@ function ratchetOn(source: string) {
     mkdirSync(join(root, 'src'));
     writeFileSync(join(root, 'src', 'case.ts'), source);
     symlinkSync(join(REPO, 'node_modules'), modules, 'junction');
-    const r = spawnSync(process.execPath, [RATCHET], { cwd: root, encoding: 'utf-8' });
+    const r = spawnSync(process.execPath, [RATCHET], {
+      cwd: root,
+      encoding: 'utf-8',
+      env: { ...process.env, NODE_OPTIONS },
+    });
     const rose = r.stderr.split('\n').filter((line) => line.startsWith('  '));
     return { status: r.status, rose, output: r.stdout + r.stderr };
   } finally {
@@ -40,7 +45,7 @@ function ratchetOn(source: string) {
   }
 }
 
-describe.skipIf(!loadsTsPlugin)('check-lint-ratchet.mjs with no-swallowed-error', () => {
+describe('check-lint-ratchet.mjs with no-swallowed-error', () => {
   it('fails on a new catch that does nothing, comments or not', { timeout: 60_000 }, () => {
     const r = ratchetOn(
       'export function run(g: () => void): void {\n  try {\n    g();\n  } catch {\n    // ignore\n  }\n}\n',
