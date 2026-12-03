@@ -69,6 +69,10 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     'p.catch(() => null).then(function () { render(arguments[0]); });',
     'const r = p.catch(() => null); render(r);',
     'export const r = p.catch(() => null);',
+    'async function* run() { try { await f(); } catch (error) { yield { error }; } }',
+    'function* run() { try { f(); } catch { yield* recover(); } }',
+    'async function g() { void ((await p.catch(() => null)) ?? recover()); }',
+    'function g() { try { f(); return null; } catch { return; } }',
   ],
   invalid: [
     { code: 'try { f(); } catch {}', errors: emptyCatch },
@@ -164,5 +168,8 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     { code: 'p.catch(() => new globalThis.Error());', errors: emptyHandler },
     { code: 'p.catch(() => new DOMException("failed"));', errors: emptyHandler },
     { code: 'const ignore = () => {}; try { f(); } catch (err) { void ignore`failed: ${err}`; }', errors: emptyCatch },
+    { code: 'function* run() { try { f(); } catch { yield; } }', errors: emptyCatch },
+    { code: 'function g() { try { f(); return undefined; } catch { return; } }', errors: emptyCatch },
+    { code: 'async function g() { void (other ?? (await p.catch(() => null))); }', errors: emptyHandler },
   ],
 });

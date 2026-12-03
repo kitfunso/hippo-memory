@@ -344,6 +344,7 @@ function acts(node: ESTree.Node, frame: Frame): boolean {
   if (node.type === "AssignmentExpression" && targets(node.left).some((t) => outlives(t, frame))) return true;
   if (node.type === "UpdateExpression" && outlives(node.argument, frame)) return true;
   if (node.type === "ReturnStatement" && reaches(node.argument, frame.returns)) return true;
+  if (node.type === "YieldExpression" && (node.delegate || node.argument !== null)) return true;
   return children(node).some((child) => acts(child, frame));
 }
 
@@ -376,7 +377,7 @@ function enclosingFunction(node: ESTree.Node): Fn | undefined {
 
 function returnsValue(node: ESTree.Node): boolean {
   if (FUNCTIONS.has(node.type)) return false;
-  if (node.type === "ReturnStatement") return node.argument !== null && !isNothingValue(node.argument);
+  if (node.type === "ReturnStatement") return node.argument !== null && !isUndefinedValue(node.argument);
   return children(node).some(returnsValue);
 }
 
@@ -418,6 +419,7 @@ function bindingIsRead(declarator: ESTree.VariableDeclarator, scope: Scope): boo
 function resultIsRead(node: ESTree.Node, scopeOf: ScopeOf): boolean {
   let current = node;
   for (let parent = current.parent; parent !== undefined && parent !== null; parent = current.parent) {
+    if (parent.type === "LogicalExpression" && parent.left === current) return true;
     if (WRAPPERS.has(parent.type) || parent.type === "AwaitExpression" || parent.type === "LogicalExpression") {
       current = parent;
       continue;
