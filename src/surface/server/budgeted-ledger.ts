@@ -1,7 +1,8 @@
 import type { TimedLedger } from '../../api/ledger-db.js';
 import type { Ledger } from '../../base/ports/store/ledger.js';
 import type { PilotArm } from '../../base/session/pilot-arm.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { ClientGoneError } from '../../base/errors/http-errors.js';
+import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
 const LEDGER_BUDGET_MS = 150;
@@ -13,7 +14,14 @@ function within<T>(
   detached: DetachedWork,
 ): Promise<T> {
   const settled = call.catch((err) => {
-    log.warn(`prompt hook ledger ${what} failed: ${errorMessage(err)}`, errorFields(err));
+    if (err instanceof ClientGoneError) {
+      log.trail(
+        `prompt hook ledger ${what} stopped: its client closed the connection`,
+        errorClassFields(err),
+      );
+    } else {
+      log.warn(`prompt hook ledger ${what} failed: ${errorMessage(err)}`, errorFields(err));
+    }
     return fallback;
   });
   detached.detach(settled);

@@ -15,13 +15,15 @@ export function isAbandoned(res: ServerResponse): boolean {
   return abandoned.has(res);
 }
 
-/** The deadline of `req`, for every /v1, /mcp and dashboard /api route but the two exempt ones. */
+export function isCancellableRoute(req: IncomingMessage): boolean {
+  const path = (req.url ?? '/').split('?')[0] ?? '/';
+  if (EXEMPT.has(`${req.method ?? 'GET'} ${path}`)) return false;
+  return path.startsWith('/v1/') || path.startsWith('/api/') || path === '/mcp';
+}
+
 export function requestDeadlineFor(req: IncomingMessage): RequestDeadline | undefined {
   const ms = requestDeadlineMs(envRequestDeadlineMs());
-  const path = (req.url ?? '/').split('?')[0] ?? '/';
-  if (ms === 0 || EXEMPT.has(`${req.method ?? 'GET'} ${path}`)) return undefined;
-  const timed = path.startsWith('/v1/') || path.startsWith('/api/') || path === '/mcp';
-  return timed ? new RequestDeadline(Date.now() + ms) : undefined;
+  return ms !== 0 && isCancellableRoute(req) ? new RequestDeadline(Date.now() + ms) : undefined;
 }
 
 /**

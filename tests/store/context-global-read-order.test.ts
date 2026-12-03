@@ -7,7 +7,7 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { contextGet, type ContextOptions } from '../../src/api/index.js';
-import { createDeliveryRecorder } from '../../src/api/delivery/delivery-recorder.js';
+import { createDeliveryRecorder, type DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionDigestId, SESSION_DIGEST_TAG } from '../../src/base/session/session-digest-row.js';
 import { saveSessionHandoff } from '../_helpers/root-forms.js';
@@ -37,13 +37,30 @@ function ids(result: { entries: Array<{ entry: { id: string } }> }) {
   return result.entries.map((e) => e.entry.id);
 }
 
-function recallOff(root: string): void {
-  fs.writeFileSync(path.join(root, 'config.json'), '{"pinnedInject":{"promptRecall":false}}');
+function writeConfig(root: string, json: string): void {
+  fs.writeFileSync(path.join(root, 'config.json'), json);
   ctx = { ...ctx, config: loadConfig(root) };
 }
 
+function recallOff(root: string): void {
+  writeConfig(root, '{"pinnedInject":{"promptRecall":false}}');
+}
+
+function promptRecallOn(root: string): void {
+  writeConfig(
+    root,
+    JSON.stringify({
+      pinnedInject: {
+        promptRecall: true,
+        promptRecallThreshold: 0.1,
+        promptRecallMinShared: 1,
+      },
+    }),
+  );
+}
+
 beforeEach(() => {
-  tmpRoot = makeRoot('handoff-global-read', { init: false });
+  tmpRoot = makeRoot('global-read-order', { init: false });
   local = path.join(tmpRoot, 'local', '.hippo');
   const globalRoot = path.join(tmpRoot, 'global');
   fs.mkdirSync(local, { recursive: true });
@@ -76,13 +93,15 @@ function seedHandoffDigest(root: string, extra: Partial<MemoryEntry> = {}): Memo
   });
 }
 
-function countingGlobalReads(base: FullContext) {
+function withGlobalAmbient(
+  base: FullContext,
+  onCall: (args: Parameters<FullContext['store']['contextReads']['ambientCandidates']>) => void,
+): FullContext {
   const reach = base.reach;
   const global = reach?.global;
   if (reach === undefined || global === undefined) throw new Error('the test needs a global store in reach');
   const reads = global.store.contextReads;
-  let count = 0;
-  const wrapped: FullContext = {
+  return {
     ...base,
     reach: {
       ...reach,
@@ -93,7 +112,7 @@ function countingGlobalReads(base: FullContext) {
           contextReads: {
             ...reads,
             ambientCandidates: (...args: Parameters<typeof reads.ambientCandidates>) => {
-              count += 1;
+              onCall(args);
               return reads.ambientCandidates(...args);
             },
           },
@@ -101,7 +120,16 @@ function countingGlobalReads(base: FullContext) {
       },
     },
   };
-  return { ctx: wrapped, calls: () => count };
+}
+
+function countingGlobalReads(base: FullContext) {
+  let count = 0;
+  return {
+    ctx: withGlobalAmbient(base, () => {
+      count += 1;
+    }),
+    calls: () => count,
+  };
 }
 
 describe('a pinned-only context call with a transcript handoff', () => {
@@ -168,5 +196,78 @@ describe('a pinned-only context call with a transcript handoff', () => {
     expect(ids(result)).toContain(older.id);
     expect(ids(result)).not.toContain(digest.id);
     expect(counted.calls()).toBe(1);
+  });
+
+  it('hides a matching unpinned handoff digest from prompt recall too, without offering it to deliveryObserver, and books it once as filtered', async () => {
+    promptRecallOn(local);
+    const globalRoot = path.join(tmpRoot, 'global');
+    const digest = seedHandoffDigest(globalRoot);
+    saveTranscriptHandoff(local);
+    const rec = createDeliveryRecorder({
+      now: evalNow(),
+      ledger: sqliteStore(local).ledger,
+      storeHash: 'aaaaaaaaaaaaaaaa',
+      writeStore: 'local',
+      tenantId: 'default',
+      stdinText: JSON.stringify({ session_id: 'now', hook_event_name: 'UserPromptSubmit' }),
+    });
+    const offeredPromptRecall: string[] = [];
+    const filteredIds: string[] = [];
+    const observer: DeliveryObserver = {
+      ...rec,
+      offer: (entries, isGlobal, pool) => {
+        if (pool === 'prompt-recall') offeredPromptRecall.push(...entries.map((entry) => entry.id));
+        rec.offer(entries, isGlobal, pool);
+      },
+      filtered: (id) => {
+        filteredIds.push(id);
+        rec.filtered(id);
+      },
+    };
+    const result = await contextGet(ctx, {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      currentSessionId: 'now',
+      ownHandoffOnly: true,
+      prompt: 'deploy review tag plan',
+      budget: 2000,
+      deliveryObserver: observer,
+    });
+
+    expect(ids(result)).not.toContain(digest.id);
+    expect(offeredPromptRecall).not.toContain(digest.id);
+    expect(filteredIds).toEqual([digest.id]);
+    expect(rec.takeEvent()).toMatchObject({ filteredCount: 1, candidates: [] });
+  });
+});
+
+describe('global recall read order', () => {
+  it('starts the global recall read before the task sections finish loading, with the same rows', async () => {
+    promptRecallOn(local);
+    seed(path.join(tmpRoot, 'global'), 'the postgres migration script needs a rollback plan before deploy');
+    const opts: ContextOptions = {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      prompt: 'postgres migration rollback plan',
+    };
+    const plain = await contextGet(ctx, opts);
+    const events: string[] = [];
+    const baseWatched = withGlobalAmbient(ctx, (args) => {
+      events.push(args[1].recall === undefined ? 'global pins' : 'global recall');
+    });
+    const watched: FullContext = {
+      ...baseWatched,
+      store: {
+        ...ctx.store,
+        continuity: async (...args: Parameters<typeof ctx.store.continuity>) => {
+          await new Promise((settle) => setTimeout(settle, 30));
+          events.push('sections');
+          return ctx.store.continuity(...args);
+        },
+      },
+    };
+    const early = await contextGet(watched, opts);
+
+    expect({ events, ids: ids(early) }).toEqual({ events: ['global recall', 'sections'], ids: ids(plain) });
   });
 });

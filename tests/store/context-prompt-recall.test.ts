@@ -338,52 +338,6 @@ describe('contextGet prompt recall (api-level)', () => {
     expect(new Set(ids(result))).toEqual(new Set(rows.map((r) => r.id)));
   });
 
-  it('starts the global recall read before the task sections finish loading, with the same rows', async () => {
-    enablePromptRecall(local);
-    seed(path.join(tmpRoot, 'global'), 'the postgres migration script needs a rollback plan before deploy');
-    const opts: ContextOptions = {
-      pinnedOnly: true,
-      currentProject: PROJECT,
-      prompt: 'postgres migration rollback plan',
-    };
-    const plain = await contextGet(ctx, opts);
-    const events: string[] = [];
-    const reach = ctx.reach;
-    const global = reach?.global;
-    if (reach === undefined || global === undefined) throw new Error('the test needs a global store in reach');
-    const reads = global.store.contextReads;
-    const watched: FullContext = {
-      ...ctx,
-      store: {
-        ...ctx.store,
-        continuity: async (...args: Parameters<typeof ctx.store.continuity>) => {
-          await new Promise((settle) => setTimeout(settle, 30));
-          events.push('sections');
-          return ctx.store.continuity(...args);
-        },
-      },
-      reach: {
-        ...reach,
-        global: {
-          ...global,
-          store: {
-            ...global.store,
-            contextReads: {
-              ...reads,
-              ambientCandidates: (...args: Parameters<typeof reads.ambientCandidates>) => {
-                events.push(args[1].recall === undefined ? 'global pins' : 'global recall');
-                return reads.ambientCandidates(...args);
-              },
-            },
-          },
-        },
-      },
-    };
-    const early = await contextGet(watched, opts);
-
-    expect({ events, ids: ids(early) }).toEqual({ events: ['global recall', 'sections'], ids: ids(plain) });
-  });
-
   it('reads the task state once for the two context calls of one hook turn', async () => {
     enablePromptRecall(local);
     seed(local, 'the postgres migration script needs a rollback plan before deploy', { pinned: true });

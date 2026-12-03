@@ -13,6 +13,7 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
+import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
 import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
 import { apiCtx, testReach } from '../_helpers/api-ctx.js';
@@ -401,12 +402,18 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         timeoutMs: 2000,
         what: 'a recall read on the held store worker',
       });
+      const replaced = workerCounts.workersReplaced;
       execOn(pins.root, 'DROP TABLE memories');
       pins.gate.release();
       await expect(pending).rejects.toThrow(/no such table: memories/);
-      await waitFor(() => held.executor.liveThreads() === 0, {
+      await waitFor(() => workerCounts.workersReplaced === replaced + 1, {
         timeoutMs: 1000,
-        what: 'the stalled recall read stopped while the store stays locked',
+        what: 'the executor stopped the recall read and freed its lane while the store stays locked',
+      });
+      unlock();
+      await waitFor(() => held.executor.liveThreads() === 0, {
+        timeoutMs: 5000,
+        what: 'the stopped reader exited once the lock was released',
       });
     } finally {
       unlock();
@@ -541,28 +548,72 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     expect(text).toContain(RECALL_HEADING);
   });
 
-  it('stops the stalled reads of POST /v1/context/prompt when its client closes the connection, and logs no failure', async () => {
+  it.each([
+    { label: 'default deadline', deadlineMs: undefined },
+    { label: 'no deadline', deadlineMs: '0' },
+  ])(
+    'stops the stalled reads of POST /v1/context/prompt when its client closes the connection ($label), and logs no failure',
+    async ({ label, deadlineMs }) => {
+      vi.stubEnv('HIPPO_LOG', 'info');
+      if (deadlineMs !== undefined) vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', deadlineMs);
+      const { postPrompt, release } = await promptRoute(`hook-route-b5-${label.replaceAll(' ', '-')}`);
+      const stderr = captureStderr();
+      const client = new AbortController();
+      try {
+        const gone = postPrompt('s-route-b5', { 'x-claude-hippo-dedupe': 'off' }, client.signal);
+        const settled = Promise.allSettled([gone]);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        client.abort();
+        await settled;
+        await waitFor(() => stderr.some((line) => line.includes('because its request ended')), {
+          timeoutMs: 1000,
+          what: 'a stalled read stopped when the client closed the connection',
+        });
+      } finally {
+        release();
+      }
+      expect(
+        stderr.filter(
+          (line) =>
+            line.includes(' failed: ') ||
+            line.includes('failure reply not sent') ||
+            line.includes(RECALL_FAILED) ||
+            line.includes('request failed after'),
+        ),
+      ).toEqual([]);
+
+      const ok = await postPrompt('s-route-b5-next');
+      const text = await ok.text();
+      expect(ok.status, text).toBe(200);
+      expect(text).toContain(RECALL_HEADING);
+    },
+  );
+
+  it('stops a stalled ledger read of POST /v1/context/prompt when its client closes the connection, and logs no warning', async () => {
     vi.stubEnv('HIPPO_LOG', 'info');
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '30000');
-    const { postPrompt, release } = await promptRoute('hook-route-b5');
+    const { postPrompt, release } = await promptRoute('hook-route-p3');
     const stderr = captureStderr();
     const client = new AbortController();
     try {
-      const gone = postPrompt('s-route-b5', { 'x-claude-hippo-dedupe': 'off' }, client.signal);
+      const gone = postPrompt('s-route-p3', {}, client.signal);
       const settled = Promise.allSettled([gone]);
       await new Promise((resolve) => setTimeout(resolve, 300));
       client.abort();
       await settled;
-      await waitFor(() => stderr.some((line) => line.includes('because its request ended')), {
-        timeoutMs: 1000,
-        what: 'a stalled read stopped when the client closed the connection',
-      });
+      await waitFor(
+        () => stderr.some((line) => line.includes('prompt hook ledger read stopped: its client closed the connection')),
+        {
+          timeoutMs: 2000,
+          what: 'the stalled ledger read stopped when the client closed the connection',
+        },
+      );
     } finally {
       release();
     }
     expect(
       stderr.filter(
         (line) =>
+          (line.includes('prompt hook ledger') && (line.includes('warn:') || line.includes('failed:'))) ||
           line.includes(' failed: ') ||
           line.includes('failure reply not sent') ||
           line.includes(RECALL_FAILED) ||
@@ -570,7 +621,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       ),
     ).toEqual([]);
 
-    const ok = await postPrompt('s-route-b5-next');
+    const ok = await postPrompt('s-route-p3-next');
     const text = await ok.text();
     expect(ok.status, text).toBe(200);
     expect(text).toContain(RECALL_HEADING);

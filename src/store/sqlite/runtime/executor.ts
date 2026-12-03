@@ -131,6 +131,7 @@ interface Lane {
    * exited, so nothing is sent meanwhile. */
   stopping: Worker | undefined;
   draining: Worker | undefined;
+  drainNext: boolean;
   /** The writer's commit flag: the id of the last job that may have committed. */
   commitFlag: Int32Array | undefined;
   idleTimer: NodeJS.Timeout | undefined;
@@ -145,6 +146,7 @@ function laneOf(mode: OpMode, pinned = false): Lane {
     worker: undefined,
     stopping: undefined,
     draining: undefined,
+    drainNext: false,
     commitFlag: undefined,
     idleTimer: undefined,
   };
@@ -175,6 +177,11 @@ function readStop(signal: AbortSignal): ReadStop {
     return { late: true };
   }
   return { late: false, err: reason instanceof Error ? reason : new Error(READ_ABANDONED) };
+}
+
+function readStopError(signal: AbortSignal): Error {
+  const stop = readStop(signal);
+  return stop.late ? new StoreBusyError(EXPIRED_WAITING) : stop.err;
 }
 
 function mayHaveCommitted(lane: Lane, pending: Pending): boolean {
@@ -254,7 +261,7 @@ class WorkerPool implements SqliteExecutor {
         resolve(reply.value as T);
       };
       const lane = this.#laneFor(mode);
-      const refusal = this.#refusal(lane, deadlineAt);
+      const refusal = this.#refusal(lane, deadlineAt, signal);
       if (refusal !== undefined) {
         reject(refusal);
         return;
@@ -334,8 +341,11 @@ class WorkerPool implements SqliteExecutor {
     }
   }
 
-  // Nothing is queued and nothing ran, so both refusals are the retryable 503 of a busy store.
-  #refusal(lane: Lane, deadlineAt: number | undefined): StoreBusyError | undefined {
+  #refusal(lane: Lane, deadlineAt: number | undefined, signal?: AbortSignal): Error | undefined {
+    if (lane.mode === 'read' && signal?.aborted) {
+      workerCounts.jobsExpired += 1;
+      return readStopError(signal);
+    }
     if (lane.queue.length >= this.#queueMax) {
       workerCounts.queueRefusals += 1;
       return new StoreBusyError(QUEUE_FULL);
@@ -373,7 +383,7 @@ class WorkerPool implements SqliteExecutor {
     if (place >= 0) {
       lane.queue.splice(place, 1);
       workerCounts.jobsExpired += 1;
-      finish(pending, () => pending.fail(new StoreBusyError(EXPIRED_WAITING)));
+      finish(pending, () => pending.fail(stop.err));
       return;
     }
     if (lane.running !== pending || lane.worker === undefined || lane.stopping !== undefined) {
@@ -412,9 +422,22 @@ class WorkerPool implements SqliteExecutor {
     terminateLogged(worker);
     if (lane.draining !== undefined) {
       lane.stopping = worker;
+      lane.drainNext = true;
       return;
     }
     lane.draining = worker;
+    lane.worker = undefined;
+    lane.running = undefined;
+    workerCounts.workersReplaced += 1;
+    if (!this.#closed) this.#pump(lane);
+  }
+
+  #promoteStopped(lane: Lane): void {
+    const next = lane.stopping;
+    if (!lane.drainNext || next === undefined || lane.worker !== next) return;
+    lane.drainNext = false;
+    lane.stopping = undefined;
+    lane.draining = next;
     lane.worker = undefined;
     lane.running = undefined;
     workerCounts.workersReplaced += 1;
@@ -441,6 +464,7 @@ class WorkerPool implements SqliteExecutor {
   #replaceStopped(lane: Lane): void {
     const stopped = lane.running;
     lane.stopping = undefined;
+    lane.drainNext = false;
     lane.running = undefined;
     if (stopped !== undefined) {
       workerCounts.workersReplaced += 1;
@@ -495,7 +519,9 @@ class WorkerPool implements SqliteExecutor {
     while (next?.signal?.aborted) {
       workerCounts.jobsExpired += 1;
       const dropped = next;
-      finish(dropped, () => dropped.fail(new StoreBusyError(EXPIRED_WAITING)));
+      const err =
+        lane.mode === 'read' ? readStopError(next.signal) : new StoreBusyError(EXPIRED_WAITING);
+      finish(dropped, () => dropped.fail(err));
       next = lane.queue.shift();
     }
     if (next === undefined) return;
@@ -570,7 +596,10 @@ class WorkerPool implements SqliteExecutor {
     const exited = new Promise<void>((resolve) => {
       worker.once('exit', () => {
         this.#exits.delete(worker);
-        if (lane.draining === worker) lane.draining = undefined;
+        if (lane.draining === worker) {
+          lane.draining = undefined;
+          this.#promoteStopped(lane);
+        }
         this.#retire(lane, worker);
         resolve();
       });

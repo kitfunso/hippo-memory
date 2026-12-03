@@ -134,17 +134,24 @@ async function readAmbient(
 function withoutHandoffDigest(read: AmbientRead, rule: AmbientAdmission): AmbientRead {
   if (read.kind === 'rows') return read;
   const { loaded } = read;
-  const digests = loaded.entries.filter((e) => isHandoffDigest(e, rule));
+  const digest = (e: MemoryEntry): boolean => isHandoffDigest(e, rule);
+  const digests = [...loaded.entries.filter(digest), ...(loaded.recall?.filter(digest) ?? [])];
   if (digests.length === 0) return read;
-  const refused: AmbientRefusal[] = digests.map((e) => ({ id: e.id, reason: 'admission' }));
-  return {
-    kind: 'ambient',
-    loaded: {
-      ...loaded,
-      entries: loaded.entries.filter((e) => !isHandoffDigest(e, rule)),
-      refused: [...loaded.refused, ...refused],
-    },
+  const keep = (e: MemoryEntry): boolean => !digest(e);
+  const seen = new Set(loaded.refused.filter((r) => r.reason === 'admission').map((r) => r.id));
+  const refused: AmbientRefusal[] = [];
+  for (const e of digests) {
+    if (seen.has(e.id)) continue;
+    seen.add(e.id);
+    refused.push({ id: e.id, reason: 'admission' });
+  }
+  const next: AmbientCandidates = {
+    ...loaded,
+    entries: loaded.entries.filter(keep),
+    refused: [...loaded.refused, ...refused],
   };
+  if (loaded.recall !== undefined) next.recall = loaded.recall.filter(keep);
+  return { kind: 'ambient', loaded: next };
 }
 
 function keptAmbient(
