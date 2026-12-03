@@ -102,6 +102,13 @@ export function holdWholeFile(root: string) {
   };
 }
 
+export async function lockStoreFile(root: string, executor: SqliteExecutor) {
+  await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
+  executor.terminateWriter();
+  while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
+  return holdWholeFile(root);
+}
+
 export async function holdWholeFileWhenFree(root: string, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

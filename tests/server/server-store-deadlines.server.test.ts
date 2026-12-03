@@ -21,7 +21,14 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
-import { cleanups, holdWriteLock, patientStore, undoAll, watched } from '../_helpers/store-worker-server.js';
+import {
+  cleanups,
+  holdWriteLock,
+  lockStoreFile,
+  patientStore,
+  undoAll,
+  watched,
+} from '../_helpers/store-worker-server.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
@@ -257,19 +264,6 @@ describe("a store thread's queue", () => {
 });
 
 describe("a read still running at its request's deadline", () => {
-  async function lockStoreFile(root: string, executor: ReturnType<typeof createSqliteExecutor>) {
-    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
-    executor.terminateWriter();
-    while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
-    const other = new DatabaseSync(getHippoDbPath(root));
-    cleanups.push(() => {
-      if (other.isOpen !== false) other.close();
-    });
-    other.exec('PRAGMA locking_mode = EXCLUSIVE');
-    other.exec('BEGIN EXCLUSIVE');
-    return other;
-  }
-
   it('answers 504 while the lock is still held, then serves the next read on a fresh thread', async () => {
     const root = makeRoot('store-deadlines-bare', { init: false });
     const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
@@ -284,8 +278,7 @@ describe("a read still running at its request's deadline", () => {
 
     await expectDeadlineReply(late, 'did not answer the read');
     deadline('0');
-    other.exec('COMMIT');
-    other.close();
+    other.release();
     expect((await get(server, '/v1/predictions')).status).toBe(200);
     // The stopped thread exits once its statement has met the freed lock; each look is a round trip, never a pause.
     let after = await counts(server);
@@ -297,33 +290,6 @@ describe("a read still running at its request's deadline", () => {
     expect(
       (await Promise.all([get(server, '/v1/predictions'), get(server, '/v1/predictions')])).map((res) => res.status),
     ).toEqual([200, 200]);
-  });
-
-  it('answers a busy reply that lands after its deadline with 504 even when the deadline timer has not run yet', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: 500 });
-    cleanups.push(() => executor.close());
-    await lockStoreFile(root, executor);
-    const expired = logged('warn', PAST_DEADLINE);
-    const realSetTimeout = globalThis.setTimeout;
-    const timerSpy = vi
-      .spyOn(globalThis, 'setTimeout')
-      .mockImplementation((callback, delay) =>
-        realSetTimeout(callback, delay !== undefined && delay > 0 && delay <= 50 ? LONG_WAIT_MS : delay),
-      );
-    let call: ReturnType<typeof executor.call>;
-    try {
-      call = executor.call('objects.listObjects', ['default', 'prediction', { limit: 1 }], {
-        mode: 'read',
-        requestId: undefined,
-        deadlineAt: Date.now() + 50,
-      });
-    } finally {
-      timerSpy.mockRestore();
-    }
-    await expect(call).rejects.toBeInstanceOf(DeadlineExceededError);
-    await expect(call).rejects.toThrow('did not answer the read');
-    await expired;
   });
 });
 

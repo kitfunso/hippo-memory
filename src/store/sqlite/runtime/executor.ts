@@ -5,7 +5,7 @@ import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { addAuditWriteFailures } from '../../../base/records/audit-report.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
-import { isStoreBusy, StoreBusyError } from '../../../base/ports/store.js';
+import { StoreBusyError } from '../../../base/ports/store.js';
 import { autoCheckpointPages } from '../../../db/wal-checkpointer.js';
 import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { DeadlineError } from '../../../base/util/deadline.js';
@@ -203,15 +203,14 @@ function upAndBusy(lane: Lane): boolean {
   return lane.worker !== undefined && lane.stopping === undefined && load(lane) > 0;
 }
 
-function isLateBusyRead(lane: Lane, pending: Pending, reply: Reply): boolean {
-  return (
-    !pending.answered &&
-    lane.mode === 'read' &&
-    !reply.ok &&
-    pending.deadlineAt !== undefined &&
-    pending.deadlineAt <= Date.now() &&
-    isStoreBusy(portError(decodeError(reply.error)))
-  );
+function isLate(pending: Pending): boolean {
+  return !pending.answered && pending.deadlineAt !== undefined && pending.deadlineAt <= Date.now();
+}
+
+function lateError(lane: Lane, pending: Pending, reply: Reply): Error | undefined {
+  if (lane.mode === 'read') return new DeadlineExceededError(READ_LATE);
+  if (reply.ok || mayHaveCommitted(lane, pending)) return undefined;
+  return new DeadlineExceededError(WRITE_NOT_SAVED);
 }
 
 class WorkerPool implements SqliteExecutor {
@@ -640,13 +639,13 @@ class WorkerPool implements SqliteExecutor {
     // A reply for a call that was already rejected with its thread has no caller left.
     if (lane.worker !== worker || done === undefined || done.job.id !== reply.id) return;
     addAuditWriteFailures(reply.auditFailures);
-    if (isLateBusyRead(lane, done, reply)) {
+    const late = isLate(done);
+    if (late) {
       workerCounts.jobsExpired += 1;
       this.#warnPastDeadline(lane, done);
-      finish(done, () => done.fail(new DeadlineExceededError(READ_LATE)));
-    } else {
-      finish(done, () => done.settle(reply));
     }
+    const err = late ? lateError(lane, done, reply) : undefined;
+    finish(done, () => (err === undefined ? done.settle(reply) : done.fail(err)));
     // A thread being stopped answered first; its lane stays taken until it has exited.
     if (lane.stopping === worker) return;
     this.#idle(lane, worker);
