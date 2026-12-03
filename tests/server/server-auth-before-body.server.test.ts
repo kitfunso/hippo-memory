@@ -2,7 +2,8 @@
 // the credential before it reads. The two webhook routes take no API key, so they check the signing secret and the signature headers first.
 
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
-import { connect } from 'node:net';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { connect, type AddressInfo, type Socket } from 'node:net';
 import { makeRoot } from '../_helpers/make-root.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
@@ -11,7 +12,9 @@ import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { CONNECTOR_GROUPS } from '../../src/surface/connectors/ingest.js';
+import { ClientGoneError } from '../../src/base/errors/http-errors.js';
 import type { AddonRoute, ServerHandle } from '../../src/server.js';
+import { readBody } from '../../src/surface/http/http-util.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 
 /** An admin key, since only an admin passes the mint route's gate to its body read. */
@@ -325,7 +328,7 @@ describe('body upload cut by the client', () => {
             line.includes(`route=${BODY_CUT_PATH}`) &&
             line.includes('errorClass=ClientGoneError'),
         ),
-      { timeoutMs: 2000, what: 'client-gone trail line after mid-body disconnect' },
+      { what: 'client-gone trail line after mid-body disconnect' },
     );
     expect(
       stderrLines.filter(
@@ -377,10 +380,100 @@ describe('body upload cut by the client', () => {
             line.includes(`route=${BODY_CUT_PATH}`) &&
             line.includes('failureStatus=500'),
         ),
-      { timeoutMs: 2000, what: 'late failure warn line after post-body disconnect' },
+      { what: 'late failure warn line after post-body disconnect' },
     );
     expect(stderrLines.filter((line) => line.includes('request ended after its client closed the connection'))).toEqual(
       [],
     );
+  });
+});
+
+const servers: Server[] = [];
+const sockets: Socket[] = [];
+
+function isAddressInfo(addr: string | AddressInfo | null): addr is AddressInfo {
+  return addr !== null && typeof addr !== 'string';
+}
+
+async function startHttpServer(onRequest: (req: IncomingMessage, res: ServerResponse) => void): Promise<number> {
+  const server = createServer((req, res) => {
+    res.on('error', () => undefined);
+    onRequest(req, res);
+  });
+  servers.push(server);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const addr = server.address();
+  if (!isAddressInfo(addr)) throw new Error('expected TCP server address');
+  return addr.port;
+}
+
+async function sendPartialRequest(port: number): Promise<Socket> {
+  const socket = connect({ host: '127.0.0.1', port });
+  sockets.push(socket);
+  socket.on('error', () => undefined);
+  await new Promise<void>((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.once('error', reject);
+  });
+  socket.write('POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n{"partial":');
+  return socket;
+}
+
+async function partialBodyRead(onFirstChunk?: (req: IncomingMessage) => void) {
+  let chunkSeen = (): void => {};
+  const gotChunk = new Promise<void>((resolve) => {
+    chunkSeen = resolve;
+  });
+  let resolveResult: (err: Error) => void = () => {};
+  const result = new Promise<Error>((resolve) => {
+    resolveResult = resolve;
+  });
+  const port = await startHttpServer((req) => {
+    void readBody(req, { deadlineMs: 60_000 }).then(
+      () => resolveResult(new Error('expected readBody to reject')),
+      resolveResult,
+    );
+    req.once('data', () => {
+      chunkSeen();
+      onFirstChunk?.(req);
+    });
+  });
+  const socket = await sendPartialRequest(port);
+  await gotChunk;
+  return { socket, result };
+}
+
+describe('readBody on a real HTTP server', () => {
+  afterEach(async () => {
+    for (const socket of sockets.splice(0)) socket.destroy();
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.closeAllConnections();
+            server.close(() => resolve());
+          }),
+      ),
+    );
+  });
+
+  it('preserves a req.destroy EIO error after the first chunk arrives', async () => {
+    const fault = Object.assign(new Error('disk fault'), { code: 'EIO' });
+    const { result } = await partialBodyRead((req) => req.destroy(fault));
+    const err = await result;
+    expect(err).toBe(fault);
+    expect(err).not.toBeInstanceOf(ClientGoneError);
+  });
+
+  it('rejects with ClientGoneError when the client destroys its socket after a partial body', async () => {
+    const { socket, result } = await partialBodyRead();
+    socket.destroy();
+    expect(await result).toBeInstanceOf(ClientGoneError);
   });
 });

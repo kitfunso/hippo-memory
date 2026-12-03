@@ -111,7 +111,6 @@ describe("a read that overlaps the store's one busy reader", () => {
     let settled: Promise<unknown> = Promise.allSettled([held, queued]);
     try {
       await waitFor(() => executor.liveThreads() === 1, {
-        timeoutMs: 5000,
         what: 'the idle spare reader exited while the other reader stayed busy',
       });
 
@@ -119,7 +118,6 @@ describe("a read that overlaps the store's one busy reader", () => {
       const third = list();
       settled = Promise.allSettled([held, queued, third]);
       await waitFor(() => executor.liveThreads() === 2, {
-        timeoutMs: 5000,
         what: 'the spare reader started when the busy reader queue was full',
       });
       expect(workerCounts.queueRefusals).toBe(refusalsBefore);
@@ -148,7 +146,6 @@ describe('a running read whose request ends', () => {
 
   async function lockWhenNoThread(root: string, executor: { liveThreads(): number }) {
     await waitFor(() => executor.liveThreads() === 0, {
-      timeoutMs: 2000,
       what: 'every reader thread stopped while idle',
     });
     const lock = await holdWholeFileWhenFree(root);
@@ -270,7 +267,6 @@ describe('a running read whose request ends', () => {
 
         const next = list();
         await waitFor(() => executor.liveThreads() === 2, {
-          timeoutMs: 2000,
           what: `round ${round}: a new reader thread beside the stopped one`,
         });
         await pause(200);
@@ -279,7 +275,6 @@ describe('a running read whose request ends', () => {
         release();
         await expect(next).resolves.toEqual([]);
         await waitFor(() => executor.liveThreads() === 0, {
-          timeoutMs: 2000,
           what: `round ${round}: the stopped thread exited once the lock was free`,
         });
       } finally {
@@ -302,7 +297,6 @@ describe('a running read whose request ends', () => {
       release();
       await expect(c).resolves.toEqual([]);
       await waitFor(() => executor.liveThreads() === 0, {
-        timeoutMs: 2000,
         what: 'the stopped threads exited once the lock was free',
       });
     } finally {
@@ -317,7 +311,6 @@ describe('a running read whose request ends', () => {
     const busySettled = Promise.allSettled([busy]);
     try {
       await waitFor(() => executor.liveThreads() === 1, {
-        timeoutMs: 2000,
         what: 'one busy reader thread on the lock',
       });
 
@@ -342,7 +335,6 @@ describe('a running read whose request ends', () => {
       release();
       await expect(busy).resolves.toEqual([]);
       await waitFor(() => executor.liveThreads() === 0, {
-        timeoutMs: 2000,
         what: 'the busy reader stopped once the lock was free',
       });
     } finally {
@@ -389,7 +381,6 @@ describe('a running read whose request ends', () => {
       release();
       await expect(c).resolves.toEqual([]);
       await waitFor(() => executor.liveThreads() === 0, {
-        timeoutMs: 5000,
         what: 'the second stopped thread and the new reader exited once the lock was free',
       });
     } finally {

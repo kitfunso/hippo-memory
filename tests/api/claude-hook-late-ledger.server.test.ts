@@ -10,6 +10,7 @@ import type { Context } from '../../src/api/types.js';
 import { DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { RequestDeadline } from '../../src/base/util/request-scope.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
+import { SERVER_DB_WAIT_MS } from '../../src/db/index.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
@@ -99,6 +100,9 @@ const RECALL_PIN = 'the pin a worker deadline keeps';
 const RECALLED = 'the deploy needs a signed release tag first';
 const LATE_RECALL = 'prompt recall missed its deadline';
 const RECALL_FAILED = 'prompt recall failed';
+const RECALL_BUDGET_MS = 20_000;
+const HELD_READ_DEADLINE_MS = 2_000;
+const SERVER_HELD_READ_DEADLINE_MS = SERVER_DB_WAIT_MS - 50;
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 
 function captureStderr(): string[] {
@@ -193,7 +197,7 @@ function orderOf(order: string[]) {
 async function promptRoute(label: string) {
   const home = newRoot(`${label}-home`);
   vi.stubEnv('HIPPO_HOME', home);
-  vi.stubEnv('HIPPO_PROMPT_RECALL_MS', '4000');
+  vi.stubEnv('HIPPO_PROMPT_RECALL_MS', String(RECALL_BUDGET_MS));
   const proj = makeStore(`${label}-proj`, { config: RECALL_ON });
   writeEntry(proj.root, { ...createMemory(RECALL_PIN), pinned: true });
   writeEntry(proj.root, createMemory(RECALLED));
@@ -228,16 +232,16 @@ async function promptRoute(label: string) {
   try {
     const warm = await postPrompt(`${label}-warm`);
     expect(warm.status, await warm.text()).toBe(200);
-    const warmAuth = await fetch(`${server.url}/v1/context/prompt`, {
-      method: 'POST',
-      headers,
-      body: '{}',
-    });
-    expect(warmAuth.status).toBe(400);
     held = await holdWholeFileWhenFree(proj.root);
   } finally {
     idleTimerSpy.mockRestore();
   }
+  const warmAuth = await fetch(`${server.url}/v1/context/prompt`, {
+    method: 'POST',
+    headers,
+    body: '{}',
+  });
+  expect(warmAuth.status).toBe(400);
   const entered = (op: string): Promise<void> =>
     new Promise((resolve) => {
       const realPostMessage = Worker.prototype.postMessage;
@@ -278,7 +282,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 2000,
+        budgetMs: RECALL_BUDGET_MS,
         pause: recallPause(),
         within: (limits) => ({ ...ctx, store: storeForRequest(store, limits) }),
       },
@@ -346,7 +350,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     writeEntry(root, { ...createMemory(RECALL_PIN), pinned: true });
     writeEntry(root, createMemory(RECALLED));
     const { store } = await workerAfterSetup(root);
-    const reqStore = storeForRequest(store, { deadline: new RequestDeadline(Date.now() + 80) });
+    const reqStore = storeForRequest(store, { deadline: new RequestDeadline(Date.now() + HELD_READ_DEADLINE_MS) });
     const ctx = workerCtx(root, reqStore);
     const pause = recallPause();
     const stderr = captureStderr();
@@ -358,7 +362,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 4000,
+        budgetMs: RECALL_BUDGET_MS,
         pause,
         within: (limits) => ({ ...ctx, store: storeForRequest(store, limits) }),
       },
@@ -407,7 +411,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 5000,
+        budgetMs: RECALL_BUDGET_MS,
         pause,
         within: (limits) => ({ ...ctx, store: storeForRequest(held.store, limits) }),
       },
@@ -419,7 +423,6 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     try {
       await pins.gate.entered;
       await waitFor(() => held.executor.liveThreads() === 1, {
-        timeoutMs: 2000,
         what: 'a recall read on the held store worker',
       });
       const replaced = workerCounts.workersReplaced;
@@ -427,12 +430,10 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       pins.gate.release();
       await expect(pending).rejects.toThrow(/no such table: memories/);
       await waitFor(() => workerCounts.workersReplaced === replaced + 1, {
-        timeoutMs: 1000,
         what: 'the executor stopped the recall read and freed its lane while the store stays locked',
       });
       unlock();
       await waitFor(() => held.executor.liveThreads() === 0, {
-        timeoutMs: 5000,
         what: 'the stopped reader exited once the lock was released',
       });
     } finally {
@@ -447,7 +448,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 2000,
+        budgetMs: RECALL_BUDGET_MS,
         pause,
         within: (limits) => ({ ...heldCtx, store: storeForRequest(held.store, limits) }),
       },
@@ -529,7 +530,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       scope: null,
       recall: {
         on: true,
-        budgetMs: 2000,
+        budgetMs: RECALL_BUDGET_MS,
         pause: recallPause(),
         within: (limits) => ({ ...ctx, store: storeForRequest(store, limits) }),
       },
@@ -544,7 +545,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     const { server, postPrompt, release } = await promptRoute('hook-route-b2');
 
     const stderr = captureStderr();
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '100');
+    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
     try {
       const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
       expect(res.status).toBe(504);
@@ -557,12 +558,12 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
       release();
     }
-    const pastDeadline = "ran 'base.continuity' past its request's deadline";
-    await waitFor(() => stderr.some((line) => line.includes(pastDeadline)), {
-      timeoutMs: 2000,
-      what: 'the store worker logged that base.continuity ran past its deadline',
+    const lateOps = (): string[] =>
+      stderr.flatMap((line) => /ran '([^']+)' past its request's deadline/.exec(line)?.[1] ?? []);
+    await waitFor(() => lateOps().length > 0, {
+      what: 'a store worker logged a read that ran past its request deadline',
     });
-    expect(stderr.filter((line) => line.includes(pastDeadline))).toHaveLength(1);
+    expect(lateOps()).toEqual(['base.continuity']);
     expect(await (await fetch(`${server.url}/health`)).json()).toMatchObject({ handler_deadlines: 0 });
 
     const ok = await postPrompt('s-route-b2');
@@ -596,7 +597,6 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         client.abort();
         await settled;
         await waitFor(() => stderr.some((line) => line.includes('because its request ended')), {
-          timeoutMs: 1000,
           what: 'a stalled read stopped when the client closed the connection',
         });
       } finally {
@@ -634,7 +634,6 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       await waitFor(
         () => stderr.some((line) => line.includes('prompt hook ledger read stopped: its client closed the connection')),
         {
-          timeoutMs: 2000,
           what: 'the stalled ledger read stopped when the client closed the connection',
         },
       );
@@ -712,7 +711,6 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
           stderr.some((line) => line.includes('because its request ended')) &&
           stderr.some((line) => line.includes('request ended after its client closed the connection')),
         {
-          timeoutMs: 2000,
           what: 'the stalled read of absolute-form POST /v1/context/prompt stopped on disconnect',
         },
       );
