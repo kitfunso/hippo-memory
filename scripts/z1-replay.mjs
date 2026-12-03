@@ -626,7 +626,8 @@ async function processFile(filePath, mode, ctx, z1Configs, arm = 'z1', collectJu
     let o;
     try {
       o = JSON.parse(line);
-    } catch {
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
       continue;
     }
 

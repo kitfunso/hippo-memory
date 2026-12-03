@@ -165,7 +165,7 @@ function collect(projectsDir, outDir) {
       for (const line of text.split(/\r?\n/)) {
         if (!line) continue;
         let o;
-        try { o = JSON.parse(line); } catch { continue; }
+        try { o = JSON.parse(line); } catch (err) { if (!(err instanceof SyntaxError)) throw err; continue; }
         // Amendment 2: `claude -p` runs are scripted wherever they ran; a path rule missed the TE5 pilot.
         if (o.entrypoint === 'sdk-cli') isHeadless = true;
         if (o.cwd) {

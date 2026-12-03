@@ -7,38 +7,41 @@ export interface WaitForOptions {
   readonly retryOnThrow?: boolean;
 }
 
+type Poll = { readonly met: true } | { readonly met: false; readonly lastError: unknown };
+
+async function poll(
+  check: () => boolean | Promise<boolean>,
+  timeoutMs: number,
+  intervalMs: number,
+  retryOnThrow: boolean,
+): Promise<Poll> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  for (;;) {
+    try {
+      if (await check()) return { met: true };
+    } catch (err) {
+      if (!retryOnThrow) throw err;
+      lastError = err;
+    }
+    if (Date.now() >= deadline) return { met: false, lastError };
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
+
 export async function tryWaitFor(
   check: () => boolean | Promise<boolean>,
   opts: Pick<WaitForOptions, 'timeoutMs' | 'intervalMs'> = {},
 ): Promise<boolean> {
   const { timeoutMs = 10_000, intervalMs = 20 } = opts;
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    if (await check()) return true;
-    if (Date.now() >= deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-  }
+  return (await poll(check, timeoutMs, intervalMs, false)).met;
 }
 
-/** Polls `check` until it returns true; throws at the deadline so a missed event fails where it was awaited. */
 export async function waitFor(check: () => boolean | Promise<boolean>, opts: WaitForOptions = {}): Promise<void> {
   const { timeoutMs = 10_000, intervalMs = 20, what = 'condition', retryOnThrow = false } = opts;
-  const deadline = Date.now() + timeoutMs;
-  let lastError: unknown;
-  for (;;) {
-    try {
-      if (await check()) return;
-    } catch (err) {
-      if (!retryOnThrow) throw err;
-      lastError = err;
-    }
-    if (Date.now() >= deadline) {
-      const detail =
-        lastError === undefined
-          ? ''
-          : ` (last error: ${lastError instanceof Error ? lastError.message : String(lastError)})`;
-      throw new Error(`${what} not met within ${timeoutMs} ms${detail}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-  }
+  const result = await poll(check, timeoutMs, intervalMs, retryOnThrow);
+  if (result.met) return;
+  const cause = result.lastError;
+  const detail = cause === undefined ? '' : ` (last error: ${cause instanceof Error ? cause.message : String(cause)})`;
+  throw new Error(`${what} not met within ${timeoutMs} ms${detail}`);
 }

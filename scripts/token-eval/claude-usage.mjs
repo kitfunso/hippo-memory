@@ -63,7 +63,8 @@ export function readTranscript(file) {
     let o;
     try {
       o = JSON.parse(line);
-    } catch {
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
       continue;
     }
     if (o.timestamp) {

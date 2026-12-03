@@ -63,8 +63,8 @@ async function failure(response: Response, path: string): Promise<ApiError> {
   try {
     const body: ErrorBody = await response.json();
     detail = body.error ?? body.message ?? "";
-  } catch {
-    detail = "";
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
   }
   return new ApiError(response.status, detail || `${response.status} ${response.statusText}: ${path}`);
 }
