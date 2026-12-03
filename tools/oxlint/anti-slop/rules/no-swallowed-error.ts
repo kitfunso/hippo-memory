@@ -32,6 +32,7 @@ const VALUE_CONSTRUCTORS = new Set([
   "Set",
   "WeakMap",
   "WeakSet",
+  "WeakRef",
   "Date",
   "RegExp",
   "URL",
@@ -39,12 +40,27 @@ const VALUE_CONSTRUCTORS = new Set([
   "Boolean",
   "Number",
   "String",
+  "ArrayBuffer",
+  "SharedArrayBuffer",
+  "DataView",
+  "Int8Array",
+  "Uint8Array",
+  "Uint8ClampedArray",
+  "Int16Array",
+  "Uint16Array",
+  "Int32Array",
+  "Uint32Array",
+  "Float32Array",
+  "Float64Array",
+  "BigInt64Array",
+  "BigUint64Array",
 ]);
 const PASS_THROUGH = new Set(["catch", "finally"]);
 
 type Fn = ESTree.ArrowFunctionExpression | ESTree.Function;
 type ReturnReaches = "nobody" | "explicit" | "value" | "any";
 type ScopeOf = (node: ESTree.Node) => Scope;
+type Seen = ReadonlySet<Variable>;
 
 interface Frame {
   readonly owner: ESTree.Node;
@@ -52,6 +68,19 @@ interface Frame {
   readonly scopeOf: ScopeOf;
   readonly verdicts: Map<Fn, boolean>;
 }
+
+interface Resolution {
+  readonly fns: readonly Fn[];
+  readonly unknown: boolean;
+}
+
+interface LiteralObject {
+  readonly node: ESTree.ObjectExpression;
+  readonly scope: Scope;
+  readonly seen: Seen;
+}
+
+const UNKNOWN: Resolution = { fns: [], unknown: true };
 
 function unwrap(node: ESTree.Node): ESTree.Node {
   let current = node;
@@ -89,28 +118,29 @@ function isGlobal(name: string, scope: Scope): boolean {
   return variable === undefined || variable.defs.length === 0;
 }
 
-function stableVariable(name: string, scope: Scope, seen: Set<Variable>): Variable | undefined {
+function stableVariable(name: string, scope: Scope, seen: Seen): Variable | undefined {
   const variable = lookup(scope, name);
   if (variable === undefined || seen.has(variable) || variable.defs.length !== 1) return undefined;
   if (variable.references.some((reference) => reference.isWrite() && !reference.init)) return undefined;
-  seen.add(variable);
   return variable;
 }
 
 function initOf(variable: Variable): ESTree.Node | undefined {
   const def = variable.defs[0];
   if (def.type !== "Variable" || def.node.type !== "VariableDeclarator" || def.node.init === null) return undefined;
+  if (def.node.id.type !== "Identifier") return undefined;
   return unwrap(def.node.init);
 }
 
-function staticName(node: ESTree.Node, scope: Scope, seen = new Set<Variable>()): string | undefined {
+function staticName(node: ESTree.Node, scope: Scope, seen: Seen = new Set()): string | undefined {
   const key = unwrap(node);
   if (key.type === "Literal") return typeof key.value === "string" ? key.value : undefined;
   if (key.type === "TemplateLiteral" && key.expressions.length === 0) return key.quasis[0]?.value.cooked ?? undefined;
   if (key.type !== "Identifier") return undefined;
   const variable = stableVariable(key.name, scope, seen);
   const init = variable === undefined ? undefined : initOf(variable);
-  return init === undefined || variable === undefined ? undefined : staticName(init, variable.scope, seen);
+  if (variable === undefined || init === undefined) return undefined;
+  return staticName(init, variable.scope, new Set(seen).add(variable));
 }
 
 function memberName(node: ESTree.Node, scope: Scope): string | undefined {
@@ -123,47 +153,88 @@ function memberName(node: ESTree.Node, scope: Scope): string | undefined {
 function propertyValue(object: ESTree.ObjectExpression, name: string, scope: Scope): ESTree.Node | undefined {
   for (let i = object.properties.length - 1; i >= 0; i -= 1) {
     const property = object.properties[i];
-    if (property.type !== "Property") continue;
+    if (property.type !== "Property") return undefined;
     const plain = !property.computed && property.key.type === "Identifier";
     const key = plain ? (property.key as ESTree.IdentifierName).name : staticName(property.key, scope);
-    if (key === name) return property.value;
+    if (key === undefined) return undefined;
+    if (key === name) return property.kind === "init" ? property.value : undefined;
   }
   return undefined;
 }
 
-function resolveFunctions(node: ESTree.Node, scope: Scope, seen = new Set<Variable>()): Fn[] {
-  const value = unwrap(node);
-  if (isFunction(value)) return [value];
-  if (value.type === "ConditionalExpression") {
-    return [...resolveFunctions(value.consequent, scope, seen), ...resolveFunctions(value.alternate, scope, seen)];
-  }
-  if (value.type === "LogicalExpression") {
-    return [...resolveFunctions(value.left, scope, seen), ...resolveFunctions(value.right, scope, seen)];
-  }
-  if (value.type === "Identifier") {
-    const variable = stableVariable(value.name, scope, seen);
-    if (variable === undefined) return [];
-    const def = variable.defs[0];
-    if (def.type === "FunctionName" && isFunction(def.node)) return [def.node];
-    const init = initOf(variable);
-    return init === undefined ? [] : resolveFunctions(init, variable.scope, seen);
-  }
-  if (value.type !== "MemberExpression") return [];
-  const object = unwrap(value.object);
-  const name = memberName(value, scope);
-  if (object.type !== "Identifier" || name === undefined) return [];
+function writesThrough(member: ESTree.Node): boolean {
+  const user = member.parent;
+  if (user === null || user === undefined) return false;
+  if (user.type === "AssignmentExpression" || user.type === "AssignmentPattern") return user.left === member;
+  if (user.type === "ForOfStatement" || user.type === "ForInStatement") return user.left === member;
+  if (user.type === "UnaryExpression") return user.operator === "delete";
+  if (user.type === "Property") return user.parent?.type === "ObjectPattern";
+  return user.type === "UpdateExpression" || user.type === "ArrayPattern" || user.type === "RestElement";
+}
+
+function onlyRead(variable: Variable): boolean {
+  return variable.references.every((reference) => {
+    if (reference.init) return true;
+    const member = reference.identifier.parent;
+    if (member?.type !== "MemberExpression" || member.object !== reference.identifier) return false;
+    return !writesThrough(member);
+  });
+}
+
+function literalObject(node: ESTree.Node, scope: Scope, seen: Seen): LiteralObject | undefined {
+  const object = unwrap(node);
+  if (object.type === "ObjectExpression") return { node: object, scope, seen };
+  if (object.type !== "Identifier") return undefined;
   const variable = stableVariable(object.name, scope, seen);
   const init = variable === undefined ? undefined : initOf(variable);
-  if (variable === undefined || init === undefined || init.type !== "ObjectExpression") return [];
-  const member = propertyValue(init, name, variable.scope);
-  return member === undefined ? [] : resolveFunctions(member, variable.scope, seen);
+  if (variable === undefined || init?.type !== "ObjectExpression" || !onlyRead(variable)) return undefined;
+  return { node: init, scope: variable.scope, seen: new Set(seen).add(variable) };
+}
+
+function merge(a: Resolution, b: Resolution): Resolution {
+  return { fns: [...a.fns, ...b.fns], unknown: a.unknown || b.unknown };
+}
+
+function resolveName(name: string, scope: Scope, seen: Seen): Resolution {
+  const variable = stableVariable(name, scope, seen);
+  if (variable === undefined) return UNKNOWN;
+  const def = variable.defs[0];
+  if (def.type === "FunctionName" && isFunction(def.node)) return { fns: [def.node], unknown: false };
+  const init = initOf(variable);
+  return init === undefined ? UNKNOWN : resolveFunctions(init, variable.scope, new Set(seen).add(variable));
+}
+
+function resolveMember(member: ESTree.MemberExpression, scope: Scope, seen: Seen): Resolution {
+  const name = memberName(member, scope);
+  const object = literalObject(member.object, scope, seen);
+  if (name === undefined || object === undefined) return UNKNOWN;
+  const value = propertyValue(object.node, name, object.scope);
+  return value === undefined ? UNKNOWN : resolveFunctions(value, object.scope, object.seen);
+}
+
+function resolveFunctions(node: ESTree.Node, scope: Scope, seen: Seen = new Set()): Resolution {
+  const value = unwrap(node);
+  if (isFunction(value)) return { fns: [value], unknown: false };
+  if (value.type === "ConditionalExpression") {
+    return merge(resolveFunctions(value.consequent, scope, seen), resolveFunctions(value.alternate, scope, seen));
+  }
+  if (value.type === "LogicalExpression") {
+    return merge(resolveFunctions(value.left, scope, seen), resolveFunctions(value.right, scope, seen));
+  }
+  if (value.type === "Identifier") return resolveName(value.name, scope, seen);
+  if (value.type === "MemberExpression") return resolveMember(value, scope, seen);
+  return UNKNOWN;
+}
+
+function isUndefinedValue(node: ESTree.Node): boolean {
+  const value = unwrap(node);
+  if (value.type === "Identifier") return value.name === "undefined";
+  return value.type === "UnaryExpression" && value.operator === "void";
 }
 
 function isNothingValue(node: ESTree.Node): boolean {
   const value = unwrap(node);
-  if (value.type === "Identifier") return value.name === "undefined";
-  if (value.type === "Literal") return value.value === null;
-  return value.type === "UnaryExpression" && value.operator === "void";
+  return isUndefinedValue(value) || (value.type === "Literal" && value.value === null);
 }
 
 function isResolveOfNothing(node: ESTree.CallExpression, scope: Scope): boolean {
@@ -185,6 +256,17 @@ function baseOf(node: ESTree.Node): ESTree.Node {
   return current;
 }
 
+function targets(node: ESTree.Node): ESTree.Node[] {
+  const target = unwrap(node);
+  if (target.type === "ObjectPattern") {
+    return target.properties.flatMap((property) => targets(property.type === "RestElement" ? property : property.value));
+  }
+  if (target.type === "ArrayPattern") return target.elements.flatMap((element) => (element === null ? [] : targets(element)));
+  if (target.type === "AssignmentPattern") return targets(target.left);
+  if (target.type === "RestElement") return targets(target.argument);
+  return [target];
+}
+
 function outlives(target: ESTree.Node, frame: Frame): boolean {
   const node = unwrap(target);
   const base = baseOf(node);
@@ -199,13 +281,11 @@ function outlives(target: ESTree.Node, frame: Frame): boolean {
 
 function callActs(node: ESTree.CallExpression, frame: Frame): boolean {
   const scope = frame.scopeOf(node);
-  const argsAct = (): boolean => node.arguments.some((arg) => acts(arg, frame));
-  if (isResolveOfNothing(node, scope)) return argsAct();
-  const callee = unwrap(node.callee);
-  if (callee.type !== "Identifier" && callee.type !== "MemberExpression") return true;
-  const fns = resolveFunctions(callee, scope);
-  if (fns.length === 0 || !fns.every((fn) => doesNothing(fn, frame))) return true;
-  return argsAct();
+  if (!isResolveOfNothing(node, scope)) {
+    const callees = resolveFunctions(node.callee, scope);
+    if (callees.unknown || !callees.fns.every((fn) => doesNothing(fn, frame))) return true;
+  }
+  return node.arguments.some((arg) => acts(arg, frame));
 }
 
 function newActs(node: ESTree.NewExpression, frame: Frame): boolean {
@@ -218,7 +298,7 @@ function newActs(node: ESTree.NewExpression, frame: Frame): boolean {
 function reaches(value: ESTree.Node | null, returns: ReturnReaches): boolean {
   if (returns === "any") return true;
   if (returns === "explicit") return value !== null;
-  return returns === "value" && value !== null && !isNothingValue(value);
+  return returns === "value" && value !== null && !isUndefinedValue(value);
 }
 
 function acts(node: ESTree.Node, frame: Frame): boolean {
@@ -226,28 +306,28 @@ function acts(node: ESTree.Node, frame: Frame): boolean {
   if (EFFECTS.has(node.type)) return true;
   if (node.type === "CallExpression") return callActs(node, frame);
   if (node.type === "NewExpression") return newActs(node, frame);
-  if (node.type === "UnaryExpression" && node.operator === "delete") return true;
-  if (node.type === "AssignmentExpression" && outlives(node.left, frame)) return true;
+  if (node.type === "UnaryExpression" && node.operator === "delete" && outlives(node.argument, frame)) return true;
+  if (node.type === "AssignmentExpression" && targets(node.left).some((t) => outlives(t, frame))) return true;
   if (node.type === "UpdateExpression" && outlives(node.argument, frame)) return true;
   if (node.type === "ReturnStatement" && reaches(node.argument, frame.returns)) return true;
   return children(node).some((child) => acts(child, frame));
 }
 
-function judge(fn: Fn, frame: Frame, returns: ReturnReaches): boolean {
-  const inner: Frame = { ...frame, owner: fn, returns };
-  if (fn.params.some((param) => acts(param, inner))) return false;
+function judge(fn: Fn, frame: Frame): boolean {
+  if (fn.params.some((param) => acts(param, frame))) return false;
   if (fn.generator) return true;
   const body = fn.body;
   if (body === null || body === undefined) return false;
-  if (body.type === "BlockStatement") return !acts(body, inner);
-  return !reaches(body, returns) && !acts(body, inner);
+  if (body.type === "BlockStatement") return !acts(body, frame);
+  return !reaches(body, frame.returns) && !acts(body, frame);
 }
 
 function doesNothing(fn: Fn, frame: Frame): boolean {
   const known = frame.verdicts.get(fn);
   if (known !== undefined) return known;
   frame.verdicts.set(fn, false);
-  const verdict = judge(fn, frame, "nobody");
+  const owner = within(fn, frame.owner) ? frame.owner : fn;
+  const verdict = judge(fn, { ...frame, owner, returns: "nobody" });
   frame.verdicts.set(fn, verdict);
   return verdict;
 }
@@ -272,6 +352,11 @@ function catchReturns(node: ESTree.CatchClause): ReturnReaches {
   return returnsValue(fn.body) ? "any" : "value";
 }
 
+function dropsValue(onValue: ESTree.Node, scope: Scope): boolean {
+  const callbacks = resolveFunctions(onValue, scope);
+  return !callbacks.unknown && callbacks.fns.every((fn) => fn.type === "ArrowFunctionExpression" && fn.params.length === 0);
+}
+
 function resultIsRead(node: ESTree.Node, scope: Scope): boolean {
   let current = node;
   for (let parent = current.parent; parent !== undefined && parent !== null; parent = current.parent) {
@@ -291,8 +376,8 @@ function resultIsRead(node: ESTree.Node, scope: Scope): boolean {
     if (call === null || call === undefined || call.type !== "CallExpression" || call.callee !== parent) return true;
     const name = memberName(parent, scope);
     const onValue = name === "then" ? call.arguments[0] : undefined;
-    const passes = PASS_THROUGH.has(name ?? "") || (name === "then" && (onValue === undefined || isNothingValue(onValue)));
-    if (!passes) return true;
+    if (onValue !== undefined && !isNothingValue(onValue)) return !dropsValue(onValue, scope);
+    if (!PASS_THROUGH.has(name ?? "") && name !== "then") return true;
     current = call;
   }
   return true;
@@ -332,9 +417,8 @@ export const noSwallowedErrorRule = defineRule({
         if (handler === undefined) return;
         const returns: ReturnReaches = resultIsRead(node, scope) ? "explicit" : "nobody";
         const frame: Frame = { owner: handler, returns, scopeOf, verdicts: new Map() };
-        if (resolveFunctions(handler, scope).some((fn) => judge(fn, frame, returns))) {
-          context.report({ node, messageId: "emptyHandler" });
-        }
+        const handlers = resolveFunctions(handler, scope).fns;
+        if (handlers.some((fn) => judge(fn, { ...frame, owner: fn }))) context.report({ node, messageId: "emptyHandler" });
       },
     };
   },

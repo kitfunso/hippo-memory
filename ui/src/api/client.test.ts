@@ -91,7 +91,27 @@ describe("fetchers", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 502 });
   });
+
+  it("keeps the status and names the cause when the error body cannot be decoded", async () => {
+    stubBrokenBody(new TypeError("bad gzip"), 404);
+    const err = await fetchOverview().then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 404 });
+    expect(err?.message).toContain("bad gzip");
+  });
+
+  it("rethrows an abort while it reads the error body", async () => {
+    stubBrokenBody(new DOMException("stopped", "AbortError"), 404);
+    const err = await fetchOverview().then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(DOMException);
+    expect(err).toMatchObject({ name: "AbortError" });
+  });
 });
+
+function stubBrokenBody(cause: Error, status: number) {
+  const body = new ReadableStream({ start: (controller) => controller.error(cause) });
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => new Response(body, { status })));
+}
 
 describe("actions", () => {
   async function call(run: () => Promise<object>) {
