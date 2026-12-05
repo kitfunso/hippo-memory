@@ -960,6 +960,7 @@
   "tests/server/server-sse-stream-cap.server.test.ts": 6180,
   "tests/server/server-state-owners.server.test.ts": 939,
   "tests/server/server-store-busy-503.server.test.ts": 1800,
+  "tests/server/server-store-call-orders.server.test.ts": 17000,
   "tests/server/server-store-deadlines.server.test.ts": 31958,
   "tests/server/server-store-late-replies.server.test.ts": 4647,
   "tests/server/server-store-setup-first.server.test.ts": 3302,

@@ -178,17 +178,19 @@ function finish(pending: Pending, answer: () => void): void {
 
 type CallStop = { readonly late: true } | { readonly late: false; readonly err: Error };
 
-function callStop(signal: AbortSignal, mode: OpMode): CallStop {
+function pastDeadline(deadlineAt: number | undefined): boolean {
+  return deadlineAt !== undefined && deadlineAt <= Date.now();
+}
+
+function callStop(signal: AbortSignal, mode: OpMode, deadlineAt: number | undefined): CallStop {
   const { reason } = signal;
-  if (reason instanceof DeadlineError || reason instanceof DeadlineExceededError) {
-    return { late: true };
-  }
+  const deadlineReason = reason instanceof DeadlineError || reason instanceof DeadlineExceededError;
+  if (deadlineReason || pastDeadline(deadlineAt)) return { late: true };
   const fallback = mode === 'read' ? READ_ABANDONED : WRITE_ABANDONED;
   return { late: false, err: reason instanceof Error ? reason : new Error(fallback) };
 }
 
-function stopError(signal: AbortSignal, mode: OpMode): Error {
-  const stop = callStop(signal, mode);
+function stopError(stop: CallStop): Error {
   return stop.late ? new StoreBusyError(EXPIRED_WAITING) : stop.err;
 }
 
@@ -205,7 +207,7 @@ function upAndBusy(lane: Lane): boolean {
 }
 
 function isLate(pending: Pending): boolean {
-  return !pending.answered && pending.deadlineAt !== undefined && pending.deadlineAt <= Date.now();
+  return !pending.answered && pastDeadline(pending.deadlineAt);
 }
 
 function lateError(lane: Lane, pending: Pending, reply: Reply): Error | undefined {
@@ -364,16 +366,17 @@ class WorkerPool implements SqliteExecutor {
 
   #refusal(lane: Lane, deadlineAt: number | undefined, signal?: AbortSignal): Error | undefined {
     if (signal?.aborted) {
-      if (callStop(signal, lane.mode).late) workerCounts.jobsExpired += 1;
-      return stopError(signal, lane.mode);
+      const stop = callStop(signal, lane.mode, deadlineAt);
+      if (stop.late) workerCounts.jobsExpired += 1;
+      return stopError(stop);
+    }
+    if (pastDeadline(deadlineAt)) {
+      workerCounts.jobsExpired += 1;
+      return new StoreBusyError(EXPIRED_WAITING);
     }
     if (lane.queue.length >= this.#queueMax) {
       workerCounts.queueRefusals += 1;
       return new StoreBusyError(QUEUE_FULL);
-    }
-    if (deadlineAt !== undefined && deadlineAt <= Date.now()) {
-      workerCounts.jobsExpired += 1;
-      return new StoreBusyError(EXPIRED_WAITING);
     }
     return undefined;
   }
@@ -389,7 +392,8 @@ class WorkerPool implements SqliteExecutor {
   #watchAbort(lane: Lane, pending: Pending): void {
     const { signal } = pending;
     if (signal === undefined || signal.aborted) return;
-    const stop = (): void => this.#abandon(lane, pending, callStop(signal, lane.mode));
+    const stop = (): void =>
+      this.#abandon(lane, pending, callStop(signal, lane.mode, pending.deadlineAt));
     signal.addEventListener('abort', stop, { once: true });
     pending.unwatch = () => signal.removeEventListener('abort', stop);
   }
@@ -554,9 +558,9 @@ class WorkerPool implements SqliteExecutor {
     // Its request was abandoned while it waited, so no one is left to read what it would do.
     while (next?.signal?.aborted) {
       const dropped = next;
-      if (callStop(next.signal, lane.mode).late) this.#countExpired(dropped);
-      const err = stopError(next.signal, lane.mode);
-      finish(dropped, () => dropped.fail(err));
+      const stop = callStop(next.signal, lane.mode, next.deadlineAt);
+      if (stop.late) this.#countExpired(dropped);
+      finish(dropped, () => dropped.fail(stopError(stop)));
       next = lane.queue.shift();
     }
     if (next === undefined) return;
