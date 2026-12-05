@@ -7685,5 +7685,33 @@
     "where": "src/store/sqlite/keys/keys.ts:31",
     "status": "open",
     "why": "not linked"
+  },
+  {
+    "id": "I-0526",
+    "statement": "The lint fails on a catch clause that calls nothing, throws nothing, writes no state outside itself and gives its caller no value, whatever comments or inert statements it holds.",
+    "source": "boundary",
+    "where": "tools/oxlint/anti-slop/rules/no-swallowed-error.ts:473",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "one catch whose body holds only a comment, in a TypeScript source file, through the ratchet with a zero baseline",
+    "boundWhy": "Code can hide an inert handler behind any number of indirections, so the rule reads only the forms in this file: inline bodies, names, constants, members of an object literal the file does not change, and branches. A handler from an import, a parameter, a call result, destructuring, a spread or a changed object counts as acting, and a write to state that outlives the handler counts as handling it.",
+    "initial": "a copy of .oxlintrc.json and tools/oxlint, a zero .oxlint-baseline.json and one source file that holds the case",
+    "observes": "the exit code of scripts/checks/check-lint-ratchet.mjs and the rules it names as risen",
+    "covers": "the rule as oxlint loads it from .oxlintrc.json, and the ratchet that fails CI on any hit above the zero baseline; the other catch forms run in-process in tests/scripts/no-swallowed-error-rule.test.ts and are outside this bound",
+    "proof": "tests/scripts/lint-ratchet-swallowed-error.process.test.ts > check-lint-ratchet.mjs with no-swallowed-error > fails on a new catch that does nothing, comments or not"
+  },
+  {
+    "id": "I-0527",
+    "statement": "The lint fails on a .catch or .then rejection handler that calls nothing, throws nothing, writes no state outside itself and gives no explicit value to code that reads the promise.",
+    "source": "boundary",
+    "where": "tools/oxlint/anti-slop/rules/no-swallowed-error.ts:477",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "one .then(onValue, () => undefined) handler, in a TypeScript source file, through the ratchet with a zero baseline",
+    "boundWhy": "Code can hide an inert handler behind any number of indirections, so the rule reads only the forms in this file: inline bodies, names, constants, members of an object literal the file does not change, and branches. A handler from an import, a parameter, a call result, destructuring, a spread or a changed object counts as acting, and a write to state that outlives the handler counts as handling it.",
+    "initial": "a copy of .oxlintrc.json and tools/oxlint, a zero .oxlint-baseline.json and one source file that holds the case",
+    "observes": "the exit code of scripts/checks/check-lint-ratchet.mjs and the rules it names as risen",
+    "covers": "the rule as oxlint loads it from .oxlintrc.json, and the ratchet that fails CI on any hit above the zero baseline; the other handler forms run in-process in tests/scripts/no-swallowed-error-rule.test.ts and are outside this bound",
+    "proof": "tests/scripts/lint-ratchet-swallowed-error.process.test.ts > check-lint-ratchet.mjs with no-swallowed-error > fails on a new rejection handler that does nothing"
   }
 ]

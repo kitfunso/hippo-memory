@@ -97,6 +97,15 @@ function columnOf(root: string, sql: string): string[] {
 const claims = (root: string): string[] => columnOf(root, 'SELECT claim_text AS value FROM predictions ORDER BY id');
 const auditOps = (root: string): string[] => columnOf(root, 'SELECT op AS value FROM audit_log ORDER BY id');
 
+const saveArgs = (claimText: string) => {
+  const saved = { classTag: 'release', claimText };
+  return [
+    'default',
+    'prediction',
+    { ...saved, mirror: predictionMirror('default', saved, 30, evalNow()), actor: 'test' },
+  ];
+};
+
 const JSON_TYPE = { 'content-type': 'application/json' };
 const post = (server: ServerHandle, path: string, body: JsonValue): Promise<Response> =>
   fetch(`${server.url}${path}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(body) });
@@ -492,9 +501,8 @@ describe('the handler deadline', () => {
     const { executor } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS }));
     cleanups.push(() => executor.close());
     const lock = holdWriteLock(root);
-    const first = executor.call(SAVE, [{ claim: 'held' }], { mode: 'write', requestId: 'a' });
-    first.catch(() => {});
-    const second = executor.call(SAVE, [{ claim: 'dropped' }], {
+    const first = executor.call(SAVE, saveArgs('held'), { mode: 'write', requestId: 'a' });
+    const second = executor.call(SAVE, saveArgs('dropped'), {
       mode: 'write',
       requestId: 'b',
       signal: controller.signal,
@@ -502,9 +510,9 @@ describe('the handler deadline', () => {
     const outcome = expect(second).rejects.toBeInstanceOf(StoreBusyError);
     controller.abort(new DeadlineExceededError('the request did not finish by its deadline'));
     lock.release();
-    await first.catch(() => {});
+    await first;
     await outcome;
-    expect(claims(root)).not.toContain('dropped');
+    expect(claims(root)).toEqual(['held']);
   });
 
   it.skipIf(needsHippoDb('addon'))(

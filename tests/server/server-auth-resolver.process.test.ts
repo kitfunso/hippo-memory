@@ -669,7 +669,10 @@ describe('auth resolver stream', () => {
     holdHeartbeat();
     const closed = nextRequestClosed();
     const ac = new AbortController();
-    const opened = openStream(EXT, ac.signal).catch(() => undefined);
+    const opened = openStream(EXT, ac.signal).catch((err: Error) => {
+      if (err.name !== 'AbortError') throw err;
+      return undefined;
+    });
     await waitFor(() => auth.calls() === 1, { timeoutMs: 3000 });
     expect(auth.calls()).toBe(1);
 

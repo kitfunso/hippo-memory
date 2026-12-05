@@ -8,7 +8,6 @@
  * the seed-linked-to-another-seed case).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -17,13 +16,6 @@ import { selectGraphSeeds, graphRankStream, type GraphSeed } from '../../src/dom
 import { makeRoot } from '../_helpers/make-root.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 // makeRoot removes each folder after the file, once this session has closed its handles.
 const { writeEntry, sqliteStore } = sessionPerTest();
 
@@ -243,21 +235,17 @@ describe('graphRankStream (real SQLite)', () => {
 
   it('expands across the global store (a global seed reaches a global neighbour)', async () => {
     const glob = makeRoot('graphstream');
-    try {
-      const g = mem(glob, T, 'global seed');
-      const gn = mem(glob, T, 'global neighbour');
-      const eg = ent(glob, T, g, 'G');
-      const egn = ent(glob, T, gn, 'GN');
-      insertRelationAt(glob, T, { fromEntityId: eg, toEntityId: egn, relType: 'supersedes', memoryId: g.id });
-      const entries = [g, gn]; // pool = the two global memories
-      const out = await graphRankStream(entries, [seed(0)], {
-        store: sqliteStore(home),
-        tenantId: T,
-        global: sqliteStore(glob),
-      });
-      expect(out).toEqual([1]); // gn reached via the global graph
-    } finally {
-      safeRmSync(glob);
-    }
+    const g = mem(glob, T, 'global seed');
+    const gn = mem(glob, T, 'global neighbour');
+    const eg = ent(glob, T, g, 'G');
+    const egn = ent(glob, T, gn, 'GN');
+    insertRelationAt(glob, T, { fromEntityId: eg, toEntityId: egn, relType: 'supersedes', memoryId: g.id });
+    const entries = [g, gn];
+    const out = await graphRankStream(entries, [seed(0)], {
+      store: sqliteStore(home),
+      tenantId: T,
+      global: sqliteStore(glob),
+    });
+    expect(out).toEqual([1]);
   });
 });

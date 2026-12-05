@@ -8,6 +8,7 @@ import { getHippoRoot } from '../../src/host/project-identity.js';
 import { hippoRun } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
+import { removeDirOfWorker } from '../_helpers/remove-dir.js';
 
 // OpenCode's idle hook runs `hippo session-end` with no payload. An empty stdin
 // must not read as a manual run: session-end never scans ~/.claude/projects.
@@ -33,11 +34,7 @@ describe('session-end with no payload never scans other projects', () => {
   });
 
   afterEach(() => {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch {
-      // the detached worker can still hold a Windows lock; a leftover tmpdir is harmless.
-    }
+    removeDirOfWorker(dir);
   });
 
   it("skips capture and stores nothing from another project's newest transcript", async () => {

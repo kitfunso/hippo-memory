@@ -10,7 +10,7 @@ describe('SSE heartbeat when its tick throws', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    await handle?.stop().catch(() => {});
+    await handle?.stop();
   });
 
   it('keeps ticking after a tick rejects', async () => {

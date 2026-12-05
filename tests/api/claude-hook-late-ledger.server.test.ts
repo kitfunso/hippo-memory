@@ -511,7 +511,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     } finally {
       gateReleased = true;
       await held.gate.finish();
-      await pending.catch(() => {});
+      await Promise.allSettled([pending]);
     }
   });
 

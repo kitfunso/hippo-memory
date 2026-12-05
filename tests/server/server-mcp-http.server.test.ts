@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import type { ServerHandle } from '../../src/server.js';
 import { presentConnectionsAsRemote } from '../_helpers/listen.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -30,11 +30,7 @@ describe('MCP-over-HTTP transport', () => {
 
   afterEach(async () => {
     await handle.stop();
-    try {
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      /* windows file locks */
-    }
+    removeDir(home);
   });
 
   it('POST /mcp tools/list returns the tool catalog', async () => {
@@ -141,11 +137,7 @@ describe('MCP-over-HTTP transport', () => {
       expect(done).toBe(false);
       const text = new TextDecoder().decode(value);
       expect(text).toContain(': ping');
-      try {
-        reader.cancel().catch(() => {});
-      } catch {
-        /* no-op */
-      }
+      await reader.cancel();
     } finally {
       ac.abort();
     }

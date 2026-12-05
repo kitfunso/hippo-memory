@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import type { ServerHandle } from '../../src/server.js';
@@ -26,11 +26,7 @@ describe('MCP-over-HTTP tenant context', () => {
 
   afterEach(async () => {
     await handle.stop();
-    try {
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      /* windows file locks */
-    }
+    removeDir(home);
   });
 
   it.skipIf(needsHippoDb('db'))('Bearer token for tenant alpha lands the memory under tenant_id=alpha', async () => {

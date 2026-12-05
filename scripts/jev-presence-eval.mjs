@@ -225,8 +225,8 @@ async function callJevOnce(body) {
     let json = null;
     try {
       json = JSON.parse(text);
-    } catch {
-      /* non-JSON error body */
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
     }
     if (res.status === 422) jevHttp.code422++;
     return { ok: res.ok, status: res.status, json, rawText: res.ok ? null : redact(text).slice(0, 2000) };
@@ -258,11 +258,14 @@ const cachePath = (id) => join(CACHE_DIR, `${id}.json`);
 async function getJevRaw(row) {
   const cp = cachePath(row.id);
   if (existsSync(cp)) {
+    const raw = readFileSync(cp, 'utf8');
+    let cached;
     try {
-      return { ...JSON.parse(readFileSync(cp, 'utf8')), fromCache: true };
-    } catch {
-      /* corrupt cache, refetch below */
+      cached = JSON.parse(raw);
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
     }
+    if (cached !== undefined) return { ...cached, fromCache: true };
   }
   const body = buildRequestBody(row.query, row.pool);
   if (!lintedOnce) {

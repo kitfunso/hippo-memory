@@ -264,7 +264,7 @@ async function main() {
   const sandbox = mkdtempSync(join(tmpdir(), 'hippo-rsi-demo-'));
   const cleanup = () => {
     if (existsSync(sandbox)) {
-      try { rmSync(sandbox, { recursive: true, force: true }); } catch { /* ignore */ }
+      try { rmSync(sandbox, { recursive: true, force: true }); } catch (err) { console.error(`rsi-demo: could not remove ${sandbox} (${err.message}).`); }
     }
   };
   process.on('exit', cleanup);

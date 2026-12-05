@@ -9,7 +9,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // Imported from the .mjs lint script; the CLI main is guarded so this import does
@@ -27,11 +28,7 @@ describe('check-graph-writes lint', () => {
       dir = mkdtempSync(join(tmpdir(), 'graph-lint-'));
     });
     afterEach(() => {
-      try {
-        rmSync(dir, { recursive: true, force: true });
-      } catch {
-        /* ignore */
-      }
+      removeDir(dir);
     });
 
     function file(name: string, body: string): void {

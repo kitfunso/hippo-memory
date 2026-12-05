@@ -3,7 +3,7 @@
 // through what a root builds from it.
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { calculateStrength, createMemory } from '../../src/entry/memory.js';
 import { Layer, type EmotionalValence, type MemoryEntry } from '../../src/base/memory/entry.js';
 import {
@@ -22,14 +22,6 @@ import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 // One instant for every entry age and strength call: two real-clock reads a pause apart moved a ratio past its tolerance.
 const NOW = new Date();
 const RATIO_ENV = 'HIPPO_LOSS_AVERSION_RATIO';
-
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 
 /** The strength options a root builds once HIPPO_LOSS_AVERSION_RATIO reads `raw`. */
 function underEnv(raw: string): StrengthModel {
@@ -146,7 +138,7 @@ describe('the CLI root reads the ratio into the store it builds', () => {
       await outcome(cliApiContext(root, 'default'), [entry.id], false);
       return readEntry(root, entry.id)!.strength;
     } finally {
-      safeRmSync(root);
+      removeDir(root);
     }
   }
 
@@ -165,7 +157,7 @@ describe('behavioral: env=0 ranking effect', () => {
     root = makeRoot('j5-behavioral');
   });
   afterEach(() => {
-    safeRmSync(root);
+    removeDir(root);
   });
 
   /** Recall's strength for the `negative` variant after seeding `valences` scored under `rules`. */
@@ -191,7 +183,7 @@ describe('behavioral: env=0 ranking effect', () => {
     try {
       expect(negStrength).toBeLessThan(await recalledNegative(root2, ['negative'], underEnv('1.0')));
     } finally {
-      safeRmSync(root2);
+      removeDir(root2);
     }
   });
 });

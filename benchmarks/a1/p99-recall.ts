@@ -170,8 +170,9 @@ function loadTier1Queries(): string[] {
         }
       }
     }
-  } catch {
-    // fall through to fallback
+  } catch (err) {
+    const missing = err instanceof Error && 'code' in err && err.code === 'ENOENT';
+    if (!missing) throw err;
   }
   if (queries.length === 0) {
     return [
