@@ -724,7 +724,7 @@
   "tests/learn/llm-route.test.ts": 220,
   "tests/learn/openai-chat-wire.test.ts": 2148,
   "tests/learn/rethrow-keeps-cause.test.ts": 261,
-  "tests/learn/run-watched-stderr-bound.test.ts": 528,
+  "tests/learn/run-watched-stderr-bound.process.test.ts": 528,
   "tests/learn/server-store-reads-on-readers.server.test.ts": 8731,
   "tests/longmemeval/harness-mmr-lambda.process.test.mjs": 6301,
   "tests/mcp/json-rpc-bytes.test.ts": 1021,

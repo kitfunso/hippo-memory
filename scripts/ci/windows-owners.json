@@ -152,7 +152,7 @@
     "reason": "junction"
   },
   {
-    "file": "tests/learn/run-watched-stderr-bound.test.ts",
+    "file": "tests/learn/run-watched-stderr-bound.process.test.ts",
     "reason": "process"
   },
   {
