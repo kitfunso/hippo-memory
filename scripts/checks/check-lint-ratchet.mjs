@@ -12,7 +12,7 @@ const BASELINE = '.oxlint-baseline.json';
 const OXLINT = 'node_modules/oxlint/bin/oxlint';
 const CATEGORIES = ['correctness', 'suspicious', 'pedantic', 'perf', 'style', 'restriction', 'nursery'];
 const DISABLE_REPORT = /^Unused (?:oxlint|eslint)-disable directive/;
-const DISABLE_DIRECTIVE = /(?:oxlint|eslint)-disable(?:-next-line|-line)?(?=[\s*]|$)(.*?)(?:\*\/|$)/g;
+const DIRECTIVE = /^\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?([\s\S]*?)(?:\*\/)?$/;
 
 function oxlintJson(...args) {
   const run = spawnSync(process.execPath, [OXLINT, ...args, '-f', 'json'], {
@@ -36,10 +36,8 @@ function directiveReport() {
 }
 
 function directiveNames(file, span) {
-  const line = readFileSync(file, 'utf8').split(/\r?\n/)[span.line - 1] ?? '';
-  const distance = (match) => Math.abs(match.index - (span.column - 1));
-  const [nearest] = [...line.matchAll(DISABLE_DIRECTIVE)].sort((a, b) => distance(a) - distance(b));
-  const names = (nearest?.[1] ?? '')
+  const comment = readFileSync(file).subarray(span.offset, span.offset + span.length).toString('utf8');
+  const names = (comment.match(DIRECTIVE)?.[1] ?? '')
     .split('--')[0]
     .split(',')
     .map((name) => name.trim())

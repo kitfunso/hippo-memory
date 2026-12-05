@@ -70,6 +70,17 @@ describe('check-lint-ratchet.mjs with no-swallowed-error', () => {
     expect(r.rose).toEqual([expect.stringMatching(/disable-directive\(anti-slop\/no-swallowed-error\): 0 -> 1$/)]);
   });
 
+  it('counts each rule a disable comment names, on every line of the comment', { timeout: 60_000 }, () => {
+    const r = ratchetOn(
+      'export function run(g: () => void): void {\n  try {\n    g();\n  } catch {} /* oxlint-disable-line no-control-regex,\n    anti-slop/no-swallowed-error */\n}\n',
+    );
+    expect(r.status, r.output).toBe(1);
+    expect(r.rose).toEqual([
+      expect.stringMatching(/disable-directive\(anti-slop\/no-swallowed-error\): 0 -> 1$/),
+      expect.stringMatching(/disable-directive\(no-control-regex\): 0 -> 1$/),
+    ]);
+  });
+
   it('passes when the catch rethrows with its cause', { timeout: 60_000 }, () => {
     const r = ratchetOn(
       "export function run(g: () => void): void {\n  try {\n    g();\n  } catch (err) {\n    throw new Error('run failed', { cause: err });\n  }\n}\n",
