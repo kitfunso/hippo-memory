@@ -11,7 +11,7 @@ import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { detectServer, type ServerInfo } from '../../src/surface/server/server-detect.js';
 import { boundPort } from '../_helpers/listen.js';
-import { waitFor } from '../_helpers/wait-for.js';
+import { tryWaitFor, waitFor } from '../_helpers/wait-for.js';
 import { ROUTED_CLI_ENV } from '../_helpers/routed-cli-env.js';
 import { makeStore } from '../_helpers/make-root.js';
 
@@ -76,19 +76,10 @@ async function startServer(workspace: string): Promise<SpawnedServer> {
   const stop = async (): Promise<void> => {
     if (child.exitCode !== null) return;
     child.kill('SIGTERM');
-    // Windows doesn't actually deliver SIGTERM; fall back to SIGKILL after a beat.
-    await waitFor(() => child.exitCode !== null, { timeoutMs: 3_000, intervalMs: 50 }).catch(() => undefined);
+    await tryWaitFor(() => child.exitCode !== null, { timeoutMs: 3_000, intervalMs: 50 });
     if (child.exitCode === null) child.kill('SIGKILL');
-    // Wait for the pidfile to be cleared OR for the process to be gone, then
-    // best-effort wipe so the next spawn starts clean.
-    await waitFor(() => !existsSync(pidfilePath), { timeoutMs: 2_000, intervalMs: 50 }).catch(() => undefined);
-    if (existsSync(pidfilePath)) {
-      try {
-        rmSync(pidfilePath);
-      } catch {
-        /* ignore */
-      }
-    }
+    await tryWaitFor(() => !existsSync(pidfilePath), { timeoutMs: 2_000, intervalMs: 50 });
+    if (existsSync(pidfilePath)) rmSync(pidfilePath, { force: true });
   };
 
   const [info] = ready;

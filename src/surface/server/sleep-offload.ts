@@ -166,10 +166,7 @@ const OWN_SLEEP_ROOM = 1;
 
 const ownRun = <R>(answer: Promise<R>): ChildRun<R> => ({
   answer,
-  ended: answer.then(
-    () => undefined,
-    () => undefined,
-  ),
+  ended: Promise.allSettled([answer]).then(() => undefined),
 });
 
 export interface SleepQueue {
@@ -239,11 +236,8 @@ function sleepLine(): SleepLine {
     }
     inLine += 1;
     const child = turn.then(start);
-    turn = child
-      .then(
-        (run) => run.ended,
-        () => undefined,
-      )
+    turn = Promise.allSettled([child.then((run) => run.ended)])
+      .then(() => undefined)
       .finally(() => {
         inLine -= 1;
       });

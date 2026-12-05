@@ -123,10 +123,8 @@ function readWalSizeMb(home: string): number | null {
   // between requests, so this often returns null. Kept for forward-compat
   // (long-lived connection mode would surface real WAL growth here).
   for (const candidate of [join(home, 'hippo.db-wal'), join(home, '.hippo', 'hippo.db-wal')]) {
-    try {
-      const s = statSync(candidate);
-      return s.size / 1024 / 1024;
-    } catch { /* keep trying */ }
+    const s = statSync(candidate, { throwIfNoEntry: false });
+    if (s) return s.size / 1024 / 1024;
   }
   return null;
 }
@@ -197,13 +195,16 @@ async function doRequest(
       const body = await res.text();
       let idCreated: string | undefined;
       if (res.ok) {
+        let parsed: { id?: string } | null = null;
         try {
           // SAFETY: `body` is the response from this soak test's own
           // `POST /v1/memories` call a few lines above — a local server we
           // control, not external/untrusted input.
-          const parsed = JSON.parse(body) as { id?: string };
-          if (parsed.id) idCreated = parsed.id;
-        } catch { /* ignore */ }
+          parsed = JSON.parse(body) as { id?: string } | null;
+        } catch (err) {
+          if (!(err instanceof SyntaxError)) throw err;
+        }
+        if (parsed?.id) idCreated = parsed.id;
       }
       return { ok: res.ok, latencyMs: performance.now() - t0, idCreated };
     } else {

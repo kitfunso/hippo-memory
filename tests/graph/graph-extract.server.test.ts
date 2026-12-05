@@ -32,6 +32,7 @@ import { deleteEntry, loadNeighborRelations, loadEntities, loadRelations } from 
 import { copyTree } from '../_helpers/copy-tree.js';
 import { saveCustomerNote, saveDecision, savePolicy, saveProjectBrief } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
@@ -138,11 +139,7 @@ describe('graph extraction (deterministic, from consolidated first-class objects
     home = makeRoot('graph-extract');
   });
   afterEach(() => {
-    try {
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      /* ignore */
-    }
+    removeDir(home);
   });
 
   it('extracts entities (4 types) + a supersedes relation; excludes closed; idempotent', async () => {

@@ -78,7 +78,8 @@ function* worktreeFiles(repo) {
     if (!CODE.has(extensionOf(path))) continue;
     try {
       yield { path, text: decode(readFileSync(`${repo}/${path}`)) };
-    } catch {
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
       continue;
     }
   }

@@ -6,9 +6,11 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { createHash } from 'node:crypto';
 import { importVault } from '../../src/entry/importers.js';
+import { ignoringCodes } from '../../src/base/util/expected-errors.js';
 import { remember } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { tmpDir, vaultDir, useVaultImport, writeNote, opts, archivedRows } from '../_helpers/importers-vault.js';
@@ -172,17 +174,9 @@ describe('importVault (u) — importing the store path preserves existing vault 
       try {
         fs.unlinkSync(link);
       } catch {
-        try {
-          fs.rmdirSync(link);
-        } catch {
-          /* link already gone */
-        }
+        ignoringCodes(['ENOENT'], () => fs.rmdirSync(link));
       }
-      try {
-        fs.rmdirSync(linkParent);
-      } catch {
-        /* leave the empty temp dir for the OS to reap */
-      }
+      removeDir(linkParent);
     }
   });
 });
@@ -244,11 +238,7 @@ describe('importVault (w) — nested non-dot store skipped under an aliased hipp
       try {
         fs.unlinkSync(hippoAlias);
       } catch {
-        try {
-          fs.rmdirSync(hippoAlias);
-        } catch {
-          /* link already gone */
-        }
+        ignoringCodes(['ENOENT'], () => fs.rmdirSync(hippoAlias));
       }
     }
   });

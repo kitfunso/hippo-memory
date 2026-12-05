@@ -400,8 +400,8 @@ describe('project write gate', () => {
       try {
         // SAFETY: the case under test is a JS gate writing to a frozen argument.
         (c.actor as { subject: string }).subject = 'hijacked';
-      } catch {
-        // A frozen actor throws in strict mode; either way the request's actor stays.
+      } catch (err) {
+        expect(err).toBeInstanceOf(TypeError);
       }
       try {
         // SAFETY: the case under test is a JS gate pushing into the actor's scopes.

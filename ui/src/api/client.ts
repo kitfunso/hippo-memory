@@ -59,14 +59,22 @@ interface ErrorBody {
 }
 
 async function failure(response: Response, path: string): Promise<ApiError> {
+  const status = `${response.status} ${response.statusText}: ${path}`;
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (err) {
+    if (err instanceof DOMException && isAbort(err)) throw err;
+    return new ApiError(response.status, `${status} (error body unreadable: ${String(err)})`);
+  }
   let detail = "";
   try {
-    const body: ErrorBody = await response.json();
-    detail = body.error ?? body.message ?? "";
-  } catch {
-    detail = "";
+    const body: ErrorBody | null = JSON.parse(text);
+    detail = body?.error ?? body?.message ?? "";
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
   }
-  return new ApiError(response.status, detail || `${response.status} ${response.statusText}: ${path}`);
+  return new ApiError(response.status, detail || status);
 }
 
 async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {

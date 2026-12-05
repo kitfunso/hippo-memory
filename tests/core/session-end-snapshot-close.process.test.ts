@@ -8,6 +8,7 @@ import { getHippoRoot } from '../../src/host/project-identity.js';
 import { hippoRun } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { loadActiveTaskSnapshot, loadLatestHandoff, saveActiveTaskSnapshot } from '../_helpers/root-forms.js';
+import { removeDirOfWorker } from '../_helpers/remove-dir.js';
 
 // DF1 (docs/plans/2026-08-23-df1-snapshot-lifecycle.md) T3 test 6:
 // session-end wiring. `handleSessionEnd` extracts `payload.session_id` from the
@@ -34,17 +35,6 @@ function runHippo(args: string[], cwd: string, env: NodeJS.ProcessEnv, input?: s
 function initHippo(cwd: string, env: NodeJS.ProcessEnv): void {
   const result = runHippo(['init', '--no-hooks', '--no-schedule', '--no-learn'], cwd, env);
   expect(result.status).toBe(0);
-}
-
-// The detached session-end worker can still hold a brief Windows lock on the
-// SQLite WAL/shm files after our poll condition is satisfied (same class of
-// issue as tests/store/github-rollback-guard-and-deletion-atomicity.test.ts's safeRmSync). Best-effort.
-function safeRmSync(p: string): void {
-  try {
-    fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  } catch {
-    // best-effort cleanup only — a leftover scratch tmpdir is harmless.
-  }
 }
 
 // The detached worker is a real process: a throw while it holds the WAL lock counts as "not yet", and the bound is generous under load.
@@ -89,7 +79,7 @@ describe('6. session-end wiring: --session-id argv + worker close', () => {
   });
 
   afterEach(() => {
-    safeRmSync(dir);
+    removeDirOfWorker(dir);
   });
 
   it("payload session_id is threaded through to the worker, which closes that session's own active snapshot", async () => {
