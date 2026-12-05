@@ -309,7 +309,7 @@ function expected(c: Case, order: readonly Event[]): Expected {
       if (c.leftBy === 'a client gone') return { counted: false, answer: 'client' };
       return { counted: false, answer: c.queued ? 'busy' : 'late' };
     }
-    if (event === 'client') leftEarly = true;
+    if (event === 'client') leftEarly = c.leftBy === 'a client gone';
     if (event === 'reply' && c.queued) {
       return pastDeadline ? { counted: true, answer: 'busy' } : { counted: false, answer: 'value' };
     }
@@ -546,6 +546,31 @@ describe('a store call refused on arrival', () => {
     lane.release();
     await lane.blocker;
     expect((await queued).ok).toBe(true);
+  });
+});
+
+describe('a client that leaves with one read running and one read queued', () => {
+  it('stops the running read once and never sends the queued read to a new worker', async () => {
+    const root = newRoot();
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
+    cleanups.push(() => executor.close());
+    const lock = await lockStoreFile(root, executor);
+    const replaced = workerCounts.workersReplaced;
+    const infos = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+    const client = new AbortController();
+    const read = () =>
+      settled(executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: client.signal }));
+    const running = read();
+    const queued = read();
+    expect(executor.liveThreads()).toBe(1);
+    const reason = new ClientGoneError('the client left');
+    client.abort(reason);
+    const [first, second] = await Promise.all([running, queued]);
+    lock.release();
+    expect(first.ok ? undefined : first.error).toBe(reason);
+    expect(second.ok ? undefined : second.error).toBe(reason);
+    expect(workerCounts.workersReplaced - replaced).toBe(1);
+    expect(infos.mock.calls.filter(([message]) => message.includes('because its request ended'))).toHaveLength(1);
   });
 });
 

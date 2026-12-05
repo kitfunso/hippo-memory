@@ -181,11 +181,20 @@ function pastDeadline(deadlineAt: number | undefined): boolean {
   return deadlineAt !== undefined && deadlineAt <= Date.now();
 }
 
-function leftError(signal: AbortSignal, mode: OpMode, queued: boolean): Error {
+function endedByDeadline(signal: AbortSignal): boolean {
   const { reason } = signal;
-  if (reason instanceof DeadlineError || reason instanceof DeadlineExceededError) {
+  return reason instanceof DeadlineError || reason instanceof DeadlineExceededError;
+}
+
+function endsUnrun(pending: Pending): boolean {
+  return pastDeadline(pending.deadlineAt) || pending.signal?.aborted === true;
+}
+
+function leftError(signal: AbortSignal, mode: OpMode, queued: boolean): Error {
+  if (endedByDeadline(signal)) {
     return queued ? new StoreBusyError(EXPIRED_WAITING) : new DeadlineExceededError(READ_LATE);
   }
+  const { reason } = signal;
   if (reason instanceof Error) return reason;
   return new Error(mode === 'read' ? READ_ABANDONED : WRITE_ABANDONED);
 }
@@ -400,7 +409,7 @@ class WorkerPool implements SqliteExecutor {
       this.#expire(lane, pending);
       return;
     }
-    pending.leftEarly = true;
+    pending.leftEarly = !endedByDeadline(signal);
     const place = lane.queue.indexOf(pending);
     if (place >= 0) {
       lane.queue.splice(place, 1);
@@ -572,12 +581,10 @@ class WorkerPool implements SqliteExecutor {
     // Setup comes first: a reader sent a job before it would open a store whose setup it cannot
     // write.
     if (lane.mode === 'read' && this.#setup !== 'done') return;
-    for (
-      let head = lane.queue[0];
-      head !== undefined && pastDeadline(head.deadlineAt);
-      head = lane.queue[0]
-    ) {
-      this.#expire(lane, head);
+    for (let head = lane.queue[0]; head !== undefined && endsUnrun(head); head = lane.queue[0]) {
+      const { signal } = head;
+      if (signal?.aborted) this.#abandon(lane, head, signal);
+      else this.#expire(lane, head);
     }
     const next = lane.queue.shift();
     if (next === undefined) return;
