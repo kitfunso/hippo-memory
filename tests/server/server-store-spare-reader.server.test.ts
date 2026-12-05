@@ -5,7 +5,15 @@ import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js'
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import type { ObjectByKind } from '../../src/base/records/object-types.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
-import { cleanups, holdWholeFile, holdWholeFileWhenFree, newRoot, undoAll } from '../_helpers/store-worker-server.js';
+import {
+  cleanups,
+  holdWholeFile,
+  holdWholeFileWhenFree,
+  jobStarts,
+  lockStoreFile,
+  newRoot,
+  undoAll,
+} from '../_helpers/store-worker-server.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -387,6 +395,41 @@ describe('a running read whose request ends', () => {
       release();
       tracker.restore();
       await waitingSettled;
+    }
+  });
+});
+
+describe('a read whose request ends before its new reader thread has started it', () => {
+  it('drops the read unrun and keeps the thread, which starts the next read while the store is still locked', async () => {
+    const root = newRoot('spare-reader-unstarted');
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
+    cleanups.push(() => executor.close());
+    const lock = await lockStoreFile(root, executor);
+    let locked = true;
+    const release = (): void => {
+      if (!locked) return;
+      locked = false;
+      lock.release();
+    };
+    const list = (signal?: AbortSignal): Promise<ObjectByKind['decision'][]> =>
+      executor.call('objects.listObjects', ONE_DECISION, { mode: 'pinned-read', requestId: undefined, signal });
+    const jobs = jobStarts();
+    try {
+      const replacedBefore = workerCounts.workersReplaced;
+      const ended = new AbortController();
+      const read = list(ended.signal);
+      ended.abort(new Error('the ledger budget ran out'));
+      await expect(read).rejects.toThrow('the ledger budget ran out');
+      const next = list();
+      await jobs.started(() => true, 'the kept thread started the next read');
+      expect(jobs.posted).toHaveLength(2);
+      expect(executor.liveThreads()).toBe(1);
+      release();
+      await expect(next).resolves.toEqual([]);
+      expect(workerCounts.workersReplaced).toBe(replacedBefore);
+    } finally {
+      jobs.restore();
+      release();
     }
   });
 });

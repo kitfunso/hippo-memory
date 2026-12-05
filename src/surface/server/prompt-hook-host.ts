@@ -7,6 +7,7 @@ import type { SerialQueues } from '../../base/util/serial-queue.js';
 export interface PromptHookHost {
   readonly storeDir: string;
   readonly globalRoot: string;
+  readonly limits: RequestLimits;
   readonly storesAt: (root: string, limits?: RequestLimits) => HookStores;
   readonly setUp: (root: string) => Promise<void>;
   readonly host: Host;

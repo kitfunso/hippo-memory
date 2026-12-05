@@ -31,6 +31,7 @@ import {
   gatedStore,
   holdWholeFile,
   holdWholeFileWhenFree,
+  jobStarts,
   newRoot,
   onDb,
   patientStore,
@@ -61,7 +62,8 @@ function onWorkersWithBudgetedLedger(root: string): Context {
   const ctx = apiCtx(root);
   const { reach } = ctx;
   if (reach?.ledger === undefined) throw new Error('the store has no ledger');
-  const ledger = budgetedLedger({ books: store.ledger, reads: store.ledger }, new StoreRuntime(), false);
+  const reads = (budget: AbortSignal) => storeForRequest(store, { signal: budget }).ledger;
+  const ledger = budgetedLedger({ books: store.ledger, reads }, new StoreRuntime(), false);
   return { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
 }
 
@@ -418,13 +420,15 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       dedupe: false,
       sessionTurns,
     };
+    const jobs = jobStarts();
     const pending = claudeHookTurn(ctx, turn);
     const settled = Promise.allSettled([pending]);
     try {
       await pins.gate.entered;
-      await waitFor(() => held.executor.liveThreads() === 1, {
-        what: 'a recall read on the held store worker',
-      });
+      await jobs.started(
+        (job) => job.op === 'contextReads.ambientCandidates' && isRecallAmbient(job.args),
+        'the held store worker started the recall read',
+      );
       const replaced = workerCounts.workersReplaced;
       execOn(pins.root, 'DROP TABLE memories');
       pins.gate.release();
@@ -437,6 +441,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         what: 'the stopped reader exited once the lock was released',
       });
     } finally {
+      jobs.restore();
       unlock();
       await pins.gate.finish();
       await settled;
@@ -576,6 +581,27 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       },
     });
     expect(text).toContain(RECALL_HEADING);
+  });
+
+  it('stops a stalled ledger read at its budget while the store is held, so the default dedupe path answers 504 deadline_exceeded', async () => {
+    vi.stubEnv('HIPPO_LOG', 'info');
+    const { postPrompt, release } = await promptRoute('hook-route-r71');
+    const stderr = captureStderr();
+    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
+    try {
+      const res = await postPrompt('s-route-r71');
+      expect(res.status).toBe(504);
+      expect(await res.json()).toMatchObject({
+        error: expect.stringContaining('the store did not answer the read'),
+        code: 'deadline_exceeded',
+      });
+      expect(
+        stderr.filter((line) => line.includes('prompt hook ledger read stopped: it ran past its budget')),
+      ).toHaveLength(1);
+    } finally {
+      vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+      release();
+    }
   });
 
   it.each([

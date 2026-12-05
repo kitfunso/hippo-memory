@@ -444,6 +444,7 @@ function promptHookOf(
   return {
     storeDir: runtime.storeDir,
     globalRoot: runtime.globalRoot,
+    limits: {},
     storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
     setUp: runtime.hookSetUp,
     host: runtime.host,
@@ -502,6 +503,7 @@ function servedFor(
     signal: limits.signal,
     promptHook: {
       ...served.promptHook,
+      limits,
       storesAt: (root, given = limits) => runtime.hookStores(root, given, session),
     },
   };

@@ -1,5 +1,6 @@
 // A real server on a real store, on store workers or in process, for the tests that compare the two.
 import { vi } from 'vitest';
+import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +19,8 @@ import { handlesOf } from './env-global-opens.js';
 import { createSqliteExecutor, workerSqliteStore } from './env-global-workers.js';
 import { sqliteStoreOn } from '../../src/store/sqlite/store.js';
 import { makeRoot } from './make-root.js';
+import { waitFor } from './wait-for.js';
+import { JOB_CLAIM, type Job } from '../../src/store/sqlite/runtime/worker-ops.js';
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
@@ -310,4 +313,25 @@ export function mirrorFiles(root: string): string[] {
     (name) => name.endsWith('.md') || name.endsWith('stats.json'),
   );
   return names.map((name) => scrub(`${name}\n${readFileSync(join(root, name), 'utf8')}`)).sort();
+}
+
+export function jobStarts() {
+  const posted: Job[] = [];
+  const realPostMessage = Worker.prototype.postMessage;
+  const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
+  postSpy.mockImplementation((value: Job | 'stop', transferList) => {
+    const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
+    if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
+    if (value !== 'stop') posted.push(value);
+    realPostMessage.call(target, value, transferList);
+  });
+  const startedNow = (match: (job: Job) => boolean): boolean => {
+    const job = posted.filter(match).at(-1);
+    return job?.startClaim !== undefined && Atomics.load(new Int32Array(job.startClaim), 0) === JOB_CLAIM.started;
+  };
+  return {
+    posted,
+    started: (match: (job: Job) => boolean, what: string) => waitFor(() => startedNow(match), { what }),
+    restore: () => postSpy.mockRestore(),
+  };
 }

@@ -23,6 +23,7 @@ import {
   type Reply,
   STORE_SETUP_OP,
   type WorkerInit,
+  JOB_CLAIM,
 } from './worker-ops.js';
 import { globalRootIn } from '../../../host/agent-homes.js';
 
@@ -120,6 +121,7 @@ interface Pending {
   answered: boolean;
   deadlineSeen: boolean;
   leftEarly: boolean;
+  startClaim: Int32Array | undefined;
 }
 
 /** One thread and the calls waiting for it; at most one job is on the thread at a time. */
@@ -306,6 +308,7 @@ class WorkerPool implements SqliteExecutor {
         answered: false,
         deadlineSeen: false,
         leftEarly: false,
+        startClaim: undefined,
       };
       this.#watch(lane, pending);
       lane.queue.push(pending);
@@ -353,6 +356,7 @@ class WorkerPool implements SqliteExecutor {
       answered: false,
       deadlineSeen: false,
       leftEarly: false,
+      startClaim: undefined,
     };
     this.#writer.queue.unshift(pending);
     this.#pump(this.#writer);
@@ -424,10 +428,23 @@ class WorkerPool implements SqliteExecutor {
     ) {
       return;
     }
+    if (this.#dropUnstarted(lane, lane.worker, pending, signal)) return;
     log.info(`the store's read worker stopped '${pending.job.op}' because its request ended`, {
       requestId: pending.job.requestId,
     });
     this.#stopReader(lane, lane.worker, pending, leftError(signal, lane.mode, false));
+  }
+
+  #dropUnstarted(lane: Lane, worker: Worker, pending: Pending, signal: AbortSignal): boolean {
+    const claim = pending.startClaim;
+    const { waiting, dropped } = JOB_CLAIM;
+    if (claim === undefined || Atomics.compareExchange(claim, 0, waiting, dropped) !== waiting) {
+      return false;
+    }
+    finish(pending, () => pending.fail(leftError(signal, lane.mode, false)));
+    this.#idle(lane, worker);
+    if (!this.#closed) this.#pump(lane);
+    return true;
   }
 
   #warnPastDeadline(lane: Lane, pending: Pending): void {
@@ -581,31 +598,40 @@ class WorkerPool implements SqliteExecutor {
     // Setup comes first: a reader sent a job before it would open a store whose setup it cannot
     // write.
     if (lane.mode === 'read' && this.#setup !== 'done') return;
-    for (let head = lane.queue[0]; head !== undefined && endsUnrun(head); head = lane.queue[0]) {
-      const { signal } = head;
-      if (signal?.aborted) this.#abandon(lane, head, signal);
-      else this.#expire(lane, head);
-    }
-    const next = lane.queue.shift();
-    if (next === undefined) return;
+    this.#endUnrunHeads(lane);
+    if (lane.queue.length === 0) return;
     // Started by the first call and never at boot, so a server that only answers /health opens no
     // thread. Outside that call's request scope, or the thread's listeners would log every later
     // event under its request id.
     lane.worker ??= requestScopes.exit(() => this.#start(lane));
+    const walPages = autoCheckpointPages(getHippoDbPath(this.#hippoRoot), this.#runtime);
+    this.#endUnrunHeads(lane);
+    const next = lane.queue.shift();
+    if (next === undefined) {
+      this.#idle(lane, lane.worker);
+      return;
+    }
     clearTimeout(lane.idleTimer);
     lane.running = next;
     // An idle thread never keeps the process alive; one with a call in flight does.
     lane.worker.ref();
+    const startClaim = lane.mode === 'read' ? new SharedArrayBuffer(4) : undefined;
+    next.startClaim = startClaim && new Int32Array(startClaim);
     try {
-      lane.worker.postMessage({
-        ...next.job,
-        walPages: autoCheckpointPages(getHippoDbPath(this.#hippoRoot), this.#runtime),
-      } satisfies Job);
+      lane.worker.postMessage({ ...next.job, walPages, startClaim } satisfies Job);
     } catch (err) {
       // Arguments that cannot be copied to the thread fail this call alone.
       this.#idle(lane, lane.worker);
       finish(next, () => next.fail(err instanceof Error ? err : new Error(errorMessage(err))));
       this.#pump(lane);
+    }
+  }
+
+  #endUnrunHeads(lane: Lane): void {
+    for (let head = lane.queue[0]; head !== undefined && endsUnrun(head); head = lane.queue[0]) {
+      const { signal } = head;
+      if (signal?.aborted) this.#abandon(lane, head, signal);
+      else this.#expire(lane, head);
     }
   }
 

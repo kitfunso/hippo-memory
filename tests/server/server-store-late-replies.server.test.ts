@@ -7,6 +7,7 @@ import { predictionMirror } from '../../src/base/records/prediction.js';
 import { DeadlineError } from '../../src/base/util/deadline.js';
 import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath, type DatabaseSyncLike } from '../../src/db/index.js';
+import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
@@ -16,6 +17,7 @@ import {
   cleanups,
   holdWholeFile,
   holdWriteLock,
+  jobStarts,
   lockStoreFile,
   onDb,
   undoAll,
@@ -560,9 +562,12 @@ describe('a client that leaves with one read running and one read queued', () =>
     const client = new AbortController();
     const read = () =>
       settled(executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: client.signal }));
+    const jobs = jobStarts();
     const running = read();
     const queued = read();
     expect(executor.liveThreads()).toBe(1);
+    await jobs.started((job) => job.op === READ_OP, 'the reader thread started the running read');
+    jobs.restore();
     const reason = new ClientGoneError('the client left');
     client.abort(reason);
     const [first, second] = await Promise.all([running, queued]);
@@ -599,5 +604,29 @@ describe('a deadline timer that fires before the clock reaches the deadline', ()
     expect(result.ok ? undefined : result.error).toBeInstanceOf(StoreBusyError);
     expect(workerCounts.jobsExpired - before).toBe(1);
     expect(saved(root, 'early timer')).toBe(false);
+  });
+});
+
+describe('a deadline that passes while the executor gets a queued call ready to send', () => {
+  it('drops the write unrun when its deadline passes before the worker gets it', async () => {
+    const root = newRoot();
+    const runtime = new StoreRuntime();
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, writeGraceMs: LONG_WAIT_MS, runtime });
+    cleanups.push(() => executor.close());
+    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
+    const before = workerCounts.jobsExpired;
+    const deadlineAt = Date.now() + DEADLINE_AHEAD_MS;
+    const clock = shiftableClock();
+    const real = runtime.checkpointsInBackground.bind(runtime);
+    vi.spyOn(runtime, 'checkpointsInBackground').mockImplementationOnce((key) => {
+      clock.passDeadline();
+      return real(key);
+    });
+    const result = await settled(
+      executor.call(SAVE_OP, saveArgs('late while sent'), { mode: 'write', requestId: undefined, deadlineAt }),
+    );
+    expect(result.ok ? undefined : result.error).toBeInstanceOf(StoreBusyError);
+    expect(workerCounts.jobsExpired - before).toBe(1);
+    expect(saved(root, 'late while sent')).toBe(false);
   });
 });

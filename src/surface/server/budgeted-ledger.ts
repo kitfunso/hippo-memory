@@ -7,16 +7,29 @@ import type { DetachedWork } from '../../domain/search/detached-work.js';
 
 const LEDGER_BUDGET_MS = 150;
 
+class LedgerBudgetSpent extends Error {
+  constructor(what: string) {
+    super(`the ledger ${what} ran past its ${LEDGER_BUDGET_MS} ms budget`);
+    this.name = 'LedgerBudgetSpent';
+  }
+}
+
 function within<T>(
-  call: Promise<T>,
+  run: (budget: AbortSignal) => Promise<T>,
   fallback: T,
   what: string,
   detached: DetachedWork,
 ): Promise<T> {
-  const settled = call.catch((err) => {
+  const budget = new AbortController();
+  const settled = run(budget.signal).catch((err) => {
     if (err instanceof ClientGoneError) {
       log.trail(
         `prompt hook ledger ${what} stopped: its client closed the connection`,
+        errorClassFields(err),
+      );
+    } else if (err instanceof LedgerBudgetSpent) {
+      log.trail(
+        `prompt hook ledger ${what} stopped: it ran past its budget`,
         errorClassFields(err),
       );
     } else {
@@ -27,7 +40,10 @@ function within<T>(
   detached.detach(settled);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback), LEDGER_BUDGET_MS);
+    timer = setTimeout(() => {
+      budget.abort(new LedgerBudgetSpent(what));
+      resolve(fallback);
+    }, LEDGER_BUDGET_MS);
     timer.unref();
   });
   return Promise.race([settled, late]).finally(() => clearTimeout(timer));
@@ -35,21 +51,22 @@ function within<T>(
 
 export interface HookLedgers {
   readonly books: Ledger;
-  readonly reads: Ledger;
+  readonly reads: (budget: AbortSignal) => Ledger;
 }
 
 const UNREAD_ARM: PilotArm = 'holdout';
 
 function storedArm(
-  reads: Ledger,
+  reads: HookLedgers['reads'],
   args: Parameters<Ledger['pilotArm']>,
   detached: DetachedWork,
 ): Promise<PilotArm | undefined> {
   const [tenantId, sessionId, rateBp, opts] = args;
-  const read: Promise<PilotArm | undefined> = reads.pilotArm(tenantId, sessionId, rateBp, {
-    ...opts,
-    write: false,
-  });
+  const read = (budget: AbortSignal): Promise<PilotArm | undefined> =>
+    reads(budget).pilotArm(tenantId, sessionId, rateBp, {
+      ...opts,
+      write: false,
+    });
   return within(read, undefined, 'arm read', detached);
 }
 
@@ -59,9 +76,14 @@ export function budgetedLedger(
   readOnly: boolean,
 ): TimedLedger {
   const lastSentInTime: TimedLedger['lastSentInTime'] = (tenantId, sessionId, surface) =>
-    within(reads.lastSent(tenantId, sessionId, surface), undefined, 'read', detached);
+    within(
+      (budget) => reads(budget).lastSent(tenantId, sessionId, surface),
+      undefined,
+      'read',
+      detached,
+    );
   return {
-    recordTurn: (turn) => within(books.recordTurn(turn), undefined, 'write', detached),
+    recordTurn: (turn) => within(() => books.recordTurn(turn), undefined, 'write', detached),
     lastSent: async (tenantId, sessionId, surface) =>
       (await lastSentInTime(tenantId, sessionId, surface)) ?? null,
     lastSentInTime,
@@ -69,7 +91,7 @@ export function budgetedLedger(
       const stored = await storedArm(reads, args, detached);
       if (stored === undefined) return UNREAD_ARM;
       if (readOnly || !args[3].write) return stored;
-      return within(books.pilotArm(...args), stored, 'arm', detached);
+      return within(() => books.pilotArm(...args), stored, 'arm', detached);
     },
     replaceRereads: (tenantId, sessionId, calls) =>
       books.replaceRereads(tenantId, sessionId, calls),

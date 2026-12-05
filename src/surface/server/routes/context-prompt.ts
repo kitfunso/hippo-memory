@@ -151,7 +151,11 @@ function hookContexts({
     const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
     const ledger = {
       ledger: budgetedLedger(
-        { books: books.ledger, reads: reader.ledger },
+        {
+          books: books.ledger,
+          reads: (budget) =>
+            readerAt(target.root, withBudget(limits ?? promptHook.limits, budget)).ledger,
+        },
         opts.detached,
         readOnly,
       ),
@@ -167,6 +171,11 @@ function hookContexts({
       reach: contextReach(reach, configAt, caller.infra.embedderFor, ledger),
     };
   };
+}
+
+function withBudget(limits: RequestLimits, budget: AbortSignal): RequestLimits {
+  const signal = limits.signal === undefined ? budget : AbortSignal.any([limits.signal, budget]);
+  return { ...limits, signal };
 }
 
 function reboundReach(
