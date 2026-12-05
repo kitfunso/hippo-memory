@@ -385,5 +385,14 @@
     "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
     "failure": "] to deeply equal []",
     "build": "none"
+  },
+  {
+    "id": "DI-0005",
+    "patch": "tests/property/plants/DI-0005.patch",
+    "files": [".github/workflows/token-eval-hooks-windows.yml"],
+    "owner": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
+    "assertion": "starts on every change: no paths or paths-ignore filter under pull_request or push",
+    "failure": "token-eval-hooks-windows.yml pull_request: expected [ 'paths-ignore' ] to deeply equal []",
+    "build": "none"
   }
 ]

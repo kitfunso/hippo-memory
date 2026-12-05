@@ -54,7 +54,6 @@ const others = Object.keys(jobs).filter((id) => id !== 'ci-ok');
 const allPass = Object.fromEntries(JOBS.map((id) => [id, { result: 'success' }]));
 const prNeeds = {
   ...allPass,
-  paths: { result: 'success', outputs: { retrieval: 'true' } },
   'node-floor': { result: 'skipped' },
   suite: { result: 'skipped' },
 };
@@ -69,7 +68,6 @@ const PR_RUN: RunJob[] = [
   ['hermes-provider (ubuntu-latest, 3.14)', 'success'],
   ['ui', 'success'],
   ['windows-pr', 'success'],
-  ['paths', 'success'],
   ['test (6)', 'success'],
   ['test (2)', 'success'],
   ['test (5)', 'success'],
@@ -217,7 +215,7 @@ describe('ci-ok job', () => {
     expect(LEGS.pull_request).toEqual(certain(graph.pull_request['ci.yml']));
     expect(LEGS.other).toEqual(certain(graph.push_master['ci.yml']));
     expect(LEGS.other).toEqual(certain(graph.workflow_call['ci.yml']));
-    expect(SKIPPABLE).toEqual({ pull_request: ['micro-eval', 'node-floor', 'suite'], other: ['windows-pr'] });
+    expect(SKIPPABLE).toEqual({ pull_request: ['node-floor', 'suite'], other: ['windows-pr'] });
   });
 });
 
@@ -262,26 +260,8 @@ describe('gateProblems', () => {
   });
 
   it('passes the skips each event permits', () => {
-    const pr = {
-      ...prNeeds,
-      paths: { result: 'success', outputs: { retrieval: 'false' } },
-      'micro-eval': { result: 'skipped' },
-    };
-    expect(gateProblems(pr, 'pull_request')).toEqual([]);
+    expect(gateProblems(prNeeds, 'pull_request')).toEqual([]);
     expect(gateProblems({ ...allPass, 'windows-pr': { result: 'skipped' } }, 'schedule')).toEqual([]);
-  });
-
-  it('permits a skipped micro-eval only when paths succeeded and found no retrieval change', () => {
-    const skipped = { 'micro-eval': { result: 'skipped' } };
-    const microEval = "micro-eval ended skipped; open that job's log";
-    expect(gateProblems({ ...prNeeds, ...skipped }, 'pull_request')).toEqual([microEval]);
-    expect(gateProblems({ ...prNeeds, ...skipped, paths: { result: 'success' } }, 'pull_request')).toEqual([microEval]);
-    expect(
-      gateProblems(
-        { ...prNeeds, ...skipped, paths: { result: 'failure', outputs: { retrieval: 'false' } } },
-        'pull_request',
-      ),
-    ).toEqual(["paths ended failure; open that job's log", microEval]);
   });
 
   it('fails a failed, cancelled, unknown or missing result', () => {
@@ -309,6 +289,9 @@ describe('gateProblems', () => {
     ]);
     expect(gateProblems({ ...allPass, 'windows-pr': { result: 'skipped' } }, 'pull_request')).toEqual([
       "windows-pr ended skipped; open that job's log",
+    ]);
+    expect(gateProblems({ ...prNeeds, 'micro-eval': { result: 'skipped' } }, 'pull_request')).toEqual([
+      "micro-eval ended skipped; open that job's log",
     ]);
   });
 
@@ -361,10 +344,15 @@ describe('legProblems', () => {
   });
 
   it('fails a conditional job that NEEDS calls a success when the run does not list it', () => {
-    const run = PR_RUN.filter((job) => job.name !== 'micro-eval');
-    expect(legProblems(run, prNeeds, 'pull_request')).toEqual([
-      'micro-eval has no job in the job list of this run; name each of its jobs micro-eval or micro-eval (...)',
+    const run = PR_RUN.filter((job) => job.name !== 'node-floor');
+    expect(legProblems(run, { ...prNeeds, 'node-floor': { result: 'success' } }, 'pull_request')).toEqual([
+      'node-floor has no job in the job list of this run; name each of its jobs node-floor or node-floor (...)',
     ]);
+  });
+
+  it('fails a PR run that does not list the micro-eval, since every PR runs it', () => {
+    const run = PR_RUN.filter((job) => job.name !== 'micro-eval');
+    expect(legProblems(run, prNeeds, 'pull_request')).toEqual(['micro-eval is missing from the job list of this run']);
   });
 
   it('reads only the jobs of its own workflow when a caller prefixes the names', () => {
@@ -377,10 +365,10 @@ describe('legProblems', () => {
   });
 
   it('permits a skipped leg only where the event permits the skip', () => {
-    const skipped = withLeg(PR_RUN, 'micro-eval', 'skipped');
-    const noRetrieval = { ...prNeeds, paths: { result: 'success', outputs: { retrieval: 'false' } } };
-    expect(legProblems(skipped, noRetrieval, 'pull_request')).toEqual([]);
-    expect(legProblems(skipped, prNeeds, 'pull_request')).toEqual(["micro-eval ended skipped; open that job's log"]);
+    expect(legProblems(withLeg(PR_RUN, 'node-floor', 'skipped'), prNeeds, 'pull_request')).toEqual([]);
+    expect(legProblems(withLeg(PR_RUN, 'micro-eval', 'skipped'), prNeeds, 'pull_request')).toEqual([
+      "micro-eval ended skipped; open that job's log",
+    ]);
     expect(legProblems(withLeg(pushRun, 'suite (macos-latest, 1/3)', 'skipped'), pushNeeds, 'push')).toEqual([
       "suite (macos-latest, 1/3) ended skipped; open that job's log",
     ]);

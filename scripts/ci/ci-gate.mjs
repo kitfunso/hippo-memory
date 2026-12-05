@@ -9,7 +9,6 @@ export const JOBS = [
   'open-core',
   'server-json',
   'port-only',
-  'paths',
   'micro-eval',
   'node-floor',
   'suite',
@@ -30,11 +29,7 @@ export const SKIPPABLE = Object.fromEntries(
 
 const judged = (needs) => [...new Set([...JOBS, ...Object.keys(needs)])];
 
-function skipAllowed(id, needs, eventName) {
-  if (!SKIPPABLE[eventKey(eventName)].includes(id)) return false;
-  if (eventName !== 'pull_request' || id !== 'micro-eval') return true;
-  return needs.paths?.result === 'success' && needs.paths?.outputs?.retrieval === 'false';
-}
+const skipAllowed = (id, eventName) => SKIPPABLE[eventKey(eventName)].includes(id);
 
 export function gateProblems(needs, eventName) {
   if (Object.keys(needs).length === 0) {
@@ -47,7 +42,7 @@ export function gateProblems(needs, eventName) {
     .filter((id) => Object.hasOwn(needs, id))
     .filter((id) => {
       const result = needs[id]?.result;
-      return result !== 'success' && !(result === 'skipped' && skipAllowed(id, needs, eventName));
+      return result !== 'success' && !(result === 'skipped' && skipAllowed(id, eventName));
     })
     .map((id) => `${id} ended ${needs[id]?.result ?? 'with no result'}; open that job's log`);
   return [...missing, ...ended];
@@ -72,7 +67,7 @@ export function legProblems(runJobs, needs, eventName) {
     }
     for (const leg of legs) {
       if (leg.conclusion === 'success') continue;
-      if (leg.conclusion === 'skipped' && skipAllowed(id, needs, eventName)) continue;
+      if (leg.conclusion === 'skipped' && skipAllowed(id, eventName)) continue;
       problems.push(`${leg.name} ended ${leg.conclusion ?? 'with no conclusion'}; open that job's log`);
     }
   }

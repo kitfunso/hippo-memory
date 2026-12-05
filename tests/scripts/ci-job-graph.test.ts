@@ -26,14 +26,13 @@ const STEADY = [
   'open-core',
   'server-json',
   'port-only',
-  'paths',
 ];
 const TAIL = ['ui', 'python'];
 const WIN_HERMES = 'hermes-provider (windows-latest, 3.14)';
 const HERMES_LINUX = ['hermes-provider (ubuntu-latest, 3.11)', 'hermes-provider (ubuntu-latest, 3.14)'];
 const FLOOR = ['node-floor (1)', 'node-floor (2)', 'node-floor (3)'];
 const SUITE = ['windows-latest', 'macos-latest'].flatMap((os) => [1, 2, 3].map((shard) => `suite (${os}, ${shard}/3)`));
-const PR_CI = [...STEADY, 'micro-eval?', 'windows-pr', ...TAIL, ...HERMES_LINUX, 'ci-ok (pull_request)'];
+const PR_CI = [...STEADY, 'micro-eval', 'windows-pr', ...TAIL, ...HERMES_LINUX, 'ci-ok (pull_request)'];
 const FULL_CI = [...STEADY, 'micro-eval', ...FLOOR, ...SUITE, ...TAIL, ...HERMES_LINUX, WIN_HERMES, 'ci-ok (other)'];
 const TOKEN_PARTS = ['harness 1/3', 'harness 2/3', 'harness 3/3', 'codex 1/4', 'codex 2/4', 'codex 3/4', 'codex 4/4'];
 const tokenEval = (oses: string[]) => oses.flatMap((os) => TOKEN_PARTS.map((part) => `token-eval (${os}, ${part})`));
@@ -43,7 +42,7 @@ const called = (caller: string, names: string[]) => names.map((name) => `${calle
 describe('jobGraph on this repo', () => {
   const graph = jobGraph('.');
 
-  it('gives a PR the Linux jobs, the micro-eval on a retrieval change and one Windows lane', () => {
+  it('gives a PR the Linux jobs, the micro-eval and one Windows lane', () => {
     expect(graph.pull_request['ci.yml']).toEqual(PR_CI);
     expect(graph.pull_request['token-eval.yml']).toEqual(tokenEval(['ubuntu-latest']));
     expect(graph.pull_request['token-eval-hooks-windows.yml']).toEqual(['harness']);
@@ -99,7 +98,7 @@ describe('scripts/ci/full-matrix.json', () => {
 
   it('lists each job of a rehearsal tag as a literal, with the Windows suites and the Windows token-eval shards', () => {
     expect(rehearsal).toEqual([...called('ci', FULL_CI), ...called('token-eval', FULL_TOKEN_EVAL), 'rehearse']);
-    expect(rehearsal).toHaveLength(45);
+    expect(rehearsal).toHaveLength(44);
     for (const name of SUITE) expect(rehearsal).toContain(`ci / ${name}`);
     expect(rehearsal).toContain(`ci / ${WIN_HERMES}`);
   });

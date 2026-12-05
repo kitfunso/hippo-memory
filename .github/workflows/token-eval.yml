@@ -1,5 +1,4 @@
 # The slow token-eval harness tests (EVAL_TESTS in vitest.config.ts), kept out of ci.yml's shards because they take a quarter of its Windows time.
-# Every push to master or next/2.0 runs them, and so does a PR that touches src or the harness, so a src change that breaks the harness cannot skip them.
 # npm-publish.yml calls this workflow on the tagged commit and publishes only when it passes.
 name: Token eval
 
@@ -7,27 +6,6 @@ on:
   push:
     branches: [master, next/2.0, next/3.0]
   pull_request:
-    paths:
-      - 'src/**'
-      - 'bin/**'
-      - 'scripts/token-eval/**'
-      - 'tests/eval/token-eval*'
-      - 'tests/fixtures/fake-claude.mjs'
-      - 'tests/fixtures/fake-codex.mjs'
-      - 'tests/fixtures/z0-checks/**'
-      - 'tests/fixtures/z0-codex-harness.ts'
-      - 'tests/fixtures/z0-contract.ts'
-      - 'tests/fixtures/z0-gen.ts'
-      - 'tests/fixtures/z0-harness.ts'
-      - 'tests/fixtures/z0-turns-harness.ts'
-      - 'vitest.config.ts'
-      - 'vitest.eval.config.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tests/_helpers/**'
-      - 'tests/_*.ts'
-      - 'tests/_*.mjs'
-      - '.github/workflows/token-eval.yml'
   workflow_dispatch:
   workflow_call:
 
@@ -68,10 +46,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       # The temp dirs ci.yml gives these tests: tmpfs on Linux, and D: on Windows, where C: takes 5 ms per fsync.
-      - name: Temp dir on tmpfs
+      - id: temp-tmpfs
+        name: Temp dir on tmpfs
         if: runner.os == 'Linux'
         run: echo "TMPDIR=/dev/shm" >> "$GITHUB_ENV"
-      - name: Temp dir on the D drive
+      - id: temp-d-drive
+        name: Temp dir on the D drive
         if: runner.os == 'Windows'
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
