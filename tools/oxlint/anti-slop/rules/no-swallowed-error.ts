@@ -44,10 +44,7 @@ const FRESH_CONSTRUCTORS = new Set([
   "ArrayBuffer",
   "SharedArrayBuffer",
 ]);
-const VALUE_CONSTRUCTORS = new Set([
-  ...FRESH_CONSTRUCTORS,
-  "Object",
-  "DataView",
+const TYPED_ARRAYS = new Set([
   "Int8Array",
   "Uint8Array",
   "Uint8ClampedArray",
@@ -60,6 +57,7 @@ const VALUE_CONSTRUCTORS = new Set([
   "BigInt64Array",
   "BigUint64Array",
 ]);
+const VALUE_CONSTRUCTORS = new Set([...FRESH_CONSTRUCTORS, ...TYPED_ARRAYS, "Object", "DataView"]);
 const PASS_THROUGH = new Set(["catch", "finally"]);
 
 type Fn = ESTree.ArrowFunctionExpression | ESTree.Function;
@@ -234,7 +232,12 @@ function writesThrough(member: ESTree.Node): boolean {
   return user.type === "UpdateExpression" || user.type === "ArrayPattern" || user.type === "RestElement";
 }
 
+function exported(variable: Variable): boolean {
+  return variable.defs.some((def) => def.node.parent?.parent?.type === "ExportNamedDeclaration");
+}
+
 function onlyRead(variable: Variable): boolean {
+  if (exported(variable)) return false;
   return variable.references.every((reference) => {
     if (reference.init) return true;
     const { child, parent: member } = useOf(reference.identifier);
@@ -343,11 +346,19 @@ function localVariable(name: string, at: ESTree.Node, frame: Frame): Variable | 
   return variable !== undefined && within(variable.scope.block, frame.owner) ? variable : undefined;
 }
 
+function allocates(node: ESTree.NewExpression, scope: Scope): boolean {
+  const [source] = node.arguments;
+  if (source === undefined || source.type === "ArrayExpression") return true;
+  return typeof constantOf(source, scope)?.value === "number";
+}
+
 function isFresh(value: ESTree.Node, scopeOf: ScopeOf): boolean {
   if (value.type === "ObjectExpression" || value.type === "ArrayExpression") return true;
   if (value.type !== "NewExpression") return false;
-  const name = constructed(value.callee, scopeOf(value));
-  return name !== undefined && FRESH_CONSTRUCTORS.has(name);
+  const scope = scopeOf(value);
+  const name = constructed(value.callee, scope);
+  if (name === undefined) return false;
+  return FRESH_CONSTRUCTORS.has(name) || (TYPED_ARRAYS.has(name) && allocates(value, scope));
 }
 
 function outlives(target: ESTree.Node, frame: Frame): boolean {
@@ -391,6 +402,14 @@ function newActs(node: ESTree.NewExpression, frame: Frame): boolean {
   return node.arguments.some((arg) => acts(arg, frame));
 }
 
+function disposes(node: ESTree.VariableDeclaration, frame: Frame): boolean {
+  if (node.kind !== "using" && node.kind !== "await using") return false;
+  return node.declarations.some((declarator) => {
+    const init = declarator.init;
+    return init !== null && !isNothingValue(init, frame.scopeOf(init));
+  });
+}
+
 function declares(node: ESTree.VariableDeclaration, frame: Frame): boolean {
   return node.declarations.some((declarator) => targets(declarator.id).some((target) => outlives(target, frame)));
 }
@@ -418,6 +437,7 @@ function acts(node: ESTree.Node, frame: Frame): boolean {
   if (node.type === "VariableDeclarator" && node.init !== null && targets(node.id).some((t) => outlives(t, frame))) {
     return true;
   }
+  if (node.type === "VariableDeclaration" && disposes(node, frame)) return true;
   if (node.type === "UpdateExpression" && outlives(node.argument, frame)) return true;
   if (node.type === "ReturnStatement" && reaches(node.argument, frame)) return true;
   if (node.type === "YieldExpression" && (node.delegate || node.argument !== null)) return true;
@@ -550,7 +570,8 @@ export const noSwallowedErrorRule = defineRule({
       CatchClause(node) {
         const frame: Frame = { owner: node, returns: catchReturns(node, scopeOf), scopeOf, verdicts: new Map() };
         const bindingActs = node.param !== null && acts(node.param, frame);
-        if (!bindingActs && !acts(node.body, frame)) context.report({ node, messageId: "emptyCatch" });
+        const handled = node.body.body.length > 0 && (bindingActs || acts(node.body, frame));
+        if (!handled) context.report({ node, messageId: "emptyCatch" });
       },
       CallExpression(node) {
         const scope = scopeOf(node);
@@ -559,7 +580,8 @@ export const noSwallowedErrorRule = defineRule({
         const returns: ReturnReaches = resultIsRead(node, scopeOf) ? "explicit" : "nobody";
         const frame: Frame = { owner: handler, returns, scopeOf, verdicts: new Map() };
         const handlers = resolveFunctions(handler, scope).fns;
-        if (handlers.some((fn) => judge(fn, { ...frame, owner: fn }))) context.report({ node, messageId: "emptyHandler" });
+        const inert = (fn: Fn): boolean => fn.generator || judge(fn, { ...frame, owner: fn });
+        if (handlers.some(inert)) context.report({ node, messageId: "emptyHandler" });
       },
     };
   },

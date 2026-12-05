@@ -84,6 +84,11 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     'try { f(); } catch ({ code = console.error("caught") }) { void code; }',
     'p.catch((err) => { const view = new Uint8Array(shared); view[0] = err.code; });',
     'p.catch((err) => Promise.resolve(undefined, report(err)));',
+    'export const handlers = { onError() {} }; p.catch(handlers.onError);',
+    'const handlers = { onError() {} }; export { handlers as other }; p.catch(handlers.onError);',
+    'p.catch((err) => { using _resource = { [Symbol.dispose]() { console.error(err); } }; });',
+    'async function g() { try { f(); } catch (err) { await using _r = { async [Symbol.asyncDispose]() { report(err); } }; } }',
+    'p.catch((err) => { const view = new Uint8Array(err.buffer); view[0] = 1; });',
   ],
   invalid: [
     { code: 'try { f(); } catch {}', errors: emptyCatch },
@@ -209,5 +214,13 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     { code: 'const hooks = { owner: this, ignore() {} }; p.catch(hooks.ignore);', errors: emptyHandler },
     { code: 'const hooks = { [-1]() {} }; p.catch(hooks[-1]);', errors: emptyHandler },
     { code: 'p.catch(() => Promise.resolve(undefined, undefined));', errors: emptyHandler },
+    { code: 'try { f(); } catch ({ data = console.error(() => data) }) {}', errors: emptyCatch },
+    { code: 'p.catch((err) => { const scratch = new Uint8Array(4); scratch[0] = err.code; });', errors: emptyHandler },
+    {
+      code: 'p.catch((err) => { const scratch = new Float64Array([0]); scratch[0] = err.code; });',
+      errors: emptyHandler,
+    },
+    { code: 'p.catch(function* (_err, _extra = console.error("default")) {});', errors: emptyHandler },
+    { code: 'try { f(); } catch (err) { using _resource = null; }', errors: emptyCatch },
   ],
 });

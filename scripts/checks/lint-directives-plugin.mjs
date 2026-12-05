@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,8 +25,8 @@ const recordRule = {
           .map((comment) => disabledRules(comment.value))
           .filter((names) => names !== undefined);
         if (directives.length === 0) return;
-        const name = `${createHash('sha1').update(context.filename).digest('hex')}.json`;
-        writeFileSync(join(context.options[0].out, name), JSON.stringify({ file: context.filename, directives }));
+        const block = `${randomUUID()}.json`;
+        writeFileSync(join(context.options[0].out, block), JSON.stringify({ file: context.filename, directives }));
       },
     };
   },

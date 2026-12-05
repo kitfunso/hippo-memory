@@ -20,7 +20,7 @@ const removeLink = process.platform === 'win32' ? rmdirSync : unlinkSync;
 const stripTypes = process.features.typescript === false ? ['--experimental-strip-types'] : [];
 const NODE_OPTIONS = [process.env.NODE_OPTIONS, ...stripTypes].filter(Boolean).join(' ');
 
-function ratchetOn(source: string) {
+function ratchetOn(source: string, file = 'case.ts') {
   const root = mkdtempSync(join(tmpdir(), 'hippo-lint-ratchet-'));
   const modules = join(root, 'node_modules');
   try {
@@ -30,7 +30,7 @@ function ratchetOn(source: string) {
     writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
     writeFileSync(join(root, '.oxlint-baseline.json'), '{}\n');
     mkdirSync(join(root, 'src'));
-    writeFileSync(join(root, 'src', 'case.ts'), source);
+    writeFileSync(join(root, 'src', file), source);
     symlinkSync(join(REPO, 'node_modules'), modules, 'junction');
     const r = spawnSync(process.execPath, [RATCHET], {
       cwd: root,
@@ -95,6 +95,18 @@ describe('check-lint-ratchet.mjs with no-swallowed-error', () => {
     );
     expect(r.status, r.output).toBe(1);
     expect(r.rose).toEqual([expect.stringMatching(/disable-directive\(anti-slop\/no-swallowed-error\): 0 -> 1$/)]);
+  });
+
+  it('counts the disable comments of every script block in an Astro file', { timeout: 60_000 }, () => {
+    const r = ratchetOn(
+      '---\ntry {\n  g();\n} catch {} // oxlint-disable-line anti-slop/no-swallowed-error\n---\n<script>\n  // oxlint-disable-next-line no-console\n  console.log(1);\n</script>\n',
+      'case.astro',
+    );
+    expect(r.status, r.output).toBe(1);
+    expect(r.rose).toEqual([
+      expect.stringMatching(/disable-directive\(anti-slop\/no-swallowed-error\): 0 -> 1$/),
+      expect.stringMatching(/disable-directive\(no-console\): 0 -> 1$/),
+    ]);
   });
 
   it('passes when the catch rethrows with its cause', { timeout: 60_000 }, () => {
