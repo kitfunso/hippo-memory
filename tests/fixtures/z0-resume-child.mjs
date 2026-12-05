@@ -13,7 +13,7 @@ const log = (m) => fs.appendFileSync(cfg.logFile, `${m}\n`);
 const stub = await startStubUpstream(`${cfg.outDir}.stub-${cfg.mode}.jsonl`);
 const opts = {
   spec: validateTasks(cfg.spec, path.join(here, 'z0-checks')), arms: cfg.arms, seeds: cfg.seeds, maxPosition: cfg.maxPosition ?? Infinity, outDir: cfg.outDir, model: null, claudeBin: cfg.claudeBin, settleMs: 0, warmup: cfg.warmup === true,
-  log, passEnv: cfg.passEnv, design: DESIGNS.r4, effort: 'medium', upstream: stub.url, hippoBuild: cfg.hippoBuild, limitWaitMs: 0, limitMaxWaits: cfg.limitMaxWaits ?? 8,
+  log, passEnv: cfg.passEnv, design: DESIGNS.r4, effort: 'medium', upstream: stub.url, hippoBuild: cfg.hippoBuild, limitWaitMs: cfg.limitWaitMs ?? 0, limitMaxWaits: cfg.limitMaxWaits ?? 8, pins: cfg.pins ?? null,
   venv: cfg.venv ?? null, progress, crashAt: cfg.crashAt ?? null, stateDump: cfg.stateDump ?? null, checkpointSeam: `${cfg.outDir}.checkpoints`,
 };
 let code = 0;

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
-import { writeFileSync, appendFileSync, mkdirSync, readFileSync, rmSync, existsSync, cpSync, utimesSync, closeSync, openSync } from 'node:fs';
+import { writeFileSync, appendFileSync, mkdirSync, readFileSync, rmSync, existsSync, cpSync, utimesSync, closeSync, openSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { planCells, planFor } from '../scripts/token-eval/ab-run.mjs';
@@ -14,7 +15,8 @@ import {
 } from '../scripts/token-eval/resume.mjs';
 import { ResumeRefusal, readJsonLines, scanWorktrees } from '../scripts/token-eval/resume-state.mjs';
 import { holdLock } from '../scripts/token-eval/resume-guard.mjs';
-import { cleanup, tmp, makeRepo, family, lesson, task, teach, apply, spec } from './fixtures/z0-harness.js';
+import { norm } from '../scripts/token-eval/resume-backup.mjs';
+import { cleanup, tmp, makeRepo, family, lesson, task, teach, apply, spec, CLAUDE } from './fixtures/z0-harness.js';
 
 afterEach(() => cleanup());
 beforeAll(async () => {
@@ -119,6 +121,7 @@ describe('the plan and repeat rules', { timeout: 120_000 }, () => {
     expect(causeOf('watchdog 03:12\nCause:  Outside-Kill  node exited 86\n')).toEqual({ code: 'outside-kill', text: 'outside-kill node exited 86' });
     expect(causeOf('- cause: host-restart, box rebooted\n')).toEqual({ code: 'host-restart', text: 'host-restart, box rebooted' });
     expect(causeOf('Cause: operator-stop\n')).toEqual({ code: 'operator-stop', text: 'operator-stop' });
+    expect(causeOf('Cause: token-move: moved to token 2\n')).toEqual({ code: 'token-move', text: 'token-move: moved to token 2' });
     expect(causeOf('Cause: box rebooted\n')).toEqual({ code: null, text: 'box rebooted' });
     expect(causeOf('no such line\n')).toBeNull();
   });
@@ -277,6 +280,46 @@ describe('the files the resume writes or reads', { timeout: 120_000 }, () => {
     expect(() => cutRunHomeMoves({ dirs: { root } }, preAt)).toThrow(/left no backup/);
   });
 
+  it('refuses a scratch folder or scratch file the cut-off session changed after it started, and moves aside a scratch folder born after the start', async () => {
+    const pause = () => new Promise((r) => setTimeout(r, 50));
+    const codeOf = (root: string, preAt: number) => {
+      try {
+        cutRunHomeMoves({ dirs: { root } }, preAt);
+        return null;
+      } catch (err) {
+        expect(err).toBeInstanceOf(ResumeRefusal);
+        return (err as ResumeRefusal).code;
+      }
+    };
+    const setup = async () => {
+      const root = tmp('z0-resume-unit-scratch-');
+      mkdirSync(join(root, 'scratch'), { recursive: true });
+      writeFileSync(join(root, 'scratch', 'z0-commands.json'), '["ls"]\n');
+      await pause();
+      const preAt = Date.now();
+      await pause();
+      return { root, scratch: join(root, 'scratch'), preAt };
+    };
+    const added = await setup();
+    expect(cutRunHomeMoves({ dirs: { root: added.root } }, added.preAt)).toEqual({ moves: [], restores: [] });
+    writeFileSync(join(added.scratch, 'z0-resume-commands.json'), '[]\n');
+    expect(codeOf(added.root, added.preAt)).toBe('home-changed');
+    const removed = await setup();
+    rmSync(join(removed.scratch, 'z0-commands.json'));
+    expect(codeOf(removed.root, removed.preAt)).toBe('home-changed');
+    const rewritten = await setup();
+    writeFileSync(join(rewritten.scratch, 'z0-commands.json'), '["git stash"]\n');
+    const old = new Date(rewritten.preAt - 60_000);
+    utimesSync(rewritten.scratch, old, old);
+    expect(codeOf(rewritten.root, rewritten.preAt)).toBe('home-changed');
+    const born = tmp('z0-resume-unit-scratch-');
+    const preAt = Date.now();
+    await pause();
+    mkdirSync(join(born, 'scratch'));
+    writeFileSync(join(born, 'scratch', 'z0-commands.json'), '["ls"]\n');
+    expect(cutRunHomeMoves({ dirs: { root: born } }, preAt).moves.map((m) => m.to)).toEqual(['scratch']);
+  });
+
   it('finishes a venv whose packages_end line is written without listing its packages again', () => {
     const out = tmp('z0-resume-unit-venv-');
     const dirs = { ...runDirs(out, 'seqF', 'S1', 1), venv: join(out, 'runs', 'seqF', 'S1', 'seed1', 'venv') };
@@ -364,6 +407,67 @@ describe('resumeRun refuses before it writes', { timeout: 120_000 }, () => {
     expect(await refusal(w)).toMatch(/^not-resumable: /);
     writeFileSync(w.evidence, 'Cause: founder-stop\n');
     expect(await refusal(w)).toMatch(/^not-resumable: /);
+  });
+
+  it('a token move whose cut-off cell has no usage-limit file, since a token move is a stop in a usage-limit wait', async () => {
+    const w = world(0);
+    writeFileSync(w.evidence, 'Cause: token-move: moved to token 2 in the limit wait\n');
+    const over = { claudeBin: CLAUDE, hippoBuild: { hippoCommit: 'c'.repeat(40), hippoDirty: false, hippoDistHash: 'd'.repeat(64) } };
+    expect(await refusal(w, over)).toMatch(/^token-move-no-wait: /);
+    expect(w.printed.find((p) => p.check === 'cut-off')).toMatchObject({ limitAttempts: 0 });
+    const cut = w.cells[0]!;
+    expect(cut.taskId).toBe('t1');
+    const rawDir = join(w.out, 'raw', cut.sequence, cut.arm, `seed${cut.seed}`);
+    mkdirSync(rawDir, { recursive: true });
+    for (const name of ['n1.resume-limit1.txt', `${cut.taskId}.resume-limit1.txt.bak`, `${cut.taskId}.resume-limitx.txt`]) {
+      writeFileSync(join(rawDir, name), 'limit\n');
+      w.printed.length = 0;
+      expect(await refusal(w, over), name).toMatch(/^token-move-no-wait: /);
+      rmSync(join(rawDir, name));
+    }
+    writeFileSync(join(rawDir, `${cut.taskId}.resume-limit1.txt`), 'limit\n');
+    expect(await refusal(w, over)).toMatch(/^attempt-rows: /);
+    const rows = [['session', 1], ['resume', 1]].map(([kind, k]) => ({ taskId: cut.taskId, kind, attempt: k, sessionId: 's1', logFile: join(rawDir, `${cut.taskId}.${kind}${k}.requests.jsonl`) }));
+    writeFileSync(join(rawDir, 'attempts.jsonl'), rows.map(line).join(''));
+    writeFileSync(w.evidence, `Cause: ${CAUSE}\n`);
+    expect(await refusal(w, over)).toMatch(/^limit-follow-up: /);
+    writeFileSync(w.evidence, 'Cause: token-move: moved to token 2 in the limit wait\n');
+    expect(await refusal(w, over)).toMatch(/^cutoff-pins-unknown: /);
+    const pins = { effort: 'medium', modelOpus: 'claude-opus-5-5', modelSonnet: 'claude-sonnet-5-5' };
+    expect(await refusal(w, { ...over, pins })).toMatch(/^cutoff-off-pin: /);
+    for (const r of rows) writeFileSync(r.logFile, line({ method: 'POST', url: '/v1/messages', status: 200, body: JSON.stringify({ model: 'claude-sonnet-5-5', output_config: { effort: 'medium' } }) }));
+    w.printed.length = 0;
+    expect(await attempt(w, { ...over, pins })).toBeNull();
+    expect(w.printed.find((p) => p.check === 'evidence')).toMatchObject({ cause: 'token-move' });
+    expect(w.printed.some((p) => p.check === 'refused')).toBe(false);
+  });
+
+  it('a token move redone from its journal after its moves were applied reads its usage-limit file from the bound backup, not from live raw', async () => {
+    const w = world(0);
+    writeFileSync(w.evidence, 'Cause: token-move: moved to token 2 in the limit wait\n');
+    const over = { claudeBin: CLAUDE, hippoBuild: { hippoCommit: 'c'.repeat(40), hippoDirty: false, hippoDistHash: 'd'.repeat(64) } };
+    const cut = w.cells[0]!;
+    const rawRel = join('raw', cut.sequence, cut.arm, `seed${cut.seed}`);
+    const marker = `${cut.taskId}.resume-limit1.txt`;
+    mkdirSync(join(w.out, rawRel), { recursive: true });
+    writeFileSync(join(w.out, rawRel, marker), 'limit\n');
+    const backup = backupPathOf({ outDir: w.out, backupDir: w.backupDir }, 1);
+    cpSync(w.out, backup, { recursive: true, preserveTimestamps: true });
+    const dest = join(w.out, 'cutoffs', 'resume-1');
+    const moves = { dest, moves: [{ from: join(w.out, rawRel, marker), to: join('raw', marker) }], lines: [], restores: [], fresh: true };
+    const plan = { own: [], tails: { runs: { tail: null }, ledger: { tail: null } }, moves };
+    const keptSha = createHash('sha256').update(JSON.stringify([])).digest('hex');
+    writeFileSync(`${backup}.journal.json`, line({ phase: 'applying', out: norm(w.out), step: 0, keptSha, keptAttempts: [], plan, digest: 'x', at: 'x' }));
+    mkdirSync(join(dest, 'raw'), { recursive: true });
+    renameSync(join(w.out, rawRel, marker), join(dest, 'raw', marker));
+    expect(await attempt(w, over)).toBeNull();
+    expect(w.printed.find((p) => p.check === 'journal')).toMatchObject({ phase: 'applying', resume: 1 });
+    expect(w.printed.find((p) => p.check === 'redo')).toMatchObject({ phase: 'applying' });
+    expect(w.printed.some((p) => p.check === 'refused')).toBe(false);
+    rmSync(join(backup, rawRel, marker));
+    writeFileSync(join(w.out, rawRel, marker), 'limit\n');
+    w.printed.length = 0;
+    expect(await refusal(w, over)).toMatch(/^token-move-no-wait: /);
   });
 
   it('a Codex arm or a design other than r4', async () => {

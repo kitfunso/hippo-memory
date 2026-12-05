@@ -7,6 +7,7 @@ import { ARM_TABLE, CARRY_ARMS, DESIGNS, HIPPO_ARMS, TOKEN_KEY, armSet, startupT
 import { writeFileAtomic } from './atomic-write.mjs';
 import { REPO, sh } from './exec.mjs';
 import { ancestorInstructionFiles, checkHomes, runDirs, venvPaths } from './homes.mjs';
+import { logVerdict } from './g1-pins.mjs';
 import { lessonIndex } from './lessons.mjs';
 import { distDifferences, hippoBuild } from './pins.mjs';
 import { sessionFiles } from './records.mjs';
@@ -159,7 +160,7 @@ const CLAUDE_JSON_BACKUP = /^claude-config\/backups\/\.claude\.json\.backup\.\d+
 
 export function cutRunHomeMoves(cutRun, preAt, who = 'the cut-off session') {
   const root = cutRun.dirs.root;
-  const skipRel = (rel) => ['work', 'venv', 'scratch', 'settle.log', 'hippo-home', 'claude-config/projects', 'claude-config/CLAUDE.md', 'claude-config/rules', 'codex-home/memories', 'codex-home/AGENTS.md', 'codex-home/AGENTS.override.md'].includes(rel);
+  const skipRel = (rel) => ['work', 'venv', 'settle.log', 'hippo-home', 'claude-config/projects', 'claude-config/CLAUDE.md', 'claude-config/rules', 'codex-home/memories', 'codex-home/AGENTS.md', 'codex-home/AGENTS.override.md'].includes(rel);
   const moves = [];
   const restores = [];
   const changed = [];
@@ -170,8 +171,10 @@ export function cutRunHomeMoves(cutRun, preAt, who = 'the cut-off session') {
       if (skipRel(childRel)) continue;
       const st = fs.lstatSync(childAbs);
       if (st.birthtimeMs >= preAt) moves.push({ from: childAbs, to: childRel, rel: childRel });
-      else if (st.isDirectory() && !st.isSymbolicLink()) walk(childAbs, childRel);
-      else if (st.mtimeMs > preAt) changed.push(childRel);
+      else if (st.isDirectory() && !st.isSymbolicLink()) {
+        if (childRel === 'scratch' && st.mtimeMs > preAt) changed.push(childRel);
+        walk(childAbs, childRel);
+      } else if (st.mtimeMs > preAt) changed.push(childRel);
     }
   };
   walk(root, '');
@@ -209,7 +212,9 @@ export function ancestorMoves(look, cut, cutRun, boundary) {
   if (cut.keptAttempts.size && (noted || (cut.pre && ancestors.some((f) => born(f) >= Date.parse(cut.pre.at) && born(f) < boundary)))) {
     refuse('a kept usage-limit attempt left an instruction file above its work folder, which the stopped run noted at its retry and a replay would note before its session', 'ancestor-kept-attempt');
   }
-  return ancestors.filter((f) => born(f) >= boundary).map((f) => ({ from: f, to: path.join('ancestors', path.relative(look.outDir, f)) }));
+  const moves = ancestors.filter((f) => born(f) >= boundary).map((f) => ({ from: f, to: path.join('ancestors', path.relative(look.outDir, f)) }));
+  if (cut.followUp && moves.length) refuse('the cut-off cell left an instruction file above its work folder in its follow-up turn, which the stopped run would note at its next reset', 'ancestor-follow-up');
+  return moves;
 }
 
 export function checkpointBound(rows, pre, lastKept, n) {
@@ -478,6 +483,8 @@ export function checkPre(n, pre, copyDir, cutDirs, ledgerRows, cutStep, cutKept)
     if (!copyMatchesLine(copyDir, pre, { dirs: cutDirs })) refuse(`the pre-session copy of plan step ${n} does not match its ledger line path for path`, 'pre-copy');
   }
   if (ledgerRows.some((l) => l.order === n && l.when === 'retry-restore' && l.verified !== true)) refuse(`a usage-limit restore of plan step ${n} failed, which its record would have kept`, 'retry-restore-failed');
+  if (ledgerRows.some((l) => l.order === n && l.when === 'resume-restore' && l.verified !== true)) refuse(`a usage-limit restore of plan step ${n}'s follow-up turn failed, which its record would have kept`, 'resume-restore-failed');
+  if (ledgerRows.some((l) => l.order === n && l.when === 'resume-restore') && !ledgerRows.some((l) => l.order === n && l.when === 'pre-resume' && l.restorable === true)) refuse(`the follow-up snapshot of plan step ${n} is not restorable, so its usage-limit restores may not have put its surfaces back`, 'pre-resume-unrestorable');
   if (ledgerRows.some((l) => l.order === n && l.when === 'retry-restore')) refuse(`a usage-limit retry restore of plan step ${n} ran, and whether it ended without an error, which its record keeps, is not in the ledger`, 'retry-restore-unknown');
   if (pre && HIPPO_ARMS.has(cutStep.arm) && cutKept.length && !cutKept.some((c) => isStaged(c.record))) refuse(`plan step ${n} ran the first hippo init of its run, so its replay would skip the init its instruction files hold`, 'first-hippo-init');
 }
@@ -491,6 +498,22 @@ function venvEndsOf(look, kept) {
     if (Object.values(venvPaths(dirs, last.step.position)).some(exists)) ends.push(last);
   }
   return ends;
+}
+
+const REQUEST_LOG = /^(.+)\.(?:session|resume)\d+\.requests\.jsonl$/;
+
+export function checkCutoffPins(pins, rawDir, step, attempts) {
+  const row = ARM_TABLE[step.arm];
+  if (row?.tool !== 'claude-code') return;
+  if (!pins || typeof pins[row.pinKey] !== 'string' || pins[row.pinKey] === '') refuse('the pins of the cut-off cell\'s arm are not known, so whether the attempts the resume moves aside were on them cannot be told', 'cutoff-pins-unknown');
+  const pinned = { model: pins[row.pinKey], effort: pins.effort };
+  const named = attempts.filter((a) => a.taskId === step.taskId).map((a) => (typeof a.logFile === 'string' && a.logFile !== '' ? a.logFile.split(/[\\/]/).pop() : null));
+  const known = new Set(named);
+  const stray = listDir(rawDir).filter((f) => REQUEST_LOG.exec(f)?.[1] === step.taskId && !known.has(f));
+  for (const name of [...named, ...stray]) {
+    const file = name === null ? null : path.join(rawDir, name);
+    if (logVerdict(file !== null && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, pinned) !== null) refuse('an attempt of the cut-off cell that the resume moves aside is off its pins or has no whole request log, which the read would void', 'cutoff-off-pin');
+  }
 }
 
 export function redoAttempts(opts, redo, out, rawDir, taskId) {
@@ -559,11 +582,17 @@ async function inspect(opts, check, redo = null) {
   checkPre(n, pre, copyDir, cutDirs, ledgerFile.rows, cutStep, cutKept);
   const cutRawDir = path.join(out, 'raw', cutRunName, cutStep.arm, `seed${cutStep.seed}`);
   const cutAttempts = readJsonLines(path.join(cutRawDir, 'attempts.jsonl')).rows.filter((a) => a.taskId !== undefined);
+  const followUpRestores = ledgerFile.rows.filter((l) => l.order === n && l.when === 'resume-restore').length;
   const keptAttempts = redo
     ? redoAttempts(opts, redo, out, cutRawDir, cutStep.taskId)
-    : reconcileAttempts(cutRawDir, cutStep.taskId, cutAttempts, { fresh: cutKept.length === 0 });
-  const cut = { order: n, step: cutStep, pre, copyDir, keptAttempts, checkpoint: null };
+    : reconcileAttempts(cutRawDir, cutStep.taskId, cutAttempts, { fresh: cutKept.length === 0, cause: evidence.causeCode, followUpRestores });
+  const waitDir = redo ? path.join(backupPathOf(opts, redo.resumeNo), path.relative(out, cutRawDir)) : cutRawDir;
+  const waitFile = (kinds) => (name) => kinds.some((kind) => name.startsWith(`${cutStep.taskId}.${kind}`) && /^\d+\.txt$/.test(name.slice(`${cutStep.taskId}.${kind}`.length)));
+  const followUp = listDir(waitDir).some(waitFile(['resume-limit']));
+  const cut = { order: n, step: cutStep, pre, copyDir, keptAttempts, checkpoint: null, followUp };
   check('cut-off', { ...cellLabel(cutStep), preSession: Boolean(pre), limitAttempts: keptAttempts.size });
+  if (evidence.causeCode === 'token-move' && !listDir(waitDir).some(waitFile(['limit', 'resume-limit']))) refuse('a token move is a stop in a usage-limit wait, and the cut-off cell has no usage-limit file', 'token-move-no-wait');
+  if (followUp && !redo) checkCutoffPins(opts.pins, cutRawDir, cutStep, cutAttempts);
   const cutFiles = [...new Set(cutAttempts.filter((a) => a.taskId === cutStep.taskId).map((a) => a.sessionId))].flatMap((id) => sessionFiles(path.join(cutDirs.claudeConfig, 'projects'), id));
   if (scanWorktrees([...keptTranscripts(look, kept), ...cutFiles])) refuse('a transcript names a git worktree; the run\'s list of foreign worktrees lives only in memory and cannot be rebuilt exactly', 'worktree-transcript');
   const gits = strayGits(out, entries);

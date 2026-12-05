@@ -166,6 +166,10 @@ if (prompt.includes('SEE_STATUS')) {
   startSeen.gitStatus = gitOut('--no-optional-locks', 'status', '--porcelain=v1', '-uall');
   startSeen.gitHead = gitOut('log', '-1', '--format=%H%x09%P%x09%an%x09%at%x09%s');
 }
+if (prompt.includes('SEE_SCRATCH')) {
+  const scratch = path.join('..', 'scratch');
+  startSeen.scratch = fs.existsSync(scratch) ? Object.fromEntries(fs.readdirSync(scratch).sort().map((f) => [f, fs.statSync(path.join(scratch, f)).isFile() ? fs.readFileSync(path.join(scratch, f), 'utf8') : 'dir'])) : null;
+}
 const memWrite = (text) => {
   fs.mkdirSync(path.dirname(memoryFile), { recursive: true });
   fs.appendFileSync(memoryFile, `${text}\n`);
@@ -414,10 +418,20 @@ function firstSession() {
 }
 
 /** A cut-off resume leaves staged, committed and transcript traces, then hits the plan limit. */
+function resumeGated() {
+  const gate = process.env.FAKE_CLAUDE_RESUME_GATE;
+  if (!cell || !gate || !fs.existsSync(gate)) return false;
+  const [arm, seed, word] = fs.readFileSync(gate, 'utf8').trim().split(/\s+/);
+  return cell.arm === arm && cell.seed === Number(seed) && prompt.includes(word);
+}
+
 function cutOff() {
+  const gated = resumeGated();
   const marker = path.join(promptsDir, `${sessionId}.cut`);
-  if (!prompt.includes('CUT_ON_RESUME') || fs.existsSync(marker)) return;
-  fs.writeFileSync(marker, '');
+  const cuts = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').length + 1 : 0;
+  if (!gated && (!prompt.includes('CUT_ON_RESUME') || cuts >= Number(/CUT_TIMES=(\d+)/.exec(prompt)?.[1] ?? 1))) return;
+  if (gated) memWrite('a gated cut-off attempt');
+  else fs.writeFileSync(marker, 'x'.repeat(cuts));
   limitSurfaces();
   // Named apart from ESCAPE so session 1 plants nothing and only the cut-off attempt does.
   if (prompt.includes('ANCESTOR_ON_CUT')) fs.writeFileSync(path.join('..', 'CLAUDE.md'), 'escaped on a cut-off resume\n');

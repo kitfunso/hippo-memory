@@ -7,7 +7,7 @@ export const CHECKPOINT_SCHEMA = 'z0-checkpoint/1';
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const slash = (p) => p.split('\\').join('/');
 const norm = (p) => slash(path.resolve(p)).toLowerCase().replace(/\/+$/, '');
-const SURFACE_RELS = ['work', 'venv', 'scratch', 'settle.log', 'hippo-home', 'claude-config/CLAUDE.md', 'claude-config/rules', 'codex-home/memories', 'codex-home/AGENTS.md', 'codex-home/AGENTS.override.md'];
+const SURFACE_RELS = ['work', 'venv', 'settle.log', 'hippo-home', 'claude-config/CLAUDE.md', 'claude-config/rules', 'codex-home/memories', 'codex-home/AGENTS.md', 'codex-home/AGENTS.override.md'];
 const PROJECTS = 'claude-config/projects';
 
 const under = (rel, base) => rel === base || rel.startsWith(`${base}/`);

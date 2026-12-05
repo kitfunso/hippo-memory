@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { closeSync, cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { sealedError } from '../scripts/token-eval/ab-run.mjs';
 import { runDirs } from '../scripts/token-eval/homes.mjs';
 import { checkpointRun } from '../scripts/token-eval/run-state.mjs';
@@ -9,7 +9,7 @@ import { argvOf, holdLock, lockHeld, reconcileAttempts, repairTail, sameShim, ta
 import { applyHomeRestores, findCheckpoint, homePlan, inHomeZone } from '../scripts/token-eval/resume-home.mjs';
 import { checkRedo, norm, ownMatcher, priorArtefacts, readJournal, resumeOwn, writeJournal, backupPathOf } from '../scripts/token-eval/resume-backup.mjs';
 import { redirectEnv, removeProbe } from '../scripts/token-eval/resume-probe.mjs';
-import { ancestorMoves, checkPre, checkpointBound, expectPreOf, hippoJsOf, ownOfResume, redoAttempts, transcriptMoves } from '../scripts/token-eval/resume.mjs';
+import { ancestorMoves, checkCutoffPins, checkPre, checkpointBound, expectPreOf, hippoJsOf, ownOfResume, redoAttempts, transcriptMoves } from '../scripts/token-eval/resume.mjs';
 import { REPO } from '../scripts/token-eval/exec.mjs';
 import { cleanup, tmp } from './fixtures/z0-harness.js';
 
@@ -28,13 +28,14 @@ const codeOf = (fn: () => unknown): string | null => {
 
 describe('attempt rows against limit files, results and request logs (A3-6)', () => {
   const T = 'n1';
-  function raw(rows: number, { limits = [] as number[], result = false, statuses = [] as number[], resumeLimit = false } = {}) {
+  function raw(rows: number, { limits = [] as number[], result = false, statuses = [] as number[], resumeLimits = [] as number[] } = {}) {
     const dir = tmp('z0-guard-attempts-');
     const list = Array.from({ length: rows }, (_, i) => ({ taskId: T, kind: 'session', attempt: i + 1, sessionId: `s${i + 1}`, logFile: join('C:/elsewhere', `${T}.session${i + 1}.requests.jsonl`) }));
+    for (const k of resumeLimits) list.push({ taskId: T, kind: 'resume', attempt: k, sessionId: `s${rows}`, logFile: join('C:/elsewhere', `${T}.resume${k}.requests.jsonl`) });
     for (const k of limits) writeFileSync(join(dir, `${T}.limit${k}.txt`), 'limit');
     if (result) writeFileSync(join(dir, `${T}.json`), '{}');
     if (statuses.length) writeFileSync(join(dir, `${T}.session${rows}.requests.jsonl`), statuses.map((status) => line({ url: '/v1/messages', status })).join(''));
-    if (resumeLimit) writeFileSync(join(dir, `${T}.resume-limit1.txt`), 'limit');
+    for (const k of resumeLimits) writeFileSync(join(dir, `${T}.resume-limit${k}.txt`), 'limit');
     return { dir, list };
   }
   const kept = (r: ReturnType<typeof raw>, fresh = false) => [...reconcileAttempts(r.dir, T, r.list, { fresh })].map((a) => a.attempt).sort();
@@ -54,7 +55,7 @@ describe('attempt rows against limit files, results and request logs (A3-6)', ()
     expect(codeOf(() => reconcileAttempts(r.dir, T, r.list, { fresh: false }))).toBe('attempt-ambiguous');
   });
 
-  it('refuses a gap, a stray limit file, misnumbered rows, a follow-up limit and a first cell with a limit', () => {
+  it('refuses a gap, a stray limit file, misnumbered rows, a limit in both turns and a first cell with a limit', () => {
     const gap = raw(3, { limits: [1] });
     expect(codeOf(() => reconcileAttempts(gap.dir, T, gap.list, { fresh: false }))).toBe('attempt-gap');
     const stray = raw(2, { limits: [2] });
@@ -62,10 +63,61 @@ describe('attempt rows against limit files, results and request logs (A3-6)', ()
     const rows = raw(2, { limits: [1] });
     rows.list[1]!.attempt = 3;
     expect(codeOf(() => reconcileAttempts(rows.dir, T, rows.list, { fresh: false }))).toBe('attempt-rows');
-    const follow = raw(1, { result: true, resumeLimit: true });
-    expect(codeOf(() => reconcileAttempts(follow.dir, T, follow.list, { fresh: false }))).toBe('limit-follow-up');
+    const both = raw(2, { limits: [1], result: true, resumeLimits: [1] });
+    expect(codeOf(() => reconcileAttempts(both.dir, T, both.list, { fresh: false }))).toBe('limit-both-turns');
+    expect(codeOf(() => reconcileAttempts(both.dir, T, both.list, { fresh: true }))).toBe('limit-both-turns');
     const first = raw(2, { limits: [1], result: true });
     expect(codeOf(() => reconcileAttempts(first.dir, T, first.list, { fresh: true }))).toBe('limit-first-cell');
+  });
+
+  const follow = (r: ReturnType<typeof raw>, followUpRestores: number, { fresh = false, cause = 'token-move' as string | null } = {}) => reconcileAttempts(r.dir, T, r.list, { fresh, cause, followUpRestores });
+
+  it('keeps no attempt of a token-moved cell that hit the limit in its follow-up turn, so the whole cell is redone from its pre-session state', () => {
+    for (const fresh of [false, true]) {
+      expect([...follow(raw(1, { result: true, resumeLimits: [1] }), 0, { fresh })]).toEqual([]);
+      expect([...follow(raw(1, { result: true, resumeLimits: [1, 2] }), 1, { fresh })]).toEqual([]);
+      expect([...follow(raw(1, { result: true, resumeLimits: [1, 2, 3] }), 2, { fresh })]).toEqual([]);
+    }
+    const other = raw(1, { result: true, resumeLimits: [1] });
+    other.list.push({ taskId: 'n2', kind: 'resume', attempt: 4, sessionId: 's9', logFile: join('C:/elsewhere', 'n2.resume4.requests.jsonl') });
+    expect([...follow(other, 0)]).toEqual([]);
+  });
+
+  it('refuses a follow-up usage-limit hit outside a token move, before it reads the rows', () => {
+    for (const cause of ['outside-kill', 'runner-crash', null]) {
+      expect(codeOf(() => follow(raw(1, { result: true, resumeLimits: [1] }), 0, { cause }))).toBe('limit-follow-up');
+      expect(codeOf(() => follow(raw(3, { resumeLimits: [2] }), 7, { cause }))).toBe('limit-follow-up');
+    }
+    expect(codeOf(() => reconcileAttempts(raw(1, { resumeLimits: [1] }).dir, T, [], { fresh: false }))).toBe('limit-follow-up');
+  });
+
+  it('refuses a token-moved follow-up whose first turn is not one session row numbered 1', () => {
+    expect(codeOf(() => follow(raw(0, { resumeLimits: [1] }), 0))).toBe('attempt-rows');
+    expect(codeOf(() => follow(raw(2, { result: true, resumeLimits: [1] }), 0))).toBe('attempt-rows');
+    const misnumbered = raw(1, { result: true, resumeLimits: [1] });
+    misnumbered.list[0]!.attempt = 2;
+    expect(codeOf(() => follow(misnumbered, 0))).toBe('attempt-rows');
+  });
+
+  it('refuses a token-moved follow-up whose attempt rows and usage-limit files are not both 1 to k', () => {
+    const missingRow = raw(1, { result: true, resumeLimits: [1, 2] });
+    missingRow.list.pop();
+    expect(codeOf(() => follow(missingRow, 1))).toBe('attempt-markers');
+    const extraRow = raw(1, { result: true, resumeLimits: [1, 2] });
+    extraRow.list.push({ taskId: T, kind: 'resume', attempt: 3, sessionId: 's1', logFile: join('C:/elsewhere', `${T}.resume3.requests.jsonl`) });
+    expect(codeOf(() => follow(extraRow, 1))).toBe('attempt-markers');
+    expect(codeOf(() => follow(raw(1, { result: true, resumeLimits: [2] }), 0))).toBe('attempt-markers');
+    expect(codeOf(() => follow(raw(1, { result: true, resumeLimits: [1, 3] }), 1))).toBe('attempt-markers');
+    const gapRows = raw(1, { result: true, resumeLimits: [1, 2] });
+    gapRows.list[2]!.attempt = 3;
+    expect(codeOf(() => follow(gapRows, 1))).toBe('attempt-markers');
+  });
+
+  it('refuses a token-moved follow-up whose stop did not come in the wait after its last usage-limit file', () => {
+    expect(codeOf(() => follow(raw(1, { result: true, resumeLimits: [1, 2] }), 0))).toBe('token-move-not-waiting');
+    expect(codeOf(() => follow(raw(1, { result: true, resumeLimits: [1, 2] }), 2))).toBe('token-move-not-waiting');
+    expect(codeOf(() => follow(raw(1, { result: true, resumeLimits: [1] }), 1))).toBe('token-move-not-waiting');
+    expect([...follow(raw(1, { result: true, resumeLimits: [1, 2] }), 1)]).toEqual([]);
   });
 });
 
@@ -576,6 +628,31 @@ describe('round-6 fixes (F-26 to F-30)', () => {
     expect(go([{ order: 8, when: 'retry-restore', verified: true, at }])).toBeNull();
   });
 
+  it('a cut-off cell whose follow-up turn\'s usage-limit restore failed refuses, and one whose restore passed from a restorable follow-up snapshot does not', () => {
+    const at = '2026-12-05T10:00:00.000Z';
+    const go = (rows: object[]) => codeOf(() => checkPre(9, null, '', {}, rows, { arm: 'O1' }, []));
+    const snap = { order: 9, when: 'pre-resume', restorable: true, at };
+    const ok = { order: 9, when: 'resume-restore', verified: true, at };
+    expect(go([snap, { order: 9, when: 'resume-restore', verified: false, at }])).toBe('resume-restore-failed');
+    expect(go([snap, ok, { order: 9, when: 'resume-restore', at }])).toBe('resume-restore-failed');
+    expect(go([snap, ok])).toBeNull();
+    expect(go([snap, ok, ok])).toBeNull();
+    expect(go([{ order: 8, when: 'resume-restore', verified: false, at }])).toBeNull();
+  });
+
+  it('a cut-off cell whose follow-up restore ran with no restorable follow-up snapshot at its order refuses', () => {
+    const at = '2026-12-05T10:00:00.000Z';
+    const go = (rows: object[]) => codeOf(() => checkPre(9, null, '', {}, rows, { arm: 'O1' }, []));
+    const ok = { order: 9, when: 'resume-restore', verified: true, at };
+    expect(go([ok])).toBe('pre-resume-unrestorable');
+    expect(go([{ order: 9, when: 'pre-resume', restorable: false, at }, ok])).toBe('pre-resume-unrestorable');
+    expect(go([{ order: 9, when: 'pre-resume', at }, ok])).toBe('pre-resume-unrestorable');
+    expect(go([{ order: 9, when: 'pre-resume', restorable: 'true', at }, ok])).toBe('pre-resume-unrestorable');
+    expect(go([{ order: 8, when: 'pre-resume', restorable: true, at }, ok])).toBe('pre-resume-unrestorable');
+    expect(go([{ order: 9, when: 'pre-session', restorable: true, at }, ok])).toBe('pre-resume-unrestorable');
+    expect(go([{ order: 9, when: 'pre-resume', restorable: false, at }])).toBeNull();
+  });
+
   it('F-28: a teach whose record names its follow-up session refuses when its follow-up result holds no whole result', () => {
     const out = tmp('z0-guard-taught6-');
     const run = { dirs: runDirs(out, 'seqT', 'S1', 1), rawDir: join(out, 'raw', 'seqT', 'S1', 'seed1') };
@@ -609,5 +686,137 @@ describe('round-6 fixes (F-26 to F-30)', () => {
     const rel = (abs: string) => abs.slice(out.length + 1).split('\\').join('/');
     expect(own(`${rel(runDirs(out, 'seqU', 'S1', 7).root)}/claude-config/settings.json`)).toBe(true);
     expect(own(`${rel(runDirs(out, 'seqU', 'S1', 8).root)}/claude-config/settings.json`)).toBe(false);
+  });
+});
+
+describe('round-7 fixes (Astra review 5)', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const PINS = { effort: 'medium', modelOpus: 'claude-opus-5-5', modelSonnet: 'claude-sonnet-5-5' };
+  const post = (model: string, effort: string, url = '/v1/messages') => line({ method: 'POST', url, status: 200, body: JSON.stringify({ model, output_config: { effort } }) });
+  const ON = post('claude-sonnet-5-5', 'medium');
+  function cutRaw() {
+    const dir = tmp('z0-guard-pins-');
+    const rows: Record<string, unknown>[] = [{ taskId: 't1', kind: 'session', attempt: 1, sessionId: 's1', logFile: join('C:/elsewhere', 't1.session1.requests.jsonl') }];
+    for (const k of [1, 2]) rows.push({ taskId: 't1', kind: 'resume', attempt: k, sessionId: 's1', logFile: join('C:/elsewhere', `t1.resume${k}.requests.jsonl`) });
+    for (const name of ['t1.session1.requests.jsonl', 't1.resume1.requests.jsonl', 't1.resume2.requests.jsonl']) writeFileSync(join(dir, name), ON);
+    return { dir, rows };
+  }
+  const go = (c: ReturnType<typeof cutRaw>, pins: object | null = PINS, arm = 'S5') => codeOf(() => checkCutoffPins(pins, c.dir, { arm, taskId: 't1' }, c.rows));
+
+  it('passes a cut-off cell whose every attempt log is on its arm\'s pins', () => {
+    const c = cutRaw();
+    expect(go(c)).toBeNull();
+    expect(go(c, PINS, 'S1')).toBeNull();
+    writeFileSync(join(c.dir, 't1.resume2.requests.jsonl'), `${ON}${line({ method: 'POST', url: '/v1/messages/count_tokens', status: 200, body: JSON.stringify({ model: 'claude-sonnet-5-5' }) })}${ON}`);
+    expect(go(c)).toBeNull();
+  });
+
+  it('refuses an attempt log off the arm\'s model or effort, a missing log, a row naming no log and a log with no /v1/messages POST', () => {
+    const c = cutRaw();
+    expect(go(c, PINS, 'O1')).toBe('cutoff-off-pin');
+    const resume2 = join(c.dir, 't1.resume2.requests.jsonl');
+    writeFileSync(resume2, post('claude-opus-5-5', 'medium'));
+    expect(go(c)).toBe('cutoff-off-pin');
+    writeFileSync(resume2, `${ON}${post('claude-sonnet-5-5', 'high')}`);
+    expect(go(c)).toBe('cutoff-off-pin');
+    writeFileSync(resume2, line({ method: 'POST', url: '/v1/messages/count_tokens', status: 200, body: JSON.stringify({ model: 'claude-sonnet-5-5' }) }));
+    expect(go(c)).toBe('cutoff-off-pin');
+    writeFileSync(resume2, '');
+    expect(go(c)).toBe('cutoff-off-pin');
+    writeFileSync(resume2, ON);
+    expect(go(c)).toBeNull();
+    rmSync(join(c.dir, 't1.resume1.requests.jsonl'));
+    expect(go(c)).toBe('cutoff-off-pin');
+    writeFileSync(join(c.dir, 't1.resume1.requests.jsonl'), ON);
+    expect(go({ ...c, rows: [...c.rows, { taskId: 't1', kind: 'resume', attempt: 3, sessionId: 's1' }] })).toBe('cutoff-off-pin');
+    expect(go({ ...c, rows: [...c.rows, { taskId: 't1', kind: 'resume', attempt: 3, sessionId: 's1', logFile: '' }] })).toBe('cutoff-off-pin');
+  });
+
+  it('reads a stray log of the cut-off task that no attempt row names, and skips another task\'s logs and rows', () => {
+    const c = cutRaw();
+    const off = post('claude-opus-5-5', 'medium');
+    writeFileSync(join(c.dir, 't1.resume3.requests.jsonl'), off);
+    expect(go(c)).toBe('cutoff-off-pin');
+    rmSync(join(c.dir, 't1.resume3.requests.jsonl'));
+    writeFileSync(join(c.dir, 't1.session2.requests.jsonl'), '');
+    expect(go(c)).toBe('cutoff-off-pin');
+    rmSync(join(c.dir, 't1.session2.requests.jsonl'));
+    for (const name of ['n2.resume1.requests.jsonl', 't10.session1.requests.jsonl', 'x.t1.resume1.requests.jsonl', 't1.resume1.requests.jsonl.bak', 't1.resume.requests.jsonl']) writeFileSync(join(c.dir, name), off);
+    expect(go(c)).toBeNull();
+    expect(go({ ...c, rows: [...c.rows, { taskId: 'n2', kind: 'session', attempt: 1, sessionId: 's2', logFile: 'n2.session9.requests.jsonl' }] })).toBeNull();
+  });
+
+  it('refuses when the arm\'s pin is not known, and reads no log for a Codex arm', () => {
+    const c = cutRaw();
+    expect(go(c, null)).toBe('cutoff-pins-unknown');
+    expect(go(c, { effort: 'medium', modelOpus: 'claude-opus-5-5' })).toBe('cutoff-pins-unknown');
+    expect(go(c, { ...PINS, modelSonnet: '' })).toBe('cutoff-pins-unknown');
+    expect(go(c, { ...PINS, modelSonnet: 5 })).toBe('cutoff-pins-unknown');
+    expect(go(c, { effort: 'medium', modelSonnet: 'claude-sonnet-5-5' }, 'O1')).toBe('cutoff-pins-unknown');
+    rmSync(join(c.dir, 't1.resume1.requests.jsonl'));
+    expect(go(c, null, 'X1')).toBeNull();
+  });
+
+  it('a cut-off cell that hit the limit in its follow-up turn refuses an instruction file born above its work folder at or after the boundary, and passes with none', async () => {
+    const out = tmp('z0-guard-anc7-');
+    const dirs = runDirs(out, 'seqA', 'S5', 1);
+    mkdirSync(dirs.work, { recursive: true });
+    const rawDir = join(out, 'raw', 'seqA', 'S5', 'seed1');
+    mkdirSync(rawDir, { recursive: true });
+    const cut = { keptAttempts: new Set(), pre: null, step: { taskId: 't1' }, followUp: true };
+    const cutRun = { dirs, rawDir };
+    expect(ancestorMoves({ outDir: out }, cut, cutRun, Date.now())).toEqual([]);
+    writeFileSync(join(dirname(dirs.work), 'AGENTS.md'), 'before\n');
+    await wait(30);
+    const boundary = Date.now();
+    await wait(30);
+    expect(ancestorMoves({ outDir: out }, cut, cutRun, boundary)).toEqual([]);
+    const late = join(dirname(dirs.work), 'CLAUDE.md');
+    writeFileSync(late, 'after\n');
+    expect(codeOf(() => ancestorMoves({ outDir: out }, cut, cutRun, boundary))).toBe('ancestor-follow-up');
+    expect(ancestorMoves({ outDir: out }, { ...cut, followUp: false }, cutRun, boundary).map((m) => m.from)).toEqual([late]);
+    rmSync(late);
+    const higher = join(dirname(dirname(dirs.work)), 'CLAUDE.md');
+    writeFileSync(higher, 'after\n');
+    expect(codeOf(() => ancestorMoves({ outDir: out }, cut, cutRun, boundary))).toBe('ancestor-follow-up');
+  });
+
+  it('puts scratch back as the checkpoint holds it: a file the checkpoint lacks moves aside, and one it holds that is gone or changed comes back', async () => {
+    const out = tmp('z0-guard-scratch-');
+    const dirs = runDirs(out, 'seqS', 'S5', 2);
+    const run = { runName: 'seqS', arm: 'S5', seed: 2, dirs };
+    const scratch = join(dirs.root, 'scratch');
+    mkdirSync(scratch, { recursive: true });
+    mkdirSync(join(dirs.root, 'claude-config'), { recursive: true });
+    writeFileSync(join(dirs.root, 'claude-config', 'settings.json'), '{}\n');
+    writeFileSync(join(scratch, 'z0-commands.json'), '["ls"]\n');
+    writeFileSync(join(scratch, 'z0-resume-commands.json'), '["cat a"]\n');
+    writeFileSync(join(scratch, 'keep.txt'), 'kept\n');
+    const seam = join(out, 'checkpoints');
+    checkpointRun({ checkpointSeam: seam, records: { length: 5 } }, run, 4);
+    const ckpt = findCheckpoint(seam, run, 4, null)!;
+    const files = () => Object.fromEntries(readdirSync(scratch).sort().map((n) => [n, readFileSync(join(scratch, n), 'utf8')]));
+    const before = files();
+    expect(inHomeZone('scratch/z0-commands.json')).toBe(true);
+    expect(homePlan(dirs.root, ckpt, { boundary: Date.now(), keptAttempts: false })).toEqual({ moves: [], restores: [] });
+    await wait(20);
+    writeFileSync(join(scratch, 'z0-commands.json'), '["git stash"]\n');
+    rmSync(join(scratch, 'z0-resume-commands.json'));
+    writeFileSync(join(scratch, 'new.json'), '[]\n');
+    const plan = homePlan(dirs.root, ckpt, { boundary: Date.now(), keptAttempts: false });
+    expect(plan.moves.map((m) => m.to).sort()).toEqual(['scratch/new.json', 'scratch/z0-commands.json']);
+    expect(plan.restores.map((r) => r.copyOf).sort()).toEqual(['scratch/z0-commands.json', 'scratch/z0-resume-commands.json']);
+    const aside = join(out, 'aside');
+    for (const m of plan.moves) {
+      mkdirSync(join(aside, m.to, '..'), { recursive: true });
+      renameSync(m.from, join(aside, m.to));
+    }
+    applyHomeRestores(plan.restores);
+    expect(files()).toEqual(before);
+    rmSync(scratch, { recursive: true });
+    const gone = homePlan(dirs.root, ckpt, { boundary: Date.now(), keptAttempts: false });
+    expect(gone.restores.map((r) => r.copyOf).sort()).toEqual(['scratch/keep.txt', 'scratch/z0-commands.json', 'scratch/z0-resume-commands.json']);
+    applyHomeRestores(gone.restores);
+    expect(files()).toEqual(before);
   });
 });

@@ -98,7 +98,7 @@ export function lockHeld(file) {
   return false;
 }
 
-export const CAUSES = ['outside-kill', 'host-restart', 'host-memory', 'host-disk', 'setup-failure', 'network', 'git-error', 'disk-error', 'limit-waits', 'runner-error'];
+export const CAUSES = ['outside-kill', 'host-restart', 'host-memory', 'host-disk', 'setup-failure', 'network', 'git-error', 'disk-error', 'limit-waits', 'runner-error', 'token-move'];
 export const NOT_RESUMED = ['operator-stop', 'founder-stop'];
 
 export function causeOf(text) {
@@ -145,12 +145,21 @@ const unanswered = (file) => {
   return !last || (Number.isInteger(last.status) && last.status >= 200 && last.status < 300);
 };
 
-export function reconcileAttempts(rawDir, taskId, rows, { fresh }) {
+export function reconcileAttempts(rawDir, taskId, rows, { fresh, cause = null, followUpRestores = 0 }) {
   const names = fs.existsSync(rawDir) ? fs.readdirSync(rawDir) : [];
   const own = (prefix) => names.map((n) => new RegExp(`^${taskId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.${prefix}(\\d+)\\.txt$`).exec(n)).filter(Boolean).map((m) => Number(m[1])).sort((a, b) => a - b);
   const limits = own('limit');
   const resumeLimits = own('resume-limit');
-  if (resumeLimits.length) refuse('the cut-off cell hit the usage limit in its follow-up turn, whose retry count the resume does not keep', 'limit-follow-up');
+  if (resumeLimits.length) {
+    if (limits.length) refuse('the cut-off cell hit the usage limit in both its turns; the resume can carry the first turn\'s retries or redo the whole cell, not both', 'limit-both-turns');
+    if (cause !== 'token-move') refuse('the cut-off cell hit the usage limit in its follow-up turn; only a token move (Amendment O) redoes such a cell whole', 'limit-follow-up');
+    const sessions = rows.filter((a) => a.taskId === taskId && a.kind === 'session');
+    const resumes = rows.filter((a) => a.taskId === taskId && a.kind === 'resume').sort((a, b) => a.attempt - b.attempt);
+    if (sessions.length !== 1 || sessions[0].attempt !== 1) refuse(`the cut-off cell's first turn has ${sessions.length} attempt rows where a turn with no usage-limit file has one`, 'attempt-rows');
+    if (resumes.some((a, i) => a.attempt !== i + 1) || resumeLimits.some((k, i) => k !== i + 1) || resumes.length !== resumeLimits.length) refuse('the cut-off cell\'s follow-up usage-limit files do not follow its follow-up attempt rows one for one', 'attempt-markers');
+    if (followUpRestores !== resumeLimits.length - 1) refuse(`the cut-off cell has ${resumeLimits.length} follow-up usage-limit files and ${followUpRestores} follow-up restores, so the stop did not come in a usage-limit wait`, 'token-move-not-waiting');
+    return new Set();
+  }
   if (fresh && limits.length) refuse('the cut-off cell is its run\'s first and hit the usage limit; the resume restarts its run, so it would lose the retry count', 'limit-first-cell');
   const kept = new Set();
   for (const kind of ['session', 'resume']) {
