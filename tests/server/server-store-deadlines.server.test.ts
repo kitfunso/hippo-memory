@@ -273,8 +273,8 @@ describe("a store thread's queue", () => {
   });
 });
 
-describe("a read still running at its request's deadline", () => {
-  it('answers 504 while the lock is still held, then serves the next read on a fresh thread', async () => {
+describe("a read still waiting for its thread at its request's deadline", () => {
+  it('answers 504 while the lock is still held, keeps the thread, and serves the next read on it', async () => {
     const root = makeRoot('store-deadlines-bare', { init: false });
     const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
     const server = await start(root, { store: workerSqliteStore(root, executor) });
@@ -290,11 +290,9 @@ describe("a read still running at its request's deadline", () => {
     deadline('0');
     other.release();
     expect((await get(server, '/v1/predictions')).status).toBe(200);
-    // The stopped thread exits once its statement has met the freed lock; each look is a round trip, never a pause.
-    let after = await counts(server);
-    while (after.store_workers_replaced === before.store_workers_replaced) after = await counts(server);
+    const after = await counts(server);
     expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
-      before.store_workers_replaced + 1,
+      before.store_workers_replaced,
       before.store_jobs_expired + 1,
     ]);
     expect(

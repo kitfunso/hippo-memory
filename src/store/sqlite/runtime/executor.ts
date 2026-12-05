@@ -7,9 +7,9 @@ import type { StoreRules } from '../../../base/ports/infra.js';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
 import { StoreBusyError } from '../../../base/ports/store.js';
 import { autoCheckpointPages } from '../../../db/wal-checkpointer.js';
-import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
+import { ClientGoneError, DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { DeadlineError, whenClockReaches } from '../../../base/util/deadline.js';
-import { errorFields, errorMessage, log } from '../../../base/util/log.js';
+import { errorClassFields, errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { requestScopes } from '../../../base/util/request-scope.js';
 import { decodeError } from './error-codec.js';
 import { portError } from './port-errors.js';
@@ -428,23 +428,36 @@ class WorkerPool implements SqliteExecutor {
     ) {
       return;
     }
-    if (this.#dropUnstarted(lane, lane.worker, pending, signal)) return;
-    log.info(`the store's read worker stopped '${pending.job.op}' because its request ended`, {
+    const dropped = this.#dropUnstarted(lane, lane.worker, pending, () =>
+      pending.fail(leftError(signal, lane.mode, false)),
+    );
+    if (dropped) return;
+    const { reason } = signal;
+    const why = reason instanceof ClientGoneError ? 'its request ended' : 'its caller aborted it';
+    log.info(`the store's read worker stopped '${pending.job.op}' because ${why}`, {
       requestId: pending.job.requestId,
+      ...errorClassFields(reason),
     });
     this.#stopReader(lane, lane.worker, pending, leftError(signal, lane.mode, false));
   }
 
-  #dropUnstarted(lane: Lane, worker: Worker, pending: Pending, signal: AbortSignal): boolean {
+  #dropUnstarted(lane: Lane, worker: Worker, pending: Pending, answer: () => void): boolean {
     const claim = pending.startClaim;
     const { waiting, dropped } = JOB_CLAIM;
     if (claim === undefined || Atomics.compareExchange(claim, 0, waiting, dropped) !== waiting) {
       return false;
     }
-    finish(pending, () => pending.fail(leftError(signal, lane.mode, false)));
+    finish(pending, answer);
     this.#idle(lane, worker);
     if (!this.#closed) this.#pump(lane);
     return true;
+  }
+
+  #dropUnstartedAtDeadline(lane: Lane, worker: Worker, pending: Pending): boolean {
+    return this.#dropUnstarted(lane, worker, pending, () => {
+      this.#seeDeadline(lane, pending, false);
+      pending.fail(new DeadlineExceededError(READ_LATE));
+    });
   }
 
   #warnPastDeadline(lane: Lane, pending: Pending): void {
@@ -495,6 +508,7 @@ class WorkerPool implements SqliteExecutor {
       return;
     }
     if (pending.answered || lane.running !== pending || lane.worker === undefined) return;
+    if (lane.mode === 'read' && this.#dropUnstartedAtDeadline(lane, lane.worker, pending)) return;
     if (!this.#seeDeadline(lane, pending, true)) return;
     if (lane.mode === 'read') {
       this.#stopReader(lane, lane.worker, pending, new DeadlineExceededError(READ_LATE));
@@ -637,7 +651,7 @@ class WorkerPool implements SqliteExecutor {
 
   #idle(lane: Lane, worker: Worker): void {
     lane.running = undefined;
-    worker.unref();
+    if (!this.#closed) worker.unref();
     const idleStopMs = this.#idleStopMs;
     if (idleStopMs === undefined) return;
     lane.idleTimer = setTimeout(() => this.#stopIdle(lane, worker), idleStopMs);

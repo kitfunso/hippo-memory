@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { Worker } from 'node:worker_threads';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { ClientGoneError, DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
@@ -196,6 +197,7 @@ interface Case {
   readonly mode: 'read' | 'write';
   readonly queued: boolean;
   readonly leftBy: 'a client gone' | 'a spent budget';
+  readonly unstarted?: true;
   readonly events: readonly Event[];
 }
 
@@ -219,6 +221,14 @@ const CASES: readonly Case[] = [
     mode: 'read',
     queued: false,
     leftBy: 'a spent budget',
+    events: ['deadline', 'timer', 'client', 'reply'],
+  },
+  {
+    name: 'an unstarted read on a budget',
+    mode: 'read',
+    queued: false,
+    leftBy: 'a spent budget',
+    unstarted: true,
     events: ['deadline', 'timer', 'client', 'reply'],
   },
   {
@@ -430,6 +440,9 @@ async function runOrder(c: Case, order: readonly Event[]) {
   const lane = await laneHeld(c, root, executor);
   const claimText = `${c.name}: ${order.join(' ')}`;
   const before = workerCounts.jobsExpired;
+  const replacedBefore = workerCounts.workersReplaced;
+  const jobs = c.mode === 'read' && !c.queued && c.unstarted !== true ? jobStarts() : undefined;
+  if (jobs !== undefined) cleanups.push(jobs.restore);
   const warnCount = pastDeadlineWarns();
   const clock = shiftableClock();
   const client = new AbortController();
@@ -437,6 +450,7 @@ async function runOrder(c: Case, order: readonly Event[]) {
     c.leftBy === 'a client gone' ? new ClientGoneError('the client left') : new DeadlineError(DEADLINE_AHEAD_MS);
   const timer = heldDeadlineTimer(() => callUnderTest(c, executor, claimText, client.signal));
   const outcome = settled(timer.value);
+  if (jobs !== undefined) await jobs.started((job) => job.op === READ_OP, 'the reader thread started the read');
   let passed = false;
   let stoppedAtDeadline = false;
   let released = false;
@@ -475,6 +489,7 @@ async function runOrder(c: Case, order: readonly Event[]) {
     result,
     reason,
     expired: workerCounts.jobsExpired - before,
+    replaced: workerCounts.workersReplaced - replacedBefore,
     warns: warnCount(),
     saved: c.mode === 'write' && saved(root, claimText),
   };
@@ -492,8 +507,14 @@ describe.each(CASES)('$name, in every order of its events', (c) => {
     async (_name, order) => {
       const want = expected(c, order);
       const got = await runOrder(c, order);
+      const answeredBy = order.find((event) => event === 'timer' || event === 'client' || event === 'reply');
+      const ran = c.unstarted !== true || answeredBy === 'reply';
       expect(got.expired).toBe(want.counted ? 1 : 0);
-      expect(got.warns).toBe(want.counted && !c.queued ? 1 : 0);
+      expect(got.warns).toBe(want.counted && !c.queued && ran ? 1 : 0);
+      if (c.mode === 'read') {
+        const stopsThread = !c.queued && c.unstarted !== true && answeredBy !== 'reply';
+        expect(got.replaced).toBe(stopsThread ? 1 : 0);
+      }
       if (want.answer === 'value') {
         expect(got.result.ok).toBe(true);
         if (c.mode === 'write') expect(got.saved).toBe(true);
@@ -577,6 +598,58 @@ describe('a client that leaves with one read running and one read queued', () =>
     expect(jobs.posted.filter((job) => job.op === READ_OP)).toHaveLength(1);
     expect(workerCounts.workersReplaced - replaced).toBe(1);
     expect(infos.mock.calls.filter(([message]) => message.includes('because its request ended'))).toHaveLength(1);
+  });
+});
+
+class SpentBudget extends Error {}
+
+describe('a budget that stops a read the thread has started', () => {
+  it('logs that its caller aborted the read, with the reason class, and not that its request ended', async () => {
+    const root = newRoot();
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
+    cleanups.push(() => executor.close());
+    const lock = await lockStoreFile(root, executor);
+    const infos = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+    const budget = new AbortController();
+    const jobs = jobStarts();
+    cleanups.push(jobs.restore);
+    const read = settled(
+      executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: budget.signal }),
+    );
+    await jobs.started((job) => job.op === READ_OP, 'the reader thread started the read');
+    const reason = new SpentBudget('the budget ran out');
+    budget.abort(reason);
+    const result = await read;
+    lock.release();
+    expect(result.ok ? undefined : result.error).toBe(reason);
+    const stopped = infos.mock.calls.filter(([message]) => message.includes('read worker stopped'));
+    expect(stopped).toHaveLength(1);
+    const [[message, fields]] = stopped;
+    expect(message).toContain('because its caller aborted it');
+    expect(message).not.toContain('its request ended');
+    expect(fields).toMatchObject({ errorClass: 'SpentBudget' });
+  });
+});
+
+describe('a read dropped unstarted while the executor closes', () => {
+  it('leaves the thread referenced, so the process waits for it to close its connection', async () => {
+    const root = newRoot();
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, readOnly: true });
+    const refs = vi.spyOn(Worker.prototype, 'ref');
+    const unrefs = vi.spyOn(Worker.prototype, 'unref');
+    const infos = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+    const client = new AbortController();
+    const read = settled(
+      executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: client.signal }),
+    );
+    const closing = executor.close();
+    const reason = new ClientGoneError('the client left');
+    client.abort(reason);
+    const result = await read;
+    await closing;
+    expect(result.ok ? undefined : result.error).toBe(reason);
+    expect(infos.mock.calls.filter(([message]) => message.includes('read worker stopped'))).toEqual([]);
+    expect(Math.max(...refs.mock.invocationCallOrder)).toBeGreaterThan(Math.max(...unrefs.mock.invocationCallOrder));
   });
 });
 

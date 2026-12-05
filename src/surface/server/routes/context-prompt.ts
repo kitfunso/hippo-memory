@@ -5,6 +5,7 @@ import type { HippoConfig } from '../../../base/config/config.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
 import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
 import type { StoreGroups } from '../../../base/ports/store-index.js';
+import type { Ledger } from '../../../base/ports/store/ledger.js';
 import {
   activeScopeOf,
   envBodyTimeoutMs,
@@ -140,6 +141,10 @@ function hookContexts({
     const stores = promptHook.storesAt(root, limits);
     return readOnly ? stores.sealedReader : stores.reader;
   };
+  const ledgerAt = (root: string, limits: RequestLimits): Ledger => {
+    const stores = promptHook.storesAt(root, limits);
+    return readOnly ? stores.sealedReaderLedger : stores.readerLedger;
+  };
   const probed = defaultReach({
     hippoRoot: target.root,
     store: readerAt(target.root),
@@ -153,8 +158,7 @@ function hookContexts({
       ledger: budgetedLedger(
         {
           books: books.ledger,
-          reads: (budget) =>
-            readerAt(target.root, withBudget(limits ?? promptHook.limits, budget)).ledger,
+          reads: (budget) => ledgerAt(target.root, withBudget(limits ?? promptHook.limits, budget)),
         },
         opts.detached,
         readOnly,

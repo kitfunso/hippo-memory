@@ -17,7 +17,7 @@ import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
-import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
+import { ledgerForRequest, storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
 import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
 import { apiCtx, testReach } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -62,7 +62,7 @@ function onWorkersWithBudgetedLedger(root: string): Context {
   const ctx = apiCtx(root);
   const { reach } = ctx;
   if (reach?.ledger === undefined) throw new Error('the store has no ledger');
-  const reads = (budget: AbortSignal) => storeForRequest(store, { signal: budget }).ledger;
+  const reads = (budget: AbortSignal) => ledgerForRequest(store, { signal: budget });
   const ledger = budgetedLedger({ books: store.ledger, reads }, new StoreRuntime(), false);
   return { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
 }
@@ -115,6 +115,15 @@ function captureStderr(): string[] {
   });
   onTestFinished(() => stderr.mockRestore());
   return lines;
+}
+
+async function storeCounts(serverUrl: string) {
+  // SAFETY: the loopback /health body carries these counts as numbers; the assertions on them would fail on anything else.
+  return (await (await fetch(`${serverUrl}/health`)).json()) as {
+    store_jobs_expired: number;
+    store_workers_replaced: number;
+    handler_deadlines: number;
+  };
 }
 
 function promptStdin(root: string, sessionId: string): string {
@@ -264,6 +273,34 @@ async function promptRoute(label: string) {
     });
   return { server, hookKey, cwd: proj.base, postPrompt, release: releaseOnce(held.release), entered };
 }
+
+describe('the ledger a budgeted read binds', () => {
+  it('rebinds the ledger group alone and touches no other member of the store', async () => {
+    const root = newRoot('hook-ledger-only');
+    const { store } = patientStore(root);
+    cleanups.push(() => store.close());
+    const touched: string[] = [];
+    for (const key of Object.keys(store)) {
+      if (key === 'ledger') continue;
+      const member = Object.getOwnPropertyDescriptor(store, key)?.value;
+      Object.defineProperty(store, key, {
+        get: () => {
+          touched.push(key);
+          return member;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+    }
+    const limits = { signal: new AbortController().signal };
+    const ledger = ledgerForRequest(store, limits);
+    expect(touched).toEqual([]);
+    expect(Object.keys(ledger).sort()).toEqual(Object.keys(store.ledger).sort());
+    expect(ledger.lastSent).not.toBe(store.ledger.lastSent);
+    storeForRequest(store, limits);
+    expect(touched.length).toBeGreaterThan(0);
+  });
+});
 
 describe('claudeHookTurn recall and shared task-state read on workers', () => {
   it('sends the pins read before the recall read on the local and the global store', async () => {
@@ -550,6 +587,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     const { server, postPrompt, release } = await promptRoute('hook-route-b2');
 
     const stderr = captureStderr();
+    const countsBefore = await storeCounts(server.url);
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
     try {
       const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
@@ -565,11 +603,10 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     }
     const lateOps = (): string[] =>
       stderr.flatMap((line) => /ran '([^']+)' past its request's deadline/.exec(line)?.[1] ?? []);
-    await waitFor(() => lateOps().length > 0, {
-      what: 'a store worker logged a read that ran past its request deadline',
-    });
-    expect(lateOps()).toEqual(['base.continuity']);
-    expect(await (await fetch(`${server.url}/health`)).json()).toMatchObject({ handler_deadlines: 0 });
+    const countsAfter = await storeCounts(server.url);
+    expect(countsAfter.store_jobs_expired).toBe(countsBefore.store_jobs_expired + 1);
+    expect(countsAfter.store_workers_replaced).toBe(countsBefore.store_workers_replaced);
+    expect(countsAfter.handler_deadlines).toBe(0);
 
     const ok = await postPrompt('s-route-b2');
     const text = await ok.text();
@@ -581,6 +618,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       },
     });
     expect(text).toContain(RECALL_HEADING);
+    expect(lateOps()).toEqual([]);
   });
 
   it('stops a stalled ledger read at its budget while the store is held, so the default dedupe path answers 504 deadline_exceeded', async () => {
