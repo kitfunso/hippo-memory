@@ -33,9 +33,9 @@ export interface HippoConfig {
     model: string;
     hybridWeight: number;
     /** Embedding backend: 'local' (default) = zero-dependency transformers.js; 'openai' |
-     * 'voyage' | 'cohere' = opt-in API embedder needing the provider's API key in env
-     * (OPENAI_API_KEY / VOYAGE_API_KEY / COHERE_API_KEY). See src/infra/embedding-provider.ts. */
-    provider?: 'local' | 'openai' | 'voyage' | 'cohere';
+     * 'voyage' | 'cohere' | 'assetfeed' = opt-in API embedder needing the provider's API key in env
+     * (OPENAI_API_KEY / VOYAGE_API_KEY / COHERE_API_KEY / ASSETFEED_API_KEY). See src/infra/embedding-provider.ts. */
+    provider?: 'local' | 'openai' | 'voyage' | 'cohere' | 'assetfeed';
     /** Optional API base-URL override (self-host / proxy). HTTPS only (localhost may use http). Ignored by the local
      *  provider. */
     apiBaseUrl?: string;

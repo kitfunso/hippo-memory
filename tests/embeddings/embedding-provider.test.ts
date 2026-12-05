@@ -45,7 +45,7 @@ function l2norm(v: number[]): number {
   return Math.sqrt(v.reduce((s, x) => s + x * x, 0));
 }
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'VOYAGE_API_KEY', 'COHERE_API_KEY'];
+const ENV_KEYS = ['OPENAI_API_KEY', 'VOYAGE_API_KEY', 'COHERE_API_KEY', 'ASSETFEED_API_KEY'];
 
 describe('EmbeddingProvider', () => {
   beforeEach(() => {
@@ -232,6 +232,47 @@ describe('EmbeddingProvider', () => {
       expect(urls[0]).toMatch(/\/embed$/);
       expect(bodies[0].input_type).toBe('search_query');
       expect(bodies[1].input_type).toBe('search_document');
+    });
+
+    it('assetfeed maps query/passage to query/document and posts to the models API', async () => {
+      vi.stubEnv('ASSETFEED_API_KEY', 'k');
+      const root = mkRoot({ provider: 'assetfeed' });
+      const bodies: Array<EmbedRequestBody & { model?: string }> = [];
+      const urls: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init: { body: string }) => {
+          urls.push(String(url));
+          bodies.push(JSON.parse(init.body));
+          return jsonResponse({ data: [{ embedding: [1] }] });
+        }),
+      );
+      const p = resolveEmbeddingProvider(loadConfig(root).embeddings);
+      expect(p.id).toBe('assetfeed:assetfeed/assetfeed-embed-v1');
+      await p.embed(['x'], 'query');
+      await p.embed(['x'], 'passage');
+      expect(urls[0]).toBe('https://api.assetfeed.com/api/v1/models/embeddings');
+      expect(bodies[0].model).toBe('assetfeed/assetfeed-embed-v1');
+      expect(bodies[0].input_type).toBe('query');
+      expect(bodies[1].input_type).toBe('document');
+    });
+
+    it('assetfeed caps batchSize at 64 inputs per request', async () => {
+      vi.stubEnv('ASSETFEED_API_KEY', 'k');
+      const root = mkRoot({ provider: 'assetfeed', batchSize: 500 });
+      const sizes: number[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init: { body: string }) => {
+          // SAFETY: body is the JSON this provider posted; the assetfeed request carries `input: string[]`.
+          const n = (JSON.parse(init.body) as { input: string[] }).input.length;
+          sizes.push(n);
+          return jsonResponse({ data: Array.from({ length: n }, () => ({ embedding: [1] })) });
+        }),
+      );
+      const texts = Array.from({ length: 130 }, (_, i) => `t${i}`);
+      await resolveEmbeddingProvider(loadConfig(root).embeddings).embed(texts, 'passage');
+      expect(sizes).toEqual([64, 64, 2]);
     });
 
     it('openai sends no input_type', async () => {
