@@ -4,6 +4,7 @@ import { isStoreBusy } from '../../base/ports/store.js';
 import {
   BodyTimeoutError,
   BodyTooLargeError,
+  ClientGoneError,
   DeadlineExceededError,
   HttpError,
 } from '../../base/errors/http-errors.js';
@@ -15,7 +16,12 @@ import {
   log,
 } from '../../base/util/log.js';
 import { runWithRequestId, type RequestLimits } from '../../base/util/request-scope.js';
-import { answerAtDeadline, isAbandoned, requestDeadlineFor } from './deadline.js';
+import {
+  answerAtDeadline,
+  isAbandoned,
+  isCancellableRoute,
+  requestDeadlineFor,
+} from './deadline.js';
 import { closeAfterReply, sendJson } from '../http/http-util.js';
 import {
   accessRouteOf,
@@ -70,16 +76,54 @@ function replyWithFailure<E>(
 const HANDLER_LATE =
   'the request did not finish by its deadline and was abandoned; a write it started may or may not be saved';
 
-// The caller already has its 504, so this line is the only trace of the failure. The path and the
-// error text can hold caller data, so it carries neither.
-function logLateFailure<E>(req: IncomingMessage, err: E, requestId: string): void {
+const CLIENT_GONE = 'the client closed the connection before the reply';
+
+function logClientGone<E>(req: IncomingMessage, err: E, requestId: string): void {
+  log.trail('request ended after its client closed the connection', {
+    requestId,
+    method: req.method ?? 'GET',
+    route: accessRouteOf(req),
+    ...errorClassFields(err),
+  });
+}
+
+const CLIENT_GONE_FAILED = 'request failed after its client closed the connection';
+const DEADLINE_FAILED = 'request failed after its deadline reply';
+
+function logLateFailure<E>(req: IncomingMessage, err: E, requestId: string, message: string): void {
   const fields = {
     requestId,
     method: req.method ?? 'GET',
     route: accessRouteOf(req),
     failureStatus: replyFor(err).status,
   };
-  log.warn('request failed after its deadline reply', { ...fields, ...errorClassFields(err) });
+  log.warn(message, { ...fields, ...errorClassFields(err) });
+}
+
+function handleRequestFailure<E>(
+  req: IncomingMessage,
+  res: ServerResponse,
+  err: E,
+  requestId: string,
+  abort: AbortController | undefined,
+): void {
+  if (err instanceof ClientGoneError) {
+    logClientGone(req, err, requestId);
+    return;
+  }
+  if (abort?.signal.reason instanceof ClientGoneError) {
+    logLateFailure(req, err, requestId, CLIENT_GONE_FAILED);
+    return;
+  }
+  if (!isAbandoned(res)) {
+    replyOrClose(req, res, err, requestId);
+    return;
+  }
+  if (isDroppedLateReply(err)) {
+    logLateFinish(req, requestId);
+    return;
+  }
+  logLateFailure(req, err, requestId, DEADLINE_FAILED);
 }
 
 // A handler that ends after the 504 finds the response finished, so sending its own reply throws
@@ -136,7 +180,12 @@ export function answerRequest(
 ): void {
   const requestId = openRequest(req, res, slowWarnMs);
   const deadline = requestDeadlineFor(req);
-  const abort = deadline ? new AbortController() : undefined;
+  const abort = isCancellableRoute(req) ? new AbortController() : undefined;
+  if (abort) {
+    res.once('close', () => {
+      if (!res.writableFinished) abort.abort(new ClientGoneError(CLIENT_GONE));
+    });
+  }
   // Inside the scope, so the failure reply's log line carries the id too.
   runWithRequestId(requestId, () => {
     if (deadline) {
@@ -154,11 +203,7 @@ export function answerRequest(
       () => {
         if (isAbandoned(res)) logLateFinish(req, requestId);
       },
-      <E>(err: E) => {
-        if (!isAbandoned(res)) replyOrClose(req, res, err, requestId);
-        else if (isDroppedLateReply(err)) logLateFinish(req, requestId);
-        else logLateFailure(req, err, requestId);
-      },
+      <E>(err: E) => handleRequestFailure(req, res, err, requestId, abort),
     );
   });
 }

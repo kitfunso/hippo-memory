@@ -1,4 +1,5 @@
 import { evalStoreRules } from '../../infra/eval-switches.js';
+import { SerialQueues } from '../../base/util/serial-queue.js';
 import {
   envAllowCleartext,
   envLossAversionRatio,
@@ -443,11 +444,13 @@ function promptHookOf(
   return {
     storeDir: runtime.storeDir,
     globalRoot: runtime.globalRoot,
+    limits: {},
     storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
     setUp: runtime.hookSetUp,
     host: runtime.host,
     builtInAuth: runtime.builtInKeys,
     recall: recallPause(),
+    sessionTurns: new SerialQueues<string>(),
   };
 }
 
@@ -500,6 +503,7 @@ function servedFor(
     signal: limits.signal,
     promptHook: {
       ...served.promptHook,
+      limits,
       storesAt: (root, given = limits) => runtime.hookStores(root, given, session),
     },
   };

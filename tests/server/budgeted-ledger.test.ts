@@ -18,7 +18,11 @@ describe('budgetedLedger pilotArm', () => {
     try {
       expect(await store.ledger.pilotArm('default', HELD, 10_000, { write: true })).toBe('holdout');
       expect(hashArm(HELD, 1)).toBe('hippo');
-      const ledger = budgetedLedger({ books: stalled(store.ledger), reads: store.ledger }, new StoreRuntime(), false);
+      const ledger = budgetedLedger(
+        { books: stalled(store.ledger), reads: () => store.ledger },
+        new StoreRuntime(),
+        false,
+      );
       expect(await ledger.pilotArm('default', HELD, 1, { write: true })).toBe('holdout');
     } finally {
       await store.close();
@@ -30,7 +34,7 @@ describe('budgetedLedger pilotArm', () => {
     try {
       expect(hashArm('s-new', 1)).toBe('hippo');
       for (const readOnly of [true, false]) {
-        const both = { books: stalled(store.ledger), reads: stalled(store.ledger) };
+        const both = { books: stalled(store.ledger), reads: () => stalled(store.ledger) };
         const ledger = budgetedLedger(both, new StoreRuntime(), readOnly);
         expect(await ledger.pilotArm('default', 's-new', 1, { write: !readOnly })).toBe('holdout');
       }
@@ -42,7 +46,7 @@ describe('budgetedLedger pilotArm', () => {
           return store.ledger.pilotArm(...args);
         },
       };
-      const ledger = budgetedLedger({ books: quick, reads: stalled(store.ledger) }, new StoreRuntime(), false);
+      const ledger = budgetedLedger({ books: quick, reads: () => stalled(store.ledger) }, new StoreRuntime(), false);
       expect(await ledger.pilotArm('default', 's-new', 1, { write: true })).toBe('holdout');
       expect(booked).toBe(0);
     } finally {
@@ -52,15 +56,40 @@ describe('budgetedLedger pilotArm', () => {
 });
 
 describe('budgetedLedger lastSent', () => {
-  it('reads the last sent block through the readers while the writer is stalled, and gives null when they are late', async () => {
+  it('reads the last sent block through the readers while the writer is stalled; when they are late lastSent gives null and lastSentInTime no answer, so the hook can read again', async () => {
     const store = sqliteStore(makeRoot('budgeted-last-sent'));
     try {
       const sent = { hash: 'block-1', skipsSince: 2 };
       const answering: Ledger = { ...store.ledger, lastSent: () => Promise.resolve(sent) };
-      const quick = budgetedLedger({ books: stalled(store.ledger), reads: answering }, new StoreRuntime(), false);
+      const quick = budgetedLedger({ books: stalled(store.ledger), reads: () => answering }, new StoreRuntime(), false);
       expect(await quick.lastSent('default', 's-1', 'hook_recall')).toEqual(sent);
-      const late = budgetedLedger({ books: answering, reads: stalled(store.ledger) }, new StoreRuntime(), false);
+      expect(await quick.lastSentInTime('default', 's-1', 'hook_recall')).toEqual(sent);
+      const late = budgetedLedger({ books: answering, reads: () => stalled(store.ledger) }, new StoreRuntime(), false);
       expect(await late.lastSent('default', 's-1', 'hook_recall')).toBeNull();
+      expect(await late.lastSentInTime('default', 's-1', 'hook_recall')).toBeUndefined();
+    } finally {
+      await store.close();
+    }
+  });
+});
+
+describe('budgetedLedger read budget', () => {
+  it('aborts each read it stops waiting for, so a stalled read frees its reader', async () => {
+    const store = sqliteStore(makeRoot('budgeted-abort'));
+    try {
+      const budgets: AbortSignal[] = [];
+      const watched = (budget: AbortSignal): Ledger => {
+        budgets.push(budget);
+        return stalled(store.ledger);
+      };
+      const ledger = budgetedLedger({ books: stalled(store.ledger), reads: watched }, new StoreRuntime(), false);
+      expect(await ledger.lastSentInTime('default', 's-1', 'hook')).toBeUndefined();
+      expect(await ledger.pilotArm('default', 's-1', 1, { write: false })).toBe('holdout');
+      expect(budgets).toHaveLength(2);
+      for (const budget of budgets) {
+        expect(budget.aborted).toBe(true);
+        expect(String(budget.reason)).toContain('ran past its 150 ms budget');
+      }
     } finally {
       await store.close();
     }

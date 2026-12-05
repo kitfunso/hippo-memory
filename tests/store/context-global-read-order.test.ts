@@ -1,0 +1,273 @@
+import type { FullContext } from '../_helpers/api-ctx.js';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { createMemory } from '../../src/entry/memory.js';
+import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { contextGet, type ContextOptions } from '../../src/api/index.js';
+import { createDeliveryRecorder, type DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
+import { sessionDigestId, SESSION_DIGEST_TAG } from '../../src/base/session/session-digest-row.js';
+import { saveSessionHandoff } from '../_helpers/root-forms.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { initTestStore } from '../_helpers/store-template.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
+
+const { writeEntry, sqliteStore, apiCtx } = sessionPerTest();
+
+const PROJECT = 'proj-a';
+
+let tmpRoot: string;
+let local: string;
+let ctx: FullContext;
+
+function seed(root: string, content: string, extra: Partial<MemoryEntry> = {}) {
+  const entry = {
+    ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+    originProject: PROJECT,
+    ...extra,
+  };
+  writeEntry(root, entry);
+  return entry;
+}
+
+function ids(result: { entries: Array<{ entry: { id: string } }> }) {
+  return result.entries.map((e) => e.entry.id);
+}
+
+function writeConfig(root: string, json: string): void {
+  fs.writeFileSync(path.join(root, 'config.json'), json);
+  ctx = { ...ctx, config: loadConfig(root) };
+}
+
+function recallOff(root: string): void {
+  writeConfig(root, '{"pinnedInject":{"promptRecall":false}}');
+}
+
+function promptRecallOn(root: string): void {
+  writeConfig(
+    root,
+    JSON.stringify({
+      pinnedInject: {
+        promptRecall: true,
+        promptRecallThreshold: 0.1,
+        promptRecallMinShared: 1,
+      },
+    }),
+  );
+}
+
+beforeEach(() => {
+  tmpRoot = makeRoot('global-read-order', { init: false });
+  local = path.join(tmpRoot, 'local', '.hippo');
+  const globalRoot = path.join(tmpRoot, 'global');
+  fs.mkdirSync(local, { recursive: true });
+  fs.mkdirSync(globalRoot, { recursive: true });
+  initTestStore(local);
+  initTestStore(globalRoot);
+  vi.stubEnv('HIPPO_HOME', globalRoot);
+  ctx = apiCtx(local, 'default', { subject: 'cli', role: 'admin' });
+});
+
+const HANDOFF_SESSION = 'earlier';
+
+function saveTranscriptHandoff(root: string): void {
+  saveSessionHandoff(root, 'default', {
+    version: 1,
+    sessionId: HANDOFF_SESSION,
+    summary: 'Reviewed the deploy plan with the release owner',
+    nextAction: 'tag the release',
+    evidence: { derivedFrom: 'transcript' },
+  });
+}
+
+function seedHandoffDigest(root: string, extra: Partial<MemoryEntry> = {}): MemoryEntry {
+  return seed(root, 'Closed the session after the deploy review and the tag plan', {
+    id: sessionDigestId('default', HANDOFF_SESSION),
+    tags: [SESSION_DIGEST_TAG],
+    source: SESSION_DIGEST_TAG,
+    sourceSessionId: HANDOFF_SESSION,
+    ...extra,
+  });
+}
+
+function withGlobalAmbient(
+  base: FullContext,
+  onCall: (args: Parameters<FullContext['store']['contextReads']['ambientCandidates']>) => void,
+): FullContext {
+  const reach = base.reach;
+  const global = reach?.global;
+  if (reach === undefined || global === undefined) throw new Error('the test needs a global store in reach');
+  const reads = global.store.contextReads;
+  return {
+    ...base,
+    reach: {
+      ...reach,
+      global: {
+        ...global,
+        store: {
+          ...global.store,
+          contextReads: {
+            ...reads,
+            ambientCandidates: (...args: Parameters<typeof reads.ambientCandidates>) => {
+              onCall(args);
+              return reads.ambientCandidates(...args);
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+function countingGlobalReads(base: FullContext) {
+  let count = 0;
+  return {
+    ctx: withGlobalAmbient(base, () => {
+      count += 1;
+    }),
+    calls: () => count,
+  };
+}
+
+describe('a pinned-only context call with a transcript handoff', () => {
+  it('reads the global store once when an omitted transcript handoff hides its digest, and books the digest as filtered', async () => {
+    recallOff(local);
+    const globalRoot = path.join(tmpRoot, 'global');
+    const shown = seed(globalRoot, 'the deploy checklist names the release owner', { pinned: true });
+    const digest = seedHandoffDigest(globalRoot, { pinned: true });
+    saveTranscriptHandoff(local);
+    const rec = createDeliveryRecorder({
+      now: evalNow(),
+      ledger: sqliteStore(local).ledger,
+      storeHash: 'aaaaaaaaaaaaaaaa',
+      writeStore: 'local',
+      tenantId: 'default',
+      stdinText: JSON.stringify({ session_id: 'now', hook_event_name: 'UserPromptSubmit' }),
+    });
+    const counted = countingGlobalReads(ctx);
+    const result = await contextGet(counted.ctx, {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      currentSessionId: 'now',
+      ownHandoffOnly: true,
+      budget: 2000,
+      deliveryObserver: rec,
+    });
+
+    expect(ids(result)).toContain(shown.id);
+    expect(ids(result)).not.toContain(digest.id);
+    expect(counted.calls()).toBe(1);
+    expect(rec.takeEvent()?.filteredCount).toBe(1);
+  });
+
+  it('reads recent rows once after the task sections, so a hidden handoff digest gives its recent slot to the next row', async () => {
+    recallOff(local);
+    const globalRoot = path.join(tmpRoot, 'global');
+    const nowMs = Date.now();
+    const older = seed(globalRoot, 'the release branch freezes on thursday at noon', {
+      created: new Date(nowMs - 60_000).toISOString(),
+    });
+    for (let i = 0; i < 31; i++) {
+      seed(globalRoot, `other project release note number ${i} from another repo`, {
+        originProject: 'other-project',
+        created: new Date(nowMs - 30_000 + i).toISOString(),
+      });
+    }
+    const digest = seedHandoffDigest(globalRoot);
+    const opts: ContextOptions = {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      currentSessionId: 'now',
+      ownHandoffOnly: true,
+      includeRecent: 1,
+      budget: 2000,
+    };
+
+    const control = await contextGet(ctx, opts);
+    expect(ids(control)).toContain(digest.id);
+    expect(ids(control)).not.toContain(older.id);
+
+    saveTranscriptHandoff(local);
+    const counted = countingGlobalReads(ctx);
+    const result = await contextGet(counted.ctx, opts);
+    expect(ids(result)).toContain(older.id);
+    expect(ids(result)).not.toContain(digest.id);
+    expect(counted.calls()).toBe(1);
+  });
+
+  it('hides a matching unpinned handoff digest from prompt recall too, without offering it to deliveryObserver, and books it once as filtered', async () => {
+    promptRecallOn(local);
+    const globalRoot = path.join(tmpRoot, 'global');
+    const digest = seedHandoffDigest(globalRoot);
+    saveTranscriptHandoff(local);
+    const rec = createDeliveryRecorder({
+      now: evalNow(),
+      ledger: sqliteStore(local).ledger,
+      storeHash: 'aaaaaaaaaaaaaaaa',
+      writeStore: 'local',
+      tenantId: 'default',
+      stdinText: JSON.stringify({ session_id: 'now', hook_event_name: 'UserPromptSubmit' }),
+    });
+    const offeredPromptRecall: string[] = [];
+    const filteredIds: string[] = [];
+    const observer: DeliveryObserver = {
+      ...rec,
+      offer: (entries, isGlobal, pool) => {
+        if (pool === 'prompt-recall') offeredPromptRecall.push(...entries.map((entry) => entry.id));
+        rec.offer(entries, isGlobal, pool);
+      },
+      filtered: (id) => {
+        filteredIds.push(id);
+        rec.filtered(id);
+      },
+    };
+    const result = await contextGet(ctx, {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      currentSessionId: 'now',
+      ownHandoffOnly: true,
+      prompt: 'deploy review tag plan',
+      budget: 2000,
+      deliveryObserver: observer,
+    });
+
+    expect(ids(result)).not.toContain(digest.id);
+    expect(offeredPromptRecall).not.toContain(digest.id);
+    expect(filteredIds).toEqual([digest.id]);
+    expect(rec.takeEvent()).toMatchObject({ filteredCount: 1, candidates: [] });
+  });
+});
+
+describe('global recall read order', () => {
+  it('starts the global recall read before the task sections finish loading, with the same rows', async () => {
+    promptRecallOn(local);
+    seed(path.join(tmpRoot, 'global'), 'the postgres migration script needs a rollback plan before deploy');
+    const opts: ContextOptions = {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      prompt: 'postgres migration rollback plan',
+    };
+    const plain = await contextGet(ctx, opts);
+    const events: string[] = [];
+    const baseWatched = withGlobalAmbient(ctx, (args) => {
+      events.push(args[1].recall === undefined ? 'global pins' : 'global recall');
+    });
+    const watched: FullContext = {
+      ...baseWatched,
+      store: {
+        ...ctx.store,
+        continuity: async (...args: Parameters<typeof ctx.store.continuity>) => {
+          await new Promise((settle) => setTimeout(settle, 30));
+          events.push('sections');
+          return ctx.store.continuity(...args);
+        },
+      },
+    };
+    const early = await contextGet(watched, opts);
+
+    expect({ events, ids: ids(early) }).toEqual({ events: ['global recall', 'sections'], ids: ids(plain) });
+  });
+});

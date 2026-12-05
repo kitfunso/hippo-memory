@@ -27,6 +27,7 @@ import {
   type WorkerGroup,
   type WorkerInit,
   WORKER_OPS,
+  JOB_CLAIM,
 } from './worker-ops.js';
 
 /** Every method the op table can name, on the thread's store, each run to its end on the
@@ -201,6 +202,12 @@ function closeThread({ runtime, stores }: Thread, port: MessagePort): void {
   }
 }
 
+function claimed({ startClaim }: Job): boolean {
+  if (startClaim === undefined) return true;
+  const { waiting, started } = JOB_CLAIM;
+  return Atomics.compareExchange(new Int32Array(startClaim), 0, waiting, started) === waiting;
+}
+
 /** Answers the thread's jobs until 'stop', which closes the connection so the thread ends with
  * no handle on the store's files. */
 export function serveJobs(port: MessagePort, init: WorkerInit): void {
@@ -234,6 +241,7 @@ export function serveJobs(port: MessagePort, init: WorkerInit): void {
       stopThread();
       return;
     }
+    if (!claimed(message)) return;
     // Ends in a catch, so `last` never rejects and skips the stop; a reply that cannot be posted
     // ends the thread, so the server rejects every call left.
     last = answer(ops, thread, init, message)

@@ -3,12 +3,21 @@ import { strengthOf } from './types.js';
 import type { ContextOptions, ContextResult } from './context/context-types.js';
 import { assembleContext, DEFAULT_CONTEXT_BUDGET } from './context/context.js';
 import { contextCost } from './context/context-render.js';
-import { flushDeliveryRecorder, ledgerReachOf, startDeliveryRecorder } from './ledger-db.js';
+import type { SharedTaskState } from './context/context-task-state.js';
+import {
+  flushDeliveryRecorder,
+  ledgerLastSent,
+  ledgerReachOf,
+  startDeliveryRecorder,
+  type LedgerReach,
+} from './ledger-db.js';
+import type { LastSent } from '../base/session/skip-unchanged.js';
+import { earlyRead, type EarlyRead } from '../base/util/early-read.js';
+import type { SerialQueues } from '../base/util/serial-queue.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
-import { DeadlineError, withDeadline } from '../base/util/deadline.js';
-import { DeadlineExceededError } from '../base/errors/http-errors.js';
+import { DeadlineError, untilAborted, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
@@ -16,6 +25,7 @@ import type { ProjectRef } from '../base/scope/project-identity.js';
 
 export const PROMPT_RECALL_MS = 4000;
 const RECALL_PAUSE_MS = 300_000;
+const RECALL_STORE_GRACE_MS = 250;
 const HOOK_FRAMING = 'observe';
 
 export interface RecallPause {
@@ -46,6 +56,7 @@ export interface ClaudeHookTurn {
   readonly scope: string | null;
   readonly recall: ClaudeHookRecall;
   readonly dedupe: boolean;
+  readonly sessionTurns?: SerialQueues<string>;
 }
 
 export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promise<string> {
@@ -55,9 +66,34 @@ export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promis
     runtime: 'claude-code',
     envSessionId: undefined,
   });
+  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, rec));
+}
+
+async function recordedHookText(
+  ctx: Context,
+  turn: ClaudeHookTurn,
+  session: ContextSession,
+  rec: DeliveryRecorder | null,
+): Promise<string> {
   const text = await hookText(ctx, turn, session, rec);
   await flushDeliveryRecorder(rec);
   return text;
+}
+
+async function isHoldout(
+  ctx: Context,
+  session: ContextSession,
+  rec: DeliveryRecorder | null,
+  reach: LedgerReach,
+): Promise<boolean> {
+  const write = session.payloadSessionId !== undefined;
+  const arm = await sessionPilotArm(ctx.tenantId, session.currentSessionId, write, {
+    reach,
+    ownTenantOnly: true,
+  });
+  if (arm !== 'holdout') return false;
+  rec?.disabled();
+  return true;
 }
 
 async function hookText(
@@ -67,28 +103,29 @@ async function hookText(
   rec: DeliveryRecorder | null,
 ): Promise<string> {
   const reach = ledgerReachOf(ctx);
-  const write = session.payloadSessionId !== undefined;
-  const arm = await sessionPilotArm(ctx.tenantId, session.currentSessionId, write, {
-    reach,
-    ownTenantOnly: true,
-  });
-  if (arm === 'holdout') {
-    rec?.disabled();
-    return '';
-  }
+  if (await isHoldout(ctx, session, rec, reach)) return '';
   const now = ctx.infra.clock();
-  const options = (prompt: string | undefined): ContextOptions =>
-    hookOptions(turn, session, now, prompt);
+  const sharedTaskState: SharedTaskState = { ctx };
+  const options = (prompt: string | undefined): ContextOptions => ({
+    ...hookOptions(turn, session, now, prompt),
+    sharedTaskState,
+  });
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
-  const recallOn =
-    turn.recall.on &&
-    ctx.config.pinnedInject.promptRecall === true &&
-    (session.prompt ?? '').trim() !== '' &&
-    !turn.recall.pause.paused(Date.now());
-  const [pins, recall] = await Promise.all([
-    assembleContext(ctx, pinsOpts),
-    recallOn ? recallWithin(turn.recall, options(session.prompt)) : undefined,
-  ]);
+  const hookLastSent = earlyLastSent(ctx, turn, session);
+  const stopRecall = new AbortController();
+  const pinsPromise = assembleContext(ctx, pinsOpts);
+  const recallPromise = recallsOn(ctx, turn, session)
+    ? recallWithin(turn.recall, options(session.prompt), stopRecall.signal, ctx.signal)
+    : undefined;
+  let pins: ContextResult;
+  try {
+    pins = await pinsPromise;
+  } catch (err) {
+    stopRecall.abort(err);
+    throw err;
+  }
+  const recall = recallPromise ? await recallPromise : undefined;
+  ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
     tenantId: ctx.tenantId,
@@ -103,22 +140,70 @@ async function hookText(
     now,
     strength: strengthOf(ctx),
     skipUnchanged: turn.dedupe ? undefined : false,
+    hookLastSent,
   };
   return claudeHookText(view, recall);
+}
+
+function recallsOn(ctx: Context, turn: ClaudeHookTurn, session: ContextSession): boolean {
+  return (
+    turn.recall.on &&
+    ctx.config.pinnedInject.promptRecall === true &&
+    (session.prompt ?? '').trim() !== '' &&
+    !turn.recall.pause.paused(Date.now())
+  );
+}
+
+function inSessionOrder<T>(
+  ctx: Context,
+  turn: ClaudeHookTurn,
+  session: ContextSession,
+  job: () => Promise<T>,
+): Promise<T> {
+  const { sessionTurns } = turn;
+  const id = session.payloadSessionId;
+  const stillWanted = (): Promise<T> => {
+    ctx.signal?.throwIfAborted();
+    return job();
+  };
+  return sessionTurns === undefined || id === undefined
+    ? stillWanted()
+    : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted);
+}
+
+function earlyLastSent(
+  ctx: Context,
+  turn: ClaudeHookTurn,
+  session: ContextSession,
+): EarlyRead<LastSent | null | undefined> | undefined {
+  const id = session.payloadSessionId;
+  const skips = turn.dedupe && ctx.config.pinnedInject.skipUnchanged !== false;
+  if (turn.sessionTurns === undefined || id === undefined || !skips) return undefined;
+  return earlyRead(ledgerLastSent(ctx.tenantId, id, 'hook', ledgerReachOf(ctx)));
 }
 
 async function recallWithin(
   recall: ClaudeHookRecall,
   recallOpts: ContextOptions,
+  stopRecall: AbortSignal,
+  requestSignal: AbortSignal | undefined,
 ): Promise<ContextResult | undefined> {
-  const deadline = new RequestDeadline(Date.now() + recall.budgetMs);
+  const deadline = new RequestDeadline(Date.now() + recall.budgetMs + RECALL_STORE_GRACE_MS);
+  const ended =
+    requestSignal === undefined ? stopRecall : AbortSignal.any([stopRecall, requestSignal]);
   try {
-    return await withDeadline(recall.budgetMs, (signal) =>
-      assembleContext(recall.within({ deadline, signal }), recallOpts),
+    return await withDeadline(recall.budgetMs, (budgetSignal) =>
+      untilAborted(
+        ended,
+        assembleContext(
+          recall.within({ deadline, signal: AbortSignal.any([budgetSignal, ended]) }),
+          recallOpts,
+        ),
+      ),
     );
   } catch (err) {
-    const late = err instanceof DeadlineError || err instanceof DeadlineExceededError;
-    if (!late && Date.now() < deadline.at) {
+    if (ended.aborted) return undefined;
+    if (!(err instanceof DeadlineError)) {
       log.warn(
         `prompt recall failed, so the turn sends the pins alone: ${errorMessage(err)}`,
         errorFields(err),
@@ -126,6 +211,11 @@ async function recallWithin(
       return undefined;
     }
     recall.pause.late(Date.now());
+    log.warn(
+      `prompt recall missed its deadline of ${recall.budgetMs} ms, so the turn sends the pins ` +
+        `alone and recall pauses for ${RECALL_PAUSE_MS / 1000} s`,
+      errorFields(err),
+    );
     return undefined;
   }
 }

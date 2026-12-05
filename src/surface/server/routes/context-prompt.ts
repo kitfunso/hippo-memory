@@ -3,7 +3,7 @@ import { contextReach, type Context } from '../../../api/index.js';
 import { claudeHookTurn, PROMPT_RECALL_MS } from '../../../api/claude-hook.js';
 import type { HippoConfig } from '../../../base/config/config.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
-import type { HippoStore } from '../../../base/ports/store.js';
+import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
 import type { StoreGroups } from '../../../base/ports/store-index.js';
 import {
   activeScopeOf,
@@ -109,42 +109,84 @@ interface HookScope {
   readonly headers: HookHeaders;
 }
 
-function hookContext(
-  { caller, opts, target, headers }: HookScope,
-  limits?: RequestLimits,
-): Context {
-  const { promptHook } = opts;
-  const configAt = (root: string): HippoConfig => {
+function turnConfigs(
+  opts: ResolvedServeOptions,
+  headers: HookHeaders,
+): (root: string) => HippoConfig {
+  const configs = new Map<string, HippoConfig>();
+  return (root) => {
+    const known = configs.get(root);
+    if (known !== undefined) return known;
     const config = opts.configAt(root);
     const readOnly = headers.readOnly || config.runtime?.readOnly === true;
     const activeScope = headers.scope ?? undefined;
-    return { ...config, runtime: { ...config.runtime, readOnly, activeScope } };
+    const made = { ...config, runtime: { ...config.runtime, readOnly, activeScope } };
+    configs.set(root, made);
+    return made;
   };
+}
+
+function hookContexts({
+  caller,
+  opts,
+  target,
+  headers,
+}: HookScope): (limits?: RequestLimits) => Context {
+  const { promptHook } = opts;
+  const configAt = turnConfigs(opts, headers);
   const config = configAt(target.root);
   const readOnly = config.runtime?.readOnly === true;
-  const readerAt = (root: string): HippoStore & StoreGroups => {
+  const readerAt = (root: string, limits?: RequestLimits): HippoStore & StoreGroups => {
     const stores = promptHook.storesAt(root, limits);
     return readOnly ? stores.sealedReader : stores.reader;
   };
-  const reader = readerAt(target.root);
-  const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
-  const ledger = {
-    ledger: budgetedLedger({ books: books.ledger, reads: reader.ledger }, opts.detached, readOnly),
-    folderFiles: reader.folderFiles,
-    config,
-  };
-  const reach = defaultReach({
+  const probed = defaultReach({
     hippoRoot: target.root,
-    store: reader,
-    openGlobal: readerAt,
+    store: readerAt(target.root),
+    openGlobal: (root) => readerAt(root),
     host: promptHook.host,
   });
-  const embedderFor = caller.infra.embedderFor;
+  return (limits) => {
+    const reader = readerAt(target.root, limits);
+    const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
+    const ledger = {
+      ledger: budgetedLedger(
+        {
+          books: books.ledger,
+          reads: (budget) =>
+            readerAt(target.root, withBudget(limits ?? promptHook.limits, budget)).ledger,
+        },
+        opts.detached,
+        readOnly,
+      ),
+      folderFiles: reader.folderFiles,
+      config,
+    };
+    const reach =
+      limits === undefined ? probed : reboundReach(probed, (root) => readerAt(root, limits));
+    return {
+      ...caller,
+      store: reader,
+      config,
+      reach: contextReach(reach, configAt, caller.infra.embedderFor, ledger),
+    };
+  };
+}
+
+function withBudget(limits: RequestLimits, budget: AbortSignal): RequestLimits {
+  const signal = limits.signal === undefined ? budget : AbortSignal.any([limits.signal, budget]);
+  return { ...limits, signal };
+}
+
+function reboundReach(
+  reach: StoreReach,
+  readerAt: (root: string) => HippoStore & StoreGroups,
+): StoreReach {
+  const { global, globalTarget } = reach;
   return {
-    ...caller,
-    store: reader,
-    config,
-    reach: contextReach(reach, configAt, embedderFor, ledger),
+    ...reach,
+    global: global && { root: global.root, store: readerAt(global.root) },
+    globalTarget: globalTarget && { root: globalTarget.root, store: readerAt(globalTarget.root) },
   };
 }
 
@@ -162,7 +204,8 @@ async function hookTurnText(
   const target = hookTarget(cwd, storeDir, globalRoot, headers.readOnly || sealedServer(opts));
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
-  const hook = hookContext(scope);
+  const contextFor = hookContexts(scope);
+  const hook = contextFor();
   if (hook.config.runtime?.readOnly === true) {
     await opts.promptHook.storesAt(target.root).sealedReader.readiness.ping();
   } else {
@@ -176,9 +219,10 @@ async function hookTurnText(
       on: !headers.recallOff,
       budgetMs: envPromptRecallMs() ?? PROMPT_RECALL_MS,
       pause: opts.promptHook.recall,
-      within: (limits) => hookContext(scope, limits),
+      within: contextFor,
     },
     dedupe: !headers.dedupeOff,
+    sessionTurns: opts.promptHook.sessionTurns,
   });
 }
 
