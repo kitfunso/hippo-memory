@@ -81,6 +81,22 @@ describe('check-lint-ratchet.mjs with no-swallowed-error', () => {
     ]);
   });
 
+  it('counts each file-wide disable comment, also a repeated one', { timeout: 60_000 }, () => {
+    const r = ratchetOn(
+      '/* oxlint-disable anti-slop/no-swallowed-error */\n/* oxlint-disable anti-slop/no-swallowed-error */\nexport function run(g: () => void): void {\n  try {\n    g();\n  } catch {}\n}\n',
+    );
+    expect(r.status, r.output).toBe(1);
+    expect(r.rose).toEqual([expect.stringMatching(/disable-directive\(anti-slop\/no-swallowed-error\): 0 -> 2$/)]);
+  });
+
+  it('counts a disable comment under its rule when an enable comment closes it', { timeout: 60_000 }, () => {
+    const r = ratchetOn(
+      '/* oxlint-disable anti-slop/no-swallowed-error */\nexport function run(g: () => void): void {\n  try {\n    g();\n  } catch {}\n}\n/* oxlint-enable anti-slop/no-swallowed-error */\n',
+    );
+    expect(r.status, r.output).toBe(1);
+    expect(r.rose).toEqual([expect.stringMatching(/disable-directive\(anti-slop\/no-swallowed-error\): 0 -> 1$/)]);
+  });
+
   it('passes when the catch rethrows with its cause', { timeout: 60_000 }, () => {
     const r = ratchetOn(
       "export function run(g: () => void): void {\n  try {\n    g();\n  } catch (err) {\n    throw new Error('run failed', { cause: err });\n  }\n}\n",

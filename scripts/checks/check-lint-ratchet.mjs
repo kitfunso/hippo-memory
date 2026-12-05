@@ -4,15 +4,15 @@
 // After fixing hits, `node scripts/checks/check-lint-ratchet.mjs --update` lowers the baseline.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const BASELINE = '.oxlint-baseline.json';
 const OXLINT = 'node_modules/oxlint/bin/oxlint';
+const DIRECTIVES_PLUGIN = fileURLToPath(new URL('./lint-directives-plugin.mjs', import.meta.url));
 const CATEGORIES = ['correctness', 'suspicious', 'pedantic', 'perf', 'style', 'restriction', 'nursery'];
-const DISABLE_REPORT = /^Unused (?:oxlint|eslint)-disable directive/;
-const DIRECTIVE = /^\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?([\s\S]*?)(?:\*\/)?$/;
 
 function oxlintJson(...args) {
   const run = spawnSync(process.execPath, [OXLINT, ...args, '-f', 'json'], {
@@ -22,35 +22,33 @@ function oxlintJson(...args) {
   return JSON.parse(run.stdout);
 }
 
-function directiveReport() {
+function disableDirectives() {
   const dir = mkdtempSync(join(tmpdir(), 'hippo-lint-directives-'));
   try {
-    const config = join(dir, 'all-rules-off.json');
-    writeFileSync(config, JSON.stringify({ categories: Object.fromEntries(CATEGORIES.map((c) => [c, 'off'])) }));
+    const out = join(dir, 'out');
+    mkdirSync(out);
+    const config = join(dir, 'directives.json');
+    writeFileSync(
+      config,
+      JSON.stringify({
+        jsPlugins: [DIRECTIVES_PLUGIN.replaceAll('\\', '/')],
+        categories: Object.fromEntries(CATEGORIES.map((c) => [c, 'off'])),
+        rules: { 'directives/record': ['error', { out }] },
+      }),
+    );
     const { ignorePatterns = [] } = JSON.parse(readFileSync('.oxlintrc.json', 'utf8'));
     const ignores = ignorePatterns.map((pattern) => `--ignore-pattern=${pattern}`);
-    return oxlintJson('-c', config, ...ignores, '--report-unused-disable-directives');
+    const run = oxlintJson('-c', config, ...ignores);
+    if (run.diagnostics.length > 0) throw new Error(`directive count failed: ${run.diagnostics[0].message}`);
+    return readdirSync(out).flatMap((name) => JSON.parse(readFileSync(join(out, name), 'utf8')).directives);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function directiveNames(file, span) {
-  const comment = readFileSync(file)
-    .subarray(span.offset, span.offset + span.length)
-    .toString('utf8');
-  const names = (comment.match(DIRECTIVE)?.[1] ?? '')
-    .split('--')[0]
-    .split(',')
-    .map((name) => name.trim())
-    .filter(Boolean);
-  return names.length > 0 ? names : ['all'];
-}
-
 function countDirectives(counts) {
-  for (const d of directiveReport().diagnostics) {
-    if (!DISABLE_REPORT.test(d.message)) continue;
-    for (const name of directiveNames(d.filename, d.labels[0].span)) {
+  for (const names of disableDirectives()) {
+    for (const name of names) {
       const key = `disable-directive(${name})`;
       counts[key] = (counts[key] ?? 0) + 1;
     }

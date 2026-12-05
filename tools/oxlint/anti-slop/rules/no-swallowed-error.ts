@@ -18,7 +18,7 @@ const WRAPPERS = new Set([
   "ParenthesizedExpression",
   "ChainExpression",
 ]);
-const VALUE_CONSTRUCTORS = new Set([
+const FRESH_CONSTRUCTORS = new Set([
   "Error",
   "AggregateError",
   "EvalError",
@@ -29,7 +29,6 @@ const VALUE_CONSTRUCTORS = new Set([
   "URIError",
   "DOMException",
   "Array",
-  "Object",
   "Map",
   "Set",
   "WeakMap",
@@ -44,6 +43,10 @@ const VALUE_CONSTRUCTORS = new Set([
   "String",
   "ArrayBuffer",
   "SharedArrayBuffer",
+]);
+const VALUE_CONSTRUCTORS = new Set([
+  ...FRESH_CONSTRUCTORS,
+  "Object",
   "DataView",
   "Int8Array",
   "Uint8Array",
@@ -166,17 +169,35 @@ function templateOf(template: ESTree.TemplateLiteral, scope: Scope, seen: Seen):
   return text === null || text === undefined ? undefined : { value: text };
 }
 
+function scopeAround(scope: Scope, node: ESTree.Node): Scope {
+  let current = scope;
+  for (;;) {
+    const inner = current.childScopes.find((child) => child.block !== node && within(node, child.block));
+    if (inner === undefined) return current;
+    current = inner;
+  }
+}
+
+function signed(operator: string, inner: Constant | undefined): Constant | undefined {
+  if (typeof inner?.value === "number") return { value: operator === "-" ? -inner.value : inner.value };
+  if (typeof inner?.value === "bigint" && operator === "-") return { value: -inner.value };
+  return undefined;
+}
+
 function constantOf(node: ESTree.Node, scope: Scope, seen: Seen = new Set()): Constant | undefined {
   const value = unwrap(node);
   if (value.type === "Literal") return "regex" in value && value.regex !== undefined ? undefined : { value: value.value };
   if (value.type === "UnaryExpression" && value.operator === "void") return { value: undefined };
+  if (value.type === "UnaryExpression" && (value.operator === "-" || value.operator === "+")) {
+    return signed(value.operator, constantOf(value.argument, scope, seen));
+  }
   if (value.type === "TemplateLiteral") return templateOf(value, scope, seen);
   if (value.type !== "Identifier") return undefined;
   if (value.name === "undefined" && isGlobal("undefined", scope)) return { value: undefined };
   const variable = stableVariable(value.name, scope, seen);
   const init = variable === undefined ? undefined : initOf(variable);
   if (variable === undefined || init === undefined) return undefined;
-  return constantOf(init, variable.scope, new Set(seen).add(variable));
+  return constantOf(init, scopeAround(variable.scope, init), new Set(seen).add(variable));
 }
 
 function staticName(node: ESTree.Node, scope: Scope): string | undefined {
@@ -226,16 +247,22 @@ function usesThis(node: ESTree.Node): boolean {
   return node.type === "ThisExpression" || children(node).some(usesThis);
 }
 
+function methodUsesThis(object: ESTree.ObjectExpression): boolean {
+  return object.properties.some(
+    (property) => property.type === "Property" && property.value.type === "FunctionExpression" && usesThis(property.value),
+  );
+}
+
 function literalObject(node: ESTree.Node, scope: Scope, seen: Seen): LiteralObject | undefined {
   const object = unwrap(node);
-  if (object.type === "ObjectExpression") return usesThis(object) ? undefined : { node: object, scope, seen };
+  if (object.type === "ObjectExpression") return methodUsesThis(object) ? undefined : { node: object, scope, seen };
   if (object.type !== "Identifier") return undefined;
   const variable = stableVariable(object.name, scope, seen);
   const init = variable === undefined ? undefined : initOf(variable);
-  if (variable === undefined || init?.type !== "ObjectExpression" || !onlyRead(variable) || usesThis(init)) {
+  if (variable === undefined || init?.type !== "ObjectExpression" || !onlyRead(variable) || methodUsesThis(init)) {
     return undefined;
   }
-  return { node: init, scope: variable.scope, seen: new Set(seen).add(variable) };
+  return { node: init, scope: scopeAround(variable.scope, init), seen: new Set(seen).add(variable) };
 }
 
 function merge(a: Resolution, b: Resolution): Resolution {
@@ -248,7 +275,8 @@ function resolveName(name: string, scope: Scope, seen: Seen): Resolution {
   const [def] = runtimeDefs(variable);
   if (def.type === "FunctionName" && isFunction(def.node)) return { fns: [def.node], unknown: false };
   const init = initOf(variable);
-  return init === undefined ? UNKNOWN : resolveFunctions(init, variable.scope, new Set(seen).add(variable));
+  if (init === undefined) return UNKNOWN;
+  return resolveFunctions(init, scopeAround(variable.scope, init), new Set(seen).add(variable));
 }
 
 function resolveMember(member: ESTree.MemberExpression, scope: Scope, seen: Seen): Resolution {
@@ -288,7 +316,6 @@ function isNothingValue(node: ESTree.Node, scope: Scope): boolean {
 }
 
 function isResolveOfNothing(node: ESTree.CallExpression, scope: Scope): boolean {
-  if (node.arguments.length > 1) return false;
   const callee = unwrap(node.callee);
   if (callee.type !== "MemberExpression" || memberName(callee, scope) !== "resolve") return false;
   const object = unwrap(callee.object);
@@ -316,8 +343,11 @@ function localVariable(name: string, at: ESTree.Node, frame: Frame): Variable | 
   return variable !== undefined && within(variable.scope.block, frame.owner) ? variable : undefined;
 }
 
-function isFresh(literal: ESTree.Node): boolean {
-  return literal.type === "ObjectExpression" || literal.type === "ArrayExpression";
+function isFresh(value: ESTree.Node, scopeOf: ScopeOf): boolean {
+  if (value.type === "ObjectExpression" || value.type === "ArrayExpression") return true;
+  if (value.type !== "NewExpression") return false;
+  const name = constructed(value.callee, scopeOf(value));
+  return name !== undefined && FRESH_CONSTRUCTORS.has(name);
 }
 
 function outlives(target: ESTree.Node, frame: Frame): boolean {
@@ -325,13 +355,13 @@ function outlives(target: ESTree.Node, frame: Frame): boolean {
   if (node.type === "Identifier") return localVariable(node.name, node, frame) === undefined;
   if (node.type !== "MemberExpression") return false;
   const receiver = unwrap(node.object);
-  if (isFresh(receiver)) return false;
+  if (isFresh(receiver, frame.scopeOf)) return false;
   if (receiver.type !== "Identifier") return true;
   const variable = localVariable(receiver.name, receiver, frame);
   if (variable === undefined || runtimeDefs(variable).length !== 1) return true;
   const init = initOf(variable);
   const rewritten = variable.references.some((reference) => reference.isWrite() && !reference.init);
-  return rewritten || init === undefined || !isFresh(init);
+  return rewritten || init === undefined || !isFresh(init, frame.scopeOf);
 }
 
 function invokes(callee: ESTree.Node, args: readonly ESTree.Node[], frame: Frame): boolean {
@@ -361,8 +391,13 @@ function newActs(node: ESTree.NewExpression, frame: Frame): boolean {
   return node.arguments.some((arg) => acts(arg, frame));
 }
 
+function declares(node: ESTree.VariableDeclaration, frame: Frame): boolean {
+  return node.declarations.some((declarator) => targets(declarator.id).some((target) => outlives(target, frame)));
+}
+
 function loopWritesOut(node: ESTree.ForOfStatement | ESTree.ForInStatement, frame: Frame): boolean {
-  return node.left.type !== "VariableDeclaration" && targets(node.left).some((target) => outlives(target, frame));
+  if (node.left.type === "VariableDeclaration") return declares(node.left, frame);
+  return targets(node.left).some((target) => outlives(target, frame));
 }
 
 function reaches(value: ESTree.Node | null, frame: Frame): boolean {
@@ -380,6 +415,9 @@ function acts(node: ESTree.Node, frame: Frame): boolean {
   if ((node.type === "ForOfStatement" || node.type === "ForInStatement") && loopWritesOut(node, frame)) return true;
   if (node.type === "UnaryExpression" && node.operator === "delete" && outlives(node.argument, frame)) return true;
   if (node.type === "AssignmentExpression" && targets(node.left).some((t) => outlives(t, frame))) return true;
+  if (node.type === "VariableDeclarator" && node.init !== null && targets(node.id).some((t) => outlives(t, frame))) {
+    return true;
+  }
   if (node.type === "UpdateExpression" && outlives(node.argument, frame)) return true;
   if (node.type === "ReturnStatement" && reaches(node.argument, frame)) return true;
   if (node.type === "YieldExpression" && (node.delegate || node.argument !== null)) return true;
@@ -511,7 +549,8 @@ export const noSwallowedErrorRule = defineRule({
     return {
       CatchClause(node) {
         const frame: Frame = { owner: node, returns: catchReturns(node, scopeOf), scopeOf, verdicts: new Map() };
-        if (!acts(node.body, frame)) context.report({ node, messageId: "emptyCatch" });
+        const bindingActs = node.param !== null && acts(node.param, frame);
+        if (!bindingActs && !acts(node.body, frame)) context.report({ node, messageId: "emptyCatch" });
       },
       CallExpression(node) {
         const scope = scopeOf(node);

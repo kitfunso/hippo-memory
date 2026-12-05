@@ -79,6 +79,11 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     ts('p.catch(() => 42).then(function (this: Window, v: number) { render(v); });'),
     'const handlers = { 404() {}, 500: console.error }; p.catch(handlers[500]);',
     ts('const handlers = { report() {} }; handlers.report! = console.error; p.catch(handlers.report);'),
+    'function g() { try { f(); } catch (err) { var saved = err; } return saved; }',
+    'function g() { try { f(); } catch (err) { for (var saved of [err]) {} } return saved; }',
+    'try { f(); } catch ({ code = console.error("caught") }) { void code; }',
+    'p.catch((err) => { const view = new Uint8Array(shared); view[0] = err.code; });',
+    'p.catch((err) => Promise.resolve(undefined, report(err)));',
   ],
   invalid: [
     { code: 'try { f(); } catch {}', errors: emptyCatch },
@@ -188,5 +193,21 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     { code: 'const nothing = undefined; p.catch(() => Promise.resolve(nothing));', errors: emptyHandler },
     { ...ts('function noop(): void; function noop(): void {} p.catch(noop);'), errors: emptyHandler },
     { code: 'p.catch(() => { delete ({ status: 1 }); });', errors: emptyHandler },
+    {
+      code: 'const method = "then"; { const method = "catch"; var name = method; } p[name](() => {});',
+      errors: emptyHandler,
+    },
+    {
+      code: 'const handler = console.error; { const handler = () => {}; var h = handler; } p.catch(h);',
+      errors: emptyHandler,
+    },
+    { code: 'p.catch((err) => { const wrapped = new Error("failed"); wrapped.cause = err; });', errors: emptyHandler },
+    {
+      code: 'try { f(); } catch (err) { const wrapped = new globalThis.TypeError("failed"); wrapped.cause = err; }',
+      errors: emptyCatch,
+    },
+    { code: 'const hooks = { owner: this, ignore() {} }; p.catch(hooks.ignore);', errors: emptyHandler },
+    { code: 'const hooks = { [-1]() {} }; p.catch(hooks[-1]);', errors: emptyHandler },
+    { code: 'p.catch(() => Promise.resolve(undefined, undefined));', errors: emptyHandler },
   ],
 });
