@@ -118,6 +118,7 @@ interface Pending {
   unwatch: (() => void) | undefined;
   /** Set once the caller has its answer, so nothing that happens to the job later reaches it. */
   answered: boolean;
+  expired: boolean;
 }
 
 /** One thread and the calls waiting for it; at most one job is on the thread at a time. */
@@ -293,6 +294,7 @@ class WorkerPool implements SqliteExecutor {
         timer: undefined,
         unwatch: undefined,
         answered: false,
+        expired: false,
       };
       this.#watchDeadline(lane, pending);
       lane.queue.push(pending);
@@ -338,6 +340,7 @@ class WorkerPool implements SqliteExecutor {
       timer: undefined,
       unwatch: undefined,
       answered: false,
+      expired: false,
     };
     this.#writer.queue.unshift(pending);
     this.#pump(this.#writer);
@@ -361,7 +364,7 @@ class WorkerPool implements SqliteExecutor {
 
   #refusal(lane: Lane, deadlineAt: number | undefined, signal?: AbortSignal): Error | undefined {
     if (signal?.aborted) {
-      workerCounts.jobsExpired += 1;
+      if (callStop(signal, lane.mode).late) workerCounts.jobsExpired += 1;
       return stopError(signal, lane.mode);
     }
     if (lane.queue.length >= this.#queueMax) {
@@ -400,7 +403,6 @@ class WorkerPool implements SqliteExecutor {
     const place = lane.queue.indexOf(pending);
     if (place >= 0) {
       lane.queue.splice(place, 1);
-      workerCounts.jobsExpired += 1;
       finish(pending, () => pending.fail(stop.err));
       return;
     }
@@ -427,8 +429,15 @@ class WorkerPool implements SqliteExecutor {
     );
   }
 
-  #expire(lane: Lane, pending: Pending): void {
+  #countExpired(pending: Pending): boolean {
+    if (pending.expired) return false;
+    pending.expired = true;
     workerCounts.jobsExpired += 1;
+    return true;
+  }
+
+  #expire(lane: Lane, pending: Pending): void {
+    if (!this.#countExpired(pending)) return;
     const place = lane.queue.indexOf(pending);
     if (place >= 0) {
       lane.queue.splice(place, 1);
@@ -544,8 +553,8 @@ class WorkerPool implements SqliteExecutor {
     let next = lane.queue.shift();
     // Its request was abandoned while it waited, so no one is left to read what it would do.
     while (next?.signal?.aborted) {
-      workerCounts.jobsExpired += 1;
       const dropped = next;
+      if (callStop(next.signal, lane.mode).late) this.#countExpired(dropped);
       const err = stopError(next.signal, lane.mode);
       finish(dropped, () => dropped.fail(err));
       next = lane.queue.shift();
@@ -640,10 +649,7 @@ class WorkerPool implements SqliteExecutor {
     if (lane.worker !== worker || done === undefined || done.job.id !== reply.id) return;
     addAuditWriteFailures(reply.auditFailures);
     const late = isLate(done);
-    if (late) {
-      workerCounts.jobsExpired += 1;
-      this.#warnPastDeadline(lane, done);
-    }
+    if (late && this.#countExpired(done)) this.#warnPastDeadline(lane, done);
     const err = late ? lateError(lane, done, reply) : undefined;
     finish(done, () => (err === undefined ? done.settle(reply) : done.fail(err)));
     // A thread being stopped answered first; its lane stays taken until it has exited.

@@ -15,6 +15,7 @@ import { log, type LogFields } from '../../src/base/util/log.js';
 import type { AddonCall, AuthResolver, ServeOptions, ServerHandle } from '../../src/server.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
+import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -307,6 +308,7 @@ describe("a write still running at its request's deadline", () => {
     const { root, server } = await warmGraceServer();
     const before = await counts(server);
     const lock = holdWriteLock(root);
+    const warns = vi.spyOn(log, 'warn');
     const expired = logged('warn', PAST_DEADLINE);
     const order: string[] = [];
 
@@ -323,9 +325,14 @@ describe("a write still running at its request's deadline", () => {
 
     await expectDeadlineReply(await write, 'nothing was saved');
     expect(order).toEqual(['health', 'write']);
+    expect(warns.mock.calls.filter(([message]) => message.includes(PAST_DEADLINE))).toHaveLength(1);
     expect((await save(server, 'after the replacement')).status).toBe(201);
     expect(claims(root)).toEqual(['warms the writer', 'after the replacement']);
-    expect((await counts(server)).store_workers_replaced).toBe(before.store_workers_replaced + 1);
+    const after = await counts(server);
+    expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
+      before.store_workers_replaced + 1,
+      before.store_jobs_expired + 1,
+    ]);
   });
 
   it('after it may have committed: leaves the thread running and answers 504 with the outcome unknown once the grace has passed', async () => {
@@ -341,12 +348,18 @@ describe("a write still running at its request's deadline", () => {
     lock.release();
     expect((await save(server, 'on the same thread')).status).toBe(201);
     expect(auditOps(root).filter((op) => op === 'predict_baserate')).toHaveLength(1);
-    expect((await counts(server)).store_workers_replaced).toBe(before.store_workers_replaced);
+    const after = await counts(server);
+    expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
+      before.store_workers_replaced,
+      before.store_jobs_expired + 1,
+    ]);
   });
 
   it('after it may have committed: answers as usual when the write finishes within the grace', async () => {
     const { root, server } = await warmGraceServer();
+    const before = await counts(server);
     const lock = holdWriteLock(root);
+    const warns = vi.spyOn(log, 'warn');
     const expired = logged('warn', PAST_DEADLINE);
 
     deadline(SHORT_DEADLINE_MS);
@@ -358,6 +371,8 @@ describe("a write still running at its request's deadline", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ baserate: { classTag: 'release', nClosed: 0 } });
     expect(auditOps(root).filter((op) => op === 'predict_baserate')).toHaveLength(1);
+    expect((await counts(server)).store_jobs_expired).toBe(before.store_jobs_expired + 1);
+    expect(warns.mock.calls.filter(([message]) => message.includes(PAST_DEADLINE))).toHaveLength(1);
   });
 
   it('answers a finished /mcp tool call with its result when the write finishes within the grace', async () => {
@@ -658,6 +673,7 @@ describe('a write whose caller leaves', () => {
     const { sent, store } = patientStore(root, { queueMax: 1 });
     const server = await start(root, { store });
     expect((await save(server, 'warms the writer')).status).toBe(201);
+    const before = await counts(server);
     const warns = vi.spyOn(log, 'warn');
     const errors = vi.spyOn(log, 'error');
     const clientGone = loggedFields('trail', 'request ended after its client closed the connection');
@@ -691,10 +707,12 @@ describe('a write whose caller leaves', () => {
     expect(claims(root)).toEqual(['warms the writer', 'held in writer', 'admitted after disconnect']);
     expect(warns.mock.calls.filter(([message]) => !message.includes('full queue'))).toEqual([]);
     expect(errors.mock.calls).toEqual([]);
+    expect((await counts(server)).store_jobs_expired).toBe(before.store_jobs_expired);
   });
 
   it('handles non-late write aborts at submit, in queue and while running', async () => {
     const { root, sent, store, lock } = await warmLockedWriter();
+    const expiredBefore = workerCounts.jobsExpired;
 
     const runningAbort = new AbortController();
     const running = saveRow(storeForRequest(store, { signal: runningAbort.signal }), 'held running');
@@ -722,6 +740,7 @@ describe('a write whose caller leaves', () => {
     await expect(running).resolves.toMatchObject({ claimText: 'held running' });
     await expect(admitted).resolves.toMatchObject({ claimText: 'admitted after abort' });
     expect(claims(root)).toEqual(['warms the writer', 'held running', 'admitted after abort']);
+    expect(workerCounts.jobsExpired).toBe(expiredBefore);
   });
 
   it('drops a queued write on DeadlineError at once and leaves a running write alone', async () => {
