@@ -1,6 +1,5 @@
 export interface NeedResult {
   readonly result?: string;
-  readonly outputs?: Readonly<Record<string, string>>;
 }
 export interface RunJob {
   readonly name: string;

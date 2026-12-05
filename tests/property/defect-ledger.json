@@ -1784,6 +1784,18 @@
       "state": "proved",
       "test": "tests/invariants/sort-total-order.test.ts",
       "plant": "tests/property/plants/DI-0004.patch"
+    },
+    {
+      "id": "DI-0005",
+      "behaviour": "A PR that changes only a file a token-eval workflow loads, such as src/base/util/agent-homes.ts for the Windows hooks job, skips that job because the workflow's `paths-ignore` list names the file.",
+      "sources": [
+        "9c92ffc5e",
+        "#1376",
+        "changelog.d/ci-neon-coverage.md: The micro-eval job and `token-eval.yml` run on every PR and push, and `token-eval-hooks-windows.yml` on every PR (a push runs the Windows shards of `token-eval.yml`), with no path filter."
+      ],
+      "state": "proved",
+      "test": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
+      "plant": "tests/property/plants/DI-0005.patch"
     }
   ]
 }

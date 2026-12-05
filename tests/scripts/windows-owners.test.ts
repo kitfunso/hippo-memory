@@ -33,6 +33,17 @@ describe('the Windows lane test list', () => {
     expect(owners).toContainEqual({ file: 'tests/hooks/codex-wrapper.process.test.ts', reason: 'hooks' });
   });
 
+  it('lists the tests whose Windows run broke master or never ran on a PR', () => {
+    const files = owners.map((o) => o.file);
+    for (const file of [
+      'tests/server/server-sleep-route.process.test.ts',
+      'tests/hooks/copilot-setup.test.ts',
+      'tests/hooks/mcp-config-hosts.test.ts',
+    ]) {
+      expect(files, file).toContain(file);
+    }
+  });
+
   it('lists the test whose Windows run broke its limit', () => {
     expect(owners).toContainEqual({ file: 'tests/store/summaries-batch-children.test.ts', reason: 'timing' });
   });
