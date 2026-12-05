@@ -40,6 +40,8 @@
     "baseline": "npm run build && npm test",
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.benchmarks.json && tsc -p tsconfig.extensions.json && node scripts/checks/check-cli-start.mjs",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
+    "prune:setup": "npm --prefix scripts/prune ci",
+    "stryker": "node scripts/prune/node_modules/@stryker-mutator/core/bin/stryker.js",
     "check:dts": "node scripts/checks/check-dts-diff.mjs --check",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs && depcruise src --config .dependency-cruiser-cycles.cjs",
     "dev": "tsc --watch",
