@@ -86,6 +86,17 @@ export async function withDeadline<T>(
   throw late;
 }
 
+export function whenClockReaches(at: number, run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (): void => {
+    const wait = Math.min(at - Date.now(), MAX_TIMER_MS);
+    timer = setTimeout(() => (Date.now() < at ? arm() : run()), wait);
+    timer.unref();
+  };
+  arm();
+  return () => clearTimeout(timer);
+}
+
 export function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const stop = (): void => reject(signal.reason);

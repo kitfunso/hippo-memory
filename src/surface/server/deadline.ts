@@ -2,6 +2,7 @@
 // fires, whatever the handler is still waiting on.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HttpError } from '../../base/errors/http-errors.js';
+import { whenClockReaches } from '../../base/util/deadline.js';
 import { envRequestDeadlineMs } from '../../base/util/env.js';
 import { RequestDeadline, requestDeadlineMs } from '../../base/util/request-scope.js';
 import { parseRequest } from './request.js';
@@ -55,17 +56,10 @@ export function answerAtDeadline(
     abandoned.add(res);
     reply();
   };
-  // One turn of the loop later, so a handler that fails on the store's answer sends that answer
-  // itself.
-  const timer = setTimeout(() => {
-    // Before the wait for store calls, so a call still queued is dropped rather than run for a
-    // caller who left.
+  const clear = whenClockReaches(deadline.at, () => {
     onDeadline();
     deadline.onceIdle(() => setImmediate(expire));
-  }, deadline.at - Date.now());
-  // The open socket keeps the process alive; this timer alone must not.
-  timer.unref();
-  const clear = (): void => clearTimeout(timer);
+  });
   res.once('finish', clear);
   res.once('close', clear);
 }

@@ -8,7 +8,7 @@ import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
 import { StoreBusyError } from '../../../base/ports/store.js';
 import { autoCheckpointPages } from '../../../db/wal-checkpointer.js';
 import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
-import { DeadlineError } from '../../../base/util/deadline.js';
+import { DeadlineError, whenClockReaches } from '../../../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { requestScopes } from '../../../base/util/request-scope.js';
 import { decodeError } from './error-codec.js';
@@ -118,7 +118,8 @@ interface Pending {
   unwatch: (() => void) | undefined;
   /** Set once the caller has its answer, so nothing that happens to the job later reaches it. */
   answered: boolean;
-  expired: boolean;
+  deadlineSeen: boolean;
+  leftEarly: boolean;
 }
 
 /** One thread and the calls waiting for it; at most one job is on the thread at a time. */
@@ -176,26 +177,28 @@ function finish(pending: Pending, answer: () => void): void {
   answer();
 }
 
-type CallStop = { readonly late: true } | { readonly late: false; readonly err: Error };
-
 function pastDeadline(deadlineAt: number | undefined): boolean {
   return deadlineAt !== undefined && deadlineAt <= Date.now();
 }
 
-function callStop(signal: AbortSignal, mode: OpMode, deadlineAt: number | undefined): CallStop {
+function leftError(signal: AbortSignal, mode: OpMode, queued: boolean): Error {
   const { reason } = signal;
-  const deadlineReason = reason instanceof DeadlineError || reason instanceof DeadlineExceededError;
-  if (deadlineReason || pastDeadline(deadlineAt)) return { late: true };
-  const fallback = mode === 'read' ? READ_ABANDONED : WRITE_ABANDONED;
-  return { late: false, err: reason instanceof Error ? reason : new Error(fallback) };
-}
-
-function stopError(stop: CallStop): Error {
-  return stop.late ? new StoreBusyError(EXPIRED_WAITING) : stop.err;
+  if (reason instanceof DeadlineError || reason instanceof DeadlineExceededError) {
+    return queued ? new StoreBusyError(EXPIRED_WAITING) : new DeadlineExceededError(READ_LATE);
+  }
+  if (reason instanceof Error) return reason;
+  return new Error(mode === 'read' ? READ_ABANDONED : WRITE_ABANDONED);
 }
 
 function mayHaveCommitted(lane: Lane, pending: Pending): boolean {
   return lane.commitFlag !== undefined && Atomics.load(lane.commitFlag, 0) === pending.job.id;
+}
+
+function endedRunError(lane: Lane, pending: Pending): Error {
+  if (lane.mode === 'read') return new DeadlineExceededError(READ_LATE);
+  return new DeadlineExceededError(
+    mayHaveCommitted(lane, pending) ? WRITE_UNKNOWN : WRITE_NOT_SAVED,
+  );
 }
 
 function load(lane: Lane): number {
@@ -204,10 +207,6 @@ function load(lane: Lane): number {
 
 function upAndBusy(lane: Lane): boolean {
   return lane.worker !== undefined && lane.stopping === undefined && load(lane) > 0;
-}
-
-function isLate(pending: Pending): boolean {
-  return !pending.answered && pastDeadline(pending.deadlineAt);
 }
 
 function lateError(lane: Lane, pending: Pending, reply: Reply): Error | undefined {
@@ -296,9 +295,10 @@ class WorkerPool implements SqliteExecutor {
         timer: undefined,
         unwatch: undefined,
         answered: false,
-        expired: false,
+        deadlineSeen: false,
+        leftEarly: false,
       };
-      this.#watchDeadline(lane, pending);
+      this.#watch(lane, pending);
       lane.queue.push(pending);
       this.#ensureSetup();
       this.#pump(lane);
@@ -342,7 +342,8 @@ class WorkerPool implements SqliteExecutor {
       timer: undefined,
       unwatch: undefined,
       answered: false,
-      expired: false,
+      deadlineSeen: false,
+      leftEarly: false,
     };
     this.#writer.queue.unshift(pending);
     this.#pump(this.#writer);
@@ -358,22 +359,18 @@ class WorkerPool implements SqliteExecutor {
     }
     for (const lane of this.#readers) {
       if (failure !== undefined) {
-        for (const waiting of lane.queue.splice(0)) finish(waiting, () => waiting.fail(failure));
+        for (const waiting of lane.queue.splice(0)) this.#endQueued(lane, waiting, failure);
       }
       this.#pump(lane);
     }
   }
 
   #refusal(lane: Lane, deadlineAt: number | undefined, signal?: AbortSignal): Error | undefined {
-    if (signal?.aborted) {
-      const stop = callStop(signal, lane.mode, deadlineAt);
-      if (stop.late) workerCounts.jobsExpired += 1;
-      return stopError(stop);
-    }
     if (pastDeadline(deadlineAt)) {
       workerCounts.jobsExpired += 1;
       return new StoreBusyError(EXPIRED_WAITING);
     }
+    if (signal?.aborted) return leftError(signal, lane.mode, true);
     if (lane.queue.length >= this.#queueMax) {
       workerCounts.queueRefusals += 1;
       return new StoreBusyError(QUEUE_FULL);
@@ -381,33 +378,33 @@ class WorkerPool implements SqliteExecutor {
     return undefined;
   }
 
-  #watchDeadline(lane: Lane, pending: Pending): void {
-    this.#watchAbort(lane, pending);
-    if (pending.deadlineAt === undefined) return;
-    pending.timer = setTimeout(() => this.#expire(lane, pending), pending.deadlineAt - Date.now());
-    // The request that waits on the call keeps the process alive; this timer alone must not.
-    pending.timer.unref();
+  #watch(lane: Lane, pending: Pending): void {
+    const stops: (() => void)[] = [];
+    const { signal, deadlineAt } = pending;
+    if (signal !== undefined && !signal.aborted) {
+      const left = (): void => this.#abandon(lane, pending, signal);
+      signal.addEventListener('abort', left, { once: true });
+      stops.push(() => signal.removeEventListener('abort', left));
+    }
+    if (deadlineAt !== undefined) {
+      stops.push(whenClockReaches(deadlineAt, () => this.#expire(lane, pending)));
+    }
+    pending.unwatch = () => {
+      for (const stop of stops) stop();
+    };
   }
 
-  #watchAbort(lane: Lane, pending: Pending): void {
-    const { signal } = pending;
-    if (signal === undefined || signal.aborted) return;
-    const stop = (): void =>
-      this.#abandon(lane, pending, callStop(signal, lane.mode, pending.deadlineAt));
-    signal.addEventListener('abort', stop, { once: true });
-    pending.unwatch = () => signal.removeEventListener('abort', stop);
-  }
-
-  #abandon(lane: Lane, pending: Pending, stop: CallStop): void {
+  #abandon(lane: Lane, pending: Pending, signal: AbortSignal): void {
     if (pending.answered) return;
-    if (stop.late) {
-      if (lane.mode === 'read' || lane.queue.includes(pending)) this.#expire(lane, pending);
+    if (pastDeadline(pending.deadlineAt)) {
+      this.#expire(lane, pending);
       return;
     }
+    pending.leftEarly = true;
     const place = lane.queue.indexOf(pending);
     if (place >= 0) {
       lane.queue.splice(place, 1);
-      finish(pending, () => pending.fail(stop.err));
+      finish(pending, () => pending.fail(leftError(signal, lane.mode, true)));
       return;
     }
     if (
@@ -421,7 +418,7 @@ class WorkerPool implements SqliteExecutor {
     log.info(`the store's read worker stopped '${pending.job.op}' because its request ended`, {
       requestId: pending.job.requestId,
     });
-    this.#stopReader(lane, lane.worker, pending, stop.err);
+    this.#stopReader(lane, lane.worker, pending, leftError(signal, lane.mode, false));
   }
 
   #warnPastDeadline(lane: Lane, pending: Pending): void {
@@ -433,23 +430,46 @@ class WorkerPool implements SqliteExecutor {
     );
   }
 
-  #countExpired(pending: Pending): boolean {
-    if (pending.expired) return false;
-    pending.expired = true;
+  #seeDeadline(lane: Lane, pending: Pending, ran: boolean): boolean {
+    if (pending.deadlineSeen) return false;
+    pending.deadlineSeen = true;
+    if (pending.leftEarly) return true;
     workerCounts.jobsExpired += 1;
+    if (ran) this.#warnPastDeadline(lane, pending);
     return true;
   }
 
+  #endQueued(lane: Lane, pending: Pending, otherwise: Error): void {
+    finish(pending, () => {
+      if (!pastDeadline(pending.deadlineAt)) {
+        pending.fail(otherwise);
+        return;
+      }
+      this.#seeDeadline(lane, pending, false);
+      pending.fail(new StoreBusyError(EXPIRED_WAITING));
+    });
+  }
+
+  #endRunning(lane: Lane, pending: Pending, otherwise: Error): void {
+    finish(pending, () => {
+      if (!pastDeadline(pending.deadlineAt)) {
+        pending.fail(otherwise);
+        return;
+      }
+      this.#seeDeadline(lane, pending, true);
+      pending.fail(endedRunError(lane, pending));
+    });
+  }
+
   #expire(lane: Lane, pending: Pending): void {
-    if (!this.#countExpired(pending)) return;
     const place = lane.queue.indexOf(pending);
     if (place >= 0) {
       lane.queue.splice(place, 1);
-      finish(pending, () => pending.fail(new StoreBusyError(EXPIRED_WAITING)));
+      this.#endQueued(lane, pending, new StoreBusyError(EXPIRED_WAITING));
       return;
     }
-    if (lane.running !== pending || lane.worker === undefined) return;
-    this.#warnPastDeadline(lane, pending);
+    if (pending.answered || lane.running !== pending || lane.worker === undefined) return;
+    if (!this.#seeDeadline(lane, pending, true)) return;
     if (lane.mode === 'read') {
       this.#stopReader(lane, lane.worker, pending, new DeadlineExceededError(READ_LATE));
     } else {
@@ -508,9 +528,7 @@ class WorkerPool implements SqliteExecutor {
     lane.running = undefined;
     if (stopped !== undefined) {
       workerCounts.workersReplaced += 1;
-      // Read only now: the thread could still set its flag between the deadline and its exit.
-      const message = mayHaveCommitted(lane, stopped) ? WRITE_UNKNOWN : WRITE_NOT_SAVED;
-      finish(stopped, () => stopped.fail(new DeadlineExceededError(message)));
+      finish(stopped, () => stopped.fail(endedRunError(lane, stopped)));
     }
     if (!this.#closed) this.#pump(lane);
   }
@@ -520,7 +538,7 @@ class WorkerPool implements SqliteExecutor {
     for (const lane of [this.#writer, ...this.#readers]) {
       clearTimeout(lane.idleTimer);
       for (const pending of lane.queue.splice(0)) {
-        finish(pending, () => pending.fail(new StoreBusyError(EXECUTOR_CLOSED)));
+        this.#endQueued(lane, pending, new StoreBusyError(EXECUTOR_CLOSED));
       }
       // An idle thread is unreferenced, and the process must not end before the thread has closed
       // its connection.
@@ -554,15 +572,14 @@ class WorkerPool implements SqliteExecutor {
     // Setup comes first: a reader sent a job before it would open a store whose setup it cannot
     // write.
     if (lane.mode === 'read' && this.#setup !== 'done') return;
-    let next = lane.queue.shift();
-    // Its request was abandoned while it waited, so no one is left to read what it would do.
-    while (next?.signal?.aborted) {
-      const dropped = next;
-      const stop = callStop(next.signal, lane.mode, next.deadlineAt);
-      if (stop.late) this.#countExpired(dropped);
-      finish(dropped, () => dropped.fail(stopError(stop)));
-      next = lane.queue.shift();
+    for (
+      let head = lane.queue[0];
+      head !== undefined && pastDeadline(head.deadlineAt);
+      head = lane.queue[0]
+    ) {
+      this.#expire(lane, head);
     }
+    const next = lane.queue.shift();
     if (next === undefined) return;
     // Started by the first call and never at boot, so a server that only answers /health opens no
     // thread. Outside that call's request scope, or the thread's listeners would log every later
@@ -652,8 +669,8 @@ class WorkerPool implements SqliteExecutor {
     // A reply for a call that was already rejected with its thread has no caller left.
     if (lane.worker !== worker || done === undefined || done.job.id !== reply.id) return;
     addAuditWriteFailures(reply.auditFailures);
-    const late = isLate(done);
-    if (late && this.#countExpired(done)) this.#warnPastDeadline(lane, done);
+    const late = pastDeadline(done.deadlineAt);
+    if (late) this.#seeDeadline(lane, done, true);
     const err = late ? lateError(lane, done, reply) : undefined;
     finish(done, () => (err === undefined ? done.settle(reply) : done.fail(err)));
     // A thread being stopped answered first; its lane stays taken until it has exited.
@@ -670,19 +687,22 @@ class WorkerPool implements SqliteExecutor {
       this.#replaceStopped(lane);
       return;
     }
-    const lost =
-      lane.running === undefined ? lane.queue.splice(0) : [lane.running, ...lane.queue.splice(0)];
+    const { running } = lane;
+    const queued = lane.queue.splice(0);
     lane.running = undefined;
-    if (lost.length > 0 || cause !== undefined) {
+    const lost = queued.length + (running === undefined ? 0 : 1);
+    if (lost > 0 || cause !== undefined) {
       log.warn(
-        `the store's ${lane.mode} worker stopped with ${lost.length} call(s) ` +
+        `the store's ${lane.mode} worker stopped with ${lost} call(s) ` +
           `unanswered${cause === undefined ? '' : `: ${cause.message}`}`,
         cause === undefined ? undefined : errorFields(cause),
       );
     }
-    // The server answers this class as its retryable 503.
-    for (const pending of lost) {
-      finish(pending, () => pending.fail(new StoreBusyError(WORKER_GONE, { cause })));
+    if (running !== undefined) {
+      this.#endRunning(lane, running, new StoreBusyError(WORKER_GONE, { cause }));
+    }
+    for (const pending of queued) {
+      this.#endQueued(lane, pending, new StoreBusyError(WORKER_GONE, { cause }));
     }
   }
 }
