@@ -563,17 +563,18 @@ describe('a client that leaves with one read running and one read queued', () =>
     const read = () =>
       settled(executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: client.signal }));
     const jobs = jobStarts();
+    cleanups.push(jobs.restore);
     const running = read();
     const queued = read();
     expect(executor.liveThreads()).toBe(1);
     await jobs.started((job) => job.op === READ_OP, 'the reader thread started the running read');
-    jobs.restore();
     const reason = new ClientGoneError('the client left');
     client.abort(reason);
     const [first, second] = await Promise.all([running, queued]);
     lock.release();
     expect(first.ok ? undefined : first.error).toBe(reason);
     expect(second.ok ? undefined : second.error).toBe(reason);
+    expect(jobs.posted.filter((job) => job.op === READ_OP)).toHaveLength(1);
     expect(workerCounts.workersReplaced - replaced).toBe(1);
     expect(infos.mock.calls.filter(([message]) => message.includes('because its request ended'))).toHaveLength(1);
   });
