@@ -346,10 +346,12 @@ function localVariable(name: string, at: ESTree.Node, frame: Frame): Variable | 
   return variable !== undefined && within(variable.scope.block, frame.owner) ? variable : undefined;
 }
 
-function allocates(node: ESTree.NewExpression, scope: Scope): boolean {
+function allocates(node: ESTree.NewExpression, name: string, scope: Scope): boolean {
   const [source] = node.arguments;
-  if (source === undefined || source.type === "ArrayExpression") return true;
-  return typeof constantOf(source, scope)?.value === "number";
+  if (source === undefined) return true;
+  const constant = constantOf(source, scope);
+  if (name === "Object") return constant !== undefined;
+  return source.type === "ArrayExpression" || typeof constant?.value === "number";
 }
 
 function isFresh(value: ESTree.Node, scopeOf: ScopeOf): boolean {
@@ -358,7 +360,8 @@ function isFresh(value: ESTree.Node, scopeOf: ScopeOf): boolean {
   const scope = scopeOf(value);
   const name = constructed(value.callee, scope);
   if (name === undefined) return false;
-  return FRESH_CONSTRUCTORS.has(name) || (TYPED_ARRAYS.has(name) && allocates(value, scope));
+  if (FRESH_CONSTRUCTORS.has(name)) return true;
+  return (TYPED_ARRAYS.has(name) || name === "Object") && allocates(value, name, scope);
 }
 
 function outlives(target: ESTree.Node, frame: Frame): boolean {
@@ -404,6 +407,7 @@ function newActs(node: ESTree.NewExpression, frame: Frame): boolean {
 
 function disposes(node: ESTree.VariableDeclaration, frame: Frame): boolean {
   if (node.kind !== "using" && node.kind !== "await using") return false;
+  if (node.parent?.type === "ForOfStatement" && node.parent.left === node) return true;
   return node.declarations.some((declarator) => {
     const init = declarator.init;
     return init !== null && !isNothingValue(init, frame.scopeOf(init));
@@ -425,7 +429,13 @@ function reaches(value: ESTree.Node | null, frame: Frame): boolean {
   return frame.returns === "value" && value !== null && !isUndefinedValue(value, frame.scopeOf(value));
 }
 
+function classActs(node: ESTree.Class, frame: Frame): boolean {
+  if (node.superClass !== null && acts(node.superClass, frame)) return true;
+  return node.decorators.some((decorator) => invokes(decorator.expression, [], frame));
+}
+
 function acts(node: ESTree.Node, frame: Frame): boolean {
+  if (node.type === "ClassDeclaration" || node.type === "ClassExpression") return classActs(node, frame);
   if (FUNCTIONS.has(node.type)) return false;
   if (EFFECTS.has(node.type)) return true;
   if (node.type === "CallExpression") return callActs(node, frame);

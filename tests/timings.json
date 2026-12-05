@@ -818,6 +818,7 @@
   "tests/scripts/is-main-module.test.ts": 65,
   "tests/scripts/jaccard-overlap.test.ts": 106,
   "tests/scripts/light-subpaths.test.ts": 861,
+  "tests/scripts/lint-directives-plugin.test.ts": 40,
   "tests/scripts/lint-ratchet-swallowed-error.process.test.ts": 5400,
   "tests/scripts/liveness-spelling.test.ts": 236,
   "tests/scripts/long-lines.process.test.ts": 421,

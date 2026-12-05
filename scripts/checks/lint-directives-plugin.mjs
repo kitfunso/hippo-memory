@@ -4,14 +4,34 @@ import { join } from 'node:path';
 
 const DISABLE = /^[\s*]*(?:oxlint|eslint)-disable(?:-next-line|-line)?(?:\s([\s\S]*))?$/;
 
+const SPACE = /\s/;
+
+function isSpace(ch) {
+  return ch !== undefined && SPACE.test(ch);
+}
+
+function ruleNames(text) {
+  const names = [];
+  let name = '';
+  for (let index = 0; index < text.length; index += 1) {
+    const ch = text[index];
+    const next = text[index + 1];
+    if (ch === '-' && (next === '-' || (isSpace(text[index - 1]) && isSpace(next)))) break;
+    if (ch === ',' || isSpace(ch)) {
+      if (name !== '') names.push(name);
+      name = '';
+    } else {
+      name += ch;
+    }
+  }
+  if (name !== '') names.push(name);
+  return names;
+}
+
 export function disabledRules(text) {
   const match = DISABLE.exec(text);
   if (match === null) return undefined;
-  const names = (match[1] ?? '')
-    .split('--')[0]
-    .split(',')
-    .map((name) => name.trim())
-    .filter(Boolean);
+  const names = ruleNames(match[1] ?? '');
   return names.length > 0 ? names : ['all'];
 }
 

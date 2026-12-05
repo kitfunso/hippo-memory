@@ -89,6 +89,11 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     'p.catch((err) => { using _resource = { [Symbol.dispose]() { console.error(err); } }; });',
     'async function g() { try { f(); } catch (err) { await using _r = { async [Symbol.asyncDispose]() { report(err); } }; } }',
     'p.catch((err) => { const view = new Uint8Array(err.buffer); view[0] = 1; });',
+    'p.catch(() => { for (using _r of resources) {} });',
+    'async function g() { try { f(); } catch { for (await using _r of resources) {} } }',
+    'p.catch((err) => { class _Report extends recordAndGetBase(err) {} });',
+    ts('p.catch(() => { @report class _Seen {} });'),
+    'const shared = {}; p.catch((err) => { const view = new Object(shared); view.err = err; });',
   ],
   invalid: [
     { code: 'try { f(); } catch {}', errors: emptyCatch },
@@ -222,5 +227,9 @@ new RuleTester().run('no-swallowed-error', noSwallowedErrorRule, {
     },
     { code: 'p.catch(function* (_err, _extra = console.error("default")) {});', errors: emptyHandler },
     { code: 'try { f(); } catch (err) { using _resource = null; }', errors: emptyCatch },
+    { code: 'p.catch((err) => { const scratch = new Object(); scratch.err = err; });', errors: emptyHandler },
+    { code: 'p.catch((err) => { const scratch = new Object(null); scratch.err = err; });', errors: emptyHandler },
+    { code: 'p.catch(() => { class _Base extends Object {} });', errors: emptyHandler },
+    { ...ts('const noop = () => {}; p.catch(() => { @noop class _Seen {} });'), errors: emptyHandler },
   ],
 });
