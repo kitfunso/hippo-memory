@@ -26,7 +26,6 @@ export interface ControllerHooks {
   health: () => HealthValue;
 }
 
-/** The action and undo model of plan 3.4; see `createController`. */
 export interface Controller {
   pin: (id: string, pinned: boolean, projectKey: string) => void;
   markWrong: (id: string, projectKey: string) => void;
@@ -36,15 +35,11 @@ export interface Controller {
   canUndo: () => boolean;
   pause: () => void;
   resume: () => void;
-  /** Shows a message; while another toast is up it waits its turn, so it never cuts an Undo window short. */
   notify: (text: string) => void;
-  /** Sends the pending action now; `keepalive` is for pagehide. */
   commitPending: (keepalive: boolean) => void;
-  /** The drawer registers what it shows, or null when it shows nothing. */
   bindDrawer: (sink: DrawerSink | null) => void;
-  /** The drawer holds detail for `id` from `snapshotId`: settled entries that detail covers can go. */
+  bindList: (ids: readonly string[] | null) => void;
   release: (id: string, snapshotId: number) => void;
-  /** A page restored from the back-forward cache: drops every entry and refetches. */
   restored: () => void;
   dispose: () => void;
 }
@@ -101,8 +96,7 @@ function runEffect(rt: Runtime, effect: Effect): void {
 
 function sendPin(rt: Runtime, id: string, pinned: boolean): Promise<Outcome> {
   const run = rt.tail.then(() => postPin(id, pinned)).then((detail): Outcome => ({ note: null, detail }));
-  // Keeps the chain alive after a failure; runJob reports the same rejection through `run`.
-  rt.tail = run.catch(() => undefined);
+  rt.tail = Promise.allSettled([run]);
   return run;
 }
 
@@ -161,7 +155,6 @@ async function refreshAfter(rt: Runtime, job: Job, note: string | null, taken: b
   dispatch(rt, { type: "settled", job, snapshotId, taken, message });
 }
 
-/** Pin sends at once; wrong, resolve and forget show on rows and send when the 6 s window closes. */
 export function createController(hooks: ControllerHooks): ActionStore {
   const rt: Runtime = {
     hooks,
@@ -190,6 +183,7 @@ export function createController(hooks: ControllerHooks): ActionStore {
       rt.accept = next?.accept ?? null;
       send({ type: "drawerBound", id: next?.id ?? null });
     },
+    bindList: (ids) => send({ type: "listBound", ids: ids ?? [] }),
     release: (id, snapshotId) => send({ type: "released", id, snapshotId }),
     restored: () => send({ type: "restored" }),
     dispose: () => stopTimer(rt),

@@ -8,10 +8,6 @@ import { trySymlink } from '../_helpers/symlink.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /**
  * Per-test tmpdir so the fake transcript fixtures don't leak between cases.
  */

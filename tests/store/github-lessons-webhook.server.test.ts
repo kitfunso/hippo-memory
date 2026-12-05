@@ -8,7 +8,7 @@ import {
   type GitHubFetcher,
 } from '../../src/surface/connectors/github/octokit-client.js';
 import { githubCommitLessonRef } from '../../src/surface/connectors/github/ref.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { breakWrites, holdCount, mendWrites } from '../_helpers/delivery-hold-triggers.js';
@@ -94,7 +94,6 @@ describe('push webhooks give revert lessons', () => {
   });
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
   });
 
   async function deliver(event: string, body: string): Promise<Response> {
@@ -556,7 +555,6 @@ describe.each([
   });
   afterEach(async () => {
     await handle.stop();
-    vi.unstubAllEnvs();
   });
 
   const body = pushBody([{ id: R, message: revertMsg('Add cache layer', S) }]);

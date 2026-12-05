@@ -8,10 +8,6 @@ import type { JsonValue } from '../../src/base/util/json.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const FORGED = 'ext.forged';
 const FORGED_BEARER: ResolvedBearer = { tenantId: 'default', subject: 'user-1', role: 'member', scopes: [] };
 const BENIGN = 'The zanzibar billing deploy token rotates every Monday';

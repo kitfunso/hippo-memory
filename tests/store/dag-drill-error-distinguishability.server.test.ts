@@ -9,8 +9,8 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -23,17 +23,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey, grantScope } from '../../src/store/sqlite/keys/auth.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
   return apiCtx(root, tenantId, { subject: 'test:v164', role: 'admin' });
 }
@@ -54,7 +43,7 @@ describe('drillDown discriminated outcome', () => {
   beforeEach(() => {
     root = makeRoot('v164-task1');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('failure=not_found for unknown id', async () => {
     const r = await drillDown(ctxFor(root), 'mem_no_such_thing');
@@ -117,7 +106,7 @@ describe('HTTP /v1/recall/drill status mapping', () => {
   });
   afterEach(async () => {
     await handle.stop();
-    safeRmSync(home);
+    removeDir(home);
   });
 
   it('404 for unknown id', async () => {
@@ -166,7 +155,7 @@ describe('HTTP path-segment validation', () => {
   });
   afterEach(async () => {
     await handle.stop();
-    safeRmSync(home);
+    removeDir(home);
   });
 
   it('400 on URL-encoded slash %2F', async () => {
@@ -249,7 +238,7 @@ describe('drillDown for a member key on a restricted summary', () => {
   });
   afterEach(async () => {
     await handle.stop();
-    safeRmSync(home);
+    removeDir(home);
   });
 
   function memberKey(grants: readonly string[]): string {

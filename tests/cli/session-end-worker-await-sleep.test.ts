@@ -15,11 +15,7 @@ function withScratchEnv(dir: string) {
 let dir: string;
 
 afterEach(() => {
-  try {
-    removeDir(dir);
-  } catch {
-    // best-effort cleanup only
-  }
+  removeDir(dir);
 });
 
 describe('__session-end-worker awaits handleSleep before finishing', () => {

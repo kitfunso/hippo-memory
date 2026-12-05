@@ -7,10 +7,6 @@ import { log } from '../../src/base/util/log.js';
 // Own file: the warning fires once per process, so it needs a module no other test has touched.
 const SECRET = 'github-webhook-secret';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 function issueBody(number: number): string {
   return JSON.stringify({
     action: 'opened',

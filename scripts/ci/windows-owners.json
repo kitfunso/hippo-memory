@@ -20,6 +20,10 @@
     "reason": "process"
   },
   {
+    "file": "tests/host/temp-names-threads.server.test.ts",
+    "reason": "host"
+  },
+  {
     "file": "tests/host/windows-acl.process.test.ts",
     "reason": "acl"
   },
@@ -73,6 +77,10 @@
   },
   {
     "file": "tests/util/git-runner-lookup.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/scripts/pack-install.process.test.ts",
     "reason": "process"
   },
   {

@@ -3,10 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { setupDailySchedule } from '../../src/surface/cli/install-steps.js';
 import { DAILY_TASK_NAME } from '../../src/surface/cli/scheduler.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // The runner's options type is private to the module, so it is read off the parameter.
 type SchedulerOptions = Parameters<NonNullable<Parameters<typeof setupDailySchedule>[1]>>[2];
 

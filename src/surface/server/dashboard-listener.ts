@@ -10,6 +10,7 @@ import { configReader } from '../../host/config-file.js';
 import { evalClock, evalStoreRules } from '../../infra/eval-switches.js';
 import { loadStaticFiles } from '../dashboard/static-file.js';
 import { defaultServerRuntime, type ServerRuntime } from '../open-store.js';
+import { realpathOfNearest } from '../../host/real-path.js';
 import { installSignalHandlers } from '../../base/util/crash-handlers.js';
 import { envLossAversionRatio, envRuntimeSettings } from '../../base/util/env.js';
 import { bodyDeadlineMs } from '../http/http-util.js';
@@ -72,19 +73,19 @@ export class DashboardListenError extends Error {
  * the store's workers. */
 function servingFor(
   opts: DashboardOptions,
-  { store, storeFor, host }: ServerRuntime,
+  { store, storeFor, host, globalRoot }: ServerRuntime,
 ): DashboardServing {
   const { hippoRoot, tenantId } = opts;
   const clock = evalClock();
   const now = opts.now ?? ((): number => clock().getTime());
   const configAt = configReader(envRuntimeSettings);
-  const infra = rootInfra(host);
+  const infra = rootInfra(() => host);
   // Proved once, so a store without the Board's groups refuses at start, never on a request.
   const dashboardStore = requireGroups(store, DASHBOARD_GROUPS);
   return {
     access: { token: opts.token, port: opts.port, tickets: dashboardTickets() },
     reader: startDashboardReader(
-      { hippoRoot, tenantId },
+      { hippoRoot, tenantId, globalRoot },
       { now, cacheClock: opts.cacheClock ?? Date.now },
     ),
     context: (limits) => ({
@@ -103,7 +104,8 @@ function servingFor(
 
 /** Serves the dashboard on 127.0.0.1 behind its tickets and the cookies they buy; it never
  * claims the API server's pidfile, so both can serve one store. */
-export async function serveDashboard(opts: DashboardOptions): Promise<DashboardHandle> {
+export async function serveDashboard(given: DashboardOptions): Promise<DashboardHandle> {
+  const opts = { ...given, hippoRoot: realpathOfNearest(given.hippoRoot) };
   const runtime = defaultServerRuntime(opts.hippoRoot, evalStoreRules(envLossAversionRatio()));
   const serving = servingFor(opts, runtime);
   const inflight = new Set<ServerResponse>();

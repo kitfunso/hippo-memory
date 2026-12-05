@@ -30,6 +30,7 @@ export type DeliveryRejectReason =
   | 'gate-below-threshold'
   | 'gate-max-items'
   | 'duplicate'
+  | 'render-omitted'
   | 'scope'
   | 'quality'
   | 'limit';

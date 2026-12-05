@@ -28,7 +28,6 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', join(root, '.hippo-global'));
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
 

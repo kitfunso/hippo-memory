@@ -14,7 +14,7 @@ import { invalidateMatching } from '../../src/domain/learn/invalidation.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntriesTogether, loadEveryTenantEntries, writeEntry } from '../_helpers/root-forms.js';
 import { memoryRows } from '../_helpers/seed-rows.js';
@@ -27,7 +27,6 @@ const FULL_ROW = `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories`;
 const WHOLE_STORE_READ =
   /FROM memories\s+(WHERE COALESCE\(kind, 'distilled'\) = 'distilled' AND COALESCE\(superseded_by, ''\) = ''\s+)?ORDER BY created ASC, id ASC$/;
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 

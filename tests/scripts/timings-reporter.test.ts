@@ -75,7 +75,6 @@ describe('timings reporter at the end of a run', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
 

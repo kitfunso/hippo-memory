@@ -1,5 +1,5 @@
 // Design 4, 5, 8 and 11: tool switches, busy stores, dry runs, the summary line and the item's own time.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { unlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { contextGet } from '../../src/api/index.js';
@@ -31,7 +31,7 @@ import {
   type World,
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 
@@ -51,7 +51,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const withEnv = (env: Machine['env']): Machine => ({ ...w.machine, env });

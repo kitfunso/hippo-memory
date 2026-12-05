@@ -1,5 +1,5 @@
 // autoShare above the neutral score reads only rows that carry a score signal or a never-share mark, and picks the same rows.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { autoShare } from '../../src/domain/sharing/share.js';
@@ -17,9 +17,6 @@ import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry } = sessionPerTest();
 
 type AutoShareStats = NonNullable<NonNullable<Parameters<typeof autoShare>[2]>['stats']>;

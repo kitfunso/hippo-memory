@@ -1,5 +1,5 @@
 /** src/base/util/env.ts readers: timeouts refuse negatives, HIPPO_REQUIRE_SERVER reads like the other switches, ids and keys come back trimmed. */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   envClaudeCodeSessionId,
   envClefSettings,
@@ -15,10 +15,6 @@ import {
   envRuntimeSettings,
   envTypesafeApiKey,
 } from '../../src/base/util/env.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('timeouts', () => {
   const readers: Array<[string, () => number | undefined]> = [

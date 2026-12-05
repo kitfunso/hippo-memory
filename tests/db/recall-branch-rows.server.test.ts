@@ -1,6 +1,6 @@
 // The recall branches the surface differences test skips, over serve() on hippo.db: what each branch returns on HTTP and
 // MCP, the rows it writes, the stats mirror, and that the global store is never touched.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { serve } from '../../src/server.js';
@@ -322,10 +322,6 @@ describe('recall branch replies and rows', () => {
     vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
     vi.stubEnv('HIPPO_V1_RPS', '0');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it.each(SCENARIOS)('%s', async (_name, via, branch) => {

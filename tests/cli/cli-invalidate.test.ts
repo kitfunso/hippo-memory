@@ -34,7 +34,6 @@ describe('hippo invalidate CLI contract', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
   });
 
   it('rejects pattern + --id together', async () => {

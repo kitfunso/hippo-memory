@@ -13,6 +13,7 @@ import type {
   DeliveryObserver,
   DeliveryOutcomeInput,
   DeliveryRecorder,
+  DeliverySelected,
 } from './delivery-recorder.js';
 
 export interface Candidate {
@@ -172,6 +173,30 @@ export function candidateMethods(state: RecorderState, guard: Guard): CandidateM
         });
       }),
   };
+}
+
+export function addRecalled(state: RecorderState, items: readonly DeliverySelected[]): void {
+  for (const r of items) {
+    if (state.picked.has(r.entry.id)) continue;
+    state.picked.set(r.entry.id, {
+      entry: r.entry,
+      rank: state.picked.size + 1,
+      score: r.score,
+      tokens: r.tokens,
+      sourceStore: storeOf(r.isGlobal),
+      promptRecall: true,
+    });
+  }
+  if (state.facts !== null) state.facts = { ...state.facts, promptRecall: true };
+}
+
+export function dropUnsent(state: RecorderState, ids: readonly string[]): void {
+  for (const id of ids) {
+    if (!state.picked.delete(id)) continue;
+    rejectId(state, id, { stage: 'final', reason: 'render-omitted', score: null, tokens: null });
+  }
+  let rank = 0;
+  for (const [id, pick] of state.picked) state.picked.set(id, { ...pick, rank: ++rank });
 }
 
 export function newRecorderState(): RecorderState {

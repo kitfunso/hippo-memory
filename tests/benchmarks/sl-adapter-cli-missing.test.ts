@@ -1,11 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { storeDirOf } from '../fixtures/sl-adapter/store-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // HIPPO_BENCH_CLI is read at module load, so each case resets modules and re-imports the adapter.
 async function loadAdapter(cli: string) {

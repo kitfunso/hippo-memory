@@ -13,10 +13,6 @@ import { envLlmTimeoutMs } from '../../src/base/util/env.js';
 import { classifyTransportFailure } from '../../src/surface/cli/client.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 interface Reply {
   status: number;
   headers?: Record<string, string>;

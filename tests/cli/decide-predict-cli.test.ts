@@ -23,7 +23,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
 });
 
 const hippo = (...args: string[]): Promise<InProcessResult> => runInProcess(() => runCli(['node', 'hippo', ...args]));

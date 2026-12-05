@@ -41,7 +41,6 @@ describe.runIf(win32)('restrictToCurrentUser', () => {
   afterEach(() => {
     process.chdir(home);
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -90,7 +89,6 @@ describe.runIf(win32)('programs planted in the working folder', () => {
   });
   afterEach(() => {
     process.chdir(home);
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     rmSync(marker(), { force: true });
   });
@@ -203,7 +201,6 @@ describe.runIf(!win32)('git from PATH, POSIX', () => {
   });
   afterEach(() => {
     process.chdir(home);
-    vi.unstubAllEnvs();
     rmSync(project, { recursive: true, force: true });
   });
 

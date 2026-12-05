@@ -9,7 +9,7 @@ import { auditRowsOn } from './audit-rows.js';
 import { createApiKey, revokeApiKey, type CreateApiKeyResult } from '../../src/store/sqlite/keys/auth.js';
 import { closeHippoDb, openHippoDb, withSharedStoreHandles } from '../../src/db/index.js';
 import type { HippoStore, StoreGroups } from '../../src/base/ports/store-index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from './env-global-opens.js';
 import { runStoreConformance } from '../../src/entry/store-kit.js';
 import { portOnlyStore } from './port-only-store.js';
 import type { AuditEvent } from '../../src/base/ports/store/types.js';

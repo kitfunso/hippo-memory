@@ -1,60 +1,87 @@
 ---
 import Lagoon from '../layouts/Lagoon.astro';
-import { enterprise, site, REPO } from '../content/site';
+import { enterprise, site } from '../content/site';
+
+const pilotMail = 'mailto:keith@kitfunso.com?subject=hippo%2090-day%20pilot';
 ---
 
 <Lagoon
-  title="hippo for teams: what exists today and what is planned"
-  description="The commercial edition of hippo is planned and not released. This page lists what teams can run today under the MIT licence (an HTTP server with tenants, API keys and an audit log) and what is still planned."
+  title="hippo for teams: plans and prices"
+  description="Hippo is free under the MIT licence. Teams add single sign-on, an admin view and a report that measures what memory saves on their own work, on their own servers. Team from £15 a developer a month, Enterprise from £30, or a 90-day pilot for £2,500."
   crumb="Teams"
 >
   <main id="main">
     <section class="ptop">
       <div class="wrap">
-        <h1>Hippo for teams is planned. Here is what exists today.</h1>
+        <h1>Your company's memory, for every AI tool, on your own servers.</h1>
         <p class="lede">{enterprise.availability}</p>
       </div>
     </section>
 
-    <section class="sec alt" id="what-you-can-run-today" aria-labelledby="h-today">
+    <section class="sec alt" id="plans" aria-labelledby="h-plans">
       <div class="wrap">
         <div class="shead">
           <span class="num" aria-hidden="true">01</span>
           <div>
-            <h2 class="big" id="h-today">What you can run today</h2>
-            <p class="lede">
-              The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. Slack and GitHub connectors bring in what your team has already written down.
-            </p>
+            <h2 class="big" id="h-plans">Plans</h2>
+          </div>
+        </div>
+        <div class="tiers">
+          <div class="plan tier">
+            <h3>Free</h3>
+            <p class="price"><span>£0</span></p>
+            <p class="desc">The full MIT core: an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Slack and GitHub connectors bring in what your team has already written down.</p>
+            <a href="/quickstart/" class="btn btn-g foot">Install</a>
+          </div>
+          <div class="plan tier">
+            <h3>Team</h3>
+            <p class="price"><span>£15</span> a developer a month, billed yearly</p>
+            <p class="min">10 developers minimum</p>
+            <p class="desc">Everything in Free, plus single sign-on, a Postgres store, an admin view and the holdout report.</p>
+            <p class="foot note">Founding price: £10 for the first five teams who let us write up their results.</p>
+          </div>
+          <div class="plan tier">
+            <h3>Enterprise</h3>
+            <p class="price"><span><small>from</small> £30</span> a developer a month, billed yearly</p>
+            <p class="min">£12,000 a year minimum</p>
+            <p class="desc">Everything in Team, plus SCIM provisioning, SIEM export, a signed image with an SBOM, and support terms in your contract.</p>
+          </div>
+          <div class="plan tier pick">
+            <h3>Pilot</h3>
+            <p class="price"><span>£2,500</span> for 90 days</p>
+            <p class="min">up to 50 developers</p>
+            <p class="desc">The commercial edition on your own servers, with the holdout report at the end. The fee comes off your first year.</p>
+            <a href={pilotMail} class="btn btn-w foot">Book a 90-day pilot</a>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="sec" id="what-is-planned" aria-labelledby="h-planned">
+    <section class="sec" id="your-servers" aria-labelledby="h-servers">
       <div class="wrap">
         <div class="shead">
           <span class="num" aria-hidden="true">02</span>
           <div>
-            <h2 class="big" id="h-planned">What is planned</h2>
+            <h2 class="big" id="h-servers">Your memories stay on your servers</h2>
             <p class="lede">
-              SSO, SCIM, SIEM export, a hosted service and an SLA are planned, with Jira and Notion connectors next. None of it is released.
+              Hippo runs where your code runs. We never host your memories, and the licence key is checked offline, so nothing calls home.
             </p>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="sec alt" id="measured-on-your-work-against-a-holdout" aria-labelledby="h-measure">
+    <section class="sec alt" id="measured-on-your-work" aria-labelledby="h-measure">
       <div class="wrap">
         <div class="shead">
           <span class="num" aria-hidden="true">03</span>
           <div>
-            <h2 class="big" id="h-measure">How we would measure it with you</h2>
+            <h2 class="big" id="h-measure">Measured on your own work</h2>
             <p class="lede">
-              The fair test is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. We have no team result to show. If your team wants to try, open an issue and tell us what you'd need.
+              Every pilot runs a holdout: a random share of sessions works without memory, and the report compares cost per merged PR and repeat mistakes between the two groups. You see the numbers before you commit to a year.
             </p>
             <div class="ctas">
-              <a href={`${REPO}/issues/new`} target="_blank" rel="noopener noreferrer" class="btn btn-w">Open an issue<span class="sr-only"> (opens in new tab)</span></a>
+              <a href={pilotMail} class="btn btn-w">Book a 90-day pilot</a>
               <a href={site.links.security} target="_blank" rel="noopener noreferrer" class="btn btn-g">Security policy<span class="sr-only"> (opens in new tab)</span></a>
             </div>
           </div>

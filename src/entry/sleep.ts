@@ -12,6 +12,7 @@ import { strengthModelFor } from '../base/memory/eval-switches.js';
 import type { HippoConfig } from '../base/config/config.js';
 import { llmFromEnv } from '../infra/ports.js';
 import { loadConfig } from '../host/config-file.js';
+import { hippoHomeDir } from '../host/agent-homes.js';
 import { DEFAULT_TENANT_ID } from '../base/util/tenant.js';
 import type { ConsolidationResult } from '../domain/consolidate/run.js';
 import { sleepWholeStore, type SleepOptions, type SleepResult } from '../api/sleep/sleep.js';
@@ -47,7 +48,9 @@ export async function consolidate(
   target: string | SleepStore,
   options: PublishedConsolidateOptions = {},
 ): Promise<ConsolidationResult> {
-  const [store, root] = isFolder(target) ? [defaultStore(target), target] : [target, ''];
+  const [store, root] = isFolder(target)
+    ? [defaultStore(target, { globalRoot: hippoHomeDir() }), target]
+    : [target, ''];
   const { fetcher, ...rest } = options;
   const config = options.config ?? loadConfig(root);
   const tenantId = options.tenantId ?? DEFAULT_TENANT_ID;

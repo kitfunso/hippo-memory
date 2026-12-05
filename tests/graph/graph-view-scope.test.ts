@@ -8,7 +8,7 @@ import { buildGraphModel } from '../../src/domain/graph/view.js';
 import type { StoreActor } from '../../src/base/scope/recall-scope.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { objectsAt } from '../_helpers/objects-at.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -58,11 +58,7 @@ describe('graph-view personal scope', () => {
     });
   });
   afterEach(() => {
-    try {
-      removeDir(home);
-    } catch {
-      /* best-effort */
-    }
+    removeDir(home);
   });
 
   it('A sees its own entity and the edge to it; B sees neither; a NULL-memory entity stays for both', async () => {

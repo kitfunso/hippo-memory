@@ -9,7 +9,7 @@
   "mcp": "MCP memory server for Claude Code, Cursor and Windsurf | hippo",
   "quickstart": "hippo quickstart: two commands",
   "shared-memory": "Shared memory for Claude Code, Codex and Cursor | hippo",
-  "teams": "hippo for teams: what exists today and what is planned",
+  "teams": "hippo for teams: plans and prices",
   "vs-basic-memory": "hippo vs Basic Memory: outcome-ranked coding memory, MIT",
   "vs-claude-mem": "hippo vs claude-mem: zero LLM calls and git-readable memory",
   "vs-claude-memory": "CLAUDE.md vs MEMORY.md vs hippo: what goes where",

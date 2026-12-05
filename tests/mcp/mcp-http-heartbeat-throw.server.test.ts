@@ -4,17 +4,13 @@ import { serve } from '../_helpers/store-switch.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('SSE heartbeat when its tick throws', () => {
   let root: string;
   let handle: ServerHandle | undefined;
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    await handle?.stop().catch(() => {});
+    await handle?.stop();
   });
 
   it('keeps ticking after a tick rejects', async () => {

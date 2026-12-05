@@ -9,7 +9,7 @@ import {
   getHippoDbPath,
   withWriteScope,
 } from '../../../db/index.js';
-import { oncePerStore, type StoreAt } from '../../../db/connect.js';
+import { oncePerStore, type OpenAt } from '../../../db/connect.js';
 import { grantFor } from '../runtime/grant.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
@@ -44,14 +44,14 @@ export function markMirrorsDue(db: DatabaseSyncLike, ids: readonly string[]): vo
 }
 
 /** Rewrites the due mirrors once the current job is done, on a connection of its own. */
-export function deferDueMirrors(at: StoreAt): void {
+export function deferDueMirrors(at: OpenAt): void {
   deferMirrorWrite(at, 'markdown mirrors', () => rewriteDueMirrorsIn(at));
 }
 
 /** On a store's first open in this runtime, rewrites the mirrors a crash or a failed rewrite
  * left due; `due` is the open probe's answer when it had one, so a store with none due reads
  * nothing more. */
-export function recoverDueMirrors(at: StoreAt, db: DatabaseSyncLike, due?: boolean): void {
+export function recoverDueMirrors(at: OpenAt, db: DatabaseSyncLike, due?: boolean): void {
   oncePerStore(at, 'due-mirrors', () => {
     if (due ?? dueMarks(db, DUE).length > 0) {
       writeBestEffort('markdown mirrors', () => rewriteDueMirrorsIn(at));
@@ -60,10 +60,10 @@ export function recoverDueMirrors(at: StoreAt, db: DatabaseSyncLike, due?: boole
 }
 
 // No session, so the rewrite neither shares the job's handle nor counts as the job's commit.
-function rewriteDueMirrorsIn({ hippoRoot, runtime }: StoreAt): void {
+function rewriteDueMirrorsIn({ hippoRoot, runtime, globalRoot }: OpenAt): void {
   // A store removed before its deferred rewrite has nothing left to mirror.
   if (!fs.existsSync(getHippoDbPath(hippoRoot))) return;
-  const db = grantFor({ runtime }).open(hippoRoot);
+  const db = grantFor({ runtime, globalRoot }).open(hippoRoot);
   try {
     rewriteDueMirrors(db, hippoRoot);
   } finally {

@@ -1,5 +1,5 @@
 // The sleep child's job body in process: its 'message' listener is captured on import, and send and exit are stubbed.
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, MockInstance } from 'vitest';
 import { remember } from '../../src/api/index.js';
@@ -7,12 +7,10 @@ import type { SleepJob, SleepMessage, SleepReply } from '../../src/surface/serve
 import type { SleepResult } from '../../src/api/sleep/sleep.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { clusteredVectors, seedVectorRows } from '../_helpers/vector-rows.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let home: string;
 let exit: MockInstance;
@@ -53,6 +51,7 @@ describe('sleep child', () => {
     const job: SleepJob = {
       kind: 'sleep',
       hippoRoot: home,
+      globalRoot: home,
       tenantId: 'default',
       actor: ctx.actor,
       opts: { dryRun: true },
@@ -70,9 +69,39 @@ describe('sleep child', () => {
     }
   });
 
+  it("shares into the global store its job names, and names the project by that store's remote rule", async () => {
+    const fixedHome = makeRoot('sleep-child-fixed');
+    vi.stubEnv('HIPPO_HOME', makeRoot('sleep-child-moved', { config: { projectIdentity: { remote: false } } }));
+    const { base, root } = makeStore('sleep-child-repo');
+    mkdirSync(join(base, '.git'));
+    writeFileSync(join(base, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/acme/child-sleep\n');
+    const row = 'gotcha: powershell 5.1 has no pipeline chain operators, use if blocks';
+    writeEntry(root, {
+      ...createMemory(row, { pinned: true, tags: ['error', 'gotcha'], tenantId: 'default' }),
+      originProject: null,
+    });
+    const ctx = apiCtx(root, 'default', { subject: 'cli', role: 'admin' });
+    const job: SleepJob = {
+      kind: 'sleep',
+      hippoRoot: root,
+      globalRoot: fixedHome,
+      tenantId: 'default',
+      actor: ctx.actor,
+      opts: {},
+    };
+
+    fire(listeners, 'message', job);
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 60_000 });
+
+    expect(sent.map((reply) => reply.ok)).toEqual([true]);
+    expect(loadAllEntries(fixedHome, 'default').map((e) => [e.content, e.originProject])).toEqual([
+      [row, 'github.com/acme/child-sleep'],
+    ]);
+  });
+
   it('replies not ok with the open error when the store file is not a database, and still exits 0', async () => {
     writeFileSync(join(home, 'hippo.db'), 'not a sqlite database');
-    const job: SleepJob = { kind: 'consolidate', hippoRoot: home };
+    const job: SleepJob = { kind: 'consolidate', hippoRoot: home, globalRoot: home };
     fire(listeners, 'message', job);
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 15_000 });
     const reply = sent[0];
@@ -104,6 +133,7 @@ describe('sleep child', () => {
     const job: SleepMessage = {
       kind: 'sleep',
       hippoRoot: home,
+      globalRoot: home,
       tenantId: 'default',
       actor: ctx.actor,
       opts: { noShare: true },

@@ -17,10 +17,6 @@ import {
   type TmpStore,
 } from '../_helpers/dashboard-fixture.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let tmp: TmpStore;
 let dash: RunningDashboard;
 

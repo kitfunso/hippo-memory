@@ -6,17 +6,20 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { STORE_BUSY_MESSAGE, StoreBusyError } from '../../src/base/ports/store.js';
+import { predictionMirror } from '../../src/base/records/prediction.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
 import type { JsonValue } from '../../src/base/util/json.js';
+import { RequestDeadline } from '../../src/base/util/request-scope.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
 import type { AddonCall, AuthResolver, ServeOptions, ServerHandle } from '../../src/server.js';
 import {
   type CallOptions,
-  createSqliteExecutor,
   type ExecutorOptions,
   type SqliteExecutor,
 } from '../../src/store/sqlite/runtime/executor.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
+import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
@@ -41,7 +44,6 @@ const cleanups: Cleanup[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   for (const undo of cleanups.splice(0).reverse()) await undo();
-  vi.unstubAllEnvs();
 });
 
 const newRoot = (): string => makeRoot('store-deadlines');
@@ -74,6 +76,7 @@ function watched(inner: SqliteExecutor) {
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
   const sent = (op: string, times: number): Promise<void> =>
@@ -88,7 +91,7 @@ function watched(inner: SqliteExecutor) {
 }
 
 /** A worker-backed store whose threads wait on a lock for as long as the test holds it. */
-function patientStore(root: string, opts: ExecutorOptions = {}) {
+function patientStore(root: string, opts: Omit<ExecutorOptions, 'globalRoot'> = {}) {
   const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
   return { sent, store: workerSqliteStore(root, executor) };
 }
@@ -136,6 +139,15 @@ function columnOf(root: string, sql: string): string[] {
 
 const claims = (root: string): string[] => columnOf(root, 'SELECT claim_text AS value FROM predictions ORDER BY id');
 const auditOps = (root: string): string[] => columnOf(root, 'SELECT op AS value FROM audit_log ORDER BY id');
+
+const saveArgs = (claimText: string) => {
+  const saved = { classTag: 'release', claimText };
+  return [
+    'default',
+    'prediction',
+    { ...saved, mirror: predictionMirror('default', saved, 30, evalNow()), actor: 'test' },
+  ];
+};
 
 const JSON_TYPE = { 'content-type': 'application/json' };
 const post = (server: ServerHandle, path: string, body: JsonValue): Promise<Response> =>
@@ -290,6 +302,17 @@ describe("a store thread's queue", () => {
 
     await expect(call).rejects.toBeInstanceOf(StoreBusyError);
     expect(executor.liveThreads()).toBe(0);
+  });
+
+  it('carries the request deadline and abort signal into readiness.ping, so a request already gone starts no probe', async () => {
+    const worker = workerSqliteStore(newRoot());
+    cleanups.push(() => worker.close());
+    await worker.readiness.ping();
+    const late = storeForRequest(worker, { deadline: new RequestDeadline(Date.now() - 1) });
+    await expect(late.readiness.ping()).rejects.toBeInstanceOf(StoreBusyError);
+    const gone = new AbortController();
+    gone.abort(new Error('the caller went away'));
+    await expect(storeForRequest(worker, { signal: gone.signal }).readiness.ping()).rejects.toThrow();
   });
 });
 
@@ -526,9 +549,8 @@ describe('the handler deadline', () => {
     const { executor } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS }));
     cleanups.push(() => executor.close());
     const lock = holdWriteLock(root);
-    const first = executor.call(SAVE, [{ claim: 'held' }], { mode: 'write', requestId: 'a' });
-    first.catch(() => {});
-    const second = executor.call(SAVE, [{ claim: 'dropped' }], {
+    const first = executor.call(SAVE, saveArgs('held'), { mode: 'write', requestId: 'a' });
+    const second = executor.call(SAVE, saveArgs('dropped'), {
       mode: 'write',
       requestId: 'b',
       signal: controller.signal,
@@ -536,9 +558,9 @@ describe('the handler deadline', () => {
     const outcome = expect(second).rejects.toBeInstanceOf(StoreBusyError);
     controller.abort();
     lock.release();
-    await first.catch(() => {});
+    await first;
     await outcome;
-    expect(claims(root)).not.toContain('dropped');
+    expect(claims(root)).toEqual(['held']);
   });
 
   it.skipIf(needsHippoDb('addon'))(

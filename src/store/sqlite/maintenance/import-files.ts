@@ -22,10 +22,7 @@ interface SqliteImportFiles {
 
 /** hippo.db under `hippoRoot` as an import reaches it, each call on its own short-lived handle
  * and each throw in the port's terms, as a store's rejection would be. */
-export function sqliteImportFiles(
-  hippoRoot: string,
-  opts: SqliteStoreOptions = {},
-): SqliteImportFiles {
+export function sqliteImportFiles(hippoRoot: string, opts: SqliteStoreOptions): SqliteImportFiles {
   const { on, files } = handlesOf(hippoRoot, opts);
   return {
     ensure: () => inPortTerms(() => on(() => undefined, openStore)),

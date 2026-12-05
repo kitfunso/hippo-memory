@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   FINAL_STATES,
@@ -24,6 +26,7 @@ import {
   type PlantEntry,
   type RawRow,
 } from '../../scripts/defects/ledger.mjs';
+import { gitEnv } from '../../scripts/lib/git-env.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -84,14 +87,55 @@ const HIDDEN_TEST_EDIT = [
   '',
 ].join('\n');
 
+const PATCH_HEADERS = {
+  quoted: HIDDEN_TEST_EDIT,
+  quotedRaw: [
+    'diff --git "a/src/\u{1F600} x.txt" "b/src/\u{1F600} x.txt"',
+    '--- "a/src/\u{1F600} x.txt"',
+    '+++ "b/src/\u{1F600} x.txt"',
+    '@@ -1 +1 @@',
+    '-a',
+    '+b',
+    '',
+  ].join('\n'),
+  rename:
+    'diff --git a/src/a.ts b/tests/b.test.ts\nsimilarity index 100%\nrename from src/a.ts\nrename to tests/b.test.ts\n',
+  copy: 'diff --git a/src/a.ts b/package.json\nsimilarity index 100%\ncopy from src/a.ts\ncopy to package.json\n',
+  mode: 'diff --git a/src/value.txt b/src/value.txt\nold mode 100644\nnew mode 100755\n',
+  headerLines: [
+    'diff --git a/src/q.sql b/src/q.sql',
+    '--- a/src/q.sql',
+    '+++ b/src/q.sql',
+    '@@ -1,2 +1,2 @@',
+    '--- a/package.json',
+    '-x',
+    '+++ b/package.json',
+    '+y',
+    '',
+  ].join('\n'),
+  unified: '--- a/src/old.ts\n+++ b/src/old.ts\n@@ -1 +1 @@\n-a\n+b\n',
+  created:
+    'diff --git a/src/new.ts b/src/new.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/new.ts\n@@ -0,0 +1 @@\n+a\n',
+  deleted:
+    'diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n',
+  spaced: 'diff --git a/src/a b.ts b/src/a b.ts\n--- a/src/a b.ts\n+++ b/src/a b.ts\n@@ -1 +1 @@\n-a\n+b\n',
+  binary:
+    'diff --git a/src/blob.bin b/src/blob.bin\nindex fefd55b153c480b27a5b9242b72f4c145cb7a4c8..c04c8556521040357236754a6b28739c6557e044 100644\nGIT binary patch\nliteral 7\nOcmZQzWJ*d*Q3L=3s{u>^\n\nliteral 7\nOcmZQzWJ=G^PXPb~LIJG+\n\n',
+};
+
 const WRITTEN: DefectRow = { ...BASE, state: 'written', test: TEST };
 const STUCK: DefectRow = { ...BASE, state: 'stuck', test: TEST, plant: PLANTED };
 const RED: DefectRow = { ...BASE, state: 'red', test: TEST, plant: PLANTED };
 const PROVED: DefectRow = { ...BASE, state: 'proved', test: TEST, plant: PLANTED };
 
+const BINARY_LINES = PATCH_HEADERS.binary.split('\n');
+const cutBinary = (keep: number, tail = ''): string => `${BINARY_LINES.slice(0, keep).join('\n')}\n${tail}`;
+const LOST_DATA_LINE =
+  'diff --git a/src/blob.bin b/src/blob.bin\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..1b8393afd283f9097df12ddaea7bfdb62e7b2be6\nGIT binary patch\nliteral 60\nzcmV-C0K@+PB}#9Ux!waPO>&pK;RY*Eb(+8A2`*E3ox<k~F;;t^#p(|<S$?C)?GiU!\n\nliteral 0\nHcmV?d00001\n\n';
+
 describe('the defect ledger', () => {
   it('holds only valid rows and plants that agree with their files', () => {
-    expect(ledgerProblems(ROOT, readLedger(ROOT), readPlants(ROOT))).toEqual([]);
+    expect(ledgerProblems(ROOT, readLedger(ROOT), readPlants(ROOT), ts)).toEqual([]);
   });
 
   it('is the text the replay runner writes, so a replay leaves no formatting diff', () => {
@@ -205,52 +249,49 @@ describe('a plant entry', () => {
 
   it('is refused when the ledger has no row for it, or the row names another test', () => {
     const orphan = { ...first, id: 'D-0900', patch: 'tests/property/plants/D-0900.patch' };
-    expect(ledgerProblems(ROOT, ledger, [orphan]).join('\n')).toContain('no ledger row has this id');
+    expect(ledgerProblems(ROOT, ledger, [orphan], ts).join('\n')).toContain('no ledger row has this id');
     const other = { ...first, owner: 'tests/property/defect-ledger.process.test.ts' };
-    expect(ledgerProblems(ROOT, ledger, [other]).join('\n')).toContain('is not the owner');
+    expect(ledgerProblems(ROOT, ledger, [other], ts).join('\n')).toContain('is not the owner');
   });
 
   it('is refused when it lists files its patch does not touch', () => {
     const wrong = { ...first, files: ['src/store/sqlite/store.ts'] };
-    expect(ledgerProblems(ROOT, ledger, [wrong]).join('\n')).toContain('differ from the patch');
+    expect(ledgerProblems(ROOT, ledger, [wrong], ts).join('\n')).toContain('differ from the patch');
   });
 
   it('is refused when an owner that runs dist asks for no build', () => {
     const owner = 'tests/api/public-entry-exports.process.test.ts';
     const rows = ledger.rows.map((row) => (row.id === first.id ? { ...row, test: owner } : row));
-    const problems = ledgerProblems(ROOT, { ...ledger, rows }, [{ ...first, owner }]);
+    const problems = ledgerProblems(ROOT, { ...ledger, rows }, [{ ...first, owner }], ts);
     expect(problems.join('\n')).toContain('runs dist, so build cannot be none');
   });
 
   it('is refused when its owner has no test with the pinned title', () => {
     const entry = { ...first, assertion: 'a title nobody wrote' };
-    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('has no test titled');
+    expect(ledgerProblems(ROOT, ledger, [entry], ts).join('\n')).toContain('has no test titled');
   });
 
   it('is refused when it pins no failure message, so any failure of the pinned test would count', () => {
     const entry = { ...first, failure: ' ' };
-    expect(ledgerProblems(ROOT, ledger, [entry]).join('\n')).toContain('failure must be text that is not blank');
+    expect(ledgerProblems(ROOT, ledger, [entry], ts).join('\n')).toContain('failure must be text that is not blank');
   });
 
-  it('is refused when its patch changes a test helper, though the entry lists that file', () => {
-    const helper = 'tests/_helpers/property.ts';
-    const patch = [
-      `diff --git a/${helper} b/${helper}`,
-      `--- a/${helper}`,
-      `+++ b/${helper}`,
-      '@@ -1 +1 @@',
-      '-a',
-      '+b',
-      '',
-    ].join('\n');
+  it.each([
+    'tests/_helpers/property.ts',
+    'package.json',
+    'tsconfig.json',
+    'tsconfig.tests.json',
+    'scripts/defects/replay.mjs',
+  ])('is refused when its patch changes %s, though the entry lists that file', (file) => {
+    const patch = [`diff --git a/${file} b/${file}`, `--- a/${file}`, `+++ b/${file}`, '@@ -1 +1 @@', '-a', '+b', ''];
     const root = scratch({
-      [first.patch]: patch,
+      [first.patch]: patch.join('\n'),
       [first.owner]: `it('${first.assertion}', () => {});`,
-      [helper]: 'a\n',
+      [file]: 'a\n',
     });
-    const entry = { ...first, files: [helper] };
-    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
-      `the patch changes ${helper}, which a plant may not`,
+    const entry = { ...first, files: [file] };
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
+      `the patch changes ${file}, which a plant may not`,
     );
   });
 
@@ -261,14 +302,71 @@ describe('a plant entry', () => {
       'src/value.txt': 'good\n',
     });
     const entry = { ...first, files: ['src/value.txt'] };
-    expect(ledgerProblems(root, ledger, [entry]).join('\n')).toContain(
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
       'the patch changes tests/ünï.test.ts, which a plant may not',
     );
   });
 
-  it('is refused when git cannot read its patch', () => {
+  it('is refused when its patch names no file', () => {
     const root = scratch({ [first.patch]: 'not a patch\n', [first.owner]: `it('${first.assertion}', () => {});` });
-    expect(ledgerProblems(root, ledger, [first]).join('\n')).toContain('git cannot read');
+    expect(ledgerProblems(root, ledger, [first], ts).join('\n')).toContain('it names no file');
+  });
+
+  it.each([
+    ['after its file headers', ''],
+    ['inside its hunk', '-good\n'],
+    ['inside its last line', ' good\n-fine\n+fi'],
+  ])('is refused when its patch is cut %s, as git apply refuses it', (_where, body) => {
+    const headers = 'diff --git a/src/value.txt b/src/value.txt\n--- a/src/value.txt\n+++ b/src/value.txt\n';
+    const root = scratch({
+      [first.patch]: `${headers}@@ -1,2 +1,2 @@\n${body}`,
+      [first.owner]: `it('${first.assertion}', () => {});`,
+      'src/value.txt': 'good\nfine\n',
+    });
+    const entry = { ...first, files: ['src/value.txt'] };
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
+      'the hunk at line 4 ends before its 2 old and 2 new lines',
+    );
+    const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
+    expect(() => execFileSync('git', ['apply', '--numstat', first.patch], { cwd: root, env, stdio: 'pipe' })).toThrow();
+  });
+
+  it.each([
+    ['stops right after its marker', cutBinary(3), 'line 4 starts no literal or delta binary hunk'],
+    ['stops inside a data line', cutBinary(4, 'OcmZQzW\n'), 'line 5 is not a whole line of base85 binary patch data'],
+    [
+      'stops before the blank line after its data',
+      cutBinary(5),
+      'the binary hunk at line 4 ends before the blank line',
+    ],
+    ['stops inside its reverse hunk', cutBinary(7), 'the binary hunk at line 7 ends before the blank line'],
+    ['has lost a whole data line', LOST_DATA_LINE, 'the binary hunk at line 5 does not inflate to its 60 bytes'],
+    [
+      'names a size its data does not inflate to',
+      PATCH_HEADERS.binary.replace('literal 7', 'literal 8'),
+      'the binary hunk at line 4 does not inflate to its 8 bytes',
+    ],
+  ])('is refused when its binary patch %s, as git apply refuses it', (_how, patch, problem) => {
+    const root = scratch({ [first.patch]: patch, [first.owner]: `it('${first.assertion}', () => {});` });
+    const entry = { ...first, files: ['src/blob.bin'] };
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(problem);
+    const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
+    expect(() => execFileSync('git', ['apply', '--numstat', first.patch], { cwd: root, env, stdio: 'pipe' })).toThrow();
+  });
+
+  it.each([
+    ['only its diff line', 'diff --git a/src/value.txt b/src/value.txt\n'],
+    ['only its file headers', 'diff --git a/src/value.txt b/src/value.txt\n--- a/src/value.txt\n+++ b/src/value.txt\n'],
+  ])('is refused when its patch holds %s, with no hunk and no mode, rename or copy line', (_what, patch) => {
+    const root = scratch({
+      [first.patch]: patch,
+      [first.owner]: `it('${first.assertion}', () => {});`,
+      'src/value.txt': 'good\n',
+    });
+    const entry = { ...first, files: ['src/value.txt'] };
+    expect(ledgerProblems(root, ledger, [entry], ts).join('\n')).toContain(
+      'it names src/value.txt but holds no hunk, no binary patch and no mode, rename or copy line for it',
+    );
   });
 });
 
@@ -285,15 +383,22 @@ describe('the pins of a plant', () => {
 });
 
 describe('the files a plant may not change', () => {
-  it('are the tests, the test configs and the test scripts, and no source file', () => {
+  it('are the tests, the test and build configs, the test scripts and the replay, and no source file', () => {
     const files = [
       'src/store/sqlite/sessions/sessions.ts',
+      'src/surface/cli/package-info.ts',
       'tests/store/working-memory-buffer.test.ts',
       'tests/_helpers/property.ts',
       'vitest.config.ts',
       'vitest.eval.config.ts',
       'scripts/lib/test-classes.mjs',
       'scripts/lib/other.mjs',
+      'scripts/size/count.mjs',
+      'scripts/defects/replay-reporter.mjs',
+      'package.json',
+      'ui/package.json',
+      'tsconfig.json',
+      'tsconfig.benchmarks.json',
     ];
     expect(protectedFiles(files)).toEqual([
       'tests/store/working-memory-buffer.test.ts',
@@ -301,20 +406,35 @@ describe('the files a plant may not change', () => {
       'vitest.config.ts',
       'vitest.eval.config.ts',
       'scripts/lib/test-classes.mjs',
+      'scripts/defects/replay-reporter.mjs',
+      'package.json',
+      'ui/package.json',
+      'tsconfig.json',
+      'tsconfig.benchmarks.json',
     ]);
   });
 
-  it('are found in a patch by the paths git applies, both sides of a rename and quoted names too', () => {
-    const rename = [
-      'diff --git a/src/a.ts b/tests/b.test.ts',
-      'similarity index 100%',
-      'rename from src/a.ts',
-      'rename to tests/b.test.ts',
-      '',
-    ].join('\n');
-    const root = scratch({ 'rename.patch': rename, 'quoted.patch': HIDDEN_TEST_EDIT });
+  it('are read from a patch as git apply reads them, for each shape of header and hunk', () => {
+    const root = scratch(
+      Object.fromEntries(Object.entries(PATCH_HEADERS).map(([name, text]) => [`${name}.patch`, text])),
+    );
+    const env = { ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(root) };
+    const gitReads = (file: string, reverse: boolean): string[] =>
+      execFileSync('git', ['apply', ...(reverse ? ['-R'] : []), '--numstat', '-z', file], { cwd: root, env })
+        .toString('utf8')
+        .split('\0')
+        .filter(Boolean)
+        .map((record) => record.replace(/^(?:\d+|-)\t(?:\d+|-)\t/, ''));
+    for (const form of Object.keys(PATCH_HEADERS)) {
+      const file = join(root, `${form}.patch`);
+      const read = [...new Set([...gitReads(file, false), ...gitReads(file, true)])].sort();
+      expect({ form, files: patchFiles(file) }).toEqual({ form, files: read });
+    }
     expect(patchFiles(join(root, 'rename.patch'))).toEqual(['src/a.ts', 'tests/b.test.ts']);
-    expect(protectedFiles(patchFiles(join(root, 'rename.patch')))).toEqual(['tests/b.test.ts']);
     expect(patchFiles(join(root, 'quoted.patch'))).toEqual(['src/value.txt', 'tests/ünï.test.ts']);
+    expect(patchFiles(join(root, 'quotedRaw.patch'))).toEqual(['src/\u{1F600} x.txt']);
+    expect(patchFiles(join(root, 'headerLines.patch'))).toEqual(['src/q.sql']);
+    expect(patchFiles(join(root, 'binary.patch'))).toEqual(['src/blob.bin']);
+    expect(protectedFiles(patchFiles(join(root, 'copy.patch')))).toEqual(['package.json']);
   });
 });

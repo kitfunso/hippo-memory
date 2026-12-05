@@ -5,7 +5,7 @@ import { serve, type ServerHandle } from '../../src/server.js';
 import { listDlq } from '../../src/surface/connectors/dlq.js';
 import { slackDlq } from '../../src/surface/connectors/slack/dlq.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { breakWritesAndFreeing, holdCount, mendWritesAndFreeing } from '../_helpers/delivery-hold-triggers.js';
@@ -31,7 +31,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 const signatureOf = (ts: string, body: string): string =>

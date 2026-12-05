@@ -1150,6 +1150,7 @@ exports[`surface a caller can see > pins each CLI verb with its aliases and the 
       "switches": [
         "all",
         "global",
+        "hook",
         "json",
         "no-expiry",
       ],
@@ -1163,7 +1164,7 @@ exports[`surface a caller can see > pins each CLI verb with its aliases and the 
 ]
 `;
 
-exports[`surface a caller can see > pins each HTTP route in dispatch order, without its handler 1`] = `
+exports[`surface a caller can see > pins each HTTP route of /v1 and the host in dispatch order, without its handler 1`] = `
 {
   "host": {
     "health": {
@@ -1241,6 +1242,12 @@ exports[`surface a caller can see > pins each HTTP route in dispatch order, with
       "auth": "viewer",
       "method": "GET",
       "path": "/v1/context",
+    },
+    {
+      "auth": "prompt-hook-key",
+      "hippoDbOnly": "reads each store folder through read-only workers",
+      "method": "POST",
+      "path": "/v1/context/prompt",
     },
     {
       "auth": "viewer",
@@ -1953,6 +1960,7 @@ exports[`surface a caller can see > pins the names each package.json exports ent
     "admitProjectWrite",
     "assertGrantableScope",
     "authCreate",
+    "authCreateHookKey",
     "authCreateSelf",
     "authRevoke",
     "bindSessionOwner",

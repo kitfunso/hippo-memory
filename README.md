@@ -70,7 +70,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 | **Recall** | Keyword search with no model or network call, and `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
 | **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
-| **Dashboard** | Memory health by project, on localhost. | `hippo dashboard` |
+| **Dashboard** | Memory health by project and a Lessons tab, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
 | **Import** | Brings in the notes your agents already keep, unchanged. | `hippo import --agents` |
@@ -177,7 +177,14 @@ You, your team and your platform lead read the same store.
 | Grok Bot, Muse app | a key and an HTTPS tunnel: [integrations/grok-bot-and-muse.md](integrations/grok-bot-and-muse.md) |
 | Any MCP client | `hippo mcp`, 13 tools |
 
-`hippo dashboard` opens a local page with each project's memory health.
+`hippo dashboard` opens a local page with each project's memory
+health, and a Lessons tab: what your agents learned this week, where
+each lesson came from, how often it was recalled, and buttons to
+pin or forget it.
+
+To browse the markdown copy, open the `.hippo/` folder as a vault in
+Obsidian. Each memory's fields show as properties. Hippo rewrites
+these files, so an edit in Obsidian does not reach the store.
 
 ---
 
@@ -186,9 +193,9 @@ You, your team and your platform lead read the same store.
 Your agents' memory belongs in a file you can read, diff and delete, whichever agent you use next year.
 
 - **Today:** a team server that shares one store over MCP, with API keys, roles, an audit log, and Slack and GitHub connectors.
-- **Planned:** a commercial edition with SSO, SCIM, SIEM export, hosting and an SLA.
+- **For teams:** single sign-on, SCIM, SIEM export and an admin view, on your own servers. From £15 a developer a month.
 
-There's no team result yet, so [open an issue](https://github.com/kitfunso/hippo-memory/issues/new?title=Pilot%20request&body=Company%2C%20team%20size%2C%20agents%20in%20use%3A) for a holdout pilot. [Open source and commercial](#open-source-and-commercial) says what each edition holds.
+Measure it on your own work with a 90-day pilot: [plans and prices](https://hippo-memory.com/teams/). [Open source and commercial](#open-source-and-commercial) says what each edition holds.
 
 ---
 
@@ -321,6 +328,13 @@ Every other benchmark we ran. Our setup differs from the published rows, so thes
 | **BEAM-1M**<br><sub>Long-horizon memory, Sonnet 5 answers</sub> | **69.9**<br><sub>default</sub> | [64.1](https://mem0.ai/blog/mem0-the-token-efficient-memory-algorithm)<br><sub>gpt-5</sub> | - | - | - | [63.1](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>claude-haiku-4-5</sub> | [73.9](https://hindsight.vectorize.io/blog/2026/04/02/beam-sota)<br><sub>not stated</sub> | - | - | [33.6](https://arxiv.org/html/2510.27246)<br><sub>LIGHT · Llama-4-Maverick</sub> |
 | **BEAM-10M**<br><sub>Long-horizon memory, Sonnet 5 answers</sub> | **54.3**<br><sub>embedder</sub> | [48.6](https://mem0.ai/blog/mem0-the-token-efficient-memory-algorithm)<br><sub>gpt-5</sub> | - | - | - | [40.6](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>claude-haiku-4-5</sub> | [64.1](https://hindsight.vectorize.io/blog/2026/04/02/beam-sota)<br><sub>not stated</sub> | - | - | [up to 67.0](https://www.cognee.ai/benchmarking-cognee-on-beam)<br><sub>cognee · not stated</sub> |
 | **ConvoMem**<br><sub>Conversation memory, Sonnet 5 answers</sub> | **59.6**<br><sub>default, top 20</sub> | - | - | - | - | - | - | - | - | [92.9](https://vectorize.io/articles/mempalace-benchmarks)<br><sub>MemPalace · not stated</sub> |
+| **LoCoMo-Plus, cognitive**<br><sub>Judge score, correct or wrong, gpt-4o answers and judge</sub> | **12.00**<br><sub>embedder, top 5 turns, 400 items</sub> | [15.80](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [17.20](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
+| **LoCoMo-Plus, LoCoMo average**<br><sub>Judge score, half credit for partial on three of the five, gpt-4o answers and judge</sub> | **52.80**<br><sub>embedder, top 5 turns, 1,982 items</sub> | [57.24](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [59.64](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
+| **LoCoMo-Plus, single-hop**<br><sub>Judge score, half credit for partial, gpt-4o answers and judge</sub> | **45.54**<br><sub>embedder, top 5 turns, 840 items</sub> | [80.20](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [77.60](https://arxiv.org/html/2602.10715v1)<br><sub>SeCom · GPT-4o</sub> |
+| **LoCoMo-Plus, multi-hop**<br><sub>Judge score, half credit for partial, gpt-4o answers and judge</sub> | **27.48**<br><sub>embedder, top 5 turns, 282 items</sub> | [48.10](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [55.60](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
+| **LoCoMo-Plus, temporal**<br><sub>Judge score, correct or wrong, gpt-4o answers and judge</sub> | **67.50**<br><sub>embedder, top 5 turns, 320 items</sub> | [39.40](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [49.30](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
+| **LoCoMo-Plus, commonsense**<br><sub>Judge score, half credit for partial, gpt-4o answers and judge</sub> | **54.69**<br><sub>embedder, top 5 turns, 96 items</sub> | [66.20](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [71.40](https://arxiv.org/html/2602.10715v1)<br><sub>SeCom · GPT-4o</sub> |
+| **LoCoMo-Plus, adversarial**<br><sub>Judge score, correct or wrong, gpt-4o answers and judge</sub> | **71.62**<br><sub>embedder, top 5 turns, 444 items</sub> | [30.50](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [35.20](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
 | **HotPotQA-24**<br><sub>Multi-hop questions, F1, Sonnet 5 answers</sub> | **91.0**<br><sub>reranker, top 15, all 24 questions, one run</sub> | [12.0](https://www.cognee.ai/knowledge-graph-memory-benchmarks)<br><sub>not stated</sub> | - | - | - | - | - | - | - | [84.1](https://www.cognee.ai/knowledge-graph-memory-benchmarks)<br><sub>Cognee · not stated</sub> |
 | **DolphinBench, shortcut run**<br><sub>Agent memory, Claude Code with Sonnet 5</sub> | **45.0**<br><sub>270/600 · Claude Code, Sonnet 5</sub> | [32.3](https://github.com/mem0ai/dolphinbench/blob/81cb6f8405b40a9e76089cef650806a80af06ea2/results/claude-code/claude-sonnet-5/mem0/README.md)<br><sub>Claude Code, Sonnet 5 · 194/600</sub> | - | - | - | [35.8](https://github.com/mem0ai/dolphinbench/blob/81cb6f8405b40a9e76089cef650806a80af06ea2/results/claude-code/claude-sonnet-5/honcho/README.md)<br><sub>Claude Code, Sonnet 5 · 215/600</sub> | - | - | - | [26.3](https://github.com/mem0ai/dolphinbench/blob/81cb6f8405b40a9e76089cef650806a80af06ea2/results/claude-code/claude-sonnet-5/builtin/README.md)<br><sub>Built-in · Claude Code, Sonnet 5 · 158/600</sub> |
 | **Terminal-Bench 2.0**<br><sub>Agent coding tasks, Claude Code with Sonnet 5</sub> | **9/10**<br><sub>first 10 of 89 tasks, 1 trial; Claude Code with no memory 9/10</sub> | - | - | - | - | - | - | - | - | - |
@@ -342,6 +356,7 @@ Every other benchmark we ran. Our setup differs from the published rows, so thes
 - **BEAM-1M.** Mem0's row uses the same runner code, prompts and scorer. Mem0 answered and judged with gpt-5 and showed 200 memories; we use Sonnet 5, gpt-5.6-sol and 100. The other rows use other scorers or setups.
 - **BEAM-10M.** Mem0's row uses the same runner code, prompts and scorer. Mem0 answered and judged with gpt-5 and showed 200 memories; we use Sonnet 5, gpt-5.6-sol and 100. The other rows use other scorers or setups.
 - **ConvoMem.** The sample design is ours, and no published number exists at 50 conversations. The MemPalace row is a 300-item sample with no stated model or judge.
+- **LoCoMo-Plus, all seven rows.** Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. The 5 smoke-test items are never scored; with them, cognitive is 11.97, LoCoMo average 52.84, single-hop 45.48, temporal 67.60 and adversarial 71.75. Cognitive, temporal and adversarial score correct 1 or wrong 0; single-hop, multi-hop and commonsense give 0.5 for a partial answer. The released cognitive answer prompt tells the model to show that it remembers the context, which the paper says it removed, and the released cognitive judge does not see the trigger line. The adversarial judge counts any refusal as correct, so a reader that sees less of the dialogue can score higher there. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments, so the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 21.05 on cognitive and 62.99 on the LoCoMo average.
 - **HotPotQA-24.** F1 over all 24 questions with Cognee's own scorer, from one run with Sonnet 5 answers. Cognee averages 45 runs and names no answer model, and one question moves the score by about 4 points.
 - **DolphinBench, shortcut run.** Our run wrote each message straight to the store with no agent turn, used a recall hook we wrote, and judged through codex, which the official validator rejects.
 - **Terminal-Bench 2.0.** The first 10 of 89 tasks, 1 trial each at medium effort; the rule is 5 trials, and the matching Claude Code row used max effort. The 2.0 board is closed, and the open board is 4.1.
@@ -1116,7 +1131,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Flush working memory (session end) |
-| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, and the card board); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
+| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board and lessons); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |
@@ -1349,11 +1364,11 @@ The interesting problems:
 
 ## Open source and commercial
 
-Hippo is open core. This repository is the MIT core for individual developers and self-hosted teams: the CLI, the MCP server, the supported hooks and adapters, and the dashboard. It includes an HTTP server with tenants, API keys, admin, editor (member) and viewer roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, one API call deletes a memory, and `/mcp` can act as an OAuth 2.1 protected resource for your own authorization server. Slack and GitHub connectors bring in what your team has already written down, with Jira and Notion connectors next. Automatic capture and delivery depend on the configured integration. Code published here stays MIT and stays here.
+Hippo is open core. This repository is the MIT core for individual developers and self-hosted teams: the CLI, the MCP server, the supported hooks and adapters, and the dashboard. It includes an HTTP server with tenants, API keys, admin, editor (member) and viewer roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, one API call deletes a memory, and `/mcp` can act as an OAuth 2.1 protected resource for your own authorization server. Slack and GitHub connectors bring in what your team has already written down. Automatic capture and delivery depend on the configured integration. Code published here stays MIT and stays here.
 
-The fair test for a team is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. We have no team result to show. If your team wants to try, [open an issue](https://github.com/kitfunso/hippo-memory/issues/new) and tell us what you'd need. More on [hippo-memory.com/teams](https://hippo-memory.com/teams/).
+Every pilot runs a holdout: a random share of sessions works without memory, and the report compares cost per merged PR and repeat mistakes between the two groups. You see the numbers before you commit to a year. Plans and prices are on [hippo-memory.com/teams](https://hippo-memory.com/teams/).
 
-The commercial edition is planned; its private repository is a scaffold, not a released enterprise product. None of it is released. It is intended for larger companies as a separate package under a commercial licence from KITFUNSO LTD. Planned capabilities include SSO (OIDC and SAML sign-in), SCIM, organisation/team/project policy, an org admin view, the pilot report and telemetry join, SIEM export of the audit log, offline licence keys, serving agent hooks to laptops that keep no store of their own, hosted SaaS, and support with an SLA. Pull requests implementing those commercial features belong there; see [CONTRIBUTING.md](CONTRIBUTING.md). Release availability and independently verified benefit are separate milestones in the [roadmap](https://github.com/kitfunso/hippo-memory/blob/master/ROADMAP.md#current-execution-index).
+Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work. The commercial edition is a separate package under a commercial licence from KITFUNSO LTD. Team adds single sign-on, a Postgres store, an admin view and the holdout report. Enterprise adds SCIM provisioning, SIEM export, a signed image with an SBOM, and support terms in your contract. Pull requests implementing commercial features belong in the commercial package; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

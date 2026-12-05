@@ -15,6 +15,7 @@ export {
 } from './runtime/request-scope.js';
 export {
   sqliteServerRuntime,
+  type HookStores,
   type ServerRuntimeOptions,
   type SqliteServerRuntime,
 } from './runtime/server-runtime.js';

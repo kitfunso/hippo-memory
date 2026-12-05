@@ -17,7 +17,7 @@ import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import type { AuthResolver } from '../../src/surface/server/types.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
@@ -30,6 +30,7 @@ import {
   writeEntry,
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -217,6 +218,8 @@ beforeAll(async () => {
     sourceSessionId: SESSION,
   }).id;
 });
+
+restubBeforeEach('HIPPO_HOME', 'HIPPO_V1_RPS');
 
 afterAll(async () => {
   await handle?.stop();

@@ -54,7 +54,6 @@ describe('POST /v1/sleep', () => {
     await handle.stop();
     rmSync(home, { recursive: true, force: true });
     rmSync(globalHome, { recursive: true, force: true });
-    vi.unstubAllEnvs();
   });
 
   it.skipIf(needsHippoDb('sleep'))('empty body returns SleepResult (200)', async () => {
@@ -187,7 +186,7 @@ describe('POST /v1/sleep', () => {
       const base = apiCtx(home, 'default', adminActor('test'));
       if (base.reach === undefined) throw new Error('apiCtx builds a reach');
 
-      const queue = createSleepQueue(home, true);
+      const queue = createSleepQueue(home, globalHome, true);
       let result: Awaited<ReturnType<typeof queue.sleep>>;
       try {
         result = await queue.sleep({ ...base, reach: { ...base.reach, shared: true } }, {});
@@ -373,7 +372,7 @@ describe("the sleep child's end", () => {
     syncBuiltinESMExports();
     vi.stubEnv('HIPPO_SLEEP_TIMEOUT_MS', '1000');
     vi.useFakeTimers();
-    const queue = createSleepQueue('no-root', true);
+    const queue = createSleepQueue('no-root', 'no-home', true);
     const answer = queue.sleep(contextOn(shared), {});
     await Promise.resolve();
     expect(child.send).toHaveBeenCalledTimes(1);
@@ -384,7 +383,6 @@ describe("the sleep child's end", () => {
     vi.restoreAllMocks();
     syncBuiltinESMExports();
     vi.useRealTimers();
-    vi.unstubAllEnvs();
   });
 
   it.each([true, false])('sends the child a job with shared %s when the request reach says so', async (shared) => {

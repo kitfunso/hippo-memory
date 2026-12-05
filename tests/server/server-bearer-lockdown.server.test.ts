@@ -8,10 +8,6 @@ import { HOST_ROUTES, routeLabel } from '../../src/surface/server/route-table.js
 import { V1_ROWS } from '../_helpers/v1-route-rows.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // The /v1 rows come from the live table; the routes outside it come from HOST_ROUTES, which boot.ts dispatches.
 const INLINE_ROUTES: readonly string[] = Object.values(HOST_ROUTES).map(({ method, path }) => `${method} ${path}`);
 
@@ -42,6 +38,7 @@ const AUTHED_ROUTES: ReadonlyArray<{
   { method: 'DELETE', pattern: '/v1/memories/:id' },
   { method: 'POST', pattern: '/v1/outcome', body: '{"good":true}' },
   { method: 'GET', pattern: '/v1/context' },
+  { method: 'POST', pattern: '/v1/context/prompt', body: '{"cwd":"x"}' },
   {
     method: 'POST',
     pattern: '/v1/vectors/nearest',

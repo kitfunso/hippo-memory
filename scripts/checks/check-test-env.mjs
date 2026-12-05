@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-// Fails a vi.stubEnv an afterEach unstub wipes after the first test, an unstub that runs before a teardown, a test whose
-// name puts it in another vitest project than what it starts needs, and a secret env.ts reads that vitest leaves set.
-// A hand-written process.env write in a test is the boundaries/no-env-write lint rule.
-
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { ENV_SCRUBBED_IN_TESTS } from '../lib/test-env-scrub.mjs';
 import {
@@ -13,11 +8,12 @@ import {
   RAISES_OWN_TIMEOUT,
   STARTS_A_CHILD,
   STARTS_A_SERVER,
-  projectOfName,
   longestOwnTimeoutMs,
   UNIT_OWN_TIMEOUT_CEILING_MS,
   reachesChildProcess,
 } from '../lib/test-classes.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
+import { projectOfName } from '../lib/test-project.mjs';
 
 function visit(node, fn) {
   fn(node);
@@ -31,37 +27,61 @@ const callName = (call) => {
   while (ts.isCallExpression(e) || ts.isPropertyAccessExpression(e)) e = e.expression;
   return ts.isIdentifier(e) ? e.text : '';
 };
-const callsUnstub = (n) => {
-  let found = false;
-  visit(n, (c) => {
-    if (ts.isCallExpression(c) && c.expression.getText() === 'vi.unstubAllEnvs') found = true;
-  });
-  return found;
-};
 const bodyOf = (call) => call.arguments.find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a));
 
+const stmtsOf = (scope) => (ts.isSourceFile(scope) ? scope.statements : (scope.body.statements ?? []));
+const isLiteral = (a) => ts.isStringLiteralLike(a);
+
+const HOOKS_AND_TESTS = ['it', 'test', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll', 'describe'];
+
+function restubbedAfter(scopes, stub, name) {
+  return scopes.some((scope) =>
+    stmtsOf(scope).some((st) => {
+      if (!ts.isExpressionStatement(st) || !ts.isCallExpression(st.expression)) return false;
+      if (callName(st.expression) !== 'restubBeforeEach' || st.getStart() < stub.getStart()) return false;
+      return name === null || st.expression.arguments.some((a) => !isLiteral(a) || a.text === name);
+    }),
+  );
+}
+
+function unstubbedAfter(container, stub) {
+  let found = false;
+  const walk = (node) => {
+    if (ts.isCallExpression(node)) {
+      if (node.expression.getText() === 'vi.unstubAllEnvs' && node.getStart() > stub.getStart()) found = true;
+      if (HOOKS_AND_TESTS.includes(callName(node))) return;
+    }
+    ts.forEachChild(node, walk);
+  };
+  ts.forEachChild(container, walk);
+  return found;
+}
+
 /**
- * Returns one entry per vi.stubEnv made once, in beforeAll, a describe body or module scope, that an afterEach
- * vi.unstubAllEnvs in the same or an enclosing scope wipes after the first test.
  * @param {string} text
  * @returns {{ line: number, write: string }[]}
  */
 export function onceStubs(text) {
-  if (!text.includes('stubEnv') || !text.includes('unstubAllEnvs')) return [];
+  if (!text.includes('stubEnv')) return [];
   const sf = ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true);
   const hits = [];
   visit(sf, (n) => {
     if (!ts.isCallExpression(n) || n.expression.getText() !== 'vi.stubEnv') return;
     const scopes = [];
+    let container = null;
     let once = null;
     for (let p = n.parent; p; p = p.parent) {
       if (ts.isCallExpression(p)) {
         const name = callName(p);
         if (['it', 'test', 'beforeEach', 'afterEach', 'afterAll'].includes(name)) return;
-        if (name === 'beforeAll' && once === null) once = true;
+        if (name === 'beforeAll' && once === null) {
+          once = true;
+          container ??= p;
+        }
         if (name === 'describe') {
           scopes.push(bodyOf(p));
           once ??= true;
+          container ??= p;
         }
       } else if ((ts.isFunctionDeclaration(p) || ts.isMethodDeclaration(p)) && once === null) return;
       else if (ts.isVariableDeclaration(p) && p.initializer && ts.isFunctionLike(p.initializer) && once === null) {
@@ -69,17 +89,10 @@ export function onceStubs(text) {
       }
     }
     scopes.push(sf);
-    const eachUnstub = scopes.some((scope) => {
-      const stmts = ts.isSourceFile(scope) ? scope.statements : (scope.body.statements ?? []);
-      return stmts.some(
-        (st) =>
-          ts.isExpressionStatement(st) &&
-          ts.isCallExpression(st.expression) &&
-          callName(st.expression) === 'afterEach' &&
-          callsUnstub(st.expression),
-      );
-    });
-    if (eachUnstub) {
+    container ??= sf;
+    const first = n.arguments[0];
+    const name = first && isLiteral(first) ? first.text : null;
+    if (!restubbedAfter(scopes, n, name) && !unstubbedAfter(container, n)) {
       hits.push({ line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, write: n.getText().slice(0, 60) });
     }
   });
@@ -138,10 +151,10 @@ function findEnvLeaks(dir) {
     const name = file.replaceAll('\\', '/');
     return [
       ...earlyUnstubs(text).map((hit) => ({ file: name, ...hit })),
-      ...onceStubs(text).map((hit) => ({
+      ...(/\.test\.(ts|mjs)$/.test(name) ? onceStubs(text) : []).map((hit) => ({
         file: name,
         ...hit,
-        write: `${hit.write} (set once, wiped by afterEach unstubAllEnvs)`,
+        write: `${hit.write} (set once, wiped by the shared unstub after the first test)`,
       })),
     ];
   });
@@ -246,7 +259,7 @@ function report(dir, hits, misnamed, unscrubbed) {
     console.error(`\nTests that leak a stubbed env in ${dir}/:`);
     for (const h of hits) console.error(`  ${h.file}:${h.line} ${h.write}`);
     console.error(
-      'A stub made once (beforeAll, describe body, module scope) goes in beforeEach, or pairs with vi.unstubAllEnvs() in afterAll.\n',
+      'tests/_unstub-envs.ts unstubs after every test. A stub made once (beforeAll, describe body, module scope) goes in beforeEach, or is set again before each test with restubBeforeEach(name) from tests/_helpers/restub-before-each.ts.\n',
     );
   }
   if (misnamed.length > 0) {
@@ -263,8 +276,7 @@ function report(dir, hits, misnamed, unscrubbed) {
   }
 }
 
-// Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const dir = process.argv[2] ?? 'tests';
   const hits = findEnvLeaks(dir);
   const misnamed = misnamedTests(dir);

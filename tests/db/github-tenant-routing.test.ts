@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { resolveTenant, type RouteFallback } from '../../src/surface/connectors/tenant-route.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { envTenant } from '../../src/base/util/env.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -10,10 +10,6 @@ import { removeDir } from '../_helpers/remove-dir.js';
 const fallback = (allowUnknown = false): RouteFallback => ({
   hostTenant: envTenant(),
   allowUnknown,
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 function insertInstallation(db: DatabaseSyncLike, id: string, tenant: string): void {

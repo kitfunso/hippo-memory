@@ -23,6 +23,7 @@ import {
   heartbeatCard,
   saveSessionHandoff,
 } from '../_helpers/root-forms.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -232,6 +233,8 @@ describe('card routes', () => {
     server = await startFor(hippoRoot, tenant);
     port = server.port;
   }, 30_000);
+
+  restubBeforeEach('HIPPO_TENANT', 'HIPPO_HOME');
 
   afterAll(async () => {
     await server.stop();

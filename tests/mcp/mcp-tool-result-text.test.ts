@@ -1,5 +1,5 @@
 // Pins each MCP tool's reply text on a seeded store, including the early-return and refusal lines, so the per-tool dispatch cannot drift.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleMcpRequest, type McpContext, type McpResponse } from '../../src/surface/mcp/server.js';
@@ -72,10 +72,6 @@ beforeEach(() => {
     config: loadConfig(root),
     infra: testInfra(),
   });
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('MCP tool reply text', () => {

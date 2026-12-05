@@ -46,7 +46,7 @@ export interface MemoryQuery {
 
 const NAME_MATCHES = 3;
 
-function toRow(row: ListedRow): MemoryRow {
+export function toRow(row: ListedRow): MemoryRow {
   const f = row.facts;
   return {
     id: row.id,

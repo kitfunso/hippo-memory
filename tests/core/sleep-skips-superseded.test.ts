@@ -24,7 +24,6 @@ const ctxFor = (hippoRoot: string): FullContext =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
   for (const r of roots.splice(0)) removeDir(r);
 });
 const { writeEntry, apiCtx } = sessionPerTest();

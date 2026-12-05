@@ -3,8 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { sqliteStore, storeFilesOf } from '../_helpers/env-global-opens.js';
 import { portError } from '../../src/store/sqlite/runtime/port-errors.js';
 import { openHippoDb, closeHippoDb, getHippoDbPath, isSqliteBusy, type DatabaseSyncLike } from '../../src/db/index.js';
 import * as client from '../../src/surface/cli/client.js';
@@ -15,6 +14,7 @@ import { updateStatsUnlessBusy, copyToGlobal } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -116,6 +116,8 @@ describe('routed writes under a busy store', () => {
     url = handle.url;
     stop = handle.stop;
   });
+
+  restubBeforeEach('HIPPO_HOME');
 
   afterAll(async () => {
     await stop();

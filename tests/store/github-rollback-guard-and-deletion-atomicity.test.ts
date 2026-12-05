@@ -9,7 +9,7 @@
 
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -31,22 +31,12 @@ function ctx(home: string): FullContext {
   return apiCtx(home, 'default', { subject: 'test', role: 'admin' });
 }
 
-// Windows can hold a brief lock on SQLite WAL/shm files after close. Make
-// rmSync best-effort so a transient EPERM in cleanup doesn't fail the test.
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
-
 describe('rollback guard', () => {
   let home: string;
   beforeEach(() => {
     home = makeRoot('v131-rollback');
   });
-  afterEach(() => safeRmSync(home));
+  afterEach(() => removeDir(home));
 
   it('refuses to open a DB stamped with min_compatible_binary newer than this binary', () => {
     // First open: succeeds, schema migrates, stamps min='1.2.1' (real value).
@@ -109,7 +99,7 @@ describe('deletion atomicity', () => {
   beforeEach(() => {
     home = makeRoot('v131-delete-atomic');
   });
-  afterEach(() => safeRmSync(home));
+  afterEach(() => removeDir(home));
 
   it('multi-row deletion: when one archive throws, ALL roll back AND idempotency stays unset for retry', async () => {
     // Three raw rows with the same artifact_ref (edit history).
@@ -241,7 +231,7 @@ describe('backfill HWM stays put on capped streams', () => {
   beforeEach(() => {
     home = makeRoot('v131-cap-hwm');
   });
-  afterEach(() => safeRmSync(home));
+  afterEach(() => removeDir(home));
 
   it('--max cap does NOT advance issues_hwm so the next run picks up the tail', async () => {
     const items = [
@@ -308,7 +298,7 @@ describe('backfill issues_hwm advances past skipped PRs', () => {
   beforeEach(() => {
     home = makeRoot('v131-skip-pr-hwm');
   });
-  afterEach(() => safeRmSync(home));
+  afterEach(() => removeDir(home));
 
   it('a page consisting entirely of PRs (skipped) still advances issues_hwm', async () => {
     const items = [

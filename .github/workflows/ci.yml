@@ -139,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -154,7 +154,7 @@ jobs:
         run: |
           started=$SECONDS
           status=0
-          npx vitest run --shard=${{ matrix.shard }}/4 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 || status=$?
+          npx vitest run --shard=${{ matrix.shard }}/8 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 || status=$?
           mkdir -p .vitest/shard-time
           echo "{\"shard\":${{ matrix.shard }},\"seconds\":$((SECONDS - started))}" > .vitest/shard-time/shard-${{ matrix.shard }}.json
           exit $status
@@ -200,11 +200,11 @@ jobs:
           path: .vitest/shard-time
           merge-multiple: true
       - name: Every shard reported
-        run: node scripts/ci/check-shards.mjs 4
+        run: node scripts/ci/check-shards.mjs 8
       - name: Merged coverage gate
         run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
         env:
-          TIMINGS_SHARDS: '4'
+          TIMINGS_SHARDS: '8'
       - name: Upload coverage summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -224,7 +224,7 @@ jobs:
       - name: List the test files the shards share
         run: npx vitest list --filesOnly --json > .vitest/test-files.json
       - name: Every test file timed, and the predicted split within 1.15 of the mean
-        run: node scripts/ci/check-timings.mjs 4
+        run: node scripts/ci/check-timings.mjs 8
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so
   # the full-history checkout it needs for the merge base does not slow the test job.
@@ -463,3 +463,39 @@ jobs:
         env:
           PYTHONPATH: ${{ runner.temp }}/hermes
           HIPPO_BIN: ${{ github.workspace }}/bin/hippo.js
+
+  ci-ok:
+    if: always()
+    needs: [checks, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    strategy:
+      matrix:
+        event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Pick the gate commit, the base commit only on a PR into exactly master
+        id: gate
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then ref="$GITHUB_SHA"
+          elif [ "$BASE_REF" = master ] && [ -n "$BASE_SHA" ]; then ref="$BASE_SHA"
+          else ref=refs/heads/master; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Check out the gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.gate.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: node scripts/ci/ci-gate.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_EVENT: ${{ matrix.event }}

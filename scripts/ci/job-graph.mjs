@@ -1,26 +1,58 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const WORKFLOWS = '.github/workflows';
-const UNKNOWN = Symbol('unknown');
+class Unknown {
+  constructor(truth = null, fails = false) {
+    this.truth = truth;
+    this.fails = fails;
+  }
+}
+const UNKNOWN = new Unknown();
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$|^0x[0-9a-f]+$/i;
+const SPECIAL = /^[+-]?(?:infinity|nan)$/i;
+const UNSURE = Symbol('a string that .NET may read as a number');
 const TOKEN = /\s*(?:'((?:[^']|'')*)'|(&&|\|\||==|!=|[()!,])|([A-Za-z_][\w.-]*)|(\d+(?:\.\d+)?))/y;
 const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
 const MATRIX_REF = /^\s*matrix((?:\.[\w-]+)+)\s*$/;
 const BY_EVENT =
-  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
-const BY_EVENT_FORM = "${{ fromJSON(github.event_name == '<event>' && '<json>' || '<json>') }}";
+  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*(?:&&\s*github\.base_ref\s*==\s*'((?:[^']|'')*)'\s*)?&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
+const BY_EVENT_FORM =
+  "${{ fromJSON(github.event_name == '<event>' [&& github.base_ref == '<branch>'] && '<json>' || '<json>') }}";
+const PR_BASE = 'master';
 const LITERALS = { true: true, false: false, null: null };
 const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
 const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
 const STRATEGY_KEYS = ['fail-fast', 'matrix'];
 const NO_STATUS = Object.freeze({ called: false, values: {} });
 
-const known = (v) => v !== UNKNOWN;
+const known = (v) => !(v instanceof Unknown);
+const failing = (v) => v instanceof Unknown && v.fails;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const truthy = (v) => v !== false && v !== 0 && v !== '' && v != null;
+const truthiness = (v) => (known(v) ? truthy(v) : v.truth);
+const carry = (v, from) => (failing(from) && !failing(v) ? new Unknown(truthiness(v), true) : v);
+
+const isString = (v) => String(v) === v;
+
+function toNumber(v) {
+  if (v === null || v === '') return 0;
+  if (v === true || v === false) return Number(v);
+  if (Number(v) === v) return v;
+  if (!isString(v)) return NaN;
+  if (NUMBER.test(v)) return Number(v);
+  return NUMBER.test(v.trim()) || SPECIAL.test(v.trim()) ? UNSURE : NaN;
+}
+
+function looseEqual(l, r) {
+  if (isString(l) && isString(r)) return l.toLowerCase() === r.toLowerCase();
+  if (l instanceof Object && r instanceof Object) return l === r;
+  const [a, b] = [toNumber(l), toNumber(r)];
+  return a === UNSURE || b === UNSURE ? new Unknown() : a === b;
+}
 const isMap = (v) => v instanceof Object && !Array.isArray(v);
 
 function within(where, fn) {
@@ -76,8 +108,8 @@ function call(name, args, status) {
     return status.values[fn];
   }
   if (fn === 'fromjson') {
-    if (args.length !== 1 || !known(args[0])) throw new Error('fromJSON needs one value that the file knows');
-    return JSON.parse(String(args[0]));
+    if (args.length !== 1) throw new Error('fromJSON takes one argument');
+    return known(args[0]) ? JSON.parse(String(args[0])) : new Unknown(null, true);
   }
   throw new Error(`the function ${name} is outside what this script reads`);
 }
@@ -86,9 +118,21 @@ function evaluate(source, lookup, status = NO_STATUS) {
   const tokens = tokenize(source);
   let at = 0;
   const op = (...ops) => (tokens[at]?.op && ops.includes(tokens[at].op) ? tokens[at++].op : null);
-  const or = (l, r) => (known(l) ? (truthy(l) ? l : r) : known(r) && truthy(r) ? r : UNKNOWN);
-  const and = (l, r) => (known(l) ? (truthy(l) ? r : l) : known(r) && !truthy(r) ? r : UNKNOWN);
-  const same = (l, r) => (known(l) && known(r) ? String(l).toLowerCase() === String(r).toLowerCase() : UNKNOWN);
+  const or = (l, r) => {
+    const t = truthiness(l);
+    if (t === null) return new Unknown(truthiness(r) === true ? true : null, failing(l) || failing(r));
+    return t ? l : carry(r, l);
+  };
+  const and = (l, r) => {
+    const t = truthiness(l);
+    if (t === null) return new Unknown(truthiness(r) === false ? false : null, failing(l) || failing(r));
+    return t ? carry(r, l) : l;
+  };
+  const same = (l, r) => (known(l) && known(r) ? looseEqual(l, r) : new Unknown(null, failing(l) || failing(r)));
+  const not = (v) => {
+    const t = truthiness(v);
+    return t === null || failing(v) ? new Unknown(t === null ? null : !t, failing(v)) : !t;
+  };
 
   const primary = () => {
     const t = tokens[at++];
@@ -100,7 +144,7 @@ function evaluate(source, lookup, status = NO_STATUS) {
       if (!op(')')) throw new Error(`the expression ${source} has an open parenthesis`);
       return inner;
     }
-    if (t.op === '!') return ((v) => (known(v) ? !truthy(v) : UNKNOWN))(primary());
+    if (t.op === '!') return not(primary());
     if (!t.id) throw new Error(`the expression ${source} has a stray ${t.op}`);
     if (!op('(')) return Object.hasOwn(LITERALS, t.id) ? LITERALS[t.id] : lookup(t.id);
     const args = [];
@@ -114,7 +158,7 @@ function evaluate(source, lookup, status = NO_STATUS) {
     let left = primary();
     for (let o = op('==', '!='); o; o = op('==', '!=')) {
       const r = same(left, primary());
-      left = known(r) ? (o === '==' ? r : !r) : UNKNOWN;
+      left = known(r) ? (o === '==' ? r : !r) : r;
     }
     return left;
   };
@@ -172,7 +216,7 @@ const NO_LIST = Object.freeze({ list: [] });
 function matrixSource(matrix, key, what) {
   const raw = matrix[key];
   const byEvent = Array.isArray(raw) ? null : BY_EVENT.exec(WRAPPED.exec(String(raw))?.[1] ?? '');
-  if (byEvent) return { what, parts: byEvent.slice(1).map((part) => part.replaceAll("''", "'")) };
+  if (byEvent) return { what, parts: byEvent.slice(1).map((part) => part?.replaceAll("''", "'")) };
   if (JSON.stringify(raw).includes('${{')) {
     throw new Error(`${what} holds an expression, and this script reads only a list or ${BY_EVENT_FORM}`);
   }
@@ -182,8 +226,9 @@ function matrixSource(matrix, key, what) {
 
 function matrixList({ what, list, parts }, event) {
   if (!parts) return list;
-  const [on, first, second] = parts;
-  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event ? first : second));
+  const [on, base, first, second] = parts;
+  const baseHolds = base === undefined || base.toLowerCase() === (event === 'pull_request' ? PR_BASE : '');
+  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event && baseHolds ? first : second));
   if (!Array.isArray(decoded)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
   return decoded;
 }
@@ -255,7 +300,7 @@ function ifStatus(field, lookup, needs) {
   if (field === undefined) return implicit;
   const status = statusChecks(needs);
   const v = evaluate(String(field).replace(WRAPPED, '$1'), lookup, status);
-  const result = !known(v) ? 'conditional' : truthy(v) ? 'run' : 'skipped';
+  const result = truthiness(v) === null || failing(v) ? 'conditional' : truthiness(v) ? 'run' : 'skipped';
   return status.called ? result : worst(result, implicit);
 }
 
@@ -302,8 +347,14 @@ const callStatus = (called) =>
       ? 'conditional'
       : 'skipped';
 
+function readWorkflow(root, file) {
+  const doc = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8'));
+  if (!isMap(doc)) throw new Error(`${file} has no jobs`);
+  return doc;
+}
+
 function workflowJobs(root, file, event, outer = 'run', prefix = '') {
-  const jobs = parse(readFileSync(`${root}/${WORKFLOWS}/${file}`, 'utf8')).jobs;
+  const jobs = readWorkflow(root, file).jobs;
   if (!isMap(jobs) || Object.keys(jobs).length === 0) throw new Error(`${file} has no jobs`);
   const memo = new Map();
   const resolve = (id) => {
@@ -346,9 +397,7 @@ export function jobGraph(root = '.') {
   const files = readdirSync(`${root}/${WORKFLOWS}`)
     .filter((f) => /\.ya?ml$/.test(f))
     .sort();
-  const triggers = Object.fromEntries(
-    files.map((f) => [f, triggersOf(parse(readFileSync(`${root}/${WORKFLOWS}/${f}`, 'utf8')))]),
-  );
+  const triggers = Object.fromEntries(files.map((f) => [f, triggersOf(readWorkflow(root, f))]));
   const graph = {};
   for (const [scenario, { event, fires }] of Object.entries(SCENARIOS)) {
     graph[scenario] = {};
@@ -404,4 +453,4 @@ function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMainModule(import.meta.url)) main();

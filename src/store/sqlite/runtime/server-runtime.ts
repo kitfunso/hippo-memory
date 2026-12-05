@@ -1,30 +1,47 @@
 // What a server serves hippo.db with, built in one place: the worker store, the connection held
 // beside it, the global stores and the worker counts, so a server root never names the executor or
 // the holder.
+import { existsSync } from 'node:fs';
 import { createHost, type Host } from '../../../host/host.js';
 import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
+import type { StoreGroups } from '../../../base/ports/store-index.js';
 import { createSqliteExecutor, type ExecutorOptions } from './executor.js';
 import { workerCounts } from './executor-counts.js';
 import { isHippoDbStore } from './hippo-db-stores.js';
 import { createStoreHolder, type StoreHolder } from './held-connection.js';
-import { inSqliteSession, sqliteReach } from '../store.js';
+import { inSqliteSession, ownSqliteStoreRoot, pinnedSqliteStore, sqliteReach } from '../store.js';
 import { runSqliteRequest } from './request-scope.js';
-import { globalStoresFor, storeForRequest, workerSqliteStore } from './worker-store.js';
+import {
+  type GlobalStores,
+  type WriterStores,
+  globalStoresFor,
+  readerStoresFor,
+  storeForRequest,
+  workerSqliteStore,
+} from './worker-store.js';
+import { realpathOfNearest } from '../../../host/real-path.js';
+import { hippoHomeDir } from '../../../host/agent-homes.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
-import type { RequestStores } from '../../../db/index.js';
+import { getHippoDbPath, type RequestStores } from '../../../db/index.js';
 import type { RequestLimits } from '../../../base/util/request-scope.js';
 import { log } from '../../../base/util/log.js';
 
-export interface ServerRuntimeOptions extends ExecutorOptions {
+export interface ServerRuntimeOptions extends Omit<ExecutorOptions, 'globalRoot'> {
   /** Served in place of hippo.db's worker store; the caller built it, so close() leaves it open. */
   readonly store?: HippoStore | undefined;
-  /** The server root's Host, which every request's reach probes through. */
-  readonly host?: Host | undefined;
+}
+
+export interface HookStores {
+  readonly reader: HippoStore & StoreGroups;
+  readonly sealedReader: HippoStore & StoreGroups;
+  readonly writer: HippoStore & StoreGroups;
 }
 
 /** The served store and what a listener calls around each response; close() ends it all, the
  * held connection last. */
 export interface SqliteServerRuntime extends Omit<StoreHolder, 'release'> {
+  readonly storeDir: string;
+  readonly globalRoot: string;
   readonly store: HippoStore;
   /** The Host this server root keeps for its life; its ports and every reach share it. */
   readonly host: Host;
@@ -40,6 +57,9 @@ export interface SqliteServerRuntime extends Omit<StoreHolder, 'release'> {
   ) => S;
   /** What a request's store call reaches, probed per request (`shared` is the transport's flag). */
   readonly reachOf: (shared: boolean, limits: RequestLimits, session?: RequestStores) => StoreReach;
+  readonly hookStores: (root: string, limits: RequestLimits, session?: RequestStores) => HookStores;
+  readonly hookSetUp: (root: string) => Promise<void>;
+  readonly builtInKeys: boolean;
   /** Runs one request on a session of the server's runtime, so its in-process opens reuse the
    * runtime's idle handles. */
   readonly runRequest: <T>(run: (session: RequestStores) => Promise<T>) => Promise<T>;
@@ -75,34 +95,109 @@ async function settleDetached(runtime: StoreRuntime, withinMs: number): Promise<
   log.warn(line, { left });
 }
 
+interface ServedStore {
+  readonly storeDir: string;
+  readonly store: HippoStore;
+  readonly own?: HippoStore & StoreGroups;
+  readonly ownSetUp?: () => Promise<void>;
+  readonly builtInKeys: boolean;
+}
+
+function servedStore(
+  hippoRoot: string,
+  given: HippoStore | undefined,
+  rules: ExecutorOptions,
+): ServedStore {
+  const storeDir = realpathOfNearest(hippoRoot);
+  if (given !== undefined) {
+    const store = pinnedSqliteStore(given, rules.globalRoot);
+    return { storeDir, store, builtInKeys: ownSqliteStoreRoot(store) === storeDir };
+  }
+  const executor = createSqliteExecutor(storeDir, rules);
+  const own = workerSqliteStore(storeDir, executor, rules);
+  return { storeDir, store: own, own, ownSetUp: () => executor.setUp(), builtInKeys: true };
+}
+
+function hookSetUpOf(
+  { storeDir, ownSetUp }: ServedStore,
+  writers: WriterStores,
+): SqliteServerRuntime['hookSetUp'] {
+  return async (root) => {
+    if (!existsSync(getHippoDbPath(root))) return;
+    if (ownSetUp !== undefined && realpathOfNearest(root) === storeDir) await ownSetUp();
+    else await writers.setUp(root);
+  };
+}
+
+function reachOfServed(
+  { storeDir, store }: ServedStore,
+  globalStores: GlobalStores,
+  host: Host,
+): SqliteServerRuntime['reachOf'] {
+  return (shared, limits, session) =>
+    sqliteReach({
+      hippoRoot: storeDir,
+      store,
+      shared,
+      openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
+      host,
+    });
+}
+
+interface HookPools {
+  readonly readers: GlobalStores;
+  readonly sealedReaders: GlobalStores;
+  readonly writerAt: (root: string) => HippoStore & StoreGroups;
+}
+
+function hookStoresOf({
+  readers,
+  sealedReaders,
+  writerAt,
+}: HookPools): SqliteServerRuntime['hookStores'] {
+  return (root, limits, session) => ({
+    get reader() {
+      return storeForRequest(readers.open(root), limits);
+    },
+    get sealedReader() {
+      return storeForRequest(sealedReaders.open(root), limits);
+    },
+    get writer() {
+      return boundToRequest(writerAt(root), limits, session);
+    },
+  });
+}
+
 /** hippo.db under `hippoRoot` as a server runs it: `opts.store` when given, else a worker store
  * on `opts`' executor. */
 export function sqliteServerRuntime(
   hippoRoot: string,
   opts: ServerRuntimeOptions = {},
 ): SqliteServerRuntime {
-  const { store: given, host = createHost(), ...executorOpts } = opts;
-  // The server's own, even under `hippo serve`: the executor, the holder and the global stores
-  // share its checkpoint state, and a CLI root's runtime ends with its command.
+  const { store: given, ...executorOpts } = opts;
+  const globalRoot = realpathOfNearest(hippoHomeDir());
   const runtime = new StoreRuntime();
-  const rules = { ...executorOpts, runtime };
-  const store =
-    given ?? workerSqliteStore(hippoRoot, createSqliteExecutor(hippoRoot, rules), rules);
+  const host = createHost(globalRoot);
+  const rules = { ...executorOpts, runtime, globalRoot };
+  const served = servedStore(hippoRoot, given, rules);
+  const { storeDir, store, own } = served;
   const globalStores = globalStoresFor(store, rules);
-  const holder = createStoreHolder(hippoRoot, store, runtime);
+  const readers = readerStoresFor(store, rules);
+  const sealedReaders = readerStoresFor(store, { ...rules, sealed: true });
+  const writerAt = (root: string): HippoStore & StoreGroups =>
+    own !== undefined && realpathOfNearest(root) === storeDir ? own : globalStores.open(root);
+  const holder = createStoreHolder(storeDir, store, runtime, globalRoot);
   return {
+    storeDir,
+    globalRoot,
     store,
     host,
     onHippoDb: isHippoDbStore(store),
     storeFor: boundToRequest,
-    reachOf: (shared, limits, session) =>
-      sqliteReach({
-        hippoRoot,
-        store,
-        shared,
-        openGlobal: (root) => boundToRequest(globalStores.open(root), limits, session),
-        host,
-      }),
+    reachOf: reachOfServed(served, globalStores, host),
+    hookStores: hookStoresOf({ readers, sealedReaders, writerAt }),
+    hookSetUp: hookSetUpOf(served, globalStores),
+    builtInKeys: served.builtInKeys,
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,
     detached: runtime,
@@ -114,6 +209,8 @@ export function sqliteServerRuntime(
       // SQLite's last.
       if (given === undefined) await store.close();
       await globalStores.close();
+      await readers.close();
+      await sealedReaders.close();
       runtime.closeNow();
       await holder.release();
     },

@@ -61,6 +61,7 @@ import { fileURLToPath } from 'node:url';
 import { applyOutcome } from '../../dist/entry/memory.js';
 import { loadAllEntriesIn, readEntryIn, writeEntryIn } from '../../dist/store/sqlite/fixtures.js';
 import { storeFilesOf } from '../../dist/store/sqlite/runtime/handles.js';
+import { hippoHomeDir } from '../../dist/host/agent-homes.js';
 import { hybridSearch } from '../../dist/entry/eval-scripts.js';
 import { buildCorpus } from '../../dist/domain/search/bm25.js';
 import { markRetrieved } from '../../dist/entry/memory.js';
@@ -131,7 +132,7 @@ async function simulateOnSharedHandle(questionId, questionDateIso, opts) {
   const topK = opts.topK ?? CONFIG.SIM_TOP_K;
   const seed = opts.seed ?? CONFIG.GLOBAL_SEED;
   const hippoRoot = hippoRootFor(questionId);
-  const files = storeFilesOf(hippoRoot, { session: opts.session });
+  const files = storeFilesOf(hippoRoot, { session: opts.session, globalRoot: hippoHomeDir() });
   const meta = readJson(metaPathFor(questionId));
   const turnsProvenance = meta.turns; // [{sessionIndex, turnIdx, memoryId}], dataset-fixed order (ingest.mjs)
   const provenanceByMemoryId = new Map(turnsProvenance.map((t) => [t.memoryId, t]));

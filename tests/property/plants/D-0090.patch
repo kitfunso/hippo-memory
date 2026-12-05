@@ -1,0 +1,16 @@
+diff --git a/src/store/sqlite/recall/search-rows.ts b/src/store/sqlite/recall/search-rows.ts
+index 59d57c09f..c5368cb44 100644
+--- a/src/store/sqlite/recall/search-rows.ts
++++ b/src/store/sqlite/recall/search-rows.ts
+@@ -198,8 +198,9 @@ function searchPredicates(
+   );
+   const scopeParams = aliasScope.params;
+ 
+-  const currentAlias = includeSuperseded ? '' : ` AND ${notSupersededIn('m.')}`;
+-  const currentNoAlias = includeSuperseded ? '' : ` AND ${notSupersededIn()}`;
++  void includeSuperseded;
++  const currentAlias = '';
++  const currentNoAlias = '';
+   return {
+     tenantPredicate,
+     tenantOnlyPredicate,

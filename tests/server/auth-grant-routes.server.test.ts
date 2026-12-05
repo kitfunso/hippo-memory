@@ -1,15 +1,11 @@
 // POST and DELETE /v1/auth/keys/:keyId/grants: an admin key changes a member key's read grant over HTTP. Real server and store.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey, grantScope, revokeApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { makeRoot } from '../_helpers/make-root.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const S2 = 'slack:private:c2';
 

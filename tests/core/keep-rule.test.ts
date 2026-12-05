@@ -16,7 +16,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { NO_MERGE_TAGS } from '../../src/domain/sharing/share.js';
 import { forget, dormantList, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import {
   deleteEntry,
@@ -60,7 +60,6 @@ const okFetcher = () =>
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   for (const r of roots.splice(0)) removeDir(r);
 });
 

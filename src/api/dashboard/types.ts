@@ -1,5 +1,3 @@
-/** Wire types of the dashboard's Health view; `ui/src/types.ts` mirrors them field for field. */
-
 export type Layer = 'buffer' | 'episodic' | 'semantic' | 'trace';
 export type Band = 'pinned' | 'strong' | 'fading' | 'atRisk';
 export type ProjectKind = 'project' | 'global' | 'unassigned';
@@ -152,6 +150,29 @@ export interface SearchResult {
   total: number;
   hits: Record<string, number>;
   nameMatches: { key: string; name: string; live: number }[];
+}
+
+export type LessonOrigin = 'rule' | 'mistake' | 'written' | 'teammate' | 'auto';
+
+export interface LessonRow extends MemoryRow {
+  origin: LessonOrigin;
+  sourceWords: string | null;
+  projectKey: string;
+  projectName: string;
+  created: string;
+  cameBack: { times: number; sessions: number } | null;
+}
+
+export interface LessonsPage {
+  snapshotId: number;
+  storeEmpty: boolean;
+  days: 7 | 30;
+  origins: LessonOrigin[];
+  counts: Record<LessonOrigin, number>;
+  mistakes: { total: number; linked: number; cameBack: number };
+  rows: LessonRow[];
+  total: number;
+  limit: number;
 }
 
 /** Body of `POST /api/conflicts/:id/resolve` on success. */

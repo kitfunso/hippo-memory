@@ -1,7 +1,7 @@
 // Sleep's retired-text check asks the store which held texts each tenant rejected once per tenant per page, so a
 // store of many merged rows costs the same few reads as one of a few, and a tenant's rejection still binds only it.
 // A dry run asks too, so it names the rows a real sleep retires.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -12,7 +12,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import type { ConsolidationResult } from '../../src/domain/consolidate/run.js';
 import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
@@ -25,10 +25,6 @@ const RETIRED = /(\S+) held a retired text/;
 
 beforeEach(() => {
   vi.stubEnv('HIPPO_FAKE_NOW', NOW.toISOString());
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 const texts = (i: number): string[] => [
