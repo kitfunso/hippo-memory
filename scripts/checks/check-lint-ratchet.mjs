@@ -36,7 +36,9 @@ function directiveReport() {
 }
 
 function directiveNames(file, span) {
-  const comment = readFileSync(file).subarray(span.offset, span.offset + span.length).toString('utf8');
+  const comment = readFileSync(file)
+    .subarray(span.offset, span.offset + span.length)
+    .toString('utf8');
   const names = (comment.match(DIRECTIVE)?.[1] ?? '')
     .split('--')[0]
     .split(',')
