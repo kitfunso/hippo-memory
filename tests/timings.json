@@ -798,6 +798,7 @@
   "tests/scripts/check-test-env.test.ts": 505,
   "tests/scripts/check-test-stores.test.ts": 501,
   "tests/scripts/check-timings.process.test.ts": 1860,
+  "tests/scripts/check-update-reasons.test.ts": 2676,
   "tests/scripts/child-process-window-hide.test.ts": 174,
   "tests/scripts/ci-gate.process.test.ts": 2000,
   "tests/scripts/ci-job-graph-base.test.ts": 78,
