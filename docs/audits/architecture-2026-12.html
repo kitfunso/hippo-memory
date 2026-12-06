@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hippo src architecture audit, December 2026</title>
+<style>
+  :root { --ink: #1d2330; --muted: #5b6475; --line: #d9dee7; --bg: #fafbfc; --card: #fff;
+          --high: #b42318; --med: #b54708; --low: #3b6e3b; --code: #f1f3f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 22px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 36px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p, li { max-width: 78ch; }
+  .meta { color: var(--muted); margin: 0 0 18px; }
+  code { font: 13px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--code); padding: 1px 4px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #eef1f6; font-weight: 600; }
+  .sev { display: inline-block; min-width: 58px; text-align: center; padding: 1px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
+  .High { background: var(--high); } .Medium { background: var(--med); } .Low { background: var(--low); }
+  .finding { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; margin: 14px 0; }
+  .finding dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin: 10px 0 0; }
+  .finding dt { font-weight: 600; color: var(--muted); }
+  .finding dd { margin: 0; }
+  .finding ul { margin: 4px 0; padding-left: 20px; }
+  details { margin: 8px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .verdict { background: #fff7e6; border: 1px solid #f5d9a8; border-radius: 8px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Hippo src architecture audit</h1>
+<p class="meta">2026-12-06. Tree <code>e03e4dd4e</code> (origin/master). Scope: <code>src/</code>, 964 TypeScript files, 139,704 lines. Method: the <code>improve-codebase-architecture</code> skill (survey, diagnosis, recommendations). Principle rows 3 (deep modules) and 28 (scale checks, 500,000 rows) of the 2026-12-03 principles audit. Roadmap rows: Part XXVIII, Track AR, in <code>ROADMAP.md</code>.</p>
+
+<div class="verdict">
+<p><b>Verdict.</b> The layers hold. CI enforces the layer order, the adapter door and cycles, and the api layer does real work. The cost sits at three seams. The store port grows one method for each caller. The write rules live in two places, and one of them is inside the SQLite adapter. The MCP transport copies the api context field by field, and one dropped field was a security bug in September. This report finds 8 problems: 3 high, 3 medium and 2 low. Each fix is a roadmap row, AR1 to AR8. AR9 is the 500,000-row scale check.</p>
+</div>
+
+<h2>Findings, ranked by cost to the people who change the code</h2>
+<p>The rank uses two inputs. The first is how often a change meets the seam: of the 114 commits that changed <code>src/</code> from 2026-11-02 to e03e4dd4e, 27 changed the store port files, 20 changed the write paths, 14 changed the MCP context files and 8 changed the recall files. The second is what a miss costs: a silent wrong answer, a security hole or a second adapter that must copy rules.</p>
+<table>
+<thead><tr><th>Rank</th><th>Severity</th><th>Finding</th><th>Fix, in one line</th><th>Scope</th><th>Row</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><span class="sev High">High</span></td><td>The store port grows one method for each caller</td><td>Fold the page walks into <code>entriesWhere</code> and hold the method count with a ratchet</td><td>Medium</td><td>AR1</td></tr>
+<tr><td>2</td><td><span class="sev High">High</span></td><td>The write rules live in two places, one of them inside the SQLite adapter</td><td>One write policy above the port; the adapter keeps only the transaction</td><td>Medium</td><td>AR2</td></tr>
+<tr><td>3</td><td><span class="sev High">High</span></td><td>The MCP transport copies the api context field by field</td><td>Carry the api <code>Context</code> through MCP as one object</td><td>Small</td><td>AR3</td></tr>
+<tr><td>4</td><td><span class="sev Medium">Medium</span></td><td>Recall has three profiles and 14 open behaviour differences</td><td>Decide each open difference: keep it with a reason, or close it</td><td>Large</td><td>AR4</td></tr>
+<tr><td>5</td><td><span class="sev Medium">Medium</span></td><td>Ten port methods are optional inside their group</td><td>Make each one required, or give it a group of its own</td><td>Small</td><td>AR5</td></tr>
+<tr><td>6</td><td><span class="sev Medium">Medium</span></td><td>Feature rules and operations sit in the surface layer</td><td>Move pure capture rules to <code>src/domain</code>; give cards an api operation</td><td>Medium</td><td>AR6</td></tr>
+<tr><td>7</td><td><span class="sev Low">Low</span></td><td>Vector and physics row SQL sits in <code>src/db</code></td><td>Move the row reads and writes to <code>src/store/sqlite/vectors</code></td><td>Small</td><td>AR7</td></tr>
+<tr><td>8</td><td><span class="sev Low">Low</span></td><td>Agent docs name four <code>src</code> paths that do not exist</td><td>Fix the paths and add a check that each named path exists</td><td>Small</td><td>AR8</td></tr>
+</tbody>
+</table>
+
+<h2>Survey: the map</h2>
+<ul>
+<li><b>Entry points.</b> <code>bin/hippo.js</code> loads <code>dist/cli.js</code> (<code>src/cli.ts</code>). <code>src/server.ts</code> exports <code>serve()</code> and the server entry. <code>src/index.ts</code> is the package entry. <code>src/entry/</code> holds the published subpath entries.</li>
+<li><b>Layers.</b> <code>layers.json</code> orders eight layers: base, host, db, store, domain, infra, api, surface. <code>npm run check:deps</code> fails an upward import. <code>apart</code> keeps domain away from store and api away from infra.</li>
+<li><b>Data flow.</b> A surface (CLI verb, HTTP route, MCP tool, dashboard) builds an api <code>Context</code> and calls an api function. The api function calls the store port (<code>src/base/ports/store.ts</code>). The SQLite adapter (<code>src/store/sqlite</code>) answers on worker threads, with one writer and pinned readers (<code>src/store/sqlite/runtime/worker-ops.ts:9-24</code>).</li>
+<li><b>State.</b> Each folder has one <code>hippo.db</code>; the operator has a global store. Root state is small: 15 module-level <code>let</code> lines in <code>src</code>. The CLI holds one command session and one runtime as root state (<code>src/surface/cli/api-context.ts:82-84</code>, <code>src/surface/cli/cli-runtime.ts:6-8</code>).</li>
+<li><b>Outside services.</b> Domain code reaches models and sockets through ports in <code>src/base/ports</code>. <code>src/infra</code> holds the real ones (embedders, rerankers, LLM, git). The roots wire them as <code>ctx.infra</code>.</li>
+<li><b>Tests.</b> 1,343 test files in <code>tests/</code>, by area. Store tests run the conformance suite over the SQLite adapter and over a port-only store (<code>docs/ARCHITECTURE.md:38-40</code>).</li>
+<li><b>Size by layer.</b> surface 45,118 lines; store 26,788; domain 19,408; base 16,682; api 15,373; db 8,513; infra 3,471; host 1,880; entry 1,792.</li>
+<li><b>Change shape.</b> Of the 114 commits since 2026-11-02, 48 (42%) changed three or more layers. In those 48, surface changed in 46, base in 45, store in 32 and api in 29.</li>
+</ul>
+
+<h2>The findings</h2>
+
+<div class="finding">
+<h3>1. The store port grows one method for each caller <span class="sev High">High</span></h3>
+<dl>
+<dt>Module</dt><dd>The store port: <code>src/base/ports/store.ts</code> and its 39 group files in <code>src/base/ports/store/</code>, with the SQLite adapter behind it.</dd>
+<dt>What it leaks</dt><dd>The port should hide how rows are read. It names each caller's read instead. The port has 188 methods: 13 base methods and 175 in 39 groups. 103 of the 188 are called from exactly one file outside <code>src/store</code>.</dd>
+<dt>Evidence</dt><dd><ul>
+<li><code>src/base/ports/store.ts:257-260</code> states the rule: <code>entriesWhere</code> is "one read for each walk of a filtered set of rows, so no group keeps a read per caller".</li>
+<li>Three page walks keep their own methods anyway: <code>Consolidation.entryIdsPage</code> (<code>src/base/ports/store/consolidation.ts:27</code>, body at <code>src/store/sqlite/consolidation/consolidation.ts:171</code>), and <code>Sharing.entriesWithSignals</code> and <code>Sharing.textKeysPage</code> (<code>src/base/ports/store/sharing.ts:11,17</code>, bodies at <code>src/store/sqlite/sharing/sharing.ts:16-17</code>). Each has one caller.</li>
+<li>The SQL behind them is five keyset walks over the same order with different columns: <code>src/store/sqlite/entries/entry-reads.ts:258,299,335,359,491</code>.</li>
+<li>Each method needs a signature and an effect entry in its group file, a body in the adapter, and a worker route (<code>WORKER_OPS</code>, <code>src/store/sqlite/runtime/worker-ops.ts:58</code>). Any second adapter must add the same body.</li>
+<li>27 of 114 commits since 2026-11-02 changed the port files.</li>
+</ul></dd>
+<dt>Cost</dt><dd>Each new feature adds port methods, and each method is a cross-layer edit. The A6 Postgres adapter (<code>ROADMAP.md:292</code>) must match every optional group a feature needs, method by method.</dd>
+<dt>Fix</dt><dd>Give <code>entriesWhere</code> a typed column choice (ids only, text keys, or whole rows) and move the three page walks onto it. Then add a ratchet: a check counts the <code>_EFFECTS</code> entries and fails when the count rises above a committed baseline, the way the lint and comment ratchets work.</dd>
+</dl>
+<details><summary>Plan detail</summary>
+<ul>
+<li><b>Blast radius:</b> 3 port methods, their 3 callers (<code>src/domain/consolidate/survivors.ts</code>, <code>src/domain/sharing/share.ts</code>, <code>src/domain/sharing/text-keys.ts</code>), the adapter's <code>entry-filter.ts</code>, and the published store-kit types.</li>
+<li><b>Risk:</b> a column choice that reads more columns than before is slower. Keep each column set's SQL as it is today and pick it by the typed choice.</li>
+<li><b>Test strategy:</b> the store conformance suite over both stores; a planted case for the ratchet (add one effect entry, the check fails).</li>
+<li><b>Do not:</b> make the port one generic query. The per-method effect drives worker routing (<code>worker-ops.ts:58</code>), and a typed method per kind of read keeps the port data-only.</li>
+</ul>
+</details>
+</div>
+
+<div class="finding">
+<h3>2. The write rules live in two places, one of them inside the SQLite adapter <span class="sev High">High</span></h3>
+<dl>
+<dt>Module</dt><dd>The write screen in the api (<code>src/api/memories/write-screen.ts</code>) and the gated write in the adapter (<code>src/store/sqlite/capture/gated-write.ts</code>, <code>captures.ts</code>).</dd>
+<dt>What it leaks</dt><dd>What may become a memory is a product rule. Half of it runs inside the SQLite adapter, so the rule is tied to one store, and the two halves disagree.</dd>
+<dt>Evidence</dt><dd><ul>
+<li><code>src/api/memories/write-screen.ts:1-2</code> calls itself "the one screen every caller's write of new text runs" (remember, rememberUntrusted, supersede).</li>
+<li><code>src/store/sqlite/capture/gated-write.ts:1-2</code> calls itself "the one write path for text no person typed into hippo" (capture, compaction items, agent imports). Its callers: <code>captures.ts:93</code>, <code>compactions-record.ts:384</code>, <code>maintenance/agent-import-steps.ts:222</code>.</li>
+<li>Secret text: remember redacts it (<code>vetSecrets</code>, <code>src/api/memories/remember.ts:182</code>; <code>src/base/util/secret-detect.ts:125-127</code> says every caller's text gets the redaction). The gated write skips the row instead (<code>gated-write.ts:30</code>).</li>
+<li>The worth check runs only on the gated path (<code>gated-write.ts:27</code>). The instruction screen runs only on the api path (<code>write-screen.ts:51</code>).</li>
+<li>Duplicate lanes, the stated-rule replacement and its supersede run inside the adapter transaction (<code>src/store/sqlite/capture/captures.ts:70-100</code>).</li>
+<li>20 of 114 commits since 2026-11-02 changed these write paths.</li>
+</ul></dd>
+<dt>Cost</dt><dd>A new write rule (for example SI4's per-producer rule) needs two edits in two layers, and a reviewer must know both exist. A second adapter must copy the dedupe, rule-replace, worth and secret rules from SQLite code.</dd>
+<dt>Fix</dt><dd>Write one pure write policy above the port. It takes the candidate rows and returns, for each row: write, skip with a reason, the marks to add and the ids to supersede. Both paths call it. The adapter keeps only what must be atomic: the held-text check, the insert and the supersede of the ids the policy named. Decide once whether secret text is redacted or skipped, and write the choice in the policy.</dd>
+</dl>
+<details><summary>Plan detail</summary>
+<ul>
+<li><b>Blast radius:</b> <code>write-screen.ts</code>, <code>remember.ts</code>, <code>gated-write.ts</code>, <code>captures.ts</code>, <code>compactions-record.ts</code>, <code>agent-import-steps.ts</code>, and the <code>Captures</code> port type.</li>
+<li><b>Risk:</b> the duplicate check must stay in the write transaction, or two captures can store the same text. Keep the held-text read inside the adapter's write.</li>
+<li><b>Test strategy:</b> first a table test that sends the same texts through remember and through capture and records each decision (characterization). Then <code>tests/store/gated-write.test.ts</code> and <code>tests/capture/*</code> stay green after each step.</li>
+</ul>
+</details>
+</div>
+
+<div class="finding">
+<h3>3. The MCP transport copies the api context field by field <span class="sev High">High</span></h3>
+<dl>
+<dt>Module</dt><dd><code>McpCaller</code> and its two converters: <code>src/surface/server/mcp-http.ts</code> and <code>src/surface/mcp/protocol.ts</code>.</dd>
+<dt>What it leaks</dt><dd>The api <code>Context</code> and <code>Actor</code> should pass through MCP whole. Instead the HTTP server builds a <code>Context</code>, flattens it into <code>McpCaller</code>, and each tool call builds a <code>Context</code> again. Each copy names every field by hand, and most fields are optional, so a missed field drops with no error.</dd>
+<dt>Evidence</dt><dd><ul>
+<li>Copy 1: the HTTP <code>Context</code> is built field by field (<code>src/surface/server/auth.ts:443-460</code>).</li>
+<li>Copy 2: <code>mcpContextFor</code> flattens it, the actor to a string plus role, scopes, viaAuthResolver, hostAdmin, localKey and owner (<code>src/surface/server/mcp-http.ts:82-113</code>).</li>
+<li>Copy 3: <code>mcpActor</code> and <code>mcpApiContext</code> build the actor and the context again (<code>src/surface/mcp/protocol.ts:146-177</code>); the caller type is <code>protocol.ts:81-121</code>.</li>
+<li>Commit <code>687abc366</code> (2026-09-23) fixed a security bug in this copy: "MCP over HTTP now carries the authenticated role into its tools, which built an admin actor for every caller." The fix made <code>role</code> required (<code>protocol.ts:85-87</code>); the other actor fields stay optional.</li>
+<li>Commit <code>090a5536f</code> added one context field (the project write gate) and had to edit <code>protocol.ts</code>, <code>auth.ts</code>, <code>mcp-http.ts</code> and <code>server/types.ts</code>.</li>
+</ul></dd>
+<dt>Cost</dt><dd>Every new <code>Context</code> or <code>Actor</code> field costs edits in four surface files. A forgotten optional field changes what an MCP caller may do, and no test fails unless one was written for that field.</dd>
+<dt>Fix</dt><dd><code>McpCaller</code> holds the api <code>Context</code> as one object, built once by its root (the HTTP auth for HTTP, the stdio root for stdio). It keeps only the MCP fields beside it: <code>hippoRoot</code>, <code>storeFor</code>, <code>tools</code> and <code>project</code>. <code>mcpApiContext</code> returns that context with the MCP client key. The flattened fields go.</dd>
+</dl>
+<details><summary>Plan detail</summary>
+<ul>
+<li><b>Blast radius:</b> <code>protocol.ts</code>, <code>mcp-http.ts</code> and <code>mcp/stdio.ts</code>. Tools already take the api context from <code>mcpApiContext</code>. 21 test files name <code>McpCaller</code> or <code>McpContext</code>.</li>
+<li><b>Risk:</b> stdio runs as the local operator. Its root must build that admin actor on purpose, as <code>mcpActor(undefined)</code> does today (<code>protocol.ts:147</code>).</li>
+<li><b>Test strategy:</b> <code>tests/store/security-member-key-boundaries.server.test.ts</code> stays green; a new case asserts that each tool's api context deep-equals the context the HTTP auth built, for an admin, a member and a viewer key.</li>
+</ul>
+</details>
+</div>
+
+<div class="finding">
+<h3>4. Recall has three profiles and 14 open behaviour differences <span class="sev Medium">Medium</span></h3>
+<dl>
+<dt>Module</dt><dd>Recall: <code>src/api/recall</code>, entered from the CLI, MCP and HTTP.</dd>
+<dt>What it leaks</dt><dd>Recall should be one operation with options. The caller's transport picks a profile, so the same query on the same store gives a different answer on each surface.</dd>
+<dt>Evidence</dt><dd><ul>
+<li>Three profiles: <code>BUDGET_RANKED</code>, <code>BAND_RANKED</code> and <code>POSITION_BAND</code> (<code>src/api/recall/profiles.ts:25,36,47</code>).</li>
+<li><code>docs/recall-surface-differences.md</code> lists 19 differences (D1 to D19). 5 are closed and 14 are open, among them ranking core, candidate window, scores, result count and goal boost (D1 to D6). Its line 3 still says 18.</li>
+<li>The prompt hook copies the CLI's context flags and holds them equal by a parity test (<code>src/api/prompt-hook.ts:1-4</code>).</li>
+<li><code>TODOS.md:110</code> (A7.2, "unify cli/api/mcp recall re-ranking pipelines") is still open.</li>
+</ul></dd>
+<dt>Cost</dt><dd>A recall change must be reasoned and tested three ways, and the snapshot test of 19 entries must move with it. A user who moves from the CLI to MCP sees other memories and has no way to know why.</dd>
+<dt>Fix</dt><dd>Decide each of the 14 open differences. Keep one only with a product reason written beside it. Close the others by moving that profile field to one value. The goal is one profile per verb plus named options.</dd>
+</dl>
+<details><summary>Plan detail</summary>
+<ul>
+<li><b>Blast radius:</b> <code>src/api/recall/*</code>, the three surface files, <code>tests/store/recall-surface-differences.server.test.ts</code> and its snapshot.</li>
+<li><b>Risk:</b> a changed ranking moves hook output, which Z0's frozen defaults and locked registrations cover. Each closed difference that moves a default needs the Z0 gate first.</li>
+<li><b>Test strategy:</b> the differences test is the characterization test. Close one difference per PR, and update its entry and asserts in the same PR, as the doc asks.</li>
+<li><b>Scope:</b> large and on the hot path. TODOS A7.2 already asks for its own plan and outside review.</li>
+</ul>
+</details>
+</div>
+
+<div class="finding">
+<h3>5. Ten port methods are optional inside their group <span class="sev Medium">Medium</span></h3>
+<dl>
+<dt>Module</dt><dd>The store port's group probes: <code>hasGroup</code> and <code>requireGroups</code> in <code>src/base/ports/store.ts</code>.</dd>
+<dt>What it leaks</dt><dd>A group is meant to be set whole or not at all, and each route checks its groups once at start (<code>docs/ARCHITECTURE.md:16</code>). Ten methods are optional inside a set group, so the start check cannot see them. Each caller then picks its own fallback in the middle of a request.</dd>
+<dt>Evidence</dt><dd><ul>
+<li>The ten: <code>consolidation.ts:51,65,78,116,118</code>; <code>connectors.ts:258</code>; <code>keys.ts:71</code>; <code>ledger.ts:30,33</code>; <code>quarantine.ts:94</code> (all in <code>src/base/ports/store/</code>).</li>
+<li>Three fallbacks: skip in silence (<code>src/domain/consolidate/dag.ts:418</code>, <code>src/domain/consolidate/llm-passes.ts:212</code>), run unguarded (<code>src/api/sleep/one-sleep.ts:51</code>), or throw mid-request (<code>src/api/auth/quarantine.ts:198-199</code>, <code>src/api/auth/hook-key.ts:21-22</code>).</li>
+<li>A store without <code>claimSleep</code> runs every sleep unguarded (<code>consolidation.ts:114-116</code>). The decision record <code>docs/decisions/2026-11-10-one-sleep-per-store.md</code> measured that two overlapped sleeps doubled model calls and stored second copies of facts.</li>
+<li>The published conformance suite (<code>src/entry/store-conformance.ts</code>) names none of the ten.</li>
+</ul></dd>
+<dt>Cost</dt><dd>An add-on store passes conformance and still loses the one-sleep guard with no error. Each new optional method adds another private fallback.</dd>
+<dt>Fix</dt><dd>Make each of the ten required in its group, or move it to an optional group of its own that the start check names. Then add each to the conformance suite.</dd>
+</dl>
+<details><summary>Plan detail</summary>
+<ul>
+<li><b>Blast radius:</b> 5 port files, <code>OPTIONAL_GROUPS</code>, the 7 callers, the port-only test store and the conformance suite.</li>
+<li><b>Risk:</b> making a method required breaks an add-on store that lacks it. The store-kit is published, so treat it as a semver change or use the own-group route.</li>
+<li><b>Test strategy:</b> the port-only store run (<code>HIPPO_TEST_STORE=port-only</code>) shows each route that needs a new group; a planted store without <code>claimSleep</code> must fail at bind time.</li>
+</ul>
+</details>
+</div>
+
+<div class="finding">
+<h3>6. Feature rules and operations sit in the surface layer <span class="sev Medium">Medium</span></h3>
+<dl>
+<dt>Module</dt><dd><code>src/surface/capture</code>, <code>src/surface/cli/card.ts</code> and <code>src/surface/dashboard/dashboard.ts</code>.</dd>
+<dt>What it leaks</dt><dd>The surface layer should parse input and print output. Some features keep their rules and their store calls there, with no api operation below them.</dd>
+<dt>Evidence</dt><dd><ul>
+<li>Four capture modules read no file, process or store: <code>extract.ts</code> (611 lines), <code>session-links.ts</code> (472), <code>follow-up.ts</code> (209) and <code>failure-reading.ts</code> (142), in <code>src/surface/capture/</code>. Domain code may not import them (layer order).</li>
+<li>Cards have no api module (<code>src/api/objects/</code> has none). The CLI calls the card port 10 times (<code>src/surface/cli/card.ts:106-402</code>), and the dashboard calls it again on its own (<code>src/surface/dashboard/dashboard.ts:66,77</code>).</li>
+<li>At least 31 port methods have callers only in surface files: 8 connector-event, 7 card, 6 compaction-hook, 3 compaction, 2 failure-log and 2 diagnostics methods, and 3 more.</li>
+<li>Lint rules for core code stop at api and domain (<code>.oxlintrc.json:256-299</code>). The principles plan keeps the clock rule off surface ("surface, db and host stay open").</li>
+</ul></dd>
+<dt>Cost</dt><dd>A second transport for a feature must copy its operation, as the dashboard did for cards. Rules written for core code do not reach these 1,434 lines of capture rules.</dd>
+<dt>Fix</dt><dd>Move the four pure capture modules to <code>src/domain/capture</code>; keep transcript reads and the command in surface. Add <code>src/api/objects/cards.ts</code> with the card operations, and make the CLI and the dashboard call it.</dd>
+</dl>
+<details><summary>Plan detail</summary>
+<ul>
+<li><b>Blast radius:</b> the four modules and their importers (<code>command.ts</code>, <code>session-texts.ts</code>, <code>user-messages.ts</code>, <code>transcript-evidence.ts</code>, <code>capture-error.ts</code>, <code>failure-caller.ts</code>, and <code>src/entry/session-text.ts</code>, whose package paths stay). <code>session-links.ts</code> imports <code>src/surface/connectors/github/ref.js</code>, so that helper moves too.</li>
+<li><b>Risk:</b> low. The moves change paths, not behaviour. The <code>./session-text</code> entry keeps its export names.</li>
+<li><b>Test strategy:</b> <code>tests/capture/*</code> and <code>check:dts</code> stay green; <code>npm run check:deps</code> proves the new layer.</li>
+<li><b>Not now:</b> api operations for connector events and compaction hooks. They have one transport each today.</li>
+</ul>
+</details>
+</div>
+
+<div class="finding">
+<h3>7. Vector and physics row SQL sits in src/db <span class="sev Low">Low</span></h3>
+<dl>
+<dt>Module</dt><dd><code>src/db/vector-store.ts</code> and <code>src/db/physics-state.ts</code>.</dd>
+<dt>What it leaks</dt><dd><code>docs/ARCHITECTURE.md:5</code> says db holds the connection and schema, and store holds the code that runs SQL on hippo.db. These two db files also read and write rows, so a reader who looks for the vector writes must search two layers.</dd>
+<dt>Evidence</dt><dd><ul>
+<li>Row SQL in db: <code>upsertVectors</code>, <code>deleteOrphanVectors</code> and <code>loadVectors</code> (<code>src/db/vector-store.ts:50,136,180</code>); <code>loadPhysicsState</code>, <code>savePhysicsState</code> and <code>resetAllPhysicsState</code> (<code>src/db/physics-state.ts:51,113,159</code>).</li>
+<li>The rest of the vector group's SQL is in <code>src/store/sqlite/vectors/</code>, which calls these (<code>vector-index.ts:128,271</code>).</li>
+<li>The api lint message says "SQL runs in src/db and src/store" (<code>.oxlintrc.json:279</code>), which does not match the architecture note.</li>
+<li>0 of 114 commits since 2026-11-02 changed the two files, so the cost is low.</li>
+</ul></dd>
+<dt>Cost</dt><dd>Search time, and two places for a check such as the write-reasons list (plan slice 5) to scan.</dd>
+<dt>Fix</dt><dd>Keep the DDL in db; move the row reads and writes into <code>src/store/sqlite/vectors/</code>. Make the note and the lint message say the same thing.</dd>
+</dl>
+</div>
+
+<div class="finding">
+<h3>8. Agent docs name four src paths that do not exist <span class="sev Low">Low</span></h3>
+<dl>
+<dt>Module</dt><dd><code>AGENTS.md</code> and <code>docs/ARCHITECTURE.md</code>, which agents read before they change code.</dd>
+<dt>What it leaks</dt><dd>Old paths from before the layer move.</dd>
+<dt>Evidence</dt><dd><ul>
+<li><code>AGENTS.md:36</code> names <code>src/base/memory/memory.ts</code> (<code>KEEP_PAIRS</code> is in <code>src/base/memory/keep-rules.ts</code>), <code>src/store/rule-sql.ts</code> (now <code>src/store/sqlite/runtime/rule-sql.ts</code>) and <code>src/store/delete-and-batch.ts</code> (now <code>src/store/sqlite/entries/delete-and-batch.ts</code>).</li>
+<li><code>docs/ARCHITECTURE.md:416</code> names <code>src/store/tombstone-checks.ts</code>, which no folder holds.</li>
+<li>4 of the 25 backticked <code>src/*.ts</code> paths in <code>AGENTS.md</code>, <code>docs/ARCHITECTURE.md</code> and <code>CONTEXT.md</code> are missing.</li>
+</ul></dd>
+<dt>Cost</dt><dd>Each agent session that follows the rule spends searches to find the file, and the rule that names the two delete-rule halves points at neither.</dd>
+<dt>Fix</dt><dd>Fix the four paths. Add a check script that fails when a backticked <code>src/</code> path in these three files does not exist.</dd>
+</dl>
+</div>
+
+<h2>Recommendations, by impact for effort</h2>
+<h3>Do now: high impact, low risk</h3>
+<ul>
+<li><b>AR3</b> (finding 3): one object through MCP. Small, and it closes a class of security bug.</li>
+<li><b>AR5</b> (finding 5): no optional methods inside a group. Small, and it makes the one-sleep guard a bind-time fact.</li>
+<li><b>AR8</b> (finding 8): fix the paths and add the check.</li>
+<li><b>AR7</b> (finding 7): move the row SQL. Small, but do it with plan slice 5 so the write list reads one layer.</li>
+</ul>
+<h3>Plan next: high impact, more effort</h3>
+<ul>
+<li><b>AR2</b> (finding 2): one write policy. Characterization test first.</li>
+<li><b>AR1</b> (finding 1): column choice on <code>entriesWhere</code>, then the port ratchet.</li>
+<li><b>AR6</b> (finding 6): capture rules to domain; a card api operation.</li>
+<li><b>AR4</b> (finding 4): recall differences, one per PR, behind the Z0 gate where a default moves.</li>
+<li><b>AR9</b>: the 500,000-row scale check (below).</li>
+</ul>
+<h3>Do not do</h3>
+<ul>
+<li><b>Do not flatten the layers or fold api into surface.</b> The api layer does real work: 11 of its 321 exported functions only forward one store call. The layer order, the adapter door and the cycle check all run in CI.</li>
+<li><b>Do not remove the JavaScript and SQL twins of the model rules.</b> Strength, keep, scope and text rules run in SQL so reads can page. Parity tests hold each pair equal (<code>src/store/sqlite/runtime/rule-sql.ts:1-6</code>).</li>
+<li><b>Do not move pure base files up to their lowest importer.</b> 18 base rule files (1,310 lines) have no importer below domain, for example <code>src/base/memory/salience.ts</code>. The architecture note defines base as the home of pure helpers and core types (<code>docs/ARCHITECTURE.md:5,24</code>), and a move gains little.</li>
+<li><b>Do not make the store port one generic query.</b> See finding 1.</li>
+</ul>
+
+<h2>Checked and clean</h2>
+<ul>
+<li><b>Cycles.</b> <code>.dependency-cruiser-cycles.cjs</code> fails a runtime cycle between features or top folders (<code>docs/ARCHITECTURE.md:10</code>).</li>
+<li><b>God objects.</b> The api <code>Context</code> has 12 fields (<code>src/api/types.ts:96-127</code>). The modules with the highest fan-in are small helpers (<code>src/base/util/log.ts</code>, 234 importers, 15 exports).</li>
+<li><b>Group checks at bind time.</b> Api and domain code may not call the group probes (<code>.oxlintrc.json:265-283</code>, <code>:310-313</code>). Surface calls <code>requireGroups</code> twice, both at start (<code>src/surface/cli/connector-source.ts:47</code>, <code>src/surface/server/dashboard-listener.ts:84</code>).</li>
+<li><b>Environment.</b> One module reads <code>process.env</code>, and lint fails any other read (<code>src/base/util/env.ts:1-3</code>).</li>
+<li><b>Connector duplication.</b> GitHub and Slack share one dead-letter core (<code>src/surface/connectors/dlq.ts:1-2</code>).</li>
+<li><b>Global state.</b> 15 module-level <code>let</code> lines in <code>src</code>, most of them warn-once flags; the CLI's root state has its reason beside it.</li>
+<li><b>Test seams.</b> The port-only store run proves the server holds for any store, and a check fails a production export that only a test uses (<code>docs/ARCHITECTURE.md:40-44</code>).</li>
+<li><b>Whole-table reads.</b> Reads page by keyset (<code>src/store/sqlite/runtime/keyset.ts:1</code>). Whole loads remain in the test kit (<code>src/store/sqlite/fixtures.ts:91</code>) and in a particle read capped at <code>fullUpTo</code> (<code>src/store/sqlite/vectors/vector-index.ts:270-275</code>).</li>
+</ul>
+
+<h2>Row 28: the 500,000-row scale check (AR9)</h2>
+<p>No test or benchmark in the repo runs a store of 500,000 rows. The largest measured store has 10,000 memories (<code>ROADMAP.md:1793-1815</code>): recall 0.58 s, the prompt hook 0.28 s and <code>hippo sleep --dry-run</code> 76 s. That section also names the paths that read every memory. <code>benchmarks/speed/gates.json</code> holds time gates, but no job runs them at scale.</p>
+<ul>
+<li><b>Seed.</b> 500,000 memories of about 180 characters, in 2 tenants and 20 projects, through a batch write path, not one write per row. Record the seed time.</li>
+<li><b>Paths.</b> Recall (CLI and HTTP), the prompt hook's context, one remember, one capture, <code>hippo sleep --dry-run</code> and the dashboard reads. No model calls; embeddings off or stubbed.</li>
+<li><b>Bounds.</b> The first run records each time and peak memory. Then each path gets a bound in the <code>gates.json</code> shape (<code>now</code>, <code>rule</code>, <code>target</code>), and a run that passes a bound fails.</li>
+<li><b>Where.</b> A job in <code>.github/workflows/nightly.yml</code> with a timeout. Its failure opens the nightly issue through the existing notify job.</li>
+<li><b>Link.</b> It measures the A9 goal (<code>ROADMAP.md:305-307</code>) on today's paths before A9 changes them.</li>
+</ul>
+
+<h2>How to re-run the numbers</h2>
+<p>Run each command from the repo root. Set <code>SRC</code> to the absolute path of <code>src</code>.</p>
+<pre>
+# 188 store port methods (one effect entry each)
+grep -hE "^\s+\w+: '(read|write)',?$" src/base/ports/store/*.ts | wc -l
+
+# src size: 964 files, 139,704 lines
+find src -name '*.ts' | wc -l; find src -name '*.ts' -print0 | xargs -0 cat | wc -l
+
+# 15 module-level let lines
+grep -rnE "^let |^export let " src --include=*.ts | wc -l
+
+# commits per area since 2026-11-02 (114 for all of src)
+git log --since=2026-11-02 --no-merges --format=%h -- src | wc -l
+git log --since=2026-11-02 --no-merges --format=%h -- src/base/ports/store src/base/ports/store.ts | wc -l
+
+# missing src paths in the agent docs
+grep -ohE "\`src/[A-Za-z0-9_./-]+\.ts\`" AGENTS.md docs/ARCHITECTURE.md CONTEXT.md | sort -u | tr -d '\`' \
+  | while read p; do [ -f "$p" ] || echo "missing: $p"; done
+</pre>
+<details><summary>Script: port methods by caller file (103 of 188 with one caller)</summary>
+<p>Prints the method count and a histogram of caller files outside <code>src/store</code> and the port. The four methods it counts with zero callers are optional methods called with <code>?.</code>, each from one file, so the one-caller total is 99 + 4 = 103. Run <code>node port-methods.mjs "$SRC" --list</code> for each method.</p>
+<pre>import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+
+const src = process.argv[2];
+const portDir = join(src, 'base', 'ports', 'store');
+const methods = [];
+for (const f of readdirSync(portDir)) {
+  const text = readFileSync(join(portDir, f), 'utf8');
+  for (const m of text.matchAll(/export const (\w+)_EFFECTS = \{([\s\S]*?)\} as const/g)) {
+    for (const e of m[2].matchAll(/^\s*(\w+):\s*'(read|write)'/gm)) {
+      methods.push({ group: m[1], name: e[1], effect: e[2] });
+    }
+  }
+}
+
+function walk(d, out = []) {
+  for (const f of readdirSync(d)) {
+    const p = join(d, f);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (p.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+const norm = (p) =&gt; p.split(sep).join('/');
+const files = walk(src)
+  .map(norm)
+  .filter((p) =&gt; !p.includes('/src/store/') &amp;&amp; !p.includes('/base/ports/'));
+const texts = files.map((p) =&gt; [p.slice(norm(src).length + 1), readFileSync(p, 'utf8')]);
+const rows = methods.map((m) =&gt; {
+  const re = new RegExp(`\\.${m.name}\\(`);
+  const callers = texts.filter(([, t]) =&gt; re.test(t)).map(([p]) =&gt; p);
+  return { ...m, callers };
+});
+const hist = {};
+for (const r of rows) {
+  const k = Math.min(r.callers.length, 5);
+  hist[k] = (hist[k] ?? 0) + 1;
+}
+console.log(JSON.stringify({ methods: rows.length, groups: new Set(rows.map((r) =&gt; r.group)).size, callerFiles: hist }));
+if (process.argv[3] === '--list') {
+  for (const r of rows) console.log(r.callers.length, r.group, r.name, r.callers.slice(0, 3).join(' '));
+}</pre>
+</details>
+<details><summary>Script: layers changed per commit (48 of 114 changed three or more)</summary>
+<p>Run <code>node layer-spread.mjs . 2026-11-02</code>.</p>
+<pre>import { execFileSync } from 'node:child_process';
+
+const [repo, since] = process.argv.slice(2);
+const LAYERS = new Set(['base', 'host', 'db', 'store', 'domain', 'infra', 'api', 'surface']);
+const out = execFileSync(
+  'git',
+  ['-C', repo, 'log', `--since=${since}`, '--no-merges', '--name-only', '--format=@@%h', '--', 'src'],
+  { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+);
+const commits = [];
+let current;
+for (const line of out.split('\n')) {
+  if (line.startsWith('@@')) {
+    current = { hash: line.slice(2), layers: new Set(), files: 0 };
+    commits.push(current);
+  } else if (line.startsWith('src/') &amp;&amp; current) {
+    const top = line.split('/')[1];
+    const layer = top === 'entry' || top.endsWith('.ts') ? 'surface' : top;
+    if (LAYERS.has(layer)) {
+      current.layers.add(layer);
+      current.files++;
+    }
+  }
+}
+const counted = commits.filter((c) =&gt; c.layers.size &gt; 0);
+const small = counted.filter((c) =&gt; c.files &lt;= 15);
+const layerHistogram = (list) =&gt; {
+  const h = {};
+  for (const c of list) h[c.layers.size] = (h[c.layers.size] ?? 0) + 1;
+  return h;
+};
+const fractionAtLeast = (list, n) =&gt;
+  (list.filter((c) =&gt; c.layers.size &gt;= n).length / list.length).toFixed(2);
+console.log(
+  JSON.stringify({
+    since,
+    commits: counted.length,
+    layersPerCommit: layerHistogram(counted),
+    atLeast3: fractionAtLeast(counted, 3),
+    commitsWith15FilesOrFewer: small.length,
+    smallLayersPerCommit: layerHistogram(small),
+    smallAtLeast3: fractionAtLeast(small, 3),
+  }),
+);</pre>
+</details>
+<details><summary>Script: api functions that only forward one store call (11 of 321)</summary>
+<p>A text heuristic. Run <code>node pass-through.mjs "$SRC" api</code>.</p>
+<pre>import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+
+const [root, layer] = process.argv.slice(2);
+function walk(d, out = []) {
+  for (const f of readdirSync(d)) {
+    const p = join(d, f);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (p.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+const exported = /export (?:async )?function (\w+)[^{]*\{([\s\S]*?)\n\}/g;
+let total = 0;
+const thin = [];
+for (const file of walk(join(root, layer))) {
+  const text = readFileSync(file, 'utf8');
+  for (const m of text.matchAll(exported)) {
+    total++;
+    const body = m[2]
+      .split('\n')
+      .map((l) =&gt; l.trim())
+      .filter((l) =&gt; l !== '');
+    const oneStoreCall =
+      body.length &lt;= 2 &amp;&amp;
+      body.some((l) =&gt; /(ctx\.store|store|requireGroup\([^)]*\))\.\w+(\.\w+)?\(/.test(l)) &amp;&amp;
+      !body.some((l) =&gt; /\bif\b|\bfor\b|\bthrow\b/.test(l));
+    if (oneStoreCall) {
+      const line = text.slice(0, m.index).split('\n').length;
+      thin.push(`${file.split(sep).join('/').slice(root.length + 1)}:${line} ${m[1]}`);
+    }
+  }
+}
+console.log(JSON.stringify({ layer, exportedFunctions: total, oneStoreCall: thin.length }));
+for (const t of thin) console.log(t);</pre>
+</details>
+<details><summary>Script: base rule files with no importer below domain (18 files, 1,310 lines)</summary>
+<p>Skips <code>ports</code>, <code>util</code>, <code>errors</code> and <code>config</code>. Run <code>node base-placement.mjs "$SRC"</code>.</p>
+<pre>import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, sep, relative, resolve, dirname } from 'node:path';
+
+const src = resolve(process.argv[2]);
+const ORDER = ['base', 'host', 'db', 'store', 'domain', 'infra', 'api', 'surface'];
+function walk(d, out = []) {
+  for (const f of readdirSync(d)) {
+    const p = join(d, f);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (p.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+const layerOf = (file) =&gt; {
+  const top = relative(src, file).split(sep)[0];
+  if (top === 'entry' || top.endsWith('.ts')) return 'surface';
+  return top;
+};
+const importers = new Map();
+for (const file of walk(src)) {
+  const text = readFileSync(file, 'utf8');
+  for (const m of text.matchAll(/from '(\.[^']+)\.js'/g)) {
+    const target = resolve(dirname(file), `${m[1]}.ts`);
+    if (!importers.has(target)) importers.set(target, new Set());
+    importers.get(target).add(layerOf(file));
+  }
+}
+const skip = ['ports', 'util', 'errors', 'config'];
+const rows = [];
+for (const file of walk(join(src, 'base'))) {
+  const sub = relative(join(src, 'base'), file).split(sep)[0];
+  if (skip.includes(sub)) continue;
+  const layers = [...(importers.get(file) ?? [])].filter((l) =&gt; l !== 'base');
+  const lowest = layers.sort((a, b) =&gt; ORDER.indexOf(a) - ORDER.indexOf(b))[0] ?? '(base only)';
+  const lines = readFileSync(file, 'utf8').split('\n').length;
+  rows.push({ file: relative(src, file).split(sep).join('/'), lowest, lines });
+}
+const above = rows.filter((r) =&gt; ['domain', 'infra', 'api', 'surface'].includes(r.lowest));
+const summary = {};
+for (const r of rows) summary[r.lowest] = (summary[r.lowest] ?? 0) + 1;
+console.log(
+  JSON.stringify({
+    files: rows.length,
+    byLowestOutsideImporter: summary,
+    neededOnlyAtDomainOrAbove: above.length,
+    linesNeededOnlyAtDomainOrAbove: above.reduce((s, r) =&gt; s + r.lines, 0),
+  }),
+);
+for (const r of above.sort((a, b) =&gt; b.lines - a.lines)) console.log(r.lowest, r.lines, r.file);</pre>
+</details>
+</main>
+</body>
+</html>
