@@ -1128,7 +1128,7 @@ A small learning-to-rank head (logistic / GBDT over lifecycle + match features �
 **CLEF integration comparison [planned; CLF4/CLF9/CLF12].** Keep the logistic/GBDT head, data floor and cold-start fallback as the small learned baseline. Compare any pretrained decision features/backend separately; CLEF does not replace this statistical plan or convert it into required backbone fine-tuning.
 
 #### LC4. RL memory controller (Memory-R1 / Mem-alpha class) [research → Track G]
-Verified feasible at 152-QA-pair scale, but it requires fine-tuning a 3B-14B backbone and a training loop — as a product default this conflicts with the zero-dep local core (non-goals #5/#6). File as the Track G realization (G3 knowledge-RLHF, G5 sleep-as-training-pipeline); candidate for grant-funded research (a GRPO run on a ~4B model is locally feasible on the RTX 5080 for the research track). Any product surface is an optional trained artifact under Track L Rules 2/3.
+Verified feasible at 152-QA-pair scale, but it requires fine-tuning a 3B-14B backbone and a training loop — as a product default this conflicts with the zero-dep local core (non-goals #5/#6). File as the Track G realization (G3 knowledge-RLHF, G5 sleep-as-training-pipeline); candidate for grant-funded research (a GRPO run on a ~4B model is locally feasible on the RTX 5080 for the research track). E2Mem (Part XXVIII) trains a 4B policy with GRPO, but its reward calls an outside LLM judge on each turn and a Qwen3-32B answer agent on each sample, so a run on one 16 GB card needs those on another machine or an API. Any product surface is an optional trained artifact under Track L Rules 2/3.
 
 **CLEF integration and learning follow-up [CLF9/CLF12, CAE10; research gates retained].** Pretrained inference in other CLF items does not wait for this training track. For learned lifecycle decisions, first define a bounded decision and replayable state/action/outcome contract; keep permitted trace capture, independent checks, candidate training and deployment separate. Observational memory feedback or prompt hillclimbing alone does not establish an RL learner or task benefit.
 
@@ -1564,7 +1564,7 @@ VibeMemBench (arXiv 2609.23570, Alibaba DAMO, September 2026) is the first publi
 
 #### TE11. DolphinBench [next; released September 2026; protocol registered before any paid call]
 DolphinBench (arXiv 2609.24971, Mem0, September 2026; site dolphinbench.ai; harness `mem0ai/dolphinbench`, Apache-2.0) grades the action an agent takes after a long history, not a quiz answer. Three knowledge-work personas each carry about 500k tokens of user messages dated January 2023 to December 2027, and its 600 tasks (200 per persona) turn on rules stated once and buried among thousands of unrelated messages. A task passes only when the tool called, its target and its content are all right, against mock email, Slack, Discord, calendar and CRM apps served over MCP; each task was checked to pass with the history and fail without it. Every run reports total cost (ingestion plus tests) and latency beside accuracy, which is this track's rule 1. It is the first public benchmark that tests hippo's automatic capture as well as its recall: ingestion sends every history message through the agent and its normal memory hooks, one fresh conversation each, so a rule the hooks fail to store (the open "we use pnpm, never npm" miss in Part X's capture findings) cannot be recalled later.
-- **Arms:** the paper ran Claude Code with Sonnet on Built-In, Mem0 and Honcho. hippo runs on that harness and model through its Claude Code hooks, beside a Built-In arm we run ourselves, a BM25-only arm over the same captured memories, and a decay-off arm as a sensitivity check.
+- **Arms:** the paper ran Claude Code with Sonnet on Built-In, Mem0 and Honcho. hippo runs on that harness and model through its Claude Code hooks, beside a Built-In arm we run ourselves, a BM25-only arm over the same captured memories, and a decay-off arm as a sensitivity check. A raw-log arm with agent-driven search joins them (Part XXVIII, XP2).
 - **Verify before reading hippo:** our Built-In arm must reproduce the paper's Built-In row within its noise. Until it does, a hippo delta may only be a setup difference.
 - **Read-only tests:** tests run with memory writes and deletion blocked, capture included, and the harness's `verify_checkpoint` rejects a store that changed after `freeze`. hippo's recall writes retrieval counts back (`markRetrieved`, `src/search.ts:1257`), so the test arm needs a recall path that writes nothing, with the capture hooks off.
 - **Dated clock:** decay runs from `last_retrieved` against `evalNow()` (`src/base/memory/memory.ts:340-376`). Ingestion takes hours, so unless `HIPPO_FAKE_NOW` follows each message's date, five years of history look a day old and decay never acts. With it, a plain memory stated three years before a test and never recalled keeps about one eighth of its strength at the 365-day default. Whether that buries the rule is FE3's question on a public benchmark; the decay-off arm answers it.
@@ -3702,7 +3702,57 @@ For a public comparison, run `hippo-best` in the paper's own LongMemEval setup (
 - Hippo's store changes every session on one machine, so this does not fit.
 - Its idea of asking memory several follow-up questions already works through hippo's MCP recall tools.
 
-## Part XXVIII - 2026-12-06 update: architecture audit of src (Track AR)
+## Part XXVIII - 2026-12-06 update: hook start cost and lessons from E2Mem (XP1-XP3)
+
+**Why.** On 2026-12-06 Keith asked for a measured read of four posts: Claude Code hook cost, Hatchery's raw-log memory on DolphinBench, a layered-memory checklist, and E2Mem ("Learning to Evolve Agentic Memory Efficiently via Reasoning within Semantic Boundaries", [arXiv 2612.05645](https://arxiv.org/abs/2612.05645)). The report, its data and seven rounds of adversarial review are kept outside this repo. The items below are the parts that change hippo's work.
+
+**What the timings show** (one Windows dev box, hippo 3.19.0, Claude Code hooks run through Git Bash):
+- The 4 SessionStart hooks on that box ran together in 4,051 ms at the median; the slowest alone took 2,032 ms.
+- `hippo hook install` writes each hook as a bare `hippo <verb>` command (`src/surface/hooks-install/rules/shared.ts:14-28`, `claude-hooks.ts`), so each one starts Git Bash, npm's shell launcher and then Node. `hippo capture-error` takes the same path on every failed tool call, 798 in the 7 days to 6 Dec on that box; that cost was not timed.
+- Importing `dist/cli.js` alone took 792 ms in the fastest run, against 89 ms for bare Node. 3.22.0 loads CLI modules per command (#1356), and #1366 answers the prompt hook from a running `hippo serve`; neither was timed on that box.
+
+### XP1. Hook commands that skip npm's launcher [planned; part of #1366's installer follow-up; added 2026-12-06]
+
+**Change.** `hippo hook install` writes each command hook as `node "<absolute path to dist/cli.js>" <verb>`, not as bare `hippo <verb>`. This covers SessionStart (`last-sleep`, `session-rules`, compact-resume), SessionEnd, PreCompact, PostCompact, PostToolUse and PostToolUseFailure (`capture-error`). The installer and `hippo doctor` find hippo's hooks by their `hippo <verb>` text (the markers in `shared.ts:14-28`, the list in `src/surface/cli/doctor.ts:188-196`), so both must accept the new form and the old one. The path must stay right after an npm upgrade or a Node version switch, so `hippo doctor` checks it and a re-install rewrites it.
+
+**Owner.** Fold this into the installer slice that puts #1366's server prompt hook in place. Do not run it as a second installer change.
+
+**Test.** In a scratch config, install the hooks, then time 20 sessions of the SessionStart hooks before and after, on Windows and on one POSIX box, and time `capture-error` on a failing command. The hook tests must pass unchanged.
+
+**Gate.** SessionStart wall time falls on Windows and does not rise on POSIX.
+
+### XP2. A raw-log arm in TE11 [planned; inside TE11; added 2026-12-06]
+
+**Why.** Hatchery's raw-log memory scored 514 of 600 DolphinBench tasks (85.7%, 95% interval 82.6 to 88.2%) with GPT-5.6 Luna, and beat every official memory row when paired by task. Its harness, steering prompt and four read-only tools (list, FTS5 search, read a window, run SQL) differ from the official runs, so that result cannot be credited to the raw log alone.
+
+**Arm.** Load each persona's history into SQLite with FTS5, with no agent session per message, and give the agent search tools over it. What it adds over TE11's BM25-only arm is search that the agent drives. Give the raw-log arm and the hippo arm the same system prompt, or run the prompt as its own arm.
+
+**Cost.** The arm needs no ingestion sessions, so it adds only TE11's test sessions. TE11's one-persona pricing run gives the figure, and TE11's cost gate applies.
+
+### XP3. Session, topic and fixed units beside RR1 [research; floor only; added 2026-12-06]
+
+**Question.** Does E2Mem's topic cut, which needs no LLM, find evidence better than session cuts or fixed chunks of the same size?
+
+**What we know.**
+- E2Mem's Figure 4 gives topic segments 78.2% and fixed 2,048-token chunks 70.2% on 200 LongMemEval-S questions. The 8.0-point gap (95% interval -0.5 to 16.5) is not resolved.
+- On 30 LongMemEval-S questions, 83% to 93% of the cuts from E2Mem's Appendix A rule landed on a session edge (buffer budgets of 512 to 2,048 user tokens), against 19% of adjacent user-turn pairs. On this dataset the cut mostly finds session ends, which hippo already has from session ids.
+- Raw-RAG found that chunk sizes from 128 to 1,024 tokens made no significant change on MemoryAgentBench (Part XXVII).
+
+**Test.** Build three stores from the LongMemEval-S raw messages:
+1. Session units: cut at session ends, with no embedder, and split long sessions to the target mean size.
+2. Topic units: Appendix A's rule (fill a buffer to a budget of B user tokens, then cut at the first threshold from 0.20 to 0.50, step 0.05, where the similarity of adjacent user turns gives a boundary), with `Xenova/all-MiniLM-L6-v2`. Report B as a chosen setting.
+3. Fixed chunks with the same mean size.
+
+MiniLM reads only 512 wordpieces (`docs/evals/2026-09-28-recall-cli-longmemeval-prereg.md`), so embed each message and score a unit by its best message (F13's method). Score with RR1's evidence hit rate: how many of the 896 `has_answer` messages fall inside a fixed budget of retrieved tokens. Do not score session Recall@K, because larger units win it by size. No paid calls.
+
+**Gate.** If topic units do not beat session units, drop the topic cut for chat benches, and test it again only on histories with long mixed sessions, such as agent logs. Part XXIII counts LongMemEval only as a floor, never as a success measure, and a raw transcript stays out of the automatic retrieval unit (Part XVI, Boundaries).
+
+**Not adopted: E2Mem's RL training.**
+- RL lifted LongMemEval-S from 77.7% to 78.2% on 200 test questions (p = 0.90), and the paper has no same-model test of RL.
+- Its two runs with no training sit on both sides of the RL model: Gemini 2.0 Flash 79.8%, GPT-4o-mini 71.0%.
+- Its training reward calls an outside LLM judge on each turn and a Qwen3-32B answer agent on each sample (pp. 5, 11). LC4 stays parked as research.
+
+## Part XXIX - 2026-12-06 update: architecture audit of src (Track AR)
 
 **Why.** Rows 3 (deep modules) and 28 (scale checks) of the 2026-12-03 principles audit asked for one audit of `src/` for module depth, and for a large-input test. The report is [`docs/audits/architecture-2026-12.html`](docs/audits/architecture-2026-12.html), made on tree `e03e4dd4e`. It found 8 problems, ranked by what they cost the people who change the code: 3 high (AR1 to AR3), 3 medium (AR4 to AR6) and 2 low (AR7, AR8). AR9 is the 500,000-row scale check. The report gives the file and line behind each claim. No row is claimed or started. Z0 priority, frozen defaults and locked registrations stay.
 

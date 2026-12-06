@@ -35,7 +35,7 @@
 <body>
 <main>
 <h1>Hippo src architecture audit</h1>
-<p class="meta">2026-12-06. Tree <code>e03e4dd4e</code> (origin/master). Scope: <code>src/</code>, 964 TypeScript files, 139,704 lines. Method: the <code>improve-codebase-architecture</code> skill (survey, diagnosis, recommendations). Principle rows 3 (deep modules) and 28 (scale checks, 500,000 rows) of the 2026-12-03 principles audit. Roadmap rows: Part XXVIII, Track AR, in <code>ROADMAP.md</code>.</p>
+<p class="meta">2026-12-06. Tree <code>e03e4dd4e</code> (origin/master). Scope: <code>src/</code>, 964 TypeScript files, 139,704 lines. Method: the <code>improve-codebase-architecture</code> skill (survey, diagnosis, recommendations). Principle rows 3 (deep modules) and 28 (scale checks, 500,000 rows) of the 2026-12-03 principles audit. Roadmap rows: Part XXIX, Track AR, in <code>ROADMAP.md</code>.</p>
 
 <div class="verdict">
 <p><b>Verdict.</b> The layers hold. CI enforces the layer order, the adapter door and cycles, and the api layer does real work. The cost sits at three seams. The store port grows one method for each caller. The write rules live in two places, and one of them is inside the SQLite adapter. The MCP transport copies the api context field by field, and one dropped field was a security bug in September. This report finds 8 problems: 3 high, 3 medium and 2 low. Each fix is a roadmap row, AR1 to AR8. AR9 is the 500,000-row scale check.</p>
