@@ -31,6 +31,7 @@ import {
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { restubBeforeEach } from '../_helpers/restub-before-each.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -552,8 +553,16 @@ describe('personal memories walk (plan lane T)', () => {
   });
 
   it("GET /v1/graph shows the entity from A's row to A only", async () => {
-    insertEntityAt(store, 'default', { entityType: 'system', name: 'ZirconKettle', memoryId: ids.aZircon });
-    insertEntityAt(store, 'default', { entityType: 'system', name: 'TealHarbour', memoryId: ids.teamZircon });
+    insertEntityAt(store, 'default', {
+      entityType: 'system',
+      name: 'ZirconKettle',
+      memoryId: parseMemoryId(ids.aZircon),
+    });
+    insertEntityAt(store, 'default', {
+      entityType: 'system',
+      name: 'TealHarbour',
+      memoryId: parseMemoryId(ids.teamZircon),
+    });
     const names = async (who: Who): Promise<string[]> => {
       const r = await http(keys[who].plaintext, 'GET', '/v1/graph');
       expect(r.status, r.text).toBe(200);

@@ -1,5 +1,6 @@
 // The anchoring detector and the bias-hint switch.
 import type { HippoConfig } from '../../base/config/config.js';
+import { parseMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 /**
  * Anchoring detector (recall-recurrence), pure module: `query_repeat` (a queryHash re-asked
@@ -104,13 +105,14 @@ export function detectAnchoring(
   opts: DetectAnchoringOptions = {},
 ): AnchoringHint | null {
   if (currentTopMemoryId === null) return null;
+  const topMemoryId = parseMemoryId(currentTopMemoryId);
   const minDominance = opts.minDominance ?? DEFAULT_MIN_DOMINANCE;
   const recentRepeatWindow = opts.recentRepeatWindow ?? DEFAULT_RECENT_REPEAT_WINDOW;
   const cooldown = opts.cooldown ?? DEFAULT_COOLDOWN;
 
   // Cooldown gate: was the most-recent hint (across the last `cooldown` entries) for THIS memory?
   // If yes, suppress regardless of rule.
-  if (onCooldown(history, cooldown, currentTopMemoryId)) return null;
+  if (onCooldown(history, cooldown, topMemoryId)) return null;
 
   // memory_dominance check FIRST (wins on tie).
   const queryCount = countDistinctQueries(history, currentQueryHash, currentTopMemoryId);
@@ -127,20 +129,20 @@ export function detectAnchoring(
   }
 
   if (isRecentRepeat(history, recentRepeatWindow, currentQueryHash, currentTopMemoryId)) {
-    return queryRepeatHint(currentTopMemoryId);
+    return queryRepeatHint(topMemoryId);
   }
 
   return null;
 }
 
-function onCooldown(history: RecallHistorySnapshot, cooldown: number, memoryId: string): boolean {
+function onCooldown(history: RecallHistorySnapshot, cooldown: number, memoryId: MemoryId): boolean {
   for (const entry of history.slice(-cooldown)) {
     if (entry.anchoredOn === memoryId) return true;
   }
   return false;
 }
 
-function queryRepeatHint(memoryId: string): AnchoringHint {
+function queryRepeatHint(memoryId: MemoryId): AnchoringHint {
   return {
     reason: 'query_repeat',
     memoryId,

@@ -6,6 +6,7 @@ import { placeholders } from '../../../db/sql.js';
 import type { ConnectorEventRecord } from '../../../base/ports/store/connectors.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 /** Which log table a connector writes and the column its dedupe key lives in. */
 export interface EventLogSpec {
@@ -29,7 +30,7 @@ export interface MarkEventSeenOptions {
   readonly log: EventLogSpec;
   readonly key: string;
   readonly extra: ReadonlyArray<readonly [string, string]>;
-  readonly memoryId: string | null;
+  readonly memoryId: MemoryId | null;
 }
 
 /** Records the key unless a row holds it already; false means another writer got there first.

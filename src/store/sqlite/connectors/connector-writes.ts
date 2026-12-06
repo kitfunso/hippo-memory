@@ -23,6 +23,7 @@ import {
   commitSupersede,
   writeInOwnTenant,
 } from '../entries/entry-writes.js';
+import { parseMemoryId } from '../../../base/memory/memory-id.js';
 
 /** Unwinds a write whose event key is already logged. Caught in this file, so no caller ever
  * sees it. */
@@ -33,7 +34,8 @@ function writeWithCompanions(
   { entry, actor, event, quarantine }: ConnectorWrite,
   claim: DeliveryClaim | undefined,
 ): void {
-  writeInOwnTenant(db, entry, actor, (handle, memoryId) => {
+  writeInOwnTenant(db, entry, actor, (handle, writtenId) => {
+    const memoryId = parseMemoryId(writtenId);
     if (claim) holdOrRefuse(handle, claim);
     if (event && !logEvent(handle, event, memoryId)) throw new EventAlreadyLogged();
     if (quarantine) {
@@ -75,7 +77,7 @@ export function archiveConnectorEntry(
 ): string {
   return archiveRaw(db, files, archive, (handle, archivedId) => {
     if (claim) holdOrRefuse(handle, claim);
-    logEvent(handle, archive.event, archivedId);
+    logEvent(handle, archive.event, parseMemoryId(archivedId));
   });
 }
 
@@ -83,8 +85,13 @@ export function archiveConnectorEntry(
 function supersedeHeld(db: DatabaseSyncLike, files: StoreFiles, write: HeldSupersede): void {
   const successor = stampOriginProject(files, write.successor);
   const { tenantId, actor, quarantine } = write;
-  commitSupersede(db, { ...write, successor }, (handle, memoryId) => {
-    recordQuarantine(handle, { tenantId, memoryId, actor, ...quarantine });
+  commitSupersede(db, { ...write, successor }, (handle, writtenId) => {
+    recordQuarantine(handle, {
+      tenantId,
+      memoryId: parseMemoryId(writtenId),
+      actor,
+      ...quarantine,
+    });
   });
   writeEntryMirrors(files.hippoRoot, successor);
 }

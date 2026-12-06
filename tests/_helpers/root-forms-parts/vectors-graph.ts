@@ -35,6 +35,7 @@ import { loadEveryTenantEntries } from './entries.js';
 import type { VectorCandidateSpec, StoredVectorSummary } from '../../../src/base/ports/store/vectors.js';
 import { evalNow, evalSwitches } from '../../../src/infra/eval-switches.js';
 import { handlesOf, onHandle, sqliteStore } from '../test-session.js';
+import { parseOptionalMemoryId } from '../../../src/base/memory/memory-id.js';
 
 /** The tenant's newest entities, `entityType` only when named. */
 export function loadEntities(
@@ -160,7 +161,7 @@ export function seedStoredParticle(hippoRoot: string, entry: MemoryEntry, vector
 }
 
 export function markGraphDirty(hippoRoot: string, tenantId: string, memoryId: string | null): void {
-  onHandle(hippoRoot, (db) => graphQueueSql.markGraphDirty(db, tenantId, memoryId));
+  onHandle(hippoRoot, (db) => graphQueueSql.markGraphDirty(db, tenantId, parseOptionalMemoryId(memoryId)));
 }
 
 export async function loadEntitiesByIds(

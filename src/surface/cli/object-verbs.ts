@@ -3,6 +3,7 @@
 
 import { parseListLimit, parsePositiveId, stringFlag, type CliFlags } from './flag-values.js';
 import { fail } from './exit.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** The member of `states` named by `status`, or exit 1 with the message that lists every allowed
  * value. */
@@ -84,7 +85,7 @@ interface LifecycleTail {
   readonly supersededBy: number | null;
   readonly supersededAt?: string | null;
   readonly closedAt?: string | null;
-  readonly memoryId?: string | null;
+  readonly memoryId?: MemoryId | null;
   readonly createdAt: string;
 }
 
