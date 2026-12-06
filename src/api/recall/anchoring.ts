@@ -1,6 +1,6 @@
 // The anchoring detector and the bias-hint switch.
 import type { HippoConfig } from '../../base/config/config.js';
-import { parseMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
+import { memoryIdOrNull, type MemoryId } from '../../base/memory/memory-id.js';
 
 /**
  * Anchoring detector (recall-recurrence), pure module: `query_repeat` (a queryHash re-asked
@@ -104,8 +104,8 @@ export function detectAnchoring(
   currentTopMemoryId: string | null,
   opts: DetectAnchoringOptions = {},
 ): AnchoringHint | null {
-  if (currentTopMemoryId === null) return null;
-  const topMemoryId = parseMemoryId(currentTopMemoryId);
+  const topMemoryId = memoryIdOrNull(currentTopMemoryId);
+  if (topMemoryId === null) return null;
   const minDominance = opts.minDominance ?? DEFAULT_MIN_DOMINANCE;
   const recentRepeatWindow = opts.recentRepeatWindow ?? DEFAULT_RECENT_REPEAT_WINDOW;
   const cooldown = opts.cooldown ?? DEFAULT_COOLDOWN;
@@ -115,20 +115,20 @@ export function detectAnchoring(
   if (onCooldown(history, cooldown, topMemoryId)) return null;
 
   // memory_dominance check FIRST (wins on tie).
-  const queryCount = countDistinctQueries(history, currentQueryHash, currentTopMemoryId);
+  const queryCount = countDistinctQueries(history, currentQueryHash, topMemoryId);
   if (queryCount >= minDominance) {
     return {
       reason: 'memory_dominance',
-      memoryId: currentTopMemoryId,
+      memoryId: topMemoryId,
       queryCount,
       summary:
-        `Memory ${currentTopMemoryId} has been the top result for ${queryCount} distinct queries in this ` +
+        `Memory ${topMemoryId} has been the top result for ${queryCount} distinct queries in this ` +
         `session and may be anchoring your reasoning.`,
       source: 'j1-recurrence',
     };
   }
 
-  if (isRecentRepeat(history, recentRepeatWindow, currentQueryHash, currentTopMemoryId)) {
+  if (isRecentRepeat(history, recentRepeatWindow, currentQueryHash, topMemoryId)) {
     return queryRepeatHint(topMemoryId);
   }
 

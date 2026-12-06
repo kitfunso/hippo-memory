@@ -158,6 +158,11 @@ describe('detectAnchoring — R1 query_repeat', () => {
     const hist: RecallHistorySnapshot = [entry(100, null)];
     expect(detectAnchoring(hist, 100, null)).toBeNull();
   });
+
+  it.each(['', '   '])('gives no hint, and does not throw, for a blank top id (%j)', (blank) => {
+    const hist: RecallHistorySnapshot = [entry(100, blank), entry(100, blank)];
+    expect(detectAnchoring(hist, 100, blank)).toBeNull();
+  });
 });
 
 describe('detectAnchoring — R2 memory_dominance', () => {
