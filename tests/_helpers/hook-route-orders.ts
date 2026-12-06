@@ -6,7 +6,7 @@ import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js'
 import { createSqliteExecutor } from './env-global-workers.js';
 import type { MakeRootOptions } from './make-root.js';
 import { hookHealth, isRecallArgs, promptHookServer } from './prompt-hook-server.js';
-import { newRoot } from './store-worker-server.js';
+import { jobStarts, newRoot } from './store-worker-server.js';
 
 const REQUEST_DEADLINE_MS = 10_000;
 const RECALL_BUDGET_MS = 20_000;
@@ -224,5 +224,67 @@ export async function routeOrder(
     deadlines: after.handler_deadlines - before.handler_deadlines,
     expired: after.store_jobs_expired - before.store_jobs_expired,
     late: calls.state().late,
+  };
+}
+
+type PromptRoute = Awaited<ReturnType<typeof promptHookServer>>;
+
+function postHeld(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, headers: Record<string, string>) {
+  const jobs = jobStarts();
+  const clock = clockOf();
+  const timers = heldTimers();
+  const answered = route.postPrompt(sessionId, headers).then(async (res) => ({
+    status: res.status,
+    body: await res.text(),
+  }));
+  const settled = Promise.allSettled([answered]);
+  return {
+    answered,
+    clock,
+    timers,
+    started: (op: string) => jobs.started((job) => job.op === op, `the store worker started ${op}`),
+    restore: async () => {
+      timers.restore();
+      clock.restore();
+      jobs.restore();
+      await settled;
+    },
+  };
+}
+
+export async function startedReadAtDeadline(
+  route: Pick<PromptRoute, 'server' | 'postPrompt'> & { readonly release: () => void },
+  sessionId: string,
+  requestId: string,
+  op: string,
+) {
+  const before = await hookHealth(route.server);
+  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
+  const held = postHeld(route, sessionId, { 'x-claude-hippo-dedupe': 'off', 'x-request-id': requestId });
+  let reply: Awaited<typeof held.answered>;
+  try {
+    await held.started(op);
+    held.clock.passDeadline();
+    held.timers.fire(DEADLINE_TIMERS);
+    reply = await held.answered;
+  } finally {
+    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+    route.release();
+    await held.restore();
+  }
+  return { ...reply, before, after: await hookHealth(route.server) };
+}
+
+export function stalledLedgerRead(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, requestId: string) {
+  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+  const held = postHeld(route, sessionId, { 'x-request-id': requestId });
+  return {
+    answered: held.answered,
+    started: () => held.started('ledger.lastSent'),
+    passBudget: () => {
+      held.clock.passBudget();
+      held.timers.fire(LEDGER_BUDGET_TIMERS);
+    },
+    restore: held.restore,
   };
 }

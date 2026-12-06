@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
 import { dirname, join } from 'node:path';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import { adminActor } from '../../src/api/index.js';
@@ -19,10 +18,16 @@ import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
 import { apiCtx, testReach } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { testInfra } from '../_helpers/infra.js';
-import { hookHealth, isRecallArgs, promptHookServer, promptWithDeadline } from '../_helpers/prompt-hook-server.js';
+import {
+  hookHealth,
+  isRecallArgs,
+  promptHookServer,
+  promptWithDeadline,
+  startRawPrompt,
+} from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { jobPosted } from '../_helpers/store-call-holds.js';
-import { orderRoute, routeOrder } from '../_helpers/hook-route-orders.js';
+import { orderRoute, routeOrder, stalledLedgerRead, startedReadAtDeadline } from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
   cleanups,
@@ -104,6 +109,7 @@ const RECALL_BUDGET_MS = 20_000;
 const HELD_READ_DEADLINE_MS = 2_000;
 const SERVER_HELD_READ_DEADLINE_MS = SERVER_DB_WAIT_MS - 50;
 const SHORTER_THAN_LEDGER_BUDGET_MS = 100;
+const WORKER_STOPPED_LEDGER_READ = "read worker stopped 'ledger.lastSent' because its caller aborted it";
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 const PILOT_ON = { ...RECALL_ON, pilot: { holdoutRateBp: 1 } };
 
@@ -564,6 +570,25 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     expect(lateOps()).toEqual([]);
   });
 
+  it('answers 504 deadline_exceeded on POST /v1/context/prompt when the request deadline expires on a read the worker has started, and logs the past-deadline read', async () => {
+    vi.stubEnv('HIPPO_LOG', 'warn');
+    const route = await promptRoute('hook-route-i2');
+    const stderr = captureStderr();
+    const reply = await startedReadAtDeadline(route, 's-route-i2', 'i2-started-read', 'base.continuity');
+    expect(reply.status, reply.body).toBe(504);
+    expect(JSON.parse(reply.body)).toEqual({
+      error: expect.stringContaining('the store did not answer the read'),
+      code: 'deadline_exceeded',
+      requestId: 'i2-started-read',
+    });
+    expect(reply.after.store_jobs_expired).toBe(reply.before.store_jobs_expired + 1);
+    expect(reply.after.handler_deadlines).toBe(reply.before.handler_deadlines + 1);
+    const lateOps = stderr
+      .filter((line) => line.includes('requestId=i2-started-read'))
+      .flatMap((line) => /ran '([^']+)' past its request's deadline/.exec(line)?.[1] ?? []);
+    expect(lateOps).toEqual(['base.continuity']);
+  });
+
   it('answers 504 deadline_exceeded with default dedupe when a request deadline shorter than the ledger budget expires on the held store', async () => {
     vi.stubEnv('HIPPO_LOG', 'warn');
     const route = await promptRoute('hook-route-r81');
@@ -621,6 +646,32 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
       release();
     }
+  });
+
+  it('stops a stalled ledger read at its budget while the store is held, and answers without it once the store is free', async () => {
+    vi.stubEnv('HIPPO_LOG', 'info');
+    const route = await promptRoute('hook-route-i9');
+    const stderr = captureStderr();
+    const stalled = stalledLedgerRead(route, 's-route-i9', 'i9-stalled-ledger-read');
+    const ownLines = (text: string): string[] =>
+      stderr.filter((line) => line.includes('requestId=i9-stalled-ledger-read') && line.includes(text));
+    try {
+      await stalled.started();
+      stalled.passBudget();
+      await waitFor(() => ownLines(WORKER_STOPPED_LEDGER_READ).length > 0, {
+        what: 'the store worker stopped the stalled ledger read at its budget while the store stayed held',
+        timeoutMs: 3_000,
+      });
+      route.release();
+      const reply = await stalled.answered;
+      expect(reply.status, reply.body).toBe(200);
+      expect(reply.body).toContain(RECALL_PIN);
+    } finally {
+      route.release();
+      await stalled.restore();
+    }
+    expect(ownLines(WORKER_STOPPED_LEDGER_READ)).toHaveLength(1);
+    expect(ownLines('prompt hook ledger read stopped: it ran past its budget')).toHaveLength(1);
   });
 
   it.each([
@@ -701,37 +752,6 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     expect(ok.status, text).toBe(200);
     expect(text).toContain(RECALL_HEADING);
   });
-
-  function startRawPrompt(serverUrl: string, target: string, hookKey: string, bodyJson: string) {
-    const endpoint = new URL(serverUrl);
-    const req = httpRequest({
-      host: endpoint.hostname,
-      port: Number(endpoint.port),
-      method: 'POST',
-      path: target,
-      agent: false,
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${hookKey}`,
-        'x-claude-hippo-dedupe': 'off',
-      },
-    });
-    let earlyOutcome: string | undefined;
-    const settled = new Promise<void>((resolve) => {
-      req.once('error', () => undefined);
-      req.once('response', (res) => {
-        earlyOutcome = `unexpected status ${res.statusCode}`;
-        res.resume();
-      });
-      req.once('close', resolve);
-    });
-    req.end(bodyJson);
-    return {
-      req,
-      settled,
-      earlyOutcome: () => earlyOutcome,
-    };
-  }
 
   it('gives an absolute-form POST /v1/context/prompt target a disconnect signal with deadlines off, and logs no failure', async () => {
     vi.stubEnv('HIPPO_LOG', 'info');

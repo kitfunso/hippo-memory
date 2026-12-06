@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { request as httpRequest } from 'node:http';
 import { adminActor } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
@@ -75,4 +76,35 @@ export async function promptWithDeadline(
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
     route.release();
   }
+}
+
+export function startRawPrompt(serverUrl: string, target: string, hookKey: string, bodyJson: string) {
+  const endpoint = new URL(serverUrl);
+  const req = httpRequest({
+    host: endpoint.hostname,
+    port: Number(endpoint.port),
+    method: 'POST',
+    path: target,
+    agent: false,
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${hookKey}`,
+      'x-claude-hippo-dedupe': 'off',
+    },
+  });
+  let earlyOutcome: string | undefined;
+  const settled = new Promise<void>((resolve) => {
+    req.once('error', () => undefined);
+    req.once('response', (res) => {
+      earlyOutcome = `unexpected status ${res.statusCode}`;
+      res.resume();
+    });
+    req.once('close', resolve);
+  });
+  req.end(bodyJson);
+  return {
+    req,
+    settled,
+    earlyOutcome: () => earlyOutcome,
+  };
 }
