@@ -17,7 +17,9 @@ const warnedRoots = new Set<string>();
 function claimedSince(file: string): string {
   // A file gone under a live holder, or one that cannot be read, has no stamp left, so the time is now.
   try {
-    return (fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date(wallMs())).toISOString();
+    return (
+      fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date(wallMs())
+    ).toISOString();
   } catch (err) {
     log.warn(
       `the sleep claim on ${file} could not be read: ${errorMessage(err)}`,

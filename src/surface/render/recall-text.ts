@@ -63,7 +63,13 @@ export function availabilityPool<E extends { id: string; created: string }>(
     : null;
 }
 
-export function detectRecallHints({ list, pool, anchorRing, queryHash, now }: HintInputs): RecallHints {
+export function detectRecallHints({
+  list,
+  pool,
+  anchorRing,
+  queryHash,
+  now,
+}: HintInputs): RecallHints {
   const anchoring = anchorRing
     ? detectAnchoring(snapshotRing(anchorRing), queryHash, list[0]?.entry.id ?? null)
     : null;
