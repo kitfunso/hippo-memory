@@ -50,6 +50,7 @@ export interface HintInputs {
   readonly pool: ReadonlyArray<{ id: string; created: string }> | null;
   readonly anchorRing: RingBuffer | null;
   readonly queryHash: number;
+  readonly now: number;
 }
 
 /** Availability needs a pool only when its switch is on, so callers skip building one otherwise. */
@@ -62,7 +63,7 @@ export function availabilityPool<E extends { id: string; created: string }>(
     : null;
 }
 
-export function detectRecallHints({ list, pool, anchorRing, queryHash }: HintInputs): RecallHints {
+export function detectRecallHints({ list, pool, anchorRing, queryHash, now }: HintInputs): RecallHints {
   const anchoring = anchorRing
     ? detectAnchoring(snapshotRing(anchorRing), queryHash, list[0]?.entry.id ?? null)
     : null;
@@ -70,6 +71,7 @@ export function detectRecallHints({ list, pool, anchorRing, queryHash }: HintInp
     ? detectAvailabilityBias({
         topK: list.map((r) => ({ id: r.entry.id, created: r.entry.created })),
         pool,
+        now,
       })
     : null;
   return { anchoring, availability };

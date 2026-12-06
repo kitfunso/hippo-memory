@@ -322,6 +322,94 @@ describe('.oxlintrc.json store-group and grant rules', () => {
   });
 });
 
+const AMBIENT = 'boundaries(no-ambient-clock)';
+
+const CLOCK_FORMS = {
+  'date-now': 'export const t = Date.now();\n',
+  'date-now-ref': 'export const t = Date.now;\n',
+  'math-random': 'export const r = Math.random();\n',
+  'performance-now': 'export const p = performance.now();\n',
+  'new-date': 'export const d = new Date();\n',
+  'date-call': 'export const d = Date();\n',
+  'uuid-import': "import { randomUUID } from 'node:crypto';\nexport const u = randomUUID;\n",
+  'uuid-renamed': "import { randomUUID as id } from 'node:crypto';\nexport const u = id;\n",
+  'uuid-namespace': "import * as c from 'node:crypto';\nexport const u = c.randomUUID();\n",
+  'uuid-default': "import crypto from 'node:crypto';\nexport const u = crypto.randomUUID();\n",
+  'uuid-destructured': 'export const { randomUUID: id } = globalThis.crypto;\n',
+} satisfies Record<string, string>;
+
+const SQL_NOW_FORMS = [
+  "UPDATE t SET at = datetime('now')",
+  "SELECT strftime('%s', 'now')",
+  "SELECT julianday('now')",
+  "SELECT date('now', '-1 day')",
+  "SELECT time('now')",
+  'SELECT unixepoch()',
+  "SELECT unixepoch('now')",
+  'INSERT INTO t (at) VALUES (CURRENT_TIMESTAMP)',
+  'SELECT CURRENT_DATE',
+  'SELECT CURRENT_TIME',
+];
+
+describe('.oxlintrc.json clock rule', () => {
+  it('fails each ambient clock and random form in a core file, in every core folder', () => {
+    const files = {
+      ...Object.fromEntries(Object.entries(CLOCK_FORMS).map(([name, text]) => [`src/domain/clock/${name}.ts`, text])),
+      ...Object.fromEntries(
+        ['src/base/util', 'src/api', 'src/store/sqlite'].map((folder) => [`${folder}/other.ts`, CLOCK_FORMS['date-now']]),
+      ),
+    };
+    const hits = lint(files);
+    for (const file of Object.keys(files)) expect(hits.get(file), file).toEqual([AMBIENT]);
+  });
+
+  it('fails each SQL form that reads the clock, in a string and in a template part', () => {
+    const files = {
+      ...Object.fromEntries(
+        SQL_NOW_FORMS.map((text, i) => [`src/store/sqlite/sql-${i}.ts`, `export const q = ${JSON.stringify(text)};\n`]),
+      ),
+      'src/store/sqlite/template.ts':
+        "export const q = (id: string): string => `UPDATE t SET at = datetime('now') WHERE id = ${id}`;\n",
+      'src/store/sqlite/after-hole.ts':
+        "export const q = (id: string): string => `WHERE id = ${id} AND at < CURRENT_TIMESTAMP`;\n",
+    };
+    const hits = lint(files);
+    for (const file of Object.keys(files)) expect(hits.get(file), file).toEqual([AMBIENT]);
+  });
+
+  it('passes a dated clock read, a stored stamp, randomBytes, a comment and a file outside the core folders', () => {
+    const hits = lint({
+      'src/domain/clock/dated.ts':
+        "export const a = new Date(0);\nexport const b = Date.parse('2020-01-02');\nexport const c = Date.UTC(2020, 0, 2);\n",
+      'src/domain/clock/stored.ts':
+        "export const q = \"SELECT datetime(created), date(created), unixepoch(created) FROM t\";\nexport const r = 'SELECT strftime(\"%Y\", created)';\n",
+      'src/domain/clock/bytes.ts': "import { randomBytes } from 'node:crypto';\nexport const r = randomBytes(8);\n",
+      'src/domain/clock/comment.ts': '// Date.now() and Math.random() are not read here\nexport const z = 1;\n',
+      'src/surface/cli/now.ts': 'export const t = Date.now();\n',
+      'src/infra/now.ts': 'export const t = Date.now();\n',
+      'src/host/now.ts': 'export const t = new Date();\n',
+      'src/db/now.ts': "export const q = \"SELECT datetime('now')\";\n",
+    });
+    expect(hits.size).toBe(0);
+  });
+
+  it('passes the four owner files, which read the clock and make the ids', () => {
+    const owner = "import { randomUUID } from 'node:crypto';\nexport const a = [Date.now(), performance.now(), new Date(), Math.random(), randomUUID()];\n";
+    const hits = lint({
+      'src/base/util/log.ts': owner,
+      'src/base/util/deadline.ts': owner,
+      'src/base/util/write-budget.ts': owner,
+      'src/base/memory/entry.ts': owner,
+      'src/base/util/not-an-owner.ts': owner,
+    });
+    expect(hits.get('src/base/util/log.ts')).toBeUndefined();
+    expect(hits.get('src/base/util/deadline.ts')).toBeUndefined();
+    expect(hits.get('src/base/util/write-budget.ts')).toBeUndefined();
+    expect(hits.get('src/base/memory/entry.ts')).toBeUndefined();
+    expect(hits.get('src/base/util/not-an-owner.ts')).toEqual([AMBIENT, AMBIENT, AMBIENT, AMBIENT, AMBIENT]);
+  });
+});
+
 const DEPCRUISE = join(REPO, 'node_modules', 'dependency-cruiser', 'bin', 'dependency-cruiser.mjs');
 
 interface Violation {

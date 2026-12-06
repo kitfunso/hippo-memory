@@ -5,6 +5,7 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { PromptRecallGate } from '../../base/rank/prompt-recall.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { clock } from '../../base/util/write-budget.js';
 import type { Ledger } from '../../base/ports/store.js';
 import type {
   DeliveryBlockState,
@@ -140,7 +141,7 @@ export type DeliveryFault = 'observe' | 'build' | 'flush';
 /** A recorder for one call; every observer method is guarded, and a throw marks it broken
  * instead of escaping. */
 export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryRecorder {
-  const startedMs = Date.now();
+  const startedMs = clock();
   const ts = init.now.toISOString();
   const fault = init.fault ?? null;
   const payload = readPayload(init);

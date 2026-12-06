@@ -547,7 +547,7 @@ function sessionBodies(files: StoreFiles): Bodies<Omit<SessionCalls, 'bindSessio
     clear: (db, ...args) => clearAny(db, files, ...args),
     loadSnapshot: (db, tenantId, { ambient }, key) => {
       const active = readActiveTaskSnapshot(db, files, tenantId, key);
-      return ambient ? freshActiveSnapshot(active, ambient) : active;
+      return ambient ? freshActiveSnapshot(active, { ...ambient, nowMs: handleNow(db).getTime() }) : active;
     },
   };
 }

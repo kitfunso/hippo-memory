@@ -1,6 +1,7 @@
 // When a write starts a background sleep and what that sleep runs; api remember and the
 // session-close hook share it.
 
+import { wallMs } from '../../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { logPhaseFailures, type ConsolidationResult } from '../../domain/consolidate/run.js';
@@ -55,7 +56,7 @@ export async function autoSleepAfterWrite(
   const host = ctx.callers?.autoSleep;
   const { tenantId, config } = ctx;
   if (host === undefined || !config.autoSleep.enabled || tenantId !== host.hostTenantId) return;
-  if (host.latch.held || ctx.infra.clock().getTime() < (host.latch.notBefore ?? 0)) return;
+  if (host.latch.held || wallMs() < (host.latch.notBefore ?? 0)) return;
   // Held from the count on, so two writes landing together never both start a sleep.
   host.latch.held = true;
   let due = false;
@@ -76,7 +77,7 @@ export async function autoSleepAfterWrite(
     .run()
     .then((outcome) => {
       if (sleepWasRefused(outcome)) {
-        host.latch.notBefore = ctx.infra.clock().getTime() + REFUSED_BACKOFF_MS;
+        host.latch.notBefore = wallMs() + REFUSED_BACKOFF_MS;
       }
     })
     .catch((err) => {
