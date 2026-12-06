@@ -34,3 +34,4 @@ One line per gate. Each runs from the repo root as `node scripts/checks/<name>`.
 - `check-test-stores.mjs`: a test builds a store through the shared helpers, not by hand.
 - `check-tests-pass.mjs`: the test suite passes before `npm publish`.
 - `check-token-drift.mjs`: legacy dark-observatory hex codes appear only in the token sources.
+- `check-update-reasons.mjs`: each UPDATE, DELETE, INSERT OR REPLACE and ON CONFLICT DO UPDATE in src, outside src/db/migrations, has an entry in docs/store-updates.json: an event table that its writer INSERTs into, itself or through the functions it calls, or a one-sentence reason; `--list` shows each write and its key.

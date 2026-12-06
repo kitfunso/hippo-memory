@@ -180,7 +180,80 @@ export function writesIn(program, root) {
   const inserts = new Map();
   for (const sf of files) scanFile(sf, sf.fileName.slice(base.length + 1), writes, inserts);
   writes.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  return { program, base, files, writes, inserts };
+  return { program, base, files, writes, inserts, srcFiles: new Set(files), edges: new Map() };
+}
+
+const relFile = (found, sf) => sf.fileName.slice(found.base.length + 1);
+
+function functionInitializer(decl) {
+  const holds = ts.isVariableDeclaration(decl) || ts.isPropertyAssignment(decl) || ts.isPropertyDeclaration(decl);
+  return holds && decl.initializer && isFunctionNode(decl.initializer) ? decl.initializer : undefined;
+}
+
+function declKey(decl) {
+  const fn = isFunctionNode(decl) ? decl : functionInitializer(decl);
+  if (fn) {
+    const name = functionName(fn);
+    return name === undefined ? writerOf(fn).name : `${name}()`;
+  }
+  return ts.isVariableDeclaration(decl) && decl.initializer ? writerOf(decl.initializer).name : undefined;
+}
+
+function isCalleeOrArgument(id) {
+  const expr = ts.isPropertyAccessExpression(id.parent) && id.parent.name === id ? id.parent : id;
+  const call = expr.parent;
+  return ts.isCallExpression(call) && (call.expression === expr || call.arguments.includes(expr));
+}
+
+const readsConst = (decl) =>
+  ts.isVariableDeclaration(decl) && decl.initializer !== undefined && !isFunctionNode(decl.initializer);
+
+function targetsOf(found, id) {
+  const checker = found.program.getTypeChecker();
+  let symbol = checker.getSymbolAtLocation(id);
+  if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const call = isCalleeOrArgument(id);
+  return (symbol?.declarations ?? []).flatMap((decl) => {
+    const sf = decl.getSourceFile();
+    if (!found.srcFiles.has(sf) || decl.name === id || !(call || readsConst(decl))) return [];
+    const name = declKey(decl);
+    return name === undefined ? [] : [{ file: relFile(found, sf), name }];
+  });
+}
+
+function edgesIn(found, file) {
+  const cached = found.edges.get(file);
+  if (cached) return cached;
+  const edges = new Map();
+  const sf = found.files.find((f) => relFile(found, f) === file);
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && isUse(node)) {
+      const from = writerOf(node).name;
+      const out = edges.get(from) ?? new Map();
+      for (const to of targetsOf(found, node)) out.set(`${to.file}\n${to.name}`, to);
+      edges.set(from, out);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (sf) visit(sf);
+  found.edges.set(file, edges);
+  return edges;
+}
+
+/**
+ * Whether the code `at` holds INSERTs into `table`, itself or through a function it calls or hands to a call, or
+ * a SQL const it reads, followed across files by the type checker.
+ * @param {ReturnType<typeof writesIn>} found
+ * @param {{ file: string, name: string }} at
+ * @param {string} table lower case
+ */
+export function insertsInto(found, at, table, seen = new Set()) {
+  const key = `${at.file}\n${at.name}`;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  if (found.inserts.get(key)?.has(table)) return true;
+  const next = edgesIn(found, at.file).get(at.name) ?? new Map();
+  return [...next.values()].some((to) => insertsInto(found, to, table, seen));
 }
 
 const isUse = (id) =>
@@ -214,7 +287,7 @@ function runnersOf(found, decl, seen = new Set()) {
 
 /**
  * Why an "event" entry does not hold, or [] when it does: the writer, or each function that runs the writer's
- * module const, must INSERT into the event table.
+ * module const, must INSERT into the event table, itself or through a function it calls.
  * @param {ReturnType<typeof writesIn>} found
  * @param {{ file: string, writer: { name: string, decl?: ts.VariableDeclaration } }} write
  * @param {string} table
@@ -222,7 +295,7 @@ function runnersOf(found, decl, seen = new Set()) {
  */
 export function eventGaps(found, write, table) {
   const want = table.toLowerCase();
-  const has = (file, name) => found.inserts.get(`${file}\n${name}`)?.has(want) === true;
+  const has = (file, name) => insertsInto(found, { file, name }, want);
   const { writer } = write;
   if (!writer.decl) {
     return has(write.file, writer.name) ? [] : [`${writer.name} has no INSERT into ${table}`];
@@ -322,7 +395,7 @@ function run(root) {
     console.error('\nWrites in src that the store-updates list does not hold:');
     for (const p of problems) console.error(`  ${p.file}${p.line > 0 ? `:${p.line}` : ''}  ${p.text}`);
     console.error(
-      `\nFix: under its file in ${LIST_PATH}, give the write { "event": "<a table the writer also INSERTs into>" } or { "reason": "<one sentence>" }. Delete an entry that matches no write. \`--list\` shows each write and its key.\n`,
+      `\nFix: under its file in ${LIST_PATH}, give the write { "event": "<a table the writer, or a function it calls, INSERTs into>" } or { "reason": "<one sentence>" }. Delete an entry that matches no write. \`--list\` shows each write and its key.\n`,
     );
     process.exit(1);
   }

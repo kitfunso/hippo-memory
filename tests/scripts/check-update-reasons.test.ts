@@ -154,6 +154,53 @@ describe('check-update-reasons', { timeout: 30_000 }, () => {
     ]);
   });
 
+  const helper = (name: string, table: string, calls = ''): string =>
+    [
+      calls,
+      DB,
+      `export function ${name}(): void {`,
+      `  db.prepare('INSERT INTO ${table}(op) VALUES (1)').run();`,
+      '}',
+    ].join('\n');
+  const caller = (imports: string, call: string): string =>
+    [imports, DB, 'export function w(): void {', "  db.prepare('UPDATE t SET a = 1').run();", `  ${call}`, '}'].join(
+      '\n',
+    );
+  const auditList = { 'src/a.ts': { 'w(): UPDATE t.a': { event: 'audit_log' } } };
+
+  it('holds an event entry when the writer calls a helper in another file that INSERTs into the table', () => {
+    const files = {
+      'src/audit.ts': helper('appendAudit', 'audit_log'),
+      'src/a.ts': caller("import { appendAudit } from './audit';", 'appendAudit();'),
+    };
+    expect(problemsFor(files, auditList)).toEqual([]);
+  });
+
+  it('fails an event entry when the helper the writer calls INSERTs only into another table', () => {
+    const files = {
+      'src/notes.ts': helper('note', 'notes'),
+      'src/a.ts': caller("import { note } from './notes';", 'note();'),
+    };
+    expect(problemsFor(files, auditList)).toEqual([
+      'w(): UPDATE t.a: the event table audit_log: w() has no INSERT into audit_log',
+    ]);
+  });
+
+  it('follows a chain of helpers to a SQL const that INSERTs into the table', () => {
+    const files = {
+      'src/deep.ts': [
+        "const INSERT_SQL = 'INSERT INTO audit_log(op) VALUES (1)';",
+        DB,
+        'export function deep(): void {',
+        '  db.prepare(INSERT_SQL).run();',
+        '}',
+      ].join('\n'),
+      'src/mid.ts': "import { deep } from './deep';\nexport function mid(): void {\n  [1].forEach(() => deep());\n}",
+      'src/a.ts': caller("import { mid } from './mid';", 'mid();'),
+    };
+    expect(problemsFor(files, auditList)).toEqual([]);
+  });
+
   it('does not count a message that holds the word UPDATE as a write', () => {
     const body = [
       "export function f(): never {\n  throw new Error('cannot UPDATE memories: the store is read-only');\n}",
