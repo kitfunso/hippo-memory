@@ -1,7 +1,6 @@
 import { MemoryIdError, parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 import type { StoredJsonSite } from '../../../base/util/stored-json.js';
 
-/** The stored id as a MemoryId; a bad one throws MemoryIdError naming the table, column and row. */
 export function storedMemoryId(site: StoredJsonSite, raw: string): MemoryId {
   try {
     return parseMemoryId(raw);
