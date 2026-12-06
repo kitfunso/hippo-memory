@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Ledger } from '../../src/base/ports/store/ledger.js';
 import { hashArm } from '../../src/base/session/pilot-arm.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
@@ -91,6 +91,38 @@ describe('budgetedLedger read budget', () => {
         expect(String(budget.reason)).toContain('ran past its 150 ms budget');
       }
     } finally {
+      await store.close();
+    }
+  });
+
+  it('gives no answer for a read that settles past its budget by the clock before the budget timer runs, and aborts it', async () => {
+    const store = sqliteStore(makeRoot('budgeted-clock'));
+    const realNow = Date.now.bind(Date);
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      const sent = { hash: 'block-1', skipsSince: 2 };
+      const budgets: AbortSignal[] = [];
+      let answer = (): void => undefined;
+      const reads = (budget: AbortSignal): Ledger => {
+        budgets.push(budget);
+        return {
+          ...store.ledger,
+          lastSent: () =>
+            new Promise((resolve) => {
+              answer = () => resolve(sent);
+            }),
+        };
+      };
+      const ledger = budgetedLedger({ books: stalled(store.ledger), reads }, new StoreRuntime(), false);
+      const read = ledger.lastSentInTime('default', 's-1', 'hook');
+      clock.mockImplementation(() => realNow() + 1_000);
+      answer();
+      expect(await read).toBeUndefined();
+      expect(budgets.map((budget) => [budget.aborted, String(budget.reason)])).toEqual([
+        [true, expect.stringContaining('ran past its 150 ms budget')],
+      ]);
+    } finally {
+      clock.mockRestore();
       await store.close();
     }
   });

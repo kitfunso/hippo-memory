@@ -13,7 +13,11 @@ import {
   flagSpelling,
 } from '../../../base/util/env.js';
 import { isJsonString } from '../../../base/util/json.js';
-import { RequestDeadline, type RequestLimits } from '../../../base/util/request-scope.js';
+import {
+  narrowedLimits,
+  RequestDeadline,
+  type RequestLimits,
+} from '../../../base/util/request-scope.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import { bodyDeadlineMs, isHeaderString, readBody, sendJson } from '../../http/http-util.js';
 import { defaultReach } from '../../open-store.js';
@@ -152,14 +156,14 @@ function hookContexts({
     host: promptHook.host,
   });
   return (limits) => {
-    const reader = readerAt(target.root, limits);
-    const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
+    const bound = narrowedLimits(promptHook.limits, limits ?? {});
+    const reader = readerAt(target.root, bound);
+    const books = readOnly ? reader : promptHook.storesAt(target.root, bound).writer;
+    const reads = (budget: AbortSignal) =>
+      ledgerAt(target.root, narrowedLimits(bound, { signal: budget }));
     const ledger = {
       ledger: budgetedLedger(
-        {
-          books: books.ledger,
-          reads: (budget) => ledgerAt(target.root, withBudget(limits ?? promptHook.limits, budget)),
-        },
+        { books: books.ledger, reads, request: promptHook.limits },
         opts.detached,
         readOnly,
       ),
@@ -167,7 +171,7 @@ function hookContexts({
       config,
     };
     const reach =
-      limits === undefined ? probed : reboundReach(probed, (root) => readerAt(root, limits));
+      limits === undefined ? probed : reboundReach(probed, (root) => readerAt(root, bound));
     return {
       ...caller,
       store: reader,
@@ -175,11 +179,6 @@ function hookContexts({
       reach: contextReach(reach, configAt, caller.infra.embedderFor, ledger),
     };
   };
-}
-
-function withBudget(limits: RequestLimits, budget: AbortSignal): RequestLimits {
-  const signal = limits.signal === undefined ? budget : AbortSignal.any([limits.signal, budget]);
-  return { ...limits, signal };
 }
 
 function reboundReach(
@@ -225,6 +224,7 @@ async function hookTurnText(
       pause: opts.promptHook.recall,
       within: contextFor,
     },
+    request: opts.promptHook.limits,
     dedupe: !headers.dedupeOff,
     sessionTurns: opts.promptHook.sessionTurns,
   });

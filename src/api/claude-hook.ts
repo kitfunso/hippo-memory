@@ -19,6 +19,7 @@ import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
 import { DeadlineError, untilAborted, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
+import { requestExpiry } from '../base/util/request-expiry.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
@@ -57,6 +58,7 @@ export interface ClaudeHookTurn {
   readonly recall: ClaudeHookRecall;
   readonly dedupe: boolean;
   readonly sessionTurns?: SerialQueues<string>;
+  readonly request?: RequestLimits;
 }
 
 export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promise<string> {
@@ -113,18 +115,14 @@ async function hookText(
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
   const hookLastSent = earlyLastSent(ctx, turn, session);
   const stopRecall = new AbortController();
-  const pinsPromise = assembleContext(ctx, pinsOpts);
-  const recallPromise = recallsOn(ctx, turn, session)
-    ? recallWithin(turn.recall, options(session.prompt), stopRecall.signal, ctx.signal)
-    : undefined;
-  let pins: ContextResult;
-  try {
-    pins = await pinsPromise;
-  } catch (err) {
+  const pinsPromise = assembleContext(ctx, pinsOpts).catch(<E>(err: E) => {
     stopRecall.abort(err);
     throw err;
-  }
-  const recall = recallPromise ? await recallPromise : undefined;
+  });
+  const recallPromise = recallsOn(ctx, turn, session)
+    ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
+    : undefined;
+  const [pins, recall] = await Promise.all([pinsPromise, recallPromise]);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
@@ -183,7 +181,7 @@ function earlyLastSent(
 }
 
 async function recallWithin(
-  recall: ClaudeHookRecall,
+  { recall, request = {} }: ClaudeHookTurn,
   recallOpts: ContextOptions,
   stopRecall: AbortSignal,
   requestSignal: AbortSignal | undefined,
@@ -202,6 +200,9 @@ async function recallWithin(
       ),
     );
   } catch (err) {
+    if (stopRecall.aborted) return undefined;
+    const expired = requestExpiry(request, err);
+    if (expired !== undefined) throw expired;
     if (ended.aborted) return undefined;
     if (!(err instanceof DeadlineError)) {
       log.warn(

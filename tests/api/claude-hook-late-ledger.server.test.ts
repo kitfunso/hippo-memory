@@ -2,10 +2,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { dirname, join } from 'node:path';
-import { Worker } from 'node:worker_threads';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import { adminActor } from '../../src/api/index.js';
-import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import type { Context } from '../../src/api/types.js';
 import { DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { RequestDeadline } from '../../src/base/util/request-scope.js';
@@ -14,7 +12,6 @@ import { SERVER_DB_WAIT_MS } from '../../src/db/index.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
-import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { ledgerForRequest, storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
@@ -22,8 +19,10 @@ import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
 import { apiCtx, testReach } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { testInfra } from '../_helpers/infra.js';
-import { makeStore } from '../_helpers/make-root.js';
+import { hookHealth, isRecallArgs, promptHookServer, promptWithDeadline } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { jobPosted } from '../_helpers/store-call-holds.js';
+import { orderRoute, routeOrder } from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
   cleanups,
@@ -35,7 +34,6 @@ import {
   newRoot,
   onDb,
   patientStore,
-  start,
   undoAll,
 } from '../_helpers/store-worker-server.js';
 
@@ -105,7 +103,9 @@ const RECALL_FAILED = 'prompt recall failed';
 const RECALL_BUDGET_MS = 20_000;
 const HELD_READ_DEADLINE_MS = 2_000;
 const SERVER_HELD_READ_DEADLINE_MS = SERVER_DB_WAIT_MS - 50;
+const SHORTER_THAN_LEDGER_BUDGET_MS = 100;
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
+const PILOT_ON = { ...RECALL_ON, pilot: { holdoutRateBp: 1 } };
 
 function captureStderr(): string[] {
   const lines: string[] = [];
@@ -115,15 +115,6 @@ function captureStderr(): string[] {
   });
   onTestFinished(() => stderr.mockRestore());
   return lines;
-}
-
-async function storeCounts(serverUrl: string) {
-  // SAFETY: the loopback /health body carries these counts as numbers; the assertions on them would fail on anything else.
-  return (await (await fetch(`${serverUrl}/health`)).json()) as {
-    store_jobs_expired: number;
-    store_workers_replaced: number;
-    handler_deadlines: number;
-  };
 }
 
 function promptStdin(root: string, sessionId: string): string {
@@ -193,48 +184,18 @@ async function warmGatedRecallWorker(label: string, match: (op: string, args: re
   return { root, ...built };
 }
 
-function isRecallAmbient(args: readonly unknown[]): boolean {
-  const req = args[1];
-  return req instanceof Object && 'recall' in req && req.recall !== undefined;
-}
-
 function orderOf(order: string[]) {
   return (op: string, args: readonly unknown[]): boolean => {
-    if (op === 'contextReads.ambientCandidates') order.push(isRecallAmbient(args) ? 'recall' : 'pins');
+    if (op === 'contextReads.ambientCandidates') order.push(isRecallArgs(args) ? 'recall' : 'pins');
     return false;
   };
 }
 
 async function promptRoute(label: string) {
-  const home = newRoot(`${label}-home`);
-  vi.stubEnv('HIPPO_HOME', home);
   vi.stubEnv('HIPPO_PROMPT_RECALL_MS', String(RECALL_BUDGET_MS));
-  const proj = makeStore(`${label}-proj`, { config: RECALL_ON });
-  writeEntry(proj.root, { ...createMemory(RECALL_PIN), pinned: true });
-  writeEntry(proj.root, createMemory(RECALLED));
-  registerWorkspace(home, proj.base);
-  const homeCtx = apiCtx(home, 'default', adminActor('test'));
-  let hookKey: string;
-  try {
-    hookKey = (await authCreateHookKey(homeCtx, { label: 'prompt-hook' })).plaintext;
-  } finally {
-    await homeCtx.store.close();
-  }
-  const server = await start(home);
+  const route = await promptHookServer(label, { config: RECALL_ON, pin: RECALL_PIN, recalled: RECALLED });
+  const { server, headers, postPrompt } = route;
   await fetch(`${server.url}/ready`);
-  const headers = { 'content-type': 'application/json', authorization: `Bearer ${hookKey}` };
-  const postPrompt = (sessionId: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> =>
-    fetch(`${server.url}/v1/context/prompt`, {
-      method: 'POST',
-      headers: { ...headers, ...extra },
-      body: JSON.stringify({
-        session_id: sessionId,
-        prompt: 'what does the deploy need first',
-        cwd: proj.base,
-        hook_event_name: 'UserPromptSubmit',
-      }),
-      signal,
-    });
   const realSetTimeout = globalThis.setTimeout;
   const idleTimerSpy = vi
     .spyOn(globalThis, 'setTimeout')
@@ -243,7 +204,7 @@ async function promptRoute(label: string) {
   try {
     const warm = await postPrompt(`${label}-warm`);
     expect(warm.status, await warm.text()).toBe(200);
-    held = await holdWholeFileWhenFree(proj.root);
+    held = await holdWholeFileWhenFree(route.root);
   } finally {
     idleTimerSpy.mockRestore();
   }
@@ -253,25 +214,7 @@ async function promptRoute(label: string) {
     body: '{}',
   });
   expect(warmAuth.status).toBe(400);
-  const entered = (op: string): Promise<void> =>
-    new Promise((resolve) => {
-      const realPostMessage = Worker.prototype.postMessage;
-      const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
-      postSpy.mockImplementation((value, transferList) => {
-        const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
-        if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
-        const matched = value instanceof Object && 'op' in value && value.op === op;
-        try {
-          realPostMessage.call(target, value, transferList);
-        } finally {
-          if (matched) {
-            postSpy.mockRestore();
-            resolve();
-          }
-        }
-      });
-    });
-  return { server, hookKey, cwd: proj.base, postPrompt, release: releaseOnce(held.release), entered };
+  return { ...route, release: releaseOnce(held.release), entered: jobPosted };
 }
 
 describe('the ledger a budgeted read binds', () => {
@@ -434,7 +377,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     vi.stubEnv('HIPPO_LOG', 'warn');
     const pins = await warmGatedRecallWorker(
       'hook-worker-b3-pins',
-      (op, args) => op === 'contextReads.ambientCandidates' && !isRecallAmbient(args),
+      (op, args) => op === 'contextReads.ambientCandidates' && !isRecallArgs(args),
     );
     const heldRoot = seedRecallRoot('hook-worker-b3-held');
     const held = await workerAfterSetup(heldRoot);
@@ -463,7 +406,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     try {
       await pins.gate.entered;
       await jobs.started(
-        (job) => job.op === 'contextReads.ambientCandidates' && isRecallAmbient(job.args),
+        (job) => job.op === 'contextReads.ambientCandidates' && isRecallArgs(job.args),
         'the held store worker started the recall read',
       );
       const replaced = workerCounts.workersReplaced;
@@ -587,7 +530,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     const { server, postPrompt, release } = await promptRoute('hook-route-b2');
 
     const stderr = captureStderr();
-    const countsBefore = await storeCounts(server.url);
+    const countsBefore = await hookHealth(server);
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
     try {
       const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
@@ -603,10 +546,10 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     }
     const lateOps = (): string[] =>
       stderr.flatMap((line) => /ran '([^']+)' past its request's deadline/.exec(line)?.[1] ?? []);
-    const countsAfter = await storeCounts(server.url);
+    const countsAfter = await hookHealth(server);
     expect(countsAfter.store_jobs_expired).toBe(countsBefore.store_jobs_expired + 1);
     expect(countsAfter.store_workers_replaced).toBe(countsBefore.store_workers_replaced);
-    expect(countsAfter.handler_deadlines).toBe(0);
+    expect(countsAfter.handler_deadlines).toBe(countsBefore.handler_deadlines + 1);
 
     const ok = await postPrompt('s-route-b2');
     const text = await ok.text();
@@ -619,6 +562,44 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     });
     expect(text).toContain(RECALL_HEADING);
     expect(lateOps()).toEqual([]);
+  });
+
+  it('answers 504 deadline_exceeded with default dedupe when a request deadline shorter than the ledger budget expires on the held store', async () => {
+    vi.stubEnv('HIPPO_LOG', 'warn');
+    const route = await promptRoute('hook-route-r81');
+    captureStderr();
+    const reply = await promptWithDeadline(route, 's-route-r81', SHORTER_THAN_LEDGER_BUDGET_MS);
+    expect(reply.status, reply.body).toBe(504);
+    expect(JSON.parse(reply.body)).toMatchObject({ code: 'deadline_exceeded', requestId: reply.requestId });
+    const after = await hookHealth(route.server);
+    expect(after.handler_deadlines).toBe(reply.before.handler_deadlines + 1);
+    expect(after.store_jobs_expired).toBeGreaterThan(reply.before.store_jobs_expired);
+  });
+
+  it('answers 504 deadline_exceeded, never the holdout reply, when the pilot arm read is still running at a request deadline shorter than the ledger budget', async () => {
+    vi.stubEnv('HIPPO_LOG', 'warn');
+    const route = await promptRoute('hook-route-r82');
+    writeFileSync(join(route.root, 'config.json'), JSON.stringify(PILOT_ON));
+    captureStderr();
+    const reply = await promptWithDeadline(route, 's-route-r82', SHORTER_THAN_LEDGER_BUDGET_MS);
+    expect(reply.status, reply.body).toBe(504);
+    expect(JSON.parse(reply.body)).toMatchObject({
+      error: expect.stringContaining('the store did not answer the read'),
+      code: 'deadline_exceeded',
+      requestId: reply.requestId,
+    });
+    const after = await hookHealth(route.server);
+    expect(after.handler_deadlines).toBe(reply.before.handler_deadlines + 1);
+    expect(after.store_jobs_expired).toBe(reply.before.store_jobs_expired + 1);
+  });
+
+  it('binds each recall read to the request deadline, so with dedupe off a recall reply that lands after it by the clock is counted expired and the route answers 504', async () => {
+    const route = await orderRoute('hook-route-r83', RECALL_ON);
+    const late = ['ledger', 'pins', 'clock', 'recall', 'timer', 'budget'] as const;
+    const run = await routeOrder(route, 's-route-r83', { 'x-claude-hippo-dedupe': 'off' }, late);
+    expect([run.status, run.passedFirst, run.deadlines]).toEqual([504, true, 1]);
+    expect(run.late).toBeGreaterThan(0);
+    expect(run.expired).toBe(run.late);
   });
 
   it('stops a stalled ledger read at its budget while the store is held, so the default dedupe path answers 504 deadline_exceeded', async () => {

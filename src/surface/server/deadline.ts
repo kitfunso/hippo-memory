@@ -41,6 +41,12 @@ export function requestDeadlineFor(req: IncomingMessage): RequestDeadline | unde
   return ms !== 0 && isCancellableRoute(req) ? new RequestDeadline(Date.now() + ms) : undefined;
 }
 
+export function answerPastDeadline(res: ServerResponse, reply: () => void): void {
+  if (res.headersSent || res.destroyed) return;
+  abandoned.add(res);
+  reply();
+}
+
 /**
  * Calls `reply` when `res` has sent nothing by `deadline`. A store call still in flight answers
  * first, since only the store knows what became of a write.
@@ -51,11 +57,7 @@ export function answerAtDeadline(
   reply: () => void,
   onDeadline: () => void = () => {},
 ): void {
-  const expire = (): void => {
-    if (res.headersSent || res.destroyed) return;
-    abandoned.add(res);
-    reply();
-  };
+  const expire = (): void => answerPastDeadline(res, reply);
   const clear = whenClockReaches(deadline.at, () => {
     onDeadline();
     deadline.onceIdle(() => setImmediate(expire));

@@ -225,7 +225,7 @@ describe("a store thread's queue", () => {
     expect(claims(root)).toEqual(['warms the writer', 'kept 1', 'kept 2', 'kept 3']);
   });
 
-  it("answers a call still waiting at its request's deadline with the busy 503 and never runs it", async () => {
+  it("answers a call still waiting at its request's deadline with the deadline 504, counts it once, and never runs it", async () => {
     const root = newRoot();
     deadline('0');
     const { store, sent } = patientStore(root);
@@ -239,8 +239,12 @@ describe("a store thread's queue", () => {
     deadline(SHORT_DEADLINE_MS);
     const waited = await save(server, 'expired in the queue');
 
-    await expectBusyReply(waited);
-    expect((await counts(server)).store_jobs_expired).toBe(before.store_jobs_expired + 1);
+    await expectDeadlineReply(waited, 'did not finish by its deadline');
+    const after = await counts(server);
+    expect([after.store_jobs_expired, after.handler_deadlines]).toEqual([
+      before.store_jobs_expired + 1,
+      before.handler_deadlines + 1,
+    ]);
     lock.release();
     expect((await running).status).toBe(201);
     expect(claims(root)).toEqual(['warms the writer', 'runs when the lock is free']);

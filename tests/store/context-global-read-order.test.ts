@@ -198,7 +198,7 @@ describe('a pinned-only context call with a transcript handoff', () => {
     expect(counted.calls()).toBe(1);
   });
 
-  it('hides a matching unpinned handoff digest from prompt recall too, without offering it to deliveryObserver, and books it once as filtered', async () => {
+  it('offers a matching unpinned handoff digest to prompt recall, where eligibility rejects it, so the delivery rows match master', async () => {
     promptRecallOn(local);
     const globalRoot = path.join(tmpRoot, 'global');
     const digest = seedHandoffDigest(globalRoot);
@@ -235,9 +235,25 @@ describe('a pinned-only context call with a transcript handoff', () => {
     });
 
     expect(ids(result)).not.toContain(digest.id);
-    expect(offeredPromptRecall).not.toContain(digest.id);
-    expect(filteredIds).toEqual([digest.id]);
-    expect(rec.takeEvent()).toMatchObject({ filteredCount: 1, candidates: [] });
+    expect({ offeredPromptRecall, filteredIds }).toEqual({ offeredPromptRecall: [digest.id], filteredIds: [] });
+    expect(rec.takeEvent()).toMatchObject({
+      consideredCount: 1,
+      filteredCount: 0,
+      rejectedCount: 1,
+      candidates: [
+        {
+          memoryId: digest.id,
+          sourceStore: 'global',
+          pool: 'prompt-recall',
+          stage: 'eligible',
+          outcome: 'rejected',
+          reason: 'scope',
+          rank: null,
+          score: null,
+          tokens: null,
+        },
+      ],
+    });
   });
 });
 

@@ -15,9 +15,15 @@ import {
   errorMessage,
   log,
 } from '../../base/util/log.js';
-import { runWithRequestId, type RequestLimits } from '../../base/util/request-scope.js';
+import {
+  REQUEST_LATE,
+  runWithRequestId,
+  type RequestDeadline,
+  type RequestLimits,
+} from '../../base/util/request-scope.js';
 import {
   answerAtDeadline,
+  answerPastDeadline,
   isAbandoned,
   isCancellableRoute,
   requestDeadlineFor,
@@ -73,9 +79,6 @@ function replyWithFailure<E>(
   sendError(res, mapped.status, mapped.message);
 }
 
-const HANDLER_LATE =
-  'the request did not finish by its deadline and was abandoned; a write it started may or may not be saved';
-
 const CLIENT_GONE = 'the client closed the connection before the reply';
 
 function logClientGone<E>(req: IncomingMessage, err: E, requestId: string): void {
@@ -100,12 +103,17 @@ function logLateFailure<E>(req: IncomingMessage, err: E, requestId: string, mess
   log.warn(message, { ...fields, ...errorClassFields(err) });
 }
 
+interface LateAnswer {
+  readonly deadline: RequestDeadline | undefined;
+  readonly answer: (err: DeadlineExceededError) => void;
+}
+
 function handleRequestFailure<E>(
   req: IncomingMessage,
   res: ServerResponse,
   err: E,
   requestId: string,
-  abort: AbortController | undefined,
+  { abort, late }: { abort: AbortController | undefined; late: LateAnswer },
 ): void {
   if (err instanceof ClientGoneError) {
     logClientGone(req, err, requestId);
@@ -114,6 +122,13 @@ function handleRequestFailure<E>(
   if (abort?.signal.reason instanceof ClientGoneError) {
     logLateFailure(req, err, requestId, CLIENT_GONE_FAILED);
     return;
+  }
+  if (late.deadline?.passed() === true && !isAbandoned(res)) {
+    if (err instanceof DeadlineExceededError) {
+      late.answer(err);
+      return;
+    }
+    late.answer(new DeadlineExceededError(REQUEST_LATE));
   }
   if (!isAbandoned(res)) {
     replyOrClose(req, res, err, requestId);
@@ -186,24 +201,33 @@ export function answerRequest(
       if (!res.writableFinished) abort.abort(new ClientGoneError(CLIENT_GONE));
     });
   }
+  const stop = (): void => abort?.abort(new DeadlineExceededError(REQUEST_LATE));
+  const lateReply = (err: DeadlineExceededError): void => {
+    counts.handlerDeadlines += 1;
+    replyOrClose(req, res, err, requestId);
+  };
+  const late: LateAnswer = {
+    deadline,
+    answer: (err) => {
+      stop();
+      answerPastDeadline(res, () => lateReply(err));
+    },
+  };
   // Inside the scope, so the failure reply's log line carries the id too.
   runWithRequestId(requestId, () => {
     if (deadline) {
       answerAtDeadline(
         res,
         deadline,
-        () => {
-          counts.handlerDeadlines += 1;
-          replyOrClose(req, res, new DeadlineExceededError(HANDLER_LATE), requestId);
-        },
-        () => abort?.abort(new DeadlineExceededError(HANDLER_LATE)),
+        () => lateReply(new DeadlineExceededError(REQUEST_LATE)),
+        stop,
       );
     }
     handle({ deadline, signal: abort?.signal }).then(
       () => {
         if (isAbandoned(res)) logLateFinish(req, requestId);
       },
-      <E>(err: E) => handleRequestFailure(req, res, err, requestId, abort),
+      <E>(err: E) => handleRequestFailure(req, res, err, requestId, { abort, late }),
     );
   });
 }

@@ -130,8 +130,15 @@ describe("a read that overlaps the store's one busy reader", () => {
       });
       expect(workerCounts.queueRefusals).toBe(refusalsBefore);
 
+      const fourth = list();
+      const refused = list();
+      settled = Promise.allSettled([held, queued, third, fourth, refused]);
+      await expect(refused).rejects.toThrow('has a full queue');
+      expect(workerCounts.queueRefusals).toBe(refusalsBefore + 1);
+      expect(executor.liveThreads()).toBe(2);
+
       release();
-      await expect(Promise.all([held, queued, third])).resolves.toEqual([[], [], []]);
+      await expect(Promise.all([held, queued, third, fourth])).resolves.toEqual([[], [], [], []]);
     } finally {
       release();
       await settled;
@@ -140,9 +147,10 @@ describe("a read that overlaps the store's one busy reader", () => {
 });
 
 describe('a running read whose request ends', () => {
-  async function idleReader(label: string, busyWaitMs = LONG_WAIT_MS) {
+  async function idleReader(label: string, busyWaitMs = LONG_WAIT_MS, queueMax?: number) {
     const root = newRoot(label);
-    const executor = createSqliteExecutor(root, { busyWaitMs, idleStopMs: IDLE_STOP_MS });
+    const limits = queueMax === undefined ? {} : { queueMax };
+    const executor = createSqliteExecutor(root, { busyWaitMs, idleStopMs: IDLE_STOP_MS, ...limits });
     cleanups.push(() => executor.close());
     await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
     executor.terminateWriter();
@@ -312,8 +320,8 @@ describe('a running read whose request ends', () => {
     }
   });
 
-  it('refuses a read whose request already ended with that end, and drops a queued one with it, while the lane is busy', async () => {
-    const { root, executor, list } = await idleReader('spare-reader-abort');
+  it('refuses a read whose request already ended with that end, without taking the one queue slot, and drops a queued one with it, while the lane is busy', async () => {
+    const { root, executor, list } = await idleReader('spare-reader-abort', LONG_WAIT_MS, 1);
     const release = await lockWhenNoThread(root, executor);
     const busy = list();
     const busySettled = Promise.allSettled([busy]);
@@ -325,19 +333,18 @@ describe('a running read whose request ends', () => {
       const ended = new AbortController();
       const endedReason = new ClientGoneError('gone');
       ended.abort(endedReason);
+      const refusalsBefore = workerCounts.queueRefusals;
       const refused = list(ended.signal);
-      const refusedSettled = Promise.allSettled([refused]);
-      await expect(refused).rejects.toBe(endedReason);
-      await refusedSettled;
-      expect(executor.liveThreads()).toBe(1);
-
       const queuedController = new AbortController();
       const queuedReason = new ClientGoneError('gone in queue');
       const queued = list(queuedController.signal);
-      const queuedSettled = Promise.allSettled([queued]);
+      const bothSettled = Promise.allSettled([refused, queued]);
+      await expect(refused).rejects.toBe(endedReason);
+      expect(executor.liveThreads()).toBe(1);
       queuedController.abort(queuedReason);
       await expect(queued).rejects.toBe(queuedReason);
-      await queuedSettled;
+      await bothSettled;
+      expect(workerCounts.queueRefusals).toBe(refusalsBefore);
       expect(executor.liveThreads()).toBe(1);
 
       release();
