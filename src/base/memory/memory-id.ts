@@ -11,6 +11,10 @@ export function parseMemoryId(raw: string): MemoryId {
   return raw as MemoryId;
 }
 
+export function parseOptionalMemoryId(raw: string | null): MemoryId | null {
+  return raw === null ? null : parseMemoryId(raw);
+}
+
 export function parseMemoryIdInput(raw: string): MemoryId {
   try {
     return parseMemoryId(raw);

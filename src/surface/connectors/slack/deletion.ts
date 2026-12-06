@@ -2,6 +2,7 @@ import { rawArchiveForEvent } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import type { ConnectorContext } from '../ingest.js';
 import { withHold, type DeliveryHold } from '../delivery-hold.js';
+import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface DeletionInput {
   teamId: string;
@@ -15,7 +16,7 @@ export type DeletionStatus = 'archived' | 'not_found' | 'duplicate';
 
 export interface DeletionResult {
   status: DeletionStatus;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
 }
 
 export async function handleMessageDeleted(
@@ -29,8 +30,7 @@ export async function handleMessageDeleted(
     tenantId: ctx.tenantId,
   });
   if (target.seen) return { status: 'duplicate', memoryId: null };
-  const memoryId = target.memoryId;
-  if (!memoryId) {
+  if (!target.memoryId) {
     await withHold(
       input.deliveryHold,
       (writes, claim) => writes.markEventSeen(event, undefined, claim),
@@ -38,6 +38,7 @@ export async function handleMessageDeleted(
     );
     return { status: 'not_found', memoryId: null };
   }
+  const memoryId = parseMemoryId(target.memoryId);
   const reason = `source_deleted:slack:${input.teamId}:${input.channelId}:${input.deletedTs}`;
   await withHold(
     input.deliveryHold,

@@ -41,6 +41,7 @@ import type { AuditOp } from '../../../base/records/audit-ops.js';
 import type { JsonObject } from '../../../base/util/json.js';
 import { META_KEY } from '../../../db/meta.js';
 import { KINDS, SAVE_RULES, hasText, isVersioned, objectTable, readRow } from './object-rows.js';
+import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 /** One audit row's op, target and metadata; the adapter adds the tenant and actor. */
 interface ObjectAudit {
@@ -299,8 +300,9 @@ function onStoreHalfLife(
 function withMirror<R extends object, F extends Refused>(
   on: OnHandle,
   write: MirroredWrite<F>,
-  writeRow: (db: DatabaseSyncLike, memoryId: string) => R | F,
+  writeRow: (db: DatabaseSyncLike, memoryId: MemoryId) => R | F,
 ): R | F {
+  const memoryId = parseMemoryId(write.mirror.id);
   return on(
     (db, files) =>
       auditingRefusal(db, write.actor, () => {
@@ -309,7 +311,7 @@ function withMirror<R extends object, F extends Refused>(
         const written = withWriteScopeOr(db, 'write_entry', (rollback) => {
           mirror = onStoreHalfLife(db, mirror, files);
           upsertEntryRow(db, mirror);
-          const row = writeRow(db, mirror.id);
+          const row = writeRow(db, memoryId);
           if (refusalOf<R, F>(row)) return rollback(row);
           auditEntryWrite(db, mirror, write.actor);
           const others = write.alsoWrite?.(db) ?? [];

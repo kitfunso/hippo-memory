@@ -9,6 +9,8 @@ import type {
   SourceObjectType,
   SourceObjectRef,
 } from '../../../base/ports/store/graph.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
+import { storedMemoryId } from '../runtime/stored-memory-id.js';
 
 export const GRAPH_ENTITY_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
   'person',
@@ -100,7 +102,7 @@ export const RELATION_COLS =
 export interface GraphQueueItem {
   id: number;
   tenantId: string;
-  memoryId: string;
+  memoryId: MemoryId;
   kind: SourceKind;
   status: GraphQueueStatus;
   enqueuedAt: string;
@@ -124,7 +126,10 @@ export function rowToQueueItem(row: QueueRow): GraphQueueItem {
   return {
     id: row.id,
     tenantId: row.tenant_id,
-    memoryId: row.memory_id,
+    memoryId: storedMemoryId(
+      { table: 'graph_extraction_queue', id: row.id, column: 'memory_id' },
+      row.memory_id,
+    ),
     kind: row.kind as SourceKind,
     status: row.status as GraphQueueStatus,
     enqueuedAt: row.enqueued_at,
