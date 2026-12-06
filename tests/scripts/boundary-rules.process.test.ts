@@ -356,7 +356,10 @@ describe('.oxlintrc.json clock rule', () => {
     const files = {
       ...Object.fromEntries(Object.entries(CLOCK_FORMS).map(([name, text]) => [`src/domain/clock/${name}.ts`, text])),
       ...Object.fromEntries(
-        ['src/base/util', 'src/api', 'src/store/sqlite'].map((folder) => [`${folder}/other.ts`, CLOCK_FORMS['date-now']]),
+        ['src/base/util', 'src/api', 'src/store/sqlite'].map((folder) => [
+          `${folder}/other.ts`,
+          CLOCK_FORMS['date-now'],
+        ]),
       ),
     };
     const hits = lint(files);
@@ -371,7 +374,7 @@ describe('.oxlintrc.json clock rule', () => {
       'src/store/sqlite/template.ts':
         "export const q = (id: string): string => `UPDATE t SET at = datetime('now') WHERE id = ${id}`;\n",
       'src/store/sqlite/after-hole.ts':
-        "export const q = (id: string): string => `WHERE id = ${id} AND at < CURRENT_TIMESTAMP`;\n",
+        'export const q = (id: string): string => `WHERE id = ${id} AND at < CURRENT_TIMESTAMP`;\n',
     };
     const hits = lint(files);
     for (const file of Object.keys(files)) expect(hits.get(file), file).toEqual([AMBIENT]);
@@ -382,19 +385,20 @@ describe('.oxlintrc.json clock rule', () => {
       'src/domain/clock/dated.ts':
         "export const a = new Date(0);\nexport const b = Date.parse('2020-01-02');\nexport const c = Date.UTC(2020, 0, 2);\n",
       'src/domain/clock/stored.ts':
-        "export const q = \"SELECT datetime(created), date(created), unixepoch(created) FROM t\";\nexport const r = 'SELECT strftime(\"%Y\", created)';\n",
+        'export const q = "SELECT datetime(created), date(created), unixepoch(created) FROM t";\nexport const r = \'SELECT strftime("%Y", created)\';\n',
       'src/domain/clock/bytes.ts': "import { randomBytes } from 'node:crypto';\nexport const r = randomBytes(8);\n",
       'src/domain/clock/comment.ts': '// Date.now() and Math.random() are not read here\nexport const z = 1;\n',
       'src/surface/cli/now.ts': 'export const t = Date.now();\n',
       'src/infra/now.ts': 'export const t = Date.now();\n',
       'src/host/now.ts': 'export const t = new Date();\n',
-      'src/db/now.ts': "export const q = \"SELECT datetime('now')\";\n",
+      'src/db/now.ts': 'export const q = "SELECT datetime(\'now\')";\n',
     });
     expect(hits.size).toBe(0);
   });
 
   it('passes the four owner files, which read the clock and make the ids', () => {
-    const owner = "import { randomUUID } from 'node:crypto';\nexport const a = [Date.now(), performance.now(), new Date(), Math.random(), randomUUID()];\n";
+    const owner =
+      "import { randomUUID } from 'node:crypto';\nexport const a = [Date.now(), performance.now(), new Date(), Math.random(), randomUUID()];\n";
     const hits = lint({
       'src/base/util/log.ts': owner,
       'src/base/util/deadline.ts': owner,
