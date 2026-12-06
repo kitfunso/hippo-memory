@@ -8,7 +8,7 @@ import { type OpenedDb, shutWriteGate } from '../../../db/connect.js';
 import { VectorGraphs } from '../../../db/vector-graph-index.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import { postReply } from '../../../base/util/thread-reply.js';
-import { runWithRequestId } from '../../../base/util/request-scope.js';
+import { runWithRequestId, threadClockNow } from '../../../base/util/request-scope.js';
 import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { handlesOf, initStore } from './handles.js';
 import { watchCommits } from './commit-watch.js';
@@ -29,7 +29,6 @@ import {
   type WorkerInit,
   WORKER_OPS,
   JOB_CLAIM,
-  threadClockNow,
 } from './worker-ops.js';
 
 /** Every method the op table can name, on the thread's store, each run to its end on the

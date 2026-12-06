@@ -2,6 +2,7 @@ import { expect, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { ServerResponse } from 'node:http';
 import { join } from 'node:path';
+import { threadClockNow } from '../../src/base/util/request-scope.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
 import { createSqliteExecutor } from './env-global-workers.js';
 import type { MakeRootOptions } from './make-root.js';
@@ -18,21 +19,23 @@ const NEVER_MS = 600_000;
 const QUIET_TURNS = 20;
 export const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 
-export type Event = 'clock' | 'timer' | 'budget' | 'ledger' | 'recall' | 'pins';
-type Gate = Extract<Event, 'ledger' | 'recall' | 'pins'>;
+export type Event = 'clock' | 'timer' | 'budget' | 'ledger' | 'recall' | 'pins' | 'booking';
+type Gate = Extract<Event, 'ledger' | 'recall' | 'pins' | 'booking'>;
+const GATES: readonly Gate[] = ['ledger', 'recall', 'pins', 'booking'];
 type CallArgs = Parameters<SqliteExecutor['call']>;
 
 function gateOf([op, args, { mode }]: CallArgs): Gate | undefined {
+  if (op === 'ledger.recordTurn') return 'booking';
   if (op.startsWith('ledger.') && mode !== 'write') return 'ledger';
   if (op !== 'contextReads.ambientCandidates') return undefined;
   return isRecallArgs(args) ? 'recall' : 'pins';
 }
 
 function clockOf() {
-  const realNow = Date.now.bind(Date);
+  const realNow = performance.now.bind(performance);
   let shift = 0;
   const marks = vi.fn();
-  const spy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift);
+  const spy = vi.spyOn(performance, 'now').mockImplementation(() => realNow() + shift);
   return {
     marks,
     passBudget: () => {
@@ -44,6 +47,10 @@ function clockOf() {
     },
     restore: () => spy.mockRestore(),
   };
+}
+
+function isGate(event: Event): event is Gate {
+  return GATES.some((gate) => gate === event);
 }
 
 function heldTimers() {
@@ -87,12 +94,12 @@ function gatedCalls() {
   const onPool = <V>(value: V): value is V & SqliteExecutor =>
     value instanceof Object && Object.getPrototypeOf(value) === pool;
   const gates = new Map<Gate, { taken: boolean; released: boolean; resume?: () => void }>(
-    (['ledger', 'recall', 'pins'] as const).map((gate) => [gate, { taken: false, released: false }]),
+    GATES.map((gate) => [gate, { taken: false, released: false }]),
   );
   let inFlight = 0;
   let moves = 0;
   let late = 0;
-  let held = 0;
+  const held: Gate[] = [];
   const callSpy = vi.spyOn(pool, 'call');
   callSpy.mockImplementation(<T>(...call: CallArgs): Promise<T> => {
     const self = callSpy.mock.contexts[callSpy.mock.contexts.length - 1];
@@ -105,17 +112,17 @@ function gatedCalls() {
       const settle = (): void => {
         inFlight -= 1;
         moves += 1;
-        if (deadlineAt !== undefined && Date.now() >= deadlineAt) late += 1;
+        if (deadlineAt !== undefined && threadClockNow() >= deadlineAt) late += 1;
       };
       answer.then(settle, settle);
       return answer;
     };
     const gate = gateOf(call);
     const state = gate === undefined ? undefined : gates.get(gate);
-    if (state === undefined || state.taken) return run();
+    if (gate === undefined || state === undefined || state.taken) return run();
     state.taken = true;
     if (state.released) return run();
-    held += 1;
+    held.push(gate);
     moves += 1;
     return new Promise<T>((resolve, reject) => {
       state.resume = () => {
@@ -132,7 +139,7 @@ function gatedCalls() {
       state.resume?.();
       state.resume = undefined;
     },
-    state: () => ({ inFlight, moves, late, held }),
+    state: () => ({ inFlight, moves, late, held: [...held] }),
     restore: () => callSpy.mockRestore(),
   };
 }
@@ -194,7 +201,7 @@ export async function routeOrder(
     const answered = route
       .postPrompt(sessionId, headers)
       .then(async (res) => ({ status: res.status, body: await res.text() }));
-    await vi.waitFor(() => expect(calls.state().held + promptReplies(writeHead).length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(calls.state().held.length + promptReplies(writeHead).length).toBeGreaterThan(0));
     await quiet(calls.state);
     for (const event of order) {
       if (event === 'clock') clock.passDeadline();
@@ -203,7 +210,7 @@ export async function routeOrder(
         clock.passBudget();
         timers.fire(LEDGER_BUDGET_TIMERS);
       }
-      if (event === 'ledger' || event === 'recall' || event === 'pins') calls.release(event);
+      if (isGate(event)) calls.release(event);
       await quiet(calls.state);
     }
     reply = await answered;
@@ -224,6 +231,7 @@ export async function routeOrder(
     deadlines: after.handler_deadlines - before.handler_deadlines,
     expired: after.store_jobs_expired - before.store_jobs_expired,
     late: calls.state().late,
+    held: calls.state().held,
   };
 }
 

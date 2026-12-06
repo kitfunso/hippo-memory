@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClientGoneError } from '../../src/base/errors/http-errors.js';
+import { threadClockNow } from '../../src/base/util/request-scope.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import type { ObjectByKind } from '../../src/base/records/object-types.js';
@@ -41,7 +42,7 @@ describe("a read that overlaps the store's one busy reader", () => {
       executor.call('objects.listObjects', ONE_DECISION, { mode: 'read', requestId: undefined, deadlineAt });
 
     const held = list();
-    const overlapping = list(Date.now() + SHORT_DEADLINE_MS);
+    const overlapping = list(threadClockNow() + SHORT_DEADLINE_MS);
 
     await expect(overlapping).rejects.toThrow(NEVER_RAN);
     await expect(overlapping).rejects.toBeInstanceOf(StoreBusyError);
@@ -82,7 +83,7 @@ describe("a read that overlaps the store's one busy reader", () => {
       await expect(list({ signal: aborted.signal })).rejects.toBe(gone);
       expect(executor.liveThreads()).toBe(1);
 
-      await expect(list({ deadlineAt: Date.now() - 1 })).rejects.toBeInstanceOf(StoreBusyError);
+      await expect(list({ deadlineAt: threadClockNow() - 1 })).rejects.toBeInstanceOf(StoreBusyError);
       expect(executor.liveThreads()).toBe(1);
 
       release();

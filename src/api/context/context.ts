@@ -3,6 +3,7 @@ import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
 import { markRetrieved } from '../../base/memory/entry.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
 import { rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
+import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { classifyOriginProject, projectNames } from '../../base/scope/project-identity.js';
 import {
@@ -201,11 +202,11 @@ async function traceEmptyContext(
     explainMode: false,
     results: [],
   };
-  // The empty reply is already decided, so a lost trace is logged and the call still answers.
   try {
     await ctx.store.finishRecall({ goalLog: [], audit: [], trace });
   } catch (error) {
     rethrowIfStoreBlocked(error);
+    rethrowIfRequestExpired(error);
     log.error(`recall trace write failed: ${errorMessage(error)}`, errorFields(error));
   }
 }

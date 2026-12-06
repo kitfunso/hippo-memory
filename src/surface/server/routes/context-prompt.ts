@@ -1,8 +1,8 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { contextReach, type Context } from '../../../api/index.js';
 import { claudeHookTurn, PROMPT_RECALL_MS } from '../../../api/claude-hook.js';
 import type { HippoConfig } from '../../../base/config/config.js';
-import { HttpError } from '../../../base/errors/http-errors.js';
+import { HttpError, requestExpiry } from '../../../base/errors/http-errors.js';
 import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
 import type { StoreGroups } from '../../../base/ports/store-index.js';
 import type { Ledger } from '../../../base/ports/store/ledger.js';
@@ -23,6 +23,7 @@ import { bodyDeadlineMs, isHeaderString, readBody, sendJson } from '../../http/h
 import { defaultReach } from '../../open-store.js';
 import { buildContextWithAuth, isLocalCaller } from '../auth.js';
 import { budgetedLedger } from '../budgeted-ledger.js';
+import { isAbandoned } from '../deadline.js';
 import { hookTarget, type HookTarget } from '../prompt-hook-target.js';
 import type { AuthedRouteRequest, ResolvedServeOptions } from '../types.js';
 import { parseJsonObjectText } from '../validation.js';
@@ -86,8 +87,8 @@ function sealedServer(opts: ResolvedServeOptions): boolean {
 function keyReader(opts: ResolvedServeOptions, sealed: boolean): HippoStore {
   const { builtInAuth, storeDir, storesAt } = opts.promptHook;
   if (!builtInAuth) return opts.store;
-  const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
-  const stores = storesAt(storeDir, { deadline, signal: opts.signal });
+  const keyLookup = { deadline: new RequestDeadline(KEY_LOOKUP_MS) };
+  const stores = storesAt(storeDir, narrowedLimits(opts.promptHook.limits, keyLookup));
   return sealed ? stores.sealedReader : stores.reader;
 }
 
@@ -245,6 +246,13 @@ export async function handleContextPrompt({
     deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()),
   });
   const text = await hookTurnText(ctx, opts, stdinText, headers);
+  sendHookReply(res, opts.promptHook.limits, text);
+}
+
+function sendHookReply(res: ServerResponse, limits: RequestLimits, text: string): void {
+  if (isAbandoned(res)) return;
+  const expired = requestExpiry(limits);
+  if (expired !== undefined) throw expired;
   if (!text) {
     res.writeHead(204, { 'cache-control': 'no-store' });
     res.end();

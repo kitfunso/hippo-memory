@@ -97,8 +97,8 @@ describe('budgetedLedger read budget', () => {
 
   it('gives no answer for a read that settles past its budget by the clock before the budget timer runs, and aborts it', async () => {
     const store = sqliteStore(makeRoot('budgeted-clock'));
-    const realNow = Date.now.bind(Date);
-    const clock = vi.spyOn(Date, 'now');
+    const realNow = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, 'now');
     try {
       const sent = { hash: 'block-1', skipsSince: 2 };
       const budgets: AbortSignal[] = [];

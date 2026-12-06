@@ -16,8 +16,12 @@ export function requestDeadlineMs(configured?: number): number {
   return configured ?? DEFAULT_REQUEST_DEADLINE_MS;
 }
 
+export function threadClockNow(): number {
+  return performance.timeOrigin + performance.now();
+}
+
 export function clockPassed(at: number | undefined): boolean {
-  return at !== undefined && at <= Date.now();
+  return at !== undefined && at <= threadClockNow();
 }
 
 /**
@@ -25,13 +29,12 @@ export function clockPassed(at: number | undefined): boolean {
  * those soon after `at`, with the outcome only it knows.
  */
 export class RequestDeadline {
-  /** Epoch milliseconds. */
   readonly at: number;
   #storeCalls = 0;
   #whenIdle: (() => void)[] = [];
 
-  constructor(at: number) {
-    this.at = at;
+  constructor(withinMs: number) {
+    this.at = threadClockNow() + withinMs;
   }
 
   passed(): boolean {

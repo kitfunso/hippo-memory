@@ -16,6 +16,7 @@ import type {
 import { payloadRuntime } from './delivery/delivery-event.js';
 import type { HookRuntime } from '../base/session/capture-contract.js';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
+import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 
 /** Where a call's ledger can sit: its own store, else the operator's global one; a shared store
  * has no `global`. */
@@ -157,6 +158,7 @@ export async function startDeliveryRecorder(
       now: ctx.infra.clock(),
     });
   } catch (error) {
+    rethrowIfRequestExpired(error);
     log.warn(`delivery ledger skipped: ${errorMessage(error)}`, errorFields(error));
     return null;
   }

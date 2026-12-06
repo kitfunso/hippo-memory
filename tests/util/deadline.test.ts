@@ -2,6 +2,7 @@
 import * as vm from 'node:vm';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { DeadlineError, whenClockReaches, withDeadline } from '../../src/base/util/deadline.js';
+import { threadClockNow } from '../../src/base/util/request-scope.js';
 
 function busyWait(ms: number): void {
   const end = performance.now() + ms;
@@ -189,9 +190,9 @@ describe('whenClockReaches', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('waits for the clock when its timer fires before the clock reaches the time', () => {
-    const at = Date.now() + 60_000;
+    const at = threadClockNow() + 60_000;
     let now = at - 5;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(performance, 'now').mockImplementation(() => now - performance.timeOrigin);
     const realSetTimeout = globalThis.setTimeout;
     const fires: Array<() => void> = [];
     vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback) => {
@@ -214,7 +215,7 @@ describe('whenClockReaches', () => {
 
   it('never runs once cancelled', async () => {
     let runs = 0;
-    const cancel = whenClockReaches(Date.now() + 5, () => {
+    const cancel = whenClockReaches(threadClockNow() + 5, () => {
       runs += 1;
     });
     cancel();

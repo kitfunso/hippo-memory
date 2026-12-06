@@ -24,7 +24,6 @@ import {
   STORE_SETUP_OP,
   type WorkerInit,
   JOB_CLAIM,
-  threadClockNow,
 } from './worker-ops.js';
 import { globalRootIn } from '../../../host/agent-homes.js';
 
@@ -62,10 +61,6 @@ const DEFAULT_WRITE_GRACE_MS = 2000;
 export interface CallOptions {
   readonly mode: OpRoute;
   readonly requestId: string | undefined;
-  /**
-   * Epoch milliseconds by which the call's request must be answered; absent means the call waits as
-   * long as it takes.
-   */
   readonly deadlineAt?: number | undefined;
   /** Aborts when the request is abandoned; a call still queued then is dropped and never runs. */
   readonly signal?: AbortSignal | undefined;
@@ -640,8 +635,7 @@ class WorkerPool implements SqliteExecutor {
     lane.worker.ref();
     const startClaim = new SharedArrayBuffer(4);
     next.startClaim = new Int32Array(startClaim);
-    const deadlineAt =
-      next.deadlineAt === undefined ? undefined : next.deadlineAt - Date.now() + threadClockNow();
+    const { deadlineAt } = next;
     try {
       lane.worker.postMessage({ ...next.job, walPages, startClaim, deadlineAt } satisfies Job);
     } catch (err) {

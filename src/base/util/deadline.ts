@@ -1,3 +1,5 @@
+import { threadClockNow } from './request-scope.js';
+
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** Thrown by withDeadline when the callback misses its deadline. */
@@ -89,8 +91,8 @@ export async function withDeadline<T>(
 export function whenClockReaches(at: number, run: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (): void => {
-    const wait = Math.min(at - Date.now(), MAX_TIMER_MS);
-    timer = setTimeout(() => (Date.now() < at ? arm() : run()), wait);
+    const wait = Math.min(at - threadClockNow(), MAX_TIMER_MS);
+    timer = setTimeout(() => (threadClockNow() < at ? arm() : run()), wait);
     timer.unref();
   };
   arm();

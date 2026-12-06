@@ -19,7 +19,7 @@ import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
 import { DeadlineError, untilAborted, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
-import { requestExpiry } from '../base/util/request-expiry.js';
+import { requestExpiry } from '../base/errors/http-errors.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
 import { hookContextSession, type ContextSession } from '../base/session/hook-session.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
@@ -122,7 +122,7 @@ async function hookText(
   const recallPromise = recallsOn(ctx, turn, session)
     ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
     : undefined;
-  const [pins, recall] = await Promise.all([pinsPromise, recallPromise]);
+  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
@@ -141,6 +141,16 @@ async function hookText(
     hookLastSent,
   };
   return claudeHookText(view, recall);
+}
+
+async function pinsOutcomeFirst<P, R>(
+  pins: Promise<P>,
+  recall: Promise<R> | undefined,
+): Promise<[P, R | undefined]> {
+  const [pinsOutcome, recallOutcome] = await Promise.allSettled([pins, recall]);
+  if (pinsOutcome.status === 'rejected') throw pinsOutcome.reason;
+  if (recallOutcome.status === 'rejected') throw recallOutcome.reason;
+  return [pinsOutcome.value, recallOutcome.value];
 }
 
 function recallsOn(ctx: Context, turn: ClaudeHookTurn, session: ContextSession): boolean {
@@ -186,7 +196,7 @@ async function recallWithin(
   stopRecall: AbortSignal,
   requestSignal: AbortSignal | undefined,
 ): Promise<ContextResult | undefined> {
-  const deadline = new RequestDeadline(Date.now() + recall.budgetMs + RECALL_STORE_GRACE_MS);
+  const deadline = new RequestDeadline(recall.budgetMs + RECALL_STORE_GRACE_MS);
   const ended =
     requestSignal === undefined ? stopRecall : AbortSignal.any([stopRecall, requestSignal]);
   try {

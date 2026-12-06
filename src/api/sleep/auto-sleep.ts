@@ -2,6 +2,7 @@
 // session-close hook share it.
 
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { logPhaseFailures, type ConsolidationResult } from '../../domain/consolidate/run.js';
 import { runConsolidation } from '../../domain/consolidate/sleep.js';
@@ -46,8 +47,7 @@ export async function autoSleepDue(
 
 /**
  * Starts the root's auto-sleep once enough new memories have landed. Consolidation is host-wide, so
- * only the host tenant's writes start one, one per store at a time. Never rejects: the write it
- * follows has landed.
+ * only the host tenant's writes start one, one per store at a time.
  */
 export async function autoSleepAfterWrite(
   ctx: Pick<Context, 'tenantId' | 'config' | 'callers' | 'infra' | 'detached'>,
@@ -62,6 +62,7 @@ export async function autoSleepAfterWrite(
   try {
     due = (await autoSleepDue(host.newSince, tenantId, config.autoSleep, ctx.infra.clock())).due;
   } catch (err) {
+    rethrowIfRequestExpired(err);
     log.warn(
       `auto-sleep: counting new memories failed, so no sleep started: ${errorMessage(err)}`,
       errorFields(err),

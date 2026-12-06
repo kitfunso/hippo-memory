@@ -338,7 +338,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     writeEntry(root, { ...createMemory(RECALL_PIN), pinned: true });
     writeEntry(root, createMemory(RECALLED));
     const { store } = await workerAfterSetup(root);
-    const reqStore = storeForRequest(store, { deadline: new RequestDeadline(Date.now() + HELD_READ_DEADLINE_MS) });
+    const reqStore = storeForRequest(store, { deadline: new RequestDeadline(HELD_READ_DEADLINE_MS) });
     const ctx = workerCtx(root, reqStore);
     const pause = recallPause();
     const stderr = captureStderr();
@@ -477,7 +477,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
             ...ctx,
             store: storeForRequest(held.store, {
               ...limits,
-              deadline: new RequestDeadline(Date.now() + 60_000),
+              deadline: new RequestDeadline(60_000),
             }),
           };
         },

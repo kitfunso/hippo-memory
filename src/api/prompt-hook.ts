@@ -39,6 +39,7 @@ import {
   type LedgerReach,
 } from './ledger-db.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
+import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import type { PilotArm } from '../base/session/pilot-arm.js';
@@ -512,6 +513,7 @@ async function bestEffortBooking(book: () => Promise<void>): Promise<void> {
   try {
     await book();
   } catch (error) {
+    rethrowIfRequestExpired(error);
     log.warn(`delivery ledger write failed: ${errorMessage(error)}`, errorFields(error));
   }
 }

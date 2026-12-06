@@ -2,6 +2,7 @@
 // thread, and the server thread's own part of the store refuses to open hippo.db.
 import { existsSync } from 'node:fs';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
+import { requestExpiry } from '../../../base/errors/http-errors.js';
 import { currentRequestId, type RequestLimits } from '../../../base/util/request-scope.js';
 import type {
   HippoStore,
@@ -71,8 +72,12 @@ function send<T>(
     deadlineAt: deadline?.at,
     signal,
   });
-  // The request's own timer then waits for this call's answer, which names what became of a write.
-  return deadline ? deadline.track(call) : call;
+  if (deadline === undefined) return call;
+  return deadline.track(
+    call.catch(<E>(err: E) => {
+      throw requestExpiry(limits, err) ?? err;
+    }),
+  );
 }
 
 function workerCall(sender: Sender, op: string, mode: OpRoute): Function {

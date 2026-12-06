@@ -114,10 +114,6 @@ export interface Job {
 
 export const JOB_CLAIM = { waiting: 0, started: 1, dropped: 2, expired: 3 } as const;
 
-export function threadClockNow(): number {
-  return performance.timeOrigin + performance.now();
-}
-
 /** Both kinds carry the audit rows the job failed to write, since the count `/health` reports
  * lives on the server thread. */
 export type Reply =

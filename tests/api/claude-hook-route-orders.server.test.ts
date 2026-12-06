@@ -12,7 +12,18 @@ function permutations(events: readonly Event[]): Event[][] {
   );
 }
 
-const ORDERS = permutations(EVENTS).filter((order) => order.indexOf('clock') < order.indexOf('timer'));
+function withBooking(order: readonly Event[]): Event[][] {
+  const firstCall = Math.max(order.indexOf('pins'), order.indexOf('recall')) + 1;
+  return Array.from({ length: order.length - firstCall + 1 }, (_, at) => [
+    ...order.slice(0, firstCall + at),
+    'booking',
+    ...order.slice(firstCall + at),
+  ]);
+}
+
+const ORDERS = permutations(EVENTS)
+  .filter((order) => order.indexOf('clock') < order.indexOf('timer'))
+  .flatMap(withBooking);
 
 interface Mode {
   readonly name: string;

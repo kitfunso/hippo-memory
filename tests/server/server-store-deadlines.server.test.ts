@@ -10,7 +10,7 @@ import { STORE_BUSY_MESSAGE, StoreBusyError } from '../../src/base/ports/store.j
 import { predictionMirror } from '../../src/base/records/prediction.js';
 import { DeadlineError } from '../../src/base/util/deadline.js';
 import type { JsonValue } from '../../src/base/util/json.js';
-import { RequestDeadline } from '../../src/base/util/request-scope.js';
+import { RequestDeadline, threadClockNow } from '../../src/base/util/request-scope.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
 import type { AddonCall, AuthResolver, ServeOptions, ServerHandle } from '../../src/server.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
@@ -258,7 +258,7 @@ describe("a store thread's queue", () => {
     const call = executor.call('objects.listObjects', ['default', 'prediction', { limit: 1 }], {
       mode: 'read',
       requestId: undefined,
-      deadlineAt: Date.now() - 1,
+      deadlineAt: threadClockNow() - 1,
     });
 
     await expect(call).rejects.toBeInstanceOf(StoreBusyError);
@@ -269,8 +269,8 @@ describe("a store thread's queue", () => {
     const worker = workerSqliteStore(newRoot());
     cleanups.push(() => worker.close());
     await worker.readiness.ping();
-    const late = storeForRequest(worker, { deadline: new RequestDeadline(Date.now() - 1) });
-    await expect(late.readiness.ping()).rejects.toBeInstanceOf(StoreBusyError);
+    const late = storeForRequest(worker, { deadline: new RequestDeadline(-1) });
+    await expect(late.readiness.ping()).rejects.toBeInstanceOf(DeadlineExceededError);
     const gone = new AbortController();
     gone.abort(new Error('the caller went away'));
     await expect(storeForRequest(worker, { signal: gone.signal }).readiness.ping()).rejects.toThrow();

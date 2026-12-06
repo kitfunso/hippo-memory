@@ -1,11 +1,10 @@
 import type { TimedLedger } from '../../api/ledger-db.js';
 import type { Ledger } from '../../base/ports/store/ledger.js';
 import type { PilotArm } from '../../base/session/pilot-arm.js';
-import { ClientGoneError } from '../../base/errors/http-errors.js';
+import { ClientGoneError, requestExpiry } from '../../base/errors/http-errors.js';
 import { whenClockReaches } from '../../base/util/deadline.js';
 import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
-import { requestExpiry } from '../../base/util/request-expiry.js';
-import { clockPassed, type RequestLimits } from '../../base/util/request-scope.js';
+import { clockPassed, threadClockNow, type RequestLimits } from '../../base/util/request-scope.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
 const LEDGER_BUDGET_MS = 150;
@@ -46,7 +45,7 @@ function within<T>(
   { fallback, what, detached, request }: Budget<T>,
 ): Promise<T> {
   const budget = new AbortController();
-  const budgetAt = Date.now() + LEDGER_BUDGET_MS;
+  const budgetAt = threadClockNow() + LEDGER_BUDGET_MS;
   const spend = (): LedgerBudgetSpent => {
     const spent = new LedgerBudgetSpent(what);
     if (!budget.signal.aborted) budget.abort(spent);

@@ -12,7 +12,8 @@ import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
-import { JOB_CLAIM, threadClockNow } from '../../src/store/sqlite/runtime/worker-ops.js';
+import { threadClockNow } from '../../src/base/util/request-scope.js';
+import { JOB_CLAIM } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { heldDeadlineTimer, heldPosts, settled } from '../_helpers/store-call-holds.js';
@@ -81,7 +82,7 @@ function lateOnceStarted<T>(
   cleanups.push(jobs.restore);
   const clock = shiftableClock();
   const timer = heldDeadlineTimer(() =>
-    executor.call<T>(op, args, { mode, requestId: undefined, deadlineAt: Date.now() + DEADLINE_AHEAD_MS }),
+    executor.call<T>(op, args, { mode, requestId: undefined, deadlineAt: threadClockNow() + DEADLINE_AHEAD_MS }),
   );
   return {
     call: timer.value,
@@ -362,9 +363,9 @@ function waitUntilSaved(root: string, claimText: string): void {
 }
 
 function shiftableClock() {
-  const realNow = Date.now.bind(Date);
+  const realNow = performance.now.bind(performance);
   let shift = 0;
-  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift);
+  vi.spyOn(performance, 'now').mockImplementation(() => realNow() + shift);
   return { passDeadline: () => (shift += 2 * DEADLINE_AHEAD_MS) };
 }
 
@@ -393,7 +394,7 @@ function callUnderTest(c: Case, executor: SqliteExecutor, claimText: string, sig
   return executor.call(c.mode === 'read' ? READ_OP : SAVE_OP, c.mode === 'read' ? READ_ARGS : saveArgs(claimText), {
     mode: c.mode === 'read' ? 'pinned-read' : 'write',
     requestId: undefined,
-    deadlineAt: Date.now() + DEADLINE_AHEAD_MS,
+    deadlineAt: threadClockNow() + DEADLINE_AHEAD_MS,
     signal,
   });
 }
@@ -516,8 +517,8 @@ describe('a store call refused on arrival', () => {
     gone.abort(reason);
     const spent = new AbortController();
     spent.abort(new DeadlineError(DEADLINE_AHEAD_MS));
-    const late = Date.now() - 1;
-    const ahead = Date.now() + DEADLINE_AHEAD_MS;
+    const late = threadClockNow() - 1;
+    const ahead = threadClockNow() + DEADLINE_AHEAD_MS;
     const write = (deadlineAt: number | undefined, signal?: AbortSignal) =>
       settled(executor.call(SAVE_OP, saveArgs('refused'), { mode: 'write', requestId: undefined, deadlineAt, signal }));
     const [full, left, leftEarly, budgetEarly] = await Promise.all([
@@ -543,7 +544,7 @@ describe('a store call refused on arrival', () => {
     const readOnly = createSqliteExecutor(newRoot(), { busyWaitMs: LONG_WAIT_MS, readOnly: true });
     cleanups.push(() => readOnly.close());
     const before = workerCounts.jobsExpired;
-    const late = Date.now() - 1;
+    const late = threadClockNow() - 1;
     const results = await Promise.all([
       settled(closed.call(READ_OP, READ_ARGS, { mode: 'read', requestId: undefined, deadlineAt: late })),
       settled(readOnly.call(SAVE_OP, saveArgs('read-only'), { mode: 'write', requestId: undefined, deadlineAt: late })),
@@ -568,7 +569,7 @@ describe('a store call refused on arrival', () => {
       executor.call(SAVE_OP, saveArgs('never sent'), {
         mode: 'write',
         requestId: undefined,
-        deadlineAt: Date.now() + DEADLINE_AHEAD_MS,
+        deadlineAt: threadClockNow() + DEADLINE_AHEAD_MS,
       }),
     );
     send.mockRestore();
@@ -600,7 +601,7 @@ describe('a write the worker has not started when its deadline timer runs', () =
       executor.call(SAVE_OP, saveArgs('dropped unsent'), {
         mode: 'write',
         requestId: undefined,
-        deadlineAt: Date.now() + DEADLINE_AHEAD_MS,
+        deadlineAt: threadClockNow() + DEADLINE_AHEAD_MS,
       }),
     );
     const outcome = settled(timer.value);
@@ -637,17 +638,18 @@ describe('a write whose deadline passes after it is sent and before the worker s
     const warnCount = pastDeadlineWarns();
     const jobs = jobStarts();
     cleanups.push(jobs.restore);
-    const frozenAt = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValue(frozenAt);
+    const realNow = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockReturnValue(realNow());
+    const deadlineAt = threadClockNow() + 1;
     const outcome = settled(
-      executor.call(SAVE_OP, saveArgs('sent late'), { mode: 'write', requestId: undefined, deadlineAt: frozenAt + 1 }),
+      executor.call(SAVE_OP, saveArgs('sent late'), { mode: 'write', requestId: undefined, deadlineAt }),
     );
     const [sent] = jobs.posted.filter((job) => job.op === SAVE_OP);
     if (sent?.startClaim === undefined || sent.deadlineAt === undefined) {
       throw new Error('the write was not sent with a claim and a deadline');
     }
     const sentDeadline = sent.deadlineAt;
-    while (threadClockNow() <= sentDeadline);
+    while (performance.timeOrigin + realNow() <= sentDeadline);
     expect(Atomics.load(new Int32Array(sent.startClaim), 0)).toBe(JOB_CLAIM.waiting);
     const result = await outcome;
     expect(result.ok ? undefined : [result.error.constructor, result.error.message]).toEqual([
@@ -780,7 +782,7 @@ describe('a deadline that passes while the executor gets a queued call ready to 
     cleanups.push(() => executor.close());
     await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
     const before = workerCounts.jobsExpired;
-    const deadlineAt = Date.now() + DEADLINE_AHEAD_MS;
+    const deadlineAt = threadClockNow() + DEADLINE_AHEAD_MS;
     const clock = shiftableClock();
     const real = runtime.checkpointsInBackground.bind(runtime);
     vi.spyOn(runtime, 'checkpointsInBackground').mockImplementationOnce((key) => {

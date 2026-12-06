@@ -38,7 +38,7 @@ export function isCancellableRoute(req: IncomingMessage): boolean {
 
 export function requestDeadlineFor(req: IncomingMessage): RequestDeadline | undefined {
   const ms = requestDeadlineMs(envRequestDeadlineMs());
-  return ms !== 0 && isCancellableRoute(req) ? new RequestDeadline(Date.now() + ms) : undefined;
+  return ms !== 0 && isCancellableRoute(req) ? new RequestDeadline(ms) : undefined;
 }
 
 export function answerPastDeadline(res: ServerResponse, reply: () => void): void {
