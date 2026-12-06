@@ -12,6 +12,7 @@ import {
   type FeatureTestCase,
 } from './eval-suite-corpus.js';
 import { pct } from '../../base/util/format.js';
+import { wallMs } from '../../base/util/deadline.js';
 
 export interface FeatureResult {
   category: FeatureCategory;
@@ -93,7 +94,7 @@ export async function runFeatureEval(
   switches: EvalSwitches,
   now: Date,
 ): Promise<EvalSuiteResult> {
-  const start = Date.now();
+  const start = wallMs();
   const { entries, cases } = buildSyntheticCorpus(now);
 
   const caseResults: ScoredFeatureCase[] = [];
@@ -129,7 +130,7 @@ export async function runFeatureEval(
     features,
     overall: { mrr: overallMrr, recallAt5: overallR5, ndcgAt5: overallNdcg5 },
     totalCases,
-    durationMs: Date.now() - start,
+    durationMs: wallMs() - start,
   };
 }
 

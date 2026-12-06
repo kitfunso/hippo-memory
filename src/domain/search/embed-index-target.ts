@@ -16,6 +16,7 @@ import { chunked } from '../../base/util/chunked.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { FailureNotices } from '../../base/util/failure-notices.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
+import { wallMs } from '../../base/util/deadline.js';
 import type { EmbedOutcome, EmbedWith, EmbedAdapter } from './embed-memories.js';
 import { embedTurns } from './embed-turns.js';
 import { noteSkippedEmbedding, warnEmbedFailureOnce, OTHER_MODEL_INDEX } from './embed-failures.js';
@@ -92,10 +93,10 @@ const EMBED_LOCK_MAX_POLL_MS = 1_000;
 /** Waits up to EMBED_LOCK_WAIT_MS for the index's lock, which the turn's session holds until it
  * closes. */
 async function acquireIndexLock({ step }: IndexTurn): Promise<void> {
-  const deadline = Date.now() + EMBED_LOCK_WAIT_MS;
+  const deadline = wallMs() + EMBED_LOCK_WAIT_MS;
   for (let wait = EMBED_LOCK_FIRST_POLL_MS; ; wait = Math.min(wait * 2, EMBED_LOCK_MAX_POLL_MS)) {
     if (await step({ kind: 'lock' })) return;
-    const left = deadline - Date.now();
+    const left = deadline - wallMs();
     if (left <= 0) {
       throw new Error('the embedding index is busy: another hippo process holds its lock');
     }

@@ -273,14 +273,6 @@
     {
       "files": [
         "src/api/claude-hook.ts",
-        "src/domain/agent-memories/files.ts",
-        "src/domain/consolidate/replay.ts",
-        "src/domain/eval/eval-suite.ts",
-        "src/domain/eval/eval.ts",
-        "src/domain/learn/churn-stale.ts",
-        "src/domain/rerankers/outage-warning.ts",
-        "src/domain/search/embed-failures.ts",
-        "src/domain/search/embed-index-target.ts",
         "src/store/sqlite/capture/compaction-hooks.ts",
         "src/store/sqlite/consolidation/sleep-lock.ts",
         "src/store/sqlite/entries/entry-row.ts",
