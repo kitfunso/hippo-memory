@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { takeFileLock, type FileLock } from '../../../host/file-lock.js';
 import type { Consolidation, SleepClaim } from '../../../base/ports/store/consolidation.js';
+import { wallMs } from '../../../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { answered } from '../runtime/bound.js';
 
@@ -16,20 +17,20 @@ const warnedRoots = new Set<string>();
 function claimedSince(file: string): string {
   // A file gone under a live holder, or one that cannot be read, has no stamp left, so the time is now.
   try {
-    return (fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date()).toISOString();
+    return (fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date(wallMs())).toISOString();
   } catch (err) {
     log.warn(
       `the sleep claim on ${file} could not be read: ${errorMessage(err)}`,
       errorFields(err),
     );
-    return new Date().toISOString();
+    return new Date(wallMs()).toISOString();
   }
 }
 
 // By path, never by descriptor: a descriptor closed here would drop this process's other locks.
 function stamp(file: string): void {
   try {
-    const now = new Date();
+    const now = new Date(wallMs());
     fs.utimesSync(file, now, now);
   } catch (err) {
     log.warn(
