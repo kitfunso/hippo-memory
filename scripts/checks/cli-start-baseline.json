@@ -70,6 +70,7 @@
     "dist/base/memory/markdown.js",
     "dist/base/memory/memory-audit.js",
     "dist/base/memory/memory-facts.js",
+    "dist/base/memory/memory-id.js",
     "dist/base/memory/memory-quality.js",
     "dist/base/memory/memory-wire.js",
     "dist/base/memory/merged-row.js",

@@ -21,6 +21,7 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 pinClock();
 
@@ -101,7 +102,7 @@ describe('writing the digest row', () => {
   it('skips a digest whose text was rejected', async () => {
     await write('s1', scan(REPLY));
     await reject(apiCtx(hippoRoot, 'default', adminActor('test')), {
-      memoryId: sessionDigestId('default', 's1'),
+      memoryId: parseMemoryId(sessionDigestId('default', 's1')),
       reason: 'not useful',
     });
     expect(await write('s1', scan(REPLY))).toBe('digest: skip: it matches a rejected value');
@@ -111,7 +112,7 @@ describe('writing the digest row', () => {
   it('a reject blocks that text only, so a re-run with a new reply writes the row again', async () => {
     await write('s1', scan(REPLY));
     await reject(apiCtx(hippoRoot, 'default', adminActor('test')), {
-      memoryId: sessionDigestId('default', 's1'),
+      memoryId: parseMemoryId(sessionDigestId('default', 's1')),
       reason: 'not useful',
     });
     expect(await write('s1', scan('Pinned `retry()` to three attempts because the queue backs up.'))).toMatch(WROTE);

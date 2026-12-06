@@ -19,6 +19,7 @@ import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { replaceDetectedConflicts, listMemoryConflicts, readEntry } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, sqliteStore, apiCtx } = sessionPerTest();
 
@@ -41,7 +42,7 @@ describe('api.reject / api.unreject / listRejectionsForTenant', () => {
     writeEntry(tmpDir, b);
     writeEntry(tmpDir, unrelated);
 
-    const result = await api.reject(ctx(), { memoryId: a.id, reason: 'test rejection' });
+    const result = await api.reject(ctx(), { memoryId: parseMemoryId(a.id), reason: 'test rejection' });
     expect(result.removedIds.slice().sort()).toEqual([a.id, b.id].sort());
 
     expect(readEntry(tmpDir, a.id)).toBeNull();
@@ -71,7 +72,7 @@ describe('api.reject / api.unreject / listRejectionsForTenant', () => {
     const mirrorPath = path.join(tmpDir, Layer.Trace, `${trace.id}.md`);
     expect(fs.existsSync(mirrorPath)).toBe(true);
 
-    await api.reject(ctx(), { memoryId: trace.id, reason: 'trace content was wrong' });
+    await api.reject(ctx(), { memoryId: parseMemoryId(trace.id), reason: 'trace content was wrong' });
     expect(readEntry(tmpDir, trace.id)).toBeNull();
     expect(fs.existsSync(mirrorPath)).toBe(false);
   });
@@ -79,7 +80,7 @@ describe('api.reject / api.unreject / listRejectionsForTenant', () => {
   it('rejections lists the tombstone', async () => {
     const a = createMemory('to be rejected', { tags: [] });
     writeEntry(tmpDir, a);
-    await api.reject(ctx(), { memoryId: a.id, reason: 'listed test' });
+    await api.reject(ctx(), { memoryId: parseMemoryId(a.id), reason: 'listed test' });
 
     const rows = await listRejectionsForTenant(sqliteStore(tmpDir), 'default');
     expect(rows.length).toBe(1);
@@ -90,7 +91,7 @@ describe('api.reject / api.unreject / listRejectionsForTenant', () => {
   it('re-remember of the rejected value is refused', async () => {
     const a = createMemory('refuse me please', { tags: [] });
     writeEntry(tmpDir, a);
-    await api.reject(ctx(), { memoryId: a.id, reason: 'refused' });
+    await api.reject(ctx(), { memoryId: parseMemoryId(a.id), reason: 'refused' });
 
     await expect(api.remember(ctx(), { content: 'refuse me please' })).rejects.toThrow(RejectedValueError);
   });
@@ -98,7 +99,7 @@ describe('api.reject / api.unreject / listRejectionsForTenant', () => {
   it('unreject then re-remember succeeds', async () => {
     const a = createMemory('temporarily rejected', { tags: [] });
     writeEntry(tmpDir, a);
-    const rejectResult = await api.reject(ctx(), { memoryId: a.id, reason: 'temp' });
+    const rejectResult = await api.reject(ctx(), { memoryId: parseMemoryId(a.id), reason: 'temp' });
 
     const unrejectResult = await api.unreject(ctx(), rejectResult.digest);
     expect(unrejectResult.ok).toBe(true);
@@ -117,21 +118,21 @@ describe('api.reject / api.unreject / listRejectionsForTenant', () => {
   it('reject requires a non-empty reason', async () => {
     const a = createMemory('needs a reason', { tags: [] });
     writeEntry(tmpDir, a);
-    await expect(api.reject(ctx(), { memoryId: a.id, reason: '' })).rejects.toThrow();
+    await expect(api.reject(ctx(), { memoryId: parseMemoryId(a.id), reason: '' })).rejects.toThrow();
   });
 
   it('reject throws when both memoryId and value are given', async () => {
     const a = createMemory('both forms supplied at once', { tags: [] });
     writeEntry(tmpDir, a);
     await expect(
-      api.reject(ctx(), { memoryId: a.id, value: 'a different value entirely', reason: 'ambiguous' }),
+      api.reject(ctx(), { memoryId: parseMemoryId(a.id), value: 'a different value entirely', reason: 'ambiguous' }),
     ).rejects.toThrow();
   });
 
   it('unreject throws on a blank digest/prefix instead of matching every tombstone', async () => {
     const a = createMemory('to be rejected for the blank-unreject test', { tags: [] });
     writeEntry(tmpDir, a);
-    await api.reject(ctx(), { memoryId: a.id, reason: 'setup for blank-unreject test' });
+    await api.reject(ctx(), { memoryId: parseMemoryId(a.id), reason: 'setup for blank-unreject test' });
     expect((await listRejectionsForTenant(sqliteStore(tmpDir), 'default')).length).toBe(1);
 
     await expect(api.unreject(ctx(), '')).rejects.toThrow();
@@ -435,7 +436,7 @@ describe('tombstones of rows with a lead-in', () => {
     const two = put('Yes.', L2);
     const bare = put('Yes.');
 
-    const result = await api.rejectOnHost(host(), { memoryId: one, reason: 'wrong answer' });
+    const result = await api.rejectOnHost(host(), { memoryId: parseMemoryId(one), reason: 'wrong answer' });
 
     expect(result.removedIds).toEqual([one]);
     expect(result.leadInOnly).toBe(true);
@@ -468,7 +469,7 @@ describe('tombstones of rows with a lead-in', () => {
     const bare = put('Yes.');
     const one = put('Yes.', L1);
 
-    const result = await api.rejectOnHost(host(), { memoryId: bare, reason: 'bare reply' });
+    const result = await api.rejectOnHost(host(), { memoryId: parseMemoryId(bare), reason: 'bare reply' });
 
     expect(rowDigests({ content: 'Yes.', leadIn: null })).toEqual([rejectionDigest('Yes.')]);
     expect(result.digest).toBe(rejectionDigest('Yes.'));

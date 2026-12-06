@@ -40,6 +40,7 @@ import { bound, type Bodies } from '../runtime/bound.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { moveStatus } from '../runtime/status-transitions.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 // The JOIN with both members' memories rows needs each conflict column qualified, or `id` would be
 // ambiguous.
@@ -187,7 +188,7 @@ export function countOpenConflicts(db: DatabaseSyncLike, tenantId: string): numb
 export function openConflictsNaming(
   db: DatabaseSyncLike,
   tenantId: string,
-  memoryId: string,
+  memoryId: MemoryId,
 ): ConflictRow[] {
   const select = conflictSelect(tenantId, [
     { sql: `mc.status = 'open'`, params: [] },

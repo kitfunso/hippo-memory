@@ -12,6 +12,7 @@ import {
   writeEntry,
   batchWriteAndDeleteInFolder,
 } from '../_helpers/root-forms.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let root: string;
 const indexPath = (): string => path.join(root, 'index.json');
@@ -53,7 +54,7 @@ describe('index.json is written by no hippo path', () => {
       tenantId: entry.tenantId,
       actor: 'test',
       reason: 'index-mirror-writers test',
-      memoryId: entry.id,
+      memoryId: parseMemoryId(entry.id),
     });
     expect(fs.existsSync(indexPath())).toBe(false);
   });
@@ -74,7 +75,7 @@ describe('index.json is written by no hippo path', () => {
       tenantId: toReject.tenantId,
       actor: 'test',
       reason: 'sentinel',
-      memoryId: toReject.id,
+      memoryId: parseMemoryId(toReject.id),
     });
 
     expect(fs.readFileSync(indexPath(), 'utf8')).toBe(sentinel);

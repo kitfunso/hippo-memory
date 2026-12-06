@@ -2,6 +2,7 @@
 // memory), list, get, close.
 
 import type { Decision } from '../../base/records/object-types.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import { memoryGet } from '../../api/memories/memories.js';
 import { decisionIdByMemory } from '../../api/objects/object-kinds.js';
 import {
@@ -106,7 +107,8 @@ async function decideCreate(
     if (!(await memoryGet(ctx, supersedesMemId))) {
       fail(`Memory ${supersedesMemId} not found.`);
     }
-    supersedesDecisionId = (await decisionIdByMemory(ctx, supersedesMemId)) ?? undefined;
+    supersedesDecisionId =
+      (await decisionIdByMemory(ctx, parseMemoryIdInput(supersedesMemId))) ?? undefined;
     if (supersedesDecisionId === undefined) weakensMemoryId = supersedesMemId;
   }
 

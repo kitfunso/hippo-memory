@@ -42,6 +42,7 @@ import {
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let tmp: string;
 
@@ -318,7 +319,7 @@ describe('a shared store and the operator global store', () => {
       [
         'share',
         async () => {
-          await shareToGlobal(ctx, row.id, { force: true });
+          await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
         },
       ],
       [

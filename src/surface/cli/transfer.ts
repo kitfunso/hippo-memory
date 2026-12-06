@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
 import { toWire } from '../../base/memory/memory-wire.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
@@ -77,7 +78,7 @@ export async function handleShare({
     requireInit(hippoRoot);
     const force = boolFlag(flags, 'force');
     const ctx = cliApiContext(hippoRoot, tenantId);
-    const result = await api.shareToGlobal(ctx, shareId, { force });
+    const result = await api.shareToGlobal(ctx, parseMemoryIdInput(shareId), { force });
     if (result.kind === 'shared') {
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);
