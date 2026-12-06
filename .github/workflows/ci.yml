@@ -73,6 +73,8 @@ jobs:
         run: npm run check:deps
       - name: No new src line over 120 characters
         run: node scripts/checks/check-long-lines.mjs
+      - name: Unchecked index reads in src may fall per file but never rise
+        run: node scripts/checks/check-index-access.mjs
       - name: Every promise call in src awaited or handled
         run: node scripts/checks/check-floating-promises.mjs
       - name: Every SQLite row cast in src proven by its SELECT

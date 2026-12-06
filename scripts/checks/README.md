@@ -16,6 +16,7 @@ One line per gate. Each runs from the repo root as `node scripts/checks/<name>`.
 - `check-floating-promises.mjs`: a promise call in src is awaited or handled.
 - `check-graph-writes.mjs`: only the two graph writers in src/store/sqlite/graph write the graph tables.
 - `check-hook-block-hashes.mjs`: each agent's current hook block text has its hash in SHIPPED_HOOK_HASHES; run after build.
+- `check-index-access.mjs`: unchecked index reads in src per file may fall, never rise: each tsc error under `noUncheckedIndexedAccess` plus each `x[i]!`, against `.index-access-baseline.json`; `--update` only lowers a count.
 - `check-lint-ratchet.mjs`: oxlint hits and inline disable comments per rule may fall, never rise; `lint-directives-plugin.mjs` reads the disable comments from oxlint's parse of each file.
 - `check-long-lines.mjs`: no src line over 120 characters beyond the baseline.
 - `check-manifest-versions.mjs`: every JSON manifest declares the version about to be published.
