@@ -291,8 +291,10 @@ interface TopSource {
 
 function matchedTop(ftsQuery: string, topRows: number): TopSource {
   return {
-    sql: `SELECT id AS tid, rank AS r FROM memories_fts
-        WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?`,
+    sql: `SELECT f.id AS tid, s.r AS r FROM (
+          SELECT rowid AS rid, bm25(memories_fts) AS r FROM memories_fts
+          WHERE memories_fts MATCH ? ORDER BY r LIMIT ?
+        ) s CROSS JOIN memories_fts f ON f.rowid = s.rid`,
     params: [ftsQuery, topRows],
   };
 }
@@ -338,7 +340,7 @@ function queryFtsTopRows(
   return cachedStatement(
     db,
     `
-      WITH top AS (${top.sql}), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
+      WITH top AS MATERIALIZED (${top.sql}), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
       ranked AS MATERIALIZED (
         SELECT top.tid AS ranked_id, top.r AS ranked_rank, m.updated_at AS ranked_updated
         FROM top CROSS JOIN memories m ON m.id = top.tid

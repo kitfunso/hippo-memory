@@ -30,7 +30,7 @@ const PICKED_QUERY =
 const WINDOW_QUERY =
   /^WITH top AS \(SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH \? AND rank MATCH 'bm25\(\)' ORDER BY rank LIMIT \?\), n AS \(SELECT count\(\*\) AS cnt, max\(r\) AS rk FROM top\), picked AS MATERIALIZED \(SELECT pick_id, pick_rank, pick_ord FROM \(SELECT top\.tid AS pick_id, top\.r AS pick_rank, row_number\(\) OVER \(ORDER BY top\.r(?<tail>.*?)\) AS pick_ord FROM top CROSS JOIN memories m ON m\.id = top\.tid WHERE 1=1(?<predicates>.*?)\) WHERE pick_ord <= \?\), kept AS \(.*?\) SELECT (?<columns>.+?), picked\.pick_ord AS top_ord, n\.cnt AS top_count, .*$/;
 const TOP_QUERY =
-  /^WITH top AS \(SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH \? AND rank MATCH 'bm25\(\)' ORDER BY rank LIMIT \?\), n AS \(SELECT count\(\*\) AS cnt, max\(r\) AS rk FROM top\), ranked AS MATERIALIZED \(SELECT top\.tid AS ranked_id, top\.r AS ranked_rank, m\.updated_at AS ranked_updated FROM top CROSS JOIN memories m ON m\.id = top\.tid WHERE 1=1(?<predicates>.*?)\), edge AS \(.*?\), picked AS MATERIALIZED \(SELECT pick_id, pick_rank, pick_ord FROM \(SELECT ranked_id AS pick_id, ranked_rank AS pick_rank, row_number\(\) OVER \(ORDER BY ranked_rank(?<tail>.*?)\) AS pick_ord FROM ranked .*?\) WHERE pick_ord <= \?\), kept AS \(.*?\) SELECT (?<columns>.+?), picked\.pick_ord AS top_ord, n\.cnt AS top_count, .*$/;
+  /^WITH top AS (?:\(SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH \? AND rank MATCH 'bm25\(\)' ORDER BY rank LIMIT \?\)|MATERIALIZED \(SELECT f\.id AS tid, s\.r AS r FROM \(SELECT rowid AS rid, bm25\(memories_fts\) AS r FROM memories_fts WHERE memories_fts MATCH \? ORDER BY r LIMIT \?\) s CROSS JOIN memories_fts f ON f\.rowid = s\.rid\)), n AS \(SELECT count\(\*\) AS cnt, max\(r\) AS rk FROM top\), ranked AS MATERIALIZED \(SELECT top\.tid AS ranked_id, top\.r AS ranked_rank, m\.updated_at AS ranked_updated FROM top CROSS JOIN memories m ON m\.id = top\.tid WHERE 1=1(?<predicates>.*?)\), edge AS \(.*?\), picked AS MATERIALIZED \(SELECT pick_id, pick_rank, pick_ord FROM \(SELECT ranked_id AS pick_id, ranked_rank AS pick_rank, row_number\(\) OVER \(ORDER BY ranked_rank(?<tail>.*?)\) AS pick_ord FROM ranked .*?\) WHERE pick_ord <= \?\), kept AS \(.*?\) SELECT (?<columns>.+?), picked\.pick_ord AS top_ord, n\.cnt AS top_count, .*$/;
 const withoutProofParams = (params) => [params[0], ...params.slice(2, -2)];
 const TOP_QUERIES = [
   { pattern: TOP_QUERY, plain: (params) => [params[0], ...params.slice(2, -4), params.at(-1)] },
@@ -159,7 +159,8 @@ function todaySql({ columns, predicates, tail }) {
 
 function topRowsSql({ columns, predicates, tail }) {
   return (
-    `WITH top AS (SELECT id AS tid, rank AS r FROM memories_fts WHERE memories_fts MATCH ? AND rank MATCH 'bm25()' ORDER BY rank LIMIT ?), ` +
+    `WITH top AS MATERIALIZED (SELECT f.id AS tid, s.r AS r FROM (SELECT rowid AS rid, bm25(memories_fts) AS r FROM memories_fts ` +
+    `WHERE memories_fts MATCH ? ORDER BY r LIMIT ?) s CROSS JOIN memories_fts f ON f.rowid = s.rid), ` +
     `n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top), ` +
     `ranked AS MATERIALIZED (SELECT top.tid AS ranked_id, top.r AS ranked_rank, m.updated_at AS ranked_updated ` +
     `FROM top CROSS JOIN memories m ON m.id = top.tid WHERE 1=1${predicates}), ` +
