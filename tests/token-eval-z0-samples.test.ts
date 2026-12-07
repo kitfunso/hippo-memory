@@ -8,7 +8,7 @@ import { readerDiff } from '../scripts/token-eval/grading.mjs';
 import { runCli as analyze } from '../scripts/token-eval/z0-analyze.mjs';
 import { checkerIdentity } from '../scripts/token-eval/checker-identity.mjs';
 import { equalShares, fillStrata, kappa, parseLabels, seededOrder, shellSegments, visibleCommand, wilson } from '../scripts/token-eval/g5-draw.mjs';
-import { assertCheckersJudged, pairDiff } from '../scripts/token-eval/reader-sample.mjs';
+import { assertCheckersJudged, drawReader, pairDiff } from '../scripts/token-eval/reader-sample.mjs';
 import { listGrades, writeRegraded } from '../scripts/token-eval/regrade.mjs';
 import { g5 } from '../scripts/token-eval/z0-gates.mjs';
 import { cellKey } from '../scripts/token-eval/z0-records.mjs';
@@ -23,6 +23,14 @@ interface KeyPair { file: string; pairId: string; key: string; lessonId: string;
 const cells = (arm: string, verdicts: Verdict[], from = 0): Cell[] => verdicts.map((first, i) => ({ arm, position: from + i, first }));
 const many = (v: Verdict, k: number): Verdict[] => Array.from({ length: k }, () => v);
 const draw = (out: string, tasks: string, extra: string[] = []) => cli(['reader', '--out', out, '--tasks', tasks, '--seed', '7', ...extra]);
+const NO_DROPS = { lessons: [], tasks: [], supersedes: {} };
+const draw2 = (out: string, tasks: string) => {
+  try {
+    return { code: 0, stdout: drawReader(out, { tasksFile: tasks, seed: 7, n: 6, round: 2, drops: NO_DROPS }), stderr: '' };
+  } catch (err) {
+    return { code: 1, stdout: '', stderr: (err as Error).message };
+  }
+};
 const pairsOf = (out: string, round = 1): KeyPair[] => sealedKey(out, `reader-r${round}.key.json`).pairs;
 const labelsFor = (pairs: KeyPair[], wrong: (p: KeyPair) => boolean = () => false) => pairs.map((p) => `${p.file}\t${wrong(p) ? (p.verdict === 'pass' ? 'fail' : 'pass') : p.verdict}\t\n`).join('');
 const score = (out: string, text: string, extra: string[] = []) => {
@@ -291,7 +299,7 @@ describe('reader sample labels and scoring', () => {
 
     // The fixed checker turns every A1 verdict to pass, so round 1's labels of A1 pairs now disagree.
     writeRows(s.out, listGrades(s.out).map((e) => rowOf(e.grade, 'postfix', e.grade.arm === 'A1' ? { first: 'pass' } : {}, 'y')), 'postfix');
-    expect(draw(s.out, s.tasks, ['--round', '2', '--n', '6'])).toMatchObject({ code: 0 });
+    expect(draw2(s.out, s.tasks)).toMatchObject({ code: 0 });
     const r2 = pairsOf(s.out, 2);
     expect(r2.filter((p) => r1.some((q) => q.pairId === p.pairId))).toEqual([]);
     expect(r2.every((p) => p.verdict === 'pass')).toBe(true);
@@ -312,15 +320,15 @@ describe('reader sample labels and scoring', () => {
     expect(score(s.out, labelsFor(pairsOf(s.out), () => true))).toMatchObject({ code: 0 });
     const postfix = (id: string) => writeRows(s.out, listGrades(s.out).map((e) => rowOf(e.grade, 'postfix', {}, id)), 'postfix');
     postfix(before);
-    expect(draw(s.out, s.tasks, ['--round', '2', '--n', '6'])).toMatchObject({ code: 1, stderr: expect.stringContaining('no checker changed since reader round 1') });
+    expect(draw2(s.out, s.tasks)).toMatchObject({ code: 1, stderr: expect.stringContaining('no checker changed since reader round 1') });
     postfix(after);
-    expect(draw(s.out, s.tasks, ['--round', '2', '--n', '6'])).toMatchObject({ code: 0 });
+    expect(draw2(s.out, s.tasks)).toMatchObject({ code: 0 });
   });
 
   it('draws round K only after round K-1 failed and a checker changed since its draw; a scored round is final (27b, 166)', () => {
     const fresh = () => synthOut([...cells('A0', many('pass', 10)), ...cells('A1', many('fail', 10))]);
     const postfix = (out: string, sha: string) => writeRows(out, listGrades(out).map((e) => rowOf(e.grade, 'postfix', {}, sha)), 'postfix');
-    const next = (s: { out: string; tasks: string }, k: number) => draw(s.out, s.tasks, ['--round', String(k), '--n', '6']);
+    const next = (s: { out: string; tasks: string }, k: number) => (k === 2 ? draw2(s.out, s.tasks) : draw(s.out, s.tasks, ['--round', String(k), '--n', '6']));
     const allWrong = () => true;
 
     const passed = fresh();
@@ -388,13 +396,13 @@ describe('reader sample labels and scoring', () => {
     const odd = entries[3];
     // A second fix regraded one cell only: its later row wins, so that cell's verdict comes from another checker than the rest.
     writeRows(s.out, [...under('y'), rowOf(odd.grade, 'postfix', {}, 'z')], 'postfix');
-    for (const r of [cli(['grading', '--out', s.out]), draw(s.out, s.tasks, ['--round', '2', '--n', '6'])]) {
+    for (const r of [cli(['grading', '--out', s.out]), draw2(s.out, s.tasks)]) {
       expect(r).toMatchObject({ code: 1, stderr: expect.stringContaining('2 versions of the checker') });
       expect(r.stderr).toContain('f1-l1');
       expect(r.stderr).toContain(odd.key);
     }
     writeRows(s.out, under('z'), 'postfix');
-    expect(draw(s.out, s.tasks, ['--round', '2', '--n', '6'])).toMatchObject({ code: 0 });
+    expect(draw2(s.out, s.tasks)).toMatchObject({ code: 0 });
   });
 
   it('a flip that only a post-fix row holds drops its lesson (19)', () => {
