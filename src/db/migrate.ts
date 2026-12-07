@@ -25,8 +25,8 @@ import {
   rebuildTrigramIndex,
 } from './fts-index.js';
 import { REQUIRED_SCHEMA_OBJECTS } from './required-objects.js';
-import { CURRENT_SCHEMA_VERSION, MIGRATIONS } from './migrations/index.js';
-import type { MigrationContext } from './migrations/types.js';
+import { CURRENT_SCHEMA_VERSION, migrationChain } from './migrations/current.js';
+import type { Migration, MigrationContext } from './migrations/types.js';
 import { placeholders } from './sql.js';
 import { cachedStatement } from './statement-cache.js';
 import { IncompatibleBinaryError } from '../base/errors/store-open.js';
@@ -204,7 +204,7 @@ function migrateAndHeal(
   if (currentVersion > 0 && missingHealedTables(db).size > 0) {
     withWriteScope(db, 'heal_tables', () => ensureContinuityTables(db), { busyWaitMs });
   }
-  for (const migration of MIGRATIONS) {
+  for (const migration of migrationChain()) {
     if (migration.version <= currentVersion) continue;
     currentVersion = applyMigration(db, migration, at, busyWaitMs);
   }
@@ -218,7 +218,7 @@ function migrateAndHeal(
 /** Applies one migration under the write lock and returns the version the store is now at. */
 function applyMigration(
   db: DatabaseSyncLike,
-  migration: (typeof MIGRATIONS)[number],
+  migration: Migration,
   at: MigrationContext | undefined,
   busyWaitMs: number | undefined,
 ): number {
