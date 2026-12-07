@@ -4,7 +4,7 @@ param(
   [Parameter(Mandatory)][string]$Key,
   [Parameter(Mandatory)][string]$Toolchain,
   [Parameter(Mandatory)][string]$Folder,
-  [Parameter(Mandatory)][ValidateSet('regrade', 'reader-draw', 'stored-draw', 'reader-score', 'stored-score', 'grading')][string]$Call,
+  [Parameter(Mandatory)][ValidateSet('regrade', 'postfix', 'reader-draw', 'reader-draw-2', 'stored-draw', 'reader-score', 'reader-score-2', 'stored-score', 'grading')][string]$Call,
   [string]$BoxCheck = 'C:/z0-runs/s7/box-check.sh'
 )
 # Runs one z0-regrade.mjs call (G5, prereg 166) on a finished round 4 run folder, detached from the shell but waited on, in the env its runner used.
@@ -14,6 +14,9 @@ $POETRY = 'C:/z0-runs/r4/poetry-2.5.1'
 $GITBASH = 'C:/Program Files/Git/bin/bash.exe'
 $DEFAULT_BOX = 'C:/z0-runs/s7/box-check.sh'
 $DRAW_SEED = '20261110'
+$POOLED = 'C:/z0-runs/r4/g5r2/pooled-fail-r1.json'
+$DROPS = 'C:/z0-runs/r4/g5r2/drops.json'
+$DRAW_SEED_2 = '20261206'
 
 function Stop-Launch([string]$Message, [int]$Code = 1) { Write-Output $Message; exit $Code }
 function Quote-Arg([string]$Value) { if ($Value -match '[\s"]') { '"' + ($Value -replace '"', '\"') + '"' } else { $Value } }
@@ -76,6 +79,9 @@ $mode = switch ($Call) {
   'reader-score' { @('reader', '--out', $out, '--labels', "$out/g5/reader-r1/labels.tsv") }
   'stored-score' { @('stored', '--out', $out, '--labels', "$out/g5/stored/labels.tsv") }
   'grading' { @('grading', '--out', $out) }
+  'postfix' { @('regrade', '--out', $out, '--tasks', $tasks, '--post-fix', '--pooled-fail', $POOLED) + $(if ($Toolchain -eq 'python') { @('--poetry', $POETRY, '--pip-constraint', "$Root/pip-constraints.txt") } else { @() }) }
+  'reader-draw-2' { @('reader', '--out', $out, '--tasks', $tasks, '--seed', $DRAW_SEED_2, '--n', '5', '--round', '2', '--pooled-fail', $POOLED, '--drops', $DROPS) }
+  'reader-score-2' { @('reader', '--out', $out, '--round', '2', '--labels', "$out/g5/reader-r2/labels.tsv") }
 }
 $a = @($script) + $mode
 $log = "$Folder/g5-$Call"

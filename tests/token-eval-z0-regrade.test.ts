@@ -79,7 +79,7 @@ describe('z0-regrade regrade and grading', () => {
     expect(rowFor(c.out, 'a1').extraEnvKeys).toEqual([REGRADE_ONLY_KEY]);
   }, 300_000);
 
-  it('a checker crash is a flip with reason checker-error, never an error row; a post-fix pass records the new checker (4)', async () => {
+  it('a checker crash is a flip with reason checker-error, never an error row; a post-fix final check records the new checker (4)', async () => {
     const c = copyOut(shared);
     expect(await regrade(c, ['--cell', keyOf('a1')], { Z0_TOGGLE: 'regrade', Z0_TOGGLE_TO: '7' })).toMatchObject({ code: 0 });
     expect(rowFor(c.out, 'a1')).toMatchObject({ status: 'done', error: null });
@@ -88,20 +88,21 @@ describe('z0-regrade regrade and grading', () => {
     const swapped = copyOut(shared, (s) => {
       lessonOf(s, 'f1-l1').check = { script: join(CHECKS, 'crash-on-toggle.mjs'), args: [] };
     });
-    expect(await regrade(swapped, ['--post-fix', '--cell', keyOf('a1')], { Z0_TOGGLE: 'regrade' })).toMatchObject({ code: 0 });
-    const row = rowFor(swapped.out, 'a1', 'postfix');
+    expect(await regrade(swapped, ['--post-fix', '--cell', keyOf('t1')], { Z0_TOGGLE: 'regrade' })).toMatchObject({ code: 0 });
+    const row = rowFor(swapped.out, 't1', 'postfix');
     const sha = checkerIdentity({ checkPath: join(CHECKS, 'crash-on-toggle.mjs'), check: { script: join(CHECKS, 'crash-on-toggle.mjs'), args: [] } });
-    expect(row).toMatchObject({ status: 'done', pass: 'postfix' });
-    expect(row.checks[0]).toMatchObject({ regraded: 'error', second: 'error', flip: true, reason: 'checker-error', checkerSha: sha });
+    expect(row).toMatchObject({ status: 'done', pass: 'postfix', acceptance: null });
+    expect(row.checks[0]).toMatchObject({ which: 'first', ran: false, flip: false, checkerSha: sha });
+    expect(row.checks[1]).toMatchObject({ which: 'final', regraded: 'error', second: 'error', flip: true, reason: 'checker-error', checkerSha: sha });
   }, 300_000);
 
   it('a fix that changes only check.args is a fix: both post-fix runs agree, so no flip and the lesson stays (4b)', async () => {
     const fixed = copyOut(shared, (s) => {
       lessonOf(s, 'f1-l1').check = { script: join(CHECKS, 'toggle.mjs'), args: ['var=Z0_TOGGLE_TEST'] };
     });
-    expect(await regrade(fixed, ['--post-fix', '--cell', keyOf('a1')], { Z0_TOGGLE_TEST: 'regrade' })).toMatchObject({ code: 0 });
-    const [check] = rowFor(fixed.out, 'a1', 'postfix').checks;
-    expect(check).toMatchObject({ saved: 'pass', regraded: 'fail', second: 'fail', flip: false, reason: null });
+    expect(await regrade(fixed, ['--post-fix', '--cell', keyOf('t1')], { Z0_TOGGLE_TEST: 'regrade' })).toMatchObject({ code: 0 });
+    const check = rowFor(fixed.out, 't1', 'postfix').checks[1];
+    expect(check).toMatchObject({ which: 'final', saved: 'pass', regraded: 'fail', second: 'fail', flip: false, reason: null });
     const sha = createHash('sha256').update(readFileSync(join(CHECKS, 'toggle.mjs'))).digest('hex');
     expect(check.checkerSha).not.toBe(sha);
     // A repro pass has no fix to allow, so the same args change is checker-changed there.

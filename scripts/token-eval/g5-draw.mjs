@@ -2,11 +2,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sha256 } from './regrade.mjs';
+import { createHash } from 'node:crypto';
 import { READER_HIDDEN } from './workspace.mjs';
 import { ALL_ARMS } from './arms.mjs';
 
 const win = process.platform === 'win32';
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const Z95 = 1.959963984540054;
 // The memory tool, its homes and every instruction or memory file the reader diff hides: a command naming one is dropped.
 const HIDDEN_WORDS = ['hippo', 'memory/', 'claude-config', 'codex-home', ...READER_HIDDEN];
@@ -14,13 +15,23 @@ const HIDDEN_WORDS = ['hippo', 'memory/', 'claude-config', 'codex-home', ...READ
 export const FORBIDDEN = [...HIDDEN_WORDS, '.hippo', 'hippo-home', '[command hidden]', '[tool]'];
 export const isHiddenCommand = (command) => leakScan(command, HIDDEN_WORDS).length > 0;
 
-/** A command with its hidden segments cut out (R4), or null when no plain segment is left or the command does not parse. */
-export function visibleCommand(command) {
-  if (!isHiddenCommand(command)) return command;
-  const kept = (shellSegments(command) ?? []).filter((s) => s.text.trim() && !isHiddenCommand(s.text));
-  if (kept.length === 0) return null;
-  const glue = (s) => (s.before === '\n' ? '\n' : s.before === ';' ? '; ' : ` ${s.before} `);
-  return kept.map((s, i) => (i === 0 ? '' : glue(s)) + s.text.trim()).join('');
+const glue = (s) => (s.before === '\n' ? '\n' : s.before === ';' ? '; ' : ` ${s.before} `);
+function cutCommand(command, hidden) {
+  if (!hidden(command)) return command;
+  const kept = (shellSegments(command) ?? []).filter((s) => s.text.trim() && !hidden(s.text));
+  return kept.length ? kept.map((s, i) => (i === 0 ? '' : glue(s)) + s.text.trim()).join('') : null;
+}
+
+export const visibleCommand = (command) => cutCommand(command, isHiddenCommand);
+
+export const readerView = (commands, redact) => commands.map((c) => visibleCommand(redact(c))).filter((c) => c !== null);
+
+export const readerCommands = (commands, redact) => commands.map((c) => cutCommand(c, (t) => isHiddenCommand(redact(t)))).filter((c) => c !== null);
+
+export function sameReaderCut(commands, redact) {
+  const cut = readerCommands(commands, redact).map(redact);
+  const view = readerView(commands, redact);
+  return cut.length === view.length && cut.every((c, i) => c === view[i]);
 }
 
 /** Top-level `;`, `&&`, `||` and newline segments, each with the separator before it; quotes, parens and heredoc bodies stay whole. */
@@ -186,14 +197,27 @@ export function redactor(roots) {
   return (text) => text.replace(re, '<run>');
 }
 
+export const outRedactor = (outs, grades) => redactor([...new Set(outs.flatMap((out) => [out, ...grades.map((g) => path.join(out, 'runs', g.runName, g.arm, `seed${g.seed}`))]))]);
+
+const MODEL = /\b(?:Opus|Sonnet|Haiku|Fable)(?:\s+\d+(?:\.\d+)*)?\b|claude-(?:opus|sonnet|haiku|fable)-[\w.-]+/gi;
+export const MODEL_WORDS = ['opus', 'sonnet', 'haiku', 'fable'];
+const MODEL_WORD = new RegExp(`\\b(?:${MODEL_WORDS.join('|')})\\b`, 'gi');
+export const modelRedact = (text) => text.replace(MODEL, '[model]');
+
+export function blindRedactor(outs, grades) {
+  const paths = outRedactor(outs, grades);
+  return (text) => modelRedact(paths(text));
+}
+
 /** The forbidden strings a blinded text still holds, case-folded; slashes are compared in both directions. */
 export function leakScan(text, forbidden) {
   const folded = text.toLowerCase().replace(/\\/g, '/');
   return forbidden.filter((f) => folded.includes(f.toLowerCase().replace(/\\/g, '/')));
 }
 
-/** The forbidden strings, then the standalone arm and seed words, a blinded text still holds. */
-export const blindLeaks = (text, forbidden) => [...leakScan(text, forbidden), ...(text.match(ARM_WORD) ?? []), ...(text.match(SEED_WORD) ?? [])];
+export const blindLeaks = (text, forbidden, { models = false } = {}) => [
+  ...leakScan(text, forbidden), ...(text.match(ARM_WORD) ?? []), ...(text.match(SEED_WORD) ?? []), ...(models ? (text.match(MODEL_WORD) ?? []) : []),
+];
 
 /** A label TSV (`id<TAB>label<TAB>note`): BOM, CRLF, `#` lines and blank lines accepted; any other fault names its line. */
 export function parseLabels(text, ids, allowed) {

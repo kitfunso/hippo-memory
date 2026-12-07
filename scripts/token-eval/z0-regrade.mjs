@@ -1,26 +1,26 @@
 #!/usr/bin/env node
 /** Z0 G5 (prereg 166): regrade every saved check and test, then write the grading file z0-analyze.mjs reads.
- * Usage and readings: benchmarks/token-eval/README.md, "G5 regrade". Exit 0 on success, 1 on bad input or a refusal. */
+ * Usage and readings: benchmarks/token-eval/README.md, "G5 regrade". Exit 0 on success, 1 on bad input or a refusal, 4 when a post-fix withholds runs.regraded.jsonl. */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTasks } from './ab-run.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { parseZ0Records } from './z0-records.mjs';
-import { listGrades, runRegrade } from './regrade.mjs';
+import { POSTFIX_PASSES, listGrades, postfixRetry, runRegrade } from './regrade.mjs';
 import { flipsOf } from './g5-flips.mjs';
-import { assertCheckersJudged, drawReader, readerSummary, scoreReader } from './reader-sample.mjs';
+import { assertCheckersJudged, drawReader, pooledFail, readPinnedDrops, readerSummary, scoreReader } from './reader-sample.mjs';
 import { drawStored, scoreStored, storedSummary } from './stored-sample.mjs';
 
 const USAGE = [
-  'usage: z0-regrade.mjs regrade --out DIR --tasks FILE [--runs FILE] [--post-fix] [--cell KEY]... [--poetry DIR --pip-constraint FILE]',
-  '       z0-regrade.mjs reader --out DIR (--tasks FILE --seed N [--n N] [--round K] [--flip-errors] | [--round K] --labels FILE)',
+  'usage: z0-regrade.mjs regrade --out DIR --tasks FILE [--runs FILE] [--post-fix [--pooled-fail FILE]] [--cell KEY]... [--poetry DIR --pip-constraint FILE]',
+  '       z0-regrade.mjs reader --out DIR (--tasks FILE --seed N [--n N] [--round K] [--flip-errors] [--pooled-fail FILE] [--drops FILE] | [--round K] --labels FILE)',
   '       z0-regrade.mjs stored --out DIR (--tasks FILE --seed N [--n N] [--runs FILE] | --labels FILE)',
   '       z0-regrade.mjs grading --out DIR [--flip-errors]',
 ].join('\n');
 const MODES = {
-  regrade: { values: ['--out', '--tasks', '--runs', '--poetry', '--pip-constraint'], multi: ['--cell'], flags: ['--post-fix'], required: ['--out', '--tasks'] },
-  reader: { values: ['--out', '--tasks', '--seed', '--n', '--round', '--labels'], multi: [], flags: ['--flip-errors'], required: ['--out'] },
+  regrade: { values: ['--out', '--tasks', '--runs', '--poetry', '--pip-constraint', '--pooled-fail'], multi: ['--cell'], flags: ['--post-fix'], required: ['--out', '--tasks'] },
+  reader: { values: ['--out', '--tasks', '--seed', '--n', '--round', '--labels', '--pooled-fail', '--drops'], multi: [], flags: ['--flip-errors'], required: ['--out'] },
   stored: { values: ['--out', '--tasks', '--runs', '--seed', '--n', '--labels'], multi: [], flags: [], required: ['--out'] },
   grading: { values: ['--out'], multi: [], flags: ['--flip-errors'], required: ['--out'] },
 };
@@ -49,6 +49,7 @@ export function parseArgs(argv) {
   for (const f of spec.required) if (args[camel(f)] === undefined) throw new Error(`${mode} needs ${f}\n${USAGE}`);
   for (const f of ['--poetry', '--pip-constraint']) if (args[camel(f)] === '') throw new Error(`${mode}: ${f} needs a value`);
   if ((args.poetry === undefined) !== (args.pipConstraint === undefined)) throw new Error(`${mode}: --poetry and --pip-constraint go together; pass both or neither`);
+  if (mode === 'regrade' && args.pooledFail !== undefined && !args.postFix) throw new Error('regrade: --pooled-fail permits only a --post-fix pass');
   return args;
 }
 
@@ -96,11 +97,17 @@ function regradeMode(args, out, cwd, log) {
   const { records } = parseZ0Records(fs.readFileSync(runsFile, 'utf8'), runsFile);
   const pass = args.postFix ? 'postfix' : 'repro';
   // Passed in, since reader-sample.mjs imports regrade.mjs and the regrade must not import it back.
-  const assertCheckers = (pairs) => assertCheckersJudged(out, pairs);
-  const tally = runRegrade({ out, spec, records, runsFile, pass, cells: args.cell, baseEnv: process.env, log, assertCheckers, venv: venvInputs(args, cwd) });
+  const pooled = args.pooledFail !== undefined && pooledFail(path.resolve(cwd, args.pooledFail));
+  const assertCheckers = (pairs) => assertCheckersJudged(out, pairs, undefined, pooled);
+  const tally = runRegrade({ out, spec, records, runsFile, pass, cells: args.cell, baseEnv: process.env, log, assertCheckers, venv: venvInputs(args, cwd), aliases: [args.given] });
   const wrote = tally.regraded ? `; wrote ${tally.regraded}` : '';
-  return `${pass}: regraded ${tally.ran} cells (${tally.errors} with errors), skipped ${tally.skipped} done ones${wrote}\n`;
+  const line = `${pass}: regraded ${tally.ran} cells (${tally.errors} with errors), skipped ${tally.skipped} done ones${wrote}`;
+  if (tally.withheld === null) return `${line}\n`;
+  const r = postfixRetry(out, tally.ran);
+  throw new Withheld(`${line}\n${tally.withheld}\npass ${r.pass} of ${POSTFIX_PASSES}: ${r.errors} error cells, ${r.setup} at setup, ${tally.ran} rows this pass; retry: ${r.again ? 'yes' : 'no'}`);
 }
+
+class Withheld extends Error {}
 
 /** The grading file (166): E7's three fields, then `g5` with the regrade's own counts; no field holds an arm (R11). */
 export function buildGrading(out, { flipErrors = false } = {}) {
@@ -137,8 +144,13 @@ function sampleArgs(args, cwd, drawFlags) {
 
 function readerMode(args, out, cwd) {
   const round = count(args.round, '--round', 1) ?? 1;
-  const a = sampleArgs(args, cwd, ['--tasks', '--seed', '--n']);
-  return a.labels ? scoreReader(out, round, a.labels) : drawReader(out, { ...a, round, flipErrors: args.flipErrors === true, aliases: [args.given] });
+  const permits = ['--pooled-fail', '--drops'].filter((f) => args[camel(f)] !== undefined);
+  if (permits.length && round !== 2) throw new Error(`reader ${permits.join(' and ')} go only with --round 2`);
+  const a = sampleArgs(args, cwd, ['--tasks', '--seed', '--n', '--pooled-fail', '--drops']);
+  if (a.labels) return scoreReader(out, round, a.labels);
+  const at = (file) => (file === undefined ? undefined : path.resolve(cwd, file));
+  const second = round === 2 ? { drops: readPinnedDrops(at(args.drops)), pooled: args.pooledFail !== undefined && pooledFail(at(args.pooledFail)) } : {};
+  return drawReader(out, { ...a, round, flipErrors: args.flipErrors === true, aliases: [args.given], ...second });
 }
 
 function storedMode(args, out, cwd) {
@@ -171,7 +183,7 @@ export function runCli(argv, cwd = process.cwd()) {
     const stdout = withLock(out, () => RUN[args.mode]({ ...args, given }, out, cwd, (m) => notes.push(m)));
     return { code: 0, stdout, stderr: notes.map((n) => `${n}\n`).join('') };
   } catch (err) {
-    return { code: 1, stdout: '', stderr: [...notes, err.message].map((n) => `${n}\n`).join('') };
+    return { code: err instanceof Withheld ? 4 : 1, stdout: '', stderr: [...notes, err.message].map((n) => `${n}\n`).join('') };
   }
 }
 

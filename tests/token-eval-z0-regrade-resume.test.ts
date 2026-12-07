@@ -137,25 +137,25 @@ describe('z0-regrade resume, guards and post-fix', () => {
     expect(rowFor(stray.out, 'a1')).toMatchObject({ status: 'done' });
   }, 300_000);
 
-  // A repro pass plus a post-fix pass that runs every check twice: about three regrades, slow on a loaded Windows box.
   it('flippedLessons is the union of the repro and post-fix passes (19)', async () => {
     const c = copyOut(shared);
     expect(await regrade(c, [], { Z0_TOGGLE: 'regrade' })).toMatchObject({ code: 0 });
     expect(await regrade(c, ['--post-fix'])).toMatchObject({ code: 0, stdout: expect.stringContaining('wrote ') });
     expect(rowsOf(c.out, 'postfix').flatMap((r) => r.checks).filter((x) => x.flip)).toEqual([]);
-    expect(rowFor(c.out, 'a1', 'postfix').checks[0]).toMatchObject({ regraded: 'pass', second: 'pass' });
+    expect(rowFor(c.out, 'a1', 'postfix').checks[0]).toMatchObject({ regraded: 'pass', ran: false });
     expect(await grading(c.out)).toMatchObject({ code: 0 });
     expect(readGrading(c.out)).toMatchObject({ flippedLessons: ['f1-l1'], g5: { pass: 'postfix' } });
   }, 600_000);
 
-  it('under --post-fix, a checker that did not change flips when its verdict differs from the saved one (R2)', async () => {
+  it('under --post-fix, a checker that did not change does not run again: its saved verdicts are copied and cannot flip (claim 2)', async () => {
     const c = copyOut(shared);
     const older = [join(c.out, 'grading.json'), join(c.out, 'runs.regraded.jsonl')];
     for (const f of older) writeFileSync(f, 'from an older pass\n');
-    expect(await regrade(c, ['--post-fix', '--cell', keyOf('a1')], { Z0_TOGGLE: 'regrade' })).toMatchObject({ code: 0 });
+    expect(await regrade(c, ['--post-fix', '--cell', keyOf('t1')], { Z0_TOGGLE: 'regrade' })).toMatchObject({ code: 0 });
     // A pass that starts removes an older pass's outputs, and a --cell pass writes neither again.
     expect(older.map((f) => existsSync(f))).toEqual([false, false]);
-    expect(rowFor(c.out, 'a1', 'postfix').checks[0]).toMatchObject({ saved: 'pass', regraded: 'fail', second: 'fail', flip: true, reason: 'verdict' });
+    expect(rowFor(c.out, 't1', 'postfix')).toMatchObject({ status: 'done', acceptance: null });
+    expect(rowFor(c.out, 't1', 'postfix').checks.map((x) => [x.which, x.saved, x.regraded, x.ran, x.flip])).toEqual([['first', 'pass', 'pass', false, false], ['final', 'pass', 'pass', false, false]]);
   }, 300_000);
 
   it('a flip that a re-run of its cell does not repeat still drops the lesson (R7)', async () => {
@@ -193,7 +193,7 @@ describe('z0-regrade resume, guards and post-fix', () => {
     expect(again.stderr).toContain(`no grade.json for 1 valid cells in runs.jsonl: ${keyOf('a2')}`);
   }, 300_000);
 
-  it('runs.regraded.jsonl takes new verdicts, recomputes resolved and chain.followed, keeps acceptancePassed, and shares the blind key (19, 20, R3)', async () => {
+  it('runs.regraded.jsonl takes new final verdicts, recomputes resolved, keeps first verdicts and acceptancePassed, and shares the blind key (19, 20, R3)', async () => {
     const c = copyOut(shared);
     const env = { Z0_TOGGLE: 'regrade', Z0_TOGGLE_TEST: 'regrade' };
     expect(await regrade(c, [], env)).toMatchObject({ code: 0 });
@@ -209,13 +209,11 @@ describe('z0-regrade resume, guards and post-fix', () => {
     expect(() => parseZ0Records(readFileSync(file, 'utf8'), file)).not.toThrow();
     const [before, after] = [records(join(c.out, 'runs.jsonl')), records(file)];
     const pick = (rs: ReturnType<typeof records>, id: string) => rs.find((r) => r.taskId === id);
-    expect(pick(before, 'a1')).toMatchObject({ acceptancePassed: true, resolved: true, lessons: [{ first: 'pass', final: 'pass' }], chain: { shown: true, followed: true } });
-    expect(pick(after, 'a1')).toMatchObject({ acceptancePassed: true, resolved: false, lessons: [{ first: 'fail', final: 'fail' }], chain: { shown: true, followed: false } });
-    expect(rowFor(c.out, 'a1', 'postfix').acceptance).toMatchObject({ saved: true, regraded: false, flip: true });
-    // A changed checker's verdict that differs from the saved one is the fix working; only its two runs disagreeing flip.
-    expect(rowFor(c.out, 'a1', 'postfix').checks[0]).toMatchObject({ saved: 'pass', regraded: 'fail', second: 'fail', flip: false });
-    expect(pick(after, 'a4').lessons[0]).toMatchObject({ first: 'pass', staleFollow: false });
-    expect(pick(after, 'n1')).toEqual(pick(before, 'n1'));
+    expect(pick(before, 't1').lessons[0]).toMatchObject({ final: 'pass' });
+    expect(pick(after, 't1')).toMatchObject({ acceptancePassed: pick(before, 't1').acceptancePassed, resolved: false, lessons: [{ first: pick(before, 't1').lessons[0].first, final: 'fail' }] });
+    expect(rowFor(c.out, 't1', 'postfix').acceptance).toBeNull();
+    expect(rowFor(c.out, 't1', 'postfix').checks[1]).toMatchObject({ which: 'final', saved: 'pass', regraded: 'fail', second: 'fail', flip: false, ran: true });
+    for (const id of ['a1', 'a4', 'n1']) expect(pick(after, id)).toEqual(pick(before, id));
     expect(after).toHaveLength(before.length);
 
     // The analyzer's default key path is beside the first --runs file, so both files find the same key.

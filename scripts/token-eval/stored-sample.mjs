@@ -5,8 +5,8 @@ import { readSealed, writeFileAtomic } from './atomic-write.mjs';
 import { holds } from './leaks.mjs';
 import { cellKey, isBool, isInvalid, isLeak, parseZ0Records } from './z0-records.mjs';
 import { listGrades } from './regrade.mjs';
-import { FORBIDDEN, blindLeaks, fenced, fillStrata, kappa, labelsTemplate, parseLabels, seededOrder, wilson } from './g5-draw.mjs';
-import { fileIds, forbiddenFor, outRedactor, taskText } from './reader-sample.mjs';
+import { FORBIDDEN, blindLeaks, fenced, fillStrata, kappa, labelsTemplate, outRedactor, parseLabels, seededOrder, wilson } from './g5-draw.mjs';
+import { fileIds, forbiddenFor, taskText } from './reader-sample.mjs';
 
 const CUT = /\[cut at \d+ chars\]\n?$/;
 // Config parts would name the tool or its settings outright, so they never reach the reader.
