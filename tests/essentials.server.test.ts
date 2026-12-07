@@ -147,7 +147,9 @@ describe('the MCP tools', () => {
   it('remembers, recalls and builds context through the tools', async () => {
     expect(await tool('hippo_remember', { text: MCP_FACT })).toContain('mem_');
     expect(await tool('hippo_recall', { query: 'tessaline cache' })).toContain(MCP_FACT);
-    expect(await tool('hippo_context', { budget: 2000 })).toMatch(/memories/);
-    expect(await tool('hippo_status', {})).not.toBe('');
+    expect(await tool('hippo_context', { budget: 2000 })).toContain(MCP_FACT);
+    const status = await tool('hippo_status', {});
+    expect(status).toMatch(/^Memories: [1-9]\d* \(\d+ pinned, 0 errors\)$/m);
+    expect(status).toMatch(/^Open conflicts: 0$/m);
   });
 });
