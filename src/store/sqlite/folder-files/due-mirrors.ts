@@ -1,7 +1,6 @@
 // Mirrors rewritten after the job that changed their rows. Each row's meta mark commits with the
 // row, so a crash before the rewrite leaves the mark, and the store's next open rewrites that
 // mirror.
-import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import {
   closeHippoDb,
@@ -12,6 +11,7 @@ import {
 import { oncePerStore, type OpenAt } from '../../../db/connect.js';
 import { grantFor } from '../runtime/grant.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
+import { generateId } from '../../../base/memory/entry.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { deferMirrorWrite, writeMarkdownMirrors } from './mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
@@ -40,7 +40,7 @@ export function markMirrorsDue(db: DatabaseSyncLike, ids: readonly string[]): vo
     db,
     `INSERT INTO meta (key, value) SELECT ? || value, ? FROM json_each(?) WHERE true
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(DUE, randomUUID(), JSON.stringify(ids));
+  ).run(DUE, generateId('due'), JSON.stringify(ids));
 }
 
 /** Rewrites the due mirrors once the current job is done, on a connection of its own. */

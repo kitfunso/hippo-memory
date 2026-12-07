@@ -88,6 +88,7 @@ describe('detectChurnStale candidate read', () => {
         { root: NO_REFS_REPO, git: processGit },
         {
           tenantId: 'default',
+          now: Date.now(),
           projectName: 'proj',
           legacyName,
           dryRun: true,
@@ -115,6 +116,7 @@ describe('detectChurnStale candidate read', () => {
         { root: NO_REFS_REPO, git: processGit },
         {
           tenantId: 'default',
+          now: Date.now(),
           projectName: 'proj',
         },
       ),
