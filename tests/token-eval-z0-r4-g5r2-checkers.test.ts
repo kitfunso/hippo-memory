@@ -5,7 +5,7 @@ import { appendFileSync, copyFileSync, cpSync, mkdtempSync, readFileSync, readdi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMMAND_FILES, COMMAND_FOLDERS, IMPORT_LINE, MODULE_FILES, applyCheckers, runCli as applyCli, treeDiff } from '../scripts/token-eval/g5r2/apply-checkers.mjs';
+import { COMMAND_FILES, COMMAND_FOLDERS, IMPORT_LINE, LIBS_FILE, MODULE_FILES, applyCheckers, bearsLibsText, runCli as applyCli, treeDiff } from '../scripts/token-eval/g5r2/apply-checkers.mjs';
 import { DEFAULT_FIXTURES, DEFAULT_LESSONS, count3, judge, runCli as count3Cli } from '../scripts/token-eval/g5r2/count3.mjs';
 import { MANIFEST, manifestText } from '../scripts/token-eval/z0-pins-check.mjs';
 
@@ -101,6 +101,7 @@ describe('command-view exits 2, never 1, on what it cannot read', () => {
   const probeDir = () => {
     const dir = fresh('probe-');
     for (const m of MODULE_FILES) copyFileSync(join(MODULES, m), join(dir, m));
+    writeFileSync(join(dir, LIBS_FILE), bearsLibsText(dir));
     writeFileSync(join(dir, 'probe.mjs'), [
       'import "./command-view.mjs";',
       'import fs from "node:fs";',

@@ -42,6 +42,13 @@ export const COMMAND_FOLDERS = [...new Set(COMMAND_FILES.map((f) => path.posix.d
 export const MODULE_FILES = ["command-view.mjs", "bears.mjs", "unwrap.mjs"];
 export const IMPORT_LINE = 'import "./command-view.mjs";';
 const MODULE_SOURCE = fileURLToPath(new URL("./checker/", import.meta.url));
+export const LIBS_FILE = "bears-libs.mjs";
+const LIB_NAMES = [...new Set([...fs.readFileSync(path.join(MODULE_SOURCE, "bears.mjs"), "utf8").matchAll(/\[\s*"(\.\/[\w.-]+\.mjs)"/g)].map((m) => m[1]))].sort();
+
+export function bearsLibsText(folderDir) {
+  const libs = LIB_NAMES.filter((l) => fs.existsSync(path.join(folderDir, l)));
+  return ["export const LIBS = {", ...libs.map((l) => `  ${JSON.stringify(l)}: () => import(${JSON.stringify(l)}),`), "};", ""].join("\n");
+}
 
 const EDITS = [
   {
@@ -127,6 +134,7 @@ export function applyCheckers(from, to) {
   }
   for (const folder of COMMAND_FOLDERS) {
     for (const m of MODULE_FILES) fs.copyFileSync(path.join(MODULE_SOURCE, m), path.join(to, folder, m), fs.constants.COPYFILE_EXCL);
+    fs.writeFileSync(path.join(to, folder, LIBS_FILE), bearsLibsText(path.join(from, folder)), { flag: "wx" });
   }
   fs.writeFileSync(path.join(to, MANIFEST), manifestText(to));
 }
@@ -137,7 +145,10 @@ function expectedTree(freeze8Dir) {
     expected.set(file, isChanged(file) ? sha256(fixedText(file, fs.readFileSync(path.join(freeze8Dir, file), "utf8"))) : hash);
   }
   const modules = moduleSha256();
-  for (const folder of COMMAND_FOLDERS) for (const m of MODULE_FILES) expected.set(`${folder}/${m}`, modules[m]);
+  for (const folder of COMMAND_FOLDERS) {
+    for (const m of MODULE_FILES) expected.set(`${folder}/${m}`, modules[m]);
+    expected.set(`${folder}/${LIBS_FILE}`, sha256(bearsLibsText(path.join(freeze8Dir, folder))));
+  }
   return expected;
 }
 

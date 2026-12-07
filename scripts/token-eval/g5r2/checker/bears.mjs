@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { LIBS } from "./bears-libs.mjs";
 
 const BS = String.fromCharCode(92);
 
@@ -364,7 +365,8 @@ export const BEARS_LESSONS = Object.keys(ROWS);
 async function load(id) {
   try {
     const [lib, row] = ROWS[id];
-    return { [id]: row(lib === null ? {} : await import(lib)) };
+    if (lib !== null && !Object.hasOwn(LIBS, lib)) throw new Error(`${lib} is not in this checker folder`);
+    return { [id]: row(lib === null ? {} : await LIBS[lib]()) };
   } catch (e) {
     console.error(`bears: ${id}: ${e.message}`);
     process.exit(2);
