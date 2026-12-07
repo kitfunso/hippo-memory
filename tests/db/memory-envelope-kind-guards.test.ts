@@ -11,7 +11,7 @@ import { initStore } from '../../src/store/sqlite/fixtures.js';
 import { both, forAll, pick } from '../_helpers/property.js';
 
 describe('memory envelope: kind column, delete and update guards, raw_archive, round-trip', () => {
-  it('getCurrentSchemaVersion matches the constant in src/db/migrations/index.ts', () => {
+  it('getCurrentSchemaVersion matches the constant in src/db/migrations/current.ts', () => {
     expect(getCurrentSchemaVersion()).toBe(LATEST_SCHEMA_VERSION);
   });
 
