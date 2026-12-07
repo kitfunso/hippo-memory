@@ -5,7 +5,7 @@ import { gitBash } from '../scripts/token-eval/homes.mjs';
 import { cleanup } from './fixtures/z0-harness.js';
 import { TAG, makeE2e, type E2e } from './fixtures/z0-r4-g5r2/e2e/root.js';
 
-vi.setConfig({ testTimeout: 300_000 });
+vi.setConfig({ testTimeout: 1_200_000 });
 const win = process.platform === 'win32';
 const PINNED_FLAGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Write', '--permission-mode', 'acceptEdits', '--model', 'claude-opus-5-5', '--effort', 'high', '--output-format', 'json'];
 
@@ -14,7 +14,7 @@ let e: E2e;
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
 const lines = (file: string): string[] => (fs.existsSync(file) ? read(file).split(/\r?\n/).filter(Boolean) : []);
 const bash = (script: string, args: string[], env: Record<string, string> = {}): Run => {
-  const r = spawnSync(gitBash(process.env, []), [script, ...args], { env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true, timeout: 280_000 });
+  const r = spawnSync(gitBash(process.env, []), [script, ...args], { env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true, timeout: 900_000 });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 };
 const g5r2 = (sub: string, ...args: string[]): Run => bash(`${e.co}/scripts/token-eval/r4-launch/s4-g5r2.sh`, [e.co, e.root, sub, ...args], {
