@@ -5,17 +5,22 @@ import { seedRows } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { forAll, int } from '../_helpers/property.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('recall on a broken full-text index', () => {
   it('finds rows by LIKE and warns at least once in every hundred failed searches, however many run', async () => {
+    vi.stubEnv('HIPPO_LOG', 'warn');
+    vi.stubEnv('HIPPO_LOG_FORMAT', undefined);
     const db = openHippoDb(makeRoot('fts-broken'));
     const lines: string[] = [];
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
       lines.push(String(chunk));
       return true;
     });
-    const warnings = (): number => lines.filter((line) => line.includes('FTS search failed')).length;
+    const warnings = (): number => lines.filter((line) => line.startsWith('[hippo] warn: FTS search failed')).length;
     try {
       seedRows(db, [{ content: 'the deploy key sits in the vault' }]);
       db.exec('DROP TABLE memories_fts');
