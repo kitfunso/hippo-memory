@@ -10,6 +10,7 @@ import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import type { HippoStore } from '../../src/base/ports/store.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
+import { forAll, pick } from '../_helpers/property.js';
 import {
   adminActor,
   autoShareToGlobal,
@@ -379,6 +380,63 @@ describe('a shared store and the operator global store', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('No global store found');
     expect(fs.existsSync(noGlobal)).toBe(false);
+  });
+});
+
+describe('a quarantined row and the operator global store', () => {
+  it('share, auto-share and promote copy no quarantined row to the global store, whatever scope held it', async () => {
+    initTestStore(getGlobalRoot());
+    const store = plainStore();
+    const ctx = apiCtx(store, 'default');
+    const answer = (call: Promise<{ readonly kind: string }>) =>
+      call.then(
+        (r) => r.kind,
+        (e: Error) => e.message,
+      );
+    const heldFrom = pick(['team:ops', 'slack:private:C1', 'github:private:acme/app', 'Slack:Private:C2']);
+    let run = 0;
+    await forAll(0x8484, 3, heldFrom, async (drawn) => {
+      const seen = [];
+      const expected = [];
+      const held: string[] = [];
+      const open: string[] = [];
+      for (const original of [null, drawn]) {
+        const train = run++;
+        const text = (what: string) => `gotcha: release train ${train} is ${what}, check the smoke suite first`;
+        const tagged = { pinned: true, tags: ['error', 'gotcha'] };
+        const row = createMemory(text('held'), { ...tagged, scope: `quarantine:private:${original ?? 'unscoped'}` });
+        writeEntry(store, row);
+        writeEntry(store, createMemory(text('open'), { ...tagged, scope: original }));
+        held.push(text('held'));
+        open.push(text('open'));
+        const id = parseMemoryId(row.id);
+        seen.push({
+          original,
+          share: [
+            await answer(shareToGlobal(ctx, id, { force: false })),
+            await answer(shareToGlobal(ctx, id, { force: true })),
+          ],
+          promote: await promote(ctx, row.id).then(
+            () => 'promoted',
+            (e: Error) => e.message,
+          ),
+        });
+        const why = `it is quarantined pending review. Approve it first via 'hippo quarantine approve ${row.id}'.`;
+        expected.push({
+          original,
+          share: [`Refusing to share ${row.id}: ${why}`, `Refusing to share ${row.id}: ${why}`],
+          promote: `Refusing to promote ${row.id}: ${why}`,
+        });
+      }
+      const ours = (texts: ReadonlyArray<string>) => texts.filter((t) => held.includes(t) || open.includes(t)).sort();
+      const autoShared = await autoShareToGlobal(ctx, { minScore: 0, dryRun: false });
+      seen.push({
+        autoShared: ours(autoShared.map((e) => e.content)),
+        inGlobal: ours(loadAllEntries(getGlobalRoot(), 'default').map((e) => e.content)),
+      });
+      expected.push({ autoShared: [...open].sort(), inGlobal: [...open].sort() });
+      expect(seen).toEqual(expected);
+    });
   });
 });
 

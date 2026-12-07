@@ -18,6 +18,8 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { loadAllPhysicsState } from '../../src/db/physics-state.js';
 import { OTHER_STORE_MARKER, type PhysicsParticle } from '../../src/entry/store-kit.js';
 import type { StoreWith } from '../../src/base/ports/store.js';
+import { tryEmbedLock } from '../../src/store/sqlite/vectors/embed-lock.js';
+import { upsertVectors } from '../../src/db/vector-store.js';
 
 // The vector groups an add-on store keeps so its embeds go through vectorWrites.
 const VECTOR_GROUPS = ['vectors', 'vectorWrites'] as const;
@@ -374,4 +376,56 @@ describe('embedMemory with a store', () => {
       });
     },
   );
+});
+
+describe('an embed run beside another hippo process on one folder', () => {
+  it('keeps the vector another process saves under the folder lock while this one rebuilds or backfills', async () => {
+    const model = embeddingIndexIdentity('fake-a');
+    await forAll(0x9898, 2, int(1, 30), async (rows) => {
+      const seen: string[] = [];
+      for (const run of ['rebuild', 'backfill'] as const) {
+        const root = makeRoot('embed-beside');
+        const own = Array.from({ length: rows }, (_, i) =>
+          createMemory(`own row ${i} of a ${run}`, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+        );
+        writeEntriesTogether(root, own);
+        if (run === 'rebuild') await embedAll(localIndex(root), undefined, provider('fake-old'));
+        const other = createMemory(`the other process remembered this during a ${run}`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+        });
+        const saveOther = (): boolean => {
+          const lock = tryEmbedLock(root);
+          if (lock === null) return false;
+          const db = openHippoDb(root);
+          try {
+            upsertVectors(db, [[other.id, hashedVector(`fake-a ${other.content}`)]], model);
+          } finally {
+            closeHippoDb(db);
+            lock.release();
+          }
+          return true;
+        };
+        const tries: boolean[] = [];
+        const racing = provider('fake-a', async (texts) => {
+          if (tries.length === 0) {
+            writeEntriesTogether(root, [other]);
+            tries.push(saveOther());
+          }
+          return vectorsFor('fake-a', texts);
+        });
+        await embedAll(localIndex(root), undefined, racing);
+        if (tries[0] === false) saveOther();
+        const kept = await sqliteStore(root).vectors.stored(
+          'vectors',
+          [...own, other].map((e) => e.id),
+        );
+        const ownKept = own.filter((e) => kept.has(e.id)).length;
+        seen.push(`${run}: own ${ownKept} of ${rows}, other ${kept.has(other.id) ? 'kept' : 'lost'}`);
+      }
+      expect(seen).toEqual([
+        `rebuild: own ${rows} of ${rows}, other kept`,
+        `backfill: own ${rows} of ${rows}, other kept`,
+      ]);
+    });
+  });
 });

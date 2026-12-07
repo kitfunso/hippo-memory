@@ -867,7 +867,9 @@
         "#323",
         "CHANGELOG 1.52.9 Fixed: Learning, import, capture and sharing no longer skip a changed value as a copy of the old one; only tool-failure capture still does, on purpose."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/import-cli.test.ts",
+      "plant": "tests/property/plants/D-0082.patch"
     },
     {
       "id": "D-0083",
@@ -877,7 +879,9 @@
         "#289",
         "CHANGELOG 1.52.7 Fixed: Decisions, incidents, policies and the other objects no longer fade faster than ordinary memories."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/writers-configured-half-life.process.test.ts",
+      "plant": "tests/property/plants/D-0083.patch"
     },
     {
       "id": "D-0084",
@@ -887,7 +891,9 @@
         "#251",
         "CHANGELOG 1.50.0 Security: A quarantined row can no longer be shared to the global store"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/shared-store-origin.test.ts",
+      "plant": "tests/property/plants/D-0084.patch"
     },
     {
       "id": "D-0085",
@@ -916,19 +922,25 @@
         "687abc366",
         "CHANGELOG 1.46.0 Security: A member key can no longer read a private scope by naming it."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/recall-named-scope.test.ts",
+      "plant": "tests/property/plants/D-0087.patch"
     },
     {
       "id": "D-0088",
       "behaviour": "A recall no longer writes back the copy it read.",
       "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: A recall no longer writes back the copy it read."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/recall-strengthen-live-row.test.ts",
+      "plant": "tests/property/plants/D-0088.patch"
     },
     {
       "id": "D-0089",
       "behaviour": "HTTP recall skips superseded memories.",
       "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: HTTP recall skips superseded memories."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/recall-superseded-window.test.ts",
+      "plant": "tests/property/plants/D-0089.patch"
     },
     {
       "id": "D-0090",
@@ -946,7 +958,9 @@
       "id": "D-0091",
       "behaviour": "`hippo sleep --dry-run` writes nothing.",
       "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: `hippo sleep --dry-run` writes nothing."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/cli/sleep-dry-run-writes-nothing.test.ts",
+      "plant": "tests/property/plants/D-0091.patch"
     },
     {
       "id": "D-0092",
@@ -956,13 +970,17 @@
         "#225",
         "CHANGELOG 1.45.0 Fixed: Sleep never builds a new memory from a superseded one."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0092.patch"
     },
     {
       "id": "D-0093",
       "behaviour": "Sleep no longer gets stuck on a decayed raw memory.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: Sleep no longer gets stuck on a decayed raw memory."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0093.patch"
     },
     {
       "id": "D-0094",
@@ -980,13 +998,17 @@
         "#225",
         "CHANGELOG 1.45.0 Fixed: Sleep's final write no longer undoes changes made while it ran."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0095.patch"
     },
     {
       "id": "D-0096",
       "behaviour": "`sleep --dry-run` previews every delete.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: `sleep --dry-run` previews every delete."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0096.patch"
     },
     {
       "id": "D-0097",
@@ -1004,7 +1026,9 @@
         "#221",
         "CHANGELOG 1.45.0 Fixed: Two hippo processes no longer lose each other's embeddings."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/embed-writes-through-store.test.ts",
+      "plant": "tests/property/plants/D-0098.patch"
     },
     {
       "id": "D-0099",
@@ -1014,7 +1038,9 @@
         "#221",
         "CHANGELOG 1.45.0 Fixed: A failed mirror write no longer reports a saved change as failed."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0099.patch"
     },
     {
       "id": "D-0100",

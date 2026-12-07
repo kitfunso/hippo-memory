@@ -226,3 +226,38 @@ describe('mirror files are replaced whole', () => {
     expect(fs.readdirSync(layerDir(root, entry.layer)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 });
+
+describe('a saved change whose mirror cannot be written', () => {
+  it('is reported as done and kept, whichever writer saved it and whichever layer blocks its mirror', async () => {
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic];
+    const cases = [
+      ['writeEntry', 'own layer'],
+      ['writeEntry', 'other layer'],
+      ['batchWriteAndDelete', 'other layer'],
+    ] as const;
+    await forAll(0x9999, 2, both(pick(layers), int(0, 9)), async ([layer, n]) => {
+      const seen: Record<string, string[]> = {};
+      for (const [writer, where] of cases) {
+        const entry = createMemory(`saved change ${n} by ${writer} in ${where}`, { layer });
+        blockMarkdownMirror(entry.id, where === 'own layer' ? layer : layers[(layers.indexOf(layer) + 1) % 3]!);
+        const write =
+          writer === 'writeEntry'
+            ? () => writeEntry(root, entry)
+            : () => batchWriteAndDeleteInFolder(root, [entry], []);
+        const reported = await Promise.resolve()
+          .then(write)
+          .then(() => 'done', String);
+        const stored = readEntry(root, entry.id)?.content === entry.content ? 'stored' : 'missing';
+        const removed = await Promise.resolve()
+          .then(() => deleteEntry(root, entry.id))
+          .then((gone) => (gone ? 'deleted' : 'kept'), String);
+        seen[`${writer} ${where}`] = [reported, stored, removed];
+      }
+      expect(seen).toEqual({
+        'writeEntry own layer': ['done', 'stored', 'deleted'],
+        'writeEntry other layer': ['done', 'stored', 'deleted'],
+        'batchWriteAndDelete other layer': ['done', 'stored', 'deleted'],
+      });
+    });
+  });
+});
