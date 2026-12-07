@@ -1,0 +1,10 @@
+diff --git a/src/base/util/thread-reply.ts b/src/base/util/thread-reply.ts
+index f9d7e0646..d9b5dd22f 100644
+--- a/src/base/util/thread-reply.ts
++++ b/src/base/util/thread-reply.ts
+@@ -44,5 +44,4 @@ export function postReply<R, F>(
+       );
+     }
+   }
+-  end();
+ }

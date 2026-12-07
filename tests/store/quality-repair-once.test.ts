@@ -18,6 +18,7 @@ import {
   loadAllEntries,
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 const CUT = 'Found local migration files to be';
 const DOUBTFUL = 'When CI fails we retry once';
@@ -121,6 +122,26 @@ describe('repairQualityOnce', () => {
 
     seed(root, BOLD_CUT);
     expect(await repairQualityOnce(storeFilesOf(root), 'default')).toBeNull();
+  });
+
+  it('sets aside each unpinned cut row once on a store an older gate or no gate marked', async () => {
+    const CLEAN =
+      'Keep test schema setup outside production migrations because production applies every sorted migration.';
+    const rows = arr(both(pick([CUT, BOLD_CUT, ASIDE_CUT, DOUBTFUL, CLEAN]), pick([false, true])), 1, 4);
+    await forAll(0x3503, 8, both(rows, pick([false, true])), async ([seeded, olderGate]) => {
+      const store = makeRoot('quality-once-prop');
+      const cut = seeded
+        .map(([content, pinned]) => ({ entry: seed(store, content, { pinned }), content, pinned }))
+        .filter(({ content, pinned }) => !pinned && [CUT, BOLD_CUT, ASIDE_CUT].includes(content))
+        .map(({ entry }) => entry.id);
+      if (olderGate) markOldGate(store);
+      const first = await repairQualityOnce(storeFilesOf(store), 'default');
+      const second = await repairQualityOnce(storeFilesOf(store), 'default');
+      expect({ setAside: first && [...first.appliedIds].sort(), second }).toEqual({
+        setAside: cut.sort(),
+        second: null,
+      });
+    });
   });
 
   // The failed repair waits out the 5 s lock wait on the held write lock, which is the default test limit.

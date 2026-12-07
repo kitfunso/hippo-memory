@@ -11,6 +11,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
+import { arr, both, forAll, int, map, pick } from '../_helpers/property.js';
 
 // Each query shares no character pair with `other`, so only `fact` may come back.
 const CASES = [
@@ -81,6 +82,38 @@ describe('other scripts, through the api', () => {
     await remember(ctx, { content: c.other });
     const { results } = await retrieve(ctx, { query: c.query, window: { limit: 5 } });
     expect(results.map((r) => r.content)).toEqual([c.fact]);
+  });
+});
+
+const SCRIPT_WORDS: readonly { readonly join: string; readonly words: readonly string[] }[] = [
+  { join: ' ', words: ['сервер', 'база', 'данных', 'ночью', 'заказы'] },
+  { join: ' ', words: ['διακομιστής', 'νύχτα', 'βάση', 'δεδομένων', 'παραγγελίες'] },
+  { join: ' ', words: ['الخادم', 'ليلة', 'قاعدة', 'البيانات', 'الطلبات'] },
+  { join: ' ', words: ['השרת', 'בלילה', 'מסד', 'הנתונים', 'הזמנות'] },
+  { join: ' ', words: ['सर्वर', 'रात', 'डेटाबेस', 'ऑर्डर', 'चालू'] },
+  { join: ' ', words: ['café', 'naïve', 'façade', 'über', 'señor'] },
+  { join: '', words: ['数据库', '连接池', '部署', '迁移脚本', '服务器'] },
+  { join: '', words: ['データベース', '接続', 'プール', 'サイズ', '設定'] },
+  { join: ' ', words: ['데이터베이스', '연결', '크기는', '설정', '배포'] },
+];
+const ENGLISH_OTHERS = ['the deploy runs at noon', 'postgres vacuum runs every night', 'the cache warms on boot'];
+
+describe('words of any script, through the api', () => {
+  it('one word of a memory in any script finds that memory and no English one', async () => {
+    const memory = map(
+      both(pick(SCRIPT_WORDS), both(arr(int(0, 4), 1, 4), both(int(0, 3), pick(ENGLISH_OTHERS)))),
+      ([{ join, words }, [picks, [at, other]]]) => {
+        const chosen = picks.map((i) => words[i]!);
+        return { fact: chosen.join(join), query: chosen[at % chosen.length]!, other };
+      },
+    );
+    await forAll(0x3603, 10, memory, async ({ fact, query, other }) => {
+      const ctx = apiHome();
+      await remember(ctx, { content: fact });
+      await remember(ctx, { content: other });
+      const { results } = await retrieve(ctx, { query, window: { limit: 5 } });
+      expect(results.map((r) => r.content)).toEqual([fact]);
+    });
   });
 });
 

@@ -225,12 +225,102 @@
     "build": "none"
   },
   {
+    "id": "D-0026",
+    "patch": "tests/property/plants/D-0026.patch",
+    "files": ["src/api/memories/remember.ts", "src/surface/connectors/github/transform.ts"],
+    "owner": "tests/api/member-instruction-frame.test.ts",
+    "assertion": "is held for review: a member's flagged write, and any GitHub item from an outside author",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0027",
+    "patch": "tests/property/plants/D-0027.patch",
+    "files": ["src/api/memories/promote.ts"],
+    "owner": "tests/api/member-instruction-frame.test.ts",
+    "assertion": "holds a member's supersede whose new text or tag holds an instruction, and retires the old row",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0028",
+    "patch": "tests/property/plants/D-0028.patch",
+    "files": ["src/store/sqlite/runtime/worker-jobs.ts"],
+    "owner": "tests/learn/server-store-reads-on-readers.server.test.ts",
+    "assertion": "recalls any prompt terms on a reader thread as the in-process store does",
+    "failure": "attempt to write a readonly database",
+    "build": "dist"
+  },
+  {
+    "id": "D-0029",
+    "patch": "tests/property/plants/D-0029.patch",
+    "files": ["src/surface/capture/capture-error.ts"],
+    "owner": "tests/capture/auto-capture.test.ts",
+    "assertion": "hands each lesson it stores to the embedder once, and never a repeat",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0032",
+    "patch": "tests/property/plants/D-0032.patch",
+    "files": ["src/store/sqlite/runtime/status-transitions.ts"],
+    "owner": "tests/store/status-transition-guard.test.ts",
+    "assertion": "a snapshot keeps the first close when writers that read it active close it again",
+    "failure": "to match object",
+    "build": "none"
+  },
+  {
     "id": "D-0033",
     "patch": "tests/property/plants/D-0033.patch",
     "files": ["src/store/sqlite/sessions/sessions.ts", "src/store/sqlite/runtime/status-transitions.ts"],
     "owner": "tests/store/sessions-conformance.test.ts",
     "assertion": "rejects any close status outside SNAPSHOT_CLOSE_STATUSES and leaves the active snapshot active",
     "failure": "invalid task_snapshots status",
+    "build": "none"
+  },
+  {
+    "id": "D-0034",
+    "patch": "tests/property/plants/D-0034.patch",
+    "files": ["src/domain/consolidate/dag.ts", "src/domain/consolidate/llm-passes.ts"],
+    "owner": "tests/api/consolidate-batch-extract.test.ts",
+    "assertion": "goes back to the model only when its hold ends: a summary after three failed rebuilds, a source after an empty extraction",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0035",
+    "patch": "tests/property/plants/D-0035.patch",
+    "files": ["src/store/sqlite/audit/audit-maintenance.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "sets aside each unpinned cut row once on a store an older gate or no gate marked",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0036",
+    "patch": "tests/property/plants/D-0036.patch",
+    "files": ["src/base/util/tokenize.ts"],
+    "owner": "tests/search/cjk-text-recall.test.ts",
+    "assertion": "one word of a memory in any script finds that memory and no English one",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0037",
+    "patch": "tests/property/plants/D-0037.patch",
+    "files": ["src/db/store-runtime.ts"],
+    "owner": "tests/util/detached-set.test.ts",
+    "assertion": "a call with no keeper and a command runtime each resolve only after all the work they detached",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0038",
+    "patch": "tests/property/plants/D-0038.patch",
+    "files": ["src/base/util/thread-reply.ts"],
+    "owner": "tests/util/thread-reply.test.ts",
+    "assertion": "answers the caller once or ends the thread once, whichever posts fail",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {
