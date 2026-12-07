@@ -103,6 +103,8 @@ function defaultOrderAt(key: string): Order<string> {
 
 const REF_IDS = ['', 'm1', 'm1x', 'a\u{10000}', '\ud800', '\udc00'];
 const refId = ([i]: Tuple): string => REF_IDS[i!]!;
+const TARGET_IDS = [null, 'null', '', 'm1', 'm1x', 'a\u{10000}', '\ud800', '\udc00'];
+const targetId = ([i]: Tuple): string | null => TARGET_IDS[i!] ?? null;
 
 const ONE = [3];
 const TWO = [3, 3];
@@ -150,7 +152,10 @@ describe('every sort comparator in src/store and src/entry is a total order on i
     expect(everyRow(defaultOrderAt(task.name), refId, [6], product([6]))).toEqual([]);
   });
 
-  it.fails('sort:src/entry/store-conformance.ts:sortedTargetsOf#1', async () => {
+  it('sort:src/entry/store-conformance.ts:sortedTargetsOf#1', async ({ task }) => {
+    const compare = await comparatorAt<string | null>(task.name, 'nullFirstThenId');
+    const late = TARGET_IDS.filter((id) => id !== null && compare(null, id) >= 0).map((id) => `null after ${id}`);
+    expect([...everyRow(compare, targetId, [TARGET_IDS.length], product([6])), ...late]).toEqual([]);
     const sortedTargetsOf = await sourceExpression<(rows: readonly { targetId: string | null }[]) => string>({
       file: CONFORMANCE,
       argument: 'sortedTargetsOf',
@@ -161,8 +166,8 @@ describe('every sort comparator in src/store and src/entry is a total order on i
       [null, 'null'],
       ['null', null],
     ];
-    const [first, second] = steps.map((ids) => sortedTargetsOf(ids.map((targetId) => ({ targetId }))));
-    expect(second).toBe(first);
+    const [first, second] = steps.map((ids) => sortedTargetsOf(ids.map((id) => ({ targetId: id }))));
+    expect([first, second]).toEqual(['[null,"null"]', '[null,"null"]']);
   });
 
   it('sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1', async ({ task }) => {

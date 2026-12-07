@@ -108,7 +108,11 @@ export interface Job {
   /** wal_autocheckpoint as the server thread has it: a worker cannot see the checkpointer start
    * or stop. */
   readonly walPages: number;
+  readonly startClaim?: SharedArrayBuffer | undefined;
+  readonly deadlineAt?: number | undefined;
 }
+
+export const JOB_CLAIM = { waiting: 0, started: 1, dropped: 2, expired: 3 } as const;
 
 /** Both kinds carry the audit rows the job failed to write, since the count `/health` reports
  * lives on the server thread. */
