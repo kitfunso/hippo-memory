@@ -27,6 +27,9 @@ import { saveDecision, savePolicy } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+import type { SourceObjectRef } from '../../src/base/ports/store/graph.js';
+import { Seeder } from '../_helpers/schema-fill.js';
+import { outcomeOf } from '../_helpers/store-conformance.js';
 
 const { writeEntry, sqliteStore, objectsAt } = sessionPerTest();
 
@@ -86,6 +89,15 @@ function entityRows(home: string): EntityRow[] {
     closeHippoDb(db);
   }
 }
+
+// SAFETY: types outside the union, as a caller outside TypeScript can send them, to prove the runtime check.
+const sourceObjectNamed = (type: string, id: number): SourceObjectRef => ({ type, id }) as SourceObjectRef;
+const OBJECT_TABLES = {
+  decision: 'decisions',
+  policy: 'policies',
+  customer: 'customer_notes',
+  project: 'project_briefs',
+};
 
 function relationRows(home: string): RelationRow[] {
   const db = openHippoDb(home);
@@ -493,5 +505,36 @@ describe('graph provenance is anchored to the first-class object, not its memory
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('type:assert:src/store/sqlite/graph/graph-writes.ts:assertSourceObjectUsable', async () => {
+    const cases: [string, number, boolean][] = [];
+    const db = openHippoDb(home);
+    try {
+      const seeder = new Seeder(db);
+      for (const [type, table] of Object.entries(OBJECT_TABLES)) {
+        for (const [tenantId, status] of [[T, 'active'], [T, 'superseded'], [T, 'closed'], ['other', 'active']]) {
+          const row = seeder.row(table, new Map([['tenant_id', tenantId!], ['status', status!]]));
+          cases.push([type, Number(row.get('id')), tenantId === T && status !== 'closed']);
+        }
+        cases.push([type, 99999, false]);
+      }
+    } finally {
+      closeHippoDb(db);
+    }
+    const decisionId = cases[0]![1];
+    for (const type of ['memory', '', 'Decision', 'decision ', '__proto__', 'constructor', 'toString']) {
+      cases.push([type, decisionId, false]);
+    }
+    const answers: [string, number, boolean][] = [];
+    for (const [type, id] of cases) {
+      const sourceObject = sourceObjectNamed(type, id);
+      const outcome = await outcomeOf(async () =>
+        insertEntityAt(home, T, { entityType: 'system', name: `object ${answers.length}`, sourceObject }),
+      );
+      answers.push([type, id, !('error' in outcome)]);
+    }
+    expect(answers).toEqual(cases);
+    expect(entityRows(home)).toHaveLength(cases.filter(([, , usable]) => usable).length);
   });
 });
