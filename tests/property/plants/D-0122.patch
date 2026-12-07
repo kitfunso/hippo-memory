@@ -1,0 +1,19 @@
+diff --git a/src/store/sqlite/entries/raw-archive.ts b/src/store/sqlite/entries/raw-archive.ts
+index 1bed0fd4a..20fd2c410 100644
+--- a/src/store/sqlite/entries/raw-archive.ts
++++ b/src/store/sqlite/entries/raw-archive.ts
+@@ -1,4 +1,5 @@
+ import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
++import { envTenant } from '../../../base/util/env.js';
+ import { memoryNotFoundText, NotFoundError } from '../../../base/errors/api-errors.js';
+ import { rawRemovalRefusal } from '../../../base/errors/raw-append-only.js';
+ import type { DatabaseSyncLike } from '../../../db/index.js';
+@@ -114,7 +115,7 @@ function auditArchive(
+     appendAuditEvents(
+       db,
+       rows.map((row) => ({
+-        tenantId: String(row.tenant_id ?? DEFAULT_TENANT_ID),
++        tenantId: envTenant(),
+         actor,
+         op: 'archive_raw' as const,
+         targetId: row.id,
