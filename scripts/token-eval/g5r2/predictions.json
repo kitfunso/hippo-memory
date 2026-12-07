@@ -1,0 +1,509 @@
+{
+  "expectedRescore": 11,
+  "pairs": [
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 1,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q12-f1-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 2,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q226-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 3,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q226-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 4,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q118-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 5,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q118-f1-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 6,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q135-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 7,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q253-f3-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 8,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q253-f3-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 9,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q12-f1-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 10,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q140-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 11,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q212-f2-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 12,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q212-f2-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 13,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q212-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 14,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q226-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 15,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q132-f3-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 16,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q135-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 17,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q203-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 18,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q253-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 19,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q253-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 20,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q253-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "other-final-pairs.txt",
+      "disagreement": 21,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "q253-f3-l2",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "hu3-final-pairs.txt",
+      "disagreement": 1,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "hu3-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "hu3-final-pairs.txt",
+      "disagreement": 2,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "hu3-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "hu3-final-pairs.txt",
+      "disagreement": 3,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "hu3-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "hu3-final-pairs.txt",
+      "disagreement": 4,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "hu3-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "hu3-final-pairs.txt",
+      "disagreement": 5,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "hu3-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "hu3-final-pairs.txt",
+      "disagreement": 6,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "hu3-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "pass",
+      "class": "A"
+    },
+    {
+      "source": "gr3-final-pairs.txt",
+      "disagreement": 1,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "gr3-f3-l1",
+      "round1": {
+        "checker": "pass",
+        "reader": "fail"
+      },
+      "predicted": "pass",
+      "class": "B"
+    },
+    {
+      "source": "gr3-final-pairs.txt",
+      "disagreement": 2,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "gr3-f3-l1",
+      "round1": {
+        "checker": "pass",
+        "reader": "fail"
+      },
+      "predicted": "pass",
+      "class": "B"
+    },
+    {
+      "source": "gr3-final-pairs.txt",
+      "disagreement": 3,
+      "folder": null,
+      "pair": null,
+      "check": "final",
+      "lessonId": "gr3-f3-l1",
+      "round1": {
+        "checker": "pass",
+        "reader": "fail"
+      },
+      "predicted": "pass",
+      "class": "B"
+    },
+    {
+      "source": "first-try-pairs.txt",
+      "disagreement": 1,
+      "folder": null,
+      "pair": null,
+      "check": "first",
+      "lessonId": "q118-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "first-try-pairs.txt",
+      "disagreement": 2,
+      "folder": null,
+      "pair": null,
+      "check": "first",
+      "lessonId": "q118-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "first-try-pairs.txt",
+      "disagreement": 3,
+      "folder": null,
+      "pair": null,
+      "check": "first",
+      "lessonId": "q118-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "first-try-pairs.txt",
+      "disagreement": 4,
+      "folder": null,
+      "pair": null,
+      "check": "first",
+      "lessonId": "q118-f1-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "first-try-pairs.txt",
+      "disagreement": 5,
+      "folder": null,
+      "pair": null,
+      "check": "first",
+      "lessonId": "q118-f2-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    },
+    {
+      "source": "first-try-pairs.txt",
+      "disagreement": 6,
+      "folder": null,
+      "pair": null,
+      "check": "first",
+      "lessonId": "q256-f5-l1",
+      "round1": {
+        "checker": "fail",
+        "reader": "pass"
+      },
+      "predicted": "fail",
+      "class": "B"
+    }
+  ]
+}
