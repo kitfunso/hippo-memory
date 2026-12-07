@@ -14,7 +14,8 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { assemble } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { loadSessionRawMemories, writeEntry } from '../_helpers/root-forms.js';
+import { loadSessionRawMemories, writeEntriesTogether, writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
@@ -57,6 +58,31 @@ describe('totalRaw is post-scope', () => {
     root = makeRoot('v161-total');
   });
   afterEach(() => removeDir(root));
+
+  it('totalRaw counts exactly the session rows the caller may see, whatever the row cap and scopes', async () => {
+    const scopes = [null, 'slack:public:CGEN', 'slack:private:CSEC', 'github:private:owner/repo'] as const;
+    const asked = [undefined, 'slack:private:CSEC'] as const;
+    let session = 0;
+    await forAll(
+      109,
+      12,
+      both(arr(pick(scopes), 1, 8), both(int(1, 8), pick(asked))),
+      async ([rowScopes, [rowCap, scope]]) => {
+        const sessionId = `sess-cap-${session++}`;
+        const rows = rowScopes.map((s, i) => {
+          const e = makeRaw(`session row ${i}`, sessionId, { scope: s });
+          e.created = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+          return e;
+        });
+        writeEntriesTogether(root, rows);
+        const visible = rowScopes.filter((s) => (scope ? s === scope : s === null || !s.includes(':private:'))).length;
+        const r = await assemble(ctxFor(root), sessionId, { rowCap, scope, budget: 100_000 });
+        expect(r.totalRaw === visible ? 'visible rows counted' : 'counted rows the caller cannot see').toBe(
+          'visible rows counted',
+        );
+      },
+    );
+  });
 
   it('all-private session: totalRaw=0, items=[], no false positive', async () => {
     for (let i = 0; i < 4; i++) {

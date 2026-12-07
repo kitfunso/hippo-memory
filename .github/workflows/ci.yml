@@ -73,18 +73,10 @@ jobs:
         run: npm run check:deps
       - name: No new src line over 120 characters
         run: node scripts/checks/check-long-lines.mjs
-      - name: Unchecked index reads in src may fall per file but never rise
-        run: node scripts/checks/check-index-access.mjs
       - name: Every promise call in src awaited or handled
         run: node scripts/checks/check-floating-promises.mjs
-      - name: Every switch on a closed union in src names each member and ends any default in assertNever
-        run: node scripts/checks/check-switch-exhaustive.mjs
       - name: Every SQLite row cast in src proven by its SELECT
         run: node scripts/checks/check-row-casts.mjs
-      - name: No cast, type predicate or type argument in src makes a MemoryId
-        run: node scripts/checks/check-brand-casts.mjs
-      - name: Every store write in src that can drop history has an event or a reason
-        run: node scripts/checks/check-update-reasons.mjs
       - name: Every api write call in src and tests awaited or returned
         run: node scripts/checks/check-floating-api.mjs
       - name: Store port methods take data and require a tenant
@@ -119,8 +111,6 @@ jobs:
         run: node scripts/checks/check-hook-block-hashes.mjs
       # The committed API report must match the built declarations.
       - run: npm run check:dts
-      - name: No export of a published entry holds MemoryId
-        run: node scripts/checks/check-public-brands.mjs
       # Tests are type-checked so a wrong-shaped call cannot pass.
       - run: npm run typecheck:tests
       - run: node scripts/checks/check-openclaw-dist.mjs

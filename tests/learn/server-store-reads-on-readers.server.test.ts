@@ -29,6 +29,7 @@ import {
   shown,
 } from '../_helpers/local-group-reads.js';
 import { waitFor } from '../_helpers/wait-for.js';
+import { arr, forAll, pick } from '../_helpers/property.js';
 
 const NOW = new Date(FAKE_NOW);
 const VECTOR_IDS = ['mem_p_plain', 'mem_p_noise', 'mem_x_orphan', 'mem_missing'];
@@ -666,6 +667,31 @@ describe('a read the op table places on a reader thread', () => {
 
     expect(answer).toBe(await run(inProcess, seed));
     expect(answer).toMatch(shows);
+  });
+
+  it('recalls any prompt terms on a reader thread as the in-process store does', async () => {
+    const words = [
+      'rollout',
+      'deploy',
+      'pipeline',
+      'blue',
+      'green',
+      'vault',
+      'friday',
+      'zebra',
+      '连接池',
+      '数据库',
+      'сервер',
+    ];
+    await forAll(0x2803, 12, arr(pick(words), 1, 10), async (terms) => {
+      const recall = (s: Served) =>
+        s.contextReads.ambientCandidates(TENANT, {
+          recentNeeded: 0,
+          admit: { currentProject: '', includeCrossProject: true },
+          recall: { terms, limit: 5 },
+        });
+      expect(shown(await recall(onWorkers))).toBe(shown(await recall(inProcess)));
+    });
   });
 
   it('answers every one of them while a write waits for the write lock', async () => {
