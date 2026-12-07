@@ -16,6 +16,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadSessionRawMemories, writeEntry } from '../_helpers/root-forms.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { both, forAll, int } from '../_helpers/property.js';
 
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
   return apiCtx(root, tenantId, { subject: 'test:assemble-v161', role: 'admin' });
@@ -48,6 +49,22 @@ describe('loadSessionRawMemories row cap', () => {
       writeEntry(root, e);
     }
     expect(loadSessionRawMemories(root, 'sess-x', 'default').length).toBe(12);
+  });
+
+  it('assemble loads at most rowCap session rows and says truncated whenever rows were left out', async () => {
+    let run = 0;
+    await forAll(111, 8, both(int(0, 7), int(1, 6)), async ([rows, rowCap]) => {
+      const session = `sess-cap-${run++}`;
+      for (let i = 0; i < rows; i++) {
+        const e = makeRaw(`capped session row ${i}`, session);
+        e.created = `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`;
+        writeEntry(root, e);
+      }
+      const r = await assemble(ctxFor(root), session, { rowCap, budget: 1_000_000, summarizeOlder: false });
+      const flagRight = rows > rowCap ? r.truncated : rows < rowCap ? !r.truncated : true;
+      const capped = r.items.length === Math.min(rows, rowCap) && r.totalRaw === rows && flagRight;
+      expect(capped ? 'capped at rowCap' : 'loaded past rowCap').toBe('capped at rowCap');
+    });
   });
 });
 
