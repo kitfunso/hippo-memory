@@ -6,7 +6,7 @@ import { scratch, type Scratch } from './compaction-hooks.js';
 
 const FIXTURES = path.resolve(__dirname, '..', 'fixtures', 'copilot');
 
-export type CopilotPayloadName =
+type CopilotPayloadName =
   | 'sessionStart'
   | 'SessionStart'
   | 'postToolUseFailureGrep'
@@ -16,7 +16,6 @@ export type CopilotPayloadName =
   | 'errorOccurred'
   | 'preCompact'
   | 'sessionEnd'
-  | 'agentStop'
   | 'Stop'
   | 'PreCompact';
 
@@ -43,7 +42,7 @@ export function copilotPayload(name: CopilotPayloadName, cwd: string, transcript
   return JSON.stringify(all[name]);
 }
 
-export const CLAUDE_SESSION = 'claude-sess-1';
+const CLAUDE_SESSION = 'claude-sess-1';
 
 /** A Claude Code hook payload in its documented snake_case fields, for the tests that keep Copilot handling off it. */
 export function claudeCodePayload(
@@ -68,20 +67,6 @@ export function claudeCodePayload(
     error: 'Command failed with exit code 2: tsc reported TS2345 in src/auth/client.ts',
     is_interrupt: false,
   });
-}
-
-/** A Claude Code transcript of one user turn and one reply, written under `dir`. */
-export function writeClaudeTranscript(dir: string): string {
-  const file = path.join(dir, `${CLAUDE_SESSION}.jsonl`);
-  const lines = [
-    { type: 'user', message: { role: 'user', content: 'fix the flaky login test in auth.spec.ts' } },
-    {
-      type: 'assistant',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'The retry is fixed; the test run is next.' }] },
-    },
-  ];
-  fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
-  return file;
 }
 
 /** The Copilot event log fixture: VS Code's synthetic lines plus CLI sub-agent and injected-prompt lines. */

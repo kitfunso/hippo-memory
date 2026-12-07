@@ -41,17 +41,10 @@ describe('hippo session-end --runtime copilot --turn (the VS Code Stop hook)', (
     loadAllEntries(hippoRoot, 'default').filter((e) => e.content.includes(text)).length;
   const stopArgs = (log: string): string[] => ['session-end', '--runtime', 'copilot', '--turn', '--log-file', log];
 
-  function stopPayload(transcript: string, over: { cwd?: string; sessionId?: string } = {}): string {
-    const payload = copilotPayload('Stop', over.cwd ?? s.proj, transcript);
-    if (over.sessionId === undefined) return payload;
-    // SAFETY: copilotPayload returns the JSON object of one fixture.
-    return JSON.stringify({ ...JSON.parse(payload), session_id: over.sessionId });
-  }
-
   it('warns once when the payload cwd does not exist, and saves into the store of the folder it ran in', async () => {
     const other = path.join(s.dir, 'other');
     const otherRoot = initStoreIn(other);
-    const payload = stopPayload(writeVscodeTranscript(copilotEventsJsonl()), { cwd: path.join(s.dir, 'gone') });
+    const payload = copilotPayload('Stop', path.join(s.dir, 'gone'), writeVscodeTranscript(copilotEventsJsonl()));
     fs.rmSync(logFile(), { force: true });
     const r = await hippo(stopArgs(logFile()), other, { ...s.env, HIPPO_LOG: 'warn' }, payload);
     expect(r.status, r.stderr).toBe(0);

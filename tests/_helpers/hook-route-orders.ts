@@ -260,29 +260,6 @@ function postHeld(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, hea
   };
 }
 
-export async function startedReadAtDeadline(
-  route: Pick<PromptRoute, 'server' | 'postPrompt'> & { readonly release: () => void },
-  sessionId: string,
-  requestId: string,
-  op: string,
-) {
-  const before = await hookHealth(route.server);
-  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
-  const held = postHeld(route, sessionId, { 'x-claude-hippo-dedupe': 'off', 'x-request-id': requestId });
-  let reply: Awaited<typeof held.answered>;
-  try {
-    await held.started(op);
-    held.clock.passDeadline();
-    held.timers.fire(DEADLINE_TIMERS);
-    reply = await held.answered;
-  } finally {
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-    route.release();
-    await held.restore();
-  }
-  return { ...reply, before, after: await hookHealth(route.server) };
-}
-
 export function stalledLedgerRead(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, requestId: string) {
   vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
   const held = postHeld(route, sessionId, { 'x-request-id': requestId });

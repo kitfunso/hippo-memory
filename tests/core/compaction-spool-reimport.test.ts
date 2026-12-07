@@ -55,12 +55,12 @@ type Row = CompactionRow & { tenant_id: string; request_id: string | null };
 const rowsOf = (root: string): Row[] => compactionRows(root) as Row[];
 
 // No key is the port call an older binary made.
-function spooled(importKey?: string, at: Date = new Date(Date.now() - 30 * MINUTE)): SpooledSummary {
+function spooled(importKey?: string): SpooledSummary {
   const base = {
     tenantId: 'default',
     payload: { sessionId: 's1', trigger: 'auto', cwd: s.proj, transcriptPath: null },
     text: { summary: 'the summary', items: ITEMS },
-    at,
+    at: new Date(Date.now() - 30 * MINUTE),
   };
   return importKey === undefined ? base : { ...base, importKey };
 }

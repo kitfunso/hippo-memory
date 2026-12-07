@@ -51,7 +51,6 @@ The micro-eval job and `token-eval.yml` run on every PR and push, and `token-eva
 - `runCliAs` (`run-cli-as.ts`) runs `hippo <args>` in this process with a child's cwd, env and stdin.
 - `waitFor` (`wait-for.ts`) polls for a condition and names it in the timeout error.
 - `count-statements.ts` counts SQL statements, so a test pins growth without a clock.
-- `partialFake<Real>()({ ... })` (`partial-fake.ts`) types a partial store, port or context against the real type. Use it, not `as never`.
 - `stubExit()` (`process-stubs.ts`) makes `process.exit` return.
 
 ## Order events with a signal, never a pause

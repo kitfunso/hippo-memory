@@ -6,7 +6,7 @@ import { scopeNames } from '../../scripts/invariants/sort.mjs';
 import { tokensOf } from '../../scripts/invariants/sql-text.mjs';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 
-export type ConnectionRole = 'writes a store' | 'read-only' | 'memory scratch' | 'lock probe' | 'checkpoint';
+type ConnectionRole = 'writes a store' | 'read-only' | 'memory scratch' | 'lock probe' | 'checkpoint';
 
 export const CONNECTION_ROLES: ReadonlyMap<string, ConnectionRole> = new Map<string, ConnectionRole>([
   ['src/db/connect.ts:connectWithFacts#1', 'writes a store'],
@@ -22,7 +22,7 @@ export const CONNECTION_ROLES: ReadonlyMap<string, ConnectionRole> = new Map<str
   ['src/db/wal-checkpointer.ts:WORKER_SOURCE#1', 'checkpoint'],
 ]);
 
-export interface ConnectionSite {
+interface ConnectionSite {
   readonly key: string;
   readonly file: string;
   readonly where: string;

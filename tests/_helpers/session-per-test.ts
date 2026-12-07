@@ -12,7 +12,7 @@ import { objectsAt } from './objects-at.js';
 import { holdSession } from './test-session.js';
 
 /** The forms a test calls, each on the running test's session; a file takes the ones it uses under their own names. */
-export interface TestSession {
+interface TestSession {
   readonly session: () => RequestStores;
   readonly writeEntry: (hippoRoot: string, entry: MemoryEntry, opts?: WriteEntryOptions) => void;
   /** The row with `id` in any tenant, or null. */

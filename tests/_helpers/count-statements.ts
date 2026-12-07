@@ -23,13 +23,13 @@ const { DatabaseSync, StatementSync } = require('node:sqlite') as {
 export const STORE_OPEN = /^PRAGMA busy_timeout = [1-9]/;
 
 /** One read statement and how many rows it handed to JavaScript; an iterate's count grows as its caller pulls rows. */
-export interface StatementRead {
+interface StatementRead {
   readonly sql: string;
   readonly params: SqlParams;
   rows: number;
 }
 
-export interface StatementLog<T> {
+interface StatementLog<T> {
   result: T;
   statements: string[];
   /** Rows the statements handed to JavaScript, the work a caller then hydrates and scores. */
@@ -68,12 +68,6 @@ export async function recordStatementsAsync<T>(fn: () => Promise<T>): Promise<St
   } finally {
     for (const spy of spies) spy.mockRestore();
   }
-}
-
-/** The most rows any one read whose SQL matches `pattern` handed back; 0 when none matched. */
-export function peakRowsRead(reads: readonly StatementRead[], pattern: RegExp | string): number {
-  const matched = reads.filter(({ sql }) => (pattern instanceof RegExp ? pattern.test(sql) : sql.includes(pattern)));
-  return Math.max(0, ...matched.map((read) => read.rows));
 }
 
 function* countEach(rows: Iterable<object>, tally: Tally, read: StatementRead): Generator<object> {

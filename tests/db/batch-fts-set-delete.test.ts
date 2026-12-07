@@ -38,7 +38,7 @@ function idsOf(sql: string): string[] {
   }
 }
 
-/** The same plain stand-in as tests/store/store-fts-failure-logging.test.ts: it refuses every delete while the store still reports FTS on. */
+/** A plain stand-in that refuses every delete while the store still reports FTS on. */
 function breakFtsIndex(): void {
   const db = new DatabaseSync(getHippoDbPath(root));
   db.exec(`

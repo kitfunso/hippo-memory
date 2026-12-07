@@ -4,9 +4,9 @@ import { insertSql, layoutOf, present, Seeder, whereKey, type Row } from './sche
 import { attempt, rolledBack, type SqlParam } from './schema-stores.js';
 
 export const OTHER_TENANT = 'other';
-export const FK_BLOCKED = 'FOREIGN KEY constraint failed';
+const FK_BLOCKED = 'FOREIGN KEY constraint failed';
 
-export interface Tally {
+interface Tally {
   allowed: number;
   readonly raised: Set<string>;
 }
@@ -21,7 +21,7 @@ export interface Write {
   readonly landed: boolean;
 }
 
-export interface Verdict {
+interface Verdict {
   readonly reason: string | null;
   readonly write: Write;
 }
@@ -42,7 +42,7 @@ function inCase<T>(db: DatabaseSyncLike, run: () => T): T {
   }
 }
 
-export interface GuardSpec<W, C> {
+interface GuardSpec<W, C> {
   readonly messages: ReadonlyMap<string, string>;
   readonly blocked?: ReadonlyMap<string, string>;
   readonly cases: readonly C[];

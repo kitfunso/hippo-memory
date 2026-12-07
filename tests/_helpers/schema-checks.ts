@@ -17,7 +17,7 @@ import {
 } from './schema-fill.js';
 import { attempt, dropTriggersOn, rolledBack, type SqlParam } from './schema-stores.js';
 
-export interface SchemaKey {
+interface SchemaKey {
   readonly table: string;
   readonly kind: string;
   readonly id: string;
@@ -109,14 +109,14 @@ function keyPairs(pools: readonly Pool[]): [Tuple, Tuple][] {
 
 const withKey = (parts: readonly string[], key: Tuple): Row => new Map(parts.map((part, i) => [part, key[i]!]));
 
-export interface UniqueKey {
+interface UniqueKey {
   readonly table: string;
   readonly parts: readonly string[];
   readonly where: string;
   readonly index?: string;
 }
 
-export interface UniqueTally {
+interface UniqueTally {
   readonly pairs: number;
   readonly refused: number;
   readonly outside: number;
@@ -295,7 +295,7 @@ export function uniqueKeyOf(db: DatabaseSyncLike, { table, kind, id }: SchemaKey
 const GENERIC: readonly SqlParam[] = [null, 0, 1, -1, 2, 0.5, -0.5, 1.5, 100, 100.5, 101, '', 'zz'];
 const QUOTED = /'((?:[^']|'')*)'/g;
 
-export function poolFor(expr: string): SqlParam[] {
+function poolFor(expr: string): SqlParam[] {
   const strings = [...expr.matchAll(QUOTED)].map((match) => match[1]!.replaceAll("''", "'"));
   const bare = expr.replace(QUOTED, '');
   const numbers = [...bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)].map((match) => Number(match[0]));

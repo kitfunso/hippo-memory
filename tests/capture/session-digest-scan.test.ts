@@ -10,7 +10,6 @@ const jsonl = <T>(records: readonly T[]): string => records.map((r) => JSON.stri
 
 interface LineFlags {
   isSidechain?: boolean;
-  isMeta?: boolean;
 }
 const userSays = <T>(content: string | readonly T[]) => ({
   type: 'user',
