@@ -1244,6 +1244,7 @@
   "tests/store/store-supersede-conflict.process.test.ts": 848,
   "tests/store/store-tenant-roundtrip.test.ts": 705,
   "tests/store/store.test.ts": 1139,
+  "tests/store/stored-memory-id.test.ts": 689,
   "tests/store/strength-statement-bound.test.ts": 829,
   "tests/store/strengthen-retrieved.test.ts": 1078,
   "tests/store/summaries-batch-children.test.ts": 1597,
