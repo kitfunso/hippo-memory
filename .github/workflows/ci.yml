@@ -81,6 +81,8 @@ jobs:
         run: node scripts/checks/check-switch-exhaustive.mjs
       - name: Every SQLite row cast in src proven by its SELECT
         run: node scripts/checks/check-row-casts.mjs
+      - name: Every store write in src that can drop history has an event or a reason
+        run: node scripts/checks/check-update-reasons.mjs
       - name: Every api write call in src and tests awaited or returned
         run: node scripts/checks/check-floating-api.mjs
       - name: Store port methods take data and require a tenant
