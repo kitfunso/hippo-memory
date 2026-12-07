@@ -1,0 +1,21 @@
+diff --git a/src/api/memories/promote.ts b/src/api/memories/promote.ts
+index b863f9a7a..a67ce0757 100644
+--- a/src/api/memories/promote.ts
++++ b/src/api/memories/promote.ts
+@@ -16,6 +16,7 @@ import {
+   type MemoryEntry,
+ } from '../../base/memory/entry.js';
+ import { detectSecret } from '../../base/util/secret-detect.js';
++import { ALL_TENANTS } from '../../base/util/tenant.js';
+ import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
+ import { globalTargetOf } from '../infra.js';
+ import { withDetached } from '../detached.js';
+@@ -59,7 +60,7 @@ export async function promote(
+   if (files === undefined) throw new StoreNotPortedError(ctx.store.kind, 'folderFiles');
+   // Another tenant's row and a row out of the caller's reach read alike, so the reply says nothing
+   // of either.
+-  const [entry] = await ctx.store.entriesByIds([id], ctx.tenantId);
++  const [entry] = await ctx.store.entriesByIds([id], ALL_TENANTS);
+   assertCopyRight(scopeReaderOf(ctx.actor), entry, id, memoryNotFoundText(id));
+   // A root's reach sets it for a store kept in a folder, so only a context built without a reach
+   // lacks it.

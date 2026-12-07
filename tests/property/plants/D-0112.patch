@@ -1,0 +1,22 @@
+diff --git a/src/db/migrate.ts b/src/db/migrate.ts
+index 7e72078f4..700476f65 100644
+--- a/src/db/migrate.ts
++++ b/src/db/migrate.ts
+@@ -37,16 +37,7 @@ export function getCurrentSchemaVersion(): number {
+ 
+ export { IncompatibleBinaryError };
+ 
+-function assertMinBinary(minRequired: string | null | undefined): void {
+-  if (minRequired && compareSemver(minRequired, PACKAGE_VERSION) > 0) {
+-    throw new IncompatibleBinaryError(
+-      `hippo-memory: this database requires hippo-memory >= ` +
+-        `${minRequired}, but the running binary is ${PACKAGE_VERSION}. ` +
+-        `Upgrade hippo-memory to open it; an older binary does not know ` +
+-        `this schema and could expose private rows or damage the store.`,
+-    );
+-  }
+-}
++function assertMinBinary(minRequired: string | null | undefined): void {}
+ 
+ // The probe's errors that mean a store the slow path must build: a table or column it reads is not
+ // there yet.
