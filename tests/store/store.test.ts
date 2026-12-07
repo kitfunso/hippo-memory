@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -25,12 +27,12 @@ import { Layer } from '../../src/base/memory/entry.js';
 import { consolidate } from '../../src/index.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { updateStatsOn } from '../../src/store/sqlite/entries/index-and-stats.js';
-import { writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { writeIndexMirror, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-import { both, forAll, int, pick } from '../_helpers/property.js';
+import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
 
 const { writeEntry, readEntry, sqliteStore } = sessionPerTest();
 
@@ -327,6 +329,87 @@ describe('stats tracking', () => {
     } finally {
       ours.close();
       other.close();
+    }
+  });
+});
+
+describe('index.json and stats.json rewrites', () => {
+  function dyingWrite(tenths: number) {
+    const realWriteSync = nodeFs.writeSync;
+    const realWriteFileSync = nodeFs.writeFileSync;
+    const kept = (length: number): number => Math.floor((length * tenths) / 10);
+    let died = false;
+    const spies = [
+      vi.spyOn(nodeFs, 'writeSync').mockImplementationOnce((fd: number, data: NodeJS.ArrayBufferView | string) => {
+        const bytes = ArrayBuffer.isView(data)
+          ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+          : Buffer.from(data);
+        realWriteSync(fd, bytes, 0, kept(bytes.length), 0);
+        died = true;
+        throw new Error('the process died mid-write');
+      }),
+      vi.spyOn(nodeFs, 'writeFileSync').mockImplementationOnce((target, data) => {
+        const text = String(data);
+        realWriteFileSync(target, text.slice(0, kept(text.length)));
+        died = true;
+        throw new Error('the process died mid-write');
+      }),
+    ];
+    syncBuiltinESMExports();
+    return {
+      died: () => died,
+      disarm: () => {
+        for (const spy of spies) spy.mockRestore();
+        syncBuiltinESMExports();
+      },
+    };
+  }
+
+  it('a rewrite that dies part way never leaves the file shorter than its last whole write', async () => {
+    initTestStore(tmpDir);
+    const db = openHippoDb(tmpDir);
+    const quiet = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const files = { index: path.join(tmpDir, 'index.json'), stats: path.join(tmpDir, 'stats.json') };
+    type File = keyof typeof files;
+    const rewrite = {
+      index: (n) =>
+        writeIndexMirror(tmpDir, {
+          version: 1,
+          entries: {},
+          last_retrieval_ids: Array.from({ length: n }, (_, i) => `mem_${i}`),
+          last_trace_id: null,
+        }),
+      stats: (n) => updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { recalled: n }),
+    } satisfies Record<File, (n: number) => void>;
+    const step = both(pick<File>(['index', 'stats']), both(int(0, 40), oneOf([just(null), int(0, 9)])));
+    const edges: Array<[File, [number, number | null]]> = [
+      ['index', [40, null]],
+      ['stats', [40, null]],
+      ['index', [1, 0]],
+      ['stats', [1, 0]],
+    ];
+    try {
+      await forAll(0x5606, 6, arr(step, 0, 4), (drawn) => {
+        const whole = new Map<File, number>();
+        for (const [file, [n, diesAt]] of [...edges, ...drawn]) {
+          if (diesAt === null) {
+            rewrite[file](n);
+            whole.set(file, fs.statSync(files[file]).size);
+            continue;
+          }
+          const write = dyingWrite(diesAt);
+          try {
+            rewrite[file](n);
+          } finally {
+            write.disarm();
+          }
+          const shorter = fs.statSync(files[file]).size < (whole.get(file) ?? 0);
+          expect({ file, diesAt, died: write.died(), shorter }).toEqual({ file, diesAt, died: true, shorter: false });
+        }
+      });
+    } finally {
+      quiet.mockRestore();
+      closeHippoDb(db);
     }
   });
 });

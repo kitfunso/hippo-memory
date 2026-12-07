@@ -441,11 +441,65 @@
     "build": "dist"
   },
   {
+    "id": "D-0056",
+    "patch": "tests/property/plants/D-0056.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a rewrite that dies part way never leaves the file shorter than its last whole write",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0057",
+    "patch": "tests/property/plants/D-0057.patch",
+    "files": ["src/base/memory/markdown.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "keeps any validity start, successor, source and DAG link each file names",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0058",
+    "patch": "tests/property/plants/D-0058.patch",
+    "files": ["src/surface/server/api-key.ts"],
+    "owner": "tests/api/api-domain.test.ts",
+    "assertion": "a revoked key stops verifying on the very next check, and every other key keeps verifying",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0059",
+    "patch": "tests/property/plants/D-0059.patch",
+    "files": ["src/domain/search/vector.ts"],
+    "owner": "tests/learn/server-store-reads-on-readers.server.test.ts",
+    "assertion": "finds the vector arm's nearest admitted rows outside the pool as the in-process store does",
+    "failure": "could not be cloned",
+    "build": "dist"
+  },
+  {
+    "id": "D-0060",
+    "patch": "tests/property/plants/D-0060.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a rewrite that dies part way never leaves the file shorter than its last whole write",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0061",
     "patch": "tests/property/plants/D-0061.patch",
     "files": ["src/base/rank/compare.ts"],
     "owner": "tests/core/property-ranking.test.ts",
     "assertion": "any arrival order of the same candidates ranks them the same, ties included",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0062",
+    "patch": "tests/property/plants/D-0062.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/api-domain.test.ts",
+    "assertion": "a recorded recall that fails at its search or at its write leaves no audit row",
     "failure": "to deeply equal",
     "build": "none"
   },
@@ -456,6 +510,42 @@
     "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
     "assertion": "round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views",
     "failure": "start offset of Float32Array",
+    "build": "none"
+  },
+  {
+    "id": "D-0065",
+    "patch": "tests/property/plants/D-0065.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/batch-fts-set-delete.test.ts",
+    "assertion": "holds the write lock for about holdMs at a time and lets a write land between holds",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0066",
+    "patch": "tests/property/plants/D-0066.patch",
+    "files": ["src/base/memory/memory-audit.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "sets a derived bundle aside only when every part has a certain defect and every parent is automatic",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0067",
+    "patch": "tests/property/plants/D-0067.patch",
+    "files": ["src/base/memory/dormant-revival.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "a memory restored after it was set aside comes back verified, so the next repair leaves it alone",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0068",
+    "patch": "tests/property/plants/D-0068.patch",
+    "files": ["src/base/memory/memory-quality.ts"],
+    "owner": "tests/store/context-global-read-order.test.ts",
+    "assertion": "holds a row hippo wrote to the automatic check and a person's row to the older, looser floor",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {
@@ -1032,6 +1122,78 @@
     "owner": "tests/store/mirror-best-effort.test.ts",
     "assertion": "logs the first failed purge of a deleted memory mirror at debug with its error, before the retry",
     "failure": "first failure unlogged",
+    "build": "none"
+  },
+  {
+    "id": "D-0184",
+    "patch": "tests/property/plants/D-0184.patch",
+    "files": ["src/store/sqlite/runtime/executor.ts"],
+    "owner": "tests/server/store-thread-terminate.server.test.ts",
+    "assertion": "warns with the error class and stack each time a stopped writer thread fails to terminate",
+    "failure": "went silent",
+    "build": "dist"
+  },
+  {
+    "id": "D-0186",
+    "patch": "tests/property/plants/D-0186.patch",
+    "files": ["src/domain/search/embed-failures.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "warns in full once for each kind of failure from each source, however the failures repeat and interleave",
+    "failure": "a kind went unwarned",
+    "build": "none"
+  },
+  {
+    "id": "D-0189",
+    "patch": "tests/property/plants/D-0189.patch",
+    "files": ["src/infra/embedding-provider.ts"],
+    "owner": "tests/embeddings/embedding-provider.test.ts",
+    "assertion": "ends at once when its signal aborts, however many batches it has and however long the API holds the reply",
+    "failure": "outlived its budget",
+    "build": "none"
+  },
+  {
+    "id": "D-0192",
+    "patch": "tests/property/plants/D-0192.patch",
+    "files": ["src/store/sqlite/ledger/delivery-ledger.ts"],
+    "owner": "tests/store/fail-soft-write-logs.test.ts",
+    "assertion": "logs a delivery event it could not write through the logger with its error, and answers null",
+    "failure": "left the logger",
+    "build": "none"
+  },
+  {
+    "id": "D-0194",
+    "patch": "tests/property/plants/D-0194.patch",
+    "files": ["src/store/sqlite/recall/recall-trace.ts"],
+    "owner": "tests/store/fail-soft-write-logs.test.ts",
+    "assertion": "logs a recall trace it could not write with the error class and stack, and answers null, for any trace",
+    "failure": "logged without the error",
+    "build": "none"
+  },
+  {
+    "id": "D-0195",
+    "patch": "tests/property/plants/D-0195.patch",
+    "files": ["src/infra/embedding-provider.ts"],
+    "owner": "tests/embeddings/embedding-provider.test.ts",
+    "assertion": "refuses a reply past its size cap and takes one under it, for any number of inputs",
+    "failure": "expected 'took/took'",
+    "build": "none"
+  },
+  {
+    "id": "D-0200",
+    "patch": "tests/property/plants/D-0200.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/store/readiness-ping.test.ts",
+    "assertion": "answers on a folder with no store without making one, and reads the store once a write has made it",
+    "failure": "a ping made a store",
+    "build": "none"
+  },
+  {
+    "id": "D-0204",
+    "patch": "tests/property/plants/D-0204.patch",
+    "files": ["src/surface/hooks-install/rules/hook-handlers.ts"],
+    "owner": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+    "assertion": "removes hippo's handlers and keeps every user handler in its own group, however the two share groups",
+    "failure": "took a user handler",
     "build": "none"
   }
 ]
