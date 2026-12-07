@@ -1,10 +1,11 @@
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ClientGoneError } from '../../src/base/errors/http-errors.js';
+import { ClientGoneError, DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { threadClockNow } from '../../src/base/util/request-scope.js';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import type { ObjectByKind } from '../../src/base/records/object-types.js';
+import { JOB_CLAIM } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
 import {
   cleanups,
@@ -15,6 +16,7 @@ import {
   newRoot,
   undoAll,
 } from '../_helpers/store-worker-server.js';
+import { heldPosts, settled } from '../_helpers/store-call-holds.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -439,5 +441,28 @@ describe('a read whose request ends before its new reader thread has started it'
       jobs.restore();
       release();
     }
+  });
+});
+
+describe("reads held unsent on both of a store's readers when their deadline passes", () => {
+  it('are dropped unrun and counted once each, and neither reader thread is replaced', async () => {
+    const root = newRoot('spare-reader-both-held');
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
+    cleanups.push(() => executor.close());
+    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
+    const expiredBefore = workerCounts.jobsExpired;
+    const replacedBefore = workerCounts.workersReplaced;
+    const reads = heldPosts((job) => job.op === 'objects.listObjects');
+    const deadlineAt = threadClockNow() + SHORT_DEADLINE_MS;
+    const results = (['read', 'pinned-read'] as const).map((mode) =>
+      settled(executor.call('objects.listObjects', ONE_DECISION, { mode, requestId: undefined, deadlineAt })),
+    );
+    expect(reads.heldWorkers()).toBe(2);
+    const errors = (await Promise.all(results)).map((result) => (result.ok ? undefined : result.error));
+    expect(errors).toEqual([expect.any(DeadlineExceededError), expect.any(DeadlineExceededError)]);
+    const claims = reads.held.map(({ job }) => job.startClaim && Atomics.load(new Int32Array(job.startClaim), 0));
+    expect(claims).toEqual([JOB_CLAIM.dropped, JOB_CLAIM.dropped]);
+    expect(workerCounts.jobsExpired - expiredBefore).toBe(2);
+    expect(workerCounts.workersReplaced).toBe(replacedBefore);
   });
 });

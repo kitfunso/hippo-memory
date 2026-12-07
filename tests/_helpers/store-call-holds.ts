@@ -68,15 +68,28 @@ export function heldTimeouts(delayMs: number) {
   cleanups.push(() => {
     for (const { handle } of held.splice(0)) realClearTimeout(handle);
   });
-  return {
-    fire: () => {
-      for (const { handle, run } of held.splice(0)) {
-        if (cleared.has(handle)) continue;
-        realClearTimeout(handle);
-        run();
-      }
-    },
+  const fire = (): void => {
+    for (const { handle, run } of held.splice(0)) {
+      if (cleared.has(handle)) continue;
+      realClearTimeout(handle);
+      run();
+    }
   };
+  const fireUntilSettled = async (work: Promise<unknown>, what: string): Promise<void> => {
+    let ended = false;
+    const end = (): void => {
+      ended = true;
+    };
+    void work.then(end, end);
+    await waitFor(
+      () => {
+        fire();
+        return ended;
+      },
+      { what },
+    );
+  };
+  return { fire, fireUntilSettled };
 }
 
 export function heldPosts(match: (job: Job) => boolean) {
