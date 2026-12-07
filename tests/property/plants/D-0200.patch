@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/store.ts b/src/store/sqlite/store.ts
+index 0f19f96e1..dec74ae54 100644
+--- a/src/store/sqlite/store.ts
++++ b/src/store/sqlite/store.ts
+@@ -212,7 +212,6 @@ function sqliteReadiness(hippoRoot: string, on: OnHandle): Readiness {
+       answered(() => {
+         // A probe must not create the store; the first write does, so a root with none yet is
+         // ready.
+-        if (!existsSync(getHippoDbPath(hippoRoot))) return;
+         on((db) => {
+           db.prepare('SELECT 1').get();
+         });
