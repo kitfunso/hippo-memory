@@ -9,6 +9,7 @@ import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const OLD = embeddingIndexIdentity('fake-old');
 const NEW = embeddingIndexIdentity('fake-new');
@@ -46,8 +47,8 @@ async function seeded(): Promise<Seeded> {
   await index.step(id, {
     kind: 'save',
     rows: [
-      [ids[0], vector(1)],
-      [ids[1], vector(2)],
+      [parseMemoryId(ids[0]), vector(1)],
+      [parseMemoryId(ids[1]), vector(2)],
     ],
     model: OLD,
   });
@@ -99,8 +100,8 @@ describe.each<Kind>(['in process', 'on the store worker'])('the embedding index 
     expect(await index.step(id, { kind: 'lock' })).toBe(true);
     await index.step(id, { kind: 'begin' });
     await expect(index.step(id, { kind: 'begin' })).rejects.toThrow('a vector rebuild is already open on this session');
-    expect(await index.step(id, { kind: 'stage', rows: [[b, vector(3)]] })).toBe(1);
-    expect(await index.step(id, { kind: 'stage', rows: [[c, vector(4)]] })).toBe(1);
+    expect(await index.step(id, { kind: 'stage', rows: [[parseMemoryId(b), vector(3)]] })).toBe(1);
+    expect(await index.step(id, { kind: 'stage', rows: [[parseMemoryId(c), vector(4)]] })).toBe(1);
     expect(await live(seed)).toEqual(before);
     await index.step(id, { kind: 'commit', model: NEW });
     await expect(index.step(id, { kind: 'stage', rows: [] })).rejects.toThrow('no vector rebuild is open');
@@ -119,13 +120,13 @@ describe.each<Kind>(['in process', 'on the store worker'])('the embedding index 
     const aborted = await index.open();
     expect(await index.step(aborted.id, { kind: 'lock' })).toBe(true);
     await index.step(aborted.id, { kind: 'begin' });
-    await index.step(aborted.id, { kind: 'stage', rows: [[c, vector(9)]] });
+    await index.step(aborted.id, { kind: 'stage', rows: [[parseMemoryId(c), vector(9)]] });
     await index.step(aborted.id, { kind: 'close' });
     expect(await live(seed)).toEqual(before);
     // The next rebuild commits only the rows it staged itself.
     const { id } = await index.open();
     await index.step(id, { kind: 'begin' });
-    await index.step(id, { kind: 'stage', rows: [[a, vector(5)]] });
+    await index.step(id, { kind: 'stage', rows: [[parseMemoryId(a), vector(5)]] });
     await index.step(id, { kind: 'commit', model: NEW });
     await index.step(id, { kind: 'close' });
     expect((await live(seed)).vectors).toEqual({ [a]: vector(5) });

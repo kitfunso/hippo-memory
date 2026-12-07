@@ -41,7 +41,7 @@ import type { AuditOp } from '../../../base/records/audit-ops.js';
 import type { JsonObject } from '../../../base/util/json.js';
 import { META_KEY } from '../../../db/meta.js';
 import { KINDS, SAVE_RULES, hasText, isVersioned, objectTable, readRow } from './object-rows.js';
-import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
+import { memoryIdOrNull, parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 /** One audit row's op, target and metadata; the adapter adds the tenant and actor. */
 interface ObjectAudit {
@@ -167,7 +167,7 @@ function close<K extends ObjectKind>(
     // Each graph write takes its own write lock, so both wait for the commit. The rows go at once
     // because the rebuild queue is keyed by a mirror memory that may be gone.
     removeGraphEntitiesForObject(db, tenantId, graphType, closed.id);
-    markGraphDirty(db, tenantId, closed.memoryId);
+    markGraphDirty(db, tenantId, memoryIdOrNull(closed.memoryId));
     return closed;
   });
 }
@@ -175,7 +175,7 @@ function close<K extends ObjectKind>(
 interface NewRow<K extends SavableKind> {
   readonly tenantId: string;
   readonly kind: K;
-  readonly memoryId: string;
+  readonly memoryId: MemoryId;
   readonly save: ObjectSave<K>;
   readonly version: number;
 }
@@ -321,7 +321,7 @@ function withMirror<R extends object, F extends Refused>(
         });
         if (refusalOf<R, F>(written)) return written;
         // The graph mark takes its own write lock, so it waits for the commit.
-        if (write.graphTenant !== undefined) markGraphDirty(db, write.graphTenant, mirror.id);
+        if (write.graphTenant !== undefined) markGraphDirty(db, write.graphTenant, memoryId);
         writeEntryMirrors(files.hippoRoot, mirror);
         for (const entry of also) writeEntryMirrors(files.hippoRoot, entry);
         return written;
@@ -399,7 +399,7 @@ function save<K extends SavableKind>(
 function openIncidentRow(
   db: DatabaseSyncLike,
   tenantId: string,
-  memoryId: string,
+  memoryId: MemoryId,
   open: IncidentOpen,
 ): RowByKind['incident'] | IncidentOpenRefusal {
   const { incidentText, context, linkedMemoryIds } = open.fields;

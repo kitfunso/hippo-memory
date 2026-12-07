@@ -21,6 +21,7 @@ import { rrfFuse } from '../../src/domain/search/rrf.js';
 import { selectGraphSeeds, graphRankStream } from '../../src/domain/graph/stream.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
@@ -36,7 +37,7 @@ function mem(home: string, tenant: string, text: string): MemoryEntry {
   return m;
 }
 function ent(home: string, tenant: string, m: MemoryEntry, name: string): number {
-  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: m.id }).id;
+  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: parseMemoryId(m.id) }).id;
 }
 
 // Default fusion weights, mirroring hybridSearch: [1-embeddingWeight, embeddingWeight, w_g].
@@ -67,7 +68,12 @@ describe('graph stream x RRF fusion (real SQLite)', () => {
 
     const es = ent(home, T, strong, 'STRONG');
     const ew = ent(home, T, weak, 'WEAK');
-    insertRelationAt(home, T, { fromEntityId: es, toEntityId: ew, relType: 'supersedes', memoryId: strong.id });
+    insertRelationAt(home, T, {
+      fromEntityId: es,
+      toEntityId: ew,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(strong.id),
+    });
 
     // Lexical rankings: strong rank1 ... weak rank8 (last) in BOTH streams.
     const bm25Ranked = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -120,7 +126,12 @@ describe('graph stream x RRF fusion (real SQLite)', () => {
     // Graph edge: a strong seed (mids[0], index 1) -> adjacent (index 5). The ANSWER has no path.
     const eSeed = ent(home, T, mids[0], 'SEED');
     const eAdj = ent(home, T, adjacent, 'ADJ');
-    insertRelationAt(home, T, { fromEntityId: eSeed, toEntityId: eAdj, relType: 'supersedes', memoryId: mids[0].id });
+    insertRelationAt(home, T, {
+      fromEntityId: eSeed,
+      toEntityId: eAdj,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(mids[0].id),
+    });
 
     const bm25Ranked = [0, 1, 2, 3, 4, 5]; // answer rank1, adjacent rank6 (tail)
     const cosineRanked = [0, 1, 2, 3, 4, 5];

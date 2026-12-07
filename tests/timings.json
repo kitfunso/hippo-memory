@@ -1142,6 +1142,7 @@
   "tests/store/liveness-agreement.test.ts": 1034,
   "tests/store/member-remember-quarantine.server.test.ts": 9810,
   "tests/store/memory-columns.test.ts": 397,
+  "tests/store/memory-id-empty-lookups.test.ts": 697,
   "tests/store/mirror-best-effort.test.ts": 916,
   "tests/store/mirror-small-batch.test.ts": 409,
   "tests/store/multihop.test.ts": 1068,

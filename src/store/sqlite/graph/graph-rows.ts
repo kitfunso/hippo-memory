@@ -144,7 +144,7 @@ export interface InsertEntityOptions {
   name: string;
   /** A consolidated (distilled/superseded) memory; raw is rejected. NULL/omitted when the entity is anchored only to
    *  its source object (mirror forgotten/pruned). */
-  memoryId?: string | null;
+  memoryId?: MemoryId | null;
   /** The authoritative object this entity descends from. Required when memoryId is null; optional alongside a live
    *  memory (both paths may be set). */
   sourceObject?: SourceObjectRef;
@@ -154,7 +154,7 @@ export interface InsertEntityOptions {
  * stay. */
 export interface UpdateEntityOptions {
   name: string;
-  memoryId?: string | null;
+  memoryId?: MemoryId | null;
 }
 
 export interface InsertRelationOptions {
@@ -163,7 +163,7 @@ export interface InsertRelationOptions {
   relType: RelationType;
   /** A consolidated (distilled/superseded) memory; raw is rejected. NULL/omitted when the relation is anchored only to
    *  its source object. */
-  memoryId?: string | null;
+  memoryId?: MemoryId | null;
   /** The authoritative object this relation descends from. */
   sourceObject?: SourceObjectRef;
 }

@@ -220,7 +220,7 @@ function purgeRemovedMirrors(db: DatabaseSyncLike, hippoRoot: string, removal: R
   for (const id of removal.removedIds) {
     const isRaw = rawIds.has(id);
     const mirrorOk = purgeMirrorBestEffort(hippoRoot, { id, isRaw, logPrefix: 'hippo reject' });
-    if (mirrorOk && isRaw) markMirrorCleaned(db, id, handleStamp(db));
+    if (mirrorOk && isRaw) markMirrorCleaned(db, parseMemoryId(id), handleStamp(db));
   }
   for (const successor of removal.successors) writeEntryMirrors(hippoRoot, successor);
 }

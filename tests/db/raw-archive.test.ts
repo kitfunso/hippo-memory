@@ -11,6 +11,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { sqliteStore } from '../_helpers/test-session.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 interface ArchivedRawPayload {
   redacted?: boolean;
@@ -232,12 +233,12 @@ describe('markMirrorCleaned', () => {
     const warned = vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
     withArchivedRows(['r1'], (db, holder) => {
       holder.exec('BEGIN IMMEDIATE');
-      expect(() => markMirrorCleaned(db, 'r1', STAMP)).not.toThrow();
+      expect(() => markMirrorCleaned(db, parseMemoryId('r1'), STAMP)).not.toThrow();
       expect(stampOf(db, 'r1')).toBeNull();
       expect(warned.mock.calls.map(([key]) => key)).toEqual([BUSY_KEY]);
 
       holder.exec('ROLLBACK');
-      markMirrorCleaned(db, 'r1', STAMP);
+      markMirrorCleaned(db, parseMemoryId('r1'), STAMP);
       expect(stampOf(db, 'r1')).toBe(STAMP);
     });
   });
@@ -247,7 +248,7 @@ describe('markMirrorCleaned', () => {
     withArchivedRows(['a', 'b'], (db, holder) => {
       holder.exec('BEGIN IMMEDIATE');
       for (const id of ['a', 'b']) {
-        markMirrorCleaned(db, id, STAMP);
+        markMirrorCleaned(db, parseMemoryId(id), STAMP);
         if (holder.isTransaction) holder.exec('ROLLBACK');
       }
       expect(stampOf(db, 'a')).toBeNull();
@@ -258,7 +259,7 @@ describe('markMirrorCleaned', () => {
   it('rethrows an error that is not a busy store', () => {
     withArchivedRows(['r1'], (db) => {
       db.exec('DROP TABLE raw_archive');
-      expect(() => markMirrorCleaned(db, 'r1', STAMP)).toThrow(/raw_archive/);
+      expect(() => markMirrorCleaned(db, parseMemoryId('r1'), STAMP)).toThrow(/raw_archive/);
     });
   });
 });

@@ -40,7 +40,7 @@ import { bound, type Bodies } from '../runtime/bound.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { moveStatus } from '../runtime/status-transitions.js';
-import type { MemoryId } from '../../../base/memory/memory-id.js';
+import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 // The JOIN with both members' memories rows needs each conflict column qualified, or `id` would be
 // ambiguous.
@@ -704,7 +704,7 @@ function purgeRemovedLoserMirrors(
     // which the cleanupArchivedMirrors reaper never scans.
     const purge = { id: removedId, isRaw, logPrefix: 'resolveConflict' };
     const mirrorOk = purgeMirrorBestEffort(hippoRoot, purge);
-    if (mirrorOk && isRaw) markMirrorCleaned(db, removedId, handleStamp(db));
+    if (mirrorOk && isRaw) markMirrorCleaned(db, parseMemoryId(removedId), handleStamp(db));
   }
 }
 

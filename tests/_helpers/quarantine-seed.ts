@@ -10,6 +10,7 @@ import { TENANT_A, TENANT_B } from './store-conformance.js';
 import { writeEntry } from './root-forms.js';
 import { openStore } from '../../src/store/sqlite/runtime/handles.js';
 import { storeFilesOf } from './env-global-opens.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 export const HELD = {
   a1: 'mem_qa1',
@@ -73,7 +74,7 @@ export function seedQuarantineRecords(dir: string): string {
       }
       recordQuarantine(db, {
         tenantId: r.tenantId,
-        memoryId: r.memoryId,
+        memoryId: parseMemoryId(r.memoryId),
         originalScope: r.originalScope,
         reason: 'test',
         actor: 'seed',
