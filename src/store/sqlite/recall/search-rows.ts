@@ -24,7 +24,15 @@ import { withTempTables } from '../../../db/connect.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import { ftsAnyPhrase, keptPhraseRows, phrasesKeptOn, type RankedRowid } from './fts-phrase.js';
-import { ftsTopOutcome, ftsTopSkipped, noteFtsTop, type FtsTopCounts } from './fts-top-skip.js';
+import {
+  ftsTopNarrowSkipped,
+  ftsTopOutcome,
+  ftsTopSkipped,
+  noteFtsTop,
+  noteFtsTopNarrow,
+  type FtsTopCounts,
+  type FtsTopOutcome,
+} from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import type { OriginFilter } from '../../../base/ports/store/types.js';
@@ -223,6 +231,7 @@ function listAllCandidates(db: DatabaseSyncLike, p: SearchPredicates, limit: num
 }
 
 const FTS_TOP_ROWS_PER_LIMIT = 3;
+const NARROW_TOP_ROWS_PER_LIMIT = 1.5;
 
 // SAFETY: queryFtsTopRows selects every key of this row.
 interface FtsTopRow extends MemoryRow, FtsTopCounts {
@@ -274,14 +283,34 @@ function listFtsTopRows(
   const filterKey = ftsTopKey(p);
   const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
   if (ftsTopSkipped(db, filterKey, tieKey)) return null;
-  const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
-  const rows = ftsTopRowsOf(db, terms, ftsQuery, p, limit);
+  const top = (topRows: number): TopAnswer | null =>
+    topAnswer(ftsTopRowsOf(db, { terms, ftsQuery }, p, limit, topRows), topRows, limit);
+  if (!ftsTopNarrowSkipped(db, filterKey)) {
+    const narrow = top(Math.ceil(NARROW_TOP_ROWS_PER_LIMIT * limit));
+    if (narrow === null) return null;
+    noteFtsTopNarrow(db, filterKey, narrow.outcome);
+    if (narrow.outcome === 'exact') {
+      noteFtsTop(db, filterKey, tieKey, narrow.outcome);
+      return narrow.rows;
+    }
+  }
+  const wide = top(FTS_TOP_ROWS_PER_LIMIT * limit);
+  if (wide === null) return null;
+  noteFtsTop(db, filterKey, tieKey, wide.outcome);
+  return wide.outcome === 'exact' ? wide.rows : null;
+}
+
+interface TopAnswer {
+  readonly outcome: FtsTopOutcome;
+  readonly rows: MemoryRow[];
+}
+
+function topAnswer(rows: FtsTopRow[], topRows: number, limit: number): TopAnswer | null {
   const first = rows[0];
   if (first === undefined) return null;
   const outcome = ftsTopOutcome(first, topRows, limit);
-  noteFtsTop(db, filterKey, tieKey, outcome);
-  if (outcome !== 'exact') return null;
-  return first.top_kept === 0 ? [] : rows.sort(byPickOrder).map(withoutTopColumns);
+  if (outcome !== 'exact' || first.top_kept === 0) return { outcome, rows: [] };
+  return { outcome, rows: rows.sort(byPickOrder).map(withoutTopColumns) };
 }
 
 interface TopSource {
@@ -308,16 +337,20 @@ function keptTop(rows: readonly RankedRowid[]): TopSource {
   };
 }
 
+interface FtsMatch {
+  readonly terms: readonly string[];
+  readonly ftsQuery: string;
+}
+
 function ftsTopRowsOf(
   db: DatabaseSyncLike,
-  terms: readonly string[],
-  ftsQuery: string,
+  { terms, ftsQuery }: FtsMatch,
   p: SearchPredicates,
   limit: number,
+  topRows: number,
 ): FtsTopRow[] {
-  const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
   if (db.isTransaction !== false || !phrasesKeptOn(db)) {
-    return queryFtsTopRows(db, matchedTop(ftsQuery, topRows), p, limit);
+    return queryFtsTopRows(db, matchedTop(ftsQuery, topRows), p, limit, topRows);
   }
   return withReadSnapshot(db, () => {
     const kept = keptPhraseRows(db, terms, topRows);
@@ -326,6 +359,7 @@ function ftsTopRowsOf(
       kept === null ? matchedTop(ftsQuery, topRows) : keptTop(kept),
       p,
       limit,
+      topRows,
     );
   });
 }
@@ -335,8 +369,8 @@ function queryFtsTopRows(
   top: TopSource,
   p: SearchPredicates,
   limit: number,
+  topRows: number,
 ): FtsTopRow[] {
-  const topRows = FTS_TOP_ROWS_PER_LIMIT * limit;
   return cachedStatement(
     db,
     `

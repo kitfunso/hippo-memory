@@ -21,6 +21,7 @@ interface TopSkip {
 interface HandleSkips {
   readonly filtered: Map<string, TopSkip>;
   readonly tied: Map<string, TopSkip>;
+  readonly narrow: Map<string, TopSkip>;
 }
 
 const skipsByHandle = new WeakMap<DatabaseSyncLike, HandleSkips>();
@@ -51,7 +52,11 @@ function note(byKey: Map<string, TopSkip>, key: string, unproven: boolean): void
 function skipsOf(db: DatabaseSyncLike): HandleSkips {
   const known = skipsByHandle.get(db);
   if (known !== undefined) return known;
-  const fresh = { filtered: new Map<string, TopSkip>(), tied: new Map<string, TopSkip>() };
+  const fresh = {
+    filtered: new Map<string, TopSkip>(),
+    tied: new Map<string, TopSkip>(),
+    narrow: new Map<string, TopSkip>(),
+  };
   skipsByHandle.set(db, fresh);
   return fresh;
 }
@@ -70,4 +75,17 @@ export function noteFtsTop(
   const skips = skipsOf(db);
   note(skips.filtered, filterKey, outcome === 'filtered');
   note(skips.tied, tieKey, outcome === 'tied');
+}
+
+export function ftsTopNarrowSkipped(db: DatabaseSyncLike, filterKey: string): boolean {
+  const skips = skipsByHandle.get(db);
+  return skips !== undefined && skipped(skips.narrow, filterKey);
+}
+
+export function noteFtsTopNarrow(
+  db: DatabaseSyncLike,
+  filterKey: string,
+  outcome: FtsTopOutcome,
+): void {
+  note(skipsOf(db).narrow, filterKey, outcome !== 'exact');
 }

@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const TOP_ROWS_PER_LIMIT = 3;
+const NARROW_TOP_ROWS_PER_LIMIT = 1.5;
 const RUNS = 7;
 const WARM_QUERIES = 1000;
 const SYNTHETIC_ROWS = 40_000;
@@ -54,7 +55,8 @@ Without one, every line counts as its own recall.
 Prints one JSON line per case with the median, mean and p90 milliseconds of three routes:
   today      the query that joins every match and sorts them all
   top_rows   ranks the FTS rows alone, joins the best ${TOP_ROWS_PER_LIMIT} x limit, and runs today's query when that cannot prove the answer
-  adaptive   top_rows that skips itself for a while after it could not prove the answer: the shipped route, read from dist
+  adaptive   the shipped route, its skips read from dist: top_rows on the best ${NARROW_TOP_ROWS_PER_LIMIT} x limit first, then on
+             ${TOP_ROWS_PER_LIMIT} x limit, each skipped for a while after its filter kept too few rows or it could not prove the answer
 Each case also prints adaptive_warm, the mean over ${WARM_QUERIES} queries on one handle, which spreads the cost of the first failed try.
 In the case of new tied queries each warm query gets a key of its own, so no skip answers it.
 Needs \`npm run build\`.`;
@@ -189,18 +191,29 @@ function topAnswer(policy, rows, topRows, limit) {
 }
 
 async function loadPolicy() {
-  const { ftsTopOutcome, ftsTopSkipped, noteFtsTop } = await import('../../dist/store/sqlite/recall/fts-top-skip.js');
-  return { outcomeOf: ftsTopOutcome, skipped: ftsTopSkipped, note: noteFtsTop };
+  const { ftsTopNarrowSkipped, ftsTopOutcome, ftsTopSkipped, noteFtsTop, noteFtsTopNarrow } =
+    await import('../../dist/store/sqlite/recall/fts-top-skip.js');
+  return {
+    outcomeOf: ftsTopOutcome,
+    skipped: ftsTopSkipped,
+    note: noteFtsTop,
+    narrowSkipped: ftsTopNarrowSkipped,
+    noteNarrow: noteFtsTopNarrow,
+  };
 }
 
 function measure(db, policy, query) {
   const { match, rest, limit } = query;
   const topRows = TOP_ROWS_PER_LIMIT * limit;
-  const [today, top] = timedPair(db, [
+  const narrowRows = Math.ceil(NARROW_TOP_ROWS_PER_LIMIT * limit);
+  const topParams = (rows) => [match, rows, ...rest, limit - 1, limit, rows, limit];
+  const [today, top, narrow] = timedPair(db, [
     { sql: todaySql(query), params: [match, ...rest, limit] },
-    { sql: topRowsSql(query), params: [match, topRows, ...rest, limit - 1, limit, topRows, limit] },
+    { sql: topRowsSql(query), params: topParams(topRows) },
+    { sql: topRowsSql(query), params: topParams(narrowRows) },
   ]);
   const answer = topAnswer(policy, top.rows, topRows, limit);
+  const narrowAnswer = topAnswer(policy, narrow.rows, narrowRows, limit);
   const filterKey = JSON.stringify([query.predicates, rest]);
   return {
     filterKey,
@@ -210,6 +223,9 @@ function measure(db, policy, query) {
     topMs: top.ms,
     outcome: answer.outcome,
     topIds: answer.ids,
+    narrowMs: narrow.ms,
+    narrowOutcome: narrowAnswer.outcome,
+    narrowIds: narrowAnswer.ids,
   };
 }
 
@@ -221,10 +237,19 @@ function adaptiveRun(policy, measured, count, freshTies = false) {
     if (policy.skipped(handle, m.filterKey, tieKey)) {
       return { ms: m.todayMs, ids: m.todayIds, fellBack: true };
     }
+    let narrowMs = 0;
+    if (!policy.narrowSkipped(handle, m.filterKey)) {
+      narrowMs = m.narrowMs;
+      policy.noteNarrow(handle, m.filterKey, m.narrowOutcome);
+      if (m.narrowOutcome === 'exact') {
+        policy.note(handle, m.filterKey, tieKey, m.narrowOutcome);
+        return { ms: narrowMs, ids: m.narrowIds, fellBack: false };
+      }
+    }
     policy.note(handle, m.filterKey, tieKey, m.outcome);
     return m.outcome === 'exact'
-      ? { ms: m.topMs, ids: m.topIds, fellBack: false }
-      : { ms: m.topMs + m.todayMs, ids: m.todayIds, fellBack: true };
+      ? { ms: narrowMs + m.topMs, ids: m.topIds, fellBack: false }
+      : { ms: narrowMs + m.topMs + m.todayMs, ids: m.todayIds, fellBack: true };
   });
 }
 
