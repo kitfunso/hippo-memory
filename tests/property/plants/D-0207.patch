@@ -1,0 +1,39 @@
+diff --git a/src/infra/compaction-spool.ts b/src/infra/compaction-spool.ts
+index 01593505c..2b91382a9 100644
+--- a/src/infra/compaction-spool.ts
++++ b/src/infra/compaction-spool.ts
+@@ -44,7 +44,7 @@ export interface SpoolOptions {
+ export function spool(options: SpoolOptions): void {
+   const { hippoRoot, tenantId, payload, text, at, fsx = fs } = options;
+   const file = spoolFile(hippoRoot);
+-  fsx.mkdirSync(path.dirname(file), PRIVATE_DIR);
++  fsx.mkdirSync(path.dirname(file), { recursive: true });
+   // Renamed into place so a replayer listing `.json` files never reads half a file.
+   fsx.writeFileSync(`${file}.tmp`, spoolBody(tenantId, payload, text, at), {
+     encoding: 'utf8',
+diff --git a/src/surface/cli/dashboard-banner.ts b/src/surface/cli/dashboard-banner.ts
+index 0ba09fddb..ac538032d 100644
+--- a/src/surface/cli/dashboard-banner.ts
++++ b/src/surface/cli/dashboard-banner.ts
+@@ -33,7 +33,7 @@ export function printDashboardBanner({
+   platform = process.platform,
+ }: PrintDashboardBannerOptions): void {
+   const file = dashboardUrlFile(hippoRoot, platform);
+-  fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
++  fs.mkdirSync(path.dirname(file), { recursive: true });
+   // Created fresh, so its mode holds even where an older file had a wider one.
+   fs.rmSync(file, { force: true });
+   fs.writeFileSync(file, `http://localhost:${port}/?token=${ticket}\n`, {
+diff --git a/src/surface/cli/hook-runtime.ts b/src/surface/cli/hook-runtime.ts
+index 3453e1810..6c36c506a 100644
+--- a/src/surface/cli/hook-runtime.ts
++++ b/src/surface/cli/hook-runtime.ts
+@@ -81,7 +81,7 @@ export function appendSessionEndCloseLog(
+ ): void {
+   if (!logFile) return;
+   try {
+-    fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
++    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+     // sanitizeLogMessage: `message` interpolates the payload-controlled session_id, the same
+     // log-forgery guard appendPreCompactLog applies.
+     const write = opts.startFresh ? fs.writeFileSync : fs.appendFileSync;
