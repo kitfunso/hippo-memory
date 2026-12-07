@@ -1,9 +1,6 @@
 // The SQL twins of the model's rules in src/base: strength.ts, keep-rules.ts, recall scope
 // (recall-scope.ts), and the bare and identity text of src/store/rules/copies.ts. Each is held
-// equal to its JS half over seeded rows by a test: strength in tests/core/memory.test.ts and
-// tests/store/rule-sql-parity.test.ts, keep in tests/core/keep-rule.test.ts, scope in
-// tests/db/scope-admit-parity.test.ts and tests/api/personal-read-sites.process.test.ts, bare and
-// identity text in tests/store/rule-sql-parity.test.ts.
+// equal to its JS half; tests/db/scope-admit-parity.test.ts holds the scope twin to it over seeded rows.
 import { DAY_MS } from '../../../base/util/time.js';
 import {
   EMOTIONAL_MULTIPLIERS,
