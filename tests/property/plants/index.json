@@ -1096,5 +1096,77 @@
     "assertion": "logs the first failed purge of a deleted memory mirror at debug with its error, before the retry",
     "failure": "first failure unlogged",
     "build": "none"
+  },
+  {
+    "id": "D-0184",
+    "patch": "tests/property/plants/D-0184.patch",
+    "files": ["src/store/sqlite/runtime/executor.ts"],
+    "owner": "tests/server/store-thread-terminate.server.test.ts",
+    "assertion": "warns with the error class and stack each time a stopped writer thread fails to terminate",
+    "failure": "went silent",
+    "build": "dist"
+  },
+  {
+    "id": "D-0186",
+    "patch": "tests/property/plants/D-0186.patch",
+    "files": ["src/domain/search/embed-failures.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "warns in full once for each kind of failure from each source, however the failures repeat and interleave",
+    "failure": "a kind went unwarned",
+    "build": "none"
+  },
+  {
+    "id": "D-0189",
+    "patch": "tests/property/plants/D-0189.patch",
+    "files": ["src/infra/embedding-provider.ts"],
+    "owner": "tests/embeddings/embedding-provider.test.ts",
+    "assertion": "ends at once when its signal aborts, however many batches it has and however long the API holds the reply",
+    "failure": "outlived its budget",
+    "build": "none"
+  },
+  {
+    "id": "D-0192",
+    "patch": "tests/property/plants/D-0192.patch",
+    "files": ["src/store/sqlite/ledger/delivery-ledger.ts"],
+    "owner": "tests/store/fail-soft-write-logs.test.ts",
+    "assertion": "logs a delivery event it could not write through the logger with its error, and answers null",
+    "failure": "left the logger",
+    "build": "none"
+  },
+  {
+    "id": "D-0194",
+    "patch": "tests/property/plants/D-0194.patch",
+    "files": ["src/store/sqlite/recall/recall-trace.ts"],
+    "owner": "tests/store/fail-soft-write-logs.test.ts",
+    "assertion": "logs a recall trace it could not write with the error class and stack, and answers null, for any trace",
+    "failure": "logged without the error",
+    "build": "none"
+  },
+  {
+    "id": "D-0195",
+    "patch": "tests/property/plants/D-0195.patch",
+    "files": ["src/infra/embedding-provider.ts"],
+    "owner": "tests/embeddings/embedding-provider.test.ts",
+    "assertion": "refuses a reply past its size cap and takes one under it, for any number of inputs",
+    "failure": "expected 'took/took'",
+    "build": "none"
+  },
+  {
+    "id": "D-0200",
+    "patch": "tests/property/plants/D-0200.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/store/readiness-ping.test.ts",
+    "assertion": "answers on a folder with no store without making one, and reads the store once a write has made it",
+    "failure": "a ping made a store",
+    "build": "none"
+  },
+  {
+    "id": "D-0204",
+    "patch": "tests/property/plants/D-0204.patch",
+    "files": ["src/surface/hooks-install/rules/hook-handlers.ts"],
+    "owner": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+    "assertion": "removes hippo's handlers and keeps every user handler in its own group, however the two share groups",
+    "failure": "took a user handler",
+    "build": "none"
   }
 ]
