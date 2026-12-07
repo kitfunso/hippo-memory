@@ -18,6 +18,7 @@ import { deleteEntriesInBatches } from '../../src/store/sqlite/entries/delete-an
 import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import { batchWriteAndDeleteInFolder } from '../../src/store/sqlite/fixtures.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, readEntry, sqliteStore, objectsAt } = sessionPerTest();
 
@@ -59,15 +60,27 @@ async function seed(home: string, pinned = false): Promise<Seeded> {
     policyText: 'kept by its object',
   });
   const ref = { type: 'policy', id: policy.id } as const;
-  const eM = insertEntityAt(home, T, { entityType: 'system', name: 'eM', memoryId: m.id }).id;
-  const eN = insertEntityAt(home, T, { entityType: 'system', name: 'eN', memoryId: n.id }).id;
-  const eP = insertEntityAt(home, T, { entityType: 'policy', name: 'eP', memoryId: m.id, sourceObject: ref }).id;
+  const eM = insertEntityAt(home, T, { entityType: 'system', name: 'eM', memoryId: parseMemoryId(m.id) }).id;
+  const eN = insertEntityAt(home, T, { entityType: 'system', name: 'eN', memoryId: parseMemoryId(n.id) }).id;
+  const eP = insertEntityAt(home, T, {
+    entityType: 'policy',
+    name: 'eP',
+    memoryId: parseMemoryId(m.id),
+    sourceObject: ref,
+  }).id;
   const rel = (
     to: number,
     relType: 'references' | 'depends-on' | 'owns' | 'blocked-by',
     memoryId: string,
     sourceObject?: typeof ref,
-  ) => insertRelationAt(home, T, { fromEntityId: eN, toEntityId: to, relType, memoryId, sourceObject }).id;
+  ) =>
+    insertRelationAt(home, T, {
+      fromEntityId: eN,
+      toEntityId: to,
+      relType,
+      memoryId: parseMemoryId(memoryId),
+      sourceObject,
+    }).id;
   return {
     m,
     n,
@@ -170,7 +183,11 @@ describe('deleting a memory deletes the graph rows only it backs', () => {
       const gone = new Set(forgotten);
       const kept = ([memoryAt, hasObject]: readonly [number, boolean]) => hasObject || !gone.has(memoryAt);
       const entities = entitySpecs.map((spec, i) => {
-        const opts = { entityType: 'system' as const, name: `p${run}-e${i}`, memoryId: memories[spec[0]]!.id };
+        const opts = {
+          entityType: 'system' as const,
+          name: `p${run}-e${i}`,
+          memoryId: parseMemoryId(memories[spec[0]]!.id),
+        };
         return insertEntityAt(home, T, spec[1] ? { ...opts, sourceObject: ref } : opts).id;
       });
       const pairs = new Set<string>();
@@ -182,7 +199,7 @@ describe('deleting a memory deletes the graph rows only it backs', () => {
           fromEntityId: entities[a]!,
           toEntityId: entities[b]!,
           relType: 'references' as const,
-          memoryId: memories[spec[0]]!.id,
+          memoryId: parseMemoryId(memories[spec[0]]!.id),
         };
         const id = insertRelationAt(home, T, spec[1] ? { ...opts, sourceObject: ref } : opts).id;
         return [{ id, ends: [a, b], spec }];
@@ -227,13 +244,13 @@ describe('deleting a memory deletes the graph rows only it backs', () => {
 
   it('T3 rows left all-null before the fix stay hidden from scoped readers', async () => {
     const t = memory(home, 'graph orphan memory T');
-    const kept = insertEntityAt(home, T, { entityType: 'system', name: 'KEPT', memoryId: t.id }).id;
-    const orphan = insertEntityAt(home, T, { entityType: 'system', name: 'ORPHAN', memoryId: t.id }).id;
+    const kept = insertEntityAt(home, T, { entityType: 'system', name: 'KEPT', memoryId: parseMemoryId(t.id) }).id;
+    const orphan = insertEntityAt(home, T, { entityType: 'system', name: 'ORPHAN', memoryId: parseMemoryId(t.id) }).id;
     const edge = insertRelationAt(home, T, {
       fromEntityId: orphan,
       toEntityId: kept,
       relType: 'references',
-      memoryId: t.id,
+      memoryId: parseMemoryId(t.id),
     }).id;
     const policy = await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, T, {
       policyName: 'AnchoredPolicy',

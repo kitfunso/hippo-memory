@@ -20,6 +20,7 @@ import { wallMs } from '../../base/util/deadline.js';
 import type { EmbedOutcome, EmbedWith, EmbedAdapter } from './embed-memories.js';
 import { embedTurns } from './embed-turns.js';
 import { noteSkippedEmbedding, warnEmbedFailureOnce, OTHER_MODEL_INDEX } from './embed-failures.js';
+import { parseMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 const ENTRIES_BY_ID_PAGE = 64;
 
@@ -41,11 +42,11 @@ async function* entryPages(rows: IndexRows, ids: readonly string[]): AsyncGenera
 function embeddedRows(
   entries: readonly MemoryEntry[],
   vectors: readonly number[][],
-): Array<[string, number[]]> {
-  const rows: Array<[string, number[]]> = [];
+): Array<[MemoryId, number[]]> {
+  const rows: Array<[MemoryId, number[]]> = [];
   entries.forEach((entry, i) => {
     const vec = vectors[i];
-    if (vec && vec.length > 0) rows.push([entry.id, vec]);
+    if (vec && vec.length > 0) rows.push([parseMemoryId(entry.id), vec]);
     else noteSkippedEmbedding(entry.id);
   });
   return rows;
@@ -208,7 +209,7 @@ async function embedMemoryLocked(
 
     await step({
       kind: 'save',
-      rows: [[entry.id, vector]],
+      rows: [[parseMemoryId(entry.id), vector]],
       model: embeddingIndexIdentity(identity),
     });
     await step({ kind: 'saveModel', providerId: identity });

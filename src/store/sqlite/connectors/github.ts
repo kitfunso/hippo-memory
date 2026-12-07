@@ -19,13 +19,14 @@ import type {
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { log } from '../../../base/util/log.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 /** One github_event_log row to write; `memoryId` is null for an event that produced no memory. */
 export interface GitHubEventLogEntry {
   idempotencyKey: string;
   deliveryId: string;
   eventName: string;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
 }
 
 const GITHUB_LOG: EventLogSpec = { table: 'github_event_log', keyColumn: 'idempotency_key' };

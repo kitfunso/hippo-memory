@@ -362,7 +362,7 @@ describe('hippo github CLI', () => {
 
       const archived = await replay(deleted);
       expect(archived.status).toBe(0);
-      expect(archived.stdout).toContain('replay ok: status=replayed memory_id=archived retry_count=1');
+      expect(archived.stdout).toContain('replay ok: status=archived memory_id=(none) retry_count=1');
       expect(liveRaws(artifactRef)).toHaveLength(0);
       expect(loadAllEntries(hippoRoot, 'default')).toHaveLength(0);
 
@@ -429,7 +429,7 @@ describe('hippo github CLI', () => {
     const archived = await replayWith(deleted, { ...GHES_ENV, GITHUB_ENTERPRISE_BARE_REFS_HOST: 'ghes.example.com' });
 
     expect(archived.status).toBe(0);
-    expect(archived.stdout).toContain('memory_id=archived');
+    expect(archived.stdout).toContain('status=archived memory_id=(none)');
     expect(liveRaws(bareRef)).toHaveLength(0);
   });
 

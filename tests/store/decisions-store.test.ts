@@ -34,6 +34,7 @@ import { saveDecision } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, readEntry, objectsAt } = sessionPerTest();
 
@@ -200,7 +201,7 @@ describe('decisions store (first-class object)', () => {
     const d = await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
       decisionText: 'first-class',
     });
-    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', d.memoryId!)).toBe(d.id);
+    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', parseMemoryId(d.memoryId!))).toBe(d.id);
 
     // A legacy decision-tagged memory with NO decisions row
     const legacy = createMemory('legacy decision memory', {
@@ -212,7 +213,7 @@ describe('decisions store (first-class object)', () => {
       tenantId: 'default',
     });
     writeEntry(home, legacy);
-    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', legacy.id)).toBeNull();
+    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', parseMemoryId(legacy.id))).toBeNull();
 
     // A superseded decision's memory no longer resolves (status != active)
     const sup = await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
@@ -222,7 +223,7 @@ describe('decisions store (first-class object)', () => {
       decisionText: 'new',
       supersedesDecisionId: sup.id,
     });
-    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', sup.memoryId!)).toBeNull();
+    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', parseMemoryId(sup.memoryId!))).toBeNull();
   });
 
   const save = (opts: SaveDecisionOptions, tenantId = 'default') =>

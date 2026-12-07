@@ -2,8 +2,9 @@
 // Writes (--write) or verifies (--check) api/hippo-memory.api.txt: one sorted line per exported name and declaration kind
 // of every published entry under dist. A PR that changes the public API must change the report in the same diff.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { entryFiles } from '../lib/published-entries.mjs';
 import { stripComments } from '../lib/source-text.mjs';
 
 const DECLARATION =
@@ -32,14 +33,6 @@ function exportedRows(text) {
   }
   if (DEFAULT.test(src)) rows.push('default default');
   return rows;
-}
-
-/** The published entry declarations: dist/index.d.ts, dist/server.d.ts and dist/entry/*.d.ts. */
-function entryFiles(root) {
-  return readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .map((p) => p.replace(/\\/g, '/'))
-    .filter((p) => p === 'index.d.ts' || p === 'server.d.ts' || /^entry\/[^/]+\.d\.ts$/.test(p))
-    .sort();
 }
 
 function buildReport(root) {

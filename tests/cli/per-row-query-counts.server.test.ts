@@ -32,6 +32,7 @@ import { testInfra } from '../_helpers/infra.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 useQueryCountRoots();
 
@@ -63,7 +64,7 @@ describe('quarantineList', () => {
       seed(ctxFor(root), entries, (db, e) =>
         recordQuarantine(db, {
           tenantId: 'default',
-          memoryId: e.id,
+          memoryId: parseMemoryId(e.id),
           originalScope: null,
           reason: 'test',
           actor: 'test',

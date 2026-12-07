@@ -17,11 +17,12 @@ import {
 } from './memory-quality.js';
 import { heldTexts } from '../util/same-text.js';
 import { isSuperseded } from './liveness.js';
+import { parseMemoryId, type MemoryId } from './memory-id.js';
 
 export type AuditSeverity = 'warning' | 'error';
 
 export interface AuditIssue {
-  memoryId: string;
+  memoryId: MemoryId;
   content: string;
   severity: AuditSeverity;
   reason: string;
@@ -58,7 +59,7 @@ const TRIVIAL_CHARS = 3;
 function classifyMemory(entry: MemoryEntry): AuditIssue | null {
   const content = entry.content.trim();
   const defect = formDefect(content) ?? vaguenessDefect(entry, content);
-  return defect === null ? null : { memoryId: entry.id, content, ...defect };
+  return defect === null ? null : { memoryId: parseMemoryId(entry.id), content, ...defect };
 }
 
 function formDefect(content: string): Defect | null {
