@@ -1082,7 +1082,11 @@
   {
     "id": "D-0207",
     "patch": "tests/property/plants/D-0207.patch",
-    "files": ["src/infra/compaction-spool.ts", "src/surface/cli/dashboard-banner.ts", "src/surface/cli/hook-runtime.ts"],
+    "files": [
+      "src/infra/compaction-spool.ts",
+      "src/surface/cli/dashboard-banner.ts",
+      "src/surface/cli/hook-runtime.ts"
+    ],
     "owner": "tests/store/private-store-folders.test.ts",
     "assertion": "makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode",
     "failure": "expected '1 wide-mode warnings' to be '0 wide-mode warnings'",
