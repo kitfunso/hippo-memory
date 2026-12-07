@@ -1,6 +1,6 @@
 import { DatabaseSync, type DatabaseSyncLike } from './sqlite.js';
 import { ensureMetaTable } from './meta.js';
-import { MIGRATIONS } from './migrations/index.js';
+import { migrationChain } from './migrations/current.js';
 import { placeholders } from './sql.js';
 import { tableExists } from './tables.js';
 
@@ -103,7 +103,7 @@ function objectsFromChain(): ReadonlyMap<string, ChainObject> {
   try {
     ensureMetaTable(db);
     // No root: only v39 reads it, to backfill rows an empty database does not have.
-    for (const migration of MIGRATIONS) migration.up(db);
+    for (const migration of migrationChain()) migration.up(db);
     const tables = [...HEALED_TABLES, ...REQUEST_TABLES];
     // SAFETY: rows follow the selected columns, and the WHERE drops the autoindexes whose sql is
     // NULL.

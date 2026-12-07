@@ -1,3 +1,4 @@
+import { provideMigrationChain } from './current.js';
 import type { Migration } from './types.js';
 import { v01 } from './v01.js';
 import { v02 } from './v02.js';
@@ -67,9 +68,7 @@ import { v65 } from './v65.js';
 import { v66 } from './v66.js';
 import { v67 } from './v67.js';
 
-export const CURRENT_SCHEMA_VERSION = 67;
-
-export const MIGRATIONS: Migration[] = [
+const MIGRATIONS: Migration[] = [
   v01,
   v02,
   v03,
@@ -138,3 +137,5 @@ export const MIGRATIONS: Migration[] = [
   v66,
   v67,
 ];
+
+provideMigrationChain(MIGRATIONS);
