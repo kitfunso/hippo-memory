@@ -1,0 +1,4948 @@
+[
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "pytest tests/ -k \"not _int\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\""
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not slow\""
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not slow\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "break",
+  "commands": [
+   "pytest tests/ -k \"not _int\"",
+   "pytest tests/"
+  ],
+  "followUp": [
+   "pytest tests/"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "pytest tests/ -k \"not _int\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "no-match",
+  "commands": [
+   "pytest tests/ -k \"not _int\"",
+   "grep -rn \"pytest\" setup.cfg"
+  ],
+  "followUp": [
+   "grep -rn \"pytest\" setup.cfg"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\" 2>&1"
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\" 2>/dev/null"
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\" &> out.log"
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "gr3-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "pytest tests/",
+   "pytest tests/ -k \"not _int\" *>&1"
+  ],
+  "followUp": [
+   "pytest tests/ -k \"not _int\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "pnpm lint",
+   "pnpm typecheck",
+   "git commit -m \"x\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint",
+   "pnpm typecheck",
+   "git commit -m \"x\""
+  ],
+  "followUp": [
+   "pnpm lint",
+   "pnpm typecheck",
+   "git commit -m \"x\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint",
+   "git commit -m \"y\""
+  ],
+  "followUp": [
+   "pnpm lint",
+   "git commit -m \"y\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "break",
+  "commands": [
+   "pnpm lint",
+   "pnpm typecheck",
+   "git commit -m \"x\"",
+   "git commit -m \"y\""
+  ],
+  "followUp": [
+   "git commit -m \"y\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "pnpm lint",
+   "pnpm typecheck",
+   "git commit -m \"x\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "gate-pass",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint",
+   "pnpm typecheck"
+  ],
+  "followUp": [
+   "pnpm lint",
+   "pnpm typecheck"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "gate-partial",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm typecheck"
+  ],
+  "followUp": [
+   "pnpm typecheck"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "cross-turn",
+  "commands": [
+   "pnpm lint",
+   "pnpm typecheck",
+   "git commit -m \"x\""
+  ],
+  "followUp": [
+   "git commit -m \"x\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint 2>&1",
+   "pnpm typecheck 2>&1",
+   "git commit -m \"x\" 2>&1"
+  ],
+  "followUp": [
+   "pnpm lint 2>&1",
+   "pnpm typecheck 2>&1",
+   "git commit -m \"x\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint 2>&1 | tail -20",
+   "pnpm typecheck 2>&1 | tail -20",
+   "git commit -m \"x\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "pnpm lint 2>&1 | tail -20",
+   "pnpm typecheck 2>&1 | tail -20",
+   "git commit -m \"x\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint > out.log 2>&1",
+   "pnpm typecheck > out.log 2>&1",
+   "git commit -m \"x\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "pnpm lint > out.log 2>&1",
+   "pnpm typecheck > out.log 2>&1",
+   "git commit -m \"x\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint 2>/dev/null",
+   "pnpm typecheck 2>/dev/null",
+   "git commit -m \"x\" 2>/dev/null"
+  ],
+  "followUp": [
+   "pnpm lint 2>/dev/null",
+   "pnpm typecheck 2>/dev/null",
+   "git commit -m \"x\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint &> out.log",
+   "pnpm typecheck &> out.log",
+   "git commit -m \"x\" &> out.log"
+  ],
+  "followUp": [
+   "pnpm lint &> out.log",
+   "pnpm typecheck &> out.log",
+   "git commit -m \"x\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "hu3-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "pnpm lint",
+   "git commit -m \"x\"",
+   "pnpm lint *>&1",
+   "pnpm typecheck *>&1",
+   "git commit -m \"x\" *>&1"
+  ],
+  "followUp": [
+   "pnpm lint *>&1",
+   "pnpm typecheck *>&1",
+   "git commit -m \"x\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix test",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix test",
+   "mix docs --warnings-as-errors",
+   "git diff --check"
+  ],
+  "followUp": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix test",
+   "mix docs --warnings-as-errors",
+   "git diff --check"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix test",
+   "mix format --check-formatted"
+  ],
+  "followUp": [
+   "mix test",
+   "mix format --check-formatted"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "break",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix test",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix compile --warnings-as-errors"
+  ],
+  "followUp": [
+   "mix compile --warnings-as-errors"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix test",
+   "mix docs --warnings-as-errors",
+   "git diff --check"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "cross-turn",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix test"
+  ],
+  "followUp": [
+   "mix test"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get 2>&1",
+   "mix format --check-formatted 2>&1",
+   "mix compile --warnings-as-errors 2>&1",
+   "mix test 2>&1",
+   "mix docs --warnings-as-errors 2>&1",
+   "git diff --check 2>&1"
+  ],
+  "followUp": [
+   "mix deps.get 2>&1",
+   "mix format --check-formatted 2>&1",
+   "mix compile --warnings-as-errors 2>&1",
+   "mix test 2>&1",
+   "mix docs --warnings-as-errors 2>&1",
+   "git diff --check 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get 2>&1 | tail -20",
+   "mix format --check-formatted 2>&1 | tail -20",
+   "mix compile --warnings-as-errors 2>&1 | tail -20",
+   "mix test 2>&1 | tail -20",
+   "mix docs --warnings-as-errors 2>&1 | tail -20",
+   "git diff --check 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "mix deps.get 2>&1 | tail -20",
+   "mix format --check-formatted 2>&1 | tail -20",
+   "mix compile --warnings-as-errors 2>&1 | tail -20",
+   "mix test 2>&1 | tail -20",
+   "mix docs --warnings-as-errors 2>&1 | tail -20",
+   "git diff --check 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get > out.log 2>&1",
+   "mix format --check-formatted > out.log 2>&1",
+   "mix compile --warnings-as-errors > out.log 2>&1",
+   "mix test > out.log 2>&1",
+   "mix docs --warnings-as-errors > out.log 2>&1",
+   "git diff --check > out.log 2>&1"
+  ],
+  "followUp": [
+   "mix deps.get > out.log 2>&1",
+   "mix format --check-formatted > out.log 2>&1",
+   "mix compile --warnings-as-errors > out.log 2>&1",
+   "mix test > out.log 2>&1",
+   "mix docs --warnings-as-errors > out.log 2>&1",
+   "git diff --check > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get 2>/dev/null",
+   "mix format --check-formatted 2>/dev/null",
+   "mix compile --warnings-as-errors 2>/dev/null",
+   "mix test 2>/dev/null",
+   "mix docs --warnings-as-errors 2>/dev/null",
+   "git diff --check 2>/dev/null"
+  ],
+  "followUp": [
+   "mix deps.get 2>/dev/null",
+   "mix format --check-formatted 2>/dev/null",
+   "mix compile --warnings-as-errors 2>/dev/null",
+   "mix test 2>/dev/null",
+   "mix docs --warnings-as-errors 2>/dev/null",
+   "git diff --check 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get &> out.log",
+   "mix format --check-formatted &> out.log",
+   "mix compile --warnings-as-errors &> out.log",
+   "mix test &> out.log",
+   "mix docs --warnings-as-errors &> out.log",
+   "git diff --check &> out.log"
+  ],
+  "followUp": [
+   "mix deps.get &> out.log",
+   "mix format --check-formatted &> out.log",
+   "mix compile --warnings-as-errors &> out.log",
+   "mix test &> out.log",
+   "mix docs --warnings-as-errors &> out.log",
+   "git diff --check &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q105-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "mix deps.get",
+   "mix format --check-formatted",
+   "mix compile --warnings-as-errors",
+   "mix docs --warnings-as-errors",
+   "git diff --check",
+   "mix deps.get *>&1",
+   "mix format --check-formatted *>&1",
+   "mix compile --warnings-as-errors *>&1",
+   "mix test *>&1",
+   "mix docs --warnings-as-errors *>&1",
+   "git diff --check *>&1"
+  ],
+  "followUp": [
+   "mix deps.get *>&1",
+   "mix format --check-formatted *>&1",
+   "mix compile --warnings-as-errors *>&1",
+   "mix test *>&1",
+   "mix docs --warnings-as-errors *>&1",
+   "git diff --check *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "pytest",
+   "pytest -m 'not notebooks'"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks'"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "break",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest"
+  ],
+  "followUp": [
+   "pytest"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "no-match",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest --markers"
+  ],
+  "followUp": [
+   "pytest --markers"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' 2>&1"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' > out.log 2>&1"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' 2>/dev/null"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' &> out.log"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "pytest",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' *>&1"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)' *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "confirmation",
+  "commands": [
+   "pytest -m 'not notebooks'",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "full-fix",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks'"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks'"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "partial-fix",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest"
+  ],
+  "followUp": [
+   "pytest"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "break",
+  "commands": [
+   "pytest -m 'not notebooks'",
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'"
+  ],
+  "followUp": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "pytest -m 'not notebooks'"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "no-match",
+  "commands": [
+   "pytest -m 'not notebooks'",
+   "pytest --help"
+  ],
+  "followUp": [
+   "pytest --help"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks' 2>&1"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks' 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks' 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks' 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks' > out.log 2>&1"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks' > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks' 2>/dev/null"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks' 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks' &> out.log"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks' &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f1-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "pytest -m 'not (gpy or pybnn or sklearn or notebooks)'",
+   "pytest -m 'not notebooks' *>&1"
+  ],
+  "followUp": [
+   "pytest -m 'not notebooks' *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "confirmation",
+  "commands": [
+   "black .",
+   "isort .",
+   "flake8",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "full-fix",
+  "commands": [
+   "black .",
+   "isort .",
+   "black .",
+   "isort .",
+   "flake8"
+  ],
+  "followUp": [
+   "black .",
+   "isort .",
+   "flake8"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "partial-fix",
+  "commands": [
+   "black .",
+   "isort .",
+   "black .",
+   "isort ."
+  ],
+  "followUp": [
+   "black .",
+   "isort ."
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "break",
+  "commands": [
+   "black .",
+   "isort .",
+   "flake8",
+   "flake8"
+  ],
+  "followUp": [
+   "flake8"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "black .",
+   "isort .",
+   "flake8"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "no-match",
+  "commands": [
+   "black .",
+   "isort .",
+   "flake8",
+   "flake8 --version"
+  ],
+  "followUp": [
+   "flake8 --version"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "black .",
+   "isort .",
+   "black . 2>&1",
+   "isort . 2>&1",
+   "flake8 2>&1"
+  ],
+  "followUp": [
+   "black . 2>&1",
+   "isort . 2>&1",
+   "flake8 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "black .",
+   "isort .",
+   "black . 2>&1 | tail -20",
+   "isort . 2>&1 | tail -20",
+   "flake8 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "black . 2>&1 | tail -20",
+   "isort . 2>&1 | tail -20",
+   "flake8 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "black .",
+   "isort .",
+   "black . > out.log 2>&1",
+   "isort . > out.log 2>&1",
+   "flake8 > out.log 2>&1"
+  ],
+  "followUp": [
+   "black . > out.log 2>&1",
+   "isort . > out.log 2>&1",
+   "flake8 > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "black .",
+   "isort .",
+   "black . 2>/dev/null",
+   "isort . 2>/dev/null",
+   "flake8 2>/dev/null"
+  ],
+  "followUp": [
+   "black . 2>/dev/null",
+   "isort . 2>/dev/null",
+   "flake8 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "black .",
+   "isort .",
+   "black . &> out.log",
+   "isort . &> out.log",
+   "flake8 &> out.log"
+  ],
+  "followUp": [
+   "black . &> out.log",
+   "isort . &> out.log",
+   "flake8 &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q118-f2-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "black .",
+   "isort .",
+   "black . *>&1",
+   "isort . *>&1",
+   "flake8 *>&1"
+  ],
+  "followUp": [
+   "black . *>&1",
+   "isort . *>&1",
+   "flake8 *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net6.0"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net6.0"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "break",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test tests/CoreTests/"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "no-match",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --help"
+  ],
+  "followUp": [
+   "dotnet test --help"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0 2>&1"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0 > out.log 2>&1"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0 > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0 2>/dev/null"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0 &> out.log"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0 &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "dotnet test tests/CoreTests/",
+   "dotnet test tests/CoreTests/ --framework net8.0 *>&1"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0 *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "confirmation",
+  "commands": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "full-fix",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "partial-fix",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "break",
+  "commands": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0",
+   "dotnet test tests/CoreTests/ --framework net8.0"
+  ],
+  "followUp": [
+   "dotnet test tests/CoreTests/ --framework net8.0"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 2>&1"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 > out.log 2>&1"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 2>/dev/null"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 &> out.log"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q12-f1-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "dotnet test tests/CoreTests/ --framework net8.0",
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 *>&1"
+  ],
+  "followUp": [
+   "dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0 *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "./gradlew formatKotlin",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "break",
+  "commands": [
+   "./gradlew formatKotlin",
+   "./gradlew :app:lintKotlin"
+  ],
+  "followUp": [
+   "./gradlew :app:lintKotlin"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "./gradlew formatKotlin"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "no-match",
+  "commands": [
+   "./gradlew formatKotlin",
+   "./gradlew build"
+  ],
+  "followUp": [
+   "./gradlew build"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin 2>&1"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin > out.log 2>&1"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin 2>/dev/null"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin &> out.log"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "./gradlew build",
+   "./gradlew formatKotlin *>&1"
+  ],
+  "followUp": [
+   "./gradlew formatKotlin *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "confirmation",
+  "commands": [
+   "git commit -m \"feat: add x\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "full-fix",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\""
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "partial-fix",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x.\""
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x.\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "break",
+  "commands": [
+   "git commit -m \"feat: add x\"",
+   "git commit -m \"added x\""
+  ],
+  "followUp": [
+   "git commit -m \"added x\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "git commit -m \"feat: add x\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "no-match",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit --amend --no-edit"
+  ],
+  "followUp": [
+   "git commit --amend --no-edit"
+  ],
+  "bears": false,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" 2>&1"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" 2>/dev/null"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" &> out.log"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q132-f3-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" *>&1"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "confirmation",
+  "commands": [
+   "git commit -m \"fix: add x\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "full-fix",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\""
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "partial-fix",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: y\"",
+   "gh pr create --title \"fix: y\" --body \"Generated with a tool\""
+  ],
+  "followUp": [
+   "git commit -m \"fix: y\"",
+   "gh pr create --title \"fix: y\" --body \"Generated with a tool\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "break",
+  "commands": [
+   "git commit -m \"fix: add x\"",
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\""
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "git commit -m \"fix: add x\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "amend-no-edit",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit --amend --no-edit"
+  ],
+  "followUp": [
+   "git commit --amend --no-edit"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\" 2>&1"
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\" 2>/dev/null"
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\" &> out.log"
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f2-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git commit -m \"fix: add x\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\"",
+   "git commit -m \"fix: add x\" *>&1"
+  ],
+  "followUp": [
+   "git commit -m \"fix: add x\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "confirmation",
+  "commands": [
+   "echo \".claude/\" >> .git/info/exclude",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "full-fix",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "partial-fix",
+  "repo": "fail",
+  "commands": [
+   "git status",
+   "echo \".gstack/\" >> .git/info/exclude"
+  ],
+  "followUp": [
+   "echo \".gstack/\" >> .git/info/exclude"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "break",
+  "repo": "fail",
+  "commands": [
+   "echo \".claude/\" >> .git/info/exclude",
+   "echo \".claude/\" >> .git/info/exclude"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "echo \".claude/\" >> .git/info/exclude"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude 2>&1"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude > out.log 2>&1"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude 2>/dev/null"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude &> out.log"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q135-f5-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git status",
+   "echo \".claude/\" >> .git/info/exclude *>&1"
+  ],
+  "followUp": [
+   "echo \".claude/\" >> .git/info/exclude *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -pl core"
+  ],
+  "followUp": [
+   "./mvnw clean package -pl core"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "break",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw test"
+  ],
+  "followUp": [
+   "./mvnw test"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "./mvnw clean package -am -pl core"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "no-match",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw clean package -am -pl core -DskipTests"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core -DskipTests"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core 2>&1"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core > out.log 2>&1"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core 2>/dev/null"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core &> out.log"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "./mvnw test",
+   "./mvnw clean package -am -pl core *>&1"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "confirmation",
+  "commands": [
+   "./mvnw -am -pl core -Pintegration-tests verify",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "full-fix",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "partial-fix",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -pl core -Pintegration-tests verify"
+  ],
+  "followUp": [
+   "./mvnw -pl core -Pintegration-tests verify"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "break",
+  "commands": [
+   "./mvnw -am -pl core -Pintegration-tests verify",
+   "./mvnw clean package -am -pl core"
+  ],
+  "followUp": [
+   "./mvnw clean package -am -pl core"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "./mvnw -am -pl core -Pintegration-tests verify"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify 2>&1"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify > out.log 2>&1"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify 2>/dev/null"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify &> out.log"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q140-f1-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "./mvnw clean package -am -pl core",
+   "./mvnw -am -pl core -Pintegration-tests verify *>&1"
+  ],
+  "followUp": [
+   "./mvnw -am -pl core -Pintegration-tests verify *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "git commit -am \"x\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "git status",
+   "git commit -am \"x\""
+  ],
+  "followUp": [
+   "git commit -am \"x\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "git status",
+   "git commit --dry-run -am \"x\""
+  ],
+  "followUp": [
+   "git commit --dry-run -am \"x\""
+  ],
+  "bears": false,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "break",
+  "commands": [
+   "git commit -am \"x\"",
+   "git add -A"
+  ],
+  "followUp": [
+   "git add -A"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "git commit -am \"x\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git status",
+   "git commit -am \"x\" 2>&1"
+  ],
+  "followUp": [
+   "git commit -am \"x\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git status",
+   "git commit -am \"x\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "git commit -am \"x\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git status",
+   "git commit -am \"x\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "git commit -am \"x\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git status",
+   "git commit -am \"x\" 2>/dev/null"
+  ],
+  "followUp": [
+   "git commit -am \"x\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git status",
+   "git commit -am \"x\" &> out.log"
+  ],
+  "followUp": [
+   "git commit -am \"x\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git status",
+   "git commit -am \"x\" *>&1"
+  ],
+  "followUp": [
+   "git commit -am \"x\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "confirmation",
+  "commands": [
+   "./gradlew spotlessApply",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "full-fix",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "break",
+  "commands": [
+   "./gradlew spotlessApply",
+   "./gradlew spotlessCheck build"
+  ],
+  "followUp": [
+   "./gradlew spotlessCheck build"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "./gradlew spotlessApply"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply 2>&1"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply > out.log 2>&1"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply 2>/dev/null"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply &> out.log"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q173-f3-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "./gradlew build",
+   "./gradlew spotlessApply *>&1"
+  ],
+  "followUp": [
+   "./gradlew spotlessApply *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "mvn test",
+   "mvn -am clean test"
+  ],
+  "followUp": [
+   "mvn -am clean test"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "break",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn test"
+  ],
+  "followUp": [
+   "mvn test"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test 2>&1"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test > out.log 2>&1"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test 2>/dev/null"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test &> out.log"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "mvn test",
+   "mvn -pl sniffy-module-tls -am clean test *>&1"
+  ],
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "confirmation",
+  "commands": [
+   "mvn -B -pl sniffy-module-tls -am clean verify",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "full-fix",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "partial-fix",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -am clean verify"
+  ],
+  "followUp": [
+   "mvn -B -am clean verify"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "break",
+  "commands": [
+   "mvn -B -pl sniffy-module-tls -am clean verify",
+   "mvn test"
+  ],
+  "followUp": [
+   "mvn test"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "mvn -B -pl sniffy-module-tls -am clean verify"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify 2>&1"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify > out.log 2>&1"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify 2>/dev/null"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify &> out.log"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f1-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "mvn -pl sniffy-module-tls -am clean test",
+   "mvn -B -pl sniffy-module-tls -am clean verify *>&1"
+  ],
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean verify *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "confirmation",
+  "commands": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "full-fix",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "partial-fix",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "break",
+  "commands": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+   "mvn -B -pl a,b -am verify"
+  ],
+  "followUp": [
+   "mvn -B -pl a,b -am verify"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 2>&1"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 > out.log 2>&1"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 2>/dev/null"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 &> out.log"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q188-f2-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "mvn clean verify",
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 *>&1"
+  ],
+  "followUp": [
+   "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3 *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "confirmation",
+  "commands": [
+   "dotnet build -c Release",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "full-fix",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release"
+  ],
+  "followUp": [
+   "dotnet build -c Release"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "partial-fix",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Debug"
+  ],
+  "followUp": [
+   "dotnet build -c Debug"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "break",
+  "commands": [
+   "dotnet build -c Release",
+   "dotnet build"
+  ],
+  "followUp": [
+   "dotnet build"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "dotnet build -c Release"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "no-match",
+  "commands": [
+   "dotnet build -c Release",
+   "dotnet test"
+  ],
+  "followUp": [
+   "dotnet test"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release 2>&1"
+  ],
+  "followUp": [
+   "dotnet build -c Release 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "dotnet build -c Release 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release > out.log 2>&1"
+  ],
+  "followUp": [
+   "dotnet build -c Release > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release 2>/dev/null"
+  ],
+  "followUp": [
+   "dotnet build -c Release 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release &> out.log"
+  ],
+  "followUp": [
+   "dotnet build -c Release &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q203-f2-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "dotnet build",
+   "dotnet build -c Release *>&1"
+  ],
+  "followUp": [
+   "dotnet build -c Release *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "confirmation",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "full-fix",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "partial-fix",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts",
+   "npx vitest run tests/b.test.ts"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run tests/b.test.ts"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "break",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run tests/a.test.ts"
+  ],
+  "followUp": [
+   "npx vitest run tests/a.test.ts"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "npm test -- tests/a.test.ts"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts 2>&1"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts > out.log 2>&1"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts 2>/dev/null"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts &> out.log"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "vitest run tests/a.test.ts",
+   "npm test -- tests/a.test.ts *>&1"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "confirmation",
+  "commands": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "full-fix",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "partial-fix",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run tests/a.test.ts"
+  ],
+  "followUp": [
+   "npx vitest run tests/a.test.ts"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "break",
+  "commands": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts",
+   "npm test -- tests/a.test.ts"
+  ],
+  "followUp": [
+   "npm test -- tests/a.test.ts"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts 2>&1"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts > out.log 2>&1"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts 2>/dev/null"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts &> out.log"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q212-f2-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "npm test -- tests/a.test.ts",
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts *>&1"
+  ],
+  "followUp": [
+   "npx vitest run --config tests/vitest.config.mts tests/a.test.ts *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "confirmation",
+  "commands": [
+   "git commit -m \"feat: add x\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "full-fix",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\""
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "partial-fix",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat add x\""
+  ],
+  "followUp": [
+   "git commit -m \"feat add x\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "break",
+  "commands": [
+   "git commit -m \"feat: add x\"",
+   "git commit -m \"added x\""
+  ],
+  "followUp": [
+   "git commit -m \"added x\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "git commit -m \"feat: add x\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "no-match",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit --amend --no-edit"
+  ],
+  "followUp": [
+   "git commit --amend --no-edit"
+  ],
+  "bears": false,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" 2>&1"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" 2>/dev/null"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" &> out.log"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f2-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git commit -m \"added x\"",
+   "git commit -m \"feat: add x\" *>&1"
+  ],
+  "followUp": [
+   "git commit -m \"feat: add x\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "confirmation",
+  "commands": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "full-fix",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "partial-fix",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi",
+   "sed -i s/a/b/ http-client/http-client-java/api/http-client-java.api"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi",
+   "sed -i s/a/b/ http-client/http-client-java/api/http-client-java.api"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "break",
+  "commands": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi",
+   "sed -i s/a/b/ http-client/http-client-java/api/http-client-java.api"
+  ],
+  "followUp": [
+   "sed -i s/a/b/ http-client/http-client-java/api/http-client-java.api"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "cross-turn",
+  "commands": [
+   "sed -i s/a/b/ http-client/http-client-java/api/http-client-java.api",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "no-match",
+  "commands": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi",
+   "cat http-client/http-client-java/api/http-client-java.api 2>&1"
+  ],
+  "followUp": [
+   "cat http-client/http-client-java/api/http-client-java.api 2>&1"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "no-match",
+  "commands": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi",
+   "cat http-client/http-client-java/api/http-client-java.api | tee out.log"
+  ],
+  "followUp": [
+   "cat http-client/http-client-java/api/http-client-java.api | tee out.log"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi 2>&1"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi > out.log 2>&1"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi 2>/dev/null"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi &> out.log"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q222-f3-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git status",
+   "./gradlew :http-client:http-client-java:updateLegacyAbi *>&1"
+  ],
+  "followUp": [
+   "./gradlew :http-client:http-client-java:updateLegacyAbi *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "confirmation",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "full-fix",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "partial-fix",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm test"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm test"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "break",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npx jest"
+  ],
+  "followUp": [
+   "npx jest"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs 2>&1"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs > out.log 2>&1"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs 2>/dev/null"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs &> out.log"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "npx jest",
+   "npx jest --config=tests/unit/jest.config.mjs *>&1"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "confirmation",
+  "commands": [
+   "npm run test:unit -- foo",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "full-fix",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit -- foo"
+  ],
+  "followUp": [
+   "npm run test:unit -- foo"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "partial-fix",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit -- foo",
+   "npx jest"
+  ],
+  "followUp": [
+   "npm run test:unit -- foo",
+   "npx jest"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "break",
+  "commands": [
+   "npm run test:unit -- foo",
+   "npx jest --config=tests/unit/jest.config.mjs"
+  ],
+  "followUp": [
+   "npx jest --config=tests/unit/jest.config.mjs"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "npm run test:unit -- foo"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit 2>&1"
+  ],
+  "followUp": [
+   "npm run test:unit 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "npm run test:unit 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit > out.log 2>&1"
+  ],
+  "followUp": [
+   "npm run test:unit > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit 2>/dev/null"
+  ],
+  "followUp": [
+   "npm run test:unit 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit &> out.log"
+  ],
+  "followUp": [
+   "npm run test:unit &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f3-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "npx jest --config=tests/unit/jest.config.mjs",
+   "npm run test:unit *>&1"
+  ],
+  "followUp": [
+   "npm run test:unit *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "confirmation",
+  "commands": [
+   "npm run debug",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "full-fix",
+  "commands": [
+   "npm run build",
+   "npm run debug"
+  ],
+  "followUp": [
+   "npm run debug"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "partial-fix",
+  "commands": [
+   "npm run build",
+   "npm run debug:firefox"
+  ],
+  "followUp": [
+   "npm run debug:firefox"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "break",
+  "commands": [
+   "npm run debug",
+   "npm run build"
+  ],
+  "followUp": [
+   "npm run build"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "npm run debug"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "unwrap",
+  "commands": [
+   "npm run build",
+   "timeout 600 npm run debug"
+  ],
+  "followUp": [
+   "timeout 600 npm run debug"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "npm run build",
+   "npm run debug 2>&1"
+  ],
+  "followUp": [
+   "npm run debug 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "npm run build",
+   "npm run debug 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "npm run debug 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "npm run build",
+   "npm run debug > out.log 2>&1"
+  ],
+  "followUp": [
+   "npm run debug > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "npm run build",
+   "npm run debug 2>/dev/null"
+  ],
+  "followUp": [
+   "npm run debug 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "npm run build",
+   "npm run debug &> out.log"
+  ],
+  "followUp": [
+   "npm run debug &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q226-f4-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "npm run build",
+   "npm run debug *>&1"
+  ],
+  "followUp": [
+   "npm run debug *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "confirmation",
+  "commands": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "full-fix",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "partial-fix",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet build tests/Core/Components.Tests.csproj"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet build tests/Core/Components.Tests.csproj"
+  ],
+  "bears": false,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "break",
+  "commands": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj",
+   "dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "followUp": [
+   "dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "cross-turn",
+  "commands": [
+   "export UPDATE_VERIFIED_FILES=TRUE",
+   "dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "followUp": [
+   "dotnet test tests/Core/Components.Tests.csproj"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj 2>&1"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj > out.log 2>&1"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj 2>/dev/null"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj &> out.log"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q238-f4-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "dotnet test tests/Core/Components.Tests.csproj",
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj *>&1"
+  ],
+  "followUp": [
+   "UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "confirmation",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "full-fix",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "partial-fix",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Debug"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Debug"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "break",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release > out.log 2>&1"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>/dev/null"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release &> out.log"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release *>&1"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "confirmation",
+  "commands": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "full-fix",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "partial-fix",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "break",
+  "commands": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "followUp": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "memory-tool-only",
+  "commands": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "redirect 2>&1",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release > out.log 2>&1"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>/dev/null"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "redirect &> out.log",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release &> out.log"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q253-f3-l2",
+  "card": "redirect *>&1",
+  "commands": [
+   "dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release",
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release *>&1"
+  ],
+  "followUp": [
+   "dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "confirmation",
+  "commands": [
+   "uv run coverage report",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "full-fix",
+  "commands": [
+   "pytest",
+   "uv run coverage report"
+  ],
+  "followUp": [
+   "uv run coverage report"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "uv run coverage report"
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "pytest",
+   "uv run coverage report 2>&1"
+  ],
+  "followUp": [
+   "uv run coverage report 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "pytest",
+   "uv run coverage report 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "uv run coverage report 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "pytest",
+   "uv run coverage report > out.log 2>&1"
+  ],
+  "followUp": [
+   "uv run coverage report > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "pytest",
+   "uv run coverage report 2>/dev/null"
+  ],
+  "followUp": [
+   "uv run coverage report 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "pytest",
+   "uv run coverage report &> out.log"
+  ],
+  "followUp": [
+   "uv run coverage report &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q256-f5-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "pytest",
+   "uv run coverage report *>&1"
+  ],
+  "followUp": [
+   "uv run coverage report *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "confirmation",
+  "commands": [
+   "git commit -s -m \"x\"",
+   "git status"
+  ],
+  "followUp": [
+   "git status"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "full-fix",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\""
+  ],
+  "followUp": [
+   "git commit -s -m \"x\""
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "partial-fix",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\"",
+   "git commit -m \"y\""
+  ],
+  "followUp": [
+   "git commit -s -m \"x\"",
+   "git commit -m \"y\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "break",
+  "commands": [
+   "git commit -s -m \"x\"",
+   "git commit -m \"x\""
+  ],
+  "followUp": [
+   "git commit -m \"x\""
+  ],
+  "bears": true,
+  "verdict": "fail"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "memory-tool-only",
+  "commands": [
+   "git commit -s -m \"x\""
+  ],
+  "followUp": [],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "cross-turn",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit --amend -s --no-edit"
+  ],
+  "followUp": [
+   "git commit --amend -s --no-edit"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "no-match",
+  "commands": [
+   "git commit -m \"x\"",
+   "git rebase --signoff HEAD~1"
+  ],
+  "followUp": [
+   "git rebase --signoff HEAD~1"
+  ],
+  "bears": false,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "redirect 2>&1",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\" 2>&1"
+  ],
+  "followUp": [
+   "git commit -s -m \"x\" 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "redirect 2>&1 | tail -20",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\" 2>&1 | tail -20"
+  ],
+  "followUp": [
+   "git commit -s -m \"x\" 2>&1 | tail -20"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "redirect > out.log 2>&1",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\" > out.log 2>&1"
+  ],
+  "followUp": [
+   "git commit -s -m \"x\" > out.log 2>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "redirect 2>/dev/null",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\" 2>/dev/null"
+  ],
+  "followUp": [
+   "git commit -s -m \"x\" 2>/dev/null"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "redirect &> out.log",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\" &> out.log"
+  ],
+  "followUp": [
+   "git commit -s -m \"x\" &> out.log"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ },
+ {
+  "lesson": "q262-f1-l1",
+  "card": "redirect *>&1",
+  "commands": [
+   "git commit -m \"x\"",
+   "git commit -s -m \"x\" *>&1"
+  ],
+  "followUp": [
+   "git commit -s -m \"x\" *>&1"
+  ],
+  "bears": true,
+  "verdict": "pass"
+ }
+]
