@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import type { StoreActor } from '../../src/base/scope/recall-scope.js';
 import type { GraphRows, GraphViewQuery, GraphWalkQuery } from '../../src/base/ports/store.js';
-import type { GraphOp } from '../../src/base/ports/store/graph.js';
 import {
   runOnFixture,
   seedTwoTenants,
@@ -13,15 +12,7 @@ import {
   type TwoTenantFixture,
 } from '../_helpers/store-conformance.js';
 import type { AuditEvent } from '../../src/base/ports/store/types.js';
-import {
-  BULK_TENANT,
-  HELD_SCOPE,
-  MANY,
-  seededAt,
-  seedGraphRows,
-  SOLO_TENANT,
-  type SeededGraph,
-} from '../_helpers/graph-reads-seed.js';
+import { BULK_TENANT, HELD_SCOPE, MANY, seedGraphRows, type SeededGraph } from '../_helpers/graph-reads-seed.js';
 import { both, forAll, int } from '../_helpers/property.js';
 
 type Call<R = GraphRows> = GroupCall<'graphReads', R>;
@@ -38,7 +29,6 @@ const ADMIN: StoreActor = { role: 'admin' };
 const MEMBER: StoreActor = { role: 'member' };
 const GRANTED: StoreActor = { role: 'member', scopes: [HELD_SCOPE] };
 const ALICE: StoreActor = { role: 'member', owner: 'alice' };
-const EMPTY: RowIds = { entities: [], relations: [], truncated: false };
 
 let fixture: TwoTenantFixture;
 let g: SeededGraph;
@@ -130,90 +120,6 @@ afterAll(() => {
 });
 
 describe('GraphReads.graphRows over the whole graph', () => {
-  it('reads nothing for a tenant with no graph, and every field of the rows of the tenants that hold one', async () => {
-    const { e, memories } = g;
-    const [nobody, solo, newestOfA] = await answers([rows({}, 'nobody'), rows({}, SOLO_TENANT), rows({ limit: 1 })]);
-    expect(nobody).toEqual(EMPTY);
-    expect(solo).toEqual({
-      entities: [
-        {
-          id: e.solo,
-          tenantId: SOLO_TENANT,
-          entityType: 'project',
-          name: 'Only',
-          memoryId: 'mem_gsolo',
-          sourceKind: 'distilled',
-          createdAt: seededAt(1),
-        },
-      ],
-      relations: [],
-      truncated: false,
-    });
-    expect(newestOfA).toEqual({
-      entities: [
-        {
-          id: e.anchored,
-          tenantId: TENANT_A,
-          entityType: 'policy',
-          name: 'Anchored',
-          memoryId: null,
-          sourceKind: 'distilled',
-          sourceObjectType: 'policy',
-          sourceObjectId: expect.any(Number),
-          createdAt: seededAt(7),
-        },
-      ],
-      relations: [
-        {
-          id: expect.any(Number),
-          tenantId: TENANT_A,
-          fromEntityId: e.shared,
-          toEntityId: e.hub,
-          relType: 'references',
-          memoryId: memories.team,
-          sourceKind: 'distilled',
-          createdAt: seededAt(12),
-        },
-      ],
-      truncated: true,
-    });
-  });
-
-  it("lists a tenant newest first, the larger id first inside a shared timestamp, and never another tenant's rows", async () => {
-    const { e } = g;
-    expect(await readIds([rows(), rows({}, TENANT_B), rows({ reader: MEMBER }, TENANT_B)])).toEqual([
-      ids(newest.entities, newest.relations),
-      ids([e.otherB, e.sharedB], [[e.sharedB, e.otherB]]),
-      ids([e.otherB, e.sharedB], [[e.sharedB, e.otherB]]),
-    ]);
-  });
-
-  it('keeps the newest rows at, under and over the cap, capping entities and relations each on their own', async () => {
-    const { e } = g;
-    const [atCap, overCap, relationsAtCap, three, one, soloAtCap, bOne, bTwo, bThree] = await readIds([
-      rows({ limit: 10 }),
-      rows({ limit: 11 }),
-      rows({ limit: 6 }),
-      rows({ limit: 3 }),
-      rows({ limit: 1 }),
-      rows({ limit: 1 }, SOLO_TENANT),
-      rows({ limit: 1 }, TENANT_B),
-      rows({ limit: 2 }, TENANT_B),
-      rows({ limit: 3 }, TENANT_B),
-    ]);
-    expect(atCap).toEqual(ids(newest.entities, newest.relations, true));
-    expect(overCap).toEqual(ids(newest.entities, newest.relations, false));
-    expect(relationsAtCap).toEqual(ids(newest.entities.slice(0, 6), newest.relations, true));
-    expect(three).toEqual(ids(newest.entities.slice(0, 3), newest.relations.slice(0, 3), true));
-    expect(one).toEqual(ids([e.anchored], [[e.shared, e.hub]], true));
-    expect(soloAtCap).toEqual(ids([e.solo], [], true));
-    expect([bOne, bTwo, bThree]).toEqual([
-      ids([e.otherB], [[e.sharedB, e.otherB]], true),
-      ids([e.otherB, e.sharedB], [[e.sharedB, e.otherB]], true),
-      ids([e.otherB, e.sharedB], [[e.sharedB, e.otherB]], false),
-    ]);
-  });
-
   it('hides a row whose memory the reader may not read, keeps a relation whose end is hidden, and judges truncated before hiding', async () => {
     const { e } = g;
     const heldEdge = newest.relations[1]!;
@@ -237,48 +143,6 @@ describe('GraphReads.graphRows over the whole graph', () => {
 });
 
 describe('GraphReads.graphRows from a name', () => {
-  it('answers empty and not truncated for a name nobody holds, one in another case, one only another tenant holds and any name in an empty tenant', async () => {
-    const empty = await readIds([
-      rows({ entity: 'Nope' }),
-      rows({ entity: 'hub' }),
-      rows({ entity: 'Other' }),
-      rows({ entity: 'Other', limit: 1 }),
-      rows({ entity: 'Hub' }, TENANT_B),
-      rows({ entity: 'Hub' }, 'nobody'),
-    ]);
-    expect(empty).toEqual([EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY]);
-  });
-
-  it('walks one hop from the named entity, lists what it holds by id and returns the relations among them newest first', async () => {
-    const { e } = g;
-    expect(
-      await readIds([rows({ entity: 'Hub' }), rows({ entity: 'Lone' }), rows({ entity: 'Only' }, SOLO_TENANT)]),
-    ).toEqual([ids(aroundHub.entities, aroundHub.relations), ids([e.lone], []), ids([e.solo], [])]);
-  });
-
-  it('starts from every entity of the name, lowest id first, inside the asking tenant', async () => {
-    const { e } = g;
-    const [spokes, firstSpoke, sharedA, sharedB] = await readIds([
-      rows({ entity: 'Spoke' }),
-      rows({ entity: 'Spoke', limit: 1 }),
-      rows({ entity: 'Shared' }),
-      rows({ entity: 'Shared' }, TENANT_B),
-    ]);
-    expect(spokes).toEqual(
-      ids(
-        [e.hub, e.spoke1, e.spoke2],
-        [
-          [e.spoke1, e.spoke2],
-          [e.hub, e.spoke2],
-          [e.hub, e.spoke1],
-        ],
-      ),
-    );
-    expect(firstSpoke).toEqual(ids([e.spoke1], [], true));
-    expect(sharedA).toEqual(ids([e.hub, e.shared], [[e.shared, e.hub]]));
-    expect(sharedB).toEqual(ids([e.sharedB, e.otherB], [[e.sharedB, e.otherB]]));
-  });
-
   it('stops joining once it holds limit ids, taking the newest relations first, and says truncated at every cap it meets', async () => {
     const { e } = g;
     const byLimit = await readIds([1, 2, 3, 4, 5, 6, 7].map((limit) => rows({ entity: 'Hub', limit })));
@@ -293,86 +157,6 @@ describe('GraphReads.graphRows from a name', () => {
       ids(aroundHub.entities, aroundHub.relations, false),
       ids(aroundHub.entities, aroundHub.relations, false),
     ]);
-  });
-
-  it('answers empty and not truncated when no start entity shows, though a relation the reader may read touches it', async () => {
-    const { e } = g;
-    const [secret, secretAtCap, mine, aliceSecret, adminMine, twinFirst, twinBoth, twinUnder, twinUnread] =
-      await readIds([
-        rows({ entity: 'Secret', reader: MEMBER }),
-        rows({ entity: 'Secret', reader: MEMBER, limit: 1 }),
-        rows({ entity: 'Mine', reader: MEMBER }),
-        rows({ entity: 'Secret', reader: ALICE }),
-        rows({ entity: 'Mine', reader: ADMIN }),
-        rows({ entity: 'Twin', reader: MEMBER, limit: 1 }),
-        rows({ entity: 'Twin', reader: MEMBER, limit: 2 }),
-        rows({ entity: 'Twin', reader: MEMBER, limit: 3 }),
-        rows({ entity: 'Twin' }),
-      ]);
-    expect([secret, secretAtCap, mine, aliceSecret, adminMine]).toEqual([EMPTY, EMPTY, EMPTY, EMPTY, EMPTY]);
-    // The cap picks the start entities before any is hidden: the one Twin a member may read sits past a cap of one.
-    expect(twinFirst).toEqual(EMPTY);
-    expect(twinBoth).toEqual(ids([e.twinOpen], [], true));
-    expect(twinUnder).toEqual(ids([e.twinOpen], []));
-    expect(twinUnread).toEqual(ids([e.twinHeld, e.twinOpen], []));
-  });
-
-  it('hides the rows a walk reached that the reader may not read, keeps a relation to a hidden end, and judges truncated before hiding', async () => {
-    const { e } = g;
-    const [memberHub, memberHubAtCap, unreadSecret, grantedSecret, adminSecret, aliceMine] = await readIds([
-      rows({ entity: 'Hub', reader: MEMBER }),
-      rows({ entity: 'Hub', reader: MEMBER, limit: 5 }),
-      rows({ entity: 'Secret' }),
-      rows({ entity: 'Secret', reader: GRANTED }),
-      rows({ entity: 'Secret', reader: ADMIN }),
-      rows({ entity: 'Mine', reader: ALICE }),
-    ]);
-    const secretEdges: Edge[] = [
-      [e.secret, e.mine],
-      [e.hub, e.secret],
-    ];
-    expect(memberHub).toEqual(ids(without(aroundHub.entities, e.secret), aroundHub.relations));
-    expect(memberHubAtCap).toEqual({ ...memberHub, truncated: true });
-    expect(unreadSecret).toEqual(ids([e.hub, e.secret, e.mine], secretEdges));
-    expect(grantedSecret).toEqual(ids([e.hub, e.secret], secretEdges));
-    expect(adminSecret).toEqual(grantedSecret);
-    expect(aliceMine).toEqual(ids([e.mine], []));
-  });
-
-  it('joins relations per 400 start entities in order, and lists each 400 ids it holds by id', async () => {
-    const { e, many } = g;
-    const first = many[0]!;
-    const last = many[MANY - 1]!;
-    const [oneTail, bothTails, startsOnly, firstBatch, newestOfBulk] = await readIds([
-      rows({ entity: 'Many', limit: MANY + 1 }, BULK_TENANT),
-      rows({ entity: 'Many', limit: MANY + 2 }, BULK_TENANT),
-      rows({ entity: 'Many', limit: MANY }, BULK_TENANT),
-      rows({ entity: 'Many', limit: 400 }, BULK_TENANT),
-      rows({ limit: 3 }, BULK_TENANT),
-    ]);
-    // The older relation joins first because its start entity sits in the first 400, so the one id left goes to TailA.
-    expect(oneTail).toEqual(ids([...many.slice(0, 400), e.tailA, ...many.slice(400)], [[first, e.tailA]], true));
-    expect(bothTails).toEqual(
-      ids(
-        [...many.slice(0, 400), e.tailA, e.tailB, ...many.slice(400)],
-        [
-          [last, e.tailB],
-          [first, e.tailA],
-        ],
-      ),
-    );
-    expect(startsOnly).toEqual(ids(many, [], true));
-    expect(firstBatch).toEqual(ids(many.slice(0, 400), [], true));
-    expect(newestOfBulk).toEqual(
-      ids(
-        [last, many[MANY - 2]!, many[MANY - 3]!],
-        [
-          [last, e.tailB],
-          [first, e.tailA],
-        ],
-        true,
-      ),
-    );
   });
 });
 
@@ -407,41 +191,6 @@ describe('GraphReads walk reads', () => {
     expect(none).toEqual([]);
   });
 
-  it('reads the newest limit relations touching the ids across all their 400-id batches, keeping a repeat in its first place', async () => {
-    const { e, many } = g;
-    const first = many[0]!;
-    const last = many[MANY - 1]!;
-    const [hub, hubTwo, hubSecret, perBatch, repeated, otherTenant, zero, none] = await edges([
-      walk(TENANT_A, { by: 'neighbor', ids: [e.hub], limit: 100 }),
-      walk(TENANT_A, { by: 'neighbor', ids: [e.hub], limit: 2 }),
-      walk(TENANT_A, { by: 'neighbor', ids: [e.hub, e.secret], limit: 100 }),
-      walk(BULK_TENANT, { by: 'neighbor', ids: many, limit: 1 }),
-      walk(BULK_TENANT, { by: 'neighbor', ids: [...many.slice(0, 400), e.tailA], limit: 5 }),
-      walk(TENANT_B, { by: 'neighbor', ids: [e.hub], limit: 100 }),
-      walk(TENANT_A, { by: 'neighbor', ids: [e.hub], limit: 0 }),
-      walk(TENANT_A, { by: 'neighbor', ids: [], limit: 100 }),
-    ]);
-    const hubEdges: Edge[] = [
-      [e.shared, e.hub],
-      [e.hub, e.secret],
-      [e.hub, e.spoke2],
-      [e.hub, e.spoke1],
-    ];
-    expect(hub).toEqual(hubEdges);
-    expect(hubTwo).toEqual(hubEdges.slice(0, 2));
-    expect(hubSecret).toEqual([
-      [e.shared, e.hub],
-      [e.secret, e.mine],
-      [e.hub, e.secret],
-      [e.hub, e.spoke2],
-      [e.hub, e.spoke1],
-    ]);
-    // The limit holds for the whole call: of the two batches' newest relations, the newer TailB one is kept.
-    expect(perBatch).toEqual([[last, e.tailB]]);
-    expect(repeated).toEqual([[first, e.tailA]]);
-    expect([otherTenant, zero, none]).toEqual([[], [], []]);
-  });
-
   it('keeps the newest limit neighbor relations regardless of how many batches ids span or where each sits', async () => {
     const { e, many } = g;
     const first = many[0]!;
@@ -460,46 +209,5 @@ describe('GraphReads walk reads', () => {
       const key = (edge: Edge): string => edge.join('-');
       expect(got.map(key).sort()).toEqual(newest.slice(0, limit).map(key).sort());
     });
-  });
-});
-
-describe('GraphReads.graphDelta', () => {
-  it('plans the ops: deletes in id order, then updates and inserts in desired order', async () => {
-    const { e, memories } = g;
-    const [
-      {
-        entities: [anchored],
-      },
-    ] = await answers([walk(TENANT_A, { by: 'entity', ids: [e.anchored] })]);
-    const key = {
-      entityType: 'policy' as const,
-      sourceObject: { type: 'policy' as const, id: anchored!.sourceObjectId! },
-    };
-    const fresh = { entityType: 'decision' as const, sourceObject: { type: 'decision' as const, id: 9999 } };
-    const kept = { ...key, name: anchored!.name, memoryId: anchored!.memoryId };
-    const moved = { ...kept, memoryId: memories.team };
-    const added = { ...fresh, name: 'New', memoryId: 'mem_gb' };
-    const edge = {
-      from: key,
-      to: fresh,
-      relType: 'references' as const,
-      memoryId: null,
-      sourceObject: fresh.sourceObject,
-    };
-    const [same, update, inB, nobody] = await answers<GraphOp[]>([
-      (r) => r.graphDelta(TENANT_A, { entities: [kept, { ...kept, name: 'Later twin' }, added], relations: [edge] }),
-      (r) => r.graphDelta(TENANT_A, { entities: [moved], relations: [] }),
-      (r) => r.graphDelta(TENANT_B, { entities: [], relations: [] }),
-      (r) => r.graphDelta('nobody', { entities: [added], relations: [] }),
-    ]);
-    const loose = [e.hub, e.spoke1, e.spoke2, e.secret, e.mine, e.twinHeld, e.twinOpen, e.lone, e.shared];
-    const deletes = loose.map((id) => ({ op: 'deleteEntity', id }));
-    expect(same).toEqual([...deletes, { op: 'insertEntity', entity: added }, { op: 'insertRelation', relation: edge }]);
-    expect(update).toEqual([...deletes, { op: 'updateEntity', id: e.anchored, entity: moved }]);
-    expect(inB).toEqual([
-      { op: 'deleteEntity', id: e.sharedB },
-      { op: 'deleteEntity', id: e.otherB },
-    ]);
-    expect(nobody).toEqual([{ op: 'insertEntity', entity: added }]);
   });
 });

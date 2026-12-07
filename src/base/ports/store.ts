@@ -72,8 +72,7 @@ interface OptionalGroups
 /** The groups a store may leave unset, each with a fallback or a 501 where it is missing. */
 export type OptionalGroup = keyof OptionalGroups;
 
-/** Each optional group once, for a surface or a test to walk;
- * tests/types/store-kit.types.test.ts proves it whole. */
+/** Each optional group once, for a surface or a test to walk. */
 export const OPTIONAL_GROUPS = [
   'readiness',
   'lastRecall',

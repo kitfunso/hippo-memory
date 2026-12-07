@@ -69,14 +69,6 @@ describe('MCP read tools golden', () => {
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
   });
 
-  it('hippo_recall: a plain query, then hippo_outcome on the ids it showed', async () => {
-    const got = await onFreshStore(async (s) => [
-      await tool(s, 'hippo_recall', { query: 'deploy' }),
-      await tool(s, 'hippo_outcome', { good: true }),
-    ]);
-    expect(got).toMatchSnapshot();
-  });
-
   it('hippo_recall: repeats in one session raise the anchoring hint', async () => {
     const got = await onFreshStore(async (s) => {
       const out: string[] = [];

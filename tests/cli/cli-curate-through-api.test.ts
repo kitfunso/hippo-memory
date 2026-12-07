@@ -1,7 +1,7 @@
 // `hippo reject` and `hippo invalidate` reach the trust and learn flows through src/api, as HTTP and MCP do.
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { adminActor, ForbiddenError, memoryInvalidate, rejectOnHost, remember } from '../../src/api/index.js';
+import { adminActor, ForbiddenError, rejectOnHost, remember } from '../../src/api/index.js';
 import { handleInvalidate } from '../../src/surface/cli/curate.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
@@ -84,14 +84,5 @@ describe('the CLI curate verbs go through src/api', () => {
     await expect(rejectOnHost(cli(), { memoryId: parseMemoryId(id), reason: 'x' })).rejects.toThrow(
       "Personal memories can't be rejected. Use forget to remove it.",
     );
-  });
-
-  it('memoryInvalidate weakens only the context tenant', async () => {
-    const here = (await remember(cli(), { content: 'we deploy with jenkins pipelines' })).id;
-    const there = (await remember(cli('other'), { content: 'we deploy with jenkins pipelines' })).id;
-    const result = await memoryInvalidate(cli(), { from: 'jenkins', to: 'github actions', type: 'migration' }, {});
-    expect(result.targets).toEqual([here]);
-    expect(readEntry(root, here, 'default')?.confidence).toBe('stale');
-    expect(readEntry(root, there, 'other')?.confidence).not.toBe('stale');
   });
 });

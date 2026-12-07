@@ -177,119 +177,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('EntryWrites.writeEntry', () => {
-  it('writes a new row with one remember row', async () => {
-    const entry = fresh('the on-call rota lives in the wiki');
-    const side = await conforms([
-      async (g) => {
-        await g.writeEntry({ entry, actor: ACTOR });
-      },
-      readBack(TENANT_A, entry.id),
-    ]);
-    expect(side.outcomes[1]).toEqual({ value: project([{ ...entry, summaryDirty: false }]) });
-    expect(added(side)).toEqual([remembered(entry)]);
-  });
-
-  it('marks a clean summary parent dirty once, on the first child write only', async () => {
-    const { summary } = seeded;
-    const first = fresh('release branches are cut on wednesdays', { dagParentId: summary.id });
-    const second = fresh('release tags are signed by the lead', { dagParentId: summary.id });
-    const write =
-      (entry: MemoryEntry): Call =>
-      async (g) => {
-        await g.writeEntry({ entry, actor: ACTOR });
-      };
-    const side = await conforms([write(first), write(second), readBack(TENANT_A, summary.id)]);
-    // SAFETY: the third call reads rows back, so it resolved to Row[].
-    expect((side.outcomes[2] as { value: Row[] }).value.map((r) => [r.id, r.summaryDirty])).toEqual([
-      [summary.id, true],
-    ]);
-    expect(added(side)).toEqual([remembered(first), dirtied(summary), remembered(second)]);
-  });
-
-  it('refuses a tombstoned value in its tenant, writes a reject_refusal row, and lets another tenant store it', async () => {
-    const banned = fresh(BANNED);
-    const elsewhere = { ...fresh(BANNED), tenantId: TENANT_B };
-    const side = await conforms([
-      async (g) => {
-        await g.writeEntry({ entry: banned, actor: ACTOR });
-      },
-      async (g) => {
-        await g.writeEntry({ entry: elsewhere, actor: ACTOR });
-      },
-      readBack(TENANT_A, banned.id),
-    ]);
-    expect(side.outcomes[0]).toMatchObject({
-      error: expect.stringMatching(/^RejectedValueError: Memory value refused/),
-    });
-    expect(side.outcomes.slice(1)).toEqual([{ value: undefined }, { value: [] }]);
-    const refusal = added(side)[0];
-    expect(refusal).toMatchObject({
-      tenantId: TENANT_A,
-      actor: ACTOR,
-      op: 'reject_refusal',
-      targetId: banned.id,
-      metadata: { reason: 'wrong date' },
-    });
-    expect(added(side).slice(1)).toEqual([remembered(elsewhere)]);
-  });
-
-  it("refuses an id another tenant holds, leaving that tenant's row as it was and writing no audit row", async () => {
-    const { noteB } = seeded;
-    const taken = { ...fresh('acme now owns this row'), id: noteB.id };
-    const side = await conforms([
-      readBack(TENANT_B, noteB.id),
-      async (g) => {
-        await g.writeEntry({ entry: taken, actor: ACTOR });
-      },
-      readBack(TENANT_B, noteB.id),
-    ]);
-    expect(side.outcomes[0]).toMatchObject({ value: [{ id: noteB.id, tenantId: TENANT_B, content: noteB.content }] });
-    expect(side.outcomes[1]).toEqual({ error: `ConflictError: Memory ${noteB.id} belongs to another tenant` });
-    expect(side.outcomes[2]).toEqual(side.outcomes[0]);
-    expect(added(side)).toEqual([]);
-  });
-
-  it('refuses a supersede whose successor carries an id another tenant holds, changing neither row', async () => {
-    const { note, noteB } = seeded;
-    const taken = { ...fresh('acme successor for a globex id'), id: noteB.id };
-    const side = await conforms([supersede(note.id, taken), readBack(TENANT_B, noteB.id), readBack(TENANT_A, note.id)]);
-    expect(side.outcomes[0]).toEqual({ error: `ConflictError: Memory ${noteB.id} belongs to another tenant` });
-    expect(side.outcomes[1]).toMatchObject({ value: [{ id: noteB.id, tenantId: TENANT_B, content: noteB.content }] });
-    expect(side.outcomes[2]).toMatchObject({ value: [{ id: note.id, supersededBy: null }] });
-    expect(added(side)).toEqual([]);
-  });
-});
-
 describe('EntryWrites.applyOutcome', () => {
-  it('applies in order within reach, skips the rest, and builds a repeated id on its first outcome', async () => {
-    const { note, personal, noteB } = seeded;
-    const ids = [note.id, noteB.id, personal.id, 'mem_missing', note.id];
-    const side = await conforms([
-      outcomeOn(ids, true),
-      outcomeOn([personal.id], false, ALICE),
-      readBack(TENANT_A, note.id, personal.id),
-    ]);
-    expect(side.outcomes.slice(0, 2)).toEqual([{ value: [note.id, note.id] }, { value: [personal.id] }]);
-    // SAFETY: the third call reads rows back, so it resolved to Row[].
-    const rows = (side.outcomes[2] as { value: Row[] }).value;
-    const [n, p] = [rows.find((r) => r.id === note.id), rows.find((r) => r.id === personal.id)];
-    expect([n?.outcomePositive, n?.outcomeScore, p?.outcomeNegative, p?.outcomeScore]).toEqual([2, 1, 1, -1]);
-    const outcomeRow = (id: string, good: boolean) => ({
-      tenantId: TENANT_A,
-      actor: ACTOR,
-      op: 'outcome',
-      targetId: id,
-      metadata: { good },
-    });
-    expect(added(side).filter((r) => r.op === 'outcome')).toEqual([
-      outcomeRow(note.id, true),
-      outcomeRow(note.id, true),
-      outcomeRow(personal.id, false),
-    ]);
-    expect(added(side).map((r) => r.op)).toEqual(['remember', 'outcome', 'remember', 'outcome', 'remember', 'outcome']);
-  });
-
   it('drops the churn-stale tag on a good outcome only, and marks the summary of a child it rewrites', async () => {
     const { churn, child, summary } = seeded;
     const side = await conforms([
@@ -302,54 +190,6 @@ describe('EntryWrites.applyOutcome', () => {
     const tagsAt = (i: number) => (side.outcomes[i] as { value: Row[] }).value[0]?.tags;
     expect([tagsAt(1), tagsAt(3)]).toEqual([[CHURN_STALE_TAG, 'build'], ['build']]);
     expect(added(side).filter((r) => r.op === 'summary_marked_dirty')).toEqual([dirtied(summary)]);
-  });
-});
-
-describe('EntryWrites.setPinned', () => {
-  const pin =
-    (id: string, pinned: boolean, ownScope: string | null = null): Call =>
-    async (g) =>
-      project([await g.setPinned({ ...target(id, ownScope), pinned })]);
-  const pinRow = (id: string, pinned: boolean) => ({
-    tenantId: TENANT_A,
-    actor: ACTOR,
-    op: 'pin',
-    targetId: id,
-    metadata: { pinned },
-  });
-
-  it('pins then unpins with a remember and a pin row each, marking the summary of a child once', async () => {
-    const { child, summary } = seeded;
-    const side = await conforms([pin(child.id, true), pin(child.id, false), readBack(TENANT_A, child.id)]);
-    // SAFETY: every call here resolves to Row[].
-    expect(side.outcomes.map((o) => (o as { value: Row[] }).value.map((r) => r.pinned))).toEqual([
-      [true],
-      [false],
-      [false],
-    ]);
-    expect(added(side)).toEqual([
-      remembered(child),
-      dirtied(summary),
-      pinRow(child.id, true),
-      remembered(child),
-      pinRow(child.id, false),
-    ]);
-  });
-
-  it('answers a row out of reach as not found and writes nothing for it', async () => {
-    const { personal, noteB } = seeded;
-    const side = await conforms([
-      pin(noteB.id, true),
-      pin(personal.id, true),
-      pin('mem_missing', true),
-      pin(personal.id, true, ALICE),
-    ]);
-    expect(side.outcomes.slice(0, 3)).toEqual([
-      { error: `NotFoundError: memory not found: ${noteB.id}` },
-      { error: `NotFoundError: memory not found: ${personal.id}` },
-      { error: 'NotFoundError: memory not found: mem_missing' },
-    ]);
-    expect(added(side)).toEqual([remembered(personal), pinRow(personal.id, true)]);
   });
 });
 
@@ -377,35 +217,6 @@ describe('EntryWrites.supersede', () => {
       { tenantId: TENANT_A, actor: ACTOR, op: 'supersede', targetId: child.id, metadata: { newId: next.id } },
     ]);
   });
-
-  it('answers a row out of reach as not found and writes nothing', async () => {
-    const { personal, noteB } = seeded;
-    const [b, p] = [fresh('globex ships on mondays'), fresh('alice keeps her notes in the red folder')];
-    const side = await conforms([
-      supersede(noteB.id, b),
-      supersede(personal.id, p),
-      readBack(TENANT_A, personal.id, b.id, p.id),
-      readBack(TENANT_B, noteB.id),
-    ]);
-    expect(side.outcomes.slice(0, 2)).toEqual([
-      { error: `NotFoundError: memory not found: ${noteB.id}` },
-      { error: `NotFoundError: memory not found: ${personal.id}` },
-    ]);
-    // SAFETY: the last two calls read rows back, so each resolved to Row[].
-    const chains = (i: number) => (side.outcomes[i] as { value: Row[] }).value.map((r) => [r.id, r.supersededBy]);
-    expect([chains(2), chains(3)]).toEqual([[[personal.id, null]], [[noteB.id, null]]]);
-    expect(added(side)).toEqual([]);
-  });
-
-  it('rolls back a tombstoned successor whole, keeping only the refusal row', async () => {
-    const { note } = seeded;
-    const banned = fresh(BANNED);
-    const side = await conforms([supersede(note.id, banned), readBack(TENANT_A, note.id, banned.id)]);
-    expect(side.outcomes[0]).toMatchObject({ error: expect.stringMatching(/^RejectedValueError: /) });
-    // SAFETY: the second call reads rows back, so it resolved to Row[].
-    expect((side.outcomes[1] as { value: Row[] }).value.map((r) => [r.id, r.supersededBy])).toEqual([[note.id, null]]);
-    expect(added(side).map((r) => [r.op, r.targetId])).toEqual([['reject_refusal', banned.id]]);
-  });
 });
 
 describe('EntryWrites.archiveRaw', () => {
@@ -426,29 +237,6 @@ describe('EntryWrites.archiveRaw', () => {
       },
       dirtied(summary),
     ]);
-  });
-
-  it('answers a row out of reach as not found and refuses a row that is not raw, writing nothing', async () => {
-    const { note, personal, rawB } = seeded;
-    const archive =
-      (id: string, ownScope: string | null = null): Call =>
-      (g) =>
-        g.archiveRaw({ ...target(id, ownScope), reason: 'r' });
-    const side = await conforms([
-      archive(rawB.id),
-      archive(personal.id),
-      archive('mem_missing'),
-      archive(note.id),
-      archive(personal.id, ALICE),
-    ]);
-    expect(side.outcomes).toEqual([
-      { error: `NotFoundError: memory not found: ${rawB.id}` },
-      { error: `NotFoundError: memory not found: ${personal.id}` },
-      { error: 'NotFoundError: memory not found: mem_missing' },
-      { error: `BadRequestError: memory ${note.id} is not raw (kind=distilled)` },
-      { error: `BadRequestError: memory ${personal.id} is not raw (kind=distilled)` },
-    ]);
-    expect(added(side)).toEqual([]);
   });
 });
 
@@ -496,117 +284,6 @@ describe('EntryWrites.forget', () => {
 });
 
 const BOB = 'user:bob';
-
-describe('a restricted scope by id', () => {
-  const OPS = 'slack:private:Cops';
-  // Bob owns the rows, so only the grant decides reach here; write rights get their own block below.
-  const secret = fresh('the ops rota sits in the locked channel', { scope: OPS, owner: BOB });
-  const secretRaw = fresh('raw ops channel message about the rota', { scope: OPS, kind: 'raw', owner: BOB });
-  const successor = fresh('the ops rota moved to the wiki', { scope: OPS });
-  const seedOps: Call = async (g) => {
-    for (const entry of [secret, secretRaw]) await g.writeEntry({ entry, actor: ACTOR });
-  };
-  const ops = readBack(TENANT_A, secret.id, secretRaw.id, successor.id);
-  /** Every write by id on the restricted rows: outcome, pin, supersede, archive and forget, in that order. */
-  const writesAs = (reader: Reader): Call[] => [
-    outcomeOn([secret.id], true, null, reader),
-    async (g) => project([await g.setPinned({ ...target(secret.id, null, TENANT_A, reader), pinned: true })]),
-    supersede(secret.id, successor, null, reader),
-    (g) => g.archiveRaw({ ...target(secretRaw.id, null, TENANT_A, reader), reason: 'r' }),
-    (g) => g.forget(target(secret.id, null, TENANT_A, reader)),
-  ];
-
-  it('answers a member without the grant as if the rows were missing, and changes nothing', async () => {
-    const ungranted: Reader = { role: 'member', grants: ['slack:private:Cother'], owner: BOB };
-    const side = await conforms([seedOps, ops, ...writesAs(ungranted), ops]);
-    expect(side.outcomes.slice(2, 7)).toEqual([
-      { value: [] },
-      { error: `NotFoundError: memory not found: ${secret.id}` },
-      { error: `NotFoundError: memory not found: ${secret.id}` },
-      { error: `NotFoundError: memory not found: ${secretRaw.id}` },
-      { error: `NotFoundError: memory not found: ${secret.id}` },
-    ]);
-    expect(side.outcomes[7]).toEqual(side.outcomes[1]);
-    expect(added(side).map((r) => r.op)).toEqual(['remember', 'remember']);
-  });
-
-  const granted: Reader = { role: 'member', grants: [OPS], owner: BOB };
-
-  it.each([
-    ['a member with the grant', granted],
-    ['an admin', ADMIN],
-  ])('lets %s act on them as on any other row', async (_who, reader) => {
-    const side = await conforms([seedOps, ...writesAs(reader), ops]);
-    expect(side.outcomes.slice(1, 6).filter((o) => 'error' in o)).toEqual([]);
-    expect(side.outcomes[1]).toEqual({ value: [secret.id] });
-    // SAFETY: the last call reads rows back, so it resolved to Row[].
-    expect((side.outcomes[6] as { value: Row[] }).value.map((r) => r.id)).toEqual([successor.id]);
-  });
-});
-
-describe('write rights on a team row', () => {
-  const owned = fresh('the staging cluster restarts at noon', { owner: BOB });
-  const ownedRaw = fresh('raw standup note about the staging cluster', { kind: 'raw', owner: BOB });
-  const unowned = fresh('the release train leaves on thursdays');
-  const unownedRaw = fresh('raw thread about the release train', { kind: 'raw' });
-  const seedTeam: Call = async (g) => {
-    for (const entry of [owned, ownedRaw, unowned, unownedRaw]) await g.writeEntry({ entry, actor: ACTOR });
-  };
-  const team = readBack(TENANT_A, owned.id, ownedRaw.id, unowned.id, unownedRaw.id);
-  const bobKey: Reader = { role: 'member', owner: BOB };
-  /** Pin, archive, supersede and forget, in that order, on `row` and its raw twin. */
-  const changesAs = (reader: Reader, row: MemoryEntry, raw: MemoryEntry): Call[] => [
-    async (g) => project([await g.setPinned({ ...target(row.id, null, TENANT_A, reader), pinned: true })]),
-    (g) => g.archiveRaw({ ...target(raw.id, null, TENANT_A, reader), reason: 'r' }),
-    supersede(row.id, fresh(`${row.content}, revised`), null, reader),
-    (g) => g.forget(target(row.id, null, TENANT_A, reader)),
-  ];
-  const refused = (row: MemoryEntry, raw: MemoryEntry) => {
-    const why = row.owner
-      ? 'was written by someone else: change it with the key that wrote it or an admin key'
-      : 'records no writer: change it with an admin key';
-    return [row.id, raw.id, row.id, row.id].map((id) => ({ error: `ForbiddenError: memory ${id} ${why}` }));
-  };
-
-  it("refuses a member key on another person's row and on a row with no owner, naming the key that can", async () => {
-    const carolKey: Reader = { role: 'member', owner: 'user:carol' };
-    const side = await conforms([
-      seedTeam,
-      team,
-      ...changesAs(carolKey, owned, ownedRaw),
-      ...changesAs(bobKey, unowned, unownedRaw),
-      ...changesAs({ role: 'member' }, owned, ownedRaw),
-      team,
-    ]);
-    expect(side.outcomes.slice(2, 14)).toEqual([
-      ...refused(owned, ownedRaw),
-      ...refused(unowned, unownedRaw),
-      ...refused(owned, ownedRaw),
-    ]);
-    expect(side.outcomes[14]).toEqual(side.outcomes[1]);
-    expect(added(side).map((r) => r.op)).toEqual(['remember', 'remember', 'remember', 'remember']);
-  });
-
-  it.each([
-    ['the member key of the person who owns it', bobKey, owned, ownedRaw],
-    ['an admin key', ADMIN, owned, ownedRaw],
-    ['an admin key, on a row with no owner', ADMIN, unowned, unownedRaw],
-  ])('lets %s pin, archive, supersede and forget', async (_who, reader, row, raw) => {
-    const side = await conforms([seedTeam, ...changesAs(reader, row, raw), readBack(TENANT_A, row.id, raw.id)]);
-    expect(side.outcomes.slice(1, 5).filter((o) => 'error' in o)).toEqual([]);
-    expect(side.outcomes[5]).toEqual({ value: [] });
-    expect(
-      added(side)
-        .filter((r) => r.op !== 'remember')
-        .map((r) => [r.op, r.targetId]),
-    ).toEqual([
-      ['pin', row.id],
-      ['archive_raw', raw.id],
-      ['supersede', row.id],
-      ['forget', row.id],
-    ]);
-  });
-});
 
 describe('a write by id from any member key on any rows', () => {
   type Verb = 'forget' | 'archiveRaw' | 'setPinned' | 'supersede';

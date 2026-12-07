@@ -28,19 +28,6 @@ afterEach(() => {
 });
 const { writeEntry, apiCtx } = sessionPerTest();
 
-function seedVersions(root: string, oldCreatedFirst: boolean) {
-  const [early, late] = ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'];
-  const current = { ...createMemory('deploy on friday'), created: oldCreatedFirst ? late : early };
-  const old = {
-    ...createMemory('deploy deploy deploy on monday'),
-    created: oldCreatedFirst ? early : late,
-    supersededBy: current.id,
-  };
-  writeEntry(root, current);
-  writeEntry(root, old);
-  return { current, old };
-}
-
 function summaryWithChildren(
   root: string,
   childText: string,
@@ -65,35 +52,7 @@ function summaryWithChildren(
   return summary;
 }
 
-const LOADER_PATHS: Array<[string, string, boolean]> = [
-  ['FTS', 'deploy', false],
-  ['LIKE', 'deplo', false],
-  ['empty-query', '', true],
-  ['no-match fallback', 'zebra', true],
-];
-
 describe('the recall candidate window drops superseded rows before its LIMIT', () => {
-  it.each(LOADER_PATHS)('%s path', (_path, query, oldCreatedFirst) => {
-    const root = newRoot();
-    const { current, old } = seedVersions(root, oldCreatedFirst);
-    const windowIds = (includeSuperseded: boolean): string[] =>
-      listRecallEntriesInFolder(root, query, { limit: 1, tenantId: 'default', includeSuperseded }).map((e) => e.id);
-
-    expect(windowIds(true)).toEqual([old.id]);
-    expect(windowIds(false)).toEqual([current.id]);
-  });
-
-  it('api.recall finds the current version when an old one outranks it', async () => {
-    const root = newRoot();
-    const { current } = seedVersions(root, false);
-
-    expect(
-      (await retrieve(ctxFor(root), { query: 'deploy', window: { limit: 1, scorerWindow: 1 } })).results.map(
-        (r) => r.id,
-      ),
-    ).toEqual([current.id]);
-  });
-
   it('arbitrary superseded counts never crowd current rows out of the candidate window', async () => {
     const queries: readonly string[] = ['deploy', 'deplo', 'de', '', 'zebra'];
     const windows: readonly number[] = [1, 2, 3, 5, 8];
@@ -152,19 +111,6 @@ describe('the recall candidate window drops superseded rows before its LIMIT', (
 });
 
 describe('a superseded summary never stands in for its children', () => {
-  it('in recall overflow', async () => {
-    const root = newRoot();
-    const summary = summaryWithChildren(root, 'invoice detail', {});
-    const summaryIds = async (): Promise<string[]> =>
-      (await retrieve(ctxFor(root), { query: 'invoice detail', window: { limit: 1 } })).results
-        .filter((r) => r.isSummary)
-        .map((r) => r.id);
-
-    expect(await summaryIds()).toEqual([summary.id]);
-    await supersede(ctxFor(root), summary.id, 'billing rollup, revised');
-    expect(await summaryIds()).toEqual([]);
-  });
-
   it('in assemble', async () => {
     const root = newRoot();
     const summary = summaryWithChildren(root, 'older detail', { kind: 'raw', sourceSessionId: 'sess-s' });

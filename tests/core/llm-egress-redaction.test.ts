@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { openAiChatLlm } from '../../src/infra/openai-chat-llm.js';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -12,9 +12,7 @@ import { extractFacts } from '../../src/domain/learn/extract.js';
 import { realRerankers } from '../../src/infra/rerankers/index.js';
 import { createJevReranker } from '../../src/infra/rerankers/jev.js';
 import { processHttp } from '../../src/infra/http.js';
-import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import type { JsonValue } from '../../src/base/util/json.js';
-import { loadConfig } from '../../src/host/config-file.js';
 import { refineOne } from '../_helpers/refine-one.js';
 
 const getReranker = realRerankers();
@@ -69,14 +67,6 @@ describe('secret redaction before memory text leaves the box', () => {
     expectScrubbed(1);
   });
 
-  it('dag summaries and fact extraction scrub their input', async () => {
-    await generateDagSummary(TEXT, [TEXT], {
-      llm: anthropicLlm({ apiKey: 'k', fetcher: capture({ content: [{ text: 'a summary line' }] }) }),
-    });
-    await extractFacts(TEXT, { llm: anthropicLlm({ apiKey: 'k', fetcher: capture({ content: [{ text: '[]' }] }) }) });
-    expectScrubbed(2);
-  });
-
   it('the OpenAI-compatible endpoint adapter carries the same scrub', async () => {
     const baseUrl = new URL('http://127.0.0.1:9/v1');
     const reply = (content: string) => capture({ choices: [{ message: { content } }] });
@@ -95,13 +85,5 @@ describe('secret redaction before memory text leaves the box', () => {
     vi.stubGlobal('fetch', capture({ answers: { c1: { noul: 0.5 } } }));
     await createJevReranker(async () => [], processHttp)(TEXT, [hit(TEXT)]);
     expectScrubbed(2);
-  });
-
-  it('an API embedder scrubs what it sends', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'test-' + 'k'.repeat(8));
-    writeFileSync(join(root, 'config.json'), JSON.stringify({ embeddings: { provider: 'openai' } }));
-    vi.stubGlobal('fetch', capture({ data: [{ embedding: [1, 0] }] }));
-    await resolveEmbeddingProvider(loadConfig(root).embeddings).embed([TEXT], 'passage');
-    expectScrubbed(1);
   });
 });

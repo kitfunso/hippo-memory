@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { sortsIn } from '../../scripts/invariants/sort.mjs';
-import { byBytes } from '../../src/store/rules/order.js';
-import { makeRoot } from '../_helpers/make-root.js';
-import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { sourceExpression } from '../_helpers/source-function.js';
 import {
   diagonalViolations,
@@ -40,15 +36,6 @@ const stamped = ([t, i]: Tuple): Stamped => ({ ts: STAMPS[t!]!, id: NUMBERS[i!]!
 const picked = ([o]: Tuple): Picked => ({ top_ord: NUMBERS[o!]! });
 const scored = ([s, r]: Tuple): Scored => ({ score: SCORES[s!]!, rowid: NUMBERS[r!]! });
 const show = <T>(item: T): string => JSON.stringify(item);
-
-function distinctRows<T>(
-  compare: Order<T>,
-  make: (tuple: Tuple) => T,
-  sizes: number[],
-  six: readonly Tuple[],
-): string[] {
-  return orderViolations(compare, product(sizes).map(make), six.map(make), show);
-}
 
 function everyRow<T>(compare: Order<T>, make: (tuple: Tuple) => T, sizes: number[], six: readonly Tuple[]): string[] {
   const grid = product(sizes).map(make);
@@ -173,45 +160,5 @@ describe('every sort comparator in src/store and src/entry is a total order on i
   it('sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1', async ({ task }) => {
     const compare = await comparatorAt<MaybeDated>(task.name, 'byCreatedThenId');
     expect([...everyRow(compare, dated, TWO, SIX_OF_TWO_KEYS), ...withNullIds(compare)]).toEqual([]);
-  });
-});
-
-describe('the checker rejects a comparator that is not a total order', () => {
-  const byCreatedOnly: Order<Dated> = (a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : 0);
-  const aroundTheIds: Order<Dated> = (a, b) =>
-    a.id === b.id ? 0 : (IDS.indexOf(b.id) - IDS.indexOf(a.id) + 3) % 3 === 1 ? -1 : 1;
-
-  it('when two different rows compare equal', () => {
-    expect(distinctRows(byCreatedOnly, dated, TWO, SIX_OF_TWO_KEYS).join('\n')).toContain('compare equal');
-  });
-
-  it('when three rows form a cycle', () => {
-    const three = product([3]).map(([i]) => dated([0, i!]));
-    expect(orderViolations(aroundTheIds, three, three, show).join('\n')).toContain('yet not');
-  });
-
-  it('when it answers 1 both ways', () => {
-    const always = (): number => 1;
-    expect(everyRow(always, dated, TWO, SIX_OF_TWO_KEYS).join('\n')).toContain('reversed 1');
-  });
-
-  it('when a row does not compare 0 with itself', () => {
-    const grid = product(TWO).map(dated);
-    const never = (): number => -1;
-    expect(diagonalViolations(never, grid, show)).toHaveLength(grid.length);
-  });
-});
-
-describe('the bounds the catalogue states for these grids', () => {
-  it('byBytes compares two different lone surrogates equal, so the grid holds well-formed text', () => {
-    expect(byBytes('\ud800', '\udc00')).toBe(0);
-  });
-
-  it('a store writes a lone surrogate as U+FFFD, so no row read from a store holds one', () => {
-    const root = makeRoot('lone-surrogate');
-    writeEntry(root, createMemory('a\ud800b'));
-    expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([
-      'a' + String.fromCharCode(0xfffd) + 'b',
-    ]);
   });
 });

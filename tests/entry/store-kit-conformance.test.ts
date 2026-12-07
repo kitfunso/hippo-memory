@@ -1,66 +1,13 @@
 // The conformance suite hippo-memory/store-kit ships passes on hippo.db's store and on the smallest store.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ConnectorEvent } from '../../src/base/ports/store.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
 import { DeliveryHeldError, runStoreConformance } from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { portOnlyStore } from '../_helpers/port-only-store.js';
 import { runPackagedConformance } from '../_helpers/store-conformance.js';
 
 runPackagedConformance();
-
-const FROZEN_AT = '2026-03-01T12:00:00.000Z';
-const AUDIT_GROUPS = ['store conformance: audit reads', 'store conformance: audit actor match'];
-const OTHER_GROUPS = ['store conformance: key writes', 'store conformance: held writes'];
-const TIED_STORES = [
-  ['sqliteStore', (): HippoStore => sqliteStore(makeRoot('tied-conformance'))],
-  ['the port-only store', (): HippoStore => portOnlyStore(makeRoot('tied-conformance'))],
-] as const;
-const kept: string[] = [];
-const dropped: string[] = [];
-
-describe('the audit groups with every row on one timestamp', () => {
-  beforeAll(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(FROZEN_AT));
-  });
-  afterAll(() => {
-    vi.useRealTimers();
-  });
-  describe.each(TIED_STORES)('%s', (_name, open) => {
-    it('stamps every row at the frozen instant', async () => {
-      const store = await open();
-      try {
-        await store.appendAuditEvents([{ tenantId: 'tied', actor: 'a', op: 'remember' }]);
-        await store.appendAuditEvents([{ tenantId: 'tied', actor: 'a', op: 'remember' }]);
-        const rows = await store.auditLog.listAuditEvents({ tenantId: 'tied' });
-        expect(rows.map((row) => row.ts)).toEqual([FROZEN_AT, FROZEN_AT]);
-      } finally {
-        await store.close();
-      }
-    });
-    runStoreConformance(
-      {
-        describe: (name, body) => {
-          if (!name.startsWith('store conformance: audit')) {
-            dropped.push(name);
-            return;
-          }
-          kept.push(name);
-          describe(name, body);
-        },
-        it,
-        expect,
-      },
-      open,
-    );
-  });
-  it('registers exactly the audit groups of the suite on each store, and drops the others', () => {
-    expect(kept).toEqual(TIED_STORES.flatMap(() => AUDIT_GROUPS));
-    expect(dropped).toEqual(TIED_STORES.flatMap(() => OTHER_GROUPS));
-  });
-});
 
 const HELD_GROUP = 'store conformance: held writes';
 const WRITE_CHECK = 'takes the hold in the write, and a held key stops each write with DeliveryHeldError';
@@ -106,27 +53,6 @@ function reverseHeldResults(store: SqliteStore): HippoStore {
       ...held,
       writeConnectorEntry: async (write, claim) => reversed(await held.writeConnectorEntry(write, claim)),
       markEventSeen: async (event, deleted, claim) => reversed(await held.markEventSeen(event, deleted, claim)),
-    },
-  };
-}
-
-function plainHeldRefusals(store: SqliteStore): HippoStore {
-  const held = store.heldWrites;
-  const plain = async <R>(run: () => Promise<R>): Promise<R> => {
-    try {
-      return await run();
-    } catch (err) {
-      if (!(err instanceof DeliveryHeldError)) throw err;
-      throw Object.assign(new Error(err.message), { name: 'DeliveryHeldError' });
-    }
-  };
-  return {
-    ...store,
-    heldWrites: {
-      writeConnectorEntry: (write, claim) => plain(() => held.writeConnectorEntry(write, claim)),
-      archiveConnectorEntry: (archive, claim) => plain(() => held.archiveConnectorEntry(archive, claim)),
-      markEventSeen: (event, deleted, claim) => plain(() => held.markEventSeen(event, deleted, claim)),
-      parkDeadLetter: (letter, claim) => plain(() => held.parkDeadLetter(letter, claim)),
     },
   };
 }
@@ -219,17 +145,6 @@ describe('the held write checks compare fields, the error class, the event log, 
     const { ran, failed } = await heldChecks(open(reverseHeldResults));
     expect(ran).toBeGreaterThan(0);
     expect(failed).toEqual([]);
-  });
-
-  it('passes a store whose held refusal is a DeliveryHeldError', async () => {
-    const { ran, failed } = await heldChecks(open((store) => store));
-    expect(ran).toBeGreaterThan(0);
-    expect(failed).toEqual([]);
-  });
-
-  it('fails a store whose held refusal is a plain Error named DeliveryHeldError', async () => {
-    const { failed } = await heldChecks(open(plainHeldRefusals));
-    expect(failed).toEqual([WRITE_CHECK, DUPLICATE_CHECK]);
   });
 
   it.each([

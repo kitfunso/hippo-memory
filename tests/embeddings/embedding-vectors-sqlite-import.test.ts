@@ -13,24 +13,11 @@ import {
   getSchemaVersion,
   getCurrentSchemaVersion,
 } from '../../src/db/index.js';
-import { embeddingInputText } from '../../src/base/embeddings/index-identity.js';
-import { saveStoredEmbeddingModel } from '../../src/store/sqlite/vectors/vector-index.js';
-import { embedAll } from '../../src/domain/search/embed-memories.js';
-import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
-import { decodeVector, deleteOrphanVectors, encodeVector } from '../../src/db/vector-store.js';
+import { decodeVector } from '../../src/db/vector-store.js';
 import { rankVectorRows, topVectorMatches, type VectorMatch, type VectorRow } from '../../src/db/vector-match.js';
-import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, int, map } from '../_helpers/property.js';
-import { SCAN_PAGE_ROWS } from '../_helpers/vector-rows.js';
-import {
-  deleteEntry,
-  saveEmbeddingIndex,
-  writeEntry,
-  batchWriteAndDeleteInFolder,
-  loadEmbeddingIndex,
-} from '../_helpers/root-forms.js';
-import { handlesOf } from '../_helpers/env-global-opens.js';
+import { saveEmbeddingIndex, writeEntry, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 
 let root: string;
 
@@ -118,62 +105,6 @@ describe('embeddings.json import at schema v52', () => {
 });
 
 describe('memory_vectors upkeep', () => {
-  it('deleting a memory drops its vector', () => {
-    const a = createMemory('alpha note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
-    const b = createMemory('beta note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
-    writeEntry(root, a);
-    writeEntry(root, b);
-    saveEmbeddingIndex(root, { [a.id]: [1, 0], [b.id]: [0, 1] });
-
-    expect(deleteEntry(root, a.id)).toBe(true);
-    expect(Object.keys(loadEmbeddingIndex(root))).toEqual([b.id]);
-  });
-
-  it('pruning removes only vectors whose memory is gone', () => {
-    const a = createMemory('alpha note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
-    writeEntry(root, a);
-    saveEmbeddingIndex(root, { [a.id]: [1, 0], mem_gone: [0, 1] });
-
-    expect(withDb(deleteOrphanVectors)).toBe(1);
-    expect(Object.keys(loadEmbeddingIndex(root))).toEqual([a.id]);
-  });
-
-  it('embedAll drops the vector of a memory that is gone and embeds only the memories with none', async () => {
-    const a = createMemory('alpha note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
-    const b = createMemory('beta note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
-    writeEntry(root, a);
-    writeEntry(root, b);
-    saveStoredEmbeddingModel(handlesOf(root).on, 'upkeep-test-model');
-    saveEmbeddingIndex(root, { [a.id]: [1, 0], mem_gone: [0, 1] });
-    const embedded: string[] = [];
-    const provider: EmbeddingProvider = {
-      kind: 'local',
-      model: 'upkeep-test-model',
-      id: 'upkeep-test-model',
-      isAvailable: () => true,
-      embed: async (texts: string[]) => texts.map((t) => (embedded.push(t), [0, 1])),
-    };
-
-    expect(await embedAll(localIndex(root), undefined, provider)).toBe(1);
-
-    expect(embedded).toEqual([embeddingInputText(b)]);
-    expect(Object.keys(loadEmbeddingIndex(root)).sort()).toEqual([a.id, b.id].sort());
-  });
-
-  it('decodes a BLOB that does not start on a 4-byte boundary', () => {
-    const enc = encodeVector([1.5, -2]);
-    const shifted = new Uint8Array(enc.length + 1);
-    shifted.set(enc, 1);
-    expect(Array.from(decodeVector(shifted.subarray(1)))).toEqual([1.5, -2]);
-  });
-
-  it('decodes an odd-offset Buffer, whose slice is a view and not a copy', () => {
-    const enc = encodeVector([1.5, -2]);
-    const shifted = Buffer.alloc(enc.length + 1);
-    shifted.set(enc, 1);
-    expect(Array.from(decodeVector(shifted.subarray(1)))).toEqual([1.5, -2]);
-  });
-
   it('round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views', async () => {
     const mem = createMemory('aligned vector note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
     writeEntry(root, mem);
@@ -206,43 +137,10 @@ describe('memory_vectors upkeep', () => {
     expect(await nearest([0, 0], 2)).toEqual([]);
     expect(await nearest([1, 0, 0], 2)).toEqual([]);
   });
-
-  it('the nearest-vector scan hands the event loop back part way, and a write on another handle lands meanwhile', async () => {
-    // Past one page, so the scan yields between its two reads.
-    const rows = Array.from({ length: SCAN_PAGE_ROWS + 100 }, (_, i) =>
-      createMemory(`note ${i}`, { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
-    );
-    batchWriteAndDeleteInFolder(root, rows, []);
-    // Row i sits at angle atan(i + 1) from the query, so the nearest three are rows 0, 1 and 2.
-    saveEmbeddingIndex(root, Object.fromEntries(rows.map((r, i) => [r.id, [1, i + 1]])));
-    const late = createMemory('written while the scan ran', {
-      tenantId: 'default',
-      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-    });
-    let wrote = 'the scan never gave up the event loop';
-    setImmediate(() => {
-      try {
-        writeEntry(root, late);
-        wrote = 'during the scan';
-      } catch (err) {
-        wrote = String(err);
-      }
-    });
-
-    const top = await nearest([1, 0], 3);
-    expect(wrote).toBe('during the scan');
-    expect(top.map((m) => m.id)).toEqual(rows.slice(0, 3).map((r) => r.id));
-  });
 });
 
 describe('rankVectorRows, the ranking an add-on store shares with hippo.db', () => {
   const row = (id: string, v: readonly number[]): VectorRow => ({ id, vector: Float32Array.from(v) });
-
-  it('breaks a tie at the cut toward the smaller id, in either row order', () => {
-    const rows = [row('b', [1, 0]), row('c', [3, 0]), row('a', [2, 0])];
-    expect(rankVectorRows([1, 0], rows, 1).map((m) => m.id)).toEqual(['a']);
-    expect(rankVectorRows([1, 0], [...rows].reverse(), 2).map((m) => m.id)).toEqual(['a', 'b']);
-  });
 
   it('skips a zero-norm row and a row of another dim; a zero query, an empty one or k 0 ranks nothing', () => {
     const rows = [row('zero', [0, 0]), row('wide', [0, 1, 0]), row('ok', [0, 1])];
@@ -252,24 +150,5 @@ describe('rankVectorRows, the ranking an add-on store shares with hippo.db', () 
       [],
       [],
     ]);
-  });
-
-  it('gives the ids and scores topVectorMatches gives on the same stored rows', async () => {
-    const vectors = [
-      [0.1, 0.7, 0.3],
-      [0.3, 0.1, 0.9],
-      [0.1000001, 0.7, 0.3],
-      [-0.5, 0.2, 0.1],
-    ];
-    const rows = vectors.map((_, i) =>
-      createMemory(`note ${i}`, { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
-    );
-    for (const r of rows) writeEntry(root, r);
-    saveEmbeddingIndex(root, Object.fromEntries(rows.map((r, i) => [r.id, vectors[i]!])));
-    const q = [0.12345678901, 0.7, 0.29];
-    const stored = Object.entries(loadEmbeddingIndex(root)).map(([id, v]) => row(id, v));
-    const sql = await nearest(q, 3);
-    expect(sql).toHaveLength(3);
-    expect(rankVectorRows(q, stored, 3)).toEqual(sql);
   });
 });

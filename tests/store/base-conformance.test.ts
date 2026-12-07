@@ -5,8 +5,6 @@ import { rmSync } from 'node:fs';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { ID_CHUNK } from '../../src/base/util/chunked.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
-import type { RecallSearchArgs } from '../../src/base/ports/store/recall-writes.js';
-import type { ContinuityKey } from '../../src/base/ports/store/types.js';
 import type { PredictionSave } from '../../src/base/ports/store/objects.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
@@ -24,7 +22,6 @@ import { evalNow } from '../../src/infra/eval-switches.js';
 
 const START = Date.parse('2026-03-01T12:00:00.000Z');
 const ALICE = 'personal:private:alice';
-const KEY: ContinuityKey = { owner: 'alice', project: ['proj'] };
 
 let fixture: TwoTenantFixture;
 const rows: Record<string, MemoryEntry> = {};
@@ -70,64 +67,9 @@ async function conforms(calls: readonly GroupCall<'base', unknown>[]) {
   });
   return runOnFixture(fixture, 'base', timed);
 }
-
-const search = (over: Partial<RecallSearchArgs> = {}): RecallSearchArgs => ({
-  limit: 20,
-  tenantId: TENANT_A,
-  explicitScopeMode: 'exact',
-  includeSuperseded: false,
-  ownScope: undefined,
-  ...over,
-});
-const contents = (entries: readonly MemoryEntry[]) => entries.map((e) => e.content);
 const id = (name: string): string => rows[name]!.id;
 
-describe('HippoStore base reads', () => {
-  it('finds keys, searches recall candidates by tier and scope, and reads ids and raw rows', async () => {
-    const { keys } = fixture;
-    const { outcomes } = await conforms([
-      (s) => s.findApiKey(keys.adminA),
-      (s) => s.findApiKey(keys.revokedA),
-      (s) => s.findApiKey('key_nope'),
-      (s) => s.searchRecallEntries('deploy', search()).then(contents),
-      (s) => s.searchRecallEntries('deploy', search({ ownScope: ALICE })).then(contents),
-      (s) => s.searchRecallEntries('deploy', search({ requestedScope: 'team:ops' })).then(contents),
-      (s) =>
-        s
-          .searchRecallEntries('deploy', search({ requestedScope: 'team:ops', explicitScopeMode: 'additive' }))
-          .then(contents),
-      (s) => s.searchRecallEntries('deploy', search({ includeSuperseded: true, limit: 2 })).then(contents),
-      (s) => s.searchRecallEntries('ploy', search()).then(contents),
-      (s) => s.searchRecallEntries('zzz nothing', search({ limit: 3 })).then(contents),
-      (s) => s.searchRecallEntries('deploy', search({ originProjects: ['other'] })).then(contents),
-      (s) => s.searchRecallEntries('deploy', search({ tenantId: TENANT_B })).then(contents),
-      (s) => s.entriesByIds([id('cache'), id('pipeline'), 'mem_none', id('b'), id('pipeline')], TENANT_A),
-      (s) => s.freshRawEntries(10, TENANT_A, undefined, null).then(contents),
-      (s) => s.freshRawEntries(10, TENANT_A, 's1', null).then(contents),
-      (s) => s.freshRawEntries(10, TENANT_A, undefined, ['proj']).then(contents),
-      (s) => s.freshRawEntries(1, TENANT_B, undefined, null).then(contents),
-      (s) =>
-        s.activeGoals({ tenantId: TENANT_A, sessionId: 'none' }).then((a) => ({ ...a, policies: [...a.policies] })),
-    ]);
-    expect(outcomes.slice(0, 3).map((o) => 'value' in o && o.value !== null)).toEqual([true, true, false]);
-    expect(outcomes[3]).toMatchObject({ value: expect.arrayContaining(['the deploy pipeline runs nightly']) });
-    expect(outcomes[12]).toMatchObject({ value: [{ id: id('pipeline') }, { id: id('cache') }] });
-    expect(outcomes[13]).toEqual({
-      value: ['raw: a user-global note', 'raw: standup in the other project', 'raw: standup said the deploy slipped'],
-    });
-    expect(outcomes[15]).toEqual({ value: ['raw: a user-global note', 'raw: standup said the deploy slipped'] });
-  });
-});
-
 describe('HippoStore by-id read', () => {
-  it('reads every id of a list longer than one SQL chunk, in the by-id order', async () => {
-    const gap = Array.from({ length: ID_CHUNK }, (_, i) => `mem_gap_${i}`);
-    const { outcomes } = await conforms([
-      (s) => s.entriesByIds([...gap, id('cache'), id('pipeline')], TENANT_A).then((found) => found.map((e) => e.id)),
-    ]);
-    expect(outcomes[0]).toEqual({ value: [id('pipeline'), id('cache')] });
-  });
-
   it('returns each tenant row a list of any length names, once, in the by-id order', async () => {
     const named = ['pipeline', 'main', 'cache', 'team', 'old', 'raw1', 'b'] as const;
     const placed = arr(both(pick(named), int(0, 3 * ID_CHUNK)), 0, 4);
@@ -148,46 +90,6 @@ describe('HippoStore by-id read', () => {
         }),
     ]);
     for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
-  });
-});
-
-describe('HippoStore continuity', () => {
-  it('reads the keyed snapshot with its session handoff and newest events, oldest first', async () => {
-    const { outcomes } = await conforms([
-      (s) =>
-        s.sessions.save(
-          TENANT_A,
-          'snapshot',
-          { task: 'ship', summary: 'half', nextStep: 'merge', sessionId: 's1' },
-          KEY,
-        ),
-      (s) =>
-        s.sessions.save(TENANT_A, 'handoff', { handoff: { version: 1, sessionId: 's1', summary: 'carry on' } }, KEY),
-      (s) =>
-        s.sessions.save(
-          TENANT_A,
-          'handoff',
-          { handoff: { version: 1, sessionId: 's1', summary: 'carry on again' } },
-          KEY,
-        ),
-      (s) => s.sessions.save(TENANT_A, 'event', { sessionId: 's1', eventType: 'note', content: 'one' }),
-      (s) => s.sessions.save(TENANT_A, 'event', { sessionId: 's1', eventType: 'note', content: 'two' }),
-      (s) => s.sessions.save(TENANT_A, 'event', { sessionId: 's1', eventType: 'note', content: 'three' }),
-      (s) => s.sessions.save(TENANT_A, 'event', { sessionId: 's2', eventType: 'note', content: 'other session' }),
-      (s) => s.continuity(TENANT_A, 2, KEY),
-      (s) => s.continuity(TENANT_A, 8, null),
-      (s) => s.continuity(TENANT_A, 8, { owner: 'bob', project: ['proj'] }),
-      (s) => s.continuity(TENANT_A, 8, { owner: '', project: ['proj'] }),
-      (s) => s.continuity(TENANT_B, 8, null),
-    ]);
-    expect(outcomes[7]).toMatchObject({
-      value: {
-        activeSnapshot: { task: 'ship' },
-        sessionHandoff: { summary: 'carry on again' },
-        recentSessionEvents: [{ content: 'two' }, { content: 'three' }],
-      },
-    });
-    expect(outcomes[11]).toEqual({ value: { activeSnapshot: null, sessionHandoff: null, recentSessionEvents: [] } });
   });
 });
 

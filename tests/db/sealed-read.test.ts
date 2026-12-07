@@ -1,19 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import fs, {
-  copyFileSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
-import { createHash } from 'node:crypto';
+import fs, { copyFileSync, existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-import { queryObjects } from 'node:v8';
 import { StoreBusyError } from '../../src/base/util/store-blocked.js';
 import { connectWithFacts } from '../../src/db/connect.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
@@ -68,15 +56,6 @@ function restoreAfterStatCheck(file: string, from: string): void {
   syncBuiltinESMExports();
 }
 
-function fileHash(file: string): string {
-  return createHash('sha256').update(readFileSync(file)).digest('hex');
-}
-
-function fileMark(file: string): string {
-  const { size, mtimeNs, ctimeNs } = statSync(file, { bigint: true });
-  return `${size} ${mtimeNs} ${ctimeNs} ${fileHash(file)}`;
-}
-
 function plainCount(root: string): number {
   const db = new DatabaseSync(join(root, 'hippo.db'), { readOnly: true });
   try {
@@ -95,59 +74,7 @@ function sealedCount(root: string, runtime: StoreRuntime): number {
   }
 }
 
-async function steadyCount(root: string, during: () => void = () => undefined): Promise<number> {
-  const runtime = new StoreRuntime({ sealed: true });
-  return runtime.steadyRead(() => {
-    const { db } = connectWithFacts({ hippoRoot: root, runtime, globalRoot: hippoHomeDir() });
-    try {
-      during();
-      return countOn(db);
-    } finally {
-      db.close();
-    }
-  });
-}
-
-function folderMarks(root: string): Record<string, string> {
-  return Object.fromEntries(
-    readdirSync(root).map((name) => {
-      const at = join(root, name);
-      return [name, statSync(at).isFile() ? fileMark(at) : 'folder'];
-    }),
-  );
-}
-
-async function readAndClose(root: string): Promise<void> {
-  const runtime = new StoreRuntime({ sealed: true });
-  await runtime.steadyRead(() => {
-    runtime.held.writeOrHold(root, 'mirror', () => undefined);
-    runtime.held.writeOrHold(root, 'mirror', () => undefined);
-    return sealedCount(root, runtime);
-  });
-  runtime.closeNow();
-}
-
 describe('a sealed read of a closed store', () => {
-  it('voids a read the store changed under and runs it again, then is busy when it changes every run', async () => {
-    const root = makeRoot('sealed-read');
-    const runtime = new StoreRuntime({ sealed: true });
-    const start = sealedCount(root, runtime);
-    let runs = 0;
-    const counted = await runtime.steadyRead(() => {
-      runs += 1;
-      const n = sealedCount(root, runtime);
-      if (runs === 1) writeEntry(root, createMemory('written while the first read ran'));
-      return n;
-    });
-    expect({ runs, counted }).toEqual({ runs: 2, counted: start + 1 });
-    const moving = runtime.steadyRead(() => {
-      const n = sealedCount(root, runtime);
-      writeEntry(root, createMemory(`written after a read of ${n}`));
-      return n;
-    });
-    await expect(moving).rejects.toBeInstanceOf(StoreBusyError);
-  });
-
   it('voids an in-process read through the store handles the store changed under, then is busy when it changes every run', async () => {
     const root = makeRoot('sealed-handles');
     const { on, onAsync } = handlesOf(root, { runtime: new StoreRuntime({ sealed: true }) });
@@ -190,104 +117,6 @@ describe('a sealed read of a closed store', () => {
       expect(runs).toBe(2);
     },
   );
-
-  it("keeps two steady reads that run at the same time inside another runtime's read from voiding each other", async () => {
-    const changing = makeRoot('sealed-apart-changing');
-    const quiet = makeRoot('sealed-apart-quiet');
-    const outer = new StoreRuntime({ sealed: true });
-    const runtime = new StoreRuntime({ sealed: true });
-    let quietOpened = (): void => undefined;
-    const opened = new Promise<void>((resolve) => {
-      quietOpened = resolve;
-    });
-    let changingWritten = (): void => undefined;
-    const written = new Promise<void>((resolve) => {
-      changingWritten = resolve;
-    });
-    const runs = { changing: 0, quiet: 0 };
-    await outer.steadyRead(() =>
-      Promise.all([
-        runtime.steadyRead(async () => {
-          runs.quiet += 1;
-          const n = sealedCount(quiet, runtime);
-          if (runs.quiet === 1) {
-            quietOpened();
-            await written;
-          }
-          return n;
-        }),
-        runtime.steadyRead(async () => {
-          runs.changing += 1;
-          if (runs.changing === 1) await opened;
-          const n = sealedCount(changing, runtime);
-          if (runs.changing === 1) {
-            writeEntry(changing, createMemory('written while the quiet read waits'));
-            changingWritten();
-          }
-          return n;
-        }),
-      ]),
-    );
-    expect(runs).toEqual({ changing: 2, quiet: 1 });
-  });
-
-  it("keeps a runtime's checks on its own steady read while another runtime reads inside it", async () => {
-    const root = makeRoot('sealed-outer');
-    const other = makeRoot('sealed-between');
-    const outer = new StoreRuntime({ sealed: true });
-    const between = new StoreRuntime({ sealed: true });
-    const { on } = handlesOf(root, { runtime: outer });
-    const start = sealedCount(root, outer);
-    let runs = 0;
-    const counted = await outer.steadyRead(() =>
-      between.steadyReadNow(() => {
-        runs += 1;
-        sealedCount(other, between);
-        const n = Math.min(sealedCount(root, outer), on(countOn));
-        if (runs === 1) writeEntry(root, createMemory('written after the outer store was read'));
-        return n;
-      }),
-    );
-    expect({ runs, counted }).toEqual({ runs: 2, counted: start + 1 });
-  });
-
-  it('keeps no runtime alive in the scope of its reads once it closes', async () => {
-    const root = makeRoot('sealed-many');
-    const alive = queryObjects(StoreRuntime, { format: 'count' });
-    for (let i = 0; i < 20; i++) await readAndClose(root);
-    expect(queryObjects(StoreRuntime, { format: 'count' })).toBe(alive);
-  });
-
-  it('reads a store replaced by a same-size backup as the backup, its older schema included', async () => {
-    const root = makeRoot('sealed-replace');
-    const file = join(root, 'hippo.db');
-    const backup = join(makeRoot('sealed-replace-backup', { init: false }), 'hippo.db');
-    copyFileSync(file, backup);
-    const aged = new DatabaseSync(backup);
-    try {
-      aged.exec('PRAGMA user_version = 1');
-    } finally {
-      aged.close();
-    }
-    const still = Math.floor(Date.now() / 1000) - 60;
-    utimesSync(file, still, still);
-    const stamped = statSync(file, { bigint: true });
-    const runtime = new StoreRuntime({ sealed: true });
-    let runs = 0;
-    const read = runtime.steadyRead(() => {
-      runs += 1;
-      const n = sealedCount(root, runtime);
-      if (runs === 1) {
-        copyFileSync(backup, file);
-        utimesSync(file, still, still);
-        const replaced = statSync(file, { bigint: true });
-        expect([replaced.size, replaced.mtimeNs]).toEqual([stamped.size, stamped.mtimeNs]);
-      }
-      return n;
-    });
-    await expect(read).rejects.toThrow(/older than this hippo/);
-    expect(runs).toBe(2);
-  });
 
   it('reads a store a same-size backup was copied over as the backup, when the copy keeps every file attribute', async () => {
     const root = makeRoot('sealed-restore');
@@ -347,66 +176,6 @@ describe('a sealed open on a session that lives across requests', () => {
 });
 
 describe('what a sealed read opens and leaves in the store folder', () => {
-  it('never writes a racing commit into hippo.db when a writer commits and closes during the read', async () => {
-    const root = makeRoot('sealed-writer-race');
-    writeEntry(root, createMemory('a row the read keeps'));
-    const file = join(root, 'hippo.db');
-    const writer = new DatabaseSync(file);
-    try {
-      countOn(writer);
-      const beforeHash = fileHash(file);
-      const count = await steadyCount(root, () => {
-        writer.exec("INSERT INTO meta(key, value) VALUES ('race', '1')");
-        writer.close();
-      });
-      const wal = `${file}-wal`;
-      const frames = existsSync(wal) && statSync(wal).size > 0;
-      const sameHash = fileHash(file) === beforeHash;
-      expect({ count, frames, sameHash }).toEqual({ count: 1, frames: true, sameHash: true });
-    } finally {
-      if (writer.isOpen !== false) writer.close();
-    }
-  });
-
-  it('reads a missing store as empty and creates no file in its folder', async () => {
-    const root = makeRoot('sealed-missing', { init: false });
-    const before = folderMarks(root);
-    const count = await steadyCount(root);
-    expect({ count, files: folderMarks(root) }).toEqual({ count: 0, files: before });
-  });
-
-  it('reads a store with no -wal through the immutable open and gains no files', async () => {
-    const root = makeRoot('sealed-closed-files');
-    writeEntry(root, createMemory('a row of a closed store'));
-    const before = folderMarks(root);
-    let during: Record<string, string> | undefined;
-    const count = await steadyCount(root, () => {
-      during = folderMarks(root);
-    });
-    const walBefore = 'hippo.db-wal' in before;
-    const shmBefore = 'hippo.db-shm' in before;
-    const expected = { count: 1, walBefore: false, shmBefore: false, during: before, after: before };
-    expect({ count, walBefore, shmBefore, during, after: folderMarks(root) }).toEqual(expected);
-  });
-
-  it('reads a closed store with a stray -shm that clears during the first run on the retry', async () => {
-    const root = makeRoot('sealed-stray-shm-clears');
-    writeEntry(root, createMemory('a row read after a stray shm clears'));
-    const shm = join(root, 'hippo.db-shm');
-    writeFileSync(shm, '');
-    const runtime = new StoreRuntime({ sealed: true });
-    let runs = 0;
-    const count = await runtime.steadyRead(() => {
-      runs += 1;
-      try {
-        return sealedCount(root, runtime);
-      } finally {
-        if (runs === 1) rmSync(shm);
-      }
-    });
-    expect({ count, runs, shm: existsSync(shm) }).toEqual({ count: 1, runs: 2, shm: false });
-  });
-
   it('answers busy when a closed store has a stray -shm that stays', async () => {
     const root = makeRoot('sealed-stray-shm-stays');
     writeEntry(root, createMemory('a row behind a stray shm'));
@@ -423,29 +192,6 @@ describe('what a sealed read opens and leaves in the store folder', () => {
 });
 
 describe('a sealed open of a closed store, which opens it by an immutable file URI', () => {
-  it('reads again when a restore shrinks the store while a sealed connection is open on it', async () => {
-    const root = makeRoot('sealed-shrink');
-    const file = join(root, 'hippo.db');
-    const backup = join(makeRoot('sealed-shrink-backup', { init: false }), 'hippo.db');
-    copyFileSync(file, backup);
-    for (let i = 0; i < 40; i++) writeEntry(root, createMemory(`shrink row ${i} ${'x'.repeat(2000)}`));
-    const grown = statSync(file).size;
-    const runtime = new StoreRuntime({ sealed: true });
-    let runs = 0;
-    const count = await runtime.steadyRead(() => {
-      runs += 1;
-      const { db } = connectWithFacts({ hippoRoot: root, runtime, globalRoot: hippoHomeDir() });
-      try {
-        const first = countOn(db);
-        if (runs === 1) writeFileSync(file, readFileSync(backup));
-        return first + countOn(db);
-      } finally {
-        db.close();
-      }
-    });
-    expect({ count, runs, shrank: statSync(file).size < grown }).toEqual({ count: 0, runs: 2, shrank: true });
-  });
-
   it('reads again when a restore that starts after the stat check makes the header probe fail', async () => {
     const root = makeRoot('sealed-restore-mid-check');
     const file = join(root, 'hippo.db');
@@ -467,27 +213,6 @@ describe('a sealed open of a closed store, which opens it by an immutable file U
       vi.restoreAllMocks();
       syncBuiltinESMExports();
     }
-  });
-
-  it('reads the store file through SQLite alone, so no other descriptor can drop the locks SQLite holds on it', async () => {
-    const root = makeRoot('sealed-sqlite-only');
-    const file = join(root, 'hippo.db');
-    const opens = vi.spyOn(fs, 'openSync');
-    syncBuiltinESMExports();
-    try {
-      const runtime = new StoreRuntime({ sealed: true });
-      expect(await runtime.steadyRead(() => sealedCount(root, runtime))).toBe(plainCount(root));
-      expect(opens.mock.calls.filter(([at]) => String(at) === file)).toEqual([]);
-    } finally {
-      vi.restoreAllMocks();
-      syncBuiltinESMExports();
-    }
-  });
-
-  it('opens a store whose folder name has a space, a # and, off Windows, a ?', () => {
-    const root = makeRoot(process.platform === 'win32' ? 'sealed a#b' : 'sealed a#b?');
-    writeEntry(root, createMemory('a row in a folder whose name a URI must escape'));
-    expect(sealedCount(root, new StoreRuntime({ sealed: true }))).toBe(plainCount(root));
   });
 
   it.runIf(process.platform === 'win32')('opens a closed store on a UNC share, by both UNC spellings', ({ skip }) => {

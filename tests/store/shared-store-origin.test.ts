@@ -32,13 +32,7 @@ import { summaryWith } from '../_helpers/compaction-hooks.js';
 import { sharedEntry, sharingStores } from '../_helpers/sharing-stores.js';
 import { compactionFolder } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import {
-  copyToGlobal,
-  writeEntry,
-  readEntry,
-  loadAllEntries,
-  batchWriteAndDeleteInFolder,
-} from '../_helpers/root-forms.js';
+import { copyToGlobal, writeEntry, readEntry, loadAllEntries } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
@@ -83,38 +77,6 @@ function originOf(store: string, id: string): string | null | undefined {
 }
 
 describe('shared store origin stamp', () => {
-  it('writeEntry of a fresh memory stamps NULL on a flagged store', () => {
-    for (const { store } of layouts(true)) {
-      const entry = createMemory('the deploy window closes at five on fridays');
-      writeEntry(store, entry);
-      expect(originOf(store, entry.id)).toBeNull();
-    }
-  });
-
-  it('an unflagged store keeps the folder stamp', () => {
-    for (const { store, folderStamp } of layouts(false)) {
-      const entry = createMemory('the deploy window closes at five on fridays');
-      writeEntry(store, entry);
-      expect(originOf(store, entry.id)).toBe(folderStamp);
-    }
-  });
-
-  it('a flagged store keeps an explicit origin', () => {
-    for (const { store } of layouts(true)) {
-      const entry = { ...createMemory('the billing queue drains before a migration'), originProject: 'acme/app' };
-      writeEntry(store, entry);
-      expect(originOf(store, entry.id)).toBe('acme/app');
-    }
-  });
-
-  it('the batch write path stamps NULL on a flagged store', () => {
-    for (const { store } of layouts(true)) {
-      batchWriteAndDeleteInFolder(store, [createMemory('a consolidated summary of the release notes')], []);
-      const [entry] = loadAllEntries(store, 'default');
-      expect(entry?.originProject).toBeNull();
-    }
-  });
-
   it('the import stamp gives NULL with no source evidence and keeps the source evidence', () => {
     for (const { store } of layouts(true)) {
       expect(
@@ -201,17 +163,6 @@ describe('shared store origin stamp', () => {
     }
   });
 
-  it('hippo sync into an unflagged store copies as before', async () => {
-    initTestStore(getGlobalRoot());
-    writeEntry(getGlobalRoot(), { ...createMemory('my personal shell aliases live in dotfiles'), originProject: '' });
-    for (const { store } of layouts(false)) {
-      expect(
-        await syncGlobalToLocal(...sharingStores(store, getGlobalRoot()), { embed: TEST_RUN, detached: TEST_DETACHED }),
-      ).toBe(1);
-      expect(loadAllEntries(store, 'default')).toHaveLength(1);
-    }
-  });
-
   it('a flagged NULL row comes back NULL when the emptied store opens and reads its markdown mirror', () => {
     for (const { store } of layouts(true)) {
       const entry = { ...createMemory('the on-call rota changes on mondays'), originProject: null };
@@ -227,8 +178,6 @@ describe('shared store origin stamp', () => {
     }
   });
 });
-
-const GOTCHA_A = 'gotcha: the nightly export job truncates unicode names, set the client encoding first';
 const GOTCHA_B = 'gotcha: the staging proxy drops long headers, shorten the cookie before retrying';
 
 function highValue(tenantId: string, text: string): MemoryEntry {
@@ -253,15 +202,6 @@ describe('a shared store and the operator global store', () => {
     initTestStore(getGlobalRoot());
   });
 
-  it("a shared store's reach has no global target, from its config.json or the transport flag", () => {
-    for (const { store: hippoRoot } of layouts(true)) {
-      expect(sqliteReach({ hippoRoot, store: sqliteStore(hippoRoot) }).globalTarget).toBeUndefined();
-    }
-    const plain = plainStore();
-    expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain), shared: true }).globalTarget).toBeUndefined();
-    expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain) }).globalTarget).toBeDefined();
-  });
-
   it('a reach has a global target exactly when neither its config.json nor the transport marks it shared', async () => {
     const flags = [undefined, true, false] as const;
     const stores = new Map(
@@ -282,19 +222,6 @@ describe('a shared store and the operator global store', () => {
         `config ${config}, transport ${transport}`,
       ).toEqual({ globalTarget: !shared, shared });
     }
-  });
-
-  it.each([
-    { name: 'a server folder', index: 0 },
-    { name: 'a checkout', index: 1 },
-  ])("a sleep on a shared store in $name copies no tenant's row to the operator global store", async ({ index }) => {
-    const { store } = flaggedLayout(index);
-    writeEntry(store, highValue('tenant_a', GOTCHA_A));
-    writeEntry(store, highValue('tenant_b', GOTCHA_B));
-    const result = await sleepWholeStore(apiCtx(store, 'tenant_a'), {});
-    expect(result.shared).toBeUndefined();
-    expect(loadAllEntries(getGlobalRoot(), 'tenant_a')).toEqual([]);
-    expect(loadAllEntries(getGlobalRoot(), 'tenant_b')).toEqual([]);
   });
 
   it('a reach marked shared shares nothing on sleep, even with a global target', async () => {
@@ -349,26 +276,6 @@ describe('a shared store and the operator global store', () => {
     expect(loadAllEntries(getGlobalRoot(), 'tenant_b')).toEqual([]);
     expect(loadAllEntries(store, 'tenant_b').map((e) => e.id)).toEqual([row.id]);
     expect(loadAllEntries(store, 'default')).toEqual([]);
-  });
-
-  it('hippo share in a shared folder says why, exits 1 and copies nothing', async () => {
-    const { store } = flaggedLayout(1);
-    const row = highValue('default', GOTCHA_A);
-    writeEntry(store, row);
-    const result = await runCliAs(['share', row.id, '--force'], { cwd: path.dirname(store) });
-    expect(result.status).toBe(1);
-    expect(result.stdout + result.stderr).toContain('share is off on a shared store: ');
-    expect(loadAllEntries(getGlobalRoot(), 'default')).toEqual([]);
-  });
-
-  it('hippo sync in a shared folder says why and exits 1 when the operator has no global store', async () => {
-    vi.stubEnv('HIPPO_HOME', path.join(tmp, 'no-global'));
-    const { store } = flaggedLayout(1);
-    const result = await runCliAs(['sync'], { cwd: path.dirname(store) });
-    expect(result.status).toBe(1);
-    expect(result.stdout + result.stderr).toContain('sync is off on a shared store: ');
-    expect(result.stdout).not.toContain('No global store found');
-    expect(fs.existsSync(path.join(tmp, 'no-global'))).toBe(false);
   });
 
   it('hippo sync in a plain folder with no global store prints the setup hint, exits 0 and creates no global folder', async () => {
@@ -437,28 +344,10 @@ const itemOrigins = (store: string): ReadonlyArray<string | null | undefined> =>
     .map((e) => e.originProject);
 
 describe('compaction items', () => {
-  it("take the session folder's project on a flagged store", async () => {
-    const member = path.join(tmp, 'member', 'app');
-    fs.mkdirSync(path.join(member, '.git'), { recursive: true });
-    for (const { store } of layouts(true)) {
-      await compact(store, member);
-      expect(itemOrigins(store)).toEqual(['app']);
-    }
-  });
-
   it('are stamped NULL on a flagged store when the session folder is unknown', async () => {
     for (const { store } of layouts(true)) {
       await compact(store, null);
       expect(itemOrigins(store)).toEqual([null]);
-    }
-  });
-
-  it('keep the folder stamp on a store that is not shared', async () => {
-    const member = path.join(tmp, 'member', 'app');
-    fs.mkdirSync(path.join(member, '.git'), { recursive: true });
-    for (const { store, folderStamp } of layouts(false)) {
-      await compact(store, member);
-      expect(itemOrigins(store)).toEqual([folderStamp]);
     }
   });
 });

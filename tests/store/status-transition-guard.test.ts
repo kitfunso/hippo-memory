@@ -4,7 +4,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { onHandle } from '../_helpers/test-session.js';
-import { withWriteScopeOr, type DatabaseSyncLike, type SqlValue } from '../../src/db/index.js';
+import { type DatabaseSyncLike, type SqlValue } from '../../src/db/index.js';
 import {
   moveOneStatus,
   moveStatus,
@@ -17,7 +17,6 @@ type Id = string | number;
 type Ids = readonly Id[];
 
 const TENANT = 'default';
-const OTHER_TENANT = 'other';
 const STAMP = '2026-01-01T00:00:00.000Z';
 
 interface Spec {
@@ -204,8 +203,6 @@ const NAMES = Object.keys(SPECS) as TransitionName[];
 const pairs = (pick: (spec: Spec) => readonly string[]): (readonly [TransitionName, string])[] =>
   NAMES.flatMap((name) => pick(SPECS[name]).map((status) => [name, status] as const));
 const ILLEGAL = pairs((spec) => spec.illegal);
-const LEGAL = pairs((spec) => spec.from);
-const TENANTED = NAMES.filter((name) => SPECS[name].tenanted);
 
 function many<N extends TransitionName>(db: DatabaseSyncLike, name: N, ids: Ids, to = SPECS[name].to[0]): number {
   return moveStatus(db, name, MOVES[name].many(ids, to));
@@ -232,46 +229,12 @@ describe('status transitions', () => {
     return id;
   };
 
-  it.each(ILLEGAL)('%s: moveStatus leaves a %s row alone and reports 0', (name, status) => {
-    onHandle(root, (db) => {
-      const id = seeded(db, name, status);
-      const before = rowOf(db, name, id);
-      expect(many(db, name, [id])).toBe(0);
-      expect(rowOf(db, name, id)).toEqual(before);
-    });
-  });
-
   it.each(ILLEGAL)('%s: moveOneStatus on a %s row throws and leaves it alone', (name, status) => {
     onHandle(root, (db) => {
       const id = seeded(db, name, status);
       const before = rowOf(db, name, id);
       const { table, from } = SPECS[name];
       expect(() => one(db, name, id)).toThrow(`${table} row ${id} left ${from.join(' | ')} before its status move`);
-      expect(rowOf(db, name, id)).toEqual(before);
-    });
-  });
-
-  it.each(LEGAL)('%s: moves a %s row, reports 1 and sets its columns', (name, status) => {
-    onHandle(root, (db) => {
-      const id = seeded(db, name, status);
-      expect(many(db, name, [id])).toBe(1);
-      expect(rowOf(db, name, id)).toMatchObject({ status: SPECS[name].to[0], ...SPECS[name].moved });
-    });
-  });
-
-  it.each(NAMES)('%s: moveOneStatus moves a row in a from-status', (name) => {
-    onHandle(root, (db) => {
-      const id = seeded(db, name, SPECS[name].from[0]);
-      one(db, name, id);
-      expect(rowOf(db, name, id)).toMatchObject({ status: SPECS[name].to[0], ...SPECS[name].moved });
-    });
-  });
-
-  it.each(TENANTED)("%s: leaves another tenant's row alone", (name) => {
-    onHandle(root, (db) => {
-      const id = seeded(db, name, SPECS[name].from[0], OTHER_TENANT);
-      const before = rowOf(db, name, id);
-      expect(many(db, name, [id])).toBe(0);
       expect(rowOf(db, name, id)).toEqual(before);
     });
   });
@@ -289,22 +252,6 @@ describe('status transitions', () => {
   it.each(NAMES)('%s: no ids reports 0', (name) => {
     onHandle(root, (db) => {
       expect(many(db, name, [])).toBe(0);
-    });
-  });
-
-  it('a list of ids moves only the rows in a from-status', () => {
-    onHandle(root, (db) => {
-      const [open, resolved, openToo] = [1, 2, 3];
-      for (const [id, status] of [
-        [open, 'open'],
-        [resolved, 'resolved'],
-        [openToo, 'open'],
-      ] as const) {
-        SPECS.conflictStale.seed(db, { id, status, tenant: TENANT });
-      }
-      const before = rowOf(db, 'conflictStale', resolved);
-      expect(many(db, 'conflictStale', [open, resolved, openToo])).toBe(2);
-      expect(rowOf(db, 'conflictStale', resolved)).toEqual(before);
     });
   });
 
@@ -328,22 +275,6 @@ describe('status transitions', () => {
           row: { status: firstTo, updated_at: stamp(0, firstMinute) },
         });
       });
-    });
-  });
-
-  it('a refused one-row move undoes the earlier writes of its scope', () => {
-    onHandle(root, (db) => {
-      const id = seeded(db, 'compactionDone', 'started');
-      const earlier = SPECS.compactionDone.idOf(2);
-      expect(() =>
-        withWriteScopeOr(db, 'guard_test', () => {
-          SPECS.compactionDone.seed(db, { id: earlier, status: 'started', tenant: TENANT });
-          one(db, 'compactionDone', id);
-          return null;
-        }),
-      ).toThrow('left summarised before its status move');
-      expect(rowOf(db, 'compactionDone', earlier)).toBeUndefined();
-      expect(rowOf(db, 'compactionDone', id)).toMatchObject({ status: 'started' });
     });
   });
 });

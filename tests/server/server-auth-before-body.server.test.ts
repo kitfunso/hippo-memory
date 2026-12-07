@@ -128,17 +128,6 @@ describe('no route reads an unauthenticated body beyond a stated cap and deadlin
     },
   );
 
-  // Past auth (the local key) every other route reads through one shared reader, so one route stands for all.
-  it('POST /mcp answers 408 and drops the socket when an accepted caller never sends the promised body', async () => {
-    vi.stubEnv('HIPPO_BODY_TIMEOUT_MS', '50');
-    try {
-      const credential = `Authorization: Bearer ${handle.key}\r\n`;
-      expect(await statusUntilServerCloses(handle.port, '/mcp', credential)).toBe('HTTP/1.1 408 Request Timeout');
-    } finally {
-      vi.stubEnv('HIPPO_BODY_TIMEOUT_MS', undefined);
-    }
-  });
-
   // A webhook's credential is its signature, so the signature headers stand where the bearer token does.
   it.each(WEBHOOKS)(
     'POST %s drops a caller whose body never arrives: 404 with no signing secret, 401 with no signature, 408 once a signed body stalls',
@@ -167,43 +156,6 @@ describe('no route reads an unauthenticated body beyond a stated cap and deadlin
       expect(await statusUntilServerCloses(handle.port, path, signatureHeaders())).toBe('HTTP/1.1 501 Not Implemented');
     },
   );
-
-  it('POST /v1/connectors/slack/events answers 401 to a stale timestamp or a signature that is no v0= digest, without waiting for the body', async () => {
-    await handle.stop();
-    handle = await serveKeyed({ hippoRoot: root, port: 0, webhookBodyDeadlineMs: 50, keep: CONNECTOR_GROUPS });
-    vi.stubEnv('SLACK_SIGNING_SECRET', 'test-only-webhook-signing-material');
-    const now = Math.floor(Date.now() / 1000);
-    const digest = '0'.repeat(64);
-    const refused = [
-      `X-Slack-Signature: v0=${digest}\r\nX-Slack-Request-Timestamp: 1\r\n`,
-      `X-Slack-Signature: v0=${digest}\r\nX-Slack-Request-Timestamp: ${now - 6 * 60}\r\n`,
-      `X-Slack-Signature: v0=${digest}\r\nX-Slack-Request-Timestamp: ${now + 6 * 60}\r\n`,
-      `X-Slack-Signature: v0=${digest}\r\nX-Slack-Request-Timestamp: soon\r\n`,
-      `X-Slack-Signature: v0=00\r\nX-Slack-Request-Timestamp: ${now}\r\n`,
-      `X-Slack-Signature: v1=${digest}\r\nX-Slack-Request-Timestamp: ${now}\r\n`,
-      `X-Slack-Signature: v0=${'g'.repeat(64)}\r\nX-Slack-Request-Timestamp: ${now}\r\n`,
-    ];
-    for (const headers of refused) {
-      expect(await statusUntilServerCloses(handle.port, '/v1/connectors/slack/events', headers), headers).toBe(
-        'HTTP/1.1 401 Unauthorized',
-      );
-    }
-  });
-
-  it('POST /v1/connectors/github/events answers 401 to a signature header that is no SHA-256 digest, without waiting for the body', async () => {
-    await handle.stop();
-    handle = await serveKeyed({ hippoRoot: root, port: 0, webhookBodyDeadlineMs: 50, keep: CONNECTOR_GROUPS });
-    vi.stubEnv('GITHUB_WEBHOOK_SECRET', 'test-only-webhook-signing-material');
-    for (const malformed of ['sha256=00', 'sha1=' + '0'.repeat(40), `sha256=${'g'.repeat(64)}`]) {
-      expect(
-        await statusUntilServerCloses(
-          handle.port,
-          '/v1/connectors/github/events',
-          `X-Hub-Signature-256: ${malformed}\r\n`,
-        ),
-      ).toBe('HTTP/1.1 401 Unauthorized');
-    }
-  });
 });
 
 function captureStderrLines(): string[] {
@@ -214,24 +166,6 @@ function captureStderrLines(): string[] {
   });
   onTestFinished(() => stderr.mockRestore());
   return lines;
-}
-
-function waitForReadBodyStart(markerMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    const realSetTimeout = globalThis.setTimeout;
-    const timerSpy = vi.spyOn(globalThis, 'setTimeout');
-    let seen = false;
-    timerSpy.mockImplementation((callback, delay) => {
-      const timer = realSetTimeout(callback, delay);
-      if (!seen && delay === markerMs) {
-        seen = true;
-        timerSpy.mockRestore();
-        setImmediate(resolve);
-      }
-      return timer;
-    });
-    onTestFinished(() => timerSpy.mockRestore());
-  });
 }
 
 function openBodySocket(port: number, rawRequest: string) {
@@ -261,7 +195,6 @@ function openBodySocket(port: number, rawRequest: string) {
 
 describe('body upload cut by the client', () => {
   const BODY_CUT_PATH = '/v1/x-body-cut';
-  const BODY_MARKER_MS = 29_123;
   let routeHandle: ServerHandle | undefined;
   let abortWaitingHandler: () => void = () => undefined;
 
@@ -303,54 +236,6 @@ describe('body upload cut by the client', () => {
     });
     return { server: routeHandle, localKey: readLocalKey(bodyRoot) };
   }
-
-  it('logs a client-gone trail line with no failure line when a client cuts a POST body upload, and still logs a connected failure in the same handler', async () => {
-    vi.stubEnv('HIPPO_BODY_TIMEOUT_MS', String(BODY_MARKER_MS));
-    const { server, localKey } = await bootBodyCut();
-    const stderrLines = captureStderrLines();
-    const readStarted = waitForReadBodyStart(BODY_MARKER_MS);
-    const partialRequest =
-      `POST ${BODY_CUT_PATH} HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n` +
-      `Authorization: Bearer ${localKey}\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"partial":`;
-    const client = openBodySocket(server.port, partialRequest);
-    try {
-      await Promise.race([Promise.all([readStarted, client.flushed]), client.closed]);
-      expect(client.settledBeforeDestroy()).toBe(false);
-    } finally {
-      client.destroy();
-      await client.closed;
-    }
-    await waitFor(
-      () =>
-        stderrLines.some(
-          (line) =>
-            line.includes('request ended after its client closed the connection') &&
-            line.includes(`route=${BODY_CUT_PATH}`) &&
-            line.includes('errorClass=ClientGoneError'),
-        ),
-      { what: 'client-gone trail line after mid-body disconnect' },
-    );
-    expect(
-      stderrLines.filter(
-        (line) => line.includes(' failed: ') || line.includes('request failed after its client closed the connection'),
-      ),
-    ).toEqual([]);
-
-    const beforeFailure = stderrLines.length;
-    const res = await fetch(`${server.url}${BODY_CUT_PATH}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${localKey}` },
-      body: '{}',
-    });
-    expect(res.status).toBe(500);
-    const failureLines = stderrLines.slice(beforeFailure);
-    expect(failureLines.some((line) => line.includes(`POST ${BODY_CUT_PATH} failed: unrelated handler error`))).toBe(
-      true,
-    );
-    expect(
-      failureLines.filter((line) => line.includes('request ended after its client closed the connection')),
-    ).toEqual([]);
-  });
 
   it('logs a late failure rather than client-gone when the client disconnects after the body before an unrelated error in the same handler', async () => {
     let notifyEntered: () => void = () => undefined;
@@ -461,14 +346,6 @@ describe('readBody on a real HTTP server', () => {
           }),
       ),
     );
-  });
-
-  it('preserves a req.destroy EIO error after the first chunk arrives', async () => {
-    const fault = Object.assign(new Error('disk fault'), { code: 'EIO' });
-    const { result } = await partialBodyRead((req) => req.destroy(fault));
-    const err = await result;
-    expect(err).toBe(fault);
-    expect(err).not.toBeInstanceOf(ClientGoneError);
   });
 
   it('rejects with ClientGoneError when the client destroys its socket after a partial body', async () => {

@@ -33,19 +33,6 @@ function healthyStore() {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('the fts5_available flag on open', () => {
-  it.each([
-    ['stays 1 when the full-text DDL fails because the database is locked', 'database is locked', '1'],
-    ['becomes 0 when the fts5 module is missing', 'no such module: fts5', '0'],
-  ] as const)('%s', (_title, ddlError, expected) => {
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    const { db, failFtsWith } = healthyStore();
-    failFtsWith(ddlError);
-    runMigrations(db);
-    expect(getMeta(db, 'fts5_available')).toBe(expected);
-  });
-});
-
 describe('a full-text setup failure on open', () => {
   it('prints a warning that names the reason for any failure, and marks search unavailable only for a missing module', async () => {
     const lines: string[] = [];

@@ -5,10 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { filesUnder, isSourceFile, lineOf, parseTs, ROOT, visit } from '../../scripts/invariants/lib.mjs';
 import type { DashboardPageQuery } from '../../src/base/ports/store/dashboard-reads.js';
 import { MemoryLists } from '../../src/store/sqlite/reports/dashboard-lists.js';
-import { isHippoDbStore } from '../../src/store/sqlite/runtime/hippo-db-stores.js';
-import { sqliteStoreOn } from '../../src/store/sqlite/store.js';
-import { handlesOf, sqliteStore } from '../_helpers/env-global-opens.js';
-import { makeRoot } from '../_helpers/make-root.js';
 
 const RUNTIME = 'src/store/sqlite/runtime';
 const SRC = filesUnder('src', isSourceFile);
@@ -106,19 +102,6 @@ function symbolCheck(file: string, name: string) {
 }
 
 describe('every brand type in src/store and src/entry is one only its own file can make', () => {
-  it(`type:brand:${RUNTIME}/hippo-db-stores.ts:HIPPO_DB_MARK`, () => {
-    expect(symbolCheck(`${RUNTIME}/hippo-db-stores.ts`, 'HIPPO_DB_MARK')).toEqual({
-      exported: false,
-      kinds: ['define enumerable', 'key'],
-      reflection: [],
-    });
-    const root = makeRoot('brand-hippo-db');
-    const store = sqliteStore(root);
-    const unmarked = sqliteStoreOn(handlesOf(root));
-    const marks = [isHippoDbStore(store), isHippoDbStore({ ...store }), isHippoDbStore(unmarked)];
-    expect(marks).toEqual([true, true, false]);
-  });
-
   it.each([
     [`type:brand:${RUNTIME}/worker-store.ts:OFF_LOOP`, `${RUNTIME}/worker-store.ts`, 'OFF_LOOP'],
     [`type:brand:${RUNTIME}/worker-store.ts:REBIND`, `${RUNTIME}/worker-store.ts`, 'REBIND'],

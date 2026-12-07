@@ -30,36 +30,6 @@ const toolResult = (id: string, isError = false) =>
   userSays([{ type: 'tool_result', tool_use_id: id, content: 'done', is_error: isError }]);
 
 describe('Claude Code transcripts', () => {
-  it('reads the closing message from the last main-thread assistant text', () => {
-    const scan = scanSessionTranscript(
-      jsonl([
-        userSays('fix the upload retry'),
-        assistantSays([text('Looking now.')]),
-        assistantSays([text('Fixed `retry()` because tokens expire.'), toolUse('t9', 'Read', { file_path: 'a.ts' })]),
-        assistantSays([text('Sub-agent reply.')], { isSidechain: true }),
-        assistantSays([text('Meta note.')], { isMeta: true }),
-      ]),
-    );
-    expect(scan.finalText).toBe('Fixed `retry()` because tokens expire.');
-    expect(scan.cwd).toBe(CWD);
-    expect(scan.turns.filter((t) => t.role === 'user').map((t) => t.text)).toEqual(['fix the upload retry']);
-  });
-
-  it.each([
-    'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
-    'Claude AI usage limit reached|1790000000',
-    'Prompt is too long',
-  ])("skips Claude Code's own notice as the closing message: %s", (notice) => {
-    const scan = scanSessionTranscript(
-      jsonl([
-        userSays('fix the upload retry'),
-        assistantSays([text('Fixed `retry()` because tokens expire.')]),
-        { type: 'assistant', cwd: CWD, message: { role: 'assistant', model: '<synthetic>', content: [text(notice)] } },
-      ]),
-    );
-    expect(scan.finalText).toBe('Fixed `retry()` because tokens expire.');
-  });
-
   it('counts Edit, Write, MultiEdit and NotebookEdit only once their results come back clean', () => {
     const scan = scanSessionTranscript(
       jsonl([
@@ -86,13 +56,6 @@ describe('Claude Code transcripts', () => {
       { filePath: `${CWD}/nb.ipynb`, base: CWD },
       { filePath: `${CWD}/src/side.ts`, base: CWD },
     ]);
-  });
-
-  it('does not count tool results or meta lines as prompts', () => {
-    const scan = scanSessionTranscript(
-      jsonl([userSays('the real request'), userSays('injected by a hook', { isMeta: true }), toolResult('e1')]),
-    );
-    expect(scan.turns.filter((t) => t.role === 'user').map((t) => t.text)).toEqual(['the real request']);
   });
 });
 

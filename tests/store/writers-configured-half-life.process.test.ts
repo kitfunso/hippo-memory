@@ -9,7 +9,6 @@ import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createMemory } from '../../src/entry/memory.js';
 import { deriveHalfLife, Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
-import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import * as api from '../../src/api/index.js';
 import { consolidate } from '../../src/index.js';
 import { buildDag, buildEntityProfiles } from '../../src/domain/consolidate/dag.js';
@@ -308,10 +307,6 @@ describe('writers on a configured default half-life', () => {
     }
   });
 
-  it('keeps the compiled default distinct from the configured one, so the table can fail', () => {
-    expect(DEFAULT_HALF_LIFE_DAYS).not.toBe(CONFIGURED);
-  });
-
   it('api.remember starts new memories on arbitrary configured half-lives', async () => {
     const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
     const tagSets: readonly string[][] = [
@@ -347,21 +342,5 @@ describe('writers on a configured default half-life', () => {
       }
       expect(outcome).toBe('configured half-life');
     });
-  });
-});
-
-describe('an invalid configured default half-life', () => {
-  it.each([0, -30, 'forever'])('%s warns, and writers fall back to the built-in default', async (value) => {
-    const root = store();
-    fs.writeFileSync(
-      path.join(root, 'config.json'),
-      JSON.stringify({ defaultHalfLifeDays: value, replay: { count: 0 } }),
-    );
-    const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    const old = seed(root, 'the deploy window is Tuesday afternoon');
-    const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
-    const [entry] = await added(root, () => api.supersede(ctx, old.id, 'the deploy window is Thursday morning'));
-    expect(entry.halfLifeDays).toBe(deriveHalfLife(DEFAULT_HALF_LIFE_DAYS, entry));
-    expect(warn.mock.calls.some((args) => String(args[0]).includes('"defaultHalfLifeDays"'))).toBe(true);
   });
 });

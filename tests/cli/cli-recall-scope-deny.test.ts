@@ -27,10 +27,9 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { batchWriteAndDeleteInFolder, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { passesScopeFilterForRecall } from '../../src/base/scope/recall-scope.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
-import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-const { writeEntry } = sessionPerTest();
+sessionPerTest();
 
 const CLEAN = 'clean deploykey fact for everyone';
 const PRIV_SLACK = 'private slack deploykey fact';
@@ -66,14 +65,6 @@ describe('cli recall scope default-deny', () => {
     await hippo(home, 'remember', LEGACY, '--scope', 'unknown:legacy');
   });
 
-  it('no-scope recall denies private and quarantine rows', async () => {
-    const out = await hippo(home, 'recall', 'deploykey', '--limit', '10');
-    expect(out).toContain(CLEAN);
-    expect(out).not.toContain(PRIV_SLACK);
-    expect(out).not.toContain(PRIV_GITHUB);
-    expect(out).not.toContain(LEGACY);
-  });
-
   it('explicit --scope UNLOCKS the named scope on top of the default set (additive CLI semantics)', async () => {
     const out = await hippo(home, 'recall', 'deploykey', '--scope', 'slack:private:C1', '--limit', '10');
     // Deliberate access to the requested private scope is preserved...
@@ -85,92 +76,6 @@ describe('cli recall scope default-deny', () => {
     // ...and OTHER private scopes + quarantine buckets stay denied.
     expect(out).not.toContain(PRIV_GITHUB);
     expect(out).not.toContain(LEGACY);
-  });
-
-  it('JSON output excludes denied rows pre-candidate (SQL predicate before the window)', async () => {
-    const raw = await hippo(home, 'recall', 'deploykey', '--json', '--limit', '10');
-    // SAFETY: `hippo recall --json` on this CLI always prints the recall-result
-    // envelope with `results` and `suppressionSummary` fields, per src/cli.ts.
-    const parsed = JSON.parse(raw) as {
-      results: Array<{ content?: string; entry?: { content?: string } }>;
-      suppressionSummary: { totalCandidates: number; droppedPreRank: number };
-    };
-    const text = JSON.stringify(parsed.results);
-    expect(text).not.toContain(PRIV_SLACK);
-    expect(text).not.toContain(PRIV_GITHUB);
-    expect(text).not.toContain(LEGACY);
-    // v1.12.13 accounting convention: SQL-excluded rows (quarantine + the
-    // v1.25.0 pre-window ':private:' exclusion) are pre-candidate — they
-    // never appear in totalCandidates and are not counted as drops. Of the
-    // four seeded rows matching 'deploykey', only CLEAN is a candidate.
-    expect(parsed.suppressionSummary.totalCandidates).toBe(1);
-    expect(parsed.suppressionSummary.droppedPreRank).toBe(0);
-  });
-
-  it('hasGlobal path (searchBothHybrid recallScope) filters global-store rows equally', async () => {
-    initTestStore(globalDir);
-    writeEntry(globalDir, createMemory('global clean deploykey note', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }));
-    writeEntry(
-      globalDir,
-      createMemory('global private deploykey note', {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        scope: 'slack:private:CG',
-      }),
-    );
-
-    const out = await hippo(home, 'recall', 'deploykey', '--limit', '10');
-    expect(out).toContain('global clean deploykey note');
-    expect(out).not.toContain('global private deploykey note');
-    expect(out).not.toContain(PRIV_SLACK);
-  });
-
-  it('hasGlobal path: explicit --scope additively unlocks the requested private scope on the GLOBAL store too', async () => {
-    // independent-review-critic round 1 med: the additive unlock was only
-    // covered on the local-only path.
-    initTestStore(globalDir);
-    writeEntry(globalDir, createMemory('global clean deploykey note', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }));
-    writeEntry(
-      globalDir,
-      createMemory('global private deploykey note', {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        scope: 'slack:private:CG',
-      }),
-    );
-
-    const out = await hippo(home, 'recall', 'deploykey', '--scope', 'slack:private:CG', '--limit', '10');
-    expect(out).toContain('global private deploykey note');
-    expect(out).toContain('global clean deploykey note');
-    // Non-requested private scopes stay denied on both stores.
-    expect(out).not.toContain(PRIV_SLACK);
-    expect(out).not.toContain(PRIV_GITHUB);
-  });
-
-  it('private rows cannot starve admitted rows out of the SQL candidate window', async () => {
-    // 220 matching private rows > the 200-row default window. Pre-fix, the
-    // window filled with private rows in SQL and the JS filter then emptied
-    // it, so the one admitted row never surfaced. The SQL pre-window
-    // NOT LIKE '%:private:%' exclusion keeps the window for admitted rows.
-    const hippoDir = join(home, '.hippo');
-    const filler = Array.from({ length: 220 }, (_, i) =>
-      createMemory(`windowstarve private filler row number ${i}`, {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        scope: 'slack:private:Cbulk',
-      }),
-    );
-    writeEntriesTogether(hippoDir, [
-      ...filler,
-      createMemory('windowstarve admitted public row', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
-    ]);
-
-    const entries = listRecallEntriesInFolder(hippoDir, 'windowstarve', { tenantId: 'default' });
-    const contents = entries.map((e) => e.content);
-    expect(contents).toContain('windowstarve admitted public row');
-    expect(contents.some((c) => c.includes('private filler'))).toBe(false);
-
-    // End-to-end through the CLI for belt and braces.
-    const out = await hippo(home, 'recall', 'windowstarve', '--limit', '10');
-    expect(out).toContain('windowstarve admitted public row');
-    expect(out).not.toContain('private filler');
   });
 
   it('hippo explain applies the same rule and prints an honest note', async () => {

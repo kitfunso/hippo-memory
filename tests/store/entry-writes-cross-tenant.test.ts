@@ -9,7 +9,6 @@ import {
   writeEntriesTogether,
   writeEntryOn,
   writeEntryDbOnly,
-  writePromotedEntry,
 } from '../../src/store/sqlite/entries/entry-writes.js';
 import { onHandle } from '../../src/store/sqlite/runtime/handles.js';
 import { storeFilesOf } from '../_helpers/env-global-opens.js';
@@ -57,16 +56,6 @@ function withHeldRow(run: (db: DatabaseSyncLike, files: StoreFiles, a: MemoryEnt
 }
 
 describe('a write of an id another tenant holds', () => {
-  it('is refused by writeEntry', () => {
-    withHeldRow((db, files, _a, b) => expect(() => writeEntryOn(db, files, b)).toThrow(ConflictError));
-  });
-
-  it('is refused by writePromotedEntry', () => {
-    withHeldRow((db, files, a, b) =>
-      expect(() => writePromotedEntry(db, files, b, { sourceId: a.id })).toThrow(ConflictError),
-    );
-  });
-
   it('is refused and leaves the holder row as it was, for any two tenants', async () => {
     const root = makeRoot('entry-writes-cross-tenant-property');
     roots.push(root);

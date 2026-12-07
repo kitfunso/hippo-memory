@@ -2,17 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { forget, reject, dormantRestore, supersede } from '../../src/api/index.js';
+import { reject } from '../../src/api/index.js';
 import { importForStore } from '../../src/api/agent-memories.js';
 import type { ImportReport } from '../../src/base/memory/agent-memory-report.js';
-import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
-import { createMemory } from '../../src/entry/memory.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
-import { removeEntryMirrors } from '../../src/store/sqlite/folder-files/mirrors.js';
-import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import {
-  auditCount,
-  auditTotal,
   closeWorld,
   codexSummary,
   ctxFor,
@@ -77,41 +71,6 @@ async function importThenDelete(text = A): Promise<string> {
 }
 
 describe('agent memory sync: the Added list', () => {
-  it('a user-superseded row is left alone while the note is unchanged, then superseded when it changes', async () => {
-    note(dir, 'deploy.md', A);
-    await sync();
-    const USER = 'Run the schema check, then page the on-call engineer, before deploys.';
-    const { newId } = await supersede(ctxFor(w.local), only().id, USER);
-
-    expect(claude(await sync())).toMatchObject({ unchanged: 1, imported: 0, replaced: 0 });
-    expect(only()).toMatchObject({ id: newId, content: USER, tags: [TAG] });
-
-    note(dir, 'deploy.md', B);
-    expect(claude(await sync()).replaced).toBe(1);
-    expect(only().content).toBe(B);
-    expect(readEntry(w.local, newId)?.supersededBy).toBe(only().id);
-  });
-
-  it('a deleted note that comes back unchanged is restored from dormant with its id', async () => {
-    const id = await importThenDelete();
-    note(dir, 'deploy.md', A);
-
-    expect(claude(await sync())).toMatchObject({ restored: 1, imported: 0 });
-    expect(only()).toMatchObject({ id, tags: [TAG] });
-    expect(auditCount(w.local, 'agent_memory_restore')).toBe(1);
-  });
-
-  it('a restored set-aside row is left alone while the note stays gone', async () => {
-    const id = await importThenDelete();
-    await dormantRestore(ctxFor(w.local), id);
-
-    for (let i = 0; i < 2; i++) {
-      expect(claude(await sync())).toMatchObject({ setAside: 0, untagged: 0, retagged: 0, imported: 0 });
-      expect(only()).toMatchObject({ id, content: A });
-      expect(only().tags).not.toContain(TAG);
-    }
-  });
-
   it('A to B to A writes a new row each time, each superseding the last', async () => {
     note(dir, 'deploy.md', A);
     await sync();
@@ -125,63 +84,6 @@ describe('agent memory sync: the Added list', () => {
 
     expect(a2.id).not.toBe(a1.id);
     expect([readEntry(w.local, a1.id)?.supersededBy, readEntry(w.local, b.id)?.supersededBy]).toEqual([b.id, a2.id]);
-  });
-
-  it('two tagged rows for one key collapse to the newest', async () => {
-    note(dir, 'deploy.md', A);
-    await sync();
-    const newest = only();
-    const older = {
-      ...newest,
-      id: createMemory(A, { baseHalfLifeDays: 30 }).id,
-      created: new Date(Date.parse(newest.created) - 60_000).toISOString(),
-    };
-    writeEntry(w.local, older);
-
-    expect(claude(await sync())).toMatchObject({ collapsed: 1, unchanged: 0, imported: 0 });
-    expect(only().id).toBe(newest.id);
-    expect(readEntry(w.local, older.id)?.supersededBy).toBe(newest.id);
-  });
-
-  it('a restore after a rewrite survives two syncs', async () => {
-    const a = await importThenDelete();
-    note(dir, 'deploy.md', B);
-    expect(claude(await sync()).imported).toBe(1);
-    await dormantRestore(ctxFor(w.local), a);
-
-    for (let i = 0; i < 2; i++) {
-      expect(claude(await sync())).toMatchObject({ unchanged: 1, setAside: 0, replaced: 0, imported: 0 });
-      expect(liveTexts(w.local)).toEqual([B, A].sort());
-    }
-  });
-
-  it('a pinned row loses its tag and stays live when its note goes', async () => {
-    const file = note(dir, 'deploy.md', A);
-    await sync();
-    const row = only();
-    writeEntry(w.local, { ...row, pinned: true });
-    unlinkSync(file);
-
-    expect(claude(await sync())).toMatchObject({ untagged: 1, setAside: 0 });
-    expect(only()).toMatchObject({ id: row.id, pinned: true });
-    expect(only().tags).not.toContain(TAG);
-    expect(dormantRows(w.local)).toEqual([]);
-  });
-
-  it('a row a decision links to loses its tag and stays live when its note goes, so the link holds', async () => {
-    const file = note(dir, 'deploy.md', A);
-    await sync();
-    const row = only();
-    const decision = await saveDecision(objectsAt(w.local), 30, 'default', { decisionText: 'We deploy on Fridays.' });
-    // No API links an object to a row it did not write, so the link is made the way a merge leaves it.
-    withDb(w.local, (db) => db.prepare('UPDATE decisions SET memory_id = ? WHERE id = ?').run(row.id, decision.id));
-    unlinkSync(file);
-
-    expect(claude(await sync())).toMatchObject({ untagged: 1, setAside: 0 });
-    expect(liveRows(w.local).find((e) => e.id === row.id)?.tags).not.toContain(TAG);
-    expect(dormantRows(w.local)).toEqual([]);
-    const link = withDb(w.local, (db) => db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decision.id));
-    expect(link).toEqual({ memory_id: row.id });
   });
 
   it('a row that is pinned or a decision links to loses its tag and stays live when its note goes, any other goes dormant, and each link holds, for any notes', async () => {
@@ -225,42 +127,6 @@ describe('agent memory sync: the Added list', () => {
         links: links.map(({ memory }) => ({ memory_id: memory })),
       });
     });
-  });
-
-  it('the parts of a long note that turns unreadable stay', async () => {
-    const long = Array.from({ length: 12 }, (_, i) => `Paragraph ${i}: ${A.repeat(6)}`).join('\n\n');
-    note(dir, 'big.md', long);
-    await sync();
-    const parts = liveRows(w.local)
-      .map((e) => e.id)
-      .sort();
-    expect(parts.length).toBeGreaterThan(1);
-    note(dir, 'big.md', `${long}\u0000`);
-
-    expect(claude(await sync())).toMatchObject({ unread: 1, setAside: 0, replaced: 0, imported: 0 });
-    expect(
-      liveRows(w.local)
-        .map((e) => e.id)
-        .sort(),
-    ).toEqual(parts);
-  });
-
-  it('an unread item (over 256 KB, or holding a NUL byte) leaves its row alone', async () => {
-    note(dir, 'big.md', A);
-    note(dir, 'nul.md', B);
-    await sync();
-    const before = liveRows(w.local)
-      .map((e) => e.id)
-      .sort();
-    note(dir, 'big.md', `${A} ${'padding line for the size cap\n'.repeat(10_000)}`);
-    note(dir, 'nul.md', `${B}\u0000`);
-
-    expect(claude(await sync())).toMatchObject({ unread: 2, setAside: 0, replaced: 0, imported: 0 });
-    expect(
-      liveRows(w.local)
-        .map((e) => e.id)
-        .sort(),
-    ).toEqual(before);
   });
 
   it('an emptied file, as a tool leaves it mid-rewrite, leaves its rows alone', async () => {
@@ -321,42 +187,6 @@ describe('agent memory sync: the Added list', () => {
     expect(dormantRows(w.local).map((d) => d.reason)).toEqual(['source-deleted', 'source-deleted', 'source-deleted']);
   });
 
-  it('a note holding a Bearer header or a JWT is refused, and an email address is stored masked', async () => {
-    note(dir, 'bearer.md', 'The staging API takes Authorization: Bearer abcdefghijklmnop123456 on every call.');
-    note(
-      dir,
-      'jwt.md',
-      'Replay the session with eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl to reproduce it.',
-    );
-    note(dir, 'email.md', 'Send the release notes to alice@example.com before tagging.');
-
-    expect(claude(await sync())).toMatchObject({ secret: 2, imported: 1 });
-    expect(liveTexts(w.local)).toEqual(['Send the release notes to [email] before tagging.']);
-  });
-
-  it('a rejected value is counted with no write and no audit row, at every sync', async () => {
-    const REJECTED = 'The release branch is cut every second Thursday.';
-    await reject(ctxFor(w.local), { value: REJECTED, reason: 'wrong cadence' });
-    note(dir, 'release.md', REJECTED);
-
-    for (let i = 0; i < 2; i++) {
-      const before = auditTotal(w.local);
-      expect(claude(await sync())).toMatchObject({ rejected: 1, imported: 0 });
-      expect(auditTotal(w.local)).toBe(before);
-    }
-    expect(liveRows(w.local)).toEqual([]);
-  });
-
-  it('a forgotten row is imported again while its note exists', async () => {
-    note(dir, 'deploy.md', A);
-    await sync();
-    const { id } = only();
-    await forget(ctxFor(w.local), id);
-
-    expect(claude(await sync()).imported).toBe(1);
-    expect(only().id).not.toBe(id);
-  });
-
   it('a malformed dormant snapshot does not stop the sync', async () => {
     const id = await importThenDelete();
     const source = `agent-memory:claude-code:${expectedContainer(dir, 'p')}/deploy.md#${sha(A).slice(0, 16)}`;
@@ -373,27 +203,6 @@ describe('agent memory sync: the Added list', () => {
     expect(claude(report)).toMatchObject({ restored: 1, imported: 0 });
     expect(report.warnings).toEqual([]);
     expect(only().id).toBe(id);
-  });
-
-  it('a superseded dormant snapshot is never restored', async () => {
-    note(dir, 'deploy.md', A);
-    await sync();
-    const row = only();
-    withDb(w.local, (db) => {
-      db.exec('BEGIN IMMEDIATE');
-      insertDormantRow(db, {
-        entry: { ...row, supersededBy: 'mem_elsewhere' },
-        strength: 0.1,
-        reason: 'decay',
-        dormantAt: new Date().toISOString(),
-      });
-      deleteEntryRowInTx(db, row, 'test');
-      db.exec('COMMIT');
-    });
-    removeEntryMirrors(w.local, row.id);
-
-    expect(claude(await sync())).toMatchObject({ imported: 1, restored: 0 });
-    expect(only().id).not.toBe(row.id);
   });
 
   it('duplicate bullets under one heading get ~2', async () => {

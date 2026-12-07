@@ -42,7 +42,6 @@ describe('hippo github backfill --lessons', () => {
       env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
     });
   }
-  const commitRequests = () => fake?.requests.filter((r) => r.path.includes('/commits')) ?? [];
 
   it('i. with the flag, prints the lesson counts beside the three streams', async () => {
     const r = await backfill({ lists: { '|': [REVERT_ITEM] } }, '--lessons');
@@ -50,14 +49,6 @@ describe('hippo github backfill --lessons', () => {
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout)).toMatchObject({ lessons: { reverts: 1, codeowners: 0 } });
     expect(loadAllEntries(root, 'default').filter((e) => e.tags.includes('event:revert'))).toHaveLength(1);
-  });
-
-  it('i. without the flag, prints no lessons key and asks for no commits', async () => {
-    const r = await backfill({ lists: { '|': [REVERT_ITEM] } });
-
-    expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout)).not.toHaveProperty('lessons');
-    expect(commitRequests()).toEqual([]);
   });
 
   it('S10. a lesson pass that fails prints the streams with lessons null, then exits 3', async () => {

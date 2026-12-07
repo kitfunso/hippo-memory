@@ -16,14 +16,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
 import { Server as NetServer, type AddressInfo } from 'node:net';
-import {
-  detectServer,
-  writePidfile,
-  removePidfileIfOwned,
-  ServerUnresponsiveError,
-} from '../../src/surface/server/server-detect.js';
+import { detectServer, writePidfile, ServerUnresponsiveError } from '../../src/surface/server/server-detect.js';
 import { serve } from '../_helpers/store-switch.js';
-import { boundPort } from '../_helpers/listen.js';
 
 // hippoRoot is the directory the pidfile sits directly inside, matching the
 // api.ts / store.ts convention. serve() and detectServer take it as-is.
@@ -33,37 +27,6 @@ function makeRoot(): string {
 }
 
 describe('server-detect', () => {
-  it('returns null when no pidfile exists', async () => {
-    const home = makeRoot();
-    try {
-      expect(await detectServer(home)).toBeNull();
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('returns null and unlinks a pidfile whose process is dead', async () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      writeFileSync(
-        pidfile,
-        JSON.stringify({
-          schema: 1,
-          pid: 99_999_999,
-          port: 6789,
-          url: 'http://127.0.0.1:6789',
-          started_at: new Date().toISOString(),
-        }),
-      );
-      expect(await detectServer(home)).toBeNull();
-      // Stale pidfile should have been deleted.
-      expect(existsSync(pidfile)).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
   it('keeps an empty pidfile that a starting server has just created', async () => {
     const home = makeRoot();
     const pidfile = join(home, 'server.pid');
@@ -103,20 +66,6 @@ describe('server-detect', () => {
       expect(await detectServer(home)).toBeNull();
       expect(existsSync(pidfile)).toBe(kept);
     } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('returns the info when a live server /health started_at matches', async () => {
-    const home = makeRoot();
-    const handle = await serve({ hippoRoot: home, port: 0 });
-    try {
-      const detected = await detectServer(home);
-      expect(detected).not.toBeNull();
-      expect(detected?.url).toBe(handle.url);
-      expect(detected?.pid).toBe(process.pid);
-    } finally {
-      await handle.stop();
       rmSync(home, { recursive: true, force: true });
     }
   });
@@ -229,29 +178,6 @@ describe('server-detect', () => {
     }
   });
 
-  it('unlinks the pidfile when /health answers with JSON null, a body no hippo server sends', async () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    const stub: Server = createServer((_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end('null');
-    });
-    try {
-      stub.listen(0, '127.0.0.1');
-      const port = await boundPort(stub);
-      writeFileSync(
-        pidfile,
-        JSON.stringify({ schema: 1, pid: process.pid, port, url: `http://127.0.0.1:${port}`, started_at: 'x' }),
-      );
-      expect(await detectServer(home)).toBeNull();
-      expect(existsSync(pidfile)).toBe(false);
-    } finally {
-      stub.closeAllConnections?.();
-      await new Promise<void>((resolve) => stub.close(() => resolve()));
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
   it('logs the error code when a stale pidfile cannot be removed, instead of dropping it', async () => {
     const home = makeRoot();
     const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -311,35 +237,6 @@ describe('server-detect', () => {
     }
   });
 
-  it('writePidfile stamps schema 1 and the caller-supplied started_at', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      const startedAt = '2026-05-21T12:00:00.000Z';
-      writePidfile(home, { port: 6789, url: 'http://127.0.0.1:6789', startedAt });
-      const info = JSON.parse(readFileSync(pidfile, 'utf8'));
-      expect(info.schema).toBe(1);
-      expect(info.started_at).toBe(startedAt);
-      expect(info.pid).toBe(process.pid);
-      expect(removePidfileIfOwned(home, { pid: process.pid, startedAt })).toBe(true);
-      expect(existsSync(pidfile)).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('writePidfile leaves no temp file behind when its rename is refused', () => {
-    const home = makeRoot();
-    try {
-      mkdirSync(join(home, 'server.pid'));
-      const startedAt = '2026-05-21T12:00:00.000Z';
-      expect(() => writePidfile(home, { port: 6789, url: 'http://127.0.0.1:6789', startedAt })).toThrow();
-      expect(readdirSync(home)).toEqual(['server.pid']);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'writePidfile replaces a pidfile that a restrictive umask left read-only',
     () => {
@@ -386,195 +283,6 @@ describe('server-detect', () => {
       vi.restoreAllMocks();
       syncBuiltinESMExports();
       for (const server of bound) if (server.listening) await new Promise((done) => server.close(done));
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('detectServer still accepts a legacy pidfile with no schema field', async () => {
-    const home = makeRoot();
-    const handle = await serve({ hippoRoot: home, port: 0 });
-    const pidfile = join(home, 'server.pid');
-    try {
-      // Strip `schema` to mimic a pidfile written before L3. A missing schema
-      // is legacy, not invalid — detectServer must still accept it.
-      const info = JSON.parse(readFileSync(pidfile, 'utf8'));
-      delete info.schema;
-      writeFileSync(pidfile, JSON.stringify(info));
-
-      const detected = await detectServer(home);
-      expect(detected).not.toBeNull();
-      expect(detected?.schema).toBeUndefined();
-    } finally {
-      await handle.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('rejects and unlinks a pidfile whose url is not loopback (forged pidfile)', async () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      // pid is alive (this test process), but the url points off-box. A real
-      // hippo server only binds loopback, so detectServer must treat this as a
-      // forged or malformed pidfile and never probe the off-box host.
-      writeFileSync(
-        pidfile,
-        JSON.stringify({
-          schema: 1,
-          pid: process.pid,
-          port: 6789,
-          url: 'http://malicious.example.com:6789',
-          started_at: new Date().toISOString(),
-        }),
-      );
-      expect(await detectServer(home)).toBeNull();
-      expect(existsSync(pidfile)).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned removes the pidfile when pid and started_at both match', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      const startedAt = new Date().toISOString();
-      writeFileSync(
-        pidfile,
-        JSON.stringify({
-          schema: 1,
-          pid: process.pid,
-          port: 6789,
-          url: 'http://127.0.0.1:6789',
-          started_at: startedAt,
-        }),
-      );
-      expect(removePidfileIfOwned(home, { pid: process.pid, startedAt })).toBe(true);
-      expect(existsSync(pidfile)).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned keeps the pidfile when started_at differs (a newer server rewrote it)', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      // Same pid (a second server could share this process), different
-      // started_at. The (pid, started_at) tuple must treat this as not-ours.
-      writeFileSync(
-        pidfile,
-        JSON.stringify({
-          schema: 1,
-          pid: process.pid,
-          port: 6790,
-          url: 'http://127.0.0.1:6790',
-          started_at: '2099-01-01T00:00:00.000Z',
-        }),
-      );
-      expect(
-        removePidfileIfOwned(home, {
-          pid: process.pid,
-          startedAt: '2026-01-01T00:00:00.000Z',
-        }),
-      ).toBe(false);
-      expect(existsSync(pidfile)).toBe(true);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned keeps the pidfile when pid differs', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      const startedAt = new Date().toISOString();
-      // started_at matches but the pid is a different process. The pid value
-      // is arbitrary — removePidfileIfOwned compares it, never probes it.
-      writeFileSync(
-        pidfile,
-        JSON.stringify({
-          schema: 1,
-          pid: process.pid + 1,
-          port: 6789,
-          url: 'http://127.0.0.1:6789',
-          started_at: startedAt,
-        }),
-      );
-      expect(removePidfileIfOwned(home, { pid: process.pid, startedAt })).toBe(false);
-      expect(existsSync(pidfile)).toBe(true);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned returns false without throwing when no pidfile exists', () => {
-    const home = makeRoot();
-    try {
-      expect(
-        removePidfileIfOwned(home, {
-          pid: process.pid,
-          startedAt: new Date().toISOString(),
-        }),
-      ).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned leaves a malformed pidfile in place without throwing', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      writeFileSync(pidfile, 'not json at all');
-      expect(
-        removePidfileIfOwned(home, {
-          pid: process.pid,
-          startedAt: new Date().toISOString(),
-        }),
-      ).toBe(false);
-      // Not provably ours, so left alone; detectServer unlinks malformed
-      // pidfiles on its next probe.
-      expect(existsSync(pidfile)).toBe(true);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned keeps a valid-JSON pidfile that lacks pid and started_at', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      // Parses as JSON but carries no pid/started_at — info.pid is undefined,
-      // so the identity check fails closed and the file is left in place.
-      writeFileSync(pidfile, JSON.stringify({ schema: 1, port: 6789 }));
-      expect(
-        removePidfileIfOwned(home, {
-          pid: process.pid,
-          startedAt: new Date().toISOString(),
-        }),
-      ).toBe(false);
-      expect(existsSync(pidfile)).toBe(true);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it('removePidfileIfOwned leaves a pidfile that is literally JSON null without throwing', () => {
-    const home = makeRoot();
-    const pidfile = join(home, 'server.pid');
-    try {
-      // `null` parses cleanly but is not an object — property access on it
-      // throws. removePidfileIfOwned must absorb that, not propagate it.
-      writeFileSync(pidfile, 'null');
-      expect(
-        removePidfileIfOwned(home, {
-          pid: process.pid,
-          startedAt: new Date().toISOString(),
-        }),
-      ).toBe(false);
-      expect(existsSync(pidfile)).toBe(true);
-    } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });

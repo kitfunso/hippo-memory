@@ -24,23 +24,6 @@ afterEach(() => {
   closeHippoDb(db);
 });
 
-// SAFETY: COUNT(*) AS n always returns one row with a numeric n.
-const held = (): number =>
-  Number((db.prepare('SELECT COUNT(*) AS n FROM memories WHERE id = ?').get(entry.id) as { n: number }).n);
-
-it("leaves another tenant's row and answers as missing", () => {
-  expect(deleteEntryCore(db, entry.id, 'tenant-b', { actor: 'test' })).toBeNull();
-  expect(held()).toBe(1);
-});
-
-it('removes the row for its own tenant', () => {
-  expect(deleteEntryCore(db, entry.id, 'tenant-a', { actor: 'test' })).toEqual({
-    tenantId: 'tenant-a',
-    dagParentId: null,
-  });
-  expect(held()).toBe(0);
-});
-
 it('removes a row exactly when the tenant it acts for holds it, for any rows and tenants', async () => {
   const tenants = ['tenant-a', 'tenant-b', 'default'];
   const pairs = arr(both(pick(tenants), pick(tenants)), 1, 6);

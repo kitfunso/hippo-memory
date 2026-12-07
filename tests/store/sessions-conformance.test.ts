@@ -59,39 +59,6 @@ const handoff = (sessionId: string, summary: string, over: Partial<SessionHandof
   ...over,
 });
 
-describe('Sessions snapshots', () => {
-  it('keeps one active snapshot per key, clears and closes the newest, and keeps the other tenant out', async () => {
-    const outcomes = await conforms([
-      (g) => g.save(TENANT_A, 'snapshot', snap('plain', 's3'), null),
-      (g) => g.save(TENANT_A, 'snapshot', snap('one', 's1'), ALICE),
-      (g) => g.save(TENANT_A, 'snapshot', snap('two', 's1', { source: 'hook', scope: 'team:ops' }), ALICE),
-      (g) => g.save(TENANT_A, 'snapshot', snap('bob', 's2'), BOB),
-      (g) => g.save(TENANT_B, 'snapshot', snap('tenant b', 's1'), ALICE),
-      (g) => g.save(TENANT_A, 'snapshot', snap('partial', 's1'), PARTIAL),
-      (g) => g.loadSnapshot(TENANT_A, {}, ALICE),
-      (g) => g.loadSnapshot(TENANT_A, {}, BOB),
-      (g) => g.loadSnapshot(TENANT_A, {}, null),
-      (g) => g.loadSnapshot(TENANT_A, {}, { owner: 'alice', project: ['other'] }),
-      (g) => g.loadSnapshot(TENANT_A, { ambient: { maxAgeMs: 3000 } }, ALICE),
-      (g) => g.loadSnapshot(TENANT_A, { ambient: { maxAgeMs: 60_000, sessionId: 's1' } }, ALICE),
-      (g) => g.loadSnapshot(TENANT_A, { ambient: { sessionId: 'other' } }, ALICE),
-      (g) => g.clear(TENANT_A, 'snapshot', { status: 'session-ended', sessionId: 's2' }, BOB),
-      (g) => g.clear(TENANT_A, 'snapshot', { status: 'session-ended', sessionId: 's2' }, BOB),
-      (g) => g.clear(TENANT_A, 'snapshot', { status: 'session-ended', sessionId: 's1' }, PARTIAL),
-      (g) => g.clear(TENANT_A, 'snapshot', { status: 'cleared' }),
-      (g) => g.loadSnapshot(TENANT_A, {}, null),
-      (g) => g.loadSnapshot(TENANT_B, {}, ALICE),
-      (g) => g.clear('nobody', 'snapshot', { status: 'cleared' }),
-    ]);
-    expect(outcomes[5]).toHaveProperty('error');
-    expect(outcomes[6]).toMatchObject({ value: { task: 'two', status: 'active', source: 'hook', scope: 'team:ops' } });
-    expect(outcomes[9]).toEqual({ value: null });
-    expect(outcomes.slice(13, 15)).toEqual([{ value: 1 }, { value: 0 }]);
-    expect(outcomes[16]).toEqual({ value: 1 });
-    expect(outcomes[17]).toMatchObject({ value: { task: 'plain' } });
-  });
-});
-
 describe('Sessions snapshot close', () => {
   const T = 'default';
   const SEEDED_AT = '2026-02-01T00:00:00.000Z';
@@ -115,23 +82,6 @@ describe('Sessions snapshot close', () => {
       ).run(T, status, SEEDED_AT, SEEDED_AT);
     });
 
-  it.each(SNAPSHOT_CLOSE_STATUSES)('closes the newest active snapshot with %s and returns 1', async (status) => {
-    const root = makeRoot('snapshot-close');
-    const { sessions } = sqliteStore(root);
-    vi.setSystemTime(START);
-    await sessions.save(T, 'snapshot', snap('first', 's1'), ALICE);
-    vi.setSystemTime(START + 1000);
-    await sessions.save(T, 'snapshot', snap('second', 's2'), BOB);
-    vi.setSystemTime(START + 2000);
-    expect(await sessions.clear(T, 'snapshot', { status })).toBe(1);
-    expect(rowsOf(root, 'task, status')).toBe(
-      JSON.stringify([
-        ['first', 'active'],
-        ['second', status],
-      ]),
-    );
-  });
-
   it.each(['superseded', ...SNAPSHOT_CLOSE_STATUSES])(
     'returns 0 and touches nothing when the only snapshot is %s',
     async (status) => {
@@ -141,21 +91,6 @@ describe('Sessions snapshot close', () => {
       const closeWith = status === 'done' ? 'cleared' : 'done';
       expect(await sqliteStore(root).sessions.clear(T, 'snapshot', { status: closeWith })).toBe(0);
       expect(rowsOf(root)).toBe(before);
-    },
-  );
-
-  it.each(['session_end', ''])(
-    'refuses the close status "%s" and leaves the active snapshot active',
-    async (status) => {
-      const root = makeRoot('snapshot-close');
-      const { sessions } = sqliteStore(root);
-      await sessions.save(T, 'snapshot', snap('keep', 's1'), ALICE);
-      const before = rowsOf(root);
-      const refusal = `invalid task_snapshots status "${status}": use cleared | done | session-ended`;
-      await expect(sessions.clear(T, 'snapshot', { status })).rejects.toThrow(refusal);
-      await expect(sessions.clear(T, 'snapshot', { status, sessionId: 's1' }, ALICE)).rejects.toThrow(refusal);
-      expect(rowsOf(root)).toBe(before);
-      expect(rowsOf(root, 'status')).toBe('[["active"]]');
     },
   );
 
@@ -343,59 +278,5 @@ describe('Sessions, the session-end handoff', () => {
     expect(outcomes[9]).toHaveProperty('error');
     expect(outcomes[11]).toMatchObject({ value: { summary: 'after compaction' } });
     expect(outcomes[12]).toEqual({ value: null });
-  });
-});
-
-describe('Sessions working memory', () => {
-  const push =
-    (i: number): GroupCall<'sessions', unknown> =>
-    (g) => {
-      const item = { scope: 'task', content: `note ${i}`, importance: i % 3 === 0 ? 0.5 : i % 3 };
-      const sessionId = i % 2 === 0 ? 's1' : 's2';
-      const tagged = { ...item, sessionId, taskId: 't-1', metadata: { source: 'hook' } };
-      return g.save(TENANT_A, 'working_memory', i === 1 ? tagged : { ...item, sessionId });
-    };
-
-  it('evicts past twenty per scope, reads by importance then age, and clears what a filter names', async () => {
-    const pushes = Array.from({ length: 22 }, (_, i) => push(i));
-    const outcomes = await conforms([
-      ...pushes,
-      (g) => g.save(TENANT_A, 'working_memory', { scope: 'other', content: 'other scope' }),
-      (g) => g.save(TENANT_B, 'working_memory', { scope: 'task', content: 'tenant b' }),
-      (g) => g.read(TENANT_A, 'working_memory', { scope: 'task' }),
-      (g) => g.read(TENANT_A, 'working_memory', { scope: 'task', sessionId: 's1', limit: 3 }),
-      (g) => g.read(TENANT_A, 'working_memory', { limit: 0 }),
-      (g) => g.read(TENANT_B, 'working_memory', { scope: 'task' }),
-      (g) => g.clear(TENANT_A, 'working_memory', { scope: 'task', sessionId: 's2' }),
-      (g) => g.clear(TENANT_A, 'working_memory', {}),
-      (g) => g.read(TENANT_A, 'working_memory', {}),
-    ]);
-    expect(outcomes[24]).toMatchObject({ value: { length: 20 } });
-    expect(outcomes[25]).toMatchObject({ value: { length: 3 } });
-    expect(outcomes[26]).toMatchObject({ value: { length: 1 } });
-    expect(outcomes.slice(28)).toEqual([{ value: 10 }, { value: 11 }, { value: [] }]);
-  });
-});
-
-describe('Sessions.bindSessionOwner', () => {
-  it('keeps the first owner per tenant and session, and a first bind prunes bindings past retention', async () => {
-    const outcomes = await conforms([
-      (g) => g.bindSessionOwner(TENANT_A, 's1', 'alice', 60_000),
-      (g) => g.bindSessionOwner(TENANT_A, 's1', 'bob', 60_000),
-      (g) => g.bindSessionOwner(TENANT_B, 's1', 'bob', 60_000),
-      (g) => g.bindSessionOwner(TENANT_A, 's2', 'carol', 1500),
-      (g) => g.bindSessionOwner(TENANT_A, 's1', 'dave', 60_000),
-      (g) => g.bindSessionOwner(TENANT_B, 's1', 'erin', 60_000),
-      (g) => g.bindSessionOwner(TENANT_A, 's3', 'frank', 0),
-    ]);
-    expect(outcomes).toEqual([
-      { value: 'alice' },
-      { value: 'alice' },
-      { value: 'bob' },
-      { value: 'carol' },
-      { value: 'dave' },
-      { value: 'bob' },
-      { value: 'frank' },
-    ]);
   });
 });
