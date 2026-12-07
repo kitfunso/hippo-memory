@@ -13,12 +13,12 @@ function pendingCall() {
 describe('RequestDeadline.onceIdle', () => {
   it('runs a function at once when no store call is in flight', () => {
     const ran: string[] = [];
-    new RequestDeadline(Date.now() + 1000).onceIdle(() => ran.push('now'));
+    new RequestDeadline(1000).onceIdle(() => ran.push('now'));
     expect(ran).toEqual(['now']);
   });
 
   it('runs every function registered during a call, in order, once the last call settles', async () => {
-    const deadline = new RequestDeadline(Date.now() + 1000);
+    const deadline = new RequestDeadline(1000);
     const first = pendingCall();
     const second = pendingCall();
     deadline.track(first.call);

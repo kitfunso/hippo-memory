@@ -51,6 +51,7 @@ function expectBudgetFilled(count: number): void {
 /** Counts every row the loader hands to admission, which is every row the search can rank. */
 function admitCounter() {
   const seen = new Set<string>();
+  const stores: string[] = [];
   let calls = 0;
   const noop = (): void => undefined;
   const obs: DeliveryObserver = {
@@ -69,10 +70,11 @@ function admitCounter() {
     watchAdmit: (admit) => (e: MemoryEntry) => {
       calls++;
       seen.add(e.id);
+      stores.push(e.content.split(' ')[0] ?? '');
       return admit(e);
     },
   };
-  return { obs, seen, calls: () => calls };
+  return { obs, seen, stores, calls: () => calls };
 }
 
 let local = '';
@@ -114,6 +116,26 @@ describe('contextGet with a query reads the FTS candidate window', () => {
     expectBudgetFilled(result.entries.length);
     expect(counter.calls()).toBe(2 * DEFAULT_SEARCH_CANDIDATE_LIMIT);
     for (const r of result.entries) expect(counter.seen.has(r.entry.id)).toBe(true);
+  });
+
+  it('books the local window before the global one when the global store answers first', async () => {
+    vi.stubEnv('HIPPO_HOME', global);
+    const counter = admitCounter();
+    const ctx = ctxNow();
+    const slowLocal = {
+      ...ctx.store,
+      searchRecallEntries: async (...args: Parameters<typeof ctx.store.searchRecallEntries>) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return ctx.store.searchRecallEntries(...args);
+      },
+    };
+    await contextGet({ ...ctx, store: slowLocal }, { q: QUERY, currentProject: '', deliveryObserver: counter.obs });
+
+    const firstGlobal = counter.stores.indexOf('global');
+    expect([firstGlobal, counter.stores.lastIndexOf('local')]).toEqual([
+      DEFAULT_SEARCH_CANDIDATE_LIMIT,
+      DEFAULT_SEARCH_CANDIDATE_LIMIT - 1,
+    ]);
   });
 
   it("keeps other projects out of the window, so they cannot crowd out this project's rows", async () => {

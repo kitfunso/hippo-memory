@@ -8,7 +8,8 @@ import { type OpenedDb, shutWriteGate } from '../../../db/connect.js';
 import { VectorGraphs } from '../../../db/vector-graph-index.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import { postReply } from '../../../base/util/thread-reply.js';
-import { runWithRequestId } from '../../../base/util/request-scope.js';
+import { runWithRequestId, threadClockNow } from '../../../base/util/request-scope.js';
+import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { handlesOf, initStore } from './handles.js';
 import { watchCommits } from './commit-watch.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
@@ -27,6 +28,7 @@ import {
   type WorkerGroup,
   type WorkerInit,
   WORKER_OPS,
+  JOB_CLAIM,
 } from './worker-ops.js';
 
 /** Every method the op table can name, on the thread's store, each run to its end on the
@@ -201,6 +203,30 @@ function closeThread({ runtime, stores }: Thread, port: MessagePort): void {
   }
 }
 
+const UNRUN = "the store worker got the job after its request's deadline, so it ran nothing";
+
+type Claim = 'run' | 'expired' | 'dropped';
+
+function claim({ startClaim, deadlineAt }: Job): Claim {
+  if (startClaim === undefined) return 'run';
+  const { waiting, started, expired } = JOB_CLAIM;
+  const late = deadlineAt !== undefined && deadlineAt <= threadClockNow();
+  const next = late ? expired : started;
+  if (Atomics.compareExchange(new Int32Array(startClaim), 0, waiting, next) !== waiting) {
+    return 'dropped';
+  }
+  return next === started ? 'run' : 'expired';
+}
+
+function unrun(job: Job): Reply {
+  return {
+    id: job.id,
+    ok: false,
+    error: encodeError(new DeadlineExceededError(UNRUN)),
+    auditFailures: 0,
+  };
+}
+
 /** Answers the thread's jobs until 'stop', which closes the connection so the thread ends with
  * no handle on the store's files. */
 export function serveJobs(port: MessagePort, init: WorkerInit): void {
@@ -232,6 +258,12 @@ export function serveJobs(port: MessagePort, init: WorkerInit): void {
   port.on('message', (message: Job | 'stop') => {
     if (message === 'stop') {
       stopThread();
+      return;
+    }
+    const taken = claim(message);
+    if (taken === 'dropped') return;
+    if (taken === 'expired') {
+      post(port, unrun(message), stopThread);
       return;
     }
     // Ends in a catch, so `last` never rejects and skips the stop; a reply that cannot be posted
