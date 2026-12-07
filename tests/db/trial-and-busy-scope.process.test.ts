@@ -124,12 +124,16 @@ const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync(process.argv[2]);
 require('node:readline')
   .createInterface({ input: process.stdin })
-  .on('line', (ms) => {
-    db.exec('BEGIN IMMEDIATE');
-    console.log('held');
+  .on('line', (line) => {
+    const [word, ms] = line.split(' ');
+    if (word === 'hold') {
+      db.exec('BEGIN IMMEDIATE');
+      console.log('held');
+      return;
+    }
     setTimeout(() => {
       db.exec('COMMIT');
-      console.log('free');
+      console.log('free ' + Date.now());
     }, Number(ms));
   })
   .on('close', () => db.close());
@@ -144,18 +148,24 @@ function lockTaker() {
     child.on('close', () => resolve());
   });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  const said = async (word: string): Promise<void> => {
+  const said = async (word: string): Promise<string> => {
     const next = await lines.next();
-    if (next.done === true || next.value !== word) {
+    const [first, rest = ''] = next.done === true ? [''] : next.value.split(' ');
+    if (first !== word) {
       throw new Error(`the lock holder said ${next.done === true ? 'nothing' : next.value}, not ${word}`);
     }
+    return rest;
   };
   return {
-    hold: async (holdMs: number): Promise<void> => {
-      child.stdin.write(`${holdMs}\n`);
+    hold: async (): Promise<void> => {
+      child.stdin.write('hold\n');
       await said('held');
     },
-    free: () => said('free'),
+    releaseAfter: (holdMs: number): Promise<void> =>
+      new Promise<void>((resolve, reject) => {
+        child.stdin.write(`release ${holdMs}\n`, (error) => (error ? reject(error) : resolve()));
+      }),
+    freedAt: async (): Promise<number> => Number(await said('free')),
   };
 }
 
@@ -225,23 +235,26 @@ describe('withWriteScope busyWaitMs', () => {
     const turns = lockTaker();
     let turn = 0;
     try {
-      await forAll(0x6909, 2, both(int(1, 3), pick([30, 60])), async ([drawnReads, holdMs]) => {
+      await forAll(0x6909, 2, both(int(1, 3), pick([50, 100])), async ([drawnReads, holdMs]) => {
         const keys = [0, drawnReads].map((reads) => ({ reads, key: `turn_${turn++}_after_${reads}_reads` }));
-        const outcomes: string[] = [];
+        const outcomes: { key: string; outcome: string; waited: boolean }[] = [];
         for (const { reads, key } of keys) {
-          await turns.hold(holdMs);
+          await turns.hold();
+          await turns.releaseAfter(holdMs);
+          const startedAt = Date.now();
+          let outcome: string;
           try {
             withWriteScope(db, 'takes_turns', () => {
               for (let i = 0; i < reads; i++) metaCount(db, key);
               put(db, key);
             });
-            outcomes.push(`${key} landed ${metaCount(db, key)}`);
+            outcome = `landed ${metaCount(db, key)}`;
           } catch (error) {
-            outcomes.push(`${key} failed: ${String(error)}`);
+            outcome = `failed: ${String(error)}`;
           }
-          await turns.free();
+          outcomes.push({ key, outcome, waited: (await turns.freedAt()) >= startedAt });
         }
-        expect(outcomes).toEqual(keys.map(({ key }) => `${key} landed 1`));
+        expect(outcomes).toEqual(keys.map(({ key }) => ({ key, outcome: 'landed 1', waited: true })));
       });
     } finally {
       closeHippoDb(db);
