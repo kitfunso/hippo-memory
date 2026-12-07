@@ -8,7 +8,7 @@ import { log } from '../../src/base/util/log.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
-import { arr, forAll, oneOf, pick, str } from '../_helpers/property.js';
+import { arr, both, forAll, int, oneOf, pick, str } from '../_helpers/property.js';
 
 let storeRoot: string;
 
@@ -19,6 +19,40 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(path.dirname(storeRoot), { recursive: true, force: true });
+});
+
+describe('a store rebuilt from its markdown mirror', () => {
+  it('keeps any validity start, successor, source and DAG link each file names', async () => {
+    const linksOf = (e: MemoryEntry | undefined) =>
+      e && {
+        validFrom: e.validFrom,
+        supersededBy: e.supersededBy,
+        extractedFrom: e.extractedFrom,
+        dagLevel: e.dagLevel,
+        dagParentId: e.dagParentId,
+      };
+    const source = both(pick(['session-', 'transcript:', 'mem_']), int(0, 9999));
+    let run = 0;
+    await forAll(0x5707, 4, both(both(int(0, 400_000_000), int(1, 3)), source), ([[seconds, level], [prefix, n]]) => {
+      const root = path.join(makeRoot(`mirror-links-${run++}`, { init: false }), '.hippo');
+      fs.mkdirSync(path.join(root, 'episodic'), { recursive: true });
+      const summary = { ...createMemory('the team ships on Fridays'), dagLevel: level + 1 };
+      const fact = {
+        ...createMemory('alice said the team ships on Thursdays'),
+        validFrom: new Date(Date.UTC(2020, 0, 1) + seconds * 1000).toISOString(),
+        supersededBy: summary.id,
+        extractedFrom: `${prefix}${n}`,
+        dagLevel: level,
+        dagParentId: summary.id,
+      };
+      for (const entry of [summary, fact]) {
+        fs.writeFileSync(path.join(root, 'episodic', `${entry.id}.md`), serializeEntry(entry));
+      }
+      initTestStore(root);
+      const byId = new Map(loadAllEntries(root, 'default').map((e) => [e.id, e]));
+      expect([summary, fact].map((e) => linksOf(byId.get(e.id)))).toEqual([linksOf(summary), linksOf(fact)]);
+    });
+  });
 });
 
 /** The mirror text of `entry` with its confidence line replaced, or dropped when `line` is null. */

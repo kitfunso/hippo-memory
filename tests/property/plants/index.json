@@ -441,11 +441,65 @@
     "build": "dist"
   },
   {
+    "id": "D-0056",
+    "patch": "tests/property/plants/D-0056.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a rewrite that dies part way never leaves the file shorter than its last whole write",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0057",
+    "patch": "tests/property/plants/D-0057.patch",
+    "files": ["src/base/memory/markdown.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "keeps any validity start, successor, source and DAG link each file names",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0058",
+    "patch": "tests/property/plants/D-0058.patch",
+    "files": ["src/surface/server/api-key.ts"],
+    "owner": "tests/api/api-domain.test.ts",
+    "assertion": "a revoked key stops verifying on the very next check, and every other key keeps verifying",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0059",
+    "patch": "tests/property/plants/D-0059.patch",
+    "files": ["src/domain/search/vector.ts"],
+    "owner": "tests/learn/server-store-reads-on-readers.server.test.ts",
+    "assertion": "finds the vector arm's nearest admitted rows outside the pool as the in-process store does",
+    "failure": "could not be cloned",
+    "build": "dist"
+  },
+  {
+    "id": "D-0060",
+    "patch": "tests/property/plants/D-0060.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a rewrite that dies part way never leaves the file shorter than its last whole write",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0061",
     "patch": "tests/property/plants/D-0061.patch",
     "files": ["src/base/rank/compare.ts"],
     "owner": "tests/core/property-ranking.test.ts",
     "assertion": "any arrival order of the same candidates ranks them the same, ties included",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0062",
+    "patch": "tests/property/plants/D-0062.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/api-domain.test.ts",
+    "assertion": "a recorded recall that fails at its search or at its write leaves no audit row",
     "failure": "to deeply equal",
     "build": "none"
   },
@@ -456,6 +510,42 @@
     "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
     "assertion": "round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views",
     "failure": "start offset of Float32Array",
+    "build": "none"
+  },
+  {
+    "id": "D-0065",
+    "patch": "tests/property/plants/D-0065.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/batch-fts-set-delete.test.ts",
+    "assertion": "holds the write lock for about holdMs at a time and lets a write land between holds",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0066",
+    "patch": "tests/property/plants/D-0066.patch",
+    "files": ["src/base/memory/memory-audit.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "sets a derived bundle aside only when every part has a certain defect and every parent is automatic",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0067",
+    "patch": "tests/property/plants/D-0067.patch",
+    "files": ["src/base/memory/dormant-revival.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "a memory restored after it was set aside comes back verified, so the next repair leaves it alone",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0068",
+    "patch": "tests/property/plants/D-0068.patch",
+    "files": ["src/base/memory/memory-quality.ts"],
+    "owner": "tests/store/context-global-read-order.test.ts",
+    "assertion": "holds a row hippo wrote to the automatic check and a person's row to the older, looser floor",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {
@@ -825,6 +915,96 @@
     "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
     "assertion": "assemble keeps the newest rowCap rows the caller may see, whatever hidden rows sit among them",
     "failure": "expected 'hidden rows took cap slots' to be 'newest visible rows kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0149",
+    "patch": "tests/property/plants/D-0149.patch",
+    "files": ["src/infra/compaction-spool.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "leaves every spool file to a replayer that holds the lock, however old its lock file is",
+    "failure": "took over a live lock",
+    "build": "dist"
+  },
+  {
+    "id": "D-0155",
+    "patch": "tests/property/plants/D-0155.patch",
+    "files": ["src/store/sqlite/connectors/github.ts"],
+    "owner": "tests/db/github-tenant-routing.test.ts",
+    "assertion": "routes a repository event with no installation id to the one tenant that registered it, and to none when two or more did",
+    "failure": "a shared repository was routed",
+    "build": "none"
+  },
+  {
+    "id": "D-0159",
+    "patch": "tests/property/plants/D-0159.patch",
+    "files": ["src/entry/store-kit.ts"],
+    "owner": "tests/entry/entry-writes-conformance.test.ts",
+    "assertion": "scores an outcome as the store kit scores it for an add-on store, under any loss-aversion ratio",
+    "failure": "scored by another rule",
+    "build": "none"
+  },
+  {
+    "id": "D-0160",
+    "patch": "tests/property/plants/D-0160.patch",
+    "files": ["src/store/sqlite/recall/search-rows.ts"],
+    "owner": "tests/store/fts-search-fallback.test.ts",
+    "assertion": "finds rows by LIKE and warns at least once in every hundred failed searches, however many run",
+    "failure": "went quiet",
+    "build": "none"
+  },
+  {
+    "id": "D-0163",
+    "patch": "tests/property/plants/D-0163.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "gives every store on one folder one index key and stores on two folders two keys, however many are open",
+    "failure": "a folder has two keys",
+    "build": "none"
+  },
+  {
+    "id": "D-0167",
+    "patch": "tests/property/plants/D-0167.patch",
+    "files": ["src/store/sqlite/capture/compactions-record.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "warns about damaged item lists under one site key, whatever rows are damaged and how many",
+    "failure": "a key per damaged row",
+    "build": "dist"
+  },
+  {
+    "id": "D-0168",
+    "patch": "tests/property/plants/D-0168.patch",
+    "files": ["src/store/sqlite/capture/compactions-record.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "replays every readable stalled record, whatever unreadable ones sit among them, and names each unreadable one",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0176",
+    "patch": "tests/property/plants/D-0176.patch",
+    "files": ["src/db/held-writes.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "warns about a session mirror it could not refresh with the error class and stack, on a read or a clear",
+    "failure": "warned without the error",
+    "build": "none"
+  },
+  {
+    "id": "D-0179",
+    "patch": "tests/property/plants/D-0179.patch",
+    "files": ["src/store/sqlite/runtime/executor.ts"],
+    "owner": "tests/server/store-queue-abandon.server.test.ts",
+    "assertion": "never runs a queued write whose request was abandoned, and runs every other one in order",
+    "failure": "an abandoned call ran",
+    "build": "dist"
+  },
+  {
+    "id": "D-0183",
+    "patch": "tests/property/plants/D-0183.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "logs the first failed purge of a deleted memory mirror at debug with its error, before the retry",
+    "failure": "first failure unlogged",
     "build": "none"
   }
 ]

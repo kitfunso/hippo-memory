@@ -6,8 +6,13 @@ import { getHippoDbPath } from '../../src/db/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { both, forAll, int } from '../_helpers/property.js';
-import { writeEntriesTogether, readEntry, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
+import {
+  writeEntriesTogether,
+  readEntry,
+  batchWriteAndDeleteInFolder,
+  commitInChunks,
+} from '../_helpers/root-forms.js';
 
 let root: string;
 let stderrSpy: MockInstance<typeof process.stderr.write>;
@@ -96,6 +101,36 @@ describe('batchWriteAndDelete full-text upkeep', () => {
         expect(readEntry(root, r.id)).toBeNull();
         expect(dormantRows(r.id)).toBe(1);
       }
+    });
+  });
+});
+
+describe('a flush committed in chunks', () => {
+  it('holds the write lock for about holdMs at a time and lets a write land between holds', async () => {
+    const gen = both(both(int(1, 3), int(1, 4)), both(pick([1, 7, 50]), int(0, 49)));
+    await forAll(0x6505, 6, gen, async ([[perHold, extra], [tick, back]]) => {
+      root = makeRoot('flush-chunks');
+      const queued = Array.from({ length: perHold + extra }, (_, i) =>
+        createMemory(`queued flush row ${i} of the run`),
+      );
+      const between: MemoryEntry[] = [];
+      let now = 0;
+      const budget = {
+        holdMs: perHold * tick - (back % tick),
+        clock: () => (now += tick),
+        pause: async () => {
+          const landed = createMemory(`a write that landed between holds ${between.length}`);
+          writeEntriesTogether(root, [landed]);
+          between.push(landed);
+        },
+      };
+      const components = queued.map((entry) => ({ refreshes: [], writes: [entry], deletes: [], dormant: [] }));
+      await commitInChunks(root, components, { snapshot: new Map(), budget, busyWaitMs: 0 });
+      const stored = [...queued, ...between].filter((entry) => readEntry(root, entry.id) !== null).length;
+      expect({ holds: between.length + 1, stored }).toEqual({
+        holds: Math.ceil(queued.length / perHold),
+        stored: queued.length + between.length,
+      });
     });
   });
 });

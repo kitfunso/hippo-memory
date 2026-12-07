@@ -606,7 +606,9 @@
       "id": "D-0056",
       "behaviour": "`index.json` is truncated to empty before each rewrite, unlike `stats.json`, so a crash during a rewrite can leave it empty.",
       "sources": ["a5131c883", "#804", "CHANGELOG 1.72.0 Fixed: Index mirror:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/store.test.ts",
+      "plant": "tests/property/plants/D-0056.patch"
     },
     {
       "id": "D-0057",
@@ -616,7 +618,9 @@
         "#733",
         "CHANGELOG 1.71.0 Fixed: A store rebuilt from its markdown mirror now keeps which memories were superseded, when each became valid, where each was extracted from, and its DAG level and parent."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/markdown-mirror-rebuild.test.ts",
+      "plant": "tests/property/plants/D-0057.patch"
     },
     {
       "id": "D-0058",
@@ -626,7 +630,9 @@
         "#625",
         "CHANGELOG 1.70.0 Fixed: A revoked API key stops working on the very next request."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-domain.test.ts",
+      "plant": "tests/property/plants/D-0058.patch"
     },
     {
       "id": "D-0059",
@@ -636,13 +642,17 @@
         "#677",
         "CHANGELOG 1.70.0 Fixed: Hybrid and physics recall keep their vector arm on a store that runs on another thread."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/learn/server-store-reads-on-readers.server.test.ts",
+      "plant": "tests/property/plants/D-0059.patch"
     },
     {
       "id": "D-0060",
       "behaviour": "A recall no longer truncates `stats.json`.",
       "sources": ["5f6b2e908", "#558", "CHANGELOG 1.70.0 Fixed: A recall no longer truncates `stats.json`."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/store.test.ts",
+      "plant": "tests/property/plants/D-0060.patch"
     },
     {
       "id": "D-0061",
@@ -660,7 +670,9 @@
       "id": "D-0062",
       "behaviour": "An HTTP recall that fails writes no audit row.",
       "sources": ["3c75b4817", "#523", "CHANGELOG 1.66.0 Fixed: An HTTP recall that fails writes no audit row."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-domain.test.ts",
+      "plant": "tests/property/plants/D-0062.patch"
     },
     {
       "id": "D-0063",
@@ -693,7 +705,9 @@
         "#504",
         "CHANGELOG 1.64.0 Fixed: A sleep no longer holds the store's write lock for seconds at a time, so a `hippo remember`, a hook or a server request made during a nightly run goes through."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/batch-fts-set-delete.test.ts",
+      "plant": "tests/property/plants/D-0065.patch"
     },
     {
       "id": "D-0066",
@@ -703,7 +717,9 @@
         "#498",
         "CHANGELOG 1.64.0 Fixed: `hippo audit repair --apply` sets aside a derived bundle only when every part has a certain defect and every parent is automatic."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/quality-repair-once.test.ts",
+      "plant": "tests/property/plants/D-0066.patch"
     },
     {
       "id": "D-0067",
@@ -713,7 +729,9 @@
         "#498",
         "CHANGELOG 1.64.0 Fixed: A memory restored from an audit repair comes back verified,"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/quality-repair-once.test.ts",
+      "plant": "tests/property/plants/D-0067.patch"
     },
     {
       "id": "D-0068",
@@ -723,7 +741,9 @@
         "#493",
         "CHANGELOG 1.64.0 Fixed: Recent context holds rows hippo wrote to the same check."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/context-global-read-order.test.ts",
+      "plant": "tests/property/plants/D-0068.patch"
     },
     {
       "id": "D-0069",
@@ -1444,7 +1464,9 @@
       "id": "D-0149",
       "behaviour": "Spool replay could take over a lock it judged stale instead of holding an OS file lock that dies with its holder.",
       "sources": ["79d79f003", "#1085"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0149.patch"
     },
     {
       "id": "D-0150",
@@ -1485,7 +1507,9 @@
       "id": "D-0155",
       "behaviour": "per-start serve key replaces keyless local mode",
       "sources": ["1a6fe0953", "#1075"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/github-tenant-routing.test.ts",
+      "plant": "tests/property/plants/D-0155.patch"
     },
     {
       "id": "D-0156",
@@ -1512,13 +1536,17 @@
       "id": "D-0159",
       "behaviour": "The memory store scored outcomes without its loss-aversion rules, and the two stores audited prediction saves and closes by different rules.",
       "sources": ["f57389c8c", "#1055"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/entry/entry-writes-conformance.test.ts",
+      "plant": "tests/property/plants/D-0159.patch"
     },
     {
       "id": "D-0160",
       "behaviour": "1020k reliability and security rows (no API change)",
       "sources": ["35d6e95e3", "#1053"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/fts-search-fallback.test.ts",
+      "plant": "tests/property/plants/D-0160.patch"
     },
     {
       "id": "D-0161",
@@ -1538,7 +1566,9 @@
       "id": "D-0163",
       "behaviour": "reliability rows, embed-lock break and per-db embed queue",
       "sources": ["443e4ac07", "#1031"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/embed-writes-through-store.test.ts",
+      "plant": "tests/property/plants/D-0163.patch"
     },
     {
       "id": "D-0164",
@@ -1565,13 +1595,17 @@
       "id": "D-0167",
       "behaviour": "1020d hardening, nine classes (R1 to R6, S1, S2, P1)",
       "sources": ["c74b4118f", "#978"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0167.patch"
     },
     {
       "id": "D-0168",
       "behaviour": "error paths and tests check what they claim (1020d L5)",
       "sources": ["27f8c525c", "#970"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0168.patch"
     },
     {
       "id": "D-0169",
@@ -1626,7 +1660,9 @@
       "id": "D-0176",
       "behaviour": "keep the cause of caught errors in reliability paths",
       "sources": ["569165d5e", "#933"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0176.patch"
     },
     {
       "id": "D-0177",
@@ -1646,7 +1682,9 @@
       "id": "D-0179",
       "behaviour": "caught errors keep fields; deadline aborts queued work",
       "sources": ["fe4867c51", "#892"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/server/store-queue-abandon.server.test.ts",
+      "plant": "tests/property/plants/D-0179.patch"
     },
     {
       "id": "D-0180",
@@ -1673,7 +1711,9 @@
       "id": "D-0183",
       "behaviour": "background tasks log their failures",
       "sources": ["e06e18b22", "#877"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0183.patch"
     },
     {
       "id": "D-0184",

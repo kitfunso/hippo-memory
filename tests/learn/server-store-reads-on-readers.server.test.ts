@@ -27,7 +27,9 @@ import {
   type Served,
   shown,
 } from '../_helpers/local-group-reads.js';
-import { arr, forAll, pick } from '../_helpers/property.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
+import { vectorCandidatesOutside } from '../../src/domain/search/vector.js';
+import type { MemoryEntry } from '../../src/base/memory/entry.js';
 
 const NOW = new Date(FAKE_NOW);
 const VECTOR_IDS = ['mem_p_plain', 'mem_p_noise', 'mem_x_orphan', 'mem_missing'];
@@ -679,6 +681,28 @@ describe('a read the op table places on a reader thread', () => {
         });
       expect(shown(await recall(onWorkers))).toBe(shown(await recall(inProcess)));
     });
+  });
+
+  it("finds the vector arm's nearest admitted rows outside the pool as the in-process store does", async () => {
+    const vectorRows = ['mem_p_plain', 'mem_p_new', 'mem_p_old', 'mem_p_private', 'mem_p_noise'];
+    const words = ['deploy', 'staging', 'cluster', 'lunch', 'rollout', 'eu west'];
+    const gen = both(arr(pick(words), 1, 4), both(both(pick(vectorRows), pick(vectorRows)), pick([false, true])));
+    let found = 0;
+    await forAll(0x5909, 6, gen, async ([terms, [[pooled, refused], includeSuperseded]]) => {
+      const pool = await inProcess.entriesByIds([pooled], TENANT);
+      const spec = {
+        tenantId: TENANT,
+        includeSuperseded,
+        scope: { mode: 'default-deny' as const },
+        admit: (entry: MemoryEntry) => entry.id !== refused,
+      };
+      const arm = async (s: Served) =>
+        (await vectorCandidatesOutside(s.vectors, pool, hashedVector(terms.join(' ')), spec)).map((e) => e.id);
+      const here = await arm(inProcess);
+      found += here.length;
+      expect(await arm(onWorkers)).toEqual(here);
+    });
+    expect(found).toBeGreaterThan(0);
   });
 });
 

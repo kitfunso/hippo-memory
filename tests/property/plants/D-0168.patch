@@ -1,0 +1,24 @@
+diff --git a/src/store/sqlite/capture/compactions-record.ts b/src/store/sqlite/capture/compactions-record.ts
+index c085f7f97..c5da0b6bf 100644
+--- a/src/store/sqlite/capture/compactions-record.ts
++++ b/src/store/sqlite/capture/compactions-record.ts
+@@ -100,17 +100,8 @@ function heldOrigins(
+  * will not parse. */
+ function rowItems(row: CompactionRow): string[] | null {
+   if (row.items_json === null) return [];
+-  try {
+-    const listed = JSON.parse(row.items_json);
+-    return Array.isArray(listed) ? listed.filter(isStringValue) : [];
+-  } catch (err) {
+-    hippoLog.warnThenDebug(
+-      'compaction-items-json',
+-      `compaction ${row.id} skipped: its items_json is not valid JSON (${errorMessage(err)})`,
+-      errorFields(err),
+-    );
+-    return null;
+-  }
++  const listed = JSON.parse(row.items_json);
++  return Array.isArray(listed) ? listed.filter(isStringValue) : [];
+ }
+ 
+ /** The record a row holds, or null for a row whose items cannot be read, so one bad row costs

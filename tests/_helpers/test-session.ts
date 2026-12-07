@@ -2,7 +2,7 @@
 // (sessionPerTest), else on a handle of their own, so a helper call costs what one call in a CLI command costs.
 import type { DatabaseSyncLike, RequestStores } from '../../src/db/index.js';
 import * as handles from '../../src/store/sqlite/runtime/handles.js';
-import { type HandleOpener, readWrite, type StoreFiles } from '../../src/store/sqlite/runtime/open.js';
+import { type HandleOpener, type Handles, readWrite, type StoreFiles } from '../../src/store/sqlite/runtime/open.js';
 import * as opens from './env-global-opens.js';
 
 const held: (() => RequestStores)[] = [];
@@ -24,6 +24,10 @@ export function sqliteStore(
 
 export function storeFilesOf(hippoRoot: string, opts?: Parameters<typeof opens.storeFilesOf>[1]): StoreFiles {
   return opens.storeFilesOf(hippoRoot, { ...opts, session: opts?.session ?? heldSession() });
+}
+
+export function handlesOf(hippoRoot: string, opts?: Parameters<typeof opens.handlesOf>[1]): Handles {
+  return opens.handlesOf(hippoRoot, { ...opts, session: opts?.session ?? heldSession() });
 }
 
 /** `onHandle` of the adapter; the held session's handle stays open after the call. */
