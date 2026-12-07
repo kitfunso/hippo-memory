@@ -22,14 +22,16 @@ const CALL_PREFIXES = [/^[\s(]+/, /^&\s+/, TIMEOUT, /^[A-Za-z_]\w*=\S*\s+/];
 const TREE_ARG = /\s(?:-F|--file)(?:=|\s)|--body-file\b|\bgh\s+pr\b/;
 const TREE_WRITE = /(?:>>?|\btee\b|\bsed\s+-i|Set-Content|Add-Content|Out-File)[^|;&]*(?:ignore|exclude|http-client-java\.api|\.verified\.)/i;
 const TREE_WORD = /(?<![\w./\\-])(?:git|gh)(?:\.exe)?(?![\w./\\-])/i;
-const holdsTreeWord = (query) => query.some((c) => TREE_WORD.test(c));
-const LOCAL_FILTERS = { 'gr3-f3-l1': holdsTreeWord };
+const unquoted = (text) => text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, ' ');
+const BRANCH_CALL = /^git(?:\.exe)?(?:\s+(?:(?:-C|-c|--git-dir|--work-tree|--namespace|--exec-path)\s+\S+|-\S+))*\s+(?:checkout|switch|worktree|branch)(?:\s|$)/i;
+export const callsBranch = (query) => query.some((c) => c.split(/\|&?/).some((piece) => BRANCH_CALL.test(callTail(piece))));
+const LOCAL_FILTERS = { 'gr3-f3-l1': callsBranch };
 
 const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const isErrorVerdict = (v) => typeof v !== 'string' || v.startsWith('error');
 const segTexts = (command) => (shellSegments(command) ?? [{ text: command }]).map((s) => s.text.trim()).filter(Boolean);
 
-function callsTree(piece) {
+function callTail(piece) {
   let s = piece;
   for (let cut = true; cut; ) {
     cut = false;
@@ -41,8 +43,10 @@ function callsTree(piece) {
       }
     }
   }
-  return TREE_CALL.test(s);
+  return s;
 }
+
+const callsTree = (piece) => TREE_CALL.test(callTail(piece));
 
 export const isTreeSegment = (text) => text.split(/\|&?/).some(callsTree) || TREE_ARG.test(text) || TREE_WRITE.test(text);
 const treeTexts = (texts) => texts.filter(isTreeSegment).sort();
@@ -61,7 +65,7 @@ export function treeFlags(command, cutOf, unwraps) {
   const cut = cutOf(command);
   const after = cut === null ? [] : segTexts(cut);
   return {
-    cut: !sameList(treeTexts(before), treeTexts(after)) || removedTexts(before, after).some((t) => TREE_WORD.test(t)),
+    cut: !sameList(treeTexts(before), treeTexts(after)) || removedTexts(before, after).some((t) => TREE_WORD.test(unquoted(t))),
     unwrap: unwraps && !sameList(treeTexts(before), treeTexts(segTexts(unwrapShell(command)))),
   };
 }

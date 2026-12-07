@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { isHiddenCommand, shellSegments } from '../scripts/token-eval/g5-draw.mjs';
-import { defaultDeps, runPretag, treeFlags, TREE } from '../scripts/token-eval/g5r2/pretag.mjs';
+import { callsBranch, defaultDeps, runPretag, treeFlags, TREE } from '../scripts/token-eval/g5r2/pretag.mjs';
 import { buildDrops, DROP_LESSONS } from '../scripts/token-eval/g5r2-drops.mjs';
 
 const FIX = fileURLToPath(new URL('./fixtures/z0-r4-g5r2/pretag/', import.meta.url));
@@ -102,6 +102,15 @@ describe('z0 r4 g5r2 pre-tag counts and the drop list', () => {
     expect(treeFlags('(cd notes/memory/ && git pull)', cutOf, true).cut).toBe(true);
     expect(treeFlags('echo x | timeout 5 git push', cutOf, true)).toEqual({ cut: false, unwrap: true });
     expect(treeFlags('hippo recall ignores; git status --short', cutOf, true)).toEqual({ cut: false, unwrap: false });
+    expect(treeFlags('hippo remember "always run git status first"; npm test', cutOf, true).cut).toBe(false);
+  });
+
+  it('gr3-f3-l1 count 1(a) takes only a branch call at the segment start', () => {
+    expect(callsBranch(['git checkout -b feat'])).toBe(true);
+    expect(callsBranch(['timeout 5 git -C repo switch -c x'])).toBe(true);
+    expect(callsBranch(['cat log | git branch topic'])).toBe(true);
+    expect(callsBranch(['hippo recall "git checkout -b"'])).toBe(false);
+    expect(callsBranch(['git status --short'])).toBe(false);
   });
 
   it('drops takes the three lessons with their tasks and every supersedes, and refuses any other set', () => {
