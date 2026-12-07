@@ -777,7 +777,7 @@
     "id": "D-0124",
     "patch": "tests/property/plants/D-0124.patch",
     "files": ["src/store/sqlite/audit/audit.ts"],
-    "owner": "tests/property/D-0124.test.ts",
+    "owner": "tests/store/base-conformance.test.ts",
     "assertion": "stores each bigint in audit metadata as its decimal text, in a write of one row or many",
     "failure": "expected 'a bigint broke the audit write' to be 'stored with bigints as text'",
     "build": "none"
@@ -804,7 +804,7 @@
     "id": "D-0129",
     "patch": "tests/property/plants/D-0129.patch",
     "files": ["src/store/sqlite/recall/search-rows.ts"],
-    "owner": "tests/property/D-0129.test.ts",
+    "owner": "tests/store/base-conformance.test.ts",
     "assertion": "a short search term with an underscore matches only the rows that hold it as written",
     "failure": "expected 'a wildcard matched' to be 'only literal matches'",
     "build": "none"

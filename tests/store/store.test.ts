@@ -122,7 +122,7 @@ describe('store initialization', () => {
       initTestStore(root);
       const db = openHippoDb(root);
       db.exec(
-        `CREATE TRIGGER import_fault BEFORE INSERT ON memories WHEN (SELECT COUNT(*) FROM memories) >= ${at % rows} ` +
+        `CREATE TRIGGER import_fault BEFORE INSERT ON memories WHEN (SELECT COUNT(*) FROM memories) >= ${1 + (at % (rows - 1))} ` +
           `BEGIN SELECT RAISE(ABORT, 'planted import fault'); END`,
       );
       closeHippoDb(db);

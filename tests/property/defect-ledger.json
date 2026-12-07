@@ -1262,7 +1262,7 @@
         "CHANGELOG 0.35.0 Fixed: bigint-safe JSON serialization for audit metadata (mirrors the raw-archive pattern)."
       ],
       "state": "proved",
-      "test": "tests/property/D-0124.test.ts",
+      "test": "tests/store/base-conformance.test.ts",
       "plant": "tests/property/plants/D-0124.patch"
     },
     {
@@ -1301,7 +1301,7 @@
       "behaviour": "FTS5/LIKE query injection.",
       "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: FTS5/LIKE query injection."],
       "state": "proved",
-      "test": "tests/property/D-0129.test.ts",
+      "test": "tests/store/base-conformance.test.ts",
       "plant": "tests/property/plants/D-0129.patch"
     },
     {
