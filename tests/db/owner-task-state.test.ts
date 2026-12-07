@@ -17,6 +17,7 @@ import {
 } from '../_helpers/root-forms.js';
 import type { ContinuityKey } from '../../src/base/ports/store/types.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { outcomeOf } from '../_helpers/store-conformance.js';
 
 const { sqliteStore } = sessionPerTest();
 
@@ -232,4 +233,24 @@ describe('a partial key matches nothing and writes nothing', () => {
       expect(handoffRows('s1')).toHaveLength(1);
     });
   }
+});
+
+describe('catalogue rows: a write on a shared store names its owner', () => {
+  it('type:assert:src/store/sqlite/sessions/task-snapshots.ts:assertKeyedOnSharedStore', async () => {
+    const answers: boolean[] = [];
+    for (const sharedStore of [false, true]) {
+      home = makeRoot(`owner-task-state-shared-${sharedStore}`, { config: { sharedStore } });
+      const refuses = async (write: () => void): Promise<boolean> => {
+        const outcome = await outcomeOf(async () => write());
+        return 'error' in outcome && outcome.error.includes('a shared store keeps one task snapshot per owner');
+      };
+      answers.push(await refuses(() => saveActiveTaskSnapshot(home, T, snap('unkeyed'))));
+      for (const key of [null, A, ...PARTIAL]) {
+        answers.push(await refuses(() => sqliteStore(home).sessions.save(T, 'snapshot', snap('keyed'), key)));
+      }
+      answers.push(await refuses(() => clearActiveTaskSnapshot(home, T)));
+    }
+    const keyed = Array(1 + PARTIAL.length).fill(false);
+    expect(answers).toEqual([false, false, ...keyed, false, true, true, ...keyed, true]);
+  });
 });

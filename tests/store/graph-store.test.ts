@@ -27,6 +27,9 @@ import {
 } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+import type { EntityType } from '../../src/base/ports/store/graph.js';
+import { GRAPH_ENTITY_TYPES } from '../../src/store/sqlite/graph/graph-rows.js';
+import { outcomeOf } from '../_helpers/store-conformance.js';
 
 const { writeEntry } = sessionPerTest();
 
@@ -61,6 +64,9 @@ function countRows(home: string, table: string): number {
     closeHippoDb(db);
   }
 }
+
+// SAFETY: names outside the union, as a caller outside TypeScript can send them, to prove the runtime check.
+const entityTypeNamed = (name: string): EntityType => name as EntityType;
 
 describe('graph store (graph-on-consolidated guard)', () => {
   let home: string;
@@ -417,5 +423,49 @@ describe('graph store (graph-on-consolidated guard)', () => {
       memoryId: parseMemoryId(md),
     });
     expect(loadRelations(home, 'default', { fromEntityId: a.id }).length).toBe(1);
+  });
+
+  it('type:assert:src/store/sqlite/graph/graph-writes.ts:assertEntityType', async () => {
+    const memoryId = parseMemoryId(addMemory(home, 'default', 'distilled'));
+    const known = new Set<string>(GRAPH_ENTITY_TYPES);
+    const near = [...known].flatMap((type) => [type.toUpperCase(), `${type} `, `${type}s`]);
+    const types = [...known, ...near, '', 'alien', 'memory', '__proto__', 'constructor', 'toString'];
+    const refused: boolean[] = [];
+    for (const [i, name] of types.entries()) {
+      const entityType = entityTypeNamed(name);
+      const outcome = await outcomeOf(async () =>
+        insertEntityAt(home, 'default', { entityType, name: `e${i}`, memoryId }),
+      );
+      refused.push('error' in outcome && outcome.error.includes('insertEntity: entityType must be one of'));
+    }
+    expect(refused).toEqual(types.map((name) => !known.has(name)));
+    expect(countRows(home, 'entities')).toBe(known.size);
+  });
+
+  it('type:assert:src/store/sqlite/graph/graph-writes.ts:assertEndpointsInTenant', async () => {
+    const ma = parseMemoryId(addMemory(home, 'tenant-a', 'distilled'));
+    const mb = parseMemoryId(addMemory(home, 'tenant-b', 'distilled'));
+    const a1 = insertEntityAt(home, 'tenant-a', { entityType: 'system', name: 'a1', memoryId: ma }).id;
+    const a2 = insertEntityAt(home, 'tenant-a', { entityType: 'system', name: 'a2', memoryId: ma }).id;
+    const b = insertEntityAt(home, 'tenant-b', { entityType: 'system', name: 'b', memoryId: mb }).id;
+    const missing = b + 1000;
+    const why = (role: string, id: number): string | undefined => {
+      if (id === b) return `${role}_entity ${id} belongs to another tenant (no cross-tenant edges)`;
+      return id === missing ? `${role}_entity ${id} not found` : undefined;
+    };
+    const answers: string[] = [];
+    const expected: string[] = [];
+    for (const fromEntityId of [a1, b, missing]) {
+      for (const toEntityId of [a2, b, missing]) {
+        const outcome = await outcomeOf(async () =>
+          insertRelationAt(home, 'tenant-a', { fromEntityId, toEntityId, relType: 'depends-on', memoryId: ma }),
+        );
+        answers.push('error' in outcome ? outcome.error : 'inserted');
+        const reason = why('from', fromEntityId) ?? why('to', toEntityId);
+        expected.push(reason === undefined ? 'inserted' : `Error: insertRelation: ${reason}`);
+      }
+    }
+    expect(answers).toEqual(expected);
+    expect(countRows(home, 'relations')).toBe(1);
   });
 });

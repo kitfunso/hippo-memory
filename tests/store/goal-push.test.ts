@@ -6,6 +6,7 @@ const activeGoalsOf = (root: string, opts: { sessionId: string; tenantId: string
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { activeGoalsWithPolicies, pushGoal } from '../_helpers/root-forms.js';
+import { outcomeOf } from '../_helpers/store-conformance.js';
 
 describe('pushGoal + activeGoalsOf', () => {
   let root: string;
@@ -84,5 +85,22 @@ describe('pushGoal + activeGoalsOf', () => {
       }),
     ).rejects.toThrow(new Error(`parent goal ${parent.id} belongs to a different (tenant, session)`));
     expect(goalRowCount()).toBe(1);
+  });
+
+  it('type:assert:src/store/sqlite/sessions/goals.ts:assertParentInSession', async () => {
+    const parents: string[] = [];
+    for (const tenantId of ['default', 't2']) {
+      for (const sessionId of ['s1', 's2']) {
+        parents.push((await pushGoal(root, { sessionId, tenantId, goalName: 'p' })).id);
+      }
+    }
+    const answers: string[] = [];
+    for (const parentGoalId of [...parents, 'g_missing', '', undefined]) {
+      const child = { sessionId: 's1', tenantId: 'default', goalName: 'child', parentGoalId };
+      const rows = goalRowCount();
+      const outcome = await outcomeOf(() => pushGoal(root, child));
+      answers.push('error' in outcome ? `refused, ${goalRowCount() - rows} rows` : 'pushed');
+    }
+    expect(answers).toEqual(['pushed', ...Array(5).fill('refused, 0 rows'), 'pushed']);
   });
 });
