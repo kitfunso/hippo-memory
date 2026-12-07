@@ -14,6 +14,7 @@ import {
 } from '../../src/db/index.js';
 import { DEFAULT_BUSY_WAIT_MS, withWriteScopeOr } from '../../src/db/busy.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 let root: string;
 
@@ -138,31 +139,38 @@ describe('withWriteScope busyWaitMs', () => {
     }
   });
 
-  it('with no wait named, gives up once its clock passes DEFAULT_BUSY_WAIT_MS, the busy_timeout an open sets', async () => {
+  it('gives up once its clock passes the wait it names, or DEFAULT_BUSY_WAIT_MS, the busy_timeout an open sets, when it names none', async () => {
     const db = openHippoDb(root);
     let clock = 1_000_000;
-    let waits = 0;
     try {
       expect((db.prepare('PRAGMA busy_timeout').get() as { timeout: number })?.timeout).toBe(DEFAULT_BUSY_WAIT_MS);
       db.exec('PRAGMA busy_timeout = 0');
       await holdWriteLock();
       vi.spyOn(Date, 'now').mockImplementation(() => clock);
-      vi.spyOn(Atomics, 'wait').mockImplementation(() => {
-        waits += 1;
-        clock += 100;
-        return 'timed-out';
+      const named = pick([undefined, 1, 250, 1000, 4999, 5000, 12000]);
+      await forAll(0x5533, 4, both(named, pick([2500, 6000, 12000])), ([busyWaitMs, step]) => {
+        let waits = 0;
+        const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
+          waits += 1;
+          clock += step;
+          return 'timed-out';
+        });
+        try {
+          const attempt = (): void =>
+            withWriteScope(
+              db,
+              'named_wait',
+              () => {
+                put(db, 'named_key');
+              },
+              { busyWaitMs },
+            );
+          expect(attempt).toThrow(/locked|busy/i);
+        } finally {
+          wait.mockRestore();
+        }
+        expect(waits).toBe(Math.ceil((busyWaitMs ?? DEFAULT_BUSY_WAIT_MS) / step));
       });
-      expect(() =>
-        withWriteScope(
-          db,
-          'default_wait',
-          () => {
-            put(db, 'default_key');
-          },
-          {},
-        ),
-      ).toThrow(/locked|busy/i);
-      expect(waits).toBe(DEFAULT_BUSY_WAIT_MS / 100);
     } finally {
       vi.restoreAllMocks();
       closeHippoDb(db);

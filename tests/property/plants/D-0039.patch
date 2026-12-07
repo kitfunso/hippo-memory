@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/entries/index-and-stats.ts b/src/store/sqlite/entries/index-and-stats.ts
+index 0e452682c..b5fcefb66 100644
+--- a/src/store/sqlite/entries/index-and-stats.ts
++++ b/src/store/sqlite/entries/index-and-stats.ts
+@@ -48,7 +48,6 @@ export function updateStats(db: DatabaseSyncLike, files: StoreFiles, delta: Stat
+   try {
+     updateStatsOn(db, files, total);
+   } catch (err) {
+-    runtime?.holdStats(files.hippoRoot, total);
+     throw err;
+   }
+ }

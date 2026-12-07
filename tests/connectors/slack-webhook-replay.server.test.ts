@@ -10,6 +10,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { breakWritesAndFreeing, holdCount, mendWritesAndFreeing } from '../_helpers/delivery-hold-triggers.js';
 import type { JsonValue } from '../../src/base/util/json.js';
+import { arr, both, forAll, int } from '../_helpers/property.js';
 
 interface Reply {
   status: number;
@@ -55,6 +56,26 @@ describe('POST /v1/connectors/slack/events replay', () => {
     expect(await post(ts)).toEqual({ status: 200, body: { ok: true, status: 'dlq' } });
     expect(await post(ts)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
     expect(await listDlq(slackDlq, sqliteStore(root), { tenantId: 'default' })).toHaveLength(1);
+  });
+
+  it('acts on the first copy of each signed request and answers every later copy as a duplicate', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const parked = async () => (await listDlq(slackDlq, sqliteStore(root), { tenantId: 'default' })).length;
+    let run = 0;
+    await forAll(0x4703, 4, arr(both(int(0, 2), int(0, 1)), 1, 4), async (sends) => {
+      const nonce = run++;
+      const before = await parked();
+      const sent = new Set<string>();
+      const replies: Reply[] = [];
+      const expected: Reply[] = [];
+      for (const [back, kind] of sends) {
+        const copy = `${back}:${kind}`;
+        replies.push(await post(String(now - back), JSON.stringify({ type: 'not_an_envelope', nonce, kind })));
+        expected.push({ status: 200, body: { ok: true, status: sent.has(copy) ? 'duplicate' : 'dlq' } });
+        sent.add(copy);
+      }
+      expect({ replies, parked: (await parked()) - before }).toEqual({ replies: expected, parked: sent.size });
+    });
   });
 
   it('refuses the second copy after the server restarts, since the hold lives in the store', async () => {

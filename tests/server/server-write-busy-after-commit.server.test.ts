@@ -15,6 +15,7 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { restubBeforeEach } from '../_helpers/restub-before-each.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -58,6 +59,17 @@ function count(root: string, sql: string, ...params: string[]): number {
 
 async function forgottenTotal(root: string): Promise<number> {
   return Number((await sqliteStore(root).reports.stats()).total_forgotten);
+}
+
+const STATS_KEYS = ['remembered', 'recalled', 'forgotten'] as const;
+
+async function statsTotals(root: string): Promise<Record<(typeof STATS_KEYS)[number], number>> {
+  const stats = await sqliteStore(root).reports.stats();
+  return {
+    remembered: Number(stats.total_remembered),
+    recalled: Number(stats.total_recalled),
+    forgotten: Number(stats.total_forgotten),
+  };
 }
 
 /** Holds the store's write lock while `fn` runs, or until `fn` calls the release it is handed. */
@@ -222,6 +234,49 @@ describe('routed writes under a busy store', () => {
       expect(await forgottenTotal(home)).toBe(before + 4);
     } finally {
       await runtime.dispose();
+    }
+  });
+
+  it('lands every stats increment once, whichever of them a busy store refused first', async () => {
+    const steps = arr(both(both(pick(STATS_KEYS), int(1, 3)), pick([true, false])), 1, 3);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      await forAll(0x3903, 4, steps, async (run) => {
+        const runtime = new StoreRuntime();
+        try {
+          const start = await statsTotals(home);
+          const held = { remembered: 0, recalled: 0, forgotten: 0 };
+          const landed = { remembered: 0, recalled: 0, forgotten: 0 };
+          const seen: Record<string, number>[] = [];
+          const expected: Record<string, number>[] = [];
+          for (const [[name, amount], busy] of run) {
+            const update = () =>
+              updateStatsUnlessBusy(
+                storeFilesOf(home, { runtime, busyWaitMs: 20 }),
+                { [name]: amount },
+                'removed a row',
+              );
+            held[name] += amount;
+            if (busy) {
+              await withLockHeld(home, async () => update());
+            } else {
+              update();
+              for (const key of STATS_KEYS) {
+                landed[key] += held[key];
+                held[key] = 0;
+              }
+            }
+            const now = await statsTotals(home);
+            seen.push(Object.fromEntries(STATS_KEYS.map((key) => [key, now[key] - start[key]])));
+            expected.push({ ...landed });
+          }
+          expect(seen).toEqual(expected);
+        } finally {
+          await runtime.dispose();
+        }
+      });
+    } finally {
+      stderr.mockRestore();
     }
   });
 
