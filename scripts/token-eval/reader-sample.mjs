@@ -18,7 +18,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 
 export const POOLED_FAIL_SHA = '8539d370703282381d0f40df73ff2f0f385bcd6ca1f2b249d4352eb1aa7bebf2';
-export const DROPS_SHA = null;
+export const DROPS_SHA = '262b1a1a751c6f1848533dfb1df85b55309fe22c29cb564767609bd29087da45';
 
 export function pooledFailWith(file, expected) {
   if (!file) throw new Error('the post-fix and round 2 need --pooled-fail');
