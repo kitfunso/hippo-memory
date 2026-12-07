@@ -1,0 +1,13 @@
+diff --git a/src/surface/connectors/slack/webhook.ts b/src/surface/connectors/slack/webhook.ts
+index baca0fb28..fd05fd859 100644
+--- a/src/surface/connectors/slack/webhook.ts
++++ b/src/surface/connectors/slack/webhook.ts
+@@ -62,7 +62,7 @@ export async function handleSlackEventsWebhook(
+     rawBody: rawBytes.toString('utf8'),
+     signature: sigStr,
+     slackTimestamp: tsStr,
+-    hold: holdFor(ports.store, sigStr),
++    hold: holdFor(ports.store, `${sigStr}:${Math.random()}`),
+   });
+ }
+ 
