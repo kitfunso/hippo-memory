@@ -42,15 +42,17 @@ function turnOf(root: string, sessionTurns: SerialQueues<string>): ClaudeHookTur
   };
 }
 
-function onWorkersWithBudgetedLedger(root: string): Context {
+function onWorkersWithBudgetedLedger(root: string) {
   const { store } = patientStore(root);
   cleanups.push(() => store.close());
   const ctx = apiCtx(root);
   const { reach } = ctx;
   if (reach?.ledger === undefined) throw new Error('the store has no ledger');
   const reads = (budget: AbortSignal) => ledgerForRequest(store, { signal: budget });
-  const ledger = budgetedLedger({ books: store.ledger, reads }, new StoreRuntime(), false);
-  return { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
+  const runtime = new StoreRuntime();
+  const ledger = budgetedLedger({ books: store.ledger, reads }, runtime, false);
+  const onWorkers: Context = { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
+  return { ctx: onWorkers, runtime };
 }
 
 function hookEvents(root: string): string[] {
@@ -73,12 +75,14 @@ describe('a hook turn whose early ledger lookup ran out of time', () => {
     expect(await claudeHookTurn(first, turnOf(root, sessionTurns))).toContain(PIN);
     await first.store.close();
 
-    const ctx = onWorkersWithBudgetedLedger(root);
+    const { ctx, runtime } = onWorkersWithBudgetedLedger(root);
     const held = holdWholeFile(root);
     const second = claudeHookTurn(ctx, turnOf(root, sessionTurns));
     setTimeout(held.release, PAST_LEDGER_BUDGET_MS);
 
     expect(await second).not.toContain(PIN);
+    // A booking past its ledger budget lands after the turn answers; a server settles it before it closes.
+    await runtime.settle();
     expect(hookEvents(root)).toEqual(['inject', 'skip']);
   });
 });
