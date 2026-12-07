@@ -1242,7 +1242,9 @@
       "id": "D-0121",
       "behaviour": "archiveRaw leaves no orphaned mirrors.",
       "sources": ["b7df0cc87", "#17", "CHANGELOG 0.37.0 Fixed: archiveRaw leaves no orphaned mirrors."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/raw-archive.test.ts",
+      "plant": "tests/property/plants/D-0121.patch"
     },
     {
       "id": "D-0122",
@@ -1255,7 +1257,9 @@
         "CHANGELOG 0.36.0 Fixed: Audit-log tenant attribution: `audit()` helper now uses the entry's tenant_id instead of HIPPO_TENANT env (latent bug, exposed during A1 refactor).",
         "CHANGELOG 0.35.0 Fixed: `archiveRawMemory` audit event now uses the row's tenant_id, not the operator's env."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/raw-archive.test.ts",
+      "plant": "tests/property/plants/D-0122.patch"
     },
     {
       "id": "D-0123",
@@ -1277,13 +1281,17 @@
         "#15",
         "CHANGELOG 0.35.0 Fixed: bigint-safe JSON serialization for audit metadata (mirrors the raw-archive pattern)."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/base-conformance.test.ts",
+      "plant": "tests/property/plants/D-0124.patch"
     },
     {
       "id": "D-0125",
       "behaviour": "FTS leak in `archiveRawMemory`.",
       "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: FTS leak in `archiveRawMemory`."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/raw-archive.test.ts",
+      "plant": "tests/property/plants/D-0125.patch"
     },
     {
       "id": "D-0126",
@@ -1297,31 +1305,39 @@
       "id": "D-0127",
       "behaviour": "`archiveRawMemory` transaction safety.",
       "sources": ["1a47172a9", "#14", "CHANGELOG 0.34.0 Fixed: `archiveRawMemory` transaction safety."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/raw-archive.test.ts",
+      "plant": "tests/property/plants/D-0127.patch"
     },
     {
       "id": "D-0128",
       "behaviour": "Non-atomic embedding writes.",
       "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: Non-atomic embedding writes."],
-      "state": "listed"
+      "state": "gone",
+      "evidence": "The embeddings file this fix made atomic no longer exists. Since schema v52 each vector is a row in memory_vectors, written by INSERT OR REPLACE (src/db/vector-store.ts upsertVectors), so a vector lands whole or not at all and no shared file is read, changed and written back. The vector graph beside hippo.db is a search index rebuilt from those rows and written with writeFileAtomic. Tests: tests/embeddings/embedding-vectors-sqlite-import.test.ts > moves every usable vector into the table, keeps the file as a backup, and a second open changes nothing; tests/core/embed-writes-through-store.test.ts > embeds every tenant's memories through vectorWrites and leaves hippoRoot holding only its marker."
     },
     {
       "id": "D-0129",
       "behaviour": "FTS5/LIKE query injection.",
       "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: FTS5/LIKE query injection."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/base-conformance.test.ts",
+      "plant": "tests/property/plants/D-0129.patch"
     },
     {
       "id": "D-0130",
       "behaviour": "Recursive DB open in `appendSessionEvent`.",
       "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: Recursive DB open in `appendSessionEvent`."],
-      "state": "listed"
+      "state": "notabug",
+      "reason": "The old appendSessionEvent committed its insert before it read the recent events on a second connection, so it returned the same events and wrote the same mirror as the fixed form. The fix only saved one open per append. Today appendSessionEvent reads on the handle it was given (src/store/sqlite/sessions/sessions.ts)."
     },
     {
       "id": "D-0131",
       "behaviour": "Legacy import not transactional.",
       "sources": ["43ad84afd", "CHANGELOG 0.13.0 Fixed: Legacy import not transactional."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/store.test.ts",
+      "plant": "tests/property/plants/D-0131.patch"
     },
     {
       "id": "D-0132",
@@ -1419,7 +1435,9 @@
       "id": "D-0145",
       "behaviour": "Session assemble applied the scope rule after its row cap instead of in SQL before it.",
       "sources": ["b035eb0de", "#1097"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+      "plant": "tests/property/plants/D-0145.patch"
     },
     {
       "id": "D-0146",
