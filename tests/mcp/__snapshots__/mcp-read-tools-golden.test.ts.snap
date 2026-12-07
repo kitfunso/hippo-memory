@@ -78,62 +78,6 @@ Children (2/2):
 ]
 `;
 
-exports[`MCP read tools golden > hippo_recall: a plain query, then hippo_outcome on the ids it showed 1`] = `
-[
-  "Found 16 memories:
-
-[verified] tags: deploy (strength=1.00)
-deploy pipeline uses blue green rollout for the api
-
-[verified] tags: deploy (strength=1.00)
-deploy freeze applies to the billing service on fridays
-
-[verified] (strength=1.00)
-deploy log line 5 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 4 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 3 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 2 for the nightly batch
-
-[verified] (strength=1.00)
-deploy trace: ran the canary and promoted it
-
-[verified] (strength=1.00)
-deploy log line 1 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 0 for the nightly batch
-
-[verified] (strength=1.00)
-deploy batch child two moved the queue
-
-[observed] tags: prediction, deploy-duration (strength=1.00)
-rollout duration estimate for the eu cluster
-
-[verified] (strength=1.00)
-deploy batch child one moved the cron
-
-[verified] (strength=1.00)
-deploy checklist for team alpha runs smoke tests first
-
-[verified] (strength=1.00)
-deploy target is the new staging cluster in eu west
-
-[verified] (strength=1.00)
-raw capture of the deploy window from the golden session
-
-[verified] tags: goal-alpha (strength=1.00)
-deploy goal work: migrate the rollout scripts to the new runner
-",
-  "Applied positive outcome to 16 memories",
-]
-`;
-
 exports[`MCP read tools golden > hippo_recall: a tight budget with continuity and a fresh tail prints the Cutoff block 1`] = `
 [
   "## Cutoff

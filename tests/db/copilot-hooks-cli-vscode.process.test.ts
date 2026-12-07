@@ -1,21 +1,15 @@
 // The Copilot hook commands on a VS Code chat: the Stop hook per turn, and Claude Code settings that fire on a VS Code chat.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { ChildProcess } from 'node:child_process';
 import { describe, it, expect, afterEach } from 'vitest';
 import { compactionRows } from '../_helpers/compaction-hooks.js';
-import { releaseStoreWriteLock } from '../_helpers/store-write-lock.js';
 import { copilotEventsJsonl, copilotPayload } from '../_helpers/copilot-hooks.js';
 import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
 import { s, hippo, initStoreIn, waitForLog, useCopilotScratch, removeScratch } from '../_helpers/copilot-hooks-cli.js';
 
 useCopilotScratch();
 
-let holder: ChildProcess | null = null;
-
-afterEach(async () => {
-  await releaseStoreWriteLock(holder);
-  holder = null;
+afterEach(() => {
   removeScratch();
 });
 
@@ -24,7 +18,7 @@ const TURN_DONE = 'skip snapshot close: turn mode';
 const FIRST_LESSON = 'retry budget at three attempts';
 
 /** Writes the chat log where VS Code keeps it, `<User>/workspaceStorage/<id>/github.copilot-chat/transcripts/<session id>.jsonl`. */
-function writeVscodeTranscript(text: string, sessionId = VSCODE_SESSION): string {
+function writeVscodeTranscript(text: string): string {
   const file = path.join(
     s.dir,
     'vscode-data',
@@ -34,7 +28,7 @@ function writeVscodeTranscript(text: string, sessionId = VSCODE_SESSION): string
     'h1',
     'github.copilot-chat',
     'transcripts',
-    `${sessionId}.jsonl`,
+    `${VSCODE_SESSION}.jsonl`,
   );
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);

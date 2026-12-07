@@ -135,13 +135,13 @@ const target = (id: string, ownScope: string | null = null, tenantId = TENANT_A,
   id,
 });
 const outcomeOn =
-  (ids: string[], good: boolean, ownScope: string | null = null, reader: Reader = ADMIN): Call =>
+  (ids: string[], good: boolean): Call =>
   (g) =>
-    g.applyOutcome({ tenantId: TENANT_A, actor: ACTOR, ownScope, ...reader, ids, good });
+    g.applyOutcome({ tenantId: TENANT_A, actor: ACTOR, ownScope: null, ...ADMIN, ids, good });
 const supersede =
-  (oldId: string, successor: MemoryEntry, ownScope: string | null = null, reader: Reader = ADMIN): Call =>
+  (oldId: string, successor: MemoryEntry): Call =>
   async (g) => {
-    await g.supersede({ tenantId: TENANT_A, actor: ACTOR, ownScope, ...reader, oldId, successor });
+    await g.supersede({ tenantId: TENANT_A, actor: ACTOR, ownScope: null, ...ADMIN, oldId, successor });
   };
 const dirtied = (summary: MemoryEntry) => ({
   tenantId: TENANT_A,

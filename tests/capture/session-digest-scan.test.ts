@@ -12,10 +12,9 @@ interface LineFlags {
   isSidechain?: boolean;
   isMeta?: boolean;
 }
-const userSays = <T>(content: string | readonly T[], extra: LineFlags = {}) => ({
+const userSays = <T>(content: string | readonly T[]) => ({
   type: 'user',
   cwd: CWD,
-  ...extra,
   message: { role: 'user', content },
 });
 const assistantSays = <T>(content: readonly T[], extra: LineFlags = {}) => ({

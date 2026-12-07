@@ -38,10 +38,10 @@ const ids = (store: string) =>
     .map((entry) => entry.id)
     .sort();
 const repairQualityOnce = (files: StoreFiles, tenantId: string) => repairStoreOnce(files, tenantId, protect);
-function flag(store: string, key = 'quality_repair_gate'): string {
+function flag(store: string): string {
   const db = new DatabaseSync(join(store, 'hippo.db'));
   try {
-    return getMeta(db, key);
+    return getMeta(db, 'quality_repair_gate');
   } finally {
     db.close();
   }

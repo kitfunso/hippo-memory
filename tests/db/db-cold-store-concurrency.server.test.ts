@@ -41,18 +41,26 @@ async function openWhileHeld(dir: string, begin: string, holdMs: number): Promis
   const flag = new Int32Array(new SharedArrayBuffer(8));
   const workerData = { file: join(dir, 'hippo.db'), flag: flag.buffer, holdMs, begin };
   const holder = new Worker(HOLDER, { eval: true, workerData });
+  let holderError = '';
+  holder.on('error', (err) => {
+    holderError = err.message;
+  });
   const exited = new Promise<number>((resolve) => holder.once('exit', resolve));
-  Atomics.wait(flag, 0, 0, 10_000);
-  let opened = 'no open';
   try {
-    const db = openHippoDb(dir);
-    opened = getSchemaVersion(db) === getCurrentSchemaVersion() ? 'opened at the current schema' : 'opened short';
-    closeHippoDb(db);
-  } catch (err) {
-    if (!isSqliteBusy(err)) throw err;
-    opened = 'failed on the held lock';
+    Atomics.wait(flag, 0, 0, 10_000);
+    let opened = 'no open';
+    try {
+      const db = openHippoDb(dir);
+      opened = getSchemaVersion(db) === getCurrentSchemaVersion() ? 'opened at the current schema' : 'opened short';
+      closeHippoDb(db);
+    } catch (err) {
+      if (!isSqliteBusy(err)) throw err;
+      opened = 'failed on the held lock';
+    }
+    return (await exited) === 0 ? opened : `holder failed: ${holderError}`;
+  } finally {
+    await holder.terminate();
   }
-  return (await exited) === 0 ? opened : 'holder failed';
 }
 
 describe('openHippoDb on a cold store another opener holds', () => {

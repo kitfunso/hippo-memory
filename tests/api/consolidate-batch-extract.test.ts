@@ -69,8 +69,7 @@ describe('Empty extraction marks', () => {
     ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Episodic, pinned: true }),
     created: created.toISOString(),
   });
-  const sleepAt = (fetcher: typeof fetch, days = 0) =>
-    consolidate(tmpDir, { now: new Date(FIXED_NOW.getTime() + days * DAY_MS), fetcher });
+  const sleepAt = (fetcher: typeof fetch) => consolidate(tmpDir, { now: FIXED_NOW, fetcher });
 
   beforeEach(() => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');

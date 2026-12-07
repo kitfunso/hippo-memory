@@ -206,25 +206,22 @@ describe('body upload cut by the client', () => {
     vi.restoreAllMocks();
   });
 
-  async function bootBodyCut(onWaitDisconnect: () => void = () => undefined) {
+  async function bootBodyCut(onWaitDisconnect: () => void) {
     const bodyRoot = makeRoot('body-cut');
     const route: AddonRoute = {
       path: BODY_CUT_PATH,
       storeReady: 'keyWrites',
-      handler: async ({ ctx, body }) => {
-        if (body['mode'] === 'wait-disconnect') {
-          onWaitDisconnect();
-          await new Promise<never>((_resolve, reject) => {
-            const fail = () => reject(new Error('unrelated failure after disconnect'));
-            abortWaitingHandler = fail;
-            if (ctx.signal?.aborted) {
-              fail();
-              return;
-            }
-            ctx.signal?.addEventListener('abort', fail, { once: true });
-          });
-        }
-        throw new Error('unrelated handler error');
+      handler: async ({ ctx }) => {
+        onWaitDisconnect();
+        return new Promise<never>((_resolve, reject) => {
+          const fail = () => reject(new Error('unrelated failure after disconnect'));
+          abortWaitingHandler = fail;
+          if (ctx.signal?.aborted) {
+            fail();
+            return;
+          }
+          ctx.signal?.addEventListener('abort', fail, { once: true });
+        });
       },
     };
     routeHandle = await serve({
@@ -310,7 +307,7 @@ async function sendPartialRequest(port: number): Promise<Socket> {
   return socket;
 }
 
-async function partialBodyRead(onFirstChunk?: (req: IncomingMessage) => void) {
+async function partialBodyRead() {
   let chunkSeen = (): void => {};
   const gotChunk = new Promise<void>((resolve) => {
     chunkSeen = resolve;
@@ -324,10 +321,7 @@ async function partialBodyRead(onFirstChunk?: (req: IncomingMessage) => void) {
       () => resolveResult(new Error('expected readBody to reject')),
       resolveResult,
     );
-    req.once('data', () => {
-      chunkSeen();
-      onFirstChunk?.(req);
-    });
+    req.once('data', () => chunkSeen());
   });
   const socket = await sendPartialRequest(port);
   await gotChunk;

@@ -65,13 +65,13 @@ function spooled(importKey?: string, at: Date = new Date(Date.now() - 30 * MINUT
   return importKey === undefined ? base : { ...base, importKey };
 }
 
-function writeWaiting(name: string, over: { tenantId?: string; at?: Date } = {}): void {
-  const { payload, text, at } = spooled(undefined, over.at);
+function writeWaiting(name: string): void {
+  const { payload, text, at } = spooled();
   fs.mkdirSync(spoolDir(), { recursive: true });
   fs.writeFileSync(
     path.join(spoolDir(), name),
     JSON.stringify({
-      tenantId: over.tenantId ?? 'default',
+      tenantId: 'default',
       ...payload,
       at: at.toISOString(),
       summary: text.summary,

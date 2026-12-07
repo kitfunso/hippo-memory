@@ -26,8 +26,8 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { both, forAll, int } from '../_helpers/property.js';
 
-function ctxFor(root: string, tenantId: string = 'default'): FullContext {
-  return apiCtx(root, tenantId, { subject: 'test:v162', role: 'admin' });
+function ctxFor(root: string): FullContext {
+  return apiCtx(root, 'default', { subject: 'test:v162', role: 'admin' });
 }
 function makeRaw(text: string, sessionId: string, opts: Partial<MemoryEntry> = {}): MemoryEntry {
   const e = createMemory(text, {

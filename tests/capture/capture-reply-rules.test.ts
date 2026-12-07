@@ -102,9 +102,9 @@ describe('capture keeps what a person says in reply', () => {
   });
 
   // A rule pinned by a release before the from-user tag existed: pinned, but not marked as the person's.
-  const seedPinnedCopy = (originProject: string, tags: string[] = []) =>
+  const seedPinnedCopy = (originProject: string) =>
     writeEntry(root, {
-      ...createMemory(PREF.slice(0, -1), { source: 'capture', confidence: 'observed', pinned: true, tags }),
+      ...createMemory(PREF.slice(0, -1), { source: 'capture', confidence: 'observed', pinned: true, tags: [] }),
       originProject,
     });
   const state = () =>

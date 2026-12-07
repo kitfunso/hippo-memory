@@ -26,9 +26,6 @@ interface Spec {
   readonly to: readonly string[];
   /** Statuses the table holds that a move from `from` must leave alone. */
   readonly illegal: readonly string[];
-  /** The columns a move sets besides status, as the row holds them afterwards. */
-  readonly moved: Readonly<Record<string, string | number>>;
-  readonly tenanted: boolean;
   readonly idOf: (n: number) => Id;
   /** One row with only the NOT NULL columns the table asks for. */
   readonly seed: (db: DatabaseSyncLike, row: { id: Id; status: string; tenant: string }) => void;
@@ -41,8 +38,6 @@ const SPECS = {
     from: ['summarised'],
     to: ['done'],
     illegal: ['started', 'done', 'no-summary'],
-    moved: { items_written: 3 },
-    tenanted: true,
     idOf: (n) => `cmp-${n}`,
     seed: (db, { id, status, tenant }) => {
       db.prepare(
@@ -56,8 +51,6 @@ const SPECS = {
     from: ['active', 'suspended'],
     to: ['completed'],
     illegal: ['completed'],
-    moved: { completed_at: STAMP, outcome_score: 0.8 },
-    tenanted: true,
     idOf: (n) => `goal-${n}`,
     seed: (db, row) => seedGoal(db, row),
   },
@@ -67,8 +60,6 @@ const SPECS = {
     from: ['suspended'],
     to: ['active'],
     illegal: ['active', 'completed'],
-    moved: {},
-    tenanted: true,
     idOf: (n) => `goal-${n}`,
     seed: (db, row) => seedGoal(db, row),
   },
@@ -78,8 +69,6 @@ const SPECS = {
     from: ['open'],
     to: ['resolved'],
     illegal: ['resolved'],
-    moved: { updated_at: STAMP },
-    tenanted: false,
     idOf: (n) => n,
     seed: (db, { id, status }) => {
       db.prepare(
@@ -94,8 +83,6 @@ const SPECS = {
     from: ['pending'],
     to: ['approved'],
     illegal: ['approved', 'rejected'],
-    moved: { decided_at: STAMP, decided_by: 'admin' },
-    tenanted: true,
     idOf: (n) => `mem-${n}`,
     seed: (db, row) => seedQuarantine(db, row),
   },
@@ -105,8 +92,6 @@ const SPECS = {
     from: ['pending'],
     to: ['rejected'],
     illegal: ['approved', 'rejected'],
-    moved: { decided_at: STAMP, decided_by: 'admin' },
-    tenanted: true,
     idOf: (n) => `mem-${n}`,
     seed: (db, row) => seedQuarantine(db, row),
   },
@@ -116,8 +101,6 @@ const SPECS = {
     from: ['active'],
     to: ['cleared', 'done', 'session-ended'],
     illegal: ['superseded', 'cleared', 'done', 'session-ended'],
-    moved: { updated_at: STAMP },
-    tenanted: true,
     idOf: (n) => n,
     seed: (db, { id, status, tenant }) => {
       db.prepare(
@@ -223,9 +206,9 @@ describe('status transitions', () => {
     root = makeRoot('status-guard');
   });
 
-  const seeded = (db: DatabaseSyncLike, name: TransitionName, status: string, tenant = TENANT): Id => {
+  const seeded = (db: DatabaseSyncLike, name: TransitionName, status: string): Id => {
     const id = SPECS[name].idOf(1);
-    SPECS[name].seed(db, { id, status, tenant });
+    SPECS[name].seed(db, { id, status, tenant: TENANT });
     return id;
   };
 

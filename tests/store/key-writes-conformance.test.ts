@@ -45,8 +45,8 @@ function newKey(fields: Partial<NewApiKey> = {}): NewApiKey {
   };
 }
 
-const selfKey = (tenantId = TENANT_A): NewApiKey & { ownerSubject: string; expiresAt: string } => ({
-  ...newKey({ tenantId }),
+const selfKey = (): NewApiKey & { ownerSubject: string; expiresAt: string } => ({
+  ...newKey({ tenantId: TENANT_A }),
   ownerSubject: OWNER,
   expiresAt: EXPIRES,
 });

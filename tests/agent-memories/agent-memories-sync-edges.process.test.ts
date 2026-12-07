@@ -61,8 +61,8 @@ const only = (): MemoryEntry => {
   return rows[0];
 };
 
-async function importThenDelete(text = A): Promise<string> {
-  const file = note(dir, 'deploy.md', text);
+async function importThenDelete(): Promise<string> {
+  const file = note(dir, 'deploy.md', A);
   await sync();
   const { id } = only();
   unlinkSync(file);

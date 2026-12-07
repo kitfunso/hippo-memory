@@ -2,9 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { openAiChatLlm } from '../../src/infra/openai-chat-llm.js';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { generateDagSummary } from '../../src/domain/consolidate/dag-summary.js';
@@ -24,7 +21,6 @@ const JWT = `eyJ${'h'.repeat(12)}.eyJ${'p'.repeat(12)}.sig`;
 const TEXT = `the deploy key is ${SECRET} for prod, header Bearer ${BEARER}, session ${JWT}`;
 const ENV = ['HIPPO_LLM_RERANKER_URL', 'HIPPO_LLM_RERANKER_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY'];
 let bodies: string[];
-let root: string;
 
 function capture(reply: JsonValue): typeof fetch {
   return async (_url, init) => {
@@ -50,12 +46,10 @@ function expectScrubbed(requests: number): void {
 beforeEach(() => {
   bodies = [];
   for (const k of ENV) vi.stubEnv(k, undefined);
-  root = mkdtempSync(join(tmpdir(), 'hippo-egress-'));
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true });
 });
 
 describe('secret redaction before memory text leaves the box', () => {

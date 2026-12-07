@@ -34,12 +34,7 @@ function captureStderr(): string[] {
   return lines;
 }
 
-function hookTurn(
-  root: string,
-  within: ClaudeHookTurn['recall']['within'],
-  budgetMs = 4000,
-  pause = recallPause(),
-): ClaudeHookTurn {
+function hookTurn(root: string, within: ClaudeHookTurn['recall']['within']): ClaudeHookTurn {
   const stdinText = JSON.stringify({
     session_id: 's-1',
     prompt: 'what does the deploy need first',
@@ -50,7 +45,7 @@ function hookTurn(
     stdinText,
     project: resolveProjectIdentity(dirname(root)),
     scope: null,
-    recall: { on: true, budgetMs, pause, within },
+    recall: { on: true, budgetMs: 4000, pause: recallPause(), within },
     dedupe: false,
   };
 }

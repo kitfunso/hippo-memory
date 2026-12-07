@@ -80,6 +80,10 @@ function triggerSql(db: DatabaseSyncLike, name: string): string {
 }
 
 describe('every trigger refuses exactly the writes its rule names, on a fresh store and on a store migrated from v1', () => {
+  it('has a model for every trigger the catalogue lists, and no model for a trigger it does not', () => {
+    expect([...MODELS.keys()].sort()).toEqual(keys.map((key) => key.slice('trigger:'.length)).sort());
+  });
+
   for (const key of keys) {
     it(key, async () => {
       const name = key.slice('trigger:'.length);

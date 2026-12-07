@@ -94,7 +94,6 @@ interface Lineage {
   /** Audit op prefix and the noun in the supersede trigger's message. */
   readonly kind: string;
   readonly table: string;
-  readonly versioned: boolean;
   save(tenant: string, body: string, rev?: Revision): Promise<View>;
   close(id: number): Promise<View>;
   byId(id: number): Promise<View | null>;
@@ -113,7 +112,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'customer_note',
     table: 'customer_notes',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       note(
         await saveCustomerNote(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -142,7 +140,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'skill',
     table: 'skills',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       skill(
         await cliSave(home, tenant, SKILL, {
@@ -163,7 +160,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'policy',
     table: 'policies',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       policy(
         await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -184,7 +180,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'project_brief',
     table: 'project_briefs',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       brief(
         await saveProjectBrief(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -212,7 +207,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'process',
     table: 'processes',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       proc(
         await cliSave(home, tenant, PROCESS, {
@@ -233,7 +227,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'decision',
     table: 'decisions',
-    versioned: false,
     save: async (tenant, body, rev = {}) =>
       decision(
         await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {

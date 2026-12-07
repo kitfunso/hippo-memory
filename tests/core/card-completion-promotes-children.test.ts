@@ -4,6 +4,7 @@ import type { Card } from '../../src/base/records/card.js';
 import { closeHippoDb, openHippoDb, RequestStores } from '../../src/db/index.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { cardDetailOf } from '../_helpers/card-detail.js';
 
 const TENANT = 'default';
 // SAFETY: node:sqlite has no bundled types; prepare takes SQL text and returns a statement object.
@@ -75,8 +76,28 @@ async function seedFamily(children: number): Promise<Family> {
   return { parent, promotable, others: await Promise.all(otherIds.map(card)) };
 }
 
-// Each case writes a family of up to 100 cards and their dependency rows to a real store, one statement at a time.
+// Each case writes a family of cards and their dependency rows to a real store, one statement at a time.
 describe('completeCard child promotion', () => {
+  it('promotes the unblocked backlog children of a parent, in card_deps order', async () => {
+    const family = await seedFamily(10);
+    const result = await store.cards.complete(TENANT, family.parent, 'success');
+
+    const deps = (await cardDetailOf(root, TENANT, family.parent))?.deps;
+    const inDepsOrder = (deps?.children ?? []).filter((id) => family.promotable.has(id));
+    expect(result?.promotedChildren).toEqual(inDepsOrder);
+    expect(result?.promotedChildren).toHaveLength(family.promotable.size);
+    expect(result?.card.status).toBe('done');
+    for (const id of family.promotable) {
+      expect(await card(id)).toMatchObject({
+        status: 'ready',
+        leaseUntil: null,
+        heartbeatAt: null,
+        assigneeRuntime: null,
+      });
+    }
+    expect(await Promise.all(family.others.map((before) => card(before.id)))).toEqual(family.others);
+  });
+
   it('promotes nothing when the parent is shelved', async () => {
     const family = await seedFamily(10);
     const result = await store.cards.complete(TENANT, family.parent, 'failure');

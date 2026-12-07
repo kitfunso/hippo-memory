@@ -15,7 +15,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let root: string;
-const cli = (tenantId = 'default'): FullContext => apiCtx(root, tenantId, adminActor('cli'));
+const cli = (): FullContext => apiCtx(root, 'default', adminActor('cli'));
 
 beforeEach(() => {
   root = makeRoot('cli-curate-api', { config: { embeddings: { enabled: false } } });

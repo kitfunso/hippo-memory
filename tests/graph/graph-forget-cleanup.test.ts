@@ -18,7 +18,7 @@ const { writeEntry, sqliteStore, objectsAt } = sessionPerTest();
 
 const T = 'default';
 
-function memory(home: string, text: string, pinned = false): MemoryEntry {
+function memory(home: string, text: string): MemoryEntry {
   const m = createMemory(text, {
     baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
     tags: [],
@@ -27,7 +27,7 @@ function memory(home: string, text: string, pinned = false): MemoryEntry {
     source: 'test',
     tenantId: T,
     scope: null,
-    pinned,
+    pinned: false,
   });
   writeEntry(home, m, { actor: 'test' });
   return m;

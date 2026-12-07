@@ -38,12 +38,12 @@ function withDb<T>(fn: (db: DatabaseSyncLike) => T): T {
   }
 }
 
-function snap(task: string, session = 's1') {
-  return { task, summary: `${task} summary`, nextStep: `${task} next`, sessionId: session };
+function snap(task: string) {
+  return { task, summary: `${task} summary`, nextStep: `${task} next`, sessionId: 's1' };
 }
 
-function handoff(summary: string, sessionId = 's1'): Omit<SessionHandoff, 'updatedAt'> {
-  return { version: 1, sessionId, summary };
+function handoff(summary: string): Omit<SessionHandoff, 'updatedAt'> {
+  return { version: 1, sessionId: 's1', summary };
 }
 
 function statusOf(id: number): string {

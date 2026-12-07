@@ -1,5 +1,30 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSERTION, dropFixtures, fixture, replay } from '../_helpers/replay-fixture.js';
+import { formatJson, type DefectRow, type Ledger } from '../../scripts/defects/ledger.mjs';
+import {
+  ASSERTION,
+  FLIP_VALUE,
+  MODULES,
+  OWNER_FILE,
+  OWNER_TEST,
+  REPLAY,
+  dropFixtures,
+  fixture,
+  ledgerText,
+  replay,
+} from '../_helpers/replay-fixture.js';
+
+const OWNER_LINE = OWNER_TEST.split(/\r?\n/)[4] ?? '';
+
+const EDIT_OWNER = `diff --git a/${OWNER_FILE} b/${OWNER_FILE}
+--- a/${OWNER_FILE}
++++ b/${OWNER_FILE}
+@@ -5 +5 @@
+-${OWNER_LINE}
++${OWNER_LINE.replace("'good'", "'bad'")}
+`;
 
 const MODE_ONLY = `diff --git a/src/value.txt b/src/value.txt
 old mode 100644
@@ -14,9 +39,57 @@ it('${ASSERTION}', () => {
 });
 `;
 
+const NO_MATCH = `diff --git a/src/value.txt b/src/value.txt
+--- a/src/value.txt
++++ b/src/value.txt
+@@ -1 +1 @@
+-nothing like the file
++bad
+`;
+
+const TOUCH_OTHER = `diff --git a/src/other.txt b/src/other.txt
+--- a/src/other.txt
++++ b/src/other.txt
+@@ -1 +1 @@
+-a
++b
+`;
+
 afterEach(dropFixtures);
 
 describe('a replay verdict', () => {
+  it('marks a row stuck when the plant leaves the pinned test green', () => {
+    const root = fixture({ patch: TOUCH_OTHER, files: ['src/other.txt'] });
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(1);
+    expect(result?.verdict).toBe('stuck');
+    expect(result?.plant?.result).toBe('PASS');
+    expect(result?.restore).toBeNull();
+    expect(JSON.parse(ledgerText(root)).rows[0]).toMatchObject({ state: 'stuck' });
+  });
+
+  it('reports a pinned test that fails without the pinned text as another failure, never as proof', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], failure: 'to be null' });
+    const { status, report } = replay(root, '--json');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'unpinned' });
+    expect(result?.plant?.detail).toContain("expected 'bad' to be 'good'");
+  });
+
+  it('refuses a patch that edits the owner test, so a plant cannot prove a row with no defect in the product', () => {
+    const root = fixture({ patch: EDIT_OWNER, files: [OWNER_FILE] });
+    const before = ledgerText(root);
+    const { status, report } = replay(root, '--json', '--write');
+    const [result] = report.results;
+    expect(status).toBe(2);
+    expect(result?.verdict).toBe('unproven');
+    expect(result?.plant).toMatchObject({ result: 'SETUP', kind: 'patch' });
+    expect(result?.plant?.detail).toContain('a plant may not change');
+    expect(ledgerText(root)).toBe(before);
+  });
+
   it.skipIf(process.platform === 'win32')('counts a patch that only changes a file mode as applied', () => {
     const root = fixture({
       patch: MODE_ONLY,
@@ -29,5 +102,46 @@ describe('a replay verdict', () => {
     expect(status).toBe(0);
     expect(result?.verdict).toBe('proved');
     expect(result?.plant?.result).toBe('FAIL');
+  });
+});
+
+const markProved = (root: string): void => {
+  const file = join(root, 'tests/property/defect-ledger.json');
+  const ledger: Ledger = JSON.parse(readFileSync(file, 'utf8'));
+  const row: DefectRow = {
+    id: 'D-9001',
+    behaviour: 'the value is not good',
+    sources: ['abc1234'],
+    state: 'proved',
+    test: OWNER_FILE,
+    plant: 'tests/property/plants/D-9001.patch',
+  };
+  writeFileSync(file, formatJson({ ...ledger, rows: [row] }));
+};
+
+const replayAll = (root: string, ...flags: string[]) =>
+  spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', MODULES, ...flags], { encoding: 'utf8' });
+
+describe('replay --check-patches', () => {
+  it('fails a patch that the tree no longer fits, with its name, the git apply error and a Fix line', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    markProved(root);
+    writeFileSync(join(root, 'src/value.txt'), 'better\n');
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('PATCH ERROR tests/property/plants/D-9001.patch');
+    expect(done.stderr).toContain('git apply --check failed');
+    expect(done.stderr).toContain('patch does not apply');
+    expect(done.stderr).toMatch(
+      /^Fix: refresh tests\/property\/plants\/D-9001\.patch .*node scripts\/defects\/replay\.mjs D-9001/m,
+    );
+    expect(done.stderr).toContain('1 of 1 proved plant patches do not apply');
+  });
+
+  it('leaves a row that is not proved alone, and fails when no row is proved, so it never passes on zero', () => {
+    const root = fixture({ patch: NO_MATCH, files: ['src/value.txt'] });
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(2);
+    expect(done.stderr).toContain('no proved plant to check');
   });
 });
