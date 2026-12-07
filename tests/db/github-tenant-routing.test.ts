@@ -5,6 +5,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { envTenant } from '../../src/base/util/env.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 // The webhook root's fallback, read at each call so a stubbed HIPPO_TENANT applies.
 const fallback = (allowUnknown = false): RouteFallback => ({
@@ -234,6 +235,38 @@ describe('resolveTenant', () => {
       const warned = stderr.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('two tenants registered'));
       expect(warned).toHaveLength(1);
       expect(warned[0]).toContain('repo=shared/tool tenants=tenant-alpha,tenant-zulu');
+    } finally {
+      stderr.mockRestore();
+      closeHippoDb(db);
+    }
+  });
+
+  it('routes a repository event with no installation id to the one tenant that registered it, and to none when two or more did', async () => {
+    const repos = ['octo/widget', 'octo/gadget', 'shared/tool'];
+    const tenants = ['tenant-alpha', 'tenant-beta', 'tenant-zulu'];
+    const db = openHippoDb(root);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const shared = both(int(0, 2), int(1, 2));
+      const extra = arr(both(pick(repos), pick(tenants)), 0, 5);
+      await forAll(155, 8, both(shared, extra), async ([[first, step], more]) => {
+        db.exec('DELETE FROM github_repositories');
+        const rows = [['shared/tool', tenants[first]!], ['shared/tool', tenants[(first + step) % 3]!], ...more];
+        for (const [repo, tenant] of rows) {
+          db.prepare(`INSERT OR IGNORE INTO github_repositories VALUES (?, ?, ?)`).run(repo, tenant, '2026-01-01');
+        }
+        const routed = await Promise.all(
+          [...new Set(rows.map(([repo]) => repo))].map(async (repo) => {
+            const owners = new Set(rows.filter(([name]) => name === repo).map(([, tenant]) => tenant));
+            const query = { connector: 'github', installationId: null, repoFullName: repo } as const;
+            const got = await resolveTenant(sqliteStore(root), query, fallback());
+            return got === (owners.size === 1 ? [...owners][0] : null);
+          }),
+        );
+        expect(routed.every(Boolean) ? 'one owner or no route' : 'a shared repository was routed').toBe(
+          'one owner or no route',
+        );
+      });
     } finally {
       stderr.mockRestore();
       closeHippoDb(db);

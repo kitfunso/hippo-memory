@@ -6,7 +6,7 @@ import { rmSync } from 'node:fs';
 import { reject } from '../../src/api/index.js';
 import { RawAppendOnlyError } from '../../src/base/errors/raw-append-only.js';
 import { CHURN_STALE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
-import type { AuditEvent, ScopeReader } from '../../src/entry/store-kit.js';
+import { entryAfterOutcome, type AuditEvent, type ScopeReader } from '../../src/entry/store-kit.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
   outcomeOf,
@@ -21,7 +21,9 @@ import {
 } from '../_helpers/store-conformance.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { arr, both, forAll, pick } from '../_helpers/property.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { makeRoot } from '../_helpers/make-root.js';
 
 const NOW = '2026-03-01T12:00:05.000Z';
 const ALICE = 'personal:private:alice';
@@ -302,6 +304,39 @@ describe('EntryWrites.applyOutcome', () => {
     const tagsAt = (i: number) => (side.outcomes[i] as { value: Row[] }).value[0]?.tags;
     expect([tagsAt(1), tagsAt(3)]).toEqual([[CHURN_STALE_TAG, 'build'], ['build']]);
     expect(added(side).filter((r) => r.op === 'summary_marked_dirty')).toEqual([dirtied(summary)]);
+  });
+
+  it('scores an outcome as the store kit scores it for an add-on store, under any loss-aversion ratio', async () => {
+    const root = makeRoot('outcome-ratio');
+    const rules = both(pick([1.5, 2, 3]), pick([true, false]));
+    await forAll(
+      159,
+      6,
+      both(rules, both(pick([1, 2, 3]), int(20, 60))),
+      async ([[ratio, good], [halfLifeDays, days]]) => {
+        const store = sqliteStore(root, { lossAversionRatio: ratio });
+        const at = new Date(Date.parse(NOW) - days * 86_400_000).toISOString();
+        const entry = { ...fresh(`a wrong turn ${days}`), emotionalValence: 'negative' as const, halfLifeDays };
+        try {
+          await store.entryWrites.writeEntry({ entry: { ...entry, created: at, lastRetrieved: at }, actor: ACTOR });
+          const [before] = await store.entriesByIds([entry.id], TENANT_A);
+          await store.entryWrites.applyOutcome({
+            tenantId: TENANT_A,
+            actor: ACTOR,
+            ownScope: null,
+            ...ADMIN,
+            ids: [entry.id],
+            good,
+          });
+          const [after] = await store.entriesByIds([entry.id], TENANT_A);
+          const kit = before && entryAfterOutcome(before, good, { lossAversionRatio: ratio, now: new Date(NOW) });
+          const same = kit !== undefined && after !== undefined && Math.abs(after.strength - kit.strength) < 1e-12;
+          expect(same ? 'scored as the kit scores' : 'scored by another rule').toBe('scored as the kit scores');
+        } finally {
+          await store.close();
+        }
+      },
+    );
   });
 });
 

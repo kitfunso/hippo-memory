@@ -31,6 +31,7 @@ import { localIndex } from '../_helpers/cli-stores.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { portOnlySide } from '../_helpers/port-only-store.js';
 import { copyTree } from '../_helpers/copy-tree.js';
@@ -295,6 +296,18 @@ describe('embedAll with a store', () => {
       // unlink removes the link alone, never the folder it points at.
       unlinkSync(link);
     }
+  });
+
+  it('gives every store on one folder one index key and stores on two folders two keys, however many are open', async () => {
+    const folders = [makeRoot('embed-key-a'), makeRoot('embed-key-b')];
+    const spell = (folder: string, trailing: boolean): string => (trailing ? join(folder, '.') : folder);
+    await forAll(163, 8, arr(both(int(0, 1), pick([false, true])), 3, 5), async (opened) => {
+      const keys = await Promise.all(
+        opened.map(([i, trailing]) => sqliteStore(spell(folders[i]!, trailing)).vectorWrites.indexKey()),
+      );
+      const shared = opened.every(([i], a) => opened.every(([j], b) => (keys[a] === keys[b]) === (i === j)));
+      expect(shared ? 'one key per folder' : 'a folder has two keys').toBe('one key per folder');
+    });
   });
 
   it('stops with an error, keeping the other index, when another process rebuilds under its own model mid-run', async () => {
