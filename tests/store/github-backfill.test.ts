@@ -14,6 +14,7 @@ import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { backfillRepo } from '../../src/surface/connectors/github/backfill.js';
+import { ingestEvent, type IngestEvent } from '../../src/surface/connectors/github/ingest.js';
 import {
   GitHubFetchError,
   realGitHubFetcher,
@@ -26,6 +27,7 @@ import { githubSiteFromEnv } from '../../src/surface/connectors/github/webhook.j
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const { apiCtx } = sessionPerTest();
 
@@ -284,6 +286,66 @@ describe('backfillRepo', () => {
 
     const entries = loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:github'));
     expect(entries).toHaveLength(3);
+  });
+
+  it('a revision delivered by backfill and by webhook, in any order and any number of times, is stored once', async () => {
+    const repository = { full_name: REPO, private: false, owner: { login: 'acme' }, name: 'demo' };
+    const kinds = ['issue', 'issue_comment', 'review_comment'] as const;
+    const paths = ['backfill', 'webhook'] as const;
+    let run = 0;
+    await forAll(
+      114,
+      8,
+      both(pick(kinds), both(int(0, 59), arr(pick(paths), 1, 3))),
+      async ([kind, [minute, drawn]]) => {
+        const n = 500 + run++;
+        const at = `2026-05-04T10:${String(minute).padStart(2, '0')}:00Z`;
+        const deliveries = [...drawn, drawn[0] === 'backfill' ? 'webhook' : 'backfill'];
+        const sender = { login: 'alice', id: 1 };
+        const comment = { id: n, body: `comment ${n}`, user: sender, author_association: 'MEMBER', updated_at: at };
+        const issue = {
+          number: n,
+          title: `issue ${n}`,
+          body: `body for ${n}`,
+          user: sender,
+          author_association: 'MEMBER',
+        };
+        const issuePayload = { action: 'opened' as const, issue: { ...issue, updated_at: at }, repository, sender };
+        const commentPayload = { action: 'created' as const, issue: { number: n }, comment, repository, sender };
+        const reviewPayload = { action: 'created' as const, pull_request: { number: n }, comment, repository, sender };
+        const [plan, event, ref]: [FakePlan, IngestEvent, string] =
+          kind === 'issue'
+            ? [
+                { issues: [{ items: [issueItem(n, at)], next: null, rateLimit: NO_RATE }] },
+                { eventName: 'issues', payload: issuePayload },
+                `github://${REPO}/issue/${n}`,
+              ]
+            : kind === 'issue_comment'
+              ? [
+                  { issueComments: [{ items: [issueCommentItem(n, n, at)], next: null, rateLimit: NO_RATE }] },
+                  { eventName: 'issue_comment', payload: commentPayload },
+                  `github://${REPO}/issue/${n}/comment/${n}`,
+                ]
+              : [
+                  { prReviewComments: [{ items: [prReviewCommentItem(n, n, at)], next: null, rateLimit: NO_RATE }] },
+                  { eventName: 'pull_request_review_comment', payload: reviewPayload },
+                  `github://${REPO}/pull/${n}/review_comment/${n}`,
+                ];
+        for (const [i, path] of deliveries.entries()) {
+          if (path === 'backfill') {
+            await backfillRepo(ctx(root), {
+              repoFullName: REPO,
+              fetcher: makeFakeFetcher(plan),
+              tokenSource: staticTokenSource('t'),
+            });
+          } else {
+            await ingestEvent(ctx(root), { event, rawBody: JSON.stringify(event.payload), deliveryId: `wh-${n}-${i}` });
+          }
+        }
+        const rows = loadAllEntries(root, TENANT).filter((e) => e.kind === 'raw' && e.artifactRef === ref).length;
+        expect(rows === 1 ? 'stored once' : 'not stored once').toBe('stored once');
+      },
+    );
   });
 
   it('3. /issues PRs are skipped', async () => {

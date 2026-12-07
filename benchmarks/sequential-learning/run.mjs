@@ -355,10 +355,6 @@ function trapHitRate(results) {
  * last N traps; early/mid re-split to "first ceil((total-N)/2)" / "remainder"
  * so the three slices stay disjoint and exhaustive.
  *
- * Post-review P2-2 -- `tests/core/agent-eval.test.ts` defines a local namesake
- * `hitRateByPhase`. If you import this module function from elsewhere, alias
- * to avoid shadowing the local in that test file.
- *
  * @param {Array<{trapCategory: string|null, trapHit: boolean}>} results
  * @param {number|null} [restrictLateTo=null] - Optional override for late slice size.
  * @returns {{early: number, mid: number, late: number}}

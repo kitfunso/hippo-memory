@@ -12,6 +12,7 @@ import { testReach } from '../_helpers/api-ctx.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const { sqliteStore, apiCtx } = sessionPerTest();
 
@@ -128,6 +129,62 @@ describe('mcp tenant + client-key isolation', () => {
     // applied yet on its key).
     const aOutcome = await callTool(4, 'hippo_outcome', { good: true }, ctxA);
     expect(extractText(aOutcome)).toMatch(/Applied positive outcome to 1 memories/);
+  });
+
+  it('an outcome with no ids lands only on the memories its own client was last shown, whatever other clients recalled', async () => {
+    let run = 0;
+    await forAll(120, 5, both(arr(pick([true, false]), 2, 3), int(0, 2)), async ([recalls, turn]) => {
+      const n = run++;
+      const clients = recalls.map((recalled, i) => ({
+        recalled,
+        key: `http:token${n}-${i}:10.0.0.${i}`,
+        word: `zq${n}x${i}`,
+      }));
+      const ids: string[] = [];
+      for (const c of clients) {
+        ids.push(
+          (
+            await apiRemember(apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' }), {
+              content: `client canary ${c.word}`,
+            })
+          ).id,
+        );
+      }
+      const as = (key: string) => ({
+        hippoRoot: home,
+        tenantId: 'alpha',
+        actor: 'mcp',
+        role: 'admin' as const,
+        hostAdmin: true as const,
+        clientKey: key,
+        store: sqliteStore(home),
+        config: loadConfig(home),
+        infra: testInfra(),
+        callers,
+      });
+      const counts = async (field: 'retrievalCount' | 'outcomePositive') => {
+        const rows = new Map((await sqliteStore(home).entriesByIds(ids, 'alpha')).map((e) => [e.id, e[field]]));
+        return ids.map((id) => rows.get(id) ?? 0);
+      };
+      const raised = (before: number[], after: number[]) => ids.filter((_, j) => after[j]! > before[j]!).join(',');
+      const order = clients.map((_, i) => (i + turn) % clients.length);
+      const shown = clients.map(() => '');
+      for (const i of order) {
+        if (!clients[i]!.recalled) continue;
+        const before = await counts('retrievalCount');
+        await callTool(1, 'hippo_recall', { query: clients[i]!.word, budget: 1500 }, as(clients[i]!.key));
+        shown[i] = raised(before, await counts('retrievalCount'));
+      }
+      let crossed = false;
+      for (const i of [...order].reverse()) {
+        const before = await counts('outcomePositive');
+        await callTool(2, 'hippo_outcome', { good: true }, as(clients[i]!.key));
+        if (raised(before, await counts('outcomePositive')) !== shown[i]) crossed = true;
+      }
+      expect(crossed ? 'an outcome hit another client' : 'each outcome hit its own recall').toBe(
+        'each outcome hit its own recall',
+      );
+    });
   });
 
   // ---- Test 2: MCP recall produces audit_log with actor='mcp' ---------------

@@ -13,7 +13,17 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { openHippoDb, closeHippoDb, getMeta, setMeta } from '../../src/db/index.js';
+import {
+  openHippoDb,
+  openHippoDbReadOnly,
+  closeHippoDb,
+  getHippoDbPath,
+  getMeta,
+  setMeta,
+  IncompatibleBinaryError,
+  type DatabaseSyncLike,
+} from '../../src/db/index.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 import { compareSemver, PACKAGE_VERSION } from '../../src/base/util/version.js';
 import { handleCommentDeleted } from '../../src/surface/connectors/github/deletion.js';
 import { backfillRepo } from '../../src/surface/connectors/github/backfill.js';
@@ -26,9 +36,59 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { LATEST_SCHEMA_VERSION_STR } from '../_helpers/schema-version.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 function ctx(home: string): FullContext {
   return apiCtx(home, 'default', { subject: 'test', role: 'admin' });
+}
+
+const NO_RATE = { sleepSeconds: 0, reason: 'none' } as const;
+
+function issueAt(number: number, minute: number, pullRequest: boolean) {
+  const item = {
+    number,
+    title: `item ${number}`,
+    body: `body ${number}`,
+    user: { login: 'a', id: 1 },
+    author_association: 'MEMBER',
+    updated_at: `2026-05-04T10:${String(minute).padStart(2, '0')}:00Z`,
+  };
+  return pullRequest ? { ...item, pull_request: {} } : item;
+}
+
+function issuesInPages(items: readonly ReturnType<typeof issueAt>[], pageSize: number, repo: string): GitHubFetcher {
+  return async ({ url }) => {
+    if (!url.includes('/issues?')) return { items: [], next: null, rateLimit: NO_RATE } satisfies GitHubBackfillPage;
+    const page = Number(new URL(url).searchParams.get('page') ?? '0');
+    const end = (page + 1) * pageSize;
+    const next = end < items.length ? `https://api.github.com/repos/${repo}/issues?page=${page + 1}` : null;
+    return { items: items.slice(page * pageSize, end), next, rateLimit: NO_RATE } satisfies GitHubBackfillPage;
+  };
+}
+
+function withDb<T>(home: string, use: (db: DatabaseSyncLike) => T): T {
+  const db = openHippoDb(home);
+  try {
+    return use(db);
+  } finally {
+    closeHippoDb(db);
+  }
+}
+
+function issuesHwm(db: DatabaseSyncLike, repo: string): string | null {
+  // SAFETY: `SELECT issues_hwm` names exactly this one nullable text column.
+  const row = db
+    .prepare(`SELECT issues_hwm FROM github_cursors WHERE tenant_id=? AND repo_full_name=?`)
+    .get('default', repo) as { issues_hwm: string | null } | undefined;
+  return row?.issues_hwm ?? null;
+}
+
+function liveRawCount(db: DatabaseSyncLike, artifactRef: string): number {
+  // SAFETY: `SELECT COUNT(*) AS c` names exactly this one integer column.
+  const row = db.prepare(`SELECT COUNT(*) AS c FROM memories WHERE artifact_ref=? AND kind='raw'`).get(artifactRef) as {
+    c: number;
+  };
+  return Number(row.c);
 }
 
 describe('rollback guard', () => {
@@ -49,7 +109,7 @@ describe('rollback guard', () => {
     closeHippoDb(db2);
 
     // Now the next open should refuse: this binary is 1.3.1 < 99.0.0.
-    expect(() => openHippoDb(home)).toThrow(/requires hippo-memory >= 99\.0\.0/);
+    expect(() => closeHippoDb(openHippoDb(home))).toThrow(/requires hippo-memory >= 99\.0\.0/);
   });
 
   it('opens normally when min_compatible_binary <= this binary version', () => {
@@ -83,6 +143,48 @@ describe('rollback guard', () => {
     } finally {
       closeHippoDb(db3);
     }
+  });
+
+  it('refuses every open of a store stamped for a newer binary and opens one stamped for this binary or older', async () => {
+    const [major, minor, patch] = PACKAGE_VERSION.split('.').map(Number);
+    const minimums = [
+      '99.0.0',
+      `${major! + 1}.0.0`,
+      `${major}.${minor! + 1}.0`,
+      `${major}.${minor}.${patch! + 1}`,
+      PACKAGE_VERSION,
+      '1.2.1',
+      '0.0.1',
+    ];
+    const opens = [(dir: string) => closeHippoDb(openHippoDb(dir)), (dir: string) => openHippoDbReadOnly(dir).close()];
+    await forAll(112, 12, both(pick(minimums), both(int(0, 1), int(1, 2))), ([minimum, [route, times]]) => {
+      const stamp = new DatabaseSync(getHippoDbPath(home));
+      stamp
+        .prepare(
+          `INSERT INTO meta(key, value) VALUES ('min_compatible_binary', ?) ` +
+            `ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        )
+        .run(minimum);
+      stamp.close();
+      let refused = 0;
+      for (let i = 0; i < times; i++) {
+        try {
+          opens[route]!(home);
+        } catch (err) {
+          if (!(err instanceof IncompatibleBinaryError)) throw err;
+          refused++;
+        }
+      }
+      const newer = compareSemver(minimum, PACKAGE_VERSION) > 0;
+      const outcome = newer
+        ? refused === times
+          ? 'refused'
+          : 'opened a store for a newer binary'
+        : refused === 0
+          ? 'opened'
+          : 'refused a minimum it meets';
+      expect(outcome).toBe(newer ? 'refused' : 'opened');
+    });
   });
 
   it('compareSemver handles standard cases', () => {
@@ -224,6 +326,59 @@ describe('deletion atomicity', () => {
     expect(r2.status).toBe('duplicate');
     expect(r2.archivedCount).toBe(0);
   });
+
+  it('archives every row of an edit history or none, so a retry after a failed archive still archives them all', async () => {
+    let run = 0;
+    await forAll(113, 8, both(int(2, 5), int(0, 99)), async ([rows, at]) => {
+      const n = run++;
+      const ref = `github://acme/secret-repo/issue/${n}/comment/${n}`;
+      const ids = Array.from({ length: rows }, (_, i) => `mem-r${n}-e${i}`);
+      for (const id of ids) {
+        const e = createMemory(`secret body ${id}`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          kind: 'raw',
+          scope: 'github:private:acme/secret-repo',
+          owner: 'user:github:alice',
+          artifactRef: ref,
+          tags: ['source:github'],
+          tenantId: 'default',
+        });
+        writeEntry(home, { ...e, id });
+      }
+      const fault = ids[at % (rows + 1)];
+      if (fault !== undefined) {
+        withDb(home, (db) =>
+          db.exec(
+            `CREATE TRIGGER archive_fault BEFORE INSERT ON raw_archive WHEN NEW.memory_id = '${fault}' ` +
+              `BEGIN SELECT RAISE(ABORT, 'planted archive fault'); END`,
+          ),
+        );
+      }
+      const input = {
+        artifactRef: ref,
+        idempotencyKey: `fault-key-${n}`,
+        deliveryId: `d-${n}`,
+        eventName: 'issue_comment',
+      };
+      let first = 'done';
+      try {
+        await handleCommentDeleted(ctx(home), input);
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.includes('planted archive fault')) throw err;
+        first = 'failed';
+      }
+      const afterFirst = withDb(home, (db) => {
+        db.exec(`DROP TRIGGER IF EXISTS archive_fault`);
+        return liveRawCount(db, ref);
+      });
+      await handleCommentDeleted(ctx(home), { ...input, deliveryId: `d-${n}-retry` });
+      const afterRetry = withDb(home, (db) => liveRawCount(db, ref));
+      const allOrNone = first === 'done' ? afterFirst === 0 : afterFirst === rows;
+      const outcome = allOrNone && afterRetry === 0 ? 'all or none, then all' : 'a partial archive left rows behind';
+      expect(outcome).toBe('all or none, then all');
+    });
+  });
 });
 
 describe('backfill HWM stays put on capped streams', () => {
@@ -291,6 +446,37 @@ describe('backfill HWM stays put on capped streams', () => {
       closeHippoDb(db);
     }
   });
+
+  it('a run the cap stops leaves issues_hwm where it was, and a run that reads every page sets it to the newest item', async () => {
+    let run = 0;
+    const caps = [undefined, 1, 2, 3, 4, 5, 6];
+    await forAll(
+      116,
+      10,
+      both(arr(int(0, 59), 1, 5), both(pick(caps), pick([1, 2, 5]))),
+      async ([minutes, [cap, pageSize]]) => {
+        const repo = `acme/capped-${run++}`;
+        const items = minutes.map((minute, i) => issueAt(i + 1, minute, false));
+        await backfillRepo(ctx(home), {
+          repoFullName: repo,
+          fetcher: issuesInPages(items, pageSize, repo),
+          tokenSource: staticTokenSource('fake-token'),
+          maxPerStream: cap,
+        });
+        const capped = cap !== undefined && items.length >= cap;
+        const newest =
+          items
+            .map((item) => item.updated_at)
+            .sort()
+            .at(-1) ?? null;
+        const hwm = withDb(home, (db) => issuesHwm(db, repo));
+        const outcome = (capped ? hwm === null : hwm === newest)
+          ? 'hwm follows the drain'
+          : 'hwm moved on a capped run';
+        expect(outcome).toBe('hwm follows the drain');
+      },
+    );
+  });
 });
 
 describe('backfill issues_hwm advances past skipped PRs', () => {
@@ -356,5 +542,28 @@ describe('backfill issues_hwm advances past skipped PRs', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('issues_hwm after a full run is the newest updated_at of every item the stream returned, pull requests included', async () => {
+    let run = 0;
+    await forAll(117, 10, arr(both(pick([true, false]), int(0, 59)), 1, 5), async (mix) => {
+      const repo = `acme/mixed-${run++}`;
+      const items = mix.map(([pullRequest, minute], i) => issueAt(i + 1, minute, pullRequest));
+      await backfillRepo(ctx(home), {
+        repoFullName: repo,
+        fetcher: issuesInPages(items, 100, repo),
+        tokenSource: staticTokenSource('fake-token'),
+      });
+      const newest =
+        items
+          .map((item) => item.updated_at)
+          .sort()
+          .at(-1) ?? null;
+      const outcome =
+        withDb(home, (db) => issuesHwm(db, repo)) === newest
+          ? 'hwm past every item'
+          : 'hwm stopped short of a skipped item';
+      expect(outcome).toBe('hwm past every item');
+    });
   });
 });
