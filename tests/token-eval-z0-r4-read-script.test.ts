@@ -16,7 +16,7 @@ const win = process.platform === 'win32';
 const MS = 120_000;
 const CHECKOUT = path.resolve(__dirname, '..').replace(/\\/g, '/');
 const SCRIPT = `${CHECKOUT}/scripts/token-eval/r4-launch/s4-read.sh`;
-const USAGE = 'usage: s4-read.sh <checkout> <root> [--unblind]';
+const USAGE = 'usage: s4-read.sh <checkout> <root> --regraded [--unblind]';
 const COMMIT = 'z0 r4: grading and drop list for the read';
 
 interface Run { readonly code: number | null; readonly out: string; readonly last: string }
@@ -37,7 +37,7 @@ function exec(args: readonly string[], cwd: string = os.tmpdir(), script: string
     child.on('close', (code) => resolve({ code, out, last: out.trimEnd().split('\n').at(-1) ?? '' }));
   });
 }
-const call = (root: string, ...extra: string[]): Promise<Run> => exec([CHECKOUT, root, ...extra], path.dirname(root));
+const call = (root: string, ...extra: string[]): Promise<Run> => exec([CHECKOUT, root, '--regraded', ...extra], path.dirname(root));
 
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
 const put = (file: string, text: string): void => {
@@ -287,7 +287,7 @@ describe.skipIf(!win)('s4-read.sh: a units file that cannot be sourced', () => {
     ['returns 3', 'return 3\n', 3],
   ])('exits 1 naming the file when it %s', async (_name, units, rc) => {
     const dir = lone(units);
-    const run = await exec([CHECKOUT, `${dir}/root`], dir, `${dir}/s4-read.sh`);
+    const run = await exec([CHECKOUT, `${dir}/root`, '--regraded'], dir, `${dir}/s4-read.sh`);
     expect(run).toMatchObject({ code: 1, last: `READ FAILED: source exit ${rc}: ${dir}/s4-units.sh` });
   }, MS);
 });
@@ -319,7 +319,7 @@ describe.skipIf(!win)('s4-read.sh: inputs and arguments, refused before any comm
   it('refuses a root with a trailing slash, with backslashes or relative, naming the form it needs', async () => {
     const root = readRoot();
     const given = [`${root}/`, root.replace(/\//g, '\\'), path.basename(root)];
-    for (const arg of given) expect(await exec([CHECKOUT, arg], path.dirname(root))).toMatchObject({ code: 1, out: `READ: root ${arg} must be written as ${root}\n` });
+    for (const arg of given) expect(await exec([CHECKOUT, arg, '--regraded'], path.dirname(root))).toMatchObject({ code: 1, out: `READ: root ${arg} must be written as ${root}\n` });
     expect(fs.existsSync(`${root}/read`)).toBe(false);
   }, MS);
 
