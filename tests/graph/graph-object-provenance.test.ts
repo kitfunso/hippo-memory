@@ -513,9 +513,18 @@ describe('graph provenance is anchored to the first-class object, not its memory
     try {
       const seeder = new Seeder(db);
       for (const [type, table] of Object.entries(OBJECT_TABLES)) {
-        const rows = [[T, 'active'], [T, 'superseded'], [T, 'closed'], ['other', 'active']];
+        const rows = [
+          [T, 'active'],
+          [T, 'superseded'],
+          [T, 'closed'],
+          ['other', 'active'],
+        ];
         for (const [tenantId, status] of rows) {
-          const given = new Map([['tenant_id', tenantId!], ['status', status!], ['memory_id', null]]);
+          const given = new Map([
+            ['tenant_id', tenantId!],
+            ['status', status!],
+            ['memory_id', null],
+          ]);
           const row = seeder.row(table, given);
           cases.push([type, Number(row.get('id')), tenantId === T && status !== 'closed']);
         }
