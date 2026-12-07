@@ -338,32 +338,6 @@ describe('contextGet prompt recall (api-level)', () => {
     expect(new Set(ids(result))).toEqual(new Set(rows.map((r) => r.id)));
   });
 
-  it('reads the task state once for the two context calls of one hook turn', async () => {
-    enablePromptRecall(local);
-    seed(local, 'the postgres migration script needs a rollback plan before deploy', { pinned: true });
-    let reads = 0;
-    const counted: FullContext = {
-      ...ctx,
-      store: {
-        ...ctx.store,
-        continuity: (...args: Parameters<typeof ctx.store.continuity>) => {
-          reads++;
-          return ctx.store.continuity(...args);
-        },
-      },
-    };
-    const pinsOpts: ContextOptions = { pinnedOnly: true, currentProject: PROJECT };
-    const recallOpts: ContextOptions = { ...pinsOpts, prompt: 'postgres migration rollback plan' };
-    const alone = [await contextGet(ctx, pinsOpts), await contextGet(ctx, recallOpts)];
-    const sharedTaskState = {};
-    const shared = await Promise.all([
-      contextGet(counted, { ...pinsOpts, sharedTaskState }),
-      contextGet(counted, { ...recallOpts, sharedTaskState }),
-    ]);
-
-    expect({ reads, ids: shared.map(ids) }).toEqual({ reads: 1, ids: alone.map(ids) });
-  });
-
   it('never admits a superseded, secret-flagged, cross-project, or pinned row as prompt-recall', async () => {
     enablePromptRecall(local);
     const superseded = seed(local, 'the superseded database indexing plan for the migration', {

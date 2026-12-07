@@ -1,7 +1,6 @@
 // Which rows a context call loads.
 import { isRecallOnly, type MemoryEntry } from '../../base/memory/entry.js';
 import type {
-  AmbientCandidates,
   AmbientLoadResult,
   ContextCandidateFilter,
   AmbientRecallRequest,
@@ -14,14 +13,12 @@ import { projectNames } from '../../base/scope/project-identity.js';
 import {
   ambientAdmits,
   ambientEnvelopeAdmits,
-  isHandoffDigest,
   type AmbientAdmission,
 } from '../../base/scope/read-admission.js';
 import type { ContextOptions } from './context-types.js';
 import type { Context } from '../types.js';
 import { NO_QUERY, globalSource, type ContextPlan, type ContextSource } from './context-plan.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { earlyRead, type EarlyRead } from '../../base/util/early-read.js';
 
 /** The ambient admit rules. */
 export interface ContextAdmission {
@@ -89,81 +86,44 @@ interface LoadAmbientEntriesOptions {
   readonly onRefused?: (refusal: AmbientRefusal) => void;
 }
 
-type AmbientRead =
-  | { readonly kind: 'rows'; readonly rows: readonly MemoryEntry[] }
-  | { readonly kind: 'ambient'; readonly loaded: AmbientCandidates };
-
-type PinnedAmbientRequest = Pick<LoadAmbientEntriesOptions, 'recent' | 'admission' | 'recall'>;
-
-async function readPinnedAmbient(
+// The pinned-only branch needs pins and recent-N candidates, not the corpus.
+async function loadAmbientEntries(
   source: ContextSource,
   tenantId: string,
-  { recent, admission, recall }: PinnedAmbientRequest,
-): Promise<AmbientRead> {
+  options: LoadAmbientEntriesOptions,
+): Promise<AmbientLoadResult> {
+  const { pinnedOnly, recent, admit, recheck, admission, window, recall, onRefused } = options;
+  const ownTenant = (e: MemoryEntry): boolean => e.tenantId === tenantId;
+  if (!pinnedOnly) {
+    const rows =
+      'query' in window
+        ? await source.store.searchRecallEntries(window.query, {
+            limit: DEFAULT_SEARCH_CANDIDATE_LIMIT,
+            tenantId,
+            requestedScope: window.exactScope,
+            explicitScopeMode: 'exact',
+            includeSuperseded: false,
+            originProjects: window.project,
+            ownScope: window.ownScope,
+          })
+        : await source.reads.contextCandidates(tenantId, window);
+    // SHORTCUT: a search filters notes after its limit, so a query matching 200 notes returns fewer rows or none;
+    // push it into the search SQL if a store gets there.
+    return {
+      entries: rows.filter((e) => ownTenant(e) && admit(e) && (e.pinned || !isRecallOnly(e))),
+    };
+  }
+  // The store applies the quality floor too, or its recent-N load stops short of a store whose
+  // newest rows are junk.
   const loaded = await source.reads.ambientCandidates(tenantId, {
     recentNeeded: recent.needed,
     admit: admission,
     recall,
     origins: recent.origins,
   });
-  return { kind: 'ambient', loaded };
-}
-
-async function readAmbient(
-  source: ContextSource,
-  tenantId: string,
-  options: LoadAmbientEntriesOptions,
-): Promise<AmbientRead> {
-  const { window } = options;
-  if (options.pinnedOnly) return readPinnedAmbient(source, tenantId, options);
-  const rows =
-    'query' in window
-      ? await source.store.searchRecallEntries(window.query, {
-          limit: DEFAULT_SEARCH_CANDIDATE_LIMIT,
-          tenantId,
-          requestedScope: window.exactScope,
-          explicitScopeMode: 'exact',
-          includeSuperseded: false,
-          originProjects: window.project,
-          ownScope: window.ownScope,
-        })
-      : await source.reads.contextCandidates(tenantId, window);
-  return { kind: 'rows', rows };
-}
-
-function withoutHandoffDigest(read: AmbientRead, rule: AmbientAdmission): AmbientRead {
-  if (read.kind === 'rows') return read;
-  const { loaded } = read;
-  const digest = (e: MemoryEntry): boolean => isHandoffDigest(e, rule);
-  const digests = loaded.entries.filter(digest);
-  if (digests.length === 0) return read;
-  const seen = new Set(loaded.refused.filter((r) => r.reason === 'admission').map((r) => r.id));
-  const refused: AmbientRefusal[] = digests
-    .filter((e) => !seen.has(e.id))
-    .map((e) => ({ id: e.id, reason: 'admission' }));
-  const next: AmbientCandidates = {
-    ...loaded,
-    entries: loaded.entries.filter((e) => !digest(e)),
-    refused: [...loaded.refused, ...refused],
-  };
-  return { kind: 'ambient', loaded: next };
-}
-
-function keptAmbient(
-  read: AmbientRead,
-  tenantId: string,
-  { admit, recheck, onRefused }: LoadAmbientEntriesOptions,
-): AmbientLoadResult {
-  const ownTenant = (e: MemoryEntry): boolean => e.tenantId === tenantId;
-  if (read.kind === 'rows') {
-    // SHORTCUT: a search filters notes after its limit, so a query matching 200 notes returns fewer rows or none;
-    // push it into the search SQL if a store gets there.
-    return {
-      entries: read.rows.filter((e) => ownTenant(e) && admit(e) && (e.pinned || !isRecallOnly(e))),
-    };
-  }
-  const { loaded } = read;
   if (onRefused) for (const refusal of loaded.refused) onRefused(refusal);
+  // Pins and recent rows reach core only through the store's own call to admit, so core applies it
+  // again with the tenant.
   const entries = loaded.entries.filter((e) => ownTenant(e) && recheck(e));
   return loaded.recall ? { entries, recall: loaded.recall.filter(ownTenant) } : { entries };
 }
@@ -209,33 +169,14 @@ interface LoadPoolsOptions {
   readonly admission: ContextAdmission;
   readonly recallRequest: AmbientRecallRequest | undefined;
   readonly left: number;
-  readonly earlyGlobal?: EarlyRead<AmbientRead>;
-}
-
-function recentRequest(plan: ContextPlan): RecentRequest {
-  return { needed: plan.includeRecent, origins: recentOrigins(plan) };
-}
-
-export function earlyGlobalRead(
-  ctx: Context,
-  opts: ContextOptions,
-  plan: ContextPlan,
-  recall: AmbientRecallRequest | undefined,
-): EarlyRead<AmbientRead> | undefined {
-  const early =
-    plan.pinnedOnly && plan.includeRecent < 1 && plan.hasGlobal && !plan.primaryIsGlobal;
-  if (!early) return undefined;
-  const { rule } = ambientAdmission(opts, plan, null);
-  const request = { recent: recentRequest(plan), admission: rule, recall };
-  return earlyRead(readPinnedAmbient(globalSource(ctx), ctx.tenantId, request));
 }
 
 export async function loadPools(
   ctx: Context,
-  { plan, admission, recallRequest, left, earlyGlobal }: LoadPoolsOptions,
+  { plan, admission, recallRequest, left }: LoadPoolsOptions,
 ): Promise<ContextPools> {
   const { obs, pinnedOnly, primaryIsGlobal, hasGlobal } = plan;
-  const recent = recentRequest(plan);
+  const recent: RecentRequest = { needed: plan.includeRecent, origins: recentOrigins(plan) };
   const searches = plan.query !== NO_QUERY && !pinnedOnly;
   const searchesBoth = searches && hasGlobal && !primaryIsGlobal;
   const poolAdmit = searchesBoth ? admission.bothStoresAdmit : admission.admit;
@@ -251,27 +192,20 @@ export async function loadPools(
     window,
     recall: recallRequest,
   };
-  const localRead = { ...read, onRefused: refusalReporter(plan, primaryIsGlobal) };
-  const globalRead = { ...read, onRefused: refusalReporter(plan, true) };
-  const localPending = plan.hasLocal ? readAmbient(plan.local, ctx.tenantId, localRead) : undefined;
-  const globalPending =
+  const local: AmbientLoadResult = plan.hasLocal
+    ? await loadAmbientEntries(plan.local, ctx.tenantId, {
+        ...read,
+        onRefused: refusalReporter(plan, primaryIsGlobal),
+      })
+    : { entries: [] };
+  const global: AmbientLoadResult =
     hasGlobal && !primaryIsGlobal
-      ? (earlyGlobal ?? earlyRead(readAmbient(globalSource(ctx), ctx.tenantId, globalRead)))
-      : undefined;
-  const local = await keptOrEmpty(localPending, ctx.tenantId, localRead);
-  const globalTaken = globalPending
-    ?.take()
-    .then((read) => withoutHandoffDigest(read, admission.rule));
-  const global = await keptOrEmpty(globalTaken, ctx.tenantId, globalRead);
+      ? await loadAmbientEntries(globalSource(ctx), ctx.tenantId, {
+          ...read,
+          onRefused: refusalReporter(plan, true),
+        })
+      : { entries: [] };
   return { local, global };
-}
-
-async function keptOrEmpty(
-  pending: Promise<AmbientRead> | undefined,
-  tenantId: string,
-  options: LoadAmbientEntriesOptions,
-): Promise<AmbientLoadResult> {
-  return pending === undefined ? { entries: [] } : keptAmbient(await pending, tenantId, options);
 }
 
 /** The tokens of the user-rule heading: nothing unless a loaded row prints under it. SHORTCUT: paid

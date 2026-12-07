@@ -2,7 +2,6 @@
 // thread, and the server thread's own part of the store refuses to open hippo.db.
 import { existsSync } from 'node:fs';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
-import { requestExpiry } from '../../../base/errors/http-errors.js';
 import { currentRequestId, type RequestLimits } from '../../../base/util/request-scope.js';
 import type {
   HippoStore,
@@ -72,12 +71,8 @@ function send<T>(
     deadlineAt: deadline?.at,
     signal,
   });
-  if (deadline === undefined) return call;
-  return deadline.track(
-    call.catch(<E>(err: E) => {
-      throw requestExpiry(limits, err) ?? err;
-    }),
-  );
+  // The request's own timer then waits for this call's answer, which names what became of a write.
+  return deadline ? deadline.track(call) : call;
 }
 
 function workerCall(sender: Sender, op: string, mode: OpRoute): Function {
@@ -222,12 +217,6 @@ function isPlainObject<V>(value: V): value is V & object {
   return value instanceof Object && Object.getPrototypeOf(value) === Object.prototype;
 }
 
-function reboundGroup<V>(value: V, limits: RequestLimits): V {
-  if (!isPlainObject(value)) return rebound(value, limits);
-  // SAFETY: a group keeps its keys, each method rebound to the same signature.
-  return Object.fromEntries(Object.entries(value).map(([k, m]) => [k, rebound(m, limits)])) as V;
-}
-
 /** `store` with each worker call, its groups' too, bound to one request's `limits`; any other
  * member stays as it is, so a store a caller patched keeps its patches. */
 export function storeForRequest<S extends HippoStore>(store: S, limits: RequestLimits): S {
@@ -235,15 +224,16 @@ export function storeForRequest<S extends HippoStore>(store: S, limits: RequestL
   const bound: Partial<S> = { ...store };
   // SAFETY: Object.keys lists the store's own string keys, which are keys of S.
   for (const key of Object.keys(store) as (keyof S)[]) {
-    bound[key] = reboundGroup(store[key], limits);
+    const value = store[key];
+    const group = isPlainObject(value)
+      ? Object.fromEntries(Object.entries(value).map(([k, m]) => [k, rebound(m, limits)]))
+      : undefined;
+    // SAFETY: a group keeps its keys, each method rebound to the same signature.
+    bound[key] = (group ?? rebound(value, limits)) as S[keyof S];
   }
   // SAFETY: every own string key of `store` was copied above; its marks are non-enumerable, so
   // markOffLoop sets the off-loop mark again.
   return markOffLoop(bound as S);
-}
-
-export function ledgerForRequest(store: HippoStore & StoreGroups, limits: RequestLimits): Ledger {
-  return runsOffLoop(store) ? reboundGroup(store.ledger, limits) : store.ledger;
 }
 
 const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
