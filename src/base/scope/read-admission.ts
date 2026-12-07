@@ -54,16 +54,18 @@ export function ambientSecretAdmit(e: MemoryEntry, currentProject: ProjectRef): 
   return projectNames(currentProject).includes(origin);
 }
 
-/** The ambient envelope contextGet's pools and the two-store search share: handoff digest,
- * secret, scope, origin. */
-export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
-  if (
+export function isHandoffDigest(e: MemoryEntry, a: AmbientAdmission): boolean {
+  return (
     a.handoffSessionId !== undefined &&
     e.sourceSessionId === a.handoffSessionId &&
     isSessionDigestRow(e)
-  ) {
-    return false;
-  }
+  );
+}
+
+/** The ambient envelope contextGet's pools and the two-store search share: handoff digest,
+ * secret, scope, origin. */
+export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
+  if (isHandoffDigest(e, a)) return false;
   if (!ambientSecretAdmit(e, a.currentProject)) return false;
   if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope)) return false;
   if (a.includeCrossProject) return true;
