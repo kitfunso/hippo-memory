@@ -2,6 +2,7 @@ import { expect, vi } from 'vitest';
 import { Worker } from 'node:worker_threads';
 import { JOB_CLAIM, type Job } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { waitFor } from './wait-for.js';
+import { cleanups } from './store-worker-server.js';
 
 const HELD_TIMER_MS = 60_000;
 
@@ -51,15 +52,29 @@ export function heldDeadlineTimer<T>(start: () => T) {
 
 export function heldTimeouts(delayMs: number) {
   const realSetTimeout = globalThis.setTimeout;
-  const held: Array<() => void> = [];
-  vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay = 0) => {
-    if (delay !== delayMs) return realSetTimeout(callback, delay);
-    held.push(() => callback());
-    return realSetTimeout(() => undefined, delayMs);
+  const realClearTimeout = globalThis.clearTimeout;
+  const cleared = new Set<unknown>();
+  const held: Array<{ readonly handle: NodeJS.Timeout; readonly run: () => void }> = [];
+  vi.spyOn(globalThis, 'clearTimeout').mockImplementation((handle) => {
+    cleared.add(handle);
+    realClearTimeout(handle);
+  });
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay = 0, ...args) => {
+    if (delay !== delayMs) return realSetTimeout(callback, delay, ...args);
+    const handle = realSetTimeout(() => undefined, delayMs).unref();
+    held.push({ handle, run: () => callback(...args) });
+    return handle;
+  });
+  cleanups.push(() => {
+    for (const { handle } of held.splice(0)) realClearTimeout(handle);
   });
   return {
     fire: () => {
-      for (const run of held.splice(0)) run();
+      for (const { handle, run } of held.splice(0)) {
+        if (cleared.has(handle)) continue;
+        realClearTimeout(handle);
+        run();
+      }
     },
   };
 }
@@ -76,6 +91,7 @@ export function heldPosts(match: (job: Job) => boolean) {
   });
   return {
     held,
+    heldWorkers: () => new Set(held.map(({ worker }) => worker)).size,
     release: () => {
       postSpy.mockRestore();
       for (const { worker, job } of held.splice(0)) worker.postMessage(job);

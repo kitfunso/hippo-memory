@@ -51,6 +51,7 @@ const WARM_TRIES = 6;
 const WARM_GAP_MS = 300;
 const HELD_RECALL_MS = 43_210;
 const RECALL_READ = 'contextReads.ambientCandidates';
+const READERS_OF_BOTH_STORES = 4;
 
 interface HookPayload {
   readonly session_id: string;
@@ -786,9 +787,8 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     vi.stubEnv('HIPPO_PROMPT_RECALL_MS', String(HELD_RECALL_MS));
     const budgets = heldTimeouts(HELD_RECALL_MS);
     const reads = heldPosts((job) => job.op === RECALL_READ && isRecallArgs(job.args));
-    const sessions = ['s-1', 's-2', 's-3', 's-4'];
-    const answered = Promise.all(sessions.map(async (s) => contextOf(await turn(w, payload(cwd, s)))));
-    await waitFor(() => reads.held.length > 0, { what: 'a recall read sent to a reader' });
+    const answered = Promise.all([1, 2, 3, 4].map(async (n) => contextOf(await turn(w, payload(cwd, `s-${n}`)))));
+    await waitFor(() => reads.heldWorkers() === READERS_OF_BOTH_STORES, { what: 'a recall read on every reader' });
     budgets.fire();
     for (const text of await answered) {
       expect(text).toContain('the busy project pin');
