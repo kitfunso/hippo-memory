@@ -23,10 +23,12 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
 import type { Llm } from '../../src/base/ports/llm.js';
-import { EMPTY_EXTRACTION_TTL_DAYS, rebuildRetryAfter } from '../../src/domain/consolidate/retry-holds.js';
+import { rebuildRetryAfter } from '../../src/domain/consolidate/retry-holds.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
 
 pinClock();
+
+const RETRY_HOLD_DAYS = 30;
 
 let tmpDir: string;
 
@@ -294,7 +296,7 @@ describe('work the model keeps failing on', () => {
         at += gap;
         const rebuild = retryAfter === null || Date.parse(retryAfter) <= at;
         if (rebuild) retryAfter = rebuildRetryAfter(++failures, new Date(at));
-        const extract = markedAt === null || at - markedAt >= EMPTY_EXTRACTION_TTL_DAYS * DAY;
+        const extract = markedAt === null || at - markedAt >= RETRY_HOLD_DAYS * DAY;
         if (extract) markedAt = at;
         expected.push([...(extract ? ['extract'] : []), ...(rebuild ? ['rebuild'] : [])]);
         await runConsolidation(store, {
