@@ -1,0 +1,12 @@
+diff --git a/src/db/migrations/v62.ts b/src/db/migrations/v62.ts
+index 725eef407..f55fbb0d0 100644
+--- a/src/db/migrations/v62.ts
++++ b/src/db/migrations/v62.ts
+@@ -42,7 +42,5 @@ export const v62: Migration = {
+     // UPDATE OF status, not UPDATE: a stored row outside the list stays editable in its other columns.
+     db.exec(CREATE_TRIGGER_TASK_SNAPSHOTS_STATUS_CHECK_INSERT_SQL);
+     db.exec(CREATE_TRIGGER_TASK_SNAPSHOTS_STATUS_CHECK_UPDATE_SQL);
+-    db.exec(CREATE_TRIGGER_MEMORY_CONFLICTS_STATUS_CHECK_INSERT_SQL);
+-    db.exec(CREATE_TRIGGER_MEMORY_CONFLICTS_STATUS_CHECK_UPDATE_SQL);
+   },
+ };
