@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { enableCompileCache } from 'node:module';
 // node:sqlite warns once per process, and an agent reads the lines on each hippo call.
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) =>
@@ -18,6 +19,7 @@ if (await answersVersionAlone()) {
   if (!/^\d+\.\d+\.\d+/.test(manifest.version)) throw new Error('package.json has no version');
   console.log(manifest.version);
 } else {
+  enableCompileCache();
   const { runCli } = await import('../dist/cli.js');
 
   runCli();
