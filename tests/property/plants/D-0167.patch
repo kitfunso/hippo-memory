@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/capture/compactions-record.ts b/src/store/sqlite/capture/compactions-record.ts
+index c085f7f97..27044ce37 100644
+--- a/src/store/sqlite/capture/compactions-record.ts
++++ b/src/store/sqlite/capture/compactions-record.ts
+@@ -105,7 +105,7 @@ function rowItems(row: CompactionRow): string[] | null {
+     return Array.isArray(listed) ? listed.filter(isStringValue) : [];
+   } catch (err) {
+     hippoLog.warnThenDebug(
+-      'compaction-items-json',
++      `compaction-items-json:${row.id}`,
+       `compaction ${row.id} skipped: its items_json is not valid JSON (${errorMessage(err)})`,
+       errorFields(err),
+     );
