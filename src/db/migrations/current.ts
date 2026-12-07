@@ -11,6 +11,8 @@ export function provideMigrationChain(migrations: readonly Migration[]): void {
 
 export function migrationChain(): readonly Migration[] {
   if (chain === undefined) createRequire(import.meta.url)('./index.js');
-  if (chain === undefined) throw new Error('src/db/migrations/index.js loaded without providing the chain');
+  if (chain === undefined) {
+    throw new Error('src/db/migrations/index.js loaded without providing the chain');
+  }
   return chain;
 }

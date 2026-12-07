@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { closeHippoDb, IncompatibleBinaryError, openHippoDb } from '../../src/db/index.js';
-import { CURRENT_SCHEMA_VERSION } from '../../src/db/migrations/current.js';
-import { MIGRATIONS } from '../../src/db/migrations/index.js';
+import { CURRENT_SCHEMA_VERSION, migrationChain } from '../../src/db/migrations/current.js';
 import { compareSemver, PACKAGE_VERSION } from '../../src/base/util/version.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { both, forAll, pick } from '../_helpers/property.js';
@@ -39,7 +38,9 @@ describe('min_compatible_binary guard under the migration lock', () => {
       '1.2.1',
       '0.0.1',
     ];
-    const raisedAt = MIGRATIONS.map((m) => m.version).slice(0, -1);
+    const raisedAt = migrationChain()
+      .map((m) => m.version)
+      .slice(0, -1);
     await forAll(101, 8, both(pick(raisedAt), pick(minimums)), async ([at, minimum]) => {
       const dir = makeRoot('binguard-prop', { init: false });
       const file = path.join(dir, 'hippo.db');
