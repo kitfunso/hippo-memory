@@ -15,6 +15,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let home: string;
 let project: string;
@@ -280,7 +281,7 @@ describe('a memory with a copy in the global store', () => {
       return m;
     };
     const entity = (root: string, m: MemoryEntry): number =>
-      insertEntityAt(root, T, { entityType: 'decision', name: m.id, memoryId: m.id }).id;
+      insertEntityAt(root, T, { entityType: 'decision', name: m.id, memoryId: parseMemoryId(m.id) }).id;
     const sr = (entry: MemoryEntry, score: number): SearchResult => ({
       entry,
       score,
@@ -297,7 +298,7 @@ describe('a memory with a copy in the global store', () => {
       fromEntityId: entity(local, seed),
       toEntityId: entity(local, linked),
       relType: 'references',
-      memoryId: seed.id,
+      memoryId: parseMemoryId(seed.id),
     });
     // The global graph holds a third memory that links to shared copies of both local ones.
     const other = mem(global, newest);
@@ -309,7 +310,7 @@ describe('a memory with a copy in the global store', () => {
         fromEntityId: eOther,
         toEntityId: entity(global, copy),
         relType: 'references',
-        memoryId: other.id,
+        memoryId: parseMemoryId(other.id),
       });
     }
 

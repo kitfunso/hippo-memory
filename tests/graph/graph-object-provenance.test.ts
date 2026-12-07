@@ -26,6 +26,7 @@ import { deleteEntry, loadEntities } from '../_helpers/root-forms.js';
 import { saveDecision, savePolicy } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, sqliteStore, objectsAt } = sessionPerTest();
 
@@ -197,7 +198,7 @@ describe('graph provenance is anchored to the first-class object, not its memory
 
   it('the no-raw invariant holds: inserting an entity that references a raw memory still ABORTs', () => {
     const raw = addMemory(home, 'raw');
-    expect(() => insertEntityAt(home, T, { entityType: 'system', name: 'x', memoryId: raw })).toThrow(
+    expect(() => insertEntityAt(home, T, { entityType: 'system', name: 'x', memoryId: parseMemoryId(raw) })).toThrow(
       /raw|consolidated/i,
     );
     // and via a direct raw SQL INSERT claiming distilled -> the trigger ABORTs.
@@ -278,7 +279,7 @@ describe('graph provenance is anchored to the first-class object, not its memory
 
   it('mirror forget on a memory-only entity deletes it with the memory', () => {
     const md = addMemory(home, 'distilled');
-    const e = insertEntityAt(home, T, { entityType: 'system', name: 'mem-only', memoryId: md });
+    const e = insertEntityAt(home, T, { entityType: 'system', name: 'mem-only', memoryId: parseMemoryId(md) });
     expect(() => deleteEntry(home, md)).not.toThrow();
     expect(entityRows(home).find((r) => r.id === e.id)).toBeUndefined();
   });
@@ -339,7 +340,7 @@ describe('graph provenance is anchored to the first-class object, not its memory
       insertEntityAt(home, T, {
         entityType: 'decision',
         name: 'x',
-        memoryId: md,
+        memoryId: parseMemoryId(md),
         sourceObject: { type: 'decision', id: 99999 },
       }),
     ).toThrow(/not found|active|superseded/i);
@@ -372,15 +373,15 @@ describe('graph provenance is anchored to the first-class object, not its memory
     const ent = insertEntityAt(home, T, {
       entityType: 'policy',
       name: 'Retention',
-      memoryId: 'sem_doesnotexist',
+      memoryId: parseMemoryId('sem_doesnotexist'),
       sourceObject: { type: 'policy', id: policy.id },
     });
     expect(ent.memoryId).toBeNull(); // dead mirror pointer dropped
     expect(ent.sourceObjectId).toBe(policy.id); // anchored to the object
     // a stale-missing mirror with NO object still throws (no provenance to fall back on).
-    expect(() => insertEntityAt(home, T, { entityType: 'system', name: 'x', memoryId: 'sem_doesnotexist' })).toThrow(
-      /not found/i,
-    );
+    expect(() =>
+      insertEntityAt(home, T, { entityType: 'system', name: 'x', memoryId: parseMemoryId('sem_doesnotexist') }),
+    ).toThrow(/not found/i);
   });
 
   it('an explicit UPDATE re-pointing a row to a bad object ABORTs (object cols changed); memory-only SET NULL still does not', async () => {

@@ -3,6 +3,7 @@
 // the `nowMs` each read names.
 import type { MemoryFacts } from '../../memory/memory-facts.js';
 import type { ConflictRow } from './conflicts.js';
+import type { MemoryId } from '../../memory/memory-id.js';
 
 /** A project's scatter lists each row up to this many rows, and counts grid cells past it. */
 export const SCATTER_POINTS_MAX = 4_000;
@@ -189,7 +190,7 @@ export interface DashboardReads {
   ): Promise<{ tally: FilterTally; rows: ListedRow[] } | null>;
   lessons(tenantId: string, query: LessonQuery, nowMs: number): Promise<LessonRead>;
   search(tenantId: string, needle: string): Promise<SearchTally[]>;
-  openConflictsOf(tenantId: string, memoryId: string): Promise<ConflictRow[]>;
+  openConflictsOf(tenantId: string, memoryId: MemoryId): Promise<ConflictRow[]>;
   hasVector(id: string): Promise<boolean>;
   close(): Promise<void>;
 }

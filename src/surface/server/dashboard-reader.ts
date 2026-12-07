@@ -16,6 +16,7 @@ import type {
 import { StoreBusyError } from '../../base/ports/store.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { replyError, type FailureReply } from './failure-reply.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 export interface DashboardReader {
   overview(fresh: boolean): Promise<Overview>;
@@ -23,7 +24,7 @@ export interface DashboardReader {
   memories(key: string, query: MemoryQuery, fresh: boolean): Promise<MemoryPage | null>;
   search(text: string, fresh: boolean): Promise<SearchResult>;
   lessons(query: LessonQuery, fresh: boolean): Promise<LessonsPage>;
-  memory(id: string, fresh: boolean): Promise<MemoryDetail | null>;
+  memory(id: MemoryId, fresh: boolean): Promise<MemoryDetail | null>;
   written(changed: boolean, entry?: MemoryEntry): Promise<MemoryDetail | null>;
   close(): Promise<void>;
 }
@@ -39,7 +40,7 @@ export type ReaderOp =
     }
   | { readonly op: 'search'; readonly text: string; readonly fresh: boolean }
   | { readonly op: 'lessons'; readonly query: LessonQuery; readonly fresh: boolean }
-  | { readonly op: 'memory'; readonly memoryId: string; readonly fresh: boolean }
+  | { readonly op: 'memory'; readonly memoryId: MemoryId; readonly fresh: boolean }
   | { readonly op: 'written'; readonly changed: boolean; readonly entry?: MemoryEntry }
   | { readonly op: 'close' };
 

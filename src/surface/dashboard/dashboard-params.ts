@@ -2,6 +2,7 @@
 // unchecked id.
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
+import { parseMemoryIdInput, type MemoryId } from '../../base/memory/memory-id.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
 import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
 import { SORT_KEYS, type MemoryQuery } from '../../api/dashboard/queries.js';
@@ -146,9 +147,9 @@ export function parseSearchText(params: URLSearchParams): string {
 }
 
 /** A memory id from a path segment. */
-export function parseMemoryId(raw: string): string {
+export function parseMemoryId(raw: string): MemoryId {
   if (!MEMORY_ID.test(raw)) throw new ParamError('Invalid memory id');
-  return raw;
+  return parseMemoryIdInput(raw);
 }
 
 /** The only fields a dashboard POST reads; a field of the wrong type arrives as undefined. */

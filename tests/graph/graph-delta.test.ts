@@ -11,6 +11,7 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { deleteEntry } from '../_helpers/root-forms.js';
 import { saveCustomerNote, saveDecision, savePolicy, saveProjectBrief } from '../../src/entry/testing.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseOptionalMemoryId } from '../../src/base/memory/memory-id.js';
 
 const T = 'default';
 const { sqliteStore, objectsAt } = sessionPerTest();
@@ -405,7 +406,7 @@ describe('graph delta', () => {
     const dup = insertEntityAt(home, T, {
       entityType: 'decision',
       name: 'Adopt Postgres',
-      memoryId: d.memoryId,
+      memoryId: parseOptionalMemoryId(d.memoryId),
       sourceObject: { type: 'decision', id: d.id },
     });
 
@@ -417,7 +418,11 @@ describe('graph delta', () => {
       decisionText: 'Adopt Postgres',
     });
     await extractGraph(sqliteStore(home), T);
-    const loose = insertEntityAt(home, T, { entityType: 'system', name: 'Postgres', memoryId: d.memoryId });
+    const loose = insertEntityAt(home, T, {
+      entityType: 'system',
+      name: 'Postgres',
+      memoryId: parseOptionalMemoryId(d.memoryId),
+    });
 
     expect(await deltaOf(home)).toEqual([{ op: 'deleteEntity', id: loose.id }]);
   });

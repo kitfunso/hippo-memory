@@ -63,6 +63,7 @@ import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
   actor?: string;
@@ -578,6 +579,8 @@ export function archiveRaw(
   archive: RawArchive,
   afterArchive?: ArchiveOptions['afterArchive'],
 ): string {
+  const memoryId = memoryIdOrNull(archive.id);
+  if (memoryId === null) throw notFound(archive.id);
   const at = withWriteScope(db, 'archive_raw_in_reach', () => {
     assertMayChange(db, archive, archive.id);
     return archiveRawMemory(db, archive.id, {
@@ -586,7 +589,7 @@ export function archiveRaw(
       afterArchive,
     });
   });
-  cleanArchivedMirrors(db, files, archive.id);
+  cleanArchivedMirrors(db, files, memoryId);
   updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${archive.id}`);
   return at;
 }
@@ -751,7 +754,7 @@ export function commitSupersede(
 
 /** A mirror left on disk would bring the archived row back on the next import; on failure the
  * reaper retries, as mirror_cleaned_at stays NULL. */
-function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: string): void {
+function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
   try {
     removeEntryMirrors(files.hippoRoot, id);
   } catch (mirrorErr) {

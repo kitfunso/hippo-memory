@@ -36,6 +36,7 @@ import {
 } from '../_helpers/connector-sides.js';
 import { copyTree } from '../_helpers/copy-tree.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 sessionPerTest();
 
@@ -128,7 +129,7 @@ function seed(dir: string): Seeded {
     idempotencyKey: 'key-stored',
     deliveryId: 'd-seed',
     eventName: 'issues',
-    memoryId: rows.message.id,
+    memoryId: parseMemoryId(rows.message.id),
   });
   return rows;
 }

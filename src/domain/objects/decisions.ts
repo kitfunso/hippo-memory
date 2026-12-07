@@ -12,6 +12,7 @@ import type { SavableDescriptor } from './descriptor.js';
 import { requireText } from './fields.js';
 import { listObjects } from './lifecycle.js';
 import type { Decision, DecisionStatus } from '../../base/records/object-types.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 export type { Decision, DecisionStatus } from '../../base/records/object-types.js';
 
@@ -74,7 +75,7 @@ export function loadDecisions(
 export async function resolveActiveDecisionIdByMemory(
   objects: Objects,
   tenantId: string,
-  memoryId: string,
+  memoryId: MemoryId,
 ): Promise<number | null> {
   assertTenantId('resolveActiveDecisionIdByMemory', tenantId);
   const [row] = await objects.listObjects(tenantId, 'decision', {

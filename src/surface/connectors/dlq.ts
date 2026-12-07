@@ -12,6 +12,7 @@ import type {
 } from '../../base/ports/store.js';
 import type { JsonValue } from '../../base/util/json.js';
 import { errorMessage } from '../../base/util/log.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** The tenant stored on a row no tenant was resolved for; the column is NOT NULL. */
 const UNROUTABLE_TENANT = '__unroutable__';
@@ -96,7 +97,7 @@ export type ReplayStatus =
 export interface ReplayResult {
   ok: boolean;
   status: ReplayStatus;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
   retryCount: number;
   reason?: string;
 }
@@ -146,7 +147,7 @@ export type Reingest =
   | {
       readonly ok: true;
       readonly status: ReplayStatus;
-      readonly memoryId: string | null;
+      readonly memoryId: MemoryId | null;
       readonly reason?: string;
     }
   | {

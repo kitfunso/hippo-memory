@@ -11,6 +11,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const roots: string[] = [];
 
@@ -19,7 +20,7 @@ afterEach(() => {
 });
 
 const issue = (memoryId: string, severity: AuditIssue['severity'], reason: string): AuditIssue => ({
-  memoryId,
+  memoryId: parseMemoryId(memoryId),
   content: '',
   severity,
   reason,

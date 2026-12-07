@@ -40,6 +40,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, apiCtx } = sessionPerTest();
 
@@ -169,9 +170,14 @@ describe('graph-expanded recall keeps the published accounting honest', () => {
     };
     const a = mk('decision quokka about cache invalidation strategy');
     const b = mk('wholly unrelated wording xyzzy plugh frobnicate');
-    const ea = insertEntityAt(root, T, { entityType: 'decision', name: 'A', memoryId: a.id }).id;
-    const eb = insertEntityAt(root, T, { entityType: 'decision', name: 'B', memoryId: b.id }).id;
-    insertRelationAt(root, T, { fromEntityId: eb, toEntityId: ea, relType: 'supersedes', memoryId: b.id });
+    const ea = insertEntityAt(root, T, { entityType: 'decision', name: 'A', memoryId: parseMemoryId(a.id) }).id;
+    const eb = insertEntityAt(root, T, { entityType: 'decision', name: 'B', memoryId: parseMemoryId(b.id) }).id;
+    insertRelationAt(root, T, {
+      fromEntityId: eb,
+      toEntityId: ea,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(b.id),
+    });
 
     // cwd is `home` so no stray local store joins the recall: this test pins
     // the SINGLE-store graph case. (A worktree cwd would silently merge its

@@ -11,6 +11,7 @@ import { objectsAt } from './objects-at.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntry } from './root-forms.js';
 import { savePolicy } from '../../src/entry/testing.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const TEAM_SCOPE = null;
 export const HELD_SCOPE = 'slack:private:Csecret';
@@ -54,7 +55,7 @@ function seeder(db: Db, dir: string) {
   };
   const entity = (tenantId: string, second: number, name: string, entityType: EntityType, memoryId: string): number => {
     vi.setSystemTime(new Date(seededAt(second)));
-    return insertEntityRow(db, tenantId, { entityType, name, memoryId }).id;
+    return insertEntityRow(db, tenantId, { entityType, name, memoryId: parseMemoryId(memoryId) }).id;
   };
   const relation = (
     tenantId: string,
@@ -64,7 +65,12 @@ function seeder(db: Db, dir: string) {
     memoryId: string,
   ): number => {
     vi.setSystemTime(new Date(seededAt(second)));
-    return insertRelationRow(db, tenantId, { fromEntityId, toEntityId, relType: 'references', memoryId }).id;
+    return insertRelationRow(db, tenantId, {
+      fromEntityId,
+      toEntityId,
+      relType: 'references',
+      memoryId: parseMemoryId(memoryId),
+    }).id;
   };
   return { memory, entity, relation };
 }
