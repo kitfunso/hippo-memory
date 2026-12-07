@@ -197,11 +197,14 @@ describe('g5r2-count', () => {
     expect([r.code, r.stdout]).toEqual([3, 'count 4: 2 of 9\n']);
   });
 
-  it('the shipped predictions hold 36 pairs, 11 that stay, and stop until each names its folder and pair', () => {
-    const { pairs } = readJson(PREDICTIONS_FILE);
-    expect(pairs).toHaveLength(36);
-    expect(pairs.filter((q: any) => q.predicted !== q.round1.reader)).toHaveLength(11);
-    expect(() => readPredictions(PREDICTIONS_FILE)).toThrow('36 of 36 predictions lack a folder or a pair');
+  it('the shipped predictions hold 36 named pairs, 11 that stay, and a pair with no folder stops', () => {
+    const shipped = readJson(PREDICTIONS_FILE);
+    expect(shipped.pairs).toHaveLength(36);
+    expect(shipped.pairs.filter((q: any) => q.predicted !== q.round1.reader)).toHaveLength(11);
+    expect(readPredictions(PREDICTIONS_FILE).size).toBe(36);
+    const holed = path.join(tmp, 'predictions-holed.json');
+    fs.writeFileSync(holed, JSON.stringify({ ...shipped, pairs: shipped.pairs.map((q: any, i: number) => (i === 0 ? { ...q, folder: null } : q)) }));
+    expect(() => readPredictions(holed)).toThrow('1 of 36 predictions lack a folder or a pair');
   });
 });
 

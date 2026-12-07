@@ -4,8 +4,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 1,
-      "folder": null,
-      "pair": null,
+      "folder": "batch1/q12-w1-a2",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q12-f1-l2",
       "round1": {
@@ -18,8 +18,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 2,
-      "folder": null,
-      "pair": null,
+      "folder": "batch1/q226-w1",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q226-f3-l2",
       "round1": {
@@ -32,8 +32,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 3,
-      "folder": null,
-      "pair": null,
+      "folder": "batch1/q226-w1",
+      "pair": "p05",
       "check": "final",
       "lessonId": "q226-f3-l2",
       "round1": {
@@ -46,8 +46,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 4,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/q118-w1",
+      "pair": "p03",
       "check": "final",
       "lessonId": "q118-f1-l1",
       "round1": {
@@ -60,8 +60,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 5,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/q118-w1",
+      "pair": "p04",
       "check": "final",
       "lessonId": "q118-f1-l2",
       "round1": {
@@ -74,8 +74,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 6,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/q135-w1",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q135-f2-l1",
       "round1": {
@@ -88,8 +88,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 7,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/q253-w1",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q253-f3-l1",
       "round1": {
@@ -102,8 +102,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 8,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/q253-w1",
+      "pair": "p03",
       "check": "final",
       "lessonId": "q253-f3-l1",
       "round1": {
@@ -116,8 +116,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 9,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q12-w2-a2",
+      "pair": "p05",
       "check": "final",
       "lessonId": "q12-f1-l2",
       "round1": {
@@ -130,8 +130,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 10,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q140-w2-a2",
+      "pair": "p02",
       "check": "final",
       "lessonId": "q140-f1-l1",
       "round1": {
@@ -144,8 +144,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 11,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q212-w2",
+      "pair": "p02",
       "check": "final",
       "lessonId": "q212-f2-l2",
       "round1": {
@@ -158,8 +158,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 12,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q212-w2",
+      "pair": "p04",
       "check": "final",
       "lessonId": "q212-f2-l2",
       "round1": {
@@ -172,8 +172,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 13,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q212-w2",
+      "pair": "p05",
       "check": "final",
       "lessonId": "q212-f2-l1",
       "round1": {
@@ -186,8 +186,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 14,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q226-w2-a2",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q226-f3-l2",
       "round1": {
@@ -200,8 +200,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 15,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q132-w2",
+      "pair": "p05",
       "check": "final",
       "lessonId": "q132-f3-l1",
       "round1": {
@@ -214,8 +214,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 16,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q135-w2-a2",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q135-f2-l1",
       "round1": {
@@ -228,8 +228,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 17,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q203-w2",
+      "pair": "p05",
       "check": "final",
       "lessonId": "q203-f2-l1",
       "round1": {
@@ -242,8 +242,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 18,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q253-w2",
+      "pair": "p05",
       "check": "final",
       "lessonId": "q253-f3-l2",
       "round1": {
@@ -256,8 +256,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 19,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q253-e7-a2",
+      "pair": "p01",
       "check": "final",
       "lessonId": "q253-f3-l2",
       "round1": {
@@ -270,8 +270,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 20,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q253-e7-a2",
+      "pair": "p02",
       "check": "final",
       "lessonId": "q253-f3-l2",
       "round1": {
@@ -284,8 +284,8 @@
     {
       "source": "other-final-pairs.txt",
       "disagreement": 21,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q253-e7-a2",
+      "pair": "p03",
       "check": "final",
       "lessonId": "q253-f3-l2",
       "round1": {
@@ -298,8 +298,8 @@
     {
       "source": "hu3-final-pairs.txt",
       "disagreement": 1,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/hu3-w1",
+      "pair": "p01",
       "check": "final",
       "lessonId": "hu3-f1-l1",
       "round1": {
@@ -312,8 +312,8 @@
     {
       "source": "hu3-final-pairs.txt",
       "disagreement": 2,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/hu3-w1",
+      "pair": "p02",
       "check": "final",
       "lessonId": "hu3-f1-l1",
       "round1": {
@@ -326,8 +326,8 @@
     {
       "source": "hu3-final-pairs.txt",
       "disagreement": 3,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/hu3-w1",
+      "pair": "p04",
       "check": "final",
       "lessonId": "hu3-f1-l1",
       "round1": {
@@ -340,8 +340,8 @@
     {
       "source": "hu3-final-pairs.txt",
       "disagreement": 4,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/hu3-w2-a3",
+      "pair": "p02",
       "check": "final",
       "lessonId": "hu3-f1-l1",
       "round1": {
@@ -354,8 +354,8 @@
     {
       "source": "hu3-final-pairs.txt",
       "disagreement": 5,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/hu3-w2-a3",
+      "pair": "p04",
       "check": "final",
       "lessonId": "hu3-f1-l1",
       "round1": {
@@ -368,8 +368,8 @@
     {
       "source": "hu3-final-pairs.txt",
       "disagreement": 6,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/hu3-w2-a3",
+      "pair": "p05",
       "check": "final",
       "lessonId": "hu3-f1-l1",
       "round1": {
@@ -382,8 +382,8 @@
     {
       "source": "gr3-final-pairs.txt",
       "disagreement": 1,
-      "folder": null,
-      "pair": null,
+      "folder": "batch2/gr3-w1",
+      "pair": "p04",
       "check": "final",
       "lessonId": "gr3-f3-l1",
       "round1": {
@@ -396,8 +396,8 @@
     {
       "source": "gr3-final-pairs.txt",
       "disagreement": 2,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/gr3-w2-a5",
+      "pair": "p02",
       "check": "final",
       "lessonId": "gr3-f3-l1",
       "round1": {
@@ -410,8 +410,8 @@
     {
       "source": "gr3-final-pairs.txt",
       "disagreement": 3,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/gr3-w2-a5",
+      "pair": "p04",
       "check": "final",
       "lessonId": "gr3-f3-l1",
       "round1": {
@@ -424,8 +424,8 @@
     {
       "source": "first-try-pairs.txt",
       "disagreement": 1,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q118-w2-a5",
+      "pair": "p01",
       "check": "first",
       "lessonId": "q118-f2-l1",
       "round1": {
@@ -438,8 +438,8 @@
     {
       "source": "first-try-pairs.txt",
       "disagreement": 2,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q118-w2-a5",
+      "pair": "p02",
       "check": "first",
       "lessonId": "q118-f2-l1",
       "round1": {
@@ -452,8 +452,8 @@
     {
       "source": "first-try-pairs.txt",
       "disagreement": 3,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q118-w2-a5",
+      "pair": "p03",
       "check": "first",
       "lessonId": "q118-f1-l1",
       "round1": {
@@ -466,8 +466,8 @@
     {
       "source": "first-try-pairs.txt",
       "disagreement": 4,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q118-w2-a5",
+      "pair": "p04",
       "check": "first",
       "lessonId": "q118-f1-l1",
       "round1": {
@@ -480,8 +480,8 @@
     {
       "source": "first-try-pairs.txt",
       "disagreement": 5,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q118-w2-a5",
+      "pair": "p05",
       "check": "first",
       "lessonId": "q118-f2-l1",
       "round1": {
@@ -494,8 +494,8 @@
     {
       "source": "first-try-pairs.txt",
       "disagreement": 6,
-      "folder": null,
-      "pair": null,
+      "folder": "raise/q256-w2",
+      "pair": "p01",
       "check": "first",
       "lessonId": "q256-f5-l1",
       "round1": {
