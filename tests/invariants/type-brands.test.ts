@@ -97,7 +97,8 @@ function reflectionIn(files: readonly string[]): string[] {
 let reflection: string[] | undefined;
 const reflectionInSrc = (): string[] => (reflection ??= reflectionIn(SRC));
 
-const kinds = (uses: readonly string[]): string[] => [...new Set(uses.map((use) => use.split(' ')[0]!))].sort();
+const kindOf = (use: string): string => use.slice(0, use.lastIndexOf(' '));
+const kinds = (uses: readonly string[]): string[] => [...new Set(uses.map(kindOf))].sort();
 
 function symbolCheck(file: string, name: string) {
   const uses = kinds(usesOf(file, name, symbolUse));

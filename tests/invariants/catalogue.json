@@ -6588,7 +6588,7 @@
     "runsOn": "the code",
     "bound": "for each of the 4 object types (decision, policy, customer, project): a row of the tenant in each status (active, superseded, closed), an active row of another tenant, and a missing id; then 7 unsupported types (memory, the empty string, Decision, decision with a trailing space, __proto__, constructor, toString) on an active decision (27 entity inserts)",
     "boundWhy": "The check reads 3 facts: the type, the row's tenant and its status, which the schema limits to active, superseded and closed. The grid holds every status and each way the type or tenant can fail. __proto__, constructor and toString pass the type lookup on the object prototype and are refused by a SQLite syntax error, not the unsupported-type message.",
-    "initial": "a fresh store from makeRoot with object rows seeded through Seeder",
+    "initial": "a fresh store from makeRoot with object rows seeded through Seeder, each with no linked memory",
     "observes": "whether each insertEntity call throws, and the count of entity rows after the run",
     "covers": "all 27 inserts: an insert passes exactly when the object is of the tenant and not closed, and the entity count equals the number that pass",
     "proof": "tests/graph/graph-object-provenance.test.ts > graph provenance is anchored to the first-class object, not its memory mirror > type:assert:src/store/sqlite/graph/graph-writes.ts:assertSourceObjectUsable"
