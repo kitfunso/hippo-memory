@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/connectors/github.ts b/src/store/sqlite/connectors/github.ts
+index 626efcfa3..cb6c19438 100644
+--- a/src/store/sqlite/connectors/github.ts
++++ b/src/store/sqlite/connectors/github.ts
+@@ -96,7 +96,7 @@ export function githubRoute(
+       : { tenantId: null, routes: rowCount(db, 'installations') };
+   }
+   const tenants = repoFullName ? repoTenants(db, repoFullName) : [];
+-  if (tenants.length === 1) return { tenantId: tenants[0]! };
++  if (tenants.length >= 1) return { tenantId: tenants[0]! };
+   // Nothing in an event without an installation id says which tenant sent it, so a shared name goes
+   // to neither.
+   if (tenants.length > 1) {

@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
+import '../src/db/migrations/index.js';
 import { getHippoDbPath } from '../src/db/open.js';
 import { initStore } from './_helpers/env-global-opens.js';
 

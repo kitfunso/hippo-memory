@@ -1464,7 +1464,9 @@
       "id": "D-0149",
       "behaviour": "Spool replay could take over a lock it judged stale instead of holding an OS file lock that dies with its holder.",
       "sources": ["79d79f003", "#1085"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0149.patch"
     },
     {
       "id": "D-0150",
@@ -1505,7 +1507,9 @@
       "id": "D-0155",
       "behaviour": "per-start serve key replaces keyless local mode",
       "sources": ["1a6fe0953", "#1075"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/github-tenant-routing.test.ts",
+      "plant": "tests/property/plants/D-0155.patch"
     },
     {
       "id": "D-0156",
@@ -1532,13 +1536,17 @@
       "id": "D-0159",
       "behaviour": "The memory store scored outcomes without its loss-aversion rules, and the two stores audited prediction saves and closes by different rules.",
       "sources": ["f57389c8c", "#1055"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/entry/entry-writes-conformance.test.ts",
+      "plant": "tests/property/plants/D-0159.patch"
     },
     {
       "id": "D-0160",
       "behaviour": "1020k reliability and security rows (no API change)",
       "sources": ["35d6e95e3", "#1053"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/fts-search-fallback.test.ts",
+      "plant": "tests/property/plants/D-0160.patch"
     },
     {
       "id": "D-0161",
@@ -1558,7 +1566,9 @@
       "id": "D-0163",
       "behaviour": "reliability rows, embed-lock break and per-db embed queue",
       "sources": ["443e4ac07", "#1031"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/embed-writes-through-store.test.ts",
+      "plant": "tests/property/plants/D-0163.patch"
     },
     {
       "id": "D-0164",
@@ -1585,13 +1595,17 @@
       "id": "D-0167",
       "behaviour": "1020d hardening, nine classes (R1 to R6, S1, S2, P1)",
       "sources": ["c74b4118f", "#978"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0167.patch"
     },
     {
       "id": "D-0168",
       "behaviour": "error paths and tests check what they claim (1020d L5)",
       "sources": ["27f8c525c", "#970"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0168.patch"
     },
     {
       "id": "D-0169",
@@ -1646,7 +1660,9 @@
       "id": "D-0176",
       "behaviour": "keep the cause of caught errors in reliability paths",
       "sources": ["569165d5e", "#933"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0176.patch"
     },
     {
       "id": "D-0177",
@@ -1666,7 +1682,9 @@
       "id": "D-0179",
       "behaviour": "caught errors keep fields; deadline aborts queued work",
       "sources": ["fe4867c51", "#892"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/server/store-queue-abandon.server.test.ts",
+      "plant": "tests/property/plants/D-0179.patch"
     },
     {
       "id": "D-0180",
@@ -1693,7 +1711,9 @@
       "id": "D-0183",
       "behaviour": "background tasks log their failures",
       "sources": ["e06e18b22", "#877"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0183.patch"
     },
     {
       "id": "D-0184",

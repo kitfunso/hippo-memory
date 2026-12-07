@@ -99,6 +99,8 @@ describe('openHippoDb on a cold store under concurrent processes', () => {
     const failed = results.filter((r) => r.code !== 0);
     expect(failed.map((r) => r.stderr.split('\n').find((l) => l.includes('Error')) ?? `exit ${r.code}`)).toEqual([]);
     expect(results.map((r) => r.stdout)).toEqual(results.map(() => String(getCurrentSchemaVersion())));
+    const warned = results.flatMap((r) => r.stderr.split('\n')).filter((l) => l.includes('ExperimentalWarning'));
+    expect(warned.filter((l) => !l.includes('SQLite is an experimental feature'))).toEqual([]);
     expect(existsSync(join(root, 'hippo.db'))).toBe(true);
   });
 });

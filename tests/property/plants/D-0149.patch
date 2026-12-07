@@ -1,0 +1,22 @@
+diff --git a/src/infra/compaction-spool.ts b/src/infra/compaction-spool.ts
+index 01593505c..46fdf39b8 100644
+--- a/src/infra/compaction-spool.ts
++++ b/src/infra/compaction-spool.ts
+@@ -72,7 +72,8 @@ export async function importSpool(options: ImportSpoolOptions): Promise<number>
+   const dir = path.join(hippoRoot, SPOOL_DIR);
+   if (!fsx.existsSync(dir)) return 0;
+   const take = takeFileLock(path.join(dir, LOCK));
+-  if (take.kind === 'held') {
++  const stale = take.kind === 'held' && Date.now() - fs.statSync(path.join(dir, LOCK)).mtimeMs > 10 * 60_000;
++  if (take.kind === 'held' && !stale) {
+     log('spool left to another replayer (lock held by another process)');
+     return 0;
+   }
+@@ -95,6 +96,6 @@ export async function importSpool(options: ImportSpoolOptions): Promise<number>
+     }
+     return finished;
+   } finally {
+-    take.lock.release();
++    if (take.kind === 'taken') take.lock.release();
+   }
+ }
