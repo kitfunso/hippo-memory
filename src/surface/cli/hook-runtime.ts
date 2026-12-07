@@ -26,16 +26,15 @@ import {
   hookPayloadString,
   isSubagentPayload,
 } from '../../base/util/hook-payload.js';
-import { importAtSessionEnd } from '../../api/agent-memories.js';
 import type { HeldLog } from '../../api/session-end.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
 import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
-import { sanitizeLogMessage } from '../capture/compact.js';
 import {
   errorMessage,
   log,
   errorFields,
   formatFields,
+  sanitizeLogMessage,
   type LogFields,
 } from '../../base/util/log.js';
 import { type CliFlags, stringFlag } from './flag-values.js';
@@ -57,6 +56,7 @@ export async function logSessionEndImport(
 ): Promise<void> {
   try {
     const sync = cliSyncOptions(tenantId, cliMachine());
+    const { importAtSessionEnd } = await import('../../api/agent-memories.js');
     const report = await importAtSessionEnd(process.cwd(), transcriptPath, sync);
     const line = summaryLine(report);
     if (line !== null) appendSessionEndCloseLog(logFile, line);
