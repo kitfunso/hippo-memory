@@ -367,7 +367,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     expect(await contextOf(await turn(w, payload(cwd)))).toContain('the rewritten registry pin');
     const text = readFileSync(registry, 'utf8');
     const name = basename(cwd);
-    const rewritten = text.replace(name, `${name.slice(0, -1)}${name.endsWith('x') ? 'y' : 'x'}`);
+    const rewritten = text.replace(name, `${name.slice(0, -1)}${name.slice(-1).toLowerCase() === 'x' ? 'y' : 'x'}`);
     writeFileSync(registry, rewritten);
     utimesSync(registry, still, still);
     const refused = await refusal(await turn(w, payload(cwd, 's-2')));
