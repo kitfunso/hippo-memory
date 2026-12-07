@@ -574,5 +574,95 @@
     "assertion": "totalRaw counts exactly the session rows the caller may see, whatever the row cap and scopes",
     "failure": "expected 'counted rows the caller cannot see' to be 'visible rows counted'",
     "build": "none"
+  },
+  {
+    "id": "D-0111",
+    "patch": "tests/property/plants/D-0111.patch",
+    "files": ["src/api/assemble.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble loads at most rowCap session rows and says truncated whenever rows were left out",
+    "failure": "expected 'loaded past rowCap' to be 'capped at rowCap'",
+    "build": "none"
+  },
+  {
+    "id": "D-0112",
+    "patch": "tests/property/plants/D-0112.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "refuses every open of a store stamped for a newer binary and opens one stamped for this binary or older",
+    "failure": "expected 'opened a store for a newer binary' to be 'refused'",
+    "build": "none"
+  },
+  {
+    "id": "D-0113",
+    "patch": "tests/property/plants/D-0113.patch",
+    "files": ["src/store/sqlite/connectors/events.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "archives every row of an edit history or none, so a retry after a failed archive still archives them all",
+    "failure": "expected 'a partial archive left rows behind' to be 'all or none, then all'",
+    "build": "none"
+  },
+  {
+    "id": "D-0114",
+    "patch": "tests/property/plants/D-0114.patch",
+    "files": ["src/surface/connectors/github/ingest.ts"],
+    "owner": "tests/store/github-backfill.test.ts",
+    "assertion": "a revision delivered by backfill and by webhook, in any order and any number of times, is stored once",
+    "failure": "expected 'not stored once' to be 'stored once'",
+    "build": "none"
+  },
+  {
+    "id": "D-0115",
+    "patch": "tests/property/plants/D-0115.patch",
+    "files": ["src/surface/cli/github.ts"],
+    "owner": "tests/store/github-cli.test.ts",
+    "assertion": "dlq replay stores the memory each parked delivery describes and counts the retry, whatever its event and item",
+    "failure": "expected 'replay stored nothing' to be 'replayed into the store'",
+    "build": "none"
+  },
+  {
+    "id": "D-0116",
+    "patch": "tests/property/plants/D-0116.patch",
+    "files": ["src/surface/connectors/github/backfill.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "a run the cap stops leaves issues_hwm where it was, and a run that reads every page sets it to the newest item",
+    "failure": "expected 'hwm moved on a capped run' to be 'hwm follows the drain'",
+    "build": "none"
+  },
+  {
+    "id": "D-0117",
+    "patch": "tests/property/plants/D-0117.patch",
+    "files": ["src/surface/connectors/github/backfill.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "issues_hwm after a full run is the newest updated_at of every item the stream returned, pull requests included",
+    "failure": "expected 'hwm stopped short of a skipped item' to be 'hwm past every item'",
+    "build": "none"
+  },
+  {
+    "id": "D-0118",
+    "patch": "tests/property/plants/D-0118.patch",
+    "files": ["src/api/memories/promote.ts"],
+    "owner": "tests/api/api-tenant-isolation.process.test.ts",
+    "assertion": "promote copies a memory to the global store only when the caller is in its tenant, whatever tenants ask",
+    "failure": "expected 'crossed tenants' to be 'own tenant only'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0119",
+    "patch": "tests/property/plants/D-0119.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/api/api-tenant-isolation.process.test.ts",
+    "assertion": "of any number of writers that all read a row before any supersedes it, one wins and its successor is the only live one",
+    "failure": "expected 'a successor outside the chain' to be 'one successor, in the chain'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0120",
+    "patch": "tests/property/plants/D-0120.patch",
+    "files": ["src/api/recall/last-recalled.ts"],
+    "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
+    "assertion": "an outcome with no ids lands only on the memories its own client was last shown, whatever other clients recalled",
+    "failure": "expected 'an outcome hit another client' to be 'each outcome hit its own recall'",
+    "build": "none"
   }
 ]
