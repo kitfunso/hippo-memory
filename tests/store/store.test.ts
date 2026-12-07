@@ -25,6 +25,7 @@ import { Layer } from '../../src/base/memory/entry.js';
 import { consolidate } from '../../src/index.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { updateStatsOn } from '../../src/store/sqlite/entries/index-and-stats.js';
+import { writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -112,6 +113,38 @@ describe('store initialization', () => {
         .map((entry) => entry.id)
         .sort(),
     ).toEqual(['mem_legacy_alpha', 'mem_legacy_beta']);
+  });
+
+  it('imports every legacy mirror or none, so a retry after a failed import still imports them all', async () => {
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic];
+    await forAll(131, 4, both(int(2, 4), both(int(0, 3), pick(layers))), ([rows, [at, layer]]) => {
+      const root = makeRoot('legacy-tx', { init: false });
+      initTestStore(root);
+      const db = openHippoDb(root);
+      db.exec(
+        `CREATE TRIGGER import_fault BEFORE INSERT ON memories WHEN (SELECT COUNT(*) FROM memories) >= ${1 + (at % (rows - 1))} ` +
+          `BEGIN SELECT RAISE(ABORT, 'planted import fault'); END`,
+      );
+      closeHippoDb(db);
+      const entries = Array.from({ length: rows }, (_, i) => createMemory(`legacy mirror row ${i}`, { layer }));
+      for (const entry of entries) writeMarkdownMirror(root, entry);
+      try {
+        initTestStore(root);
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.includes('planted import fault')) throw err;
+      }
+      const fix = openHippoDb(root);
+      fix.exec('DROP TRIGGER import_fault');
+      closeHippoDb(fix);
+      initTestStore(root);
+      const stored = loadAllEntries(root, 'default')
+        .map((entry) => entry.id)
+        .sort();
+      const written = entries.map((entry) => entry.id).sort();
+      expect(stored.join() === written.join() ? 'every mirror imported' : 'a failed import lost rows').toBe(
+        'every mirror imported',
+      );
+    });
   });
 
   it('fails safe on a corrupt SQLite file and preserves legacy markdown source', () => {
