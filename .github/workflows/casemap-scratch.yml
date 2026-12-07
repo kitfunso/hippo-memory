@@ -19,13 +19,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx vitest list --json > cases.json
-      - run: node scripts/scratch-one/case-list.mjs cases.json scripts/scratch-one/cuttable.txt entries.txt
+      - run: node scripts/scratch-one/case-list.mjs scripts/scratch-one/cuttable.txt scripts/scratch-one/suite.txt entries.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: entries
           path: |
-            cases.json
             entries.txt
             entries.txt.names.json
           retention-days: 5
