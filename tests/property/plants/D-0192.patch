@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/ledger/delivery-ledger.ts b/src/store/sqlite/ledger/delivery-ledger.ts
+index 6a23af7a0..e808260a3 100644
+--- a/src/store/sqlite/ledger/delivery-ledger.ts
++++ b/src/store/sqlite/ledger/delivery-ledger.ts
+@@ -354,7 +354,7 @@ function writeDeliveryEvent(
+     if (pruning) prune.pruned(now);
+     return eventId;
+   } catch (error) {
+-    log.error(`delivery ledger write failed: ${errorMessage(error)}`, errorFields(error));
++    console.error(`[hippo] delivery ledger write failed: ${errorMessage(error)}`);
+     return null;
+   }
+ }

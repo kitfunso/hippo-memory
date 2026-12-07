@@ -14,6 +14,7 @@ import { saveSessionHandoff } from '../_helpers/root-forms.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { both, forAll, int } from '../_helpers/property.js';
 
 const { writeEntry, sqliteStore, apiCtx } = sessionPerTest();
 
@@ -285,5 +286,58 @@ describe('global recall read order', () => {
     const early = await contextGet(watched, opts);
 
     expect({ events, ids: ids(early) }).toEqual({ events: ['global recall', 'sections'], ids: ids(plain) });
+  });
+});
+
+describe('the recent-context floor', () => {
+  it("holds a row hippo wrote to the automatic check and a person's row to the older, looser floor", async () => {
+    const cut = [
+      'Found local migration files to be',
+      'Found the flaky retry test in the deploy suite to be',
+      'Checked the staging logs and found the worker to be',
+      'bump build 78 for testflight deploy',
+    ];
+    const kept = [
+      'Keep test schema setup outside production migrations because production applies every sorted migration.',
+      'The nightly job keeps the cache warm for the deploy pipeline',
+    ];
+    const dropped = ['to keep the cache warm', 'chore: bump version to 1.72.0 for the release'];
+    const writers = {
+      hippo: { source: 'capture', confidence: 'observed' },
+      person: { source: 'cli', confidence: 'verified' },
+    } as const;
+    const startMs = Date.now() - 3_600_000;
+    let run = 0;
+    const other = <T>(texts: readonly T[], i: number, step: number): T => texts[(i + step) % texts.length]!;
+    await forAll(0x6808, 4, both(int(0, 3), both(int(1, 3), int(0, 1))), async ([split, [apart, side]]) => {
+      const fresh = path.join(tmpRoot, `run-${run}`, '.hippo');
+      fs.mkdirSync(fresh, { recursive: true });
+      initTestStore(fresh);
+      ctx = apiCtx(fresh, 'default', { subject: 'cli', role: 'admin' });
+      recallOff(fresh);
+      const rows = [
+        [cut[split]!, 'hippo', false],
+        [other(cut, split, apart), 'person', true],
+        [kept[side]!, 'hippo', true],
+        [other(kept, side, 1), 'person', true],
+        [dropped[side]!, 'hippo', false],
+        [other(dropped, side, 1), 'person', false],
+      ] as const;
+      const at = startMs + run++ * 60_000;
+      const seeded = rows.map(([text, writer], i) => {
+        const stamp = new Date(at + i * 1000).toISOString();
+        return seed(fresh, text, { ...writers[writer], created: stamp, lastRetrieved: stamp });
+      });
+      const result = await contextGet(ctx, {
+        pinnedOnly: true,
+        currentProject: PROJECT,
+        includeRecent: 6,
+        budget: 4000,
+      });
+      const shown = new Set(ids(result));
+      expect(rows.map(([text, writer], i) => [text, writer, shown.has(seeded[i]!.id)])).toEqual(
+        rows.map(([text, writer, surfaces]) => [text, writer, surfaces]),
+      );
+    });
   });
 });

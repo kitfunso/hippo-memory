@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/folder-files/mirrors.ts b/src/store/sqlite/folder-files/mirrors.ts
+index 2e722542b..0f1ebb9d9 100644
+--- a/src/store/sqlite/folder-files/mirrors.ts
++++ b/src/store/sqlite/folder-files/mirrors.ts
+@@ -333,7 +333,7 @@ export function writeIndexMirror(hippoRoot: string, index: HippoIndex): void {
+ function putStatsMirror(hippoRoot: string, stats: LegacyStats): void {
+   // A root removed before its deferred write has nothing left to mirror.
+   if (!fs.existsSync(hippoRoot)) return;
+-  overwriteInPlace(path.join(hippoRoot, 'stats.json'), JSON.stringify(stats, null, 2));
++  fs.writeFileSync(path.join(hippoRoot, 'stats.json'), JSON.stringify(stats, null, 2), 'utf8');
+ }
+ 
+ /** Mirror `stats` to stats.json at once, or, under a store runtime, hold it and write the latest

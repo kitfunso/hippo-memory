@@ -590,7 +590,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - migration v67: Each table is skipped when it is missing, and every CREATE uses IF NOT EXISTS, so a second run changes nothing. Does not touch `min_compatible_binary`. The object writes in `src/store/sqlite/records/object-writes.ts` pass the new triggers: an insert writes `superseded_by` as NULL, and the supersede UPDATE links a row to a new row of its own tenant.
 
 ### src/db/vector-graph-index.ts
-- `VECTOR_GRAPH_THRESHOLD` (wave 1020h): 1,000 stored vectors, down from 20,000. `MODE=crossover node benchmarks/vector-index/bench.mjs` timed the paged scan against the graph on 384-dim clustered vectors, one machine, p50 / p95 in ms. At 500 the graph wins p50 by 0.15 ms and ties p95; from 1,000 on it wins both.
+- `VECTOR_GRAPH_THRESHOLD` (wave 1020h): 1,000 stored vectors, down from 20,000. a crossover bench (since removed) timed the paged scan against the graph on 384-dim clustered vectors, one machine, p50 / p95 in ms. At 500 the graph wins p50 by 0.15 ms and ties p95; from 1,000 on it wins both.
 
   | Vectors | Scan p50 / p95 | Graph p50 / p95 | Graph build | Graph heap a vector |
   |---|---|---|---|---|
@@ -609,12 +609,12 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - The daemon hop (`askingNearestFirst` in src/store/sqlite/vectors/vector-reads.ts, `serverNearestAsk` in src/surface/cli/server-nearest.ts): a CLI or hook store whose hippo.db holds between the threshold and the cap asks a running `hippo serve` on the same store for the nearest ids (`POST /v1/vectors/nearest`), then reads those rows from its own store, so the output is the same as the direct path. A smaller store scans: the scan is as fast as the HTTP hop. A server that does not answer in 1 s costs one warn line, then the local scan.
 
 ### src/db/vector-graph-rows.ts
-- `GRAPH_M`, `GRAPH_EF_CONSTRUCTION` (wave 1020 C, slice 4.2): chosen with `benchmarks/vector-index/bench.mjs` in graph mode, 100,000 clustered vectors of length 384, five runs at once on one machine. With `NOISE=2` (two rows of a cluster at cosine about 0.2, the rest at 0 +- 0.05), M 16 and efConstruction 100 give recall@10 0.998 at ef 128 and at ef 200. With `NOISE=2.5` (cosine about 0.14), recall@10 at ef 200 is 0.79 for M 16 and efConstruction 100 (build 255 s), 0.82 for efConstruction 200 (424 s) and 0.83 for M 24 with efConstruction 200 (717 s). More build bought little recall, so the graph keeps the cheaper pair.
+- `GRAPH_M`, `GRAPH_EF_CONSTRUCTION` (wave 1020 C, slice 4.2): chosen with a graph-mode bench (since removed), 100,000 clustered vectors of length 384, five runs at once on one machine. With `NOISE=2` (two rows of a cluster at cosine about 0.2, the rest at 0 +- 0.05), M 16 and efConstruction 100 give recall@10 0.998 at ef 128 and at ef 200. With `NOISE=2.5` (cosine about 0.14), recall@10 at ef 200 is 0.79 for M 16 and efConstruction 100 (build 255 s), 0.82 for efConstruction 200 (424 s) and 0.83 for M 24 with efConstruction 200 (717 s). More build bought little recall, so the graph keeps the cheaper pair.
 - `EF_FLOOR`: 128. At `NOISE=2` and 100,000 vectors, ef 64 gave recall@10 0.978 and ef 128 gave 0.998, for about 1 ms more a walk.
 - `graphMatches` stops at the first walk that yields k admitted rows. In store mode at `NOISE=2` and 100,000 vectors, walking on until 2k or 4k rows passed the filter raised recall@10 for one tenant of three from 0.978 to 0.980 and 0.988, at 3 and 5 times the time of the read.
 
 ### src/db/vector-graph-file.ts
-- The saved graph file (wave 1020j, design in docs/design/vector-graph-file.md): `vector-graph-<length>.bin` beside hippo.db, so a process with no store worker graph searches a graph instead of scanning. `MODE=oneshot NS=10000,50000 node --expose-gc benchmarks/vector-index/bench.mjs` runs each of 50 reads in a fresh process through the store, scan and file reads taking turns query by query, 384-dim clustered vectors at `NOISE=2`, one Windows machine with other test lanes running (2026-10-22), ms:
+- The saved graph file (wave 1020j, design in docs/design/vector-graph-file.md): `vector-graph-<length>.bin` beside hippo.db, so a process with no store worker graph searches a graph instead of scanning. a oneshot bench (since removed) ran each of 50 reads in a fresh process through the store, scan and file reads taking turns query by query, 384-dim clustered vectors at `NOISE=2`, one Windows machine with other test lanes running (2026-10-22), ms:
 
   | Vectors | Scan p50 / p95 | File p50 / p95 | recall@10 | File size | Build |
   |---|---|---|---|---|---|
