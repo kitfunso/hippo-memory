@@ -266,13 +266,17 @@
         "#1278",
         "CHANGELOG 3.16.0 Security: A member key's flagged write is held for review, and a GitHub item from an outside author is held by rule."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/member-instruction-frame.test.ts",
+      "plant": "tests/property/plants/D-0026.patch"
     },
     {
       "id": "D-0027",
       "behaviour": "A member key's supersede into a shared scope that the instruction check flags is stored framed in that scope instead of held for review, because the store port has no write that holds it.",
       "sources": ["e9763749b", "#1278", "CHANGELOG 3.16.0 Security: Store port:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/member-instruction-frame.test.ts",
+      "plant": "tests/property/plants/D-0027.patch"
     },
     {
       "id": "D-0028",
@@ -282,13 +286,17 @@
         "#1259",
         "CHANGELOG 3.10.0 Fixed: A reader thread can make the temp tables prompt recall needs."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/learn/server-store-reads-on-readers.server.test.ts",
+      "plant": "tests/property/plants/D-0028.patch"
     },
     {
       "id": "D-0029",
       "behaviour": "A tool-failure lesson now gets a vector.",
       "sources": ["796654644", "#1218", "CHANGELOG 3.7.0 Fixed: A tool-failure lesson now gets a vector."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/capture/auto-capture.test.ts",
+      "plant": "tests/property/plants/D-0029.patch"
     },
     {
       "id": "D-0030",
@@ -318,7 +326,9 @@
         "#1177",
         "CHANGELOG 3.4.0 Fixed: A task snapshot clear no longer closes a snapshot that another process closed first."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/status-transition-guard.test.ts",
+      "plant": "tests/property/plants/D-0032.patch"
     },
     {
       "id": "D-0033",
@@ -340,7 +350,9 @@
         "#1180",
         "CHANGELOG 3.4.0 Fixed: Sleep no longer re-sends the same failing work to the model every run."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/consolidate-batch-extract.test.ts",
+      "plant": "tests/property/plants/D-0034.patch"
     },
     {
       "id": "D-0035",
@@ -350,7 +362,9 @@
         "#1134",
         "CHANGELOG 3.1.1 Fixed: The next daily run or `hippo sleep` sets the cut rows you already have aside once."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/quality-repair-once.test.ts",
+      "plant": "tests/property/plants/D-0035.patch"
     },
     {
       "id": "D-0036",
@@ -362,7 +376,9 @@
         "CHANGELOG 3.1.1 Fixed: The prompt hook no longer drops the Chinese part of a mixed prompt.",
         "CHANGELOG 3.1.1 Fixed: Recall finds Russian, Greek, Arabic, Hebrew and Hindi memories."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/search/cjk-text-recall.test.ts",
+      "plant": "tests/property/plants/D-0036.patch"
     },
     {
       "id": "D-0037",
@@ -377,7 +393,9 @@
         "CHANGELOG 3.1.0 Fixed: `hippo mcp` waits for the embeds its tool calls started before it exits when stdin closes.",
         "CHANGELOG 3.1.0 Fixed: `hippo import` waits for its embedding backfill, and reports a failed one, before it returns."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/util/detached-set.test.ts",
+      "plant": "tests/property/plants/D-0037.patch"
     },
     {
       "id": "D-0038",
@@ -387,7 +405,9 @@
         "#1098",
         "CHANGELOG 3.0.0 Fixed: A store worker or dashboard reader reply that cannot be posted fails its call."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/util/thread-reply.test.ts",
+      "plant": "tests/property/plants/D-0038.patch"
     },
     {
       "id": "D-0039",
