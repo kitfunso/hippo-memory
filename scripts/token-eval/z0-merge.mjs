@@ -11,8 +11,8 @@ import { sha256 } from './z0-blind.mjs';
 import { readVoids } from './z0-filters.mjs';
 import { LEAKS_SCHEMA, MERGE_SCHEMA, OFFPIN_SCHEMA, isString, parsePlan, runKey } from './z0-records.mjs';
 
-const USAGE = 'usage: z0-merge.mjs --first OUT --leaks FILE --first-off-pin FILE [--rerun-of OUT ...] --out DIR [--first-runs FILE]';
-const SPEC = { values: ['--first', '--leaks', '--first-off-pin', '--out', '--first-runs'], lists: ['--rerun-of'], required: ['--first', '--leaks', '--first-off-pin', '--out'] };
+const USAGE = 'usage: z0-merge.mjs --first OUT --leaks FILE --first-off-pin FILE [--rerun-of OUT ...] --out DIR [--first-runs FILE | --regraded]';
+const SPEC = { values: ['--first', '--leaks', '--first-off-pin', '--out', '--first-runs'], lists: ['--rerun-of'], switches: ['--regraded'], required: ['--first', '--leaks', '--first-off-pin', '--out'] };
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 
 /** The manifest `z0-merge` wrote, checked; G3 reads its `firstRun` counts. */
@@ -65,7 +65,11 @@ function checkReruns(dirs, leaks) {
 }
 
 /** The first run's runs file: `--first-runs`, else runs.jsonl; a runs.regraded.jsonl beside it with no `--first-runs` stops the merge. */
-function firstRunsFile(first, given, cwd) {
+function firstRunsFile(first, given, cwd, useRegraded) {
+  if (useRegraded) {
+    if (given !== null) throw new Error(`--regraded and --first-runs are exclusive\n${USAGE}`);
+    return path.join(first, 'runs.jsonl');
+  }
   if (given !== null) return path.resolve(cwd, given);
   const regraded = path.join(first, 'runs.regraded.jsonl');
   if (fs.existsSync(regraded)) throw new Stop(`STOP: ${regraded} exists beside --first; pass --first-runs with the runs file the leak list and the off-pin file were written for`);
@@ -100,7 +104,11 @@ export function runCli(argv, cwd = process.cwd()) {
   return runCommand(() => {
     const args = parseFlags(argv, SPEC, USAGE);
     const [first, out] = [path.resolve(cwd, args.first), path.resolve(cwd, args.out)];
-    const runsFile = firstRunsFile(first, args.firstRuns, cwd);
+    const runsFile = firstRunsFile(first, args.firstRuns, cwd, args.regraded);
+    const regradedFile = path.join(first, 'runs.regraded.jsonl');
+    if (args.regraded && !fs.existsSync(regradedFile)) throw new Error(`${regradedFile} is missing; --regraded merges the regraded first run`);
+    if (args.regraded && linesOf(fs.readFileSync(regradedFile, 'utf8')).length !== linesOf(fs.readFileSync(runsFile, 'utf8')).length) throw new Error(`${regradedFile}: its line count differs from ${runsFile}`);
+    const [keptFile, keptName, offPinName] = args.regraded ? [regradedFile, 'runs.regraded.jsonl', 'off-pin.regraded.json'] : [runsFile, 'runs.jsonl', 'off-pin.json'];
     const [leaksFile, offPinFile] = [path.resolve(cwd, args.leaks), path.resolve(cwd, args.firstOffPin)];
     const leaks = readLeakList(leaksFile, sha256(runsFile));
     const leaked = new Set(leaks.map((l) => runKey(l.sequence, l.seed)));
@@ -109,22 +117,23 @@ export function runCli(argv, cwd = process.cwd()) {
     const voids = readVoids(offPinFile, { cwd, runHashes: [sha256(runsFile)] }).map((v) => written[v.index]).filter((v) => !leaked.has(runKey(v.sequence, v.seed)));
     checkReruns(args.rerunOf.map((d) => path.resolve(cwd, d)), leaks);
     const { cells, planned } = readFirstPlan(first, leaks, leaksFile);
-    const kept = keptLines(runsFile, leaked);
+    const kept = keptLines(keptFile, leaked);
     // parsePlan refuses an empty plan, so a first run that leaked whole keeps no runs, plan or off-pin file; the manifest alone carries its counts.
     const whole = leaked.size === planned.size;
     // Gone before any write in both branches, so a cut-off merge never leaves an old manifest beside new files.
     fs.rmSync(path.join(out, 'merge.json'), { force: true });
     if (whole) {
       // An earlier merge into this folder left files the read set would read beside the manifest.
-      for (const name of ['runs.jsonl', 'plan.json', 'off-pin.json']) fs.rmSync(path.join(out, name), { force: true });
+      const staleFiles = args.regraded ? [keptName, offPinName] : ['runs.jsonl', 'plan.json', 'off-pin.json'];
+      for (const name of staleFiles) fs.rmSync(path.join(out, name), { force: true });
     } else {
-      const runsOut = path.join(out, 'runs.jsonl');
+      const runsOut = path.join(out, keptName);
       writeFileAtomic(runsOut, kept.map((l) => `${l}\n`).join(''));
       writeFileAtomic(path.join(out, 'plan.json'), JSON.stringify(cells.filter((c) => !leaked.has(runKey(c.sequence, c.seed)))));
-      writeFileAtomic(path.join(out, 'off-pin.json'), `${JSON.stringify({ schema: OFFPIN_SCHEMA, runs: [{ dir: out, file: 'runs.jsonl', sha256: sha256(runsOut) }], voids }, null, 2)}\n`);
+      writeFileAtomic(path.join(out, offPinName), `${JSON.stringify({ schema: OFFPIN_SCHEMA, runs: [{ dir: out, file: keptName, sha256: sha256(runsOut) }], voids }, null, 2)}\n`);
     }
     const manifest = {
-      schema: MERGE_SCHEMA, first: { dir: path.dirname(runsFile), file: path.basename(runsFile), sha256: sha256(runsFile) },
+      schema: MERGE_SCHEMA, first: { dir: path.dirname(keptFile), file: path.basename(keptFile), sha256: sha256(keptFile) },
       hashes: [{ role: 'leaks', file: leaksFile, sha256: sha256(leaksFile) }, { role: 'first-off-pin', file: offPinFile, sha256: sha256(offPinFile) }],
       droppedSeeds: sortedSeeds(leaks), firstRun: { plannedSequenceSeeds: planned.size, leakedSequenceSeeds: leaked.size },
     };

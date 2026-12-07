@@ -7,11 +7,13 @@ import * as path from 'node:path';
 
 import { readSealed, writeFileAtomic } from './atomic-write.mjs';
 import { Stop, linesOf, parseFlags, readJson, runCommand, runMain } from './free-cli.mjs';
+import { sha256 } from './z0-blind.mjs';
 import { readMergeManifest } from './z0-merge.mjs';
 import { isString } from './z0-records.mjs';
 
-const USAGE = 'usage: z0-read-set.mjs --root DIR --batches 1|1,2|1,2,raise --out FILE';
-const SPEC = { values: ['--root', '--batches', '--out'], required: ['--root', '--batches', '--out'] };
+const USAGE = 'usage: z0-read-set.mjs --root DIR --batches 1|1,2|1,2,raise [--regraded] --out FILE';
+const SPEC = { values: ['--root', '--batches', '--out'], switches: ['--regraded'], required: ['--root', '--batches', '--out'] };
+const REGRADED_RUNS = 'runs.regraded.jsonl';
 const BATCHES = new Map([['1', ['batch1']], ['1,2', ['batch1', 'batch2']], ['1,2,raise', ['batch1', 'batch2', 'raise']]]);
 // The raise never caps below the base seeds.
 const MAX_SEED_FLOOR = 3;
@@ -36,49 +38,67 @@ function noRegraded(dir) {
   if (fs.existsSync(`${dir}/runs.regraded.jsonl`)) throw new Stop(`STOP: ${dir}/runs.regraded.jsonl exists; the round 4 reads never take a regraded runs file`);
 }
 
-const own = (dir) => `--runs ${dir}/run/runs.jsonl --plan ${dir}/run/plan.json --off-pin ${dir}/off-pin.json`;
+const ownLine = (dir, regraded) => (regraded
+  ? `--runs ${dir}/run/${REGRADED_RUNS} --plan ${dir}/run/plan.json --off-pin ${dir}/off-pin.regraded.json`
+  : `--runs ${dir}/run/runs.jsonl --plan ${dir}/run/plan.json --off-pin ${dir}/off-pin.json`);
+
+function own(dir, regraded) {
+  if (!regraded) {
+    noRegraded(`${dir}/run`);
+  } else {
+    const absent = [`${dir}/run/${REGRADED_RUNS}`, `${dir}/off-pin.regraded.json`].find((f) => !fs.existsSync(f));
+    if (absent !== undefined) throw new Stop(`STOP: ${absent} is missing; the regraded read takes a regraded file in every line`);
+  }
+  return ownLine(dir, regraded);
+}
+
+function checkMergeRegraded(name, manifestFile) {
+  const { first } = readMergeManifest(manifestFile);
+  if (first?.file !== REGRADED_RUNS) throw new Stop(`STOP: ${name}/merge.json names ${first?.file} as its first run, not ${REGRADED_RUNS}; run z0-merge --regraded`);
+  const file = `${first.dir}/${first.file}`;
+  if (!fs.existsSync(file) || sha256(file) !== first.sha256) throw new Stop(`STOP: ${name}/merge.json first run ${file} is missing or changed since the merge; run z0-merge --regraded`);
+}
 
 /** The line of a leaked key's merged folder. Its manifest alone decides the shape: a merge that dropped every first-run seed left no runs, plan or off-pin file, so its line holds the manifest (G3 still counts it);
  * any other merge needs all three files, and a missing one stops. */
-function mergedLine(root, dir, key, wave) {
+function mergedLine(root, dir, key, wave, regraded) {
   const name = `merged/${dir}/${key}-w${wave}`;
   const merged = `${root}/${name}`;
   if (!fs.existsSync(`${merged}/merge.json`)) throw new Stop(`STOP: ${name} is missing or has no merge.json; run z0-merge`);
-  noRegraded(merged);
+  if (!regraded) noRegraded(merged);
   const { firstRun } = readMergeManifest(`${merged}/merge.json`);
+  if (regraded) checkMergeRegraded(name, `${merged}/merge.json`);
   const manifest = `--merge-manifest ${merged}/merge.json`;
   if (firstRun.leakedSequenceSeeds === firstRun.plannedSequenceSeeds) return manifest;
-  const absent = ['runs.jsonl', 'plan.json', 'off-pin.json'].find((f) => !fs.existsSync(`${merged}/${f}`));
-  if (absent !== undefined) throw new Stop(`STOP: ${name}/${absent} is missing; run z0-merge`);
-  return `--runs ${merged}/runs.jsonl --plan ${merged}/plan.json --off-pin ${merged}/off-pin.json ${manifest}`;
+  const [runs, offPin] = regraded ? [REGRADED_RUNS, 'off-pin.regraded.json'] : ['runs.jsonl', 'off-pin.json'];
+  const absent = [runs, 'plan.json', offPin].find((f) => !fs.existsSync(`${merged}/${f}`));
+  if (absent !== undefined) throw new Stop(`STOP: ${name}/${absent} is missing; run z0-merge${regraded ? ' --regraded' : ''}`);
+  return `--runs ${merged}/${runs} --plan ${merged}/plan.json --off-pin ${merged}/${offPin} ${manifest}`;
 }
 
 /** The lines of one key: its merged folder when its first run leaked a seed, else its completed attempt; then each leak rerun's completed attempt. */
-function keyLines(root, dir, key, wave) {
+function keyLines(root, dir, key, wave, regraded) {
   const attempt = marker(root, dir, key);
   const seeds = [...new Set(readJson(`${root}/${dir}/${attempt}/leaks.json`).leaks.map((l) => l.seed))].sort((a, b) => a - b);
   const lines = [];
-  if (seeds.length > 0) {
-    lines.push(mergedLine(root, dir, key, wave));
-  } else {
-    noRegraded(`${root}/${dir}/${attempt}/run`);
-    lines.push(own(`${root}/${dir}/${attempt}`));
-  }
-  for (const seed of seeds) {
-    const rerun = marker(root, dir, `${key}-e${seed}`);
-    noRegraded(`${root}/${dir}/${rerun}/run`);
-    lines.push(own(`${root}/${dir}/${rerun}`));
-  }
+  lines.push(seeds.length > 0 ? mergedLine(root, dir, key, wave, regraded) : own(`${root}/${dir}/${attempt}`, regraded));
+  for (const seed of seeds) lines.push(own(`${root}/${dir}/${marker(root, dir, `${key}-e${seed}`)}`, regraded));
   return lines;
 }
 
 /** The raise's lines: none under raise/NONE, a stop for a key with no marker and no folder, else each key's lines at wave 2. */
-function raiseLines(root, keys) {
+function raiseLines(root, keys, regraded) {
   if (fs.existsSync(`${root}/raise/NONE`)) return [];
   return keys.flatMap((key) => {
     if (!fs.existsSync(`${root}/raise/done/${key}`) && !fs.existsSync(`${root}/raise/${key}-w2`)) throw new Stop(`STOP: raise/${key}-w2 is missing and raise/NONE is absent`);
-    return keyLines(root, 'raise', key, 2);
+    return keyLines(root, 'raise', key, 2, regraded);
   });
+}
+
+function regradedSummary(lines) {
+  const inputs = lines.filter((l) => !l.startsWith('--max-seed '));
+  const merges = inputs.filter((l) => l.includes('--merge-manifest ')).length;
+  return `read set: ${lines.length} lines; regraded in ${inputs.length} of ${inputs.length} (${inputs.length - merges} folders, ${merges} merges)\n`;
 }
 
 /** `--max-seed` from the sealed raise file, floored; null with no file. */
@@ -102,9 +122,9 @@ export function runCli(argv, cwd = process.cwd()) {
     const keys = { batch1: keysOf(pins, 'batch1Keys', pinsFile), batch2: dirs.includes('batch2') ? keysOf(pins, 'batch2Keys', pinsFile) : [] };
     keys.raise = [...keys.batch1, ...keys.batch2];
     const lines = [...(dirs.includes('raise') ? maxSeedLine(root) : [])];
-    for (const dir of dirs) lines.push(...(dir === 'raise' ? raiseLines(root, keys.raise) : keys[dir].flatMap((key) => keyLines(root, dir, key, 1))));
+    for (const dir of dirs) lines.push(...(dir === 'raise' ? raiseLines(root, keys.raise, args.regraded) : keys[dir].flatMap((key) => keyLines(root, dir, key, 1, args.regraded))));
     writeFileAtomic(path.resolve(cwd, args.out),`${lines.join('\n')}\n`);
-    return `${lines.length} lines\n`;
+    return args.regraded ? regradedSummary(lines) : `${lines.length} lines\n`;
   });
 }
 

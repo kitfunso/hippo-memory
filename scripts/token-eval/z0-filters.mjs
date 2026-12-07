@@ -47,10 +47,16 @@ export function countCells(records, planCells, tail = abandonedTail(records, pla
 export function applyDrops(records, grading, dropList) {
   const lessons = new Set([...(grading?.flippedLessons ?? []), ...(dropList?.droppedLessons ?? [])]);
   const families = new Set(dropList?.droppedFamilies ?? []);
+  const tasks = new Set(grading?.droppedTasks ?? []);
+  const replaced = grading?.supersedes ?? {};
   return records
     .filter((r) => r.familyId === null || !families.has(r.familyId))
+    .filter((r) => !tasks.has(r.taskId))
     .map((r) => {
-      const kept = { ...r, lessons: r.lessons.filter((l) => !lessons.has(l.lessonId)) };
+      const kept = {
+        ...r,
+        lessons: r.lessons.filter((l) => !lessons.has(l.lessonId)).map((l) => (Object.hasOwn(replaced, l.lessonId) && lessons.has(replaced[l.lessonId]) ? { ...l, staleFollow: null } : l)),
+      };
       kept.resolved = resolvedOf(kept);
       return kept;
     });

@@ -3,11 +3,11 @@
 # It starts no background job. Exit 0 valid, 1 any failure or bad input, 3 an invalid blind read; the driver logs 3 as read-invalid and 1 as fault.
 PATH=/usr/bin:/mingw64/bin:$PATH
 HERE=$(cygpath -m "$(dirname "$0")")
-USAGE='usage: s4-read.sh <checkout> <root> [--unblind]'
+USAGE='usage: s4-read.sh <checkout> <root> --regraded [--unblind]'
 die() { echo "$1"; exit "${2:-1}"; }
 
-{ [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = --unblind ]; }; } || die "$USAGE"
-CHECKOUT=$1 ROOT=$2 UNBLIND=${3:-}
+{ [ "${3:-}" = --regraded ] && { [ $# -eq 3 ] || { [ $# -eq 4 ] && [ "$4" = --unblind ]; }; }; } || die "$USAGE"
+CHECKOUT=$1 ROOT=$2 UNBLIND=${4:-}
 # -a, so a relative root is named by the absolute form it needs.
 form=$(cygpath -m -a "$ROOT")
 form=${form%/}
@@ -39,7 +39,7 @@ git_try() {
 need() { [ -e "$1" ] || die "READ: $1 is missing"; }
 
 # Every input is checked before the first command runs.
-for f in pins-r4.json prices.json levels/pre-freeze.json levels/batch-1.json seed-rule.json blind-key.json drift-inputs.txt; do need "$ROOT/$f"; done
+for f in pins-r4.json prices.json levels/pre-freeze.json levels/batch-1.json seed-rule.json blind-key.json drift-inputs.txt g5r2/drops.json; do need "$ROOT/$f"; done
 DRIFT=() n=0
 declare -A SEEN
 re='^--runs ([^ ]+) --plan ([^ ]+)$'
@@ -60,7 +60,7 @@ need "$ROOT/results/.git"
 rm -f "$R/blind.json" "$R/blind.stdout" "$R/blind.stderr" "$R/unblind.json" "$R/unblind.stdout" "$R/unblind.stderr" || die "READ FAILED: rm exit $?: stale files in $R"
 mkdir -p "$R" || die "READ FAILED: mkdir exit $?: $R"
 
-cli z0-read-set --root "$ROOT" --batches 1,2,raise --out "$R/read-set.txt"
+cli z0-read-set --root "$ROOT" --batches 1,2,raise --regraded --out "$R/read-set.txt"
 HOLD=()
 for r in $(grep -o -- '--runs [^ ]*' "$R/read-set.txt" | cut -d' ' -f2); do HOLD+=(--runs "$r"); done
 cli z0-hookhold --design r4 "${HOLD[@]}" --sensitivity "$R/drop-list.json"
@@ -89,7 +89,8 @@ for b in 1 2 raise; do
     done
   done
 done
-cli z0-grading-combine "${GRADING[@]}" --out "$R/grading.json"
+cli z0-grading-combine "${GRADING[@]}" --round 2 --drops "$ROOT/g5r2/drops.json" --out "$R/grading.json"
+cli g5r2-count --stage read --root "$ROOT" --grading "$R/grading.json" --read-set "$R/read-set.txt"
 
 # The unblind refuses a file that is untracked or changed, so both reads take the committed copies, and a rerun commits only a copy that differs.
 mkdir -p "$E" || die "READ FAILED: mkdir exit $?: $E"
