@@ -161,8 +161,6 @@ function emptyReadOnlyStore(busyWaitMs: number): OpenedDb {
   }
 }
 
-const READER_MMAP = `PRAGMA mmap_size = ${512 * 1024 * 1024}`;
-
 // A store with a WAL opens read-only, whose close folds no frame into hippo.db; null sends a store
 // with no WAL, or one behind the schema, down the read-write path.
 function walReadOnlyStore(hippoRoot: string, busyWaitMs: number): OpenedDb | null {
@@ -173,7 +171,6 @@ function walReadOnlyStore(hippoRoot: string, busyWaitMs: number): OpenedDb | nul
   try {
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
-    db.exec(READER_MMAP);
     facts = currentStoreFacts(db);
     if (facts !== null) return closeGate(db, facts);
   } catch (error) {
@@ -285,7 +282,6 @@ function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number
     if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
-    if (live) db.exec(READER_MMAP);
     const facts = currentStoreFacts(db);
     if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
     return closeGate(db, facts);
@@ -339,10 +335,8 @@ export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_W
     );
     db.exec('PRAGMA foreign_keys = ON');
     const facts = settleSchema(db, at, busyWaitMs);
-    if (readOnly) {
-      db.exec(READER_MMAP);
-      return closeGate(db, facts);
-    }
+    // After the schema step, so an older store still migrates; the mirror sweep below writes too.
+    if (readOnly) return closeGate(db, facts);
     // Orphan mirrors of archived raw rows go here; a filesystem failure must not block the open.
     try {
       sweepArchivedMirrorsIfDue(hippoRoot, db, facts?.archivePending);

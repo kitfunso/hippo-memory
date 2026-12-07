@@ -3,7 +3,6 @@ import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
 import { markRetrieved } from '../../base/memory/entry.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
 import { rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
-import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { classifyOriginProject, projectNames } from '../../base/scope/project-identity.js';
 import {
@@ -29,7 +28,7 @@ import {
   promptRecallRequest,
   openBlockBudget,
 } from './context-plan.js';
-import { ambientAdmission, earlyGlobalRead, loadPools, userRuleReserve } from './context-pools.js';
+import { ambientAdmission, loadPools, userRuleReserve } from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
@@ -56,17 +55,10 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (budget <= 0) return { entries: [], tokens: 0 };
 
   const plan = planContext(ctx, opts, sourceOf(ctx.store));
-  const recallRequest = promptRecallRequest(opts, plan);
-  const earlyGlobal = earlyGlobalRead(ctx, opts, plan, recallRequest);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
   const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
-  const pools = await loadPools(ctx, {
-    plan,
-    admission,
-    recallRequest,
-    left: sections.left,
-    earlyGlobal,
-  });
+  const recallRequest = promptRecallRequest(opts, plan);
+  const pools = await loadPools(ctx, { plan, admission, recallRequest, left: sections.left });
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
   if (nothingToInject(plan, pools, noSections)) return { entries: [], tokens: 0 };
@@ -202,11 +194,11 @@ async function traceEmptyContext(
     explainMode: false,
     results: [],
   };
+  // The empty reply is already decided, so a lost trace is logged and the call still answers.
   try {
     await ctx.store.finishRecall({ goalLog: [], audit: [], trace });
   } catch (error) {
     rethrowIfStoreBlocked(error);
-    rethrowIfRequestExpired(error);
     log.error(`recall trace write failed: ${errorMessage(error)}`, errorFields(error));
   }
 }

@@ -1,6 +1,5 @@
 // Errors that carry an HTTP status. Transport-free, so the api and the store map them without
 // importing node:http.
-import { REQUEST_LATE, type RequestLimits } from '../util/request-scope.js';
 
 export class HttpError extends Error {
   status: number;
@@ -24,27 +23,11 @@ export class DeadlineExceededError extends HttpError {
   }
 }
 
-export function rethrowIfRequestExpired<E>(err: E): void {
-  if (err instanceof DeadlineExceededError) throw err;
-}
-
-export function requestExpiry<E>(
-  limits: RequestLimits,
-  cause?: E,
-): DeadlineExceededError | undefined {
-  if (limits.deadline?.passed() !== true) return undefined;
-  if (cause instanceof DeadlineExceededError) return cause;
-  const reason: unknown = limits.signal?.reason;
-  return reason instanceof DeadlineExceededError ? reason : new DeadlineExceededError(REQUEST_LATE);
-}
-
 export class BodyTooLargeError extends Error {}
 
 /** The body did not arrive in time. Its own class so mapApiError answers 408 and the server
  * drops the socket. */
 export class BodyTimeoutError extends Error {}
-
-export class ClientGoneError extends Error {}
 
 export const INTERNAL_ERROR_MESSAGE = 'internal server error';
 

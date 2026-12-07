@@ -13,7 +13,6 @@ import { captureError, type FailedCommand } from '../../domain/learn/autolearn.j
 import { extractFacts, storeExtractedFacts } from '../../domain/learn/extract.js';
 import { isUntrustedSource } from '../../domain/trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { withDetached } from '../detached.js';
 import { memoryGet } from './memories.js';
 import { remember } from './remember.js';
@@ -145,7 +144,8 @@ export type FactExtraction =
   | { readonly status: 'no_key' }
   | { readonly status: 'ran'; readonly facts: number; readonly failures: readonly string[] };
 
-/** Extracts facts from a row just stored and stores them beside it. */
+/** Extracts facts from a row just stored and stores them beside it.
+ * Best-effort: a failure is named in the result, never thrown. */
 export async function extractRememberedFacts(
   ctx: ContextWith<'learning'>,
   entry: MemoryEntry,
@@ -176,7 +176,6 @@ export async function extractRememberedFacts(
       facts = found.length;
     }
   } catch (cause) {
-    rethrowIfRequestExpired(cause);
     log.debug('remember: a fact step failed', errorFields(cause));
     failures.push(errorMessage(cause));
   }

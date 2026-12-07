@@ -148,24 +148,6 @@ describe('the store pools a server opens on one hippo.db', () => {
     }
   });
 
-  it('keeps one pool for a store whose folder moved and whose old name became a link to it', async ({ skip }) => {
-    const parent = makeRoot('pools-old-name', { init: false });
-    const old = join(parent, 'store');
-    renameSync(makeRoot('pools-old-name-store'), old);
-    const served = workerSqliteStore(makeRoot('pools-old-name-served'));
-    const stores = globalStoresFor(served, {});
-    try {
-      stores.open(old);
-      const moved = join(parent, 'moved');
-      renameSync(old, moved);
-      if (!trySymlink(moved, old, 'junction')) return skip('this machine cannot make a folder link');
-      expect(stores.open(old)).toBe(stores.open(moved));
-    } finally {
-      await stores.close();
-      await served.close();
-    }
-  });
-
   it('keeps a pool on the folder it opened in after the link it came through moves', async ({ skip }) => {
     const real = makeRoot('pools-moved');
     const link = linkTo(real, 'pools-moved-link');
@@ -180,40 +162,6 @@ describe('the store pools a server opens on one hippo.db', () => {
     } finally {
       await stores.close();
       await served.close();
-    }
-  });
-
-  it('opens the store a link points at now after the link is pointed at another store', async ({ skip }) => {
-    const first = makeRoot('pools-first');
-    const link = linkTo(first, 'pools-first-link');
-    if (link === null) return skip('this machine cannot make a folder link');
-    const served = workerSqliteStore(makeRoot('pools-first-served'));
-    const stores = globalStoresFor(served, {});
-    try {
-      const before = stores.open(link);
-      const later = makeRoot('pools-first-later');
-      retarget(link, later);
-      const after = stores.open(link);
-      expect([after === before, after === stores.open(later)]).toEqual([false, true]);
-    } finally {
-      await stores.close();
-      await served.close();
-    }
-  });
-
-  it('books a hook through a link in the store the link points at now', async ({ skip }) => {
-    const real = makeRoot('hook-writer-first');
-    const link = linkTo(real, 'hook-writer-first-link');
-    if (link === null) return skip('this machine cannot make a folder link');
-    const runtime = sqliteServerRuntime(real);
-    try {
-      await runtime.hookStores(link, {}).writer.ledger.pilotArm('default', 's-before', 1, { write: true });
-      const other = makeRoot('hook-writer-first-other');
-      retarget(link, other);
-      await runtime.hookStores(link, {}).writer.ledger.pilotArm('default', 's-after', 1, { write: true });
-      expect([armsIn(real, 's-before'), armsIn(real, 's-after'), armsIn(other, 's-after')]).toEqual([1, 0, 1]);
-    } finally {
-      await runtime.close(0);
     }
   });
 

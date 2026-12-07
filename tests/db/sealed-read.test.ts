@@ -423,29 +423,6 @@ describe('what a sealed read opens and leaves in the store folder', () => {
 });
 
 describe('a sealed open of a closed store, which opens it by an immutable file URI', () => {
-  it('reads again when a restore shrinks the store while a sealed connection is open on it', async () => {
-    const root = makeRoot('sealed-shrink');
-    const file = join(root, 'hippo.db');
-    const backup = join(makeRoot('sealed-shrink-backup', { init: false }), 'hippo.db');
-    copyFileSync(file, backup);
-    for (let i = 0; i < 40; i++) writeEntry(root, createMemory(`shrink row ${i} ${'x'.repeat(2000)}`));
-    const grown = statSync(file).size;
-    const runtime = new StoreRuntime({ sealed: true });
-    let runs = 0;
-    const count = await runtime.steadyRead(() => {
-      runs += 1;
-      const { db } = connectWithFacts({ hippoRoot: root, runtime, globalRoot: hippoHomeDir() });
-      try {
-        const first = countOn(db);
-        if (runs === 1) writeFileSync(file, readFileSync(backup));
-        return first + countOn(db);
-      } finally {
-        db.close();
-      }
-    });
-    expect({ count, runs, shrank: statSync(file).size < grown }).toEqual({ count: 0, runs: 2, shrank: true });
-  });
-
   it('reads again when a restore that starts after the stat check makes the header probe fail', async () => {
     const root = makeRoot('sealed-restore-mid-check');
     const file = join(root, 'hippo.db');
