@@ -557,3 +557,89 @@ describe('a replay verdict', () => {
     expect(JSON.parse(done.stdout).results[0]?.verdict).toBe('proved');
   });
 });
+
+const markProved = (root: string): void => {
+  const file = join(root, 'tests/property/defect-ledger.json');
+  const ledger: Ledger = JSON.parse(readFileSync(file, 'utf8'));
+  const row: DefectRow = {
+    id: 'D-9001',
+    behaviour: 'the value is not good',
+    sources: ['abc1234'],
+    state: 'proved',
+    test: OWNER_FILE,
+    plant: 'tests/property/plants/D-9001.patch',
+  };
+  writeFileSync(file, formatJson({ ...ledger, rows: [row] }));
+};
+
+const replayAll = (root: string, ...flags: string[]) =>
+  spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', MODULES, ...flags], { encoding: 'utf8' });
+
+describe('replay --check-patches', () => {
+  it('passes when each proved plant patch applies to the tree, and says how many it checked', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    markProved(root);
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(0);
+    expect(done.stdout).toContain('all 1 proved plant patches apply to this tree');
+  });
+
+  it('fails a patch that the tree no longer fits, with its name, the git apply error and a Fix line', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    markProved(root);
+    writeFileSync(join(root, 'src/value.txt'), 'better\n');
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('PATCH ERROR tests/property/plants/D-9001.patch');
+    expect(done.stderr).toContain('git apply --check failed');
+    expect(done.stderr).toContain('patch does not apply');
+    expect(done.stderr).toMatch(
+      /^Fix: refresh tests\/property\/plants\/D-9001\.patch .*node scripts\/defects\/replay\.mjs D-9001/m,
+    );
+    expect(done.stderr).toContain('1 of 1 proved plant patches do not apply');
+  });
+
+  it('fails a proved row that has no entry in the plants index', () => {
+    const root = fixture({
+      patch: FLIP_VALUE,
+      files: ['src/value.txt'],
+      rawEntry: (entry) => ({ ...entry, id: 'D-9999' }),
+    });
+    markProved(root);
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('tests/property/plants/index.json has no entry for D-9001');
+  });
+
+  it('leaves a row that is not proved alone, and fails when no row is proved, so it never passes on zero', () => {
+    const root = fixture({ patch: NO_MATCH, files: ['src/value.txt'] });
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(2);
+    expect(done.stderr).toContain('no proved plant to check');
+  });
+
+  it('runs alone, so an id never narrows the check', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    markProved(root);
+    const done = replayAll(root, '--check-patches', 'D-9001');
+    expect(done.status).toBe(2);
+    expect(done.stderr).toContain('--check-patches runs alone');
+  });
+});
+
+describe('replay --proved', () => {
+  it('replays no row that is not proved yet', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    const done = replayAll(root, '--proved');
+    expect(done.status).toBe(2);
+    expect(done.stdout).toContain('no plant to replay');
+  });
+
+  it('replays a proved row', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    markProved(root);
+    const done = replayAll(root, '--proved', '--json');
+    expect(done.status).toBe(0);
+    expect(JSON.parse(done.stdout).results.map((result: { verdict: string }) => result.verdict)).toEqual(['proved']);
+  });
+});
