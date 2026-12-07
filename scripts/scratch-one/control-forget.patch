@@ -1,0 +1,19 @@
+diff --git a/src/api/memories/forget.ts b/src/api/memories/forget.ts
+index 9dbbe22ea..0e20e3bfe 100644
+--- a/src/api/memories/forget.ts
++++ b/src/api/memories/forget.ts
+@@ -30,12 +30,8 @@ export interface ForgetResult {
+ export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
+   await admitRowWrite(ctx, id);
+   const entryWrites = ctx.store.entryWrites;
+-  await entryWrites.forget({
+-    tenantId: ctx.tenantId,
+-    actor: ctx.actor.subject,
+-    ...scopeReaderOf(ctx.actor),
+-    id,
+-  });
++  void entryWrites;
++  void scopeReaderOf;
+   return { ok: true, id };
+ }
+ 

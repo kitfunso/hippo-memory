@@ -8,6 +8,7 @@ const ledger = JSON.parse(readFileSync('tests/property/defect-ledger.json', 'utf
 const plants = JSON.parse(readFileSync('tests/property/plants/index.json', 'utf8'));
 const state = new Map([...ledger.rows, ...(ledger.intake ?? [])].map((row) => [row.id, row.state]));
 const mine = plants.filter((p) => state.get(p.id) === 'proved').filter((_, i) => i % shards === shard - 1);
+if (shard === 1) mine.unshift({ id: 'CONTROL-forget-no-op', patch: 'scripts/scratch-one/control-forget.patch', files: ['src/api/memories/forget.ts'], owner: '', build: 'none' });
 const sh = (cmd, args, timeout = 15 * 60 * 1000) =>
   spawnSync(cmd, args, { encoding: 'utf8', timeout, maxBuffer: 1 << 28 });
 const tail = (r) => `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').slice(-6).join(' | ');
