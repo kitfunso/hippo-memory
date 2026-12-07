@@ -230,6 +230,7 @@
   "tests/store/lifecycle-stress.slow.test.ts": 1047,
   "tests/store/liveness-agreement.test.ts": 1034,
   "tests/store/mirror-best-effort.test.ts": 916,
+  "tests/store/private-store-folders.test.ts": 700,
   "tests/store/project-briefs-store.test.ts": 859,
   "tests/store/projects-cli.test.ts": 1038,
   "tests/store/quality-repair-once.test.ts": 7260,
