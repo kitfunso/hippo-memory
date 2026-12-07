@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ServerHandle } from '../../src/server.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
-import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
+import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { newRoot, start, undoAll } from '../_helpers/store-worker-server.js';
 
 const REQUEST_DEADLINE_MS = 10_000;
@@ -38,7 +38,8 @@ function heldTokenWrite() {
 
 describe('GET /v1/context at its request deadline', () => {
   it('never answers 200 after the request deadline when its token ledger write expires', async () => {
-    const server = await start(newRoot('token-write-deadline'));
+    const root = newRoot('token-write-deadline');
+    const server = await start(root, workerSqliteStore(root));
     const before = await handlerDeadlines(server);
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
     const realNow = performance.now.bind(performance);

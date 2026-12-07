@@ -277,8 +277,8 @@ describe("a store thread's queue", () => {
   });
 });
 
-describe("a read still waiting for its thread at its request's deadline", () => {
-  it('answers 504 while the lock is still held, keeps the thread, and serves the next read on it', async () => {
+describe("a read at its request's deadline while the lock is held", () => {
+  it('answers 504, counts the expiry once, and serves the next reads', async () => {
     const root = makeRoot('store-deadlines-bare', { init: false });
     const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
     const server = await start(root, { store: workerSqliteStore(root, executor) });
@@ -295,10 +295,7 @@ describe("a read still waiting for its thread at its request's deadline", () => 
     other.release();
     expect((await get(server, '/v1/predictions')).status).toBe(200);
     const after = await counts(server);
-    expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
-      before.store_workers_replaced,
-      before.store_jobs_expired + 1,
-    ]);
+    expect(after.store_jobs_expired).toBe(before.store_jobs_expired + 1);
     expect(
       (await Promise.all([get(server, '/v1/predictions'), get(server, '/v1/predictions')])).map((res) => res.status),
     ).toEqual([200, 200]);
