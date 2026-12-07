@@ -1,0 +1,13 @@
+diff --git a/src/api/context/context-search.ts b/src/api/context/context-search.ts
+index e643d2afb..9811e79b8 100644
+--- a/src/api/context/context-search.ts
++++ b/src/api/context/context-search.ts
+@@ -196,7 +196,7 @@ async function auditContextRecall(
+     tenantId: ctx.tenantId,
+     actor: ctx.actor.subject,
+     op: 'recall',
+-    metadata: { ...auditQueryFields(plan.query), results: resultCount, mode: 'context' },
++    metadata: { query: plan.query.slice(0, 200), results: resultCount, mode: 'context' },
+   };
+   if (plan.hasLocal) await plan.local.store.appendAuditEvents([row]);
+   if (plan.hasGlobal && !plan.primaryIsGlobal) {

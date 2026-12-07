@@ -459,6 +459,15 @@
     "build": "none"
   },
   {
+    "id": "D-0069",
+    "patch": "tests/property/plants/D-0069.patch",
+    "files": ["src/db/busy.ts"],
+    "owner": "tests/db/trial-and-busy-scope.process.test.ts",
+    "assertion": "waits its turn behind another process holding the write lock, however many reads come before its write",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
     "id": "D-0070",
     "patch": "tests/property/plants/D-0070.patch",
     "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
@@ -468,12 +477,93 @@
     "build": "none"
   },
   {
+    "id": "D-0072",
+    "patch": "tests/property/plants/D-0072.patch",
+    "files": ["src/api/context/context.ts"],
+    "owner": "tests/store/context-query-candidate-window.test.ts",
+    "assertion": "counts every row the read may show, however few rows the query matched or the budget chose",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0073",
+    "patch": "tests/property/plants/D-0073.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/server/server-write-busy-after-commit.server.test.ts",
+    "assertion": "a forget or archive the store committed returns ok when the store turns busy right after the commit",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0074",
+    "patch": "tests/property/plants/D-0074.patch",
+    "files": ["src/host/private-dir.ts"],
+    "owner": "tests/db/store-files-owner-only.test.ts",
+    "assertion": "makes every folder and its database file owner-only, however deep its missing parents go",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0075",
+    "patch": "tests/property/plants/D-0075.patch",
+    "files": ["src/domain/agent-memories/legacy.ts"],
+    "owner": "tests/agent-memories/agent-memories-sync.process.test.ts",
+    "assertion": "a legacy row holding any emails in clear is adopted by its masked note, and the note never imports again",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0076",
+    "patch": "tests/property/plants/D-0076.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/store/derived-memory-scope.test.ts",
+    "assertion": "consolidate merge and dedupe keep two projects apart, whether the other is named, user-global or unknown",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0077",
+    "patch": "tests/property/plants/D-0077.patch",
+    "files": ["src/db/vector-store.ts"],
+    "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+    "assertion": "keeps a broken file aside whole, marks the index for a rebuild and keeps every stored vector",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0078",
+    "patch": "tests/property/plants/D-0078.patch",
+    "files": ["src/api/context/context-search.ts"],
+    "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
+    "assertion": "context, API and MCP recall audit any query by its hash and length, never its words",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0079",
+    "patch": "tests/property/plants/D-0079.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "keeps a junk, faded or duplicate memory that backs any kind of object across sleepWholeStore and automatic delete",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0080",
     "patch": "tests/property/plants/D-0080.patch",
     "files": ["src/base/memory/entry.ts"],
     "owner": "tests/core/supersede-provenance.test.ts",
     "assertion": "preserves provenance across arbitrary superseded entries",
     "failure": "expected { provenance: false, fields: true } to deeply equal { provenance: true, fields: true }",
+    "build": "none"
+  },
+  {
+    "id": "D-0081",
+    "patch": "tests/property/plants/D-0081.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-keeps-both-versions.test.ts",
+    "assertion": "holds the old and the new value through merges, dedupes and fading, whichever version is longer",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {

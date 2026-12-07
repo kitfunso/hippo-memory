@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
-import { remember as apiRemember } from '../../src/api/index.js';
+import { contextGet, remember as apiRemember, retrieve } from '../../src/api/index.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { mcpContext, type McpCallerFields } from '../_helpers/mcp-context.js';
 import { createCallerState, type CallerState } from '../../src/api/callers.js';
@@ -583,5 +583,61 @@ describe('mcp tenant + client-key isolation', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+});
+
+describe('recall audit rows', () => {
+  it('context, API and MCP recall audit any query by its hash and length, never its words', async () => {
+    const home = makeRoot('audit-query');
+    vi.stubEnv('HIPPO_HOME', makeRoot('audit-query-global', { init: false }));
+    const admin = () => apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' });
+    const mcp = {
+      hippoRoot: home,
+      tenantId: 'alpha',
+      actor: 'mcp',
+      role: 'admin' as const,
+      hostAdmin: true as const,
+      clientKey: 'http:audit:addr',
+      store: sqliteStore(home),
+      config: loadConfig(home),
+      infra: testInfra(),
+      callers: createCallerState(),
+    };
+    const recallRows = () => {
+      const db = openHippoDb(home);
+      try {
+        return listAuditEvents(db, { tenantId: 'alpha', op: 'recall' });
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    const hashOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+    const surfaces = ['context', 'recall', 'mcp'] as const;
+    let turn = 0;
+    await forAll(0x7808, 3, arr(pick(['quokka', 'marmot', 'pangolin', 'axolotl', 'okapi']), 1, 3), async (words) => {
+      const seen = [];
+      const expected = [];
+      for (const surface of surfaces) {
+        const marker = `${surface}marker${turn++}`;
+        const query = `${words.join(' ')} ${marker}`;
+        await apiRemember(admin(), { content: `${query} sits in the archive drawer` });
+        const before = recallRows().length;
+        if (surface === 'context') await contextGet(admin(), { q: query, currentProject: '' });
+        if (surface === 'recall') await retrieve(admin(), { query });
+        if (surface === 'mcp') await callTool(1, 'hippo_recall', { query, budget: 1500 }, mcp);
+        const all = recallRows();
+        const rows = all.slice(0, all.length - before);
+        seen.push({
+          surface,
+          rows: rows.map((row) => ({
+            leaked: [...words, marker].filter((word) => JSON.stringify(row.metadata).includes(word)),
+            hash: row.metadata.query_hash,
+            length: row.metadata.query_length,
+          })),
+        });
+        expected.push({ surface, rows: [{ leaked: [], hash: hashOf(query), length: query.length }] });
+      }
+      expect(seen).toEqual(expected);
+    });
   });
 });

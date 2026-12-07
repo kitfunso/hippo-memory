@@ -733,7 +733,9 @@
         "#496",
         "CHANGELOG 1.64.0 Fixed: Two hippo processes writing to one store at once now take turns instead of failing with \"database is locked\"."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/trial-and-busy-scope.process.test.ts",
+      "plant": "tests/property/plants/D-0069.patch"
     },
     {
       "id": "D-0070",
@@ -766,7 +768,9 @@
         "#440",
         "CHANGELOG 1.61.0 Fixed: The `Memory state:` line under `hippo context` describes the whole store, not just the rows a bounded read loads."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/context-query-candidate-window.test.ts",
+      "plant": "tests/property/plants/D-0072.patch"
     },
     {
       "id": "D-0073",
@@ -776,13 +780,17 @@
         "#434",
         "CHANGELOG 1.61.0 Fixed: A busy store never fails a write that already committed."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/server/server-write-busy-after-commit.server.test.ts",
+      "plant": "tests/property/plants/D-0073.patch"
     },
     {
       "id": "D-0074",
       "behaviour": "New stores are owner-only on Linux and macOS.",
       "sources": ["7f6555420", "#432", "CHANGELOG 1.61.0 Security: New stores are owner-only on Linux and macOS."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/store-files-owner-only.test.ts",
+      "plant": "tests/property/plants/D-0074.patch"
     },
     {
       "id": "D-0075",
@@ -792,7 +800,9 @@
         "#408",
         "CHANGELOG 1.59.0 Fixed: A note with an email address no longer imports twice after an upgrade."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/agent-memories/agent-memories-sync.process.test.ts",
+      "plant": "tests/property/plants/D-0075.patch"
     },
     {
       "id": "D-0076",
@@ -802,7 +812,9 @@
         "#407",
         "CHANGELOG 1.59.0 Fixed: Sleep no longer mixes memories from different projects in a shared store."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/derived-memory-scope.test.ts",
+      "plant": "tests/property/plants/D-0076.patch"
     },
     {
       "id": "D-0077",
@@ -812,7 +824,9 @@
         "#382",
         "CHANGELOG 1.58.0 Fixed: A corrupt `embeddings.json` no longer wipes every vector."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+      "plant": "tests/property/plants/D-0077.patch"
     },
     {
       "id": "D-0078",
@@ -822,7 +836,9 @@
         "#356",
         "CHANGELOG 1.54.0 Security: Context recall and CLI recall no longer write query text into the audit log."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/mcp/mcp-tenant-isolation.test.ts",
+      "plant": "tests/property/plants/D-0078.patch"
     },
     {
       "id": "D-0079",
@@ -832,7 +848,9 @@
         "#348",
         "CHANGELOG 1.53.1 Fixed: Sleep, dedupe and `hippo audit --fix` no longer delete a memory that backs a decision, incident, prediction, process, policy, skill, project brief or customer note."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0079.patch"
     },
     {
       "id": "D-0080",
@@ -857,7 +875,9 @@
         "CHANGELOG 1.52.9 Fixed: Recall and context show a merged row, not the memories it holds.",
         "CHANGELOG 1.52.9 Fixed: Merged rows written before this release keep their old text, except a rejected value they hold in full: `hippo reject` takes it out at once, live or dormant, and a value rejected before this release l"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-keeps-both-versions.test.ts",
+      "plant": "tests/property/plants/D-0081.patch"
     },
     {
       "id": "D-0082",
