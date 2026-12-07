@@ -274,14 +274,7 @@
       "files": [
         "src/api/claude-hook.ts",
         "src/store/sqlite/capture/compaction-hooks.ts",
-        "src/store/sqlite/consolidation/sleep-lock.ts",
-        "src/store/sqlite/entries/entry-row.ts",
-        "src/store/sqlite/entries/entry-writes.ts",
-        "src/store/sqlite/folder-files/due-mirrors.ts",
-        "src/store/sqlite/ledger/delivery-ledger.ts",
-        "src/store/sqlite/review/conflicts.ts",
-        "src/store/sqlite/runtime/executor.ts",
-        "src/store/sqlite/vectors/embedding-index.ts"
+        "src/store/sqlite/runtime/executor.ts"
       ],
       "rules": { "boundaries/no-ambient-clock": "off" }
     },
