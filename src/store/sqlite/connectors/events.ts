@@ -81,13 +81,14 @@ function markOnce(
     deleted.tenantId,
   ) as Array<{ id: string }>;
   const ids = rows.map((r) => r.id);
-  if (ids.length === 0) {
+  const firstId = ids[0];
+  if (firstId === undefined) {
     logEvent(db, event, null);
     return { duplicate: false, archived: 0 };
   }
   withWriteScope(db, 'artifact_delete', () => {
     archiveRawMemories(db, ids, { reason: deleted.reason, who: deleted.actor });
-    logEvent(db, event, storedMemoryId({ table: 'memories', id: ids[0]!, column: 'id' }, ids[0]!));
+    logEvent(db, event, storedMemoryId({ table: 'memories', id: firstId, column: 'id' }, firstId));
   });
   return { duplicate: false, archived: ids.length };
 }
