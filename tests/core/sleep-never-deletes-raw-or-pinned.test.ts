@@ -25,6 +25,7 @@ import { detailLines } from '../_helpers/sleep-lines.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { both, forAll, pick } from '../_helpers/property.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 /** Sleep and decay here run on the pre-1.46 7-day base, so memories fade within the test's horizon. */
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
@@ -136,7 +137,12 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
     const root = newRoot();
     const pinned = createMemory7('nope', { pinned: true });
     writeEntry(root, pinned);
-    const staleIssue = { memoryId: pinned.id, content: 'nope', severity: 'error' as const, reason: 'too short' };
+    const staleIssue = {
+      memoryId: parseMemoryId(pinned.id),
+      content: 'nope',
+      severity: 'error' as const,
+      reason: 'too short',
+    };
 
     const result = await runSleep(
       ctxFor(root),

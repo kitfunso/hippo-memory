@@ -13,6 +13,7 @@ import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 describe('github DLQ', () => {
   let root: string;
@@ -290,7 +291,7 @@ describe('github DLQ', () => {
     const seen: ConnectorContext[] = [];
     const ingestHook: IngestHook = async (hookCtx) => {
       seen.push(hookCtx);
-      return { memoryId: 'mem-1' };
+      return { memoryId: parseMemoryId('mem-1') };
     };
     return { ingestHook, seen };
   }

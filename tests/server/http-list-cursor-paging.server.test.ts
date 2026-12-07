@@ -29,6 +29,7 @@ import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { cliSave } from '../_helpers/cli-save-site.js';
 import { saveCustomerNote, saveDecision, savePolicy, saveProjectBrief } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const ROWS = 7;
 const PAGE = 3;
@@ -94,7 +95,13 @@ async function seedTenant(tenantId: string, count: number): Promise<void> {
     const db = openHippoDb(home);
     try {
       createApiKey(db, { tenantId, label: `${tenantId} key ${i}`, role: 'member' });
-      recordQuarantine(db, { tenantId, memoryId: id, originalScope: null, reason: 'test', actor: 'test' });
+      recordQuarantine(db, {
+        tenantId,
+        memoryId: parseMemoryId(id),
+        originalScope: null,
+        reason: 'test',
+        actor: 'test',
+      });
     } finally {
       closeHippoDb(db);
     }

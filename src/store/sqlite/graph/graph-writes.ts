@@ -28,6 +28,7 @@ import type {
 } from '../../../base/ports/store/graph.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import type { SqlFragment } from '../../../db/sql.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 /** source_object_type -> its object table, for the object-path validation 4-way branch.
  *  SQLite cannot parametrize a table name, so the SQL trigger mirrors this explicitly. */
@@ -49,11 +50,11 @@ const SOURCE_OBJECT_TABLE: SourceObjectTableMap = {
  * (`memoryId` null): same-tenant, active|superseded, yields 'distilled'. All-null is rejected. */
 interface ResolvedGraphSource {
   sourceKind: SourceKind;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
 }
 export interface ResolveConsolidatedSourceOptions {
   readonly tenantId: string;
-  readonly memoryId: string | null;
+  readonly memoryId: MemoryId | null;
   readonly sourceObject: SourceObjectRef | null;
   readonly label: string;
 }
@@ -75,7 +76,7 @@ export function resolveConsolidatedSource(
 
 interface CheckedSourceMemory {
   memKind: SourceKind | null;
-  effectiveMemoryId: string | null;
+  effectiveMemoryId: MemoryId | null;
 }
 
 function checkSourceMemory(
@@ -83,7 +84,7 @@ function checkSourceMemory(
   { tenantId, memoryId, sourceObject, label }: ResolveConsolidatedSourceOptions,
 ): CheckedSourceMemory {
   let memKind: SourceKind | null = null;
-  let effectiveMemoryId: string | null = memoryId;
+  let effectiveMemoryId: MemoryId | null = memoryId;
   if (memoryId != null) {
     const row = cachedStatement(db, `SELECT kind, tenant_id FROM memories WHERE id = ?`).get(
       memoryId,

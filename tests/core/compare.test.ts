@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { compareEntryIdentity, compareScoredResults, comparePhysicsResultsBy } from '../../src/base/rank/compare.js';
+import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
 
 describe('compareEntryIdentity', () => {
   it('orders by content ascending when content differs', () => {
@@ -137,25 +138,25 @@ describe('compareScoredResults', () => {
 
 describe('comparePhysicsResultsBy', () => {
   it('orders by the supplied score field descending', () => {
-    const cmp = comparePhysicsResultsBy<{ memoryId: string; s: number }>((r) => r.s);
-    const a = { memoryId: 'm1', s: 1 };
-    const b = { memoryId: 'm2', s: 2 };
+    const cmp = comparePhysicsResultsBy<{ memoryId: MemoryId; s: number }>((r) => r.s);
+    const a = { memoryId: parseMemoryId('m1'), s: 1 };
+    const b = { memoryId: parseMemoryId('m2'), s: 2 };
     expect(cmp(a, b)).toBe(1); // b (higher score) first
   });
 
   it('falls back to memoryId ascending on an exact score tie (no content available)', () => {
-    const cmp = comparePhysicsResultsBy<{ memoryId: string; s: number }>((r) => r.s);
-    const a = { memoryId: 'mem-z', s: 5 };
-    const b = { memoryId: 'mem-a', s: 5 };
+    const cmp = comparePhysicsResultsBy<{ memoryId: MemoryId; s: number }>((r) => r.s);
+    const a = { memoryId: parseMemoryId('mem-z'), s: 5 };
+    const b = { memoryId: parseMemoryId('mem-a'), s: 5 };
     expect(cmp(a, b)).toBe(1); // b (mem-a) sorts first
     expect(cmp(b, a)).toBe(-1);
   });
 
   it('supports two independent passes over the same array with different score fields', () => {
-    type R = { memoryId: string; baseScore: number; finalScore: number };
+    type R = { memoryId: MemoryId; baseScore: number; finalScore: number };
     const results: R[] = [
-      { memoryId: 'a', baseScore: 1, finalScore: 9 },
-      { memoryId: 'b', baseScore: 2, finalScore: 1 },
+      { memoryId: parseMemoryId('a'), baseScore: 1, finalScore: 9 },
+      { memoryId: parseMemoryId('b'), baseScore: 2, finalScore: 1 },
     ];
     const byBase = [...results].sort(comparePhysicsResultsBy<R>((r) => r.baseScore));
     expect(byBase.map((r) => r.memoryId)).toEqual(['b', 'a']);
@@ -167,8 +168,8 @@ describe('comparePhysicsResultsBy', () => {
 
 describe('comparePhysicsResultsBy tieKeyOf (content-stable cluster selection)', () => {
   it('breaks score ties by the supplied tie key, not memoryId', () => {
-    const a = { memoryId: 'id-zzz', baseScore: 1 };
-    const b = { memoryId: 'id-aaa', baseScore: 1 };
+    const a = { memoryId: parseMemoryId('id-zzz'), baseScore: 1 };
+    const b = { memoryId: parseMemoryId('id-aaa'), baseScore: 1 };
     const cmp = comparePhysicsResultsBy<typeof a>(
       (r) => r.baseScore,
       (r) => (r.memoryId === 'id-zzz' ? 'alpha content' : 'beta content'),
@@ -178,8 +179,8 @@ describe('comparePhysicsResultsBy tieKeyOf (content-stable cluster selection)', 
   });
 
   it('falls through tie-key collisions to memoryId for a total order', () => {
-    const a = { memoryId: 'id-bbb', baseScore: 1 };
-    const b = { memoryId: 'id-aaa', baseScore: 1 };
+    const a = { memoryId: parseMemoryId('id-bbb'), baseScore: 1 };
+    const b = { memoryId: parseMemoryId('id-aaa'), baseScore: 1 };
     const cmp = comparePhysicsResultsBy<typeof a>(
       (r) => r.baseScore,
       () => 'same content',

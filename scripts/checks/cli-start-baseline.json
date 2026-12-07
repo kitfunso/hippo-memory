@@ -399,6 +399,7 @@
     "dist/store/sqlite/runtime/rule-sql.js",
     "dist/store/sqlite/runtime/server-runtime.js",
     "dist/store/sqlite/runtime/status-transitions.js",
+    "dist/store/sqlite/runtime/stored-memory-id.js",
     "dist/store/sqlite/runtime/tenant-lookup.js",
     "dist/store/sqlite/runtime/tenant-wire.js",
     "dist/store/sqlite/runtime/tenant.js",

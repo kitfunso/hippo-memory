@@ -26,6 +26,7 @@ import {
   plantHold,
   rowCount,
 } from '../_helpers/delivery-hold-triggers.js';
+import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
 
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
@@ -302,9 +303,9 @@ describe('POST /v1/connectors/github/events', () => {
 
   async function replayCountsOneFailure(id: number, tenant = 'default'): Promise<void> {
     const ingested: string[] = [];
-    const ingestHook = async (): Promise<{ memoryId: string }> => {
+    const ingestHook = async (): Promise<{ memoryId: MemoryId }> => {
       ingested.push('ran');
-      return { memoryId: 'm1' };
+      return { memoryId: parseMemoryId('m1') };
     };
 
     const result = await replayGithubDlqEntry(apiCtx(root, tenant), id, { ingestHook });
