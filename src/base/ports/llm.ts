@@ -1,5 +1,6 @@
 // The language-model port: domain writes the prompt and reads the reply; src/infra/anthropic-llm.ts
 // and src/infra/openai-chat-llm.ts make the call.
+import { assertNever } from '../util/assert-never.js';
 import { errorCode, errorFields, type LogFields } from '../util/log.js';
 
 export interface LlmRequest {
@@ -74,8 +75,11 @@ export function llmFailureFields(failure: LlmFailure): LogFields {
       const fields = { llmFailure: failure.kind, ...errorFields(failure.cause) };
       return code === '' ? fields : { ...fields, errno: code };
     }
-    default:
+    case 'config':
+    case 'empty':
       return { llmFailure: failure.kind };
+    default:
+      return assertNever(failure);
   }
 }
 

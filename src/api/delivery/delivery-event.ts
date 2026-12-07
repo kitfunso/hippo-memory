@@ -6,6 +6,7 @@ import {
 } from '../../base/util/hook-payload.js';
 import { blockHash, estimateTokens } from '../../base/util/token-text.js';
 import { MAX_HOOK_FIELD_LEN } from '../../base/util/limits.js';
+import { clock } from '../../base/util/write-budget.js';
 import type {
   DeliveryCandidateInput,
   DeliveryEventInput,
@@ -214,7 +215,7 @@ function sentFields(state: RecorderState, startedMs: number): SentFields {
     staticHash: outcome.staticHash ?? null,
     recallHash: outcome.recallHash ?? null,
     emittedHash: emitted !== null ? blockHash(emitted) : null,
-    elapsedMs: Math.max(0, Date.now() - startedMs),
+    elapsedMs: Math.max(0, clock() - startedMs),
   };
 }
 

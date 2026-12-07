@@ -1,6 +1,7 @@
 // The order recall gives scored candidates must come from the candidates alone: never from the order they arrived in, and a higher score never moves one down.
 import { describe, it, expect } from 'vitest';
 import { comparePhysicsResultsBy, compareScoredResults, type ScoredEntryLike } from '../../src/base/rank/compare.js';
+import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
 import { arr, both, forAll, int, map, pick, type Gen } from '../_helpers/property.js';
 
 // Few distinct values, so most draws tie on score and many tie on every key before the id; the last three have no difference to subtract.
@@ -32,7 +33,7 @@ const ARRIVALS: Gen<{ scored: ScoredEntryLike; turn: number }[]> = map(
 );
 
 interface Row {
-  memoryId: string;
+  memoryId: MemoryId;
   score: number;
   content: string;
 }
@@ -57,7 +58,7 @@ describe('ranking properties', () => {
       const compare = comparePhysicsResultsBy<Row>((row) => row.score, byContent ? (row) => row.content : undefined);
       const order = (rows: readonly Row[]): string[] => [...rows].sort(compare).map((row) => row.memoryId);
       const first = arrivals.map(({ scored }) => ({
-        memoryId: scored.entry.id,
+        memoryId: parseMemoryId(scored.entry.id),
         score: scored.score,
         content: scored.entry.content,
       }));

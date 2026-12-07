@@ -17,6 +17,7 @@ import {
   type SlackMessageEvent,
 } from './types.js';
 import { handleMessageDeleted } from './deletion.js';
+import { parseOptionalMemoryId } from '../../../base/memory/memory-id.js';
 import type { JsonValue } from '../../../base/util/json.js';
 import { YEAR_S } from '../../../base/util/time.js';
 import type {
@@ -164,5 +165,5 @@ async function replayMessage(
     message: inner,
     eventId: envelope.event_id,
   });
-  return { ok: true, status: result.status, memoryId: result.memoryId };
+  return { ok: true, status: result.status, memoryId: parseOptionalMemoryId(result.memoryId) };
 }

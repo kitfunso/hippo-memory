@@ -258,6 +258,24 @@
       "rules": { "boundaries/no-adapter-name": "error" }
     },
     {
+      "files": ["src/base/**/*.ts", "src/domain/**/*.ts", "src/api/**/*.ts", "src/store/**/*.ts"],
+      "rules": { "boundaries/no-ambient-clock": "error" }
+    },
+    {
+      "files": [
+        "src/base/util/log.ts",
+        "src/base/util/deadline.ts",
+        "src/base/util/request-scope.ts",
+        "src/base/util/write-budget.ts",
+        "src/base/memory/entry.ts"
+      ],
+      "rules": { "boundaries/no-ambient-clock": "off" }
+    },
+    {
+      "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
+      "rules": { "boundaries/no-ambient-clock": "off" }
+    },
+    {
       "files": ["src/api/**/*.ts"],
       "rules": {
         "id-denylist": [

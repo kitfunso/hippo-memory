@@ -6,6 +6,7 @@ import {
   type DeliveryEventInput,
 } from '../../../base/session/delivery.js';
 import type { EmittedBlock } from '../../../base/ports/store/ledger.js';
+import { wallMs } from '../../../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { placeholders, rowsPerStatement, valuesRows } from '../../../db/sql.js';
 import { chunked } from '../../../base/util/chunked.js';
@@ -343,7 +344,7 @@ function writeDeliveryEvent(
   prune: DeliveryPruneSchedule,
 ): number | null {
   try {
-    const now = Date.now();
+    const now = wallMs();
     const pruning = prune.due(now);
     const eventId = withWriteScope(db, 'write_delivery_event', () => {
       const { id } = insertDeliveryEvent(db, input);
@@ -402,7 +403,7 @@ function pruneAfterEvidence(
   eventTs: string,
   prune: DeliveryPruneSchedule,
 ): void {
-  const now = Date.now();
+  const now = wallMs();
   if (!prune.due(now)) return;
   try {
     withWriteScope(db, 'prune_delivery_events', () => pruneExpired(db, eventTs, now));

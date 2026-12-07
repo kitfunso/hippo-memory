@@ -17,7 +17,7 @@ import type { SerialQueues } from '../base/util/serial-queue.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
-import { DeadlineError, untilAborted, withDeadline } from '../base/util/deadline.js';
+import { DeadlineError, untilAborted, wallMs, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { requestExpiry } from '../base/errors/http-errors.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
@@ -158,7 +158,7 @@ function recallsOn(ctx: Context, turn: ClaudeHookTurn, session: ContextSession):
     turn.recall.on &&
     ctx.config.pinnedInject.promptRecall === true &&
     (session.prompt ?? '').trim() !== '' &&
-    !turn.recall.pause.paused(Date.now())
+    !turn.recall.pause.paused(wallMs())
   );
 }
 
@@ -221,7 +221,7 @@ async function recallWithin(
       );
       return undefined;
     }
-    recall.pause.late(Date.now());
+    recall.pause.late(wallMs());
     log.warn(
       `prompt recall missed its deadline of ${recall.budgetMs} ms, so the turn sends the pins ` +
         `alone and recall pauses for ${RECALL_PAUSE_MS / 1000} s`,

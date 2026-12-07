@@ -12,6 +12,7 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let root: string;
 const cli = (tenantId = 'default'): FullContext => apiCtx(root, tenantId, adminActor('cli'));
@@ -70,7 +71,7 @@ describe('the CLI curate verbs go through src/api', () => {
   it('rejectOnHost reports every removed row and refuses a caller who is not the host admin', async () => {
     const text = 'the nightly export runs at four in the morning';
     const id = (await remember(cli(), { content: text })).id;
-    const result = await rejectOnHost(cli(), { memoryId: id, reason: 'wrong time' });
+    const result = await rejectOnHost(cli(), { memoryId: parseMemoryId(id), reason: 'wrong time' });
     expect(result).toMatchObject({ content: text, removedIds: [id], successorIds: [], dormantSuccessorIds: [] });
     expect(readEntry(root, id, 'default')).toBeNull();
     const member = apiCtx(root, 'default', { subject: 'api_key:hk_m', role: 'member' });
@@ -80,7 +81,7 @@ describe('the CLI curate verbs go through src/api', () => {
   it('rejectOnHost keeps the personal refusal for a personal row by id', async () => {
     const owner: FullContext = apiCtx(root, 'default', { subject: 'api_key:hk_a', role: 'member', owner: 'a' });
     const id = (await remember(owner, { content: 'my own reminder about the dentist', personal: true })).id;
-    await expect(rejectOnHost(cli(), { memoryId: id, reason: 'x' })).rejects.toThrow(
+    await expect(rejectOnHost(cli(), { memoryId: parseMemoryId(id), reason: 'x' })).rejects.toThrow(
       "Personal memories can't be rejected. Use forget to remove it.",
     );
   });

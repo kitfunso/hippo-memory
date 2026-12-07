@@ -17,6 +17,7 @@ import { readEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { sqliteStore, apiCtx } = sessionPerTest();
 
@@ -118,14 +119,21 @@ describe('reject next to personal rows', () => {
   it('reject by id: another owner and an unowned admin get the missing-id 404, the owner and the CLI get a 400, and no tombstone is made', async () => {
     const id = await personalRow();
     for (const [, actor] of outsiders) {
-      await expectMissingIdAnswer(id, (target) => reject(ctxFor(actor), { memoryId: target, reason: 'wrong' }));
+      await expectMissingIdAnswer(id, (target) =>
+        reject(ctxFor(actor), { memoryId: parseMemoryId(target), reason: 'wrong' }),
+      );
     }
-    expect(await masked(id, () => reject(ctxFor(actorA), { memoryId: id, reason: 'wrong' }))).toEqual({
+    expect(await masked(id, () => reject(ctxFor(actorA), { memoryId: parseMemoryId(id), reason: 'wrong' }))).toEqual({
       status: 400,
       message: PERSONAL_REFUSAL,
     });
     await expect(
-      rejectValue(sqliteStore(root), { tenantId: 'default', actor: 'cli', reason: 'wrong', memoryId: id }),
+      rejectValue(sqliteStore(root), {
+        tenantId: 'default',
+        actor: 'cli',
+        reason: 'wrong',
+        memoryId: parseMemoryId(id),
+      }),
     ).rejects.toThrow(PERSONAL_REFUSAL);
     expect(await listRejectionsForTenant(sqliteStore(root), 'default')).toHaveLength(0);
     expect(readEntry(root, id, 'default')?.scope).toBe('personal:private:a');

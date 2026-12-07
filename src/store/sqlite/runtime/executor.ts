@@ -245,7 +245,7 @@ class WorkerPool implements SqliteExecutor {
   readonly #busyWaitMs: number;
   // One writer, so writes run in call order and never wait on each other's lock.
   readonly #writer = laneOf('write');
-  readonly #readers = [laneOf('read', true), laneOf('read')];
+  readonly #readers: readonly [Lane, Lane] = [laneOf('read', true), laneOf('read')];
   // Keyed by thread and not by lane: close() must also wait for a thread its lane already replaced.
   readonly #exits = new Map<Worker, Promise<void>>();
   readonly #queueMax: number;

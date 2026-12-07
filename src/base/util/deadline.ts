@@ -111,3 +111,7 @@ export function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<
 export function deadlineMsOr(set: number | undefined, fallback: number): number {
   return set !== undefined && Number.isFinite(set) && set > 0 ? set : fallback;
 }
+
+export function wallMs(): number {
+  return Date.now();
+}

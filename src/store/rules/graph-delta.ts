@@ -1,6 +1,7 @@
 // The graph rebuild's diff: the ops that turn the stored rows into the derived graph, so a rebuild
 // writes only what changed and an entity keeps the id its relations hang on. hippo.db runs the same
 // rule in SQL (sqlite/graph/graph-delta.ts).
+import { memoryIdOrNull, type MemoryId } from '../../base/memory/memory-id.js';
 import type {
   DesiredEntity,
   DesiredGraph,
@@ -68,7 +69,7 @@ export type MemoryKinds = ReadonlyMap<string, string>;
 
 /** The (memory, kind) pair a write would store: a missing mirror leaves the object path, which
  * is 'distilled'. */
-export function provenanceOf(memoryId: string | null, kinds: MemoryKinds): string {
+export function provenanceOf(memoryId: MemoryId | null, kinds: MemoryKinds): string {
   const kind = memoryId === null ? undefined : kinds.get(memoryId);
   return kind === undefined ? '|distilled' : `${memoryId}|${kind}`;
 }
@@ -119,7 +120,8 @@ function diffEntities(
     if (!row) inserts.push({ op: 'insertEntity', entity });
     else if (
       row.name !== entity.name ||
-      `${row.memory_id ?? ''}|${row.source_kind}` !== provenanceOf(entity.memoryId, kinds)
+      `${row.memory_id ?? ''}|${row.source_kind}` !==
+        provenanceOf(memoryIdOrNull(entity.memoryId), kinds)
     ) {
       updates.push({ op: 'updateEntity', id: row.id, entity });
     }
@@ -146,7 +148,8 @@ function diffRelations(
     const same =
       want !== undefined &&
       !kept.has(key) &&
-      `${row.memory_id ?? ''}|${row.source_kind}` === provenanceOf(want.memoryId, kinds) &&
+      `${row.memory_id ?? ''}|${row.source_kind}` ===
+        provenanceOf(memoryIdOrNull(want.memoryId), kinds) &&
       row.source_object_type === want.sourceObject.type &&
       row.source_object_id === want.sourceObject.id;
     if (same) kept.add(key);

@@ -28,7 +28,11 @@ afterEach(() => {
 });
 
 describe('embedAll waiting on a held embedding index lock', () => {
-  it('backs off from 50 ms to 1 s between asks and stops at the deadline', async () => {
+  it.each([
+    ['the wall clock', undefined],
+    ['a Clock stopped at 2020-01-02', '2020-01-02T00:00:00.000Z'],
+  ])('backs off from 50 ms to 1 s between asks and stops at the deadline under %s', async (_clock, fakeNow) => {
+    if (fakeNow !== undefined) vi.stubEnv('HIPPO_FAKE_NOW', fakeNow);
     const root = makeRoot('embed-lock-backoff');
     const held = takeFileLock(join(root, 'embeddings.lock.db'));
     expect(held.kind).toBe('taken');

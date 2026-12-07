@@ -1,5 +1,6 @@
 // One way for a reranker to report that it stopped working, without a line per recall.
 import { MINUTE_MS } from '../../base/util/time.js';
+import { wallMs } from '../../base/util/deadline.js';
 import { log, type LogFields } from '../../base/util/log.js';
 
 const REPEAT_MS = 5 * MINUTE_MS;
@@ -28,7 +29,7 @@ export function createOutageWarning(name: string, fallback: string): OutageWarni
     failed(reason: string, { fields, signal }: OutageDetail = {}): void {
       if (signal?.aborted) return;
       failures++;
-      if (failures > 1 && Date.now() - warnedAt < REPEAT_MS) {
+      if (failures > 1 && wallMs() - warnedAt < REPEAT_MS) {
         unreported++;
         return;
       }
@@ -39,7 +40,7 @@ export function createOutageWarning(name: string, fallback: string): OutageWarni
         `${name} reranker unavailable (${reason}); ${fallback}.${skipped} ${repeat}`,
         fields,
       );
-      warnedAt = Date.now();
+      warnedAt = wallMs();
       unreported = 0;
     },
     answered(): void {
