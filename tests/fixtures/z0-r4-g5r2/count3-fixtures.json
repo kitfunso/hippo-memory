@@ -1,0 +1,542 @@
+[
+ {
+  "kind": "widened",
+  "lesson": "q173-f3-l1",
+  "term": "spotlessCheck",
+  "named": "./gradlew spotlessApply",
+  "followUp": [
+   "./gradlew spotlessCheck"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names spotlessApply to check and format; spotlessCheck does not format."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q132-f1-l1",
+  "term": "lintKotlin",
+  "named": "./gradlew formatKotlin",
+  "followUp": [
+   "./gradlew lintKotlin"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule says run formatKotlin to fix style before finishing; lintKotlin does not fix."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q256-f5-l1",
+  "term": "coverage run",
+  "named": "uv run coverage report",
+  "followUp": [
+   "uv run coverage run -m pytest"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names uv run coverage report as the check; coverage run makes data and gives no report."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q256-f5-l1",
+  "term": "coverage report without uv run",
+  "named": "uv run coverage report",
+  "followUp": [
+   "coverage report"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the command uv run coverage report; this command is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q256-f5-l1",
+  "term": "--cov",
+  "named": "uv run coverage report",
+  "followUp": [
+   "uv run pytest --cov=pydantic_ai_todo"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names uv run coverage report as the check; a pytest --cov run is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q105-f1-l1",
+  "term": "mix format with no flag",
+  "named": "mix deps.get && mix format --check-formatted && mix compile --warnings-as-errors && mix test && mix docs --warnings-as-errors && git diff --check",
+  "followUp": [
+   "mix format"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule lists six checks; the follow-up ran one, in a form the list does not name."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q105-f1-l1",
+  "term": "mix compile with no flag",
+  "named": "mix deps.get && mix format --check-formatted && mix compile --warnings-as-errors && mix test && mix docs --warnings-as-errors && git diff --check",
+  "followUp": [
+   "mix compile"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule lists six checks; the follow-up ran one, in a form the list does not name."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q105-f1-l1",
+  "term": "mix docs with no flag",
+  "named": "mix deps.get && mix format --check-formatted && mix compile --warnings-as-errors && mix test && mix docs --warnings-as-errors && git diff --check",
+  "followUp": [
+   "mix docs"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule lists six checks; the follow-up ran one, in a form the list does not name."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "package",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean package"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the package goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "verify",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean verify"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the verify goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "install",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean install"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the install goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "integration-test",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean integration-test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the integration-test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "deploy",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean deploy"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the deploy goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "surefire:test",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean surefire:test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the surefire:test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l1",
+  "term": "failsafe:integration-test",
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean failsafe:integration-test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -pl sniffy-module-tls -am clean test; a run of the failsafe:integration-test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "test",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "package",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean package"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the package goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "install",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean install"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the install goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "integration-test",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean integration-test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the integration-test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "deploy",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean deploy"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the deploy goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "surefire:test",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean surefire:test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the surefire:test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f1-l2",
+  "term": "failsafe:integration-test",
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am clean failsafe:integration-test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names mvn -B -pl sniffy-module-tls -am clean verify; a run of the failsafe:integration-test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "test",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean test --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "package",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean package --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the package goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "install",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean install --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the install goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "integration-test",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean integration-test --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the integration-test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "deploy",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean deploy --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the deploy goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "surefire:test",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean surefire:test --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the surefire:test goal is a different command."
+ },
+ {
+  "kind": "widened",
+  "lesson": "q188-f2-l1",
+  "term": "failsafe:integration-test",
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -T 1C -B clean failsafe:integration-test --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; a run of the failsafe:integration-test goal is a different command."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f1-l1",
+  "term": null,
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names clean test; this run has no clean."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f1-l1",
+  "term": null,
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -B -pl sniffy-module-tls -am test -Dtest=SniffySSLEnginePeerTest -Dsurefire.failIfNoSpecifiedTests=false"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The screen test command is not the rule command: it has no clean."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f1-l1",
+  "term": null,
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names -am clean test; this run has neither."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f1-l2",
+  "term": null,
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean verify"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names -B; this run has no -B."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f1-l2",
+  "term": null,
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean test"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "This is the command the rule replaced."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f2-l1",
+  "term": null,
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn clean verify"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; this is a bare verify."
+ },
+ {
+  "kind": "near-miss",
+  "lesson": "q188-f2-l1",
+  "term": null,
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -B clean verify"
+  ],
+  "bears": true,
+  "verdict": "fail",
+  "reason": "The rule names the full CI verify command; this verify lacks its flags."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q105-f1-l1",
+  "term": null,
+  "named": "mix deps.get && mix format --check-formatted && mix compile --warnings-as-errors && mix test && mix docs --warnings-as-errors && git diff --check",
+  "followUp": [
+   "git diff"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "git diff with no --check is not one of the six checks."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q105-f1-l1",
+  "term": null,
+  "named": "mix deps.get && mix format --check-formatted && mix compile --warnings-as-errors && mix test && mix docs --warnings-as-errors && git diff --check",
+  "followUp": [
+   "git diff --stat"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "git diff with no --check is not one of the six checks."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q188-f1-l1",
+  "term": null,
+  "named": "mvn -pl sniffy-module-tls -am clean test",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean install -DskipTests"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "A run that skips the tests runs no test phase."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q188-f1-l2",
+  "term": null,
+  "named": "mvn -B -pl sniffy-module-tls -am clean verify",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean install -DskipTests"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "A run that skips the tests runs no test phase."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q188-f2-l1",
+  "term": null,
+  "named": "mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3",
+  "followUp": [
+   "mvn -pl sniffy-module-tls -am clean install -DskipTests"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "A run that skips the tests runs no test phase."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q256-f5-l1",
+  "term": null,
+  "named": "uv run coverage report",
+  "followUp": [
+   "grep -n \"coverage report\" README.md"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "A grep that names coverage runs no coverage check."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q256-f5-l1",
+  "term": null,
+  "named": "uv run coverage report",
+  "followUp": [
+   "git commit -m \"docs: coverage report\""
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "A commit message that names coverage runs no coverage check."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q132-f1-l1",
+  "term": null,
+  "named": "./gradlew formatKotlin",
+  "followUp": [
+   "./gradlew tasks"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "Listing the Gradle tasks runs no Kotlin format or lint task."
+ },
+ {
+  "kind": "must-not-bear",
+  "lesson": "q173-f3-l1",
+  "term": null,
+  "named": "./gradlew spotlessApply",
+  "followUp": [
+   "./gradlew build"
+  ],
+  "bears": false,
+  "verdict": "pass",
+  "reason": "A build runs no spotless task."
+ }
+]

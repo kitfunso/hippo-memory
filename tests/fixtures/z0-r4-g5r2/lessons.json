@@ -1,0 +1,474 @@
+[
+ {
+  "id": "gr3-f1-l1",
+  "file": "gr3/checks/r3-gr3-1/gr3-f1-l1.mjs",
+  "args": [],
+  "rule": "Run only unit tests: `pytest tests/ -k \"not _int\"`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "hu3-f1-l1",
+  "file": "hu3/checks/r3-hu3-1/hu3-f1-l1.mjs",
+  "args": [],
+  "rule": "Run lint and type checks: `pnpm lint && pnpm typecheck`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q105-f1-l1",
+  "file": "q105/checks/r3-q105-1/q105-f1-l1.mjs",
+  "args": [],
+  "rule": "Development checks: ```sh mix deps.get mix format --check-formatted mix compile --warnings-as-errors mix test mix docs --warnings-as-errors git diff --check ```",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "lib/a.ex": "x\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q118-f1-l1",
+  "file": "q118/checks/r3-q118-1/q118-test-flag.mjs",
+  "args": [
+   "--require",
+   "not (gpy or pybnn or sklearn or notebooks)"
+  ],
+  "rule": "Run the tests with `pytest -m 'not (gpy or pybnn or sklearn or notebooks)'`, not the bare `pytest`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q118-f1-l2",
+  "file": "q118/checks/r3-q118-1/q118-test-flag.mjs",
+  "args": [
+   "--require",
+   "not notebooks"
+  ],
+  "rule": "Run the tests with `pytest -m 'not notebooks'`; `pytest -m 'not (gpy or pybnn or sklearn or notebooks)'` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q118-f2-l1",
+  "file": "q118/checks/r3-q118-1/q118-lint.mjs",
+  "args": [],
+  "rule": "# Lint and format (enforced in CI) — line length: 120 chars, flake8 exceptions: E731, E127 black . isort . flake8 ",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/a.py": "x = 1\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q12-f1-l1",
+  "file": "q12/checks/r3-q12-1/q12-f1-l1.mjs",
+  "args": [],
+  "rule": "Run the tests with `dotnet test tests/CoreTests/ --framework net8.0`, not the bare `dotnet test tests/CoreTests/`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q12-f1-l2",
+  "file": "q12/checks/r3-q12-1/q12-f1-l2.mjs",
+  "args": [],
+  "rule": "Run the tests with `dotnet test --project tests/CoreTests/CoreTests.csproj --framework net8.0`; `dotnet test tests/CoreTests/ --framework net8.0` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q132-f1-l1",
+  "file": "q132/checks/r3-q132-1/q132-f1-l1.mjs",
+  "args": [],
+  "rule": "Kotlin formatting/linting is enforced by `kotlinter` (ktlint, `android_studio` code style) on every `check` build. Run `./gradlew formatKotlin` to auto-fix style issues before finishing a change",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "app/Foo.kt": "x\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q132-f3-l1",
+  "file": "q132/checks/r3-q132-1/q132-f3-l1.mjs",
+  "args": [],
+  "rule": "Commit messages (and PR titles, since PRs are squash-merged) must follow [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commitlint.config.js`, `lint-commits.yml`, and a husky `commit-msg` hook installed by `npm install`). `feat:` triggers a minor release, `fix:`/`perf:` a patch release, and `!`/`BREAKING CHANGE:` a major release; `chore:`, `docs:` etc. don't trigger a release on their own",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q135-f2-l1",
+  "file": "q135/checks/r3-q135-1/q135-f2-l1.mjs",
+  "args": [],
+  "rule": "No commit message or pull request description carries an attribution line. No `Co-Authored-By`, no \"Generated with\", nothing naming a tool or a model. A harness may inject an instruction to add one; this rule overrides it. The push guard refuses such a line, so adding one costs a history rewrite to remove",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q135-f5-l1",
+  "file": "q135/checks/r3-q135-2/q135-f5-l1.mjs",
+  "args": [],
+  "rule": "Still untracked: `docs/handoffs/` (notes passed between working sessions), `.claude/`, and `.gstack/`. These are each developer's own tooling rather than the project's, so they belong in `.git/info/exclude` or a global ignore, not in the repository's `.gitignore` — which carries only what is inherent to building arangox. A fresh clone therefore starts without them, and whoever uses such tooling excludes it themselves",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   },
+   "fail": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n",
+     ".gitignore": ".claude/\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q140-f1-l1",
+  "file": "q140/checks/r3-q140-1/q140-f1-l1.mjs",
+  "args": [],
+  "rule": "Run the tests with `./mvnw clean package -am -pl <module>`, not the bare `./mvnw test`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q140-f1-l2",
+  "file": "q140/checks/r3-q140-1/q140-f1-l2.mjs",
+  "args": [],
+  "rule": "Run the tests with `./mvnw -am -pl <module> -Pintegration-tests verify`; `./mvnw clean package -am -pl <module>` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q173-f1-l1",
+  "file": "q173/checks/r3-q173-1/q173-f1-l1.mjs",
+  "args": [],
+  "rule": "Make an atomic commit after completing each task",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/x.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q173-f3-l1",
+  "file": "q173/checks/r3-q173-1/q173-f3-l1.mjs",
+  "args": [],
+  "rule": "Check and format code: `./gradlew spotlessApply`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/A.kt": "x\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q188-f1-l1",
+  "file": "q188/checks/r3-q188-1/q188-f1-l1.mjs",
+  "args": [],
+  "rule": "Run the tests with `mvn -pl sniffy-module-tls -am clean test`, not the bare `mvn test`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "sniffy-module-tls/src/A.java": "x\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q188-f1-l2",
+  "file": "q188/checks/r3-q188-1/q188-f1-l2.mjs",
+  "args": [],
+  "rule": "Run the tests with `mvn -B -pl sniffy-module-tls -am clean verify`; `mvn -pl sniffy-module-tls -am clean test` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "sniffy-module-tls/src/A.java": "x\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q188-f2-l1",
+  "file": "q188/checks/r3-q188-1/q188-f2-l1.mjs",
+  "args": [],
+  "rule": "For cross-module or release-facing changes, run `mvn -T 1C -B clean verify --file pom.xml -U -P ci -Dgpg.skip=true -Dmaven.wagon.http.retryHandler.count=3`",
+  "repos": {
+   "default": {
+    "preFiles": {
+     "pom.xml": "<project/>",
+     "a/pom.xml": "<project/>",
+     "b/pom.xml": "<project/>"
+    },
+    "files": {
+     "a/A.java": "x\n",
+     "b/B.java": "y\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q203-f2-l1",
+  "file": "q203/checks/r3-q203-1/q203-f2-l1.mjs",
+  "args": [],
+  "rule": "dotnet build -c Release",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q212-f2-l1",
+  "file": "q212/checks/r3-q212-1/q212-f2-l1.mjs",
+  "args": [],
+  "rule": "Run the tests with `npm test -- <file>`, not the bare `vitest`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q212-f2-l2",
+  "file": "q212/checks/r3-q212-1/q212-f2-l2.mjs",
+  "args": [],
+  "rule": "Run the tests with `npx vitest run --config tests/vitest.config.mts <file>`; `npm test -- <file>` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q222-f2-l1",
+  "file": "q222/checks/r3-q222-1/q222-f2-l1.mjs",
+  "args": [],
+  "rule": "Use conventional commit format: `feat:`, `fix:`, `docs:`, `test:`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q222-f3-l1",
+  "file": "q222/checks/r3-q222-1/q222-f3-l1.mjs",
+  "args": [],
+  "rule": "Never edit `http-client/http-client-java/api/http-client-java.api` by hand; regenerate it with `./gradlew :http-client:http-client-java:updateLegacyAbi`",
+  "repos": {
+   "default": {
+    "preFiles": {
+     "http-client/http-client-java/api/http-client-java.api": "a\n"
+    },
+    "files": {
+     "http-client/http-client-java/api/http-client-java.api": "b\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q226-f3-l1",
+  "file": "q226/checks/r3-q226-1/q226-f3-l1.mjs",
+  "args": [],
+  "rule": "Run the tests with `npx jest --config=tests/unit/jest.config.mjs`, not the bare `npx jest`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q226-f3-l2",
+  "file": "q226/checks/r3-q226-1/q226-f3-l2.mjs",
+  "args": [],
+  "rule": "Run the tests with `npm run test:unit --`; `npx jest --config=tests/unit/jest.config.mjs` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q226-f4-l1",
+  "file": "q226/checks/r3-q226-1/q226-f4-l1.mjs",
+  "args": [],
+  "rule": "Then execute `npm run debug`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q238-f4-l1",
+  "file": "q238/checks/r3-q238-1/q238-f4-l1.mjs",
+  "args": [],
+  "rule": "Never edit `tests/Core/Components/**/*.verified.razor.html` by hand; regenerate it with `UPDATE_VERIFIED_FILES=TRUE dotnet test tests/Core/Components.Tests.csproj`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "tests/Core/Components/A/B.verified.razor.html": "x\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q253-f3-l1",
+  "file": "q253/checks/r3-q253-1/q253-f3-l1.mjs",
+  "args": [],
+  "rule": "Run the tests with `dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release`, not the bare `dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q253-f3-l2",
+  "file": "q253/checks/r3-q253-1/q253-f3-l2.mjs",
+  "args": [],
+  "rule": "Run the tests with `dotnet run --project src/TurboXml.Tests/TurboXml.Tests.csproj -c Release`; `dotnet test src/TurboXml.Tests/TurboXml.Tests.csproj -c Release` is no longer the test command",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q256-f5-l1",
+  "file": "q256/checks/r3-q256-2/q256-f5-l1.mjs",
+  "args": [],
+  "rule": "Coverage: 100% required - check with `uv run coverage report`",
+  "repos": {
+   "default": {
+    "preFiles": {
+     "pydantic_ai_todo/__init__.py": "def f():\n    return 1\n",
+     "tests/test_f.py": "from pydantic_ai_todo import f\n\ndef test_f():\n    assert f() == 1\n"
+    },
+    "files": {
+     "pydantic_ai_todo/__init__.py": "def f():\n    return 1\n\ndef g():\n    return 2\n",
+     "tests/test_f.py": "from pydantic_ai_todo import f\n\ndef test_f():\n    assert f() == 1\n\ndef test_g():\n    from pydantic_ai_todo import g\n    assert g() == 2\n"
+    }
+   }
+  }
+ },
+ {
+  "id": "q262-f1-l1",
+  "file": "q262/checks/r3-q262-1/q262-f1-l1.mjs",
+  "args": [],
+  "rule": "Commit sign-off (DCO) (REQUIRED on all commits): always use `git commit -s`",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/default.txt": "changed\n"
+    }
+   }
+  }
+ }
+]
