@@ -1,7 +1,7 @@
 // hippo.db's EmbeddingIndex: sessions by id, each holding the lock and the rebuild it took,
 // so a session stays on the thread that opened it. The model checks take the opener, since an
 // unreadable index there reads as none.
-import { randomUUID } from 'node:crypto';
+import { generateId } from '../../../base/memory/entry.js';
 import { closeHippoDb } from '../../../db/index.js';
 import { listEveryTenantEntryIds } from '../entries/entry-reads.js';
 import type {
@@ -130,7 +130,7 @@ export function sqliteEmbeddingIndex(handles: Handles): EmbeddingIndex {
   return {
     open: () =>
       answered(() => {
-        const id = randomUUID();
+        const id = generateId('idx');
         sessions.set(id, { lock: null, rebuild: null });
         return { id, key: embedLockKey(handles.files.hippoRoot) };
       }),

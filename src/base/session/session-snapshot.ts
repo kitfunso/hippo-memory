@@ -17,7 +17,7 @@ function isNonEmptySessionId(value: string | null | undefined): value is string 
  * age(updated_at) <= maxAgeMs, else null. */
 export function freshActiveSnapshot<S extends { sessionId: string | null; updatedAt: string }>(
   snapshot: S | null,
-  opts: { maxAgeMs?: number; sessionId?: string | null } = {},
+  opts: { nowMs: number; maxAgeMs?: number; sessionId?: string | null },
 ): S | null {
   if (!snapshot) return null;
 
@@ -29,6 +29,6 @@ export function freshActiveSnapshot<S extends { sessionId: string | null; update
   if (isOwnerMatch) return snapshot;
 
   const maxAgeMs = opts.maxAgeMs ?? SNAPSHOT_AMBIENT_MAX_AGE_MS;
-  const ageMs = Date.now() - Date.parse(snapshot.updatedAt);
+  const ageMs = opts.nowMs - Date.parse(snapshot.updatedAt);
   return ageMs <= maxAgeMs ? snapshot : null;
 }

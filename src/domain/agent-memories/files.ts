@@ -1,5 +1,6 @@
 // Text rules shared by the adapters: frontmatter and item times. The reads are
 // Machine.files.
+import { wallMs } from '../../base/util/deadline.js';
 
 export interface Frontmatter {
   /** The YAML between the fences, or null when the file has none. */
@@ -26,7 +27,7 @@ export function frontmatterField(yaml: string, field: string): string | null {
 export function itemTime(
   dateText: string | null,
   fallbackMs: number,
-  nowMs: number = Date.now(),
+  nowMs: number = wallMs(),
 ): number {
   const parsed = dateText === null ? NaN : Date.parse(dateText);
   const t = Number.isFinite(parsed) ? parsed : fallbackMs;

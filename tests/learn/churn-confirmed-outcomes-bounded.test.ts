@@ -111,6 +111,7 @@ describe('detectChurnStale', () => {
         { root: '/no/such/repo', git: processGit },
         {
           tenantId: 'default',
+          now: Date.now(),
           projectName: 'proj',
         },
       ),

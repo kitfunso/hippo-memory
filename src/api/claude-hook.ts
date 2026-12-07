@@ -7,7 +7,7 @@ import { flushDeliveryRecorder, ledgerReachOf, startDeliveryRecorder } from './l
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
-import { DeadlineError, withDeadline } from '../base/util/deadline.js';
+import { DeadlineError, wallMs, withDeadline } from '../base/util/deadline.js';
 import { DeadlineExceededError } from '../base/errors/http-errors.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { RequestDeadline, type RequestLimits } from '../base/util/request-scope.js';
@@ -84,7 +84,7 @@ async function hookText(
     turn.recall.on &&
     ctx.config.pinnedInject.promptRecall === true &&
     (session.prompt ?? '').trim() !== '' &&
-    !turn.recall.pause.paused(Date.now());
+    !turn.recall.pause.paused(wallMs());
   const [pins, recall] = await Promise.all([
     assembleContext(ctx, pinsOpts),
     recallOn ? recallWithin(turn.recall, options(session.prompt)) : undefined,
@@ -125,7 +125,7 @@ async function recallWithin(
       );
       return undefined;
     }
-    recall.pause.late(Date.now());
+    recall.pause.late(wallMs());
     return undefined;
   }
 }

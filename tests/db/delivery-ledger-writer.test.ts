@@ -5,7 +5,9 @@ import {
   deliveryPruneSchedule,
   writeDeliveryEventOnHandle,
   writeDeliveryEventVia,
+  writeSessionEvidence,
 } from '../../src/store/sqlite/ledger/delivery-ledger.js';
+import { bindHandleClock } from '../../src/store/sqlite/runtime/handle-clock.js';
 import { readDeliveryEvents } from '../_helpers/delivery-events.js';
 import { createDeliveryRecorder } from '../../src/api/delivery/delivery-recorder.js';
 import { DELIVERY_LEDGER_VERSION } from '../../src/base/session/delivery.js';
@@ -398,6 +400,37 @@ describe('the delivery ledger prune', () => {
     expect(prunes(await writeVia(ledger, 'p4', 61_000))).toBe(1);
     expect(prunes(await writeVia(sqliteStore(root).ledger, 'another store', 62_000))).toBe(1);
     expect(count('delivery_events')).toBe(5);
+  });
+
+  describe('on a handle whose clock stands at 2099', () => {
+    const FAR_FUTURE = '2099-01-01T00:00:00.000Z';
+    const writeRealRow = (): number | null =>
+      writeDeliveryEventOnHandle(db, event({ ts: new Date().toISOString(), promptHash: 'real' }));
+
+    beforeEach(() => {
+      bindHandleClock(db, () => new Date(FAR_FUTURE));
+    });
+
+    it('a delivery event stamped 2099 prunes no real row', () => {
+      const real = writeRealRow();
+      const fake = writeDeliveryEventOnHandle(db, event({ ts: FAR_FUTURE, promptHash: 'fake' }));
+      expect(readDeliveryEvents(db, 'default', 'sess-1').map((r) => r.id)).toEqual([real, fake]);
+    });
+
+    it('session evidence stamped 2099 prunes no real row', () => {
+      const real = writeRealRow();
+      const evidence = event({
+        ts: FAR_FUTURE,
+        eventType: 'session-link',
+        sessionId: 'sess-ev',
+        promptHash: null,
+        blockState: 'empty',
+        candidates: [],
+      });
+      expect(writeSessionEvidence(db, [evidence])).toBe(1);
+      expect(readDeliveryEvents(db, 'default', 'sess-1').map((r) => r.id)).toEqual([real]);
+      expect(count('delivery_events')).toBe(2);
+    });
   });
 
   it('leaves the next write due when the write that would have pruned fails', () => {
