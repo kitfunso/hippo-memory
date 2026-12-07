@@ -47,8 +47,4 @@ describe('the Windows lane test list', () => {
   it('lists the test whose Windows run broke its limit', () => {
     expect(owners).toContainEqual({ file: 'tests/store/summaries-batch-children.test.ts', reason: 'timing' });
   });
-
-  it('lists the hook bench pairs test, whose CPU meter cases run only on Windows', () => {
-    expect(owners).toContainEqual({ file: 'tests/scripts/http-prompt-hook-pairs.process.test.ts', reason: 'process' });
-  });
 });

@@ -16,29 +16,18 @@ export function requestDeadlineMs(configured?: number): number {
   return configured ?? DEFAULT_REQUEST_DEADLINE_MS;
 }
 
-export function threadClockNow(): number {
-  return performance.timeOrigin + performance.now();
-}
-
-export function clockPassed(at: number | undefined): boolean {
-  return at !== undefined && at <= threadClockNow();
-}
-
 /**
  * When a request must be answered, and the store calls it still waits on: the store ends each of
  * those soon after `at`, with the outcome only it knows.
  */
 export class RequestDeadline {
+  /** Epoch milliseconds. */
   readonly at: number;
   #storeCalls = 0;
   #whenIdle: (() => void)[] = [];
 
-  constructor(withinMs: number) {
-    this.at = threadClockNow() + withinMs;
-  }
-
-  passed(): boolean {
-    return clockPassed(this.at);
+  constructor(at: number) {
+    this.at = at;
   }
 
   /** Counts `call` as one the request waits on until it settles. */
@@ -68,24 +57,6 @@ export class RequestDeadline {
 export interface RequestLimits {
   readonly deadline?: RequestDeadline | undefined;
   readonly signal?: AbortSignal | undefined;
-}
-
-export const REQUEST_LATE =
-  'the request did not finish by its deadline and was abandoned; a write it started may or may not be saved';
-
-function earlier(
-  a: RequestDeadline | undefined,
-  b: RequestDeadline | undefined,
-): RequestDeadline | undefined {
-  if (a === undefined) return b;
-  if (b === undefined) return a;
-  return b.at < a.at ? b : a;
-}
-
-export function narrowedLimits(outer: RequestLimits, inner: RequestLimits): RequestLimits {
-  const signals = [outer.signal, inner.signal].filter((s) => s !== undefined);
-  const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
-  return { deadline: earlier(outer.deadline, inner.deadline), signal };
 }
 
 // Only the log request id lives in AsyncLocalStorage; a request's deadline and signal ride on its
