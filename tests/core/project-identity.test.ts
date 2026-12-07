@@ -7,6 +7,8 @@ import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 let tmpRoot: string;
 let home: string;
@@ -176,6 +178,24 @@ describe('resolveProjectIdentity', () => {
     const viaReal = resolveProjectIdentity(proj, { homeDir: home });
     expect(viaAlias.root).toBe(viaReal.root);
     expect(viaAlias.name).toBe('real-app');
+  });
+});
+
+describe('a store made after its folder was walked', () => {
+  it("names its folder's project as a fresh walk does once it exists, whatever the walk before it found", async () => {
+    const layout = both(arr(pick(['api', 'web', 'svc', 'tools']), 1, 3), int(0, 3));
+    let n = 0;
+    await forAll(0x4303, 5, layout, async ([segments, gitAt]) => {
+      const run = `run${n++}`;
+      const folder = mkdirs(run, ...segments);
+      if (gitAt < segments.length) fs.mkdirSync(path.join(tmpRoot, run, ...segments.slice(0, gitAt + 1), '.git'));
+      const store = sqliteStore(path.join(folder, '.hippo'));
+      const before = (await store.folderFiles.home()).project;
+      const walkedBefore = resolveProjectIdentity(folder);
+      await store.folderFiles.ensure();
+      const after = (await store.folderFiles.home()).project;
+      expect([before, after]).toEqual([walkedBefore, resolveProjectIdentity(folder)]);
+    });
   });
 });
 

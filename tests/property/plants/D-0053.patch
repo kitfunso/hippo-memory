@@ -1,0 +1,15 @@
+diff --git a/src/domain/search/embed-index-target.ts b/src/domain/search/embed-index-target.ts
+index 781ef11a6..55588a844 100644
+--- a/src/domain/search/embed-index-target.ts
++++ b/src/domain/search/embed-index-target.ts
+@@ -196,10 +196,6 @@ async function embedMemoryLocked(
+       // A fire-and-forget write heals a small index inline; a large one is left to `hippo embed`,
+       // so no write holds the lock for a whole-store embed. A next page means more than
+       // INLINE_REINDEX_MAX_ROWS rows.
+-      if ((await step({ kind: 'ids', page: { limit: INLINE_REINDEX_MAX_ROWS } })).next !== null) {
+-        warnEmbedFailureOnce(on.failureNotices, 'index', OTHER_MODEL_INDEX);
+-        return 'failed';
+-      }
+       await rebuildIndexForProvider(on, provider);
+       return 'indexed';
+     }

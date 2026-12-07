@@ -324,6 +324,15 @@
     "build": "none"
   },
   {
+    "id": "D-0039",
+    "patch": "tests/property/plants/D-0039.patch",
+    "files": ["src/store/sqlite/entries/index-and-stats.ts"],
+    "owner": "tests/server/server-write-busy-after-commit.server.test.ts",
+    "assertion": "lands every stats increment once, whichever of them a busy store refused first",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
     "id": "D-0042",
     "patch": "tests/property/plants/D-0042.patch",
     "files": ["src/store/sqlite/graph/graph-reads.ts"],
@@ -331,6 +340,24 @@
     "assertion": "keeps the newest limit neighbor relations regardless of how many batches ids span or where each sits",
     "failure": "to deeply equal",
     "build": "none"
+  },
+  {
+    "id": "D-0043",
+    "patch": "tests/property/plants/D-0043.patch",
+    "files": ["src/store/sqlite/folder-files/folder-files.ts"],
+    "owner": "tests/core/project-identity.test.ts",
+    "assertion": "names its folder's project as a fresh walk does once it exists, whatever the walk before it found",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0045",
+    "patch": "tests/property/plants/D-0045.patch",
+    "files": ["src/api/memories/remember.ts"],
+    "owner": "tests/db/remember-private-scope-grant.server.test.ts",
+    "assertion": "stores a write in a scope exactly when the same key could read that scope",
+    "failure": "to deeply equal",
+    "build": "dist"
   },
   {
     "id": "D-0046",
@@ -342,6 +369,42 @@
     "build": "dist"
   },
   {
+    "id": "D-0047",
+    "patch": "tests/property/plants/D-0047.patch",
+    "files": ["src/surface/connectors/slack/webhook.ts"],
+    "owner": "tests/connectors/slack-webhook-replay.server.test.ts",
+    "assertion": "acts on the first copy of each signed request and answers every later copy as a duplicate",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0048",
+    "patch": "tests/property/plants/D-0048.patch",
+    "files": ["src/api/memories/write-screen.ts"],
+    "owner": "tests/api/member-instruction-frame.test.ts",
+    "assertion": "keeps, tags and frames a flagged member or viewer write in its own scope on a store with no review queue",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0050",
+    "patch": "tests/property/plants/D-0050.patch",
+    "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "replays every readable stalled record, whatever unreadable ones sit among them, and names each unreadable one",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0051",
+    "patch": "tests/property/plants/D-0051.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/db/db-fts-flag-on-busy.test.ts",
+    "assertion": "prints a warning that names the reason for any failure, and marks search unavailable only for a missing module",
+    "failure": "expected 'wrong flag' to be 'warned with the reason'",
+    "build": "none"
+  },
+  {
     "id": "D-0052",
     "patch": "tests/property/plants/D-0052.patch",
     "files": ["src/store/sqlite/review/conflicts.ts"],
@@ -349,6 +412,33 @@
     "assertion": "resolves cleanly when a side holds arbitrary corrupt or non-array conflicts_with_json",
     "failure": "expected 'threw TypeError",
     "build": "none"
+  },
+  {
+    "id": "D-0053",
+    "patch": "tests/property/plants/D-0053.patch",
+    "files": ["src/domain/search/embed-index-target.ts"],
+    "owner": "tests/util/embed-inline-reindex-boundary.test.ts",
+    "assertion": "embeds every row inline up to the cap, and past it asks the model for nothing",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0054",
+    "patch": "tests/property/plants/D-0054.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "leaves the mirror whole, old or new, when a write of it dies part way through",
+    "failure": "to be",
+    "build": "none"
+  },
+  {
+    "id": "D-0055",
+    "patch": "tests/property/plants/D-0055.patch",
+    "files": ["src/db/busy.ts"],
+    "owner": "tests/db/trial-and-busy-scope.process.test.ts",
+    "assertion": "gives up once its clock passes the wait it names, or DEFAULT_BUSY_WAIT_MS, the busy_timeout an open sets, when it names none",
+    "failure": "to be",
+    "build": "dist"
   },
   {
     "id": "D-0061",
