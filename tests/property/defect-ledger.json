@@ -1122,61 +1122,81 @@
       "id": "D-0111",
       "behaviour": "`loadSessionRawMemories` row cap.",
       "sources": ["036da6766", "CHANGELOG 1.6.1 Fixed: `loadSessionRawMemories` row cap."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+      "plant": "tests/property/plants/D-0111.patch"
     },
     {
       "id": "D-0112",
       "behaviour": "P0: Rollback guard now enforced.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Rollback guard now enforced."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0112.patch"
     },
     {
       "id": "D-0113",
       "behaviour": "P0: Comment-deletion atomicity.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Comment-deletion atomicity."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0113.patch"
     },
     {
       "id": "D-0114",
       "behaviour": "P0: Idempotency key now bridges backfill and webhook.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Idempotency key now bridges backfill and webhook."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-backfill.test.ts",
+      "plant": "tests/property/plants/D-0114.patch"
     },
     {
       "id": "D-0115",
       "behaviour": "DLQ replay actually replays.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: DLQ replay actually replays."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-cli.test.ts",
+      "plant": "tests/property/plants/D-0115.patch"
     },
     {
       "id": "D-0116",
       "behaviour": "Backfill HWM stays put on capped streams.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: Backfill HWM stays put on capped streams."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0116.patch"
     },
     {
       "id": "D-0117",
       "behaviour": "Backfill issues HWM advances past skipped PRs.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: Backfill issues HWM advances past skipped PRs."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0117.patch"
     },
     {
       "id": "D-0118",
       "behaviour": "`promote()` promotes a memory to global without checking that it belongs to ctx.tenantId, and `authCreate` takes the tenant from the request body, so a caller can act on another tenant.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Cross-tenant authorization:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-tenant-isolation.process.test.ts",
+      "plant": "tests/property/plants/D-0118.patch"
     },
     {
       "id": "D-0119",
       "behaviour": "Two concurrent `supersede()` calls that both read the old memory before either writes each store a live replacement, and the last write wins the old memory's one `superseded_by` link, so one replacement stays live outside the chain.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Supersede CAS race:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-tenant-isolation.process.test.ts",
+      "plant": "tests/property/plants/D-0119.patch"
     },
     {
       "id": "D-0120",
       "behaviour": "An MCP outcome from one client changes the memories another client recalled, because every client shares one `lastRecalledIds` set.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: MCP cross-tenant outcome poisoning:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/mcp/mcp-tenant-isolation.test.ts",
+      "plant": "tests/property/plants/D-0120.patch"
     },
     {
       "id": "D-0121",

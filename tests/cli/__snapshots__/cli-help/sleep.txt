@@ -1,9 +1,0 @@
-  sleep                    Run consolidation pass (auto-learns + dedup + auto-shares)
-                           Runs at Claude Code and OpenCode session end and in the daily job.
-                           With HIPPO_LLM_BASE_URL set it sends memory text to that endpoint for fact
-                           extraction, else with ANTHROPIC_API_KEY set to Anthropic;
-                           {"extraction":{"enabled":false}} turns that off
-    --dry-run              Preview without writing
-    --no-learn             Skip auto git-learn and the agent memory import before consolidation
-    --no-share             Skip auto-sharing to global store
-    --global               Sleep the global store (the daily job does this once a day)

@@ -7,9 +7,7 @@
  * the exit code.
  *
  * Why fixtures inline: avoids a tests/fixtures dependency for what is
- * intentionally a tiny smoke seed. The unit-level parity tests
- * (tests/store/github-provenance-parity.test.ts, tests/connectors/slack-provenance-parity.test.ts)
- * cover the wide matrix.
+ * intentionally a tiny smoke seed.
  *
  * cwd routing: src/base/scope/project-identity.ts's getHippoRoot is `path.join(cwd, '.hippo')`
  * unconditionally. The CLI does NOT honor HIPPO_HOME for the local store,

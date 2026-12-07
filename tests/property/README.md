@@ -103,7 +103,7 @@ Two PRs can each pass this check alone and still make a patch stale when both me
 
 ## The nightly plants job
 
-`nightly.yml` runs `npm run replay -- --json --proved` in its `plants` job. The job fails when a proved plant leaves its test green (exit 1), when a replay cannot run (exit 2) or when the job runs past its timeout. A timeout ends a job as `cancelled`, so the `if` of the `notify` job names `failure` and `cancelled` for each job in its `needs`, and `tests/scripts/ci-job-graph.test.ts` fails when a term is missing. A manual cancel of the run also opens the issue.
+`nightly.yml` runs `npm run replay -- --json --proved` in its `plants` job. The job fails when a proved plant leaves its test green (exit 1), when a replay cannot run (exit 2) or when the job runs past its timeout. A timeout ends a job as `cancelled`, so the `if` of the `notify` job names `failure` and `cancelled` for each job in its `needs`. A manual cancel of the run also opens the issue.
 
 To test the notify path with no branch edit, run the Nightly workflow by hand (`workflow_dispatch`) and set `plants_timeout` to `1`. The plants job stops after one minute and `notify` opens or updates the issue. The default is 120 minutes.
 
