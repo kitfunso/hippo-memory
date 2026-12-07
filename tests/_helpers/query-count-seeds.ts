@@ -11,7 +11,8 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { adminActor } from '../../src/api/types.js';
 import { closeHippoDb } from '../../src/db/index.js';
 import { writeEntriesTogether } from './root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from './env-global-opens.js';
 import { removeDir } from './remove-dir.js';
 
 export const SIZES = [10, 200] as const;

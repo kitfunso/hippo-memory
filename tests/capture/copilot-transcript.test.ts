@@ -8,10 +8,6 @@ import { transcriptWorkingState } from '../../src/surface/capture/working-state.
 import { copilotTranscriptFor, copilotTurn } from '../../src/surface/capture/copilot-transcript.js';
 import { copilotEventsJsonl, copilotEventsTail, writeCopilotSessionLog } from '../_helpers/copilot-hooks.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const TASK = 'fix the flaky login test in auth.spec.ts';
 const DECISION =
   'We decided to keep the retry budget at three attempts for the login client. Next I will rerun the auth suite.';

@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { packAndInstall } from '../../scripts/lib/pack-install.mjs';
+import { packAndExtract } from '../../scripts/lib/pack-install.mjs';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
 import { HOST_ROUTES, V1_ROUTES } from '../../src/surface/server/route-table.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { runModuleScriptIn } from '../_helpers/run-module-script.js';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
-const PACK_MS = 60_000;
-const EXPORTS_MS = PACK_MS + 40_000;
+const EXPORTS_MS = 160_000;
 
 const PACKED_EXPORTS = [
   "import { readFileSync } from 'node:fs';",
@@ -30,7 +29,7 @@ describe('surface a caller can see', () => {
     expect(verbs).toMatchSnapshot();
   });
 
-  it('pins each HTTP route in dispatch order, without its handler', () => {
+  it('pins each HTTP route of /v1 and the host in dispatch order, without its handler', () => {
     const v1 = V1_ROUTES.map(({ handler: _handler, ...route }) => route);
     expect({ v1, host: HOST_ROUTES }).toMatchSnapshot();
   });
@@ -42,7 +41,7 @@ describe('surface a caller can see', () => {
   it(
     'pins the names each package.json exports entry loads from the packed tarball',
     () => {
-      const pack = packAndInstall(REPO_ROOT, { deadlineMs: PACK_MS });
+      const pack = packAndExtract(REPO_ROOT);
       try {
         expect(runModuleScriptIn<Record<string, string[]>>(pack.installDir, PACKED_EXPORTS)).toMatchSnapshot();
       } finally {

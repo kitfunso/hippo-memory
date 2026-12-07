@@ -7,13 +7,14 @@ import { type GraphQueueItem, type QueueRow, rowToQueueItem, QUEUE_COLS } from '
 import { resolveConsolidatedSource } from './graph-writes.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 /** Enqueue a consolidated memory for later graph extraction; rejects a raw / missing /
  * cross-tenant memory (the DB trigger is the backstop). */
 function enqueueExtraction(
   db: DatabaseSyncLike,
   tenantId: string,
-  memoryId: string,
+  memoryId: MemoryId,
 ): GraphQueueItem {
   assertTenantId('enqueueExtraction', tenantId);
   const now = handleStamp(db);
@@ -48,7 +49,7 @@ function enqueueExtraction(
 export function markGraphDirty(
   db: DatabaseSyncLike,
   tenantId: string,
-  memoryId: string | null,
+  memoryId: MemoryId | null,
 ): void {
   if (!memoryId) return;
   try {

@@ -1,5 +1,5 @@
 // A host-built reach.globalTarget of { store, config } embeds the global copy through the context's embedder.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -12,10 +12,7 @@ import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 // Type-level: this host-built reach fails to compile when `embedderFor` is required on globalTarget.
 export const hostReach = (reach: ContextReach): ContextReach => ({
@@ -72,7 +69,7 @@ describe('a host-built global target without embedderFor', () => {
       tags: ['error'],
     });
     writeEntry(hippoRoot, entry);
-    const outcome = await shareToGlobal(ctx, entry.id, { force: true });
+    const outcome = await shareToGlobal(ctx, parseMemoryId(entry.id), { force: true });
     expect(outcome.kind).toBe('shared');
     await vi.waitFor(() => expect(embedded.some((t) => t.includes(entry.content))).toBe(true));
   });

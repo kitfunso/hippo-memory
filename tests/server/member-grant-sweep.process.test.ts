@@ -15,6 +15,8 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { insertEntityAt, insertRelationAt } from '../_helpers/graph-seed.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, readEntry, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const S = 'slack:private:c1';
 const QUARANTINE = 'quarantine:private:q1';
@@ -501,13 +503,21 @@ async function seedRows(): Promise<void> {
   } finally {
     closeHippoDb(db);
   }
-  const from = insertEntityAt(store, 'default', { entityType: 'system', name: 'QuartzSvc', memoryId: ids.r });
-  const to = insertEntityAt(store, 'default', { entityType: 'system', name: 'QuartzDb', memoryId: ids.r });
+  const from = insertEntityAt(store, 'default', {
+    entityType: 'system',
+    name: 'QuartzSvc',
+    memoryId: parseMemoryId(ids.r),
+  });
+  const to = insertEntityAt(store, 'default', {
+    entityType: 'system',
+    name: 'QuartzDb',
+    memoryId: parseMemoryId(ids.r),
+  });
   insertRelationAt(store, 'default', {
     fromEntityId: from.id,
     toEntityId: to.id,
     relType: 'depends-on',
-    memoryId: ids.r,
+    memoryId: parseMemoryId(ids.r),
   });
   await seedConflicts();
 }
@@ -530,6 +540,8 @@ beforeAll(async () => {
   await seedRows();
   handle = await serve({ hippoRoot: store, host: '127.0.0.1', port: 0 });
 });
+
+restubBeforeEach('HIPPO_HOME', 'GIT_DIR', 'HIPPO_V1_RPS');
 
 afterAll(async () => {
   await handle?.stop();

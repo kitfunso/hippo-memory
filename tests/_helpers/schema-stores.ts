@@ -1,7 +1,7 @@
 import { afterAll, beforeAll } from 'vitest';
 import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
-import { initStore } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore } from './env-global-opens.js';
 import { makeRoot } from './make-root.js';
 
 export const V1_DDL = `

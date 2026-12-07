@@ -14,11 +14,10 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { strengthenRetrieved } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf, grantFor } from '../_helpers/env-global-opens.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 
 const entry = createMemory('deploy pipeline notes for the api', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
 
@@ -110,7 +109,6 @@ beforeEach(() => {
 
 afterEach(() => {
   Error.stackTraceLimit = STACK_LIMIT;
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   rmSync(root, { recursive: true, force: true });
 });

@@ -10,11 +10,11 @@ import {
 import { SPOOL_DIR, type SpoolFs } from '../../infra/spool-files.js';
 import { spoolCounts, type SpoolCounts } from '../../infra/spool-counts.js';
 import { globalProjectRepairPlan } from '../../api/objects/projects.js';
-import { currentMachine } from '../../infra/machine.js';
 import { errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
+import { cliMachine } from './api-context.js';
 
 // Migration 46 creates failure_log; a read-only open no longer creates it on an older store.
 const FAILURE_LOG_SCHEMA = 46;
@@ -46,6 +46,29 @@ function failuresCheck(failures: StoreHealth['failures'], schemaVersion: number)
         status: 'warn',
         detail: 'the failure_log table is missing, so failed tool calls are not being logged',
       };
+}
+
+/** How many superseded_by links cross a tenant; schema v67 refuses new ones, so a count is old data. */
+function supersedeLinksCheck(links: StoreHealth['crossTenantSupersedes']): DoctorCheck {
+  if (!links.ok) {
+    return {
+      id: 'supersede-links',
+      status: 'warn',
+      detail: `cannot read the supersede links: ${links.message}`,
+    };
+  }
+  if (links.value === 0) {
+    return {
+      id: 'supersede-links',
+      status: 'pass',
+      detail: 'every superseded_by link stays inside its tenant',
+    };
+  }
+  return {
+    id: 'supersede-links',
+    status: 'warn',
+    detail: `superseded_by links that name a row of another tenant: ${links.value}, written before schema v67`,
+  };
 }
 
 /** How long ago the store last slept (consolidated), or why that history could not be read. */
@@ -165,7 +188,7 @@ function compactionsFix(stuck: number, spool: SpoolCounts, store: string): strin
  * merge never warns. */
 export async function projectsCheck(global: DoctorStore, tenantId: string): Promise<DoctorCheck> {
   try {
-    const r = await globalProjectRepairPlan(global, tenantId, currentMachine());
+    const r = await globalProjectRepairPlan(global, tenantId, cliMachine());
     const found = [
       r.copies.length > 0 ? `${r.copies.length} imported notes copied under the wrong project` : '',
       r.folds.length > 0
@@ -314,5 +337,6 @@ export async function databaseChecks(
     failuresCheck(health.failures, health.schemaVersion),
     sleepCheck(health.lastSleep, now),
     compactionsCheck(health.compactions, store, now, spoolFs),
+    supersedeLinksCheck(health.crossTenantSupersedes),
   ];
 }

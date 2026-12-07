@@ -1,7 +1,7 @@
 // A session's own compaction items never inject back into it; another session and explicit recall still see them.
 // Real SQLite stores in tmp dirs, no mocks.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COMPACTION_MEMORY_TAG, COMPACTION_SOURCE_PREFIX, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -77,10 +77,6 @@ beforeEach(() => {
   initTestStore(globalRoot);
   vi.stubEnv('HIPPO_HOME', globalRoot);
   ctx = apiCtx(local, 'default', { subject: 'cli', role: 'admin' });
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('own-session compaction items in recent context', () => {

@@ -38,6 +38,7 @@ import {
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
+import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export { QUARANTINE_SCOPE_PREFIX };
 
@@ -75,7 +76,7 @@ function fromDbRow(row: QuarantineDbRow): QuarantineRow {
 function readQuarantineRow(
   db: DatabaseSyncLike,
   tenantId: string,
-  memoryId: string,
+  memoryId: MemoryId,
 ): QuarantineRow | null {
   const row = cachedStatement(
     db,
@@ -125,7 +126,7 @@ function listQuarantineRows(
 
 interface RecordQuarantineOptions {
   tenantId: string;
-  memoryId: string;
+  memoryId: MemoryId;
   originalScope: string | null;
   reason: string;
   actor: string;
@@ -206,7 +207,8 @@ function pendingOrRefusal(
   tenantId: string,
   id: string,
 ): QuarantineRow | QuarantineRefusal {
-  const row = readQuarantineRow(db, tenantId, id);
+  const memoryId = memoryIdOrNull(id);
+  const row = memoryId === null ? null : readQuarantineRow(db, tenantId, memoryId);
   if (!row) return { outcome: 'not_quarantined' };
   if (row.status !== 'pending') return { outcome: 'already_decided', status: row.status };
   return row;

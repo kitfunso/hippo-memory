@@ -18,10 +18,6 @@ import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { processGit } from '../../src/infra/git-runner.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 type ToolReply = { result?: { content: Array<{ text: string }>; isError?: boolean } };
 const OFF = ['hippo_learn', 'hippo_share', 'hippo_resolve', 'hippo_peers'];
 const STDIO_OFF = ['hippo_share', 'hippo_peers'];

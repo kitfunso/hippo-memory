@@ -23,7 +23,7 @@ import {
   writeEntriesTogether,
   updateStats,
 } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';

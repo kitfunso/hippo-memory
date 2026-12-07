@@ -8,10 +8,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 interface RpcReply {
   id: number;
   result?: { content: Array<{ text: string }> };

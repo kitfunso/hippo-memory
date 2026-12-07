@@ -15,6 +15,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ADMIN_LEVEL, READ_POSTS, V1_ROWS, VIEWER_WRITES } from '../_helpers/v1-route-rows.js';
 import { routeLabel } from '../../src/surface/server/route-table.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const TENANT = 't-roles';
 // A role outside the ladder is deliberately wrong, to prove the core reads it as a viewer.
@@ -79,12 +80,12 @@ const rowCall = (token: string, key: string): Promise<Response> => {
 };
 
 const ADMIN_ROWS = V1_ROWS.filter(({ key }) => ADMIN_LEVEL.has(key));
-const isWebhook = (auth: string): boolean => auth === 'webhook-signature';
-// Built from the method rule, so a row set to the wrong level shows up here as well as in the levels check.
+const OWN_CREDENTIAL = new Set(['webhook-signature', 'prompt-hook-key']);
+const PROMPT_HOOK_ROWS = V1_ROWS.filter(({ route }) => route.auth === 'prompt-hook-key');
 const EDITOR_ROWS = V1_ROWS.filter(
   ({ key, route }) =>
     !ADMIN_LEVEL.has(key) &&
-    !isWebhook(route.auth) &&
+    !OWN_CREDENTIAL.has(route.auth) &&
     route.method !== 'GET' &&
     !READ_POSTS.has(key) &&
     !VIEWER_WRITES.has(key),
@@ -111,6 +112,8 @@ beforeAll(async () => {
   initTestStore(root);
   handle = await serve({ hippoRoot: root, ...SERVE_OPTIONS });
 });
+
+restubBeforeEach('HIPPO_V1_RPS');
 
 afterAll(async () => {
   await handle.stop();
@@ -164,6 +167,15 @@ describe('an editor and an admin', () => {
     expect((await call('ext.editor', 'POST', '/v1/x-write')).status).toBe(200);
   });
 
+  it('refuses every role on the prompt hook row, which takes only a prompt hook key', async () => {
+    expect(PROMPT_HOOK_ROWS.map(({ key }) => key)).toEqual(['POST /v1/context/prompt']);
+    for (const token of ['ext.viewer', 'ext.editor', 'ext.admin']) {
+      const { status, text } = await statusAndText(await rowCall(token, 'POST /v1/context/prompt'));
+      expect({ token, status }).toEqual({ token, status: 403 });
+      expect(text).toContain('takes only a prompt hook key');
+    }
+  });
+
   it('lets an admin reach an admin add-on route', async () => {
     expect((await call('ext.admin', 'POST', '/v1/x-admin')).status).toBe(200);
   });
@@ -214,6 +226,8 @@ describe('the request trail', () => {
     initTestStore(trailRoot);
     trailHandle = await serve({ hippoRoot: trailRoot, ...SERVE_OPTIONS, authResolver: leaky, routes: [] });
   });
+
+  restubBeforeEach('HIPPO_LOG', 'HIPPO_LOG_FORMAT');
 
   afterAll(async () => {
     await trailHandle.stop();

@@ -10,7 +10,7 @@
  * it, so `npm run typecheck:tests` fails the day it turns required.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
@@ -21,10 +21,6 @@ import type { RecallResult } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let home: string;
 let handle: ServerHandle;

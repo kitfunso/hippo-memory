@@ -10,7 +10,7 @@
  * no mocks (repo law).
  */
 import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
@@ -25,16 +25,10 @@ import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 /** Write a distilled memory (createMemory's default kind — the only kind graph writers
  *  accept per the E3.3 consolidated-source guard) and return the full entry. */
 function mem(home: string, tenant: string, text: string, opts: { scope?: string | null } = {}): MemoryEntry {
@@ -55,7 +49,7 @@ function sr(entry: MemoryEntry, score: number): SearchResult {
   return { entry, score, bm25: score, cosine: 0, tokens: estimateTokens(entry.content) };
 }
 function ent(home: string, tenant: string, m: MemoryEntry, name: string): number {
-  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: m.id }).id;
+  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: parseMemoryId(m.id) }).id;
 }
 /** `hippo <args>` run in this process from `cwd`, the call bin/hippo.js makes; a non-zero exit fails the test. */
 async function hippo(cwd: string, ...args: string[]): Promise<string> {
@@ -86,7 +80,12 @@ describe('graph-recall scope parity', () => {
     const ePriv = ent(home, T, priv, 'PRIV');
     // priv is the `from` endpoint (reached direction 'from'), so it is not treated as a
     // superseded endpoint and would surface by default absent the scope fix.
-    insertRelationAt(home, T, { fromEntityId: ePriv, toEntityId: eSeed, relType: 'supersedes', memoryId: priv.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ePriv,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(priv.id),
+    });
 
     const out = await graphExpandRecall([sr(seed, 1.0)], {
       hops: 1,
@@ -104,7 +103,12 @@ describe('graph-recall scope parity', () => {
     });
     const eSeed = ent(home, T, seed, 'SEED');
     const ePriv = ent(home, T, priv, 'PRIV');
-    insertRelationAt(home, T, { fromEntityId: ePriv, toEntityId: eSeed, relType: 'supersedes', memoryId: priv.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ePriv,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(priv.id),
+    });
 
     const out = await graphExpandRecall([sr(seed, 1.0)], {
       hops: 1,
@@ -129,13 +133,13 @@ describe('graph-recall scope parity', () => {
       fromEntityId: eNull,
       toEntityId: eSeed,
       relType: 'supersedes',
-      memoryId: nullNeighbor.id,
+      memoryId: parseMemoryId(nullNeighbor.id),
     });
     insertRelationAt(home, T, {
       fromEntityId: ePriv,
       toEntityId: eSeed,
       relType: 'supersedes',
-      memoryId: privNeighbor.id,
+      memoryId: parseMemoryId(privNeighbor.id),
     });
 
     const out = await graphExpandRecall([sr(seed, 1.0)], {
@@ -155,7 +159,12 @@ describe('graph-recall scope parity', () => {
     const legacy = mem(home, T, 'wholly unrelated legacy wording xyzzy plugh quux', { scope: 'unknown:legacy' });
     const eSeed = ent(home, T, seed, 'SEED');
     const eLegacy = ent(home, T, legacy, 'LEGACY');
-    insertRelationAt(home, T, { fromEntityId: eLegacy, toEntityId: eSeed, relType: 'supersedes', memoryId: legacy.id });
+    insertRelationAt(home, T, {
+      fromEntityId: eLegacy,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(legacy.id),
+    });
 
     const out = await graphExpandRecall([sr(seed, 1.0)], {
       hops: 1,
@@ -168,25 +177,25 @@ describe('graph-recall scope parity', () => {
 
   it('global-root: a private-scoped memory reachable only via the GLOBAL store graph is dropped by default', async () => {
     const glob = makeRoot('graphrecall-scope');
-    try {
-      // Seed + graph live entirely in the GLOBAL store; `home` (local) has no entities.
-      const seed = mem(glob, T, 'globally-stored seed decision about cache invalidation');
-      const priv = mem(glob, T, 'globally-stored private linked wording xyzzy plugh', { scope: 'slack:private:dm1' });
-      const eSeed = ent(glob, T, seed, 'SEED');
-      const ePriv = ent(glob, T, priv, 'PRIV');
-      insertRelationAt(glob, T, { fromEntityId: ePriv, toEntityId: eSeed, relType: 'supersedes', memoryId: priv.id });
+    const seed = mem(glob, T, 'globally-stored seed decision about cache invalidation');
+    const priv = mem(glob, T, 'globally-stored private linked wording xyzzy plugh', { scope: 'slack:private:dm1' });
+    const eSeed = ent(glob, T, seed, 'SEED');
+    const ePriv = ent(glob, T, priv, 'PRIV');
+    insertRelationAt(glob, T, {
+      fromEntityId: ePriv,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(priv.id),
+    });
 
-      const out = await graphExpandRecall([sr(seed, 1.0)], {
-        hops: 1,
-        store: sqliteStore(home),
-        global: sqliteStore(glob),
-        tenantId: T,
-        budget: 4000,
-      });
-      expect(out.map((r) => r.entry.id)).not.toContain(priv.id);
-    } finally {
-      safeRmSync(glob);
-    }
+    const out = await graphExpandRecall([sr(seed, 1.0)], {
+      hops: 1,
+      store: sqliteStore(home),
+      global: sqliteStore(glob),
+      tenantId: T,
+      budget: 4000,
+    });
+    expect(out.map((r) => r.entry.id)).not.toContain(priv.id);
   });
 
   it('unlock composition: dm1 additive unlock surfaces the NULL-scope + dm1 neighbours but a second private scope (dm2) stays denied', async () => {
@@ -204,10 +213,20 @@ describe('graph-recall scope parity', () => {
       fromEntityId: eNull,
       toEntityId: eSeed,
       relType: 'supersedes',
-      memoryId: nullNeighbor.id,
+      memoryId: parseMemoryId(nullNeighbor.id),
     });
-    insertRelationAt(home, T, { fromEntityId: eDm1, toEntityId: eSeed, relType: 'supersedes', memoryId: dm1.id });
-    insertRelationAt(home, T, { fromEntityId: eDm2, toEntityId: eSeed, relType: 'supersedes', memoryId: dm2.id });
+    insertRelationAt(home, T, {
+      fromEntityId: eDm1,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(dm1.id),
+    });
+    insertRelationAt(home, T, {
+      fromEntityId: eDm2,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(dm2.id),
+    });
 
     const out = await graphExpandRecall([sr(seed, 1.0)], {
       hops: 1,
@@ -233,7 +252,6 @@ describe('graph-recall scope parity: CLI e2e', () => {
     await hippo(cliHome, 'init', '--no-hooks', '--no-schedule', '--no-learn');
   });
   afterEach(() => {
-    vi.unstubAllEnvs();
     // Removed once the test is done, after its session has closed its handles.
     const dir = cliHome;
     onTestFinished(() => removeDir(dir));
@@ -246,7 +264,12 @@ describe('graph-recall scope parity: CLI e2e', () => {
     const priv = mem(hippoDir, T, 'wholly unrelated private wording frobnicate zapzap', { scope: 'slack:private:dm1' });
     const eSeed = ent(hippoDir, T, seed, 'SEED');
     const ePriv = ent(hippoDir, T, priv, 'PRIV');
-    insertRelationAt(hippoDir, T, { fromEntityId: ePriv, toEntityId: eSeed, relType: 'supersedes', memoryId: priv.id });
+    insertRelationAt(hippoDir, T, {
+      fromEntityId: ePriv,
+      toEntityId: eSeed,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(priv.id),
+    });
 
     const denied = await hippo(cliHome, 'recall', 'graphhopscope', '--hops', '1', '--limit', '10');
     expect(denied).toContain('decision alpha');

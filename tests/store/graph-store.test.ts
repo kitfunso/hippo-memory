@@ -26,6 +26,7 @@ import {
   loadRelations,
 } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry } = sessionPerTest();
 
@@ -70,15 +71,15 @@ describe('graph store (graph-on-consolidated guard)', () => {
   it('insertEntity from a distilled / superseded memory sets source_kind; insertRelation links them', async () => {
     const md = addMemory(home, 'default', 'distilled');
     const ms = addMemory(home, 'default', 'superseded');
-    const a = insertEntityAt(home, 'default', { entityType: 'customer', name: 'Acme', memoryId: md });
-    const b = insertEntityAt(home, 'default', { entityType: 'person', name: 'Jordan', memoryId: ms });
+    const a = insertEntityAt(home, 'default', { entityType: 'customer', name: 'Acme', memoryId: parseMemoryId(md) });
+    const b = insertEntityAt(home, 'default', { entityType: 'person', name: 'Jordan', memoryId: parseMemoryId(ms) });
     expect(a.sourceKind).toBe('distilled');
     expect(b.sourceKind).toBe('superseded');
     const rel = insertRelationAt(home, 'default', {
       fromEntityId: a.id,
       toEntityId: b.id,
       relType: 'owns',
-      memoryId: md,
+      memoryId: parseMemoryId(md),
     });
     expect(rel.relType).toBe('owns');
     expect(rel.sourceKind).toBe('distilled');
@@ -89,19 +90,23 @@ describe('graph store (graph-on-consolidated guard)', () => {
     const writers = Object.keys(await import('../../src/store/sqlite/graph/graph-writes.js'));
     for (const rootForm of ['insertEntity', 'updateEntity', 'insertRelation']) expect(writers).not.toContain(rootForm);
     const md = addMemory(home, 'default', 'distilled');
-    const kept = insertEntityAt(home, 'default', { entityType: 'system', name: 'kept', memoryId: md });
+    const kept = insertEntityAt(home, 'default', { entityType: 'system', name: 'kept', memoryId: parseMemoryId(md) });
     const txDb = openHippoDb(home);
     try {
       expect(() =>
         withWriteScope(txDb, 'graph_rollback_test', () => {
-          const added = insertEntityRow(txDb, 'default', { entityType: 'system', name: 'added', memoryId: md });
+          const added = insertEntityRow(txDb, 'default', {
+            entityType: 'system',
+            name: 'added',
+            memoryId: parseMemoryId(md),
+          });
           insertRelationRow(txDb, 'default', {
             fromEntityId: kept.id,
             toEntityId: added.id,
             relType: 'depends-on',
-            memoryId: md,
+            memoryId: parseMemoryId(md),
           });
-          updateEntityRow(txDb, 'default', kept.id, { name: 'renamed', memoryId: md });
+          updateEntityRow(txDb, 'default', kept.id, { name: 'renamed', memoryId: parseMemoryId(md) });
           throw new Error('rollback');
         }),
       ).toThrow('rollback');
@@ -115,9 +120,9 @@ describe('graph store (graph-on-consolidated guard)', () => {
   it('CRITERION 1: a raw-FK entity is rejected via the helper AND via a direct raw SQL INSERT (trigger ABORTs)', () => {
     const raw = addMemory(home, 'default', 'raw');
     // helper rejects
-    expect(() => insertEntityAt(home, 'default', { entityType: 'system', name: 'x', memoryId: raw })).toThrow(
-      /raw|consolidated/i,
-    );
+    expect(() =>
+      insertEntityAt(home, 'default', { entityType: 'system', name: 'x', memoryId: parseMemoryId(raw) }),
+    ).toThrow(/raw|consolidated/i);
     // direct raw SQL INSERT (claiming source_kind='distilled') is rejected by the trigger
     const db = openHippoDb(home);
     try {
@@ -134,7 +139,7 @@ describe('graph store (graph-on-consolidated guard)', () => {
   it('UPDATE-path guard: cannot move a graph row onto a raw memory or fake source_kind via raw SQL UPDATE', () => {
     const md = addMemory(home, 'default', 'distilled');
     const raw = addMemory(home, 'default', 'raw');
-    const e = insertEntityAt(home, 'default', { entityType: 'project', name: 'p', memoryId: md });
+    const e = insertEntityAt(home, 'default', { entityType: 'project', name: 'p', memoryId: parseMemoryId(md) });
     const db = openHippoDb(home);
     try {
       // move memory_id to a raw memory -> ABORT (BEFORE UPDATE trigger)
@@ -173,9 +178,9 @@ describe('graph store (graph-on-consolidated guard)', () => {
 
   it('cross-tenant entity->memory rejected (helper + raw SQL trigger)', () => {
     const mb = addMemory(home, 'tenant-b', 'distilled');
-    expect(() => insertEntityAt(home, 'tenant-a', { entityType: 'customer', name: 'x', memoryId: mb })).toThrow(
-      /another tenant/,
-    );
+    expect(() =>
+      insertEntityAt(home, 'tenant-a', { entityType: 'customer', name: 'x', memoryId: parseMemoryId(mb) }),
+    ).toThrow(/another tenant/);
     const db = openHippoDb(home);
     try {
       expect(() => {
@@ -190,14 +195,14 @@ describe('graph store (graph-on-consolidated guard)', () => {
   it('cross-tenant relation->entity rejected (helper + raw SQL trigger)', () => {
     const ma = addMemory(home, 'tenant-a', 'distilled');
     const mb = addMemory(home, 'tenant-b', 'distilled');
-    const ea = insertEntityAt(home, 'tenant-a', { entityType: 'system', name: 'a', memoryId: ma });
-    const eb = insertEntityAt(home, 'tenant-b', { entityType: 'system', name: 'b', memoryId: mb });
+    const ea = insertEntityAt(home, 'tenant-a', { entityType: 'system', name: 'a', memoryId: parseMemoryId(ma) });
+    const eb = insertEntityAt(home, 'tenant-b', { entityType: 'system', name: 'b', memoryId: parseMemoryId(mb) });
     expect(() =>
       insertRelationAt(home, 'tenant-a', {
         fromEntityId: ea.id,
         toEntityId: eb.id,
         relType: 'depends-on',
-        memoryId: ma,
+        memoryId: parseMemoryId(ma),
       }),
     ).toThrow(/another tenant/);
     const db = openHippoDb(home);
@@ -230,7 +235,7 @@ describe('graph store (graph-on-consolidated guard)', () => {
         VALUES ('default', 'system', 'x', ?, 'raw', ?)`)
           .run(md, 't'),
       ).toThrow(/source_kind must equal|CHECK|constraint/i);
-      const e = insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: md });
+      const e = insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: parseMemoryId(md) });
       expect(() =>
         db
           .prepare(`INSERT INTO relations(tenant_id, from_entity_id, to_entity_id, rel_type, memory_id, source_kind, created_at)
@@ -248,14 +253,14 @@ describe('graph store (graph-on-consolidated guard)', () => {
     expect(() => insertEntityAt(home, 'default', { entityType: 'alien', name: 'x', memoryId: md })).toThrow(
       /entityType must be one of/,
     );
-    expect(() => insertEntityAt(home, 'default', { entityType: 'system', name: '  ', memoryId: md })).toThrow(
-      /name is required/,
-    );
+    expect(() =>
+      insertEntityAt(home, 'default', { entityType: 'system', name: '  ', memoryId: parseMemoryId(md) }),
+    ).toThrow(/name is required/);
     expect(() =>
       insertEntityAt(home, 'default', {
         entityType: 'system',
         name: 'z'.repeat(MAX_ENTITY_NAME_LEN + 1),
-        memoryId: md,
+        memoryId: parseMemoryId(md),
       }),
     ).toThrow(/name exceeds/);
   });
@@ -297,9 +302,14 @@ describe('graph store (graph-on-consolidated guard)', () => {
 
   it('forgetting a memory deletes its memory-only graph rows; queue still cascades', async () => {
     const md = addMemory(home, 'default', 'distilled');
-    const a = insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: md });
-    const b = insertEntityAt(home, 'default', { entityType: 'system', name: 'b', memoryId: md });
-    insertRelationAt(home, 'default', { fromEntityId: a.id, toEntityId: b.id, relType: 'depends-on', memoryId: md });
+    const a = insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: parseMemoryId(md) });
+    const b = insertEntityAt(home, 'default', { entityType: 'system', name: 'b', memoryId: parseMemoryId(md) });
+    insertRelationAt(home, 'default', {
+      fromEntityId: a.id,
+      toEntityId: b.id,
+      relType: 'depends-on',
+      memoryId: parseMemoryId(md),
+    });
     markGraphDirty(home, 'default', md);
     expect(countRows(home, 'entities')).toBe(2);
     expect(countRows(home, 'relations')).toBe(1);
@@ -313,7 +323,7 @@ describe('graph store (graph-on-consolidated guard)', () => {
 
   it('REVERSE guard: a graph-referenced memory is immutable in kind/tenant (raw, superseded, or tenant move all ABORT)', () => {
     const md = addMemory(home, 'default', 'distilled');
-    insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: md });
+    insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: parseMemoryId(md) });
     const db = openHippoDb(home);
     try {
       // P1: reclassify the referenced memory to raw -> ABORT
@@ -352,9 +362,14 @@ describe('graph store (graph-on-consolidated guard)', () => {
   it('REVERSE guard: a relation-endpoint entity cannot be moved cross-tenant via raw UPDATE', () => {
     const md = addMemory(home, 'default', 'distilled');
     const mb = addMemory(home, 'tenant-b', 'distilled');
-    const a = insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: md });
-    const b = insertEntityAt(home, 'default', { entityType: 'system', name: 'b', memoryId: md });
-    insertRelationAt(home, 'default', { fromEntityId: a.id, toEntityId: b.id, relType: 'depends-on', memoryId: md });
+    const a = insertEntityAt(home, 'default', { entityType: 'system', name: 'a', memoryId: parseMemoryId(md) });
+    const b = insertEntityAt(home, 'default', { entityType: 'system', name: 'b', memoryId: parseMemoryId(md) });
+    insertRelationAt(home, 'default', {
+      fromEntityId: a.id,
+      toEntityId: b.id,
+      relType: 'depends-on',
+      memoryId: parseMemoryId(md),
+    });
     const db = openHippoDb(home);
     try {
       // moving endpoint 'a' to tenant-b (with a tenant-b memory, so the entity<->memory
@@ -370,7 +385,7 @@ describe('graph store (graph-on-consolidated guard)', () => {
     }
     // an entity NOT referenced by any relation can still move tenant (with a matching memory)
     const cmem = addMemory(home, 'default', 'distilled');
-    const c = insertEntityAt(home, 'default', { entityType: 'system', name: 'c', memoryId: cmem });
+    const c = insertEntityAt(home, 'default', { entityType: 'system', name: 'c', memoryId: parseMemoryId(cmem) });
     const db2 = openHippoDb(home);
     try {
       expect(() =>
@@ -390,12 +405,17 @@ describe('graph store (graph-on-consolidated guard)', () => {
 
   it('loadEntities / loadRelations filters + tenant isolation', () => {
     const md = addMemory(home, 'default', 'distilled');
-    const a = insertEntityAt(home, 'default', { entityType: 'customer', name: 'Acme', memoryId: md });
-    insertEntityAt(home, 'default', { entityType: 'person', name: 'Jo', memoryId: md });
+    const a = insertEntityAt(home, 'default', { entityType: 'customer', name: 'Acme', memoryId: parseMemoryId(md) });
+    insertEntityAt(home, 'default', { entityType: 'person', name: 'Jo', memoryId: parseMemoryId(md) });
     expect(loadEntities(home, 'default').length).toBe(2);
     expect(loadEntities(home, 'default', { entityType: 'customer' }).map((e) => e.id)).toEqual([a.id]);
     expect(loadEntities(home, 'other-tenant').length).toBe(0);
-    insertRelationAt(home, 'default', { fromEntityId: a.id, toEntityId: a.id, relType: 'references', memoryId: md });
+    insertRelationAt(home, 'default', {
+      fromEntityId: a.id,
+      toEntityId: a.id,
+      relType: 'references',
+      memoryId: parseMemoryId(md),
+    });
     expect(loadRelations(home, 'default', { fromEntityId: a.id }).length).toBe(1);
   });
 });

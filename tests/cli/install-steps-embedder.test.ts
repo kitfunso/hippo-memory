@@ -86,7 +86,6 @@ describe('installLocalEmbedder', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

@@ -10,6 +10,7 @@ import type { ApiKeyListItem, ListApiKeysOptions } from '../../../src/base/ports
 import type { AppendAuditOptions } from '../../../src/base/ports/store/types.js';
 import type { ConnectorEventRecord } from '../../../src/base/ports/store/connectors.js';
 import { onHandle } from '../test-session.js';
+import { parseOptionalMemoryId } from '../../../src/base/memory/memory-id.js';
 
 /** The highest audit id hippo.db ever assigned, pruned rows included. */
 export function auditHighId(hippoRoot: string): number {
@@ -45,7 +46,7 @@ export function slackEventRecord(hippoRoot: string, eventId: string): ConnectorE
 
 export function markSlackEventSeen(hippoRoot: string, eventId: string, memoryId: string | null): void {
   onHandle(hippoRoot, (db) => {
-    slackSql.markSlackEventSeen(db, eventId, memoryId);
+    slackSql.markSlackEventSeen(db, eventId, parseOptionalMemoryId(memoryId));
   });
 }
 

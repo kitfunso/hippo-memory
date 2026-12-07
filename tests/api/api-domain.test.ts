@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { BadRequestError, ConflictError } from '../../src/base/errors/api-errors.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
@@ -39,10 +39,6 @@ describe('api domain — recall/forget/promote/supersede', () => {
     globalHome = makeRoot('api-glob');
     // Pin the global store to our tmpdir for promote().
     vi.stubEnv('HIPPO_HOME', globalHome);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('recall returns BM25 candidates and audits with the supplied actor', async () => {

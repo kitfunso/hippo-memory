@@ -1,6 +1,8 @@
 // The built-in SQLite adapter behind the store port.
 import { countAmbient } from './recall/ambient.js';
 import type { SqliteStoreOptions } from './runtime/grant.js';
+import { globalRootIn } from '../../host/agent-homes.js';
+import { realpathOfNearest } from '../../host/real-path.js';
 import { ambientRefusal } from '../../base/scope/read-admission.js';
 import { readApiKeyRecord } from './keys/auth.js';
 import { existsSync } from 'node:fs';
@@ -68,9 +70,8 @@ import type {
   VectorWrites,
 } from '../../base/ports/store.js';
 import { asHippoDb, isHippoDbStore } from './runtime/hippo-db-stores.js';
-import { createHost, type Host } from '../../host/host.js';
-import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
+import type { Host } from '../../host/host.js';
+import { isInitialized } from '../../host/project-identity.js';
 import { listRecallEntries } from './recall/search-rows.js';
 import { readActiveTaskSnapshot } from './sessions/task-snapshots.js';
 import { entriesWithoutVector, writeVectors } from './vectors/vector-index.js';
@@ -224,25 +225,25 @@ export interface SqliteReachOptions {
   readonly store: HippoStore;
   readonly shared?: boolean;
   readonly openGlobal?: (root: string) => HippoStore & StoreGroups;
-  readonly host?: Host;
+  readonly host: Host;
 }
 
 export function sqliteReach({
   hippoRoot,
   store,
   shared,
-  openGlobal = sqliteStore,
-  host = createHost(),
+  host,
+  openGlobal = (root) => sqliteStore(root, { globalRoot: host.globalRoot() }),
 }: SqliteReachOptions): StoreReach {
   const other = isHippoDbStore(store) ? undefined : store;
   const sharedStore = shared === true || host.isSharedStore(hippoRoot);
-  const globalRoot = hippoHomeDir();
+  const globalRoot = host.globalRoot();
   const ownsGlobal = !sharedStore && other === undefined;
   const canReadGlobal = ownsGlobal && isInitialized(globalRoot);
   const globalTarget = ownsGlobal ? { root: globalRoot, store: openGlobal(globalRoot) } : undefined;
   const reach: StoreReach = {
     hasLocal: other !== undefined || isInitialized(hippoRoot),
-    isGlobal: isGlobalStoreRoot(hippoRoot),
+    isGlobal: host.isGlobalRoot(hippoRoot),
     shared: sharedStore,
     isHippoDb: other === undefined,
     globalTarget,
@@ -256,8 +257,9 @@ export function sqliteReach({
  * inspects. */
 export function sqliteDiagnosticsStore(
   hippoRoot: string,
+  globalRoot: string,
 ): Pick<StoreGroups, 'diagnostics'> & ProjectTagReads {
-  const handles = handlesOf(hippoRoot);
+  const handles = handlesOf(hippoRoot, { globalRoot });
   const { on } = handles;
   return {
     diagnostics: sqliteDiagnostics(on),
@@ -273,10 +275,16 @@ export function sqliteDiagnosticsStore(
 
 // Non-enumerable, so a caller's spread copy of the store is not reopened as sqliteStore's own.
 const REOPEN = Symbol('sqliteStore reopen');
+const storeRoots = new WeakMap<HippoStore, string>();
+
+type Reopening = Pick<SqliteStoreOptions, 'session'> | Pick<SqliteStoreOptions, 'globalRoot'>;
 
 /** A store sqliteStore built, with how to build it again on one session's handles. */
 interface Reopenable {
-  readonly [REOPEN]: (session: RequestStores) => HippoStore & StoreGroups;
+  readonly [REOPEN]: (
+    over: Reopening,
+    rootOf?: (hippoRoot: string) => string,
+  ) => HippoStore & StoreGroups;
 }
 
 function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
@@ -285,15 +293,18 @@ function isReopenable(store: HippoStore): store is HippoStore & Reopenable {
 
 /** The built-in store on hippo.db under `hippoRoot`, scored by `opts`' rules and opened with its
  * runtime and session. */
-export function sqliteStore(
-  hippoRoot: string,
-  opts: SqliteStoreOptions = {},
-): HippoStore & StoreGroups {
+export function sqliteStore(hippoRoot: string, opts: SqliteStoreOptions): HippoStore & StoreGroups {
+  globalRootIn('sqliteStore', opts);
   const store = asHippoDb(sqliteStoreOn(handlesOf(hippoRoot, opts)));
-  const reopen: Reopenable[typeof REOPEN] = (session) =>
-    sqliteStore(hippoRoot, { ...opts, session });
+  const reopen: Reopenable[typeof REOPEN] = (over, rootOf = (at) => at) =>
+    sqliteStore(rootOf(hippoRoot), { ...opts, ...over });
   Object.defineProperty(store, REOPEN, { value: reopen });
+  storeRoots.set(store, hippoRoot);
   return store;
+}
+
+export function ownSqliteStoreRoot(store: HippoStore): string | undefined {
+  return storeRoots.get(store);
 }
 
 /** `store` on `session`'s handles when sqliteStore built it, so a pass of many calls opens
@@ -301,7 +312,12 @@ export function sqliteStore(
 export function inSqliteSession<S extends HippoStore>(store: S, session: RequestStores): S {
   // SAFETY: only sqliteStore's own result carries the reopen, which builds that same store on
   // another session.
-  return isReopenable(store) ? (store[REOPEN](session) as S) : store;
+  return isReopenable(store) ? (store[REOPEN]({ session }) as S) : store;
+}
+
+export function pinnedSqliteStore<S extends HippoStore>(store: S, globalRoot: string): S {
+  // SAFETY: as inSqliteSession, the reopen builds the same store, on its folder's real path.
+  return isReopenable(store) ? (store[REOPEN]({ globalRoot }, realpathOfNearest) as S) : store;
 }
 
 const contextReadsBodies: Bodies<Omit<ContextReads, 'ambientTallies' | 'contextCandidates'>> = {

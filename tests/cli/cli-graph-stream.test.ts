@@ -28,7 +28,6 @@ describe('recall --graph-stream', () => {
     expect((await hippo(home, 'init', '--no-hooks', '--no-schedule', '--no-learn')).status).toBe(0);
   });
   afterEach(() => {
-    vi.unstubAllEnvs();
     if (home) rmSync(home, { recursive: true, force: true });
   });
 

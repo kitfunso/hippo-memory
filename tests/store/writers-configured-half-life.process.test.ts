@@ -19,17 +19,18 @@ import { runCapture } from '../../src/surface/capture/command.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
 import { importProjectMemories } from '../../src/api/agent-memories.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
 import { writeEntry, loadAllEntries, readEntry, appendSessionEvent } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { REAL_IO } from '../_helpers/real-io.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 pinClock();
 
@@ -39,7 +40,6 @@ const CONFIGURED = 730;
 const dirs: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
@@ -310,6 +310,43 @@ describe('writers on a configured default half-life', () => {
 
   it('keeps the compiled default distinct from the configured one, so the table can fail', () => {
     expect(DEFAULT_HALF_LIFE_DAYS).not.toBe(CONFIGURED);
+  });
+
+  it('api.remember starts new memories on arbitrary configured half-lives', async () => {
+    const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
+    const tagSets: readonly string[][] = [
+      [],
+      ['error'],
+      ['alpha', 'beta'],
+      ['error', 'alpha', 'beta'],
+      ['alpha', 'error'],
+    ];
+    const gen = both(pick([1, 14, 30, 90, 180, 365, 730, 1095]), both(pick(tagSets), pick(kinds)));
+    await forAll(97, 16, gen, async ([days, [tags, kind]]) => {
+      const root = store();
+      fs.writeFileSync(
+        path.join(root, 'config.json'),
+        JSON.stringify({ defaultHalfLifeDays: days, replay: { count: 0 } }),
+      );
+      const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
+      let outcome = 'configured half-life';
+      try {
+        const result = await api.remember(ctx, {
+          content: `configured default half life probe ${days} days`,
+          kind,
+          tags,
+        });
+        const expected = deriveHalfLife(days, { tags });
+        if (result.halfLifeDays !== expected) outcome = 'returned another half-life';
+        else if (readEntry(root, result.id)?.halfLifeDays !== expected) {
+          outcome = 'stored another half-life';
+        }
+      } finally {
+        await ctx.store.close();
+        removeDir(path.dirname(root));
+      }
+      expect(outcome).toBe('configured half-life');
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
@@ -14,7 +14,8 @@ import { closeHippoDb } from '../../src/db/index.js';
 import { gatedWrite } from '../../src/store/sqlite/capture/gated-write.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
-import { openStore, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
@@ -176,10 +177,6 @@ describe('automatic quality does not govern manual or trusted import storage', (
     ctx = apiCtx(root, 'default', { subject: 'cli', role: 'admin' });
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('keeps complete manual/import preferences in recent context and keeps pins under existing rules', async () => {
     const manual = createMemory('Prefer pnpm for dependency installs', {
       baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
@@ -261,14 +258,25 @@ describe('automatic quality does not govern manual or trusted import storage', (
     ).toEqual([stored, 'Never backfill them']);
   });
 
-  it('capture stores no copy of a rule a pinned row holds with a bare leading "** "', async () => {
-    const stored = '** Never backfill them';
+  it.each([
+    [
+      'capture stores no copy of a rule a pinned row holds with a bare leading "** "',
+      '** Never backfill them',
+      '- **Volume data.** Never backfill them.',
+    ],
+    [
+      'capture adds no row beside a pinned rule whose bold label the old capture kept as a rule',
+      '**Decision:** We will always use SQLite for offline storage',
+      '- **Decision:** We will always use SQLite for offline storage.',
+    ],
+  ] as const)('%s', async (_title, pinnedContent, text) => {
+    const stored = pinnedContent;
     const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
     writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
     await runCapture(captureTarget(root), {
       tenantId: 'default',
       source: 'last-session',
-      sessionTurns: [{ role: 'user', text: '- **Volume data.** Never backfill them.' }],
+      sessionTurns: [{ role: 'user', text }],
       dryRun: false,
       global: false,
     });
@@ -389,20 +397,6 @@ describe('automatic quality does not govern manual or trusted import storage', (
       global: false,
     });
     expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([stored, 'Never push to master']);
-  });
-
-  it('capture adds no row beside a pinned rule whose bold label the old capture kept as a rule', async () => {
-    const stored = '**Decision:** We will always use SQLite for offline storage';
-    const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, source: 'capture', confidence: 'observed' } as const;
-    writeEntry(root, createMemory(stored, { ...options, layer: Layer.Episodic, pinned: true }));
-    await runCapture(captureTarget(root), {
-      tenantId: 'default',
-      source: 'last-session',
-      sessionTurns: [{ role: 'user', text: '- **Decision:** We will always use SQLite for offline storage.' }],
-      dryRun: false,
-      global: false,
-    });
-    expect(loadAllEntries(root, 'default').map((entry) => entry.content)).toEqual([stored]);
   });
 
   it('capture pairs a held spec bullet with its spec twin, not with the rule from the same lines', async () => {

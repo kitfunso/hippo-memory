@@ -1,12 +1,12 @@
 // The agent memory sync's duplicate check against a real store: text another path holds, spacing aside or inside a
 // sleep-merged row, is skipped with the index in sync or not, and the rows read stay flat as unrelated rows grow.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { importForStore } from '../../src/api/agent-memories.js';
 import type { ImportReport } from '../../src/base/memory/agent-memory-report.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { setFtsInSync } from '../../src/db/index.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
 import { mergedText } from '../../src/base/util/same-text.js';
 import { countMatching, recordStatementsAsync } from '../_helpers/count-statements.js';
@@ -37,7 +37,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const row = (content: string, extra: Partial<MemoryEntry> = {}): MemoryEntry => ({

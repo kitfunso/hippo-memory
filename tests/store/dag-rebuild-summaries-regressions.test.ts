@@ -1,5 +1,5 @@
 // DAG E3 rebuild regressions: born-dirty buildDag, tenant partitioning, race-loser no-op, cap clamp and tombstone counts.
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -17,10 +17,6 @@ import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('sleep-cycle rebuildDirtySummaries', () => {
   let hippoRoot: string;

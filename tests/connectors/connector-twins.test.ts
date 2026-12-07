@@ -6,7 +6,7 @@ import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
 import { slackDlq } from '../../src/surface/connectors/slack/dlq.js';
 import { rememberWithEventLog } from '../../src/surface/connectors/ingest.js';
 import { isJsonObject, type JsonValue } from '../../src/base/util/json.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { githubEventRecord, loadAllEntries, slackEventRecord } from '../_helpers/root-forms.js';

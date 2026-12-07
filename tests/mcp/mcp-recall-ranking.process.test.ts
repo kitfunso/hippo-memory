@@ -19,7 +19,7 @@ import {
   saveActiveTaskSnapshot,
   appendSessionEvent,
 } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { testInfra } from '../_helpers/infra.js';
@@ -27,9 +27,6 @@ import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry, sqliteStore } = sessionPerTest();
 
 const NOW = '2026-09-01T12:00:00.000Z';

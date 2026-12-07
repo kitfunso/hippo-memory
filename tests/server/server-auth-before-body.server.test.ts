@@ -21,10 +21,6 @@ function adminKey(root: string): string {
   }
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /** Sends headers that promise a 2 MB body and a few bytes of it, never the rest; a server waiting for it never answers. */
 function statusBeforeBodyArrives(port: number, path: string): Promise<string> {
   return new Promise((resolve, reject) => {

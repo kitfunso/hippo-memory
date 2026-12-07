@@ -3,6 +3,7 @@
 // tenant scopes each read of its own store.
 
 import type { MemoryEntry } from '../base/memory/entry.js';
+import type { MemoryId } from '../base/memory/memory-id.js';
 import { BadRequestError } from '../base/errors/api-errors.js';
 import { ALL_TENANTS } from '../base/util/tenant.js';
 import { syncGlobalToLocal } from '../domain/sharing/global-sync.js';
@@ -41,7 +42,7 @@ function requireGlobalTarget(
  * and `force` is off, or the caller's global rows already hold its text. */
 export async function shareToGlobal(
   ctx: ContextWith<'folderFiles'>,
-  id: string,
+  id: MemoryId,
   opts: { readonly force: boolean },
 ): Promise<ShareOutcome> {
   const target = requireGlobalTarget(ctx, 'share');

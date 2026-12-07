@@ -13,7 +13,6 @@ describe('hippo remember --extract', () => {
 
   afterEach(() => {
     process.chdir(savedCwd);
-    vi.unstubAllEnvs();
     if (home) rmSync(home, { recursive: true, force: true });
   });
 

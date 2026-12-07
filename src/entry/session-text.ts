@@ -20,7 +20,7 @@ export {
   seenBlockHashes,
   type SeenBlock,
 } from '../surface/capture/session-links.js';
-export { githubArtifactRef } from '../surface/connectors/github/ref.js';
+export { githubArtifactRef, type GitHubItem } from '../surface/connectors/github/ref.js';
 export {
   compactSummaryBody,
   parseCompactionItems,

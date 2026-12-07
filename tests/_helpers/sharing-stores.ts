@@ -1,6 +1,6 @@
 // The two sides a sharing call takes, built from folders as the CLI builds them, and the copy a share wrote.
 import { getGlobalRoot } from '../../src/host/global-store.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from './env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import type { ConfiguredFolder } from '../../src/base/config/configured-folder.js';

@@ -6,6 +6,7 @@ import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { needsHippoDb, ROUTE_GROUPS } from '../_helpers/store-switch.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -243,6 +244,8 @@ describe('HTTP route status table: status and error text per route', () => {
     vi.stubEnv('HIPPO_V1_RPS', '0');
     handle = await serveAsAdmin({ hippoRoot: home, port: 0, keep: ROUTE_GROUPS });
   });
+
+  restubBeforeEach('HIPPO_HOME', 'HIPPO_V1_RPS');
 
   afterAll(async () => {
     await handle.stop();

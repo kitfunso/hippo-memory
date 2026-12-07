@@ -6,7 +6,7 @@ import { Socket } from 'node:net';
 import { buildContextWithAuth } from '../../src/surface/server/auth.js';
 import { issueLocalKey, readLocalKey } from '../../src/surface/server/local-key.js';
 import { KeyVerifier } from '../../src/surface/server/api-key.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
 import type { EmbedderFor } from '../../src/base/ports/embedder.js';
 import { makeRoot } from '../_helpers/make-root.js';

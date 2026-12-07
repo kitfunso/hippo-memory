@@ -90,7 +90,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(cwd);
-  vi.unstubAllEnvs();
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

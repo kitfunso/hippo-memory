@@ -16,10 +16,6 @@ import { withoutFolderGroups } from '../_helpers/port-only-store.js';
 import { scryptRuns } from '../_helpers/scrypt-count.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const ENV_KEYS = [
   'HIPPO_V1_RPS',
   'HIPPO_CALLER_RPS',
@@ -163,6 +159,11 @@ describe('per-caller buckets', () => {
     await start({ perAddress: { ratePerSec: 0.1, burst: 1 } });
     expect(await statuses(() => send('/health'), 5)).toEqual([200, 200, 200, 200, 200]);
     expect((await recall()).status).toBe(200);
+  });
+
+  it('charges a /v1 path whose escape does not decode, so it gets 429 once the address bucket is empty', async () => {
+    await start({ perAddress: { ratePerSec: 0.1, burst: 1 } });
+    expect(await statuses(() => send('/v1/memories/%E0%A4%A'), 2)).toEqual([400, 429]);
   });
 
   it('answers 429 before the body is read, so a broken body gets 429, not 400', async () => {

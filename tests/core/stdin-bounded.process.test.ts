@@ -9,6 +9,7 @@ import { compactionRows } from '../_helpers/compaction-hooks.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { loadActiveTaskSnapshot } from '../_helpers/root-forms.js';
+import { removeDirOfWorker } from '../_helpers/remove-dir.js';
 
 // Plan: hippo/trajectories/01M2ZSMFG8JXSM7PH10EVZNZBW/plan.md. Real spawn,
 // real store, no mocks, same idiom as tests/core/pre-compact-e2e.process.test.ts.
@@ -33,16 +34,6 @@ function transcriptJsonl(entries: unknown[]): string {
 async function initHippo(cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
   const result = await runCliAs(['init', '--no-hooks', '--no-schedule', '--no-learn'], { cwd, env });
   expect(result.status).toBe(0);
-}
-
-// Detached session-end workers can briefly hold a Windows lock on the
-// SQLite WAL/shm files (mirrors session-end-snapshot-close.process.test.ts).
-function safeRmSync(p: string): void {
-  try {
-    fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  } catch {
-    // best-effort cleanup only
-  }
 }
 
 // case 1's payload-less run takes the "no session_id" branch, which
@@ -176,26 +167,14 @@ describe('hippo stdin: bounded read for the optional hook payload (plan: stdin-i
   });
 
   afterEach(() => {
-    safeRmSync(dir);
+    removeDirOfWorker(dir);
   });
 
   describe('case 1: an idle, never-written, never-closed stdin pipe must not hang any of the five commands', () => {
     const fastEnv = () => ({ ...env, HIPPO_STDIN_WAIT_MS: '200' });
 
-    it('pre-compact', async () => {
-      const result = await spawnBounded(['pre-compact'], dir, fastEnv(), { mode: 'idle' });
-      expect(result.status).toBe(0);
-      expect(result.signal).toBeNull();
-    });
-
-    it('compact-resume', async () => {
-      const result = await spawnBounded(['compact-resume'], dir, fastEnv(), { mode: 'idle' });
-      expect(result.status).toBe(0);
-      expect(result.signal).toBeNull();
-    });
-
-    it('context', async () => {
-      const result = await spawnBounded(['context'], dir, fastEnv(), { mode: 'idle' });
+    it.each(['pre-compact', 'compact-resume', 'context'] as const)('%s', async (command) => {
+      const result = await spawnBounded([command], dir, fastEnv(), { mode: 'idle' });
       expect(result.status).toBe(0);
       expect(result.signal).toBeNull();
     });

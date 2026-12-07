@@ -19,10 +19,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const REFUSAL = 'hippo_context needs a project on a shared store; use hippo_recall';
 const GATE =
   "hippo_context needs the caller's project on a shared store; the client sends it in the X-Hippo-Project header";

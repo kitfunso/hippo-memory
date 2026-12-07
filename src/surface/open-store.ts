@@ -3,6 +3,8 @@
 // changes this file and no root (.dependency-cruiser.cjs). The exit hooks live here too, since the
 // store layers install none.
 import type { StoreRules } from '../base/ports/infra.js';
+import { hippoHomeDir } from '../host/agent-homes.js';
+import { realpathOfNearest } from '../host/real-path.js';
 import type { HippoStore, StoreGroups } from '../base/ports/store-index.js';
 import {
   initStore,
@@ -29,6 +31,7 @@ export {
   sqliteStore as defaultStore,
   tenantOfApiKey,
   withSharedStoreHandles,
+  type HookStores,
   type RequestStores as StoreSession,
   type ResolveOptions,
   type ServerRuntimeOptions,
@@ -46,18 +49,27 @@ export {
   type VectorMatch,
   type VectorRow,
 } from '../store/sqlite/index.js';
-export { readDeliveryEvidence, type LedgerReadHandle } from '../store/sqlite/index.js';
+export {
+  readDeliveryEvidence,
+  type BetterSqliteReadHandle,
+  type LedgerReadHandle,
+} from '../store/sqlite/index.js';
 
 /** The default store as ./store-kit publishes it, with only the rules an add-on picks: a runtime
  * or a session belongs to a composition root, and the published entries export neither. */
 export const publishedDefaultStore: (
   hippoRoot: string,
   rules?: StoreRules,
-) => HippoStore & StoreGroups = sqliteStoreWith;
+) => HippoStore & StoreGroups = (root, rules) =>
+  sqliteStoreWith(realpathOfNearest(root), {
+    ...rules,
+    globalRoot: realpathOfNearest(hippoHomeDir()),
+  });
 
 /** initStore as ./store-kit publishes it: the folder's own setup, with no runtime or session
  * option, which belong to a composition root. */
-export const publishedInitStore: (hippoRoot: string) => void = (root) => initStore(root);
+export const publishedInitStore: (hippoRoot: string) => void = (root) =>
+  initStore(root, { globalRoot: hippoHomeDir() });
 
 /** Runs `fn` on a store runtime of its own, disposed with the work `fn` detached on it once `fn`
  * settles, or closed by its exit hook if the process exits first. */

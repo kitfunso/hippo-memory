@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { openHippoDb, closeHippoDb, getMeta } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
@@ -17,14 +17,17 @@ let root: string;
 const DIST_STORE = join(import.meta.dirname, '..', '..', 'dist', 'store');
 const STORE_URL = pathToFileURL(join(DIST_STORE, 'sqlite', 'entries', 'index-and-stats.js')).href;
 const HANDLES_URL = pathToFileURL(join(DIST_STORE, 'sqlite', 'runtime', 'handles.js')).href;
+const HOMES_URL = pathToFileURL(join(DIST_STORE, '..', 'host', 'agent-homes.js')).href;
 
 function workerScript(hippoRoot: string, field: string, iterations: number): string {
   return `
     import { updateStats } from ${JSON.stringify(STORE_URL)};
     import { onHandle, openStore, storeFilesOf } from ${JSON.stringify(HANDLES_URL)};
+    import { hippoHomeDir } from ${JSON.stringify(HOMES_URL)};
     const hippoRoot = ${JSON.stringify(hippoRoot)};
+    const filesOf = (root) => storeFilesOf(root, { globalRoot: hippoHomeDir() });
     for (let i = 0; i < ${iterations}; i++) {
-      onHandle(hippoRoot, (db) => updateStats(db, storeFilesOf(hippoRoot), { ${field}: 1 }), (root) => openStore(root, storeFilesOf(root).opens));
+      onHandle(hippoRoot, (db) => updateStats(db, filesOf(hippoRoot), { ${field}: 1 }), (root) => openStore(root, filesOf(root).opens));
     }
   `;
 }

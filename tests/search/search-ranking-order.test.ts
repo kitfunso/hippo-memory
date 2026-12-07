@@ -17,9 +17,10 @@ import type { RerankerFn } from '../../src/base/ports/reranker.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { saveEmbeddingIndex, writeEntry } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf } from '../_helpers/env-global-opens.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { DAY_MS } from '../../src/base/util/time.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -214,7 +215,11 @@ function seedStore(): string {
   saveEmbeddingIndex(root, { ...VECTORS, ...OUTSIDE_VECTORS });
   saveStoredEmbeddingModel(handlesOf(root).on, resolveEmbeddingProvider(loadConfig(root).embeddings).id);
   const entity = (memoryId: string): number =>
-    insertEntityAt(root, TENANT, { entityType: 'decision', name: memoryId.toUpperCase(), memoryId }).id;
+    insertEntityAt(root, TENANT, {
+      entityType: 'decision',
+      name: memoryId.toUpperCase(),
+      memoryId: parseMemoryId(memoryId),
+    }).id;
   for (const [from, to] of [
     ['z2', 'c1'],
     ['x1', 'd4'],
@@ -224,7 +229,7 @@ function seedStore(): string {
       fromEntityId: entity(from),
       toEntityId: entity(to),
       relType: 'supersedes',
-      memoryId: from,
+      memoryId: parseMemoryId(from),
     });
   }
   const db = openHippoDb(root);

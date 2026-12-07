@@ -12,7 +12,7 @@ import { serve } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import type { VectorCandidateSpec } from '../../src/base/ports/store/vectors.js';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { boundPort } from '../_helpers/listen.js';
@@ -20,6 +20,7 @@ import { makeRoot, makeStore, type MadeStore } from '../_helpers/make-root.js';
 import { ROUTED_CLI_ENV } from '../_helpers/routed-cli-env.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { copyTree } from '../_helpers/copy-tree.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 // Past the graph threshold of 1,000 vectors, so the CLI asks the server; the first case fails if the threshold rises.
 const ROWS = 1_100;
@@ -92,6 +93,8 @@ beforeAll(async () => {
   expect(await embedAll(localIndex(template))).toBe(ROWS);
   fakeNow = new Date(Date.now() + 60_000).toISOString();
 }, 60_000);
+
+restubBeforeEach('OPENAI_API_KEY');
 
 afterAll(async () => {
   await embeddings.close();

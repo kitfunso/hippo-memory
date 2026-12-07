@@ -1,0 +1,12 @@
+diff --git a/src/api/memories/remember.ts b/src/api/memories/remember.ts
+index 4e940ec1f..e98d45cf5 100644
+--- a/src/api/memories/remember.ts
++++ b/src/api/memories/remember.ts
+@@ -177,7 +177,6 @@ function prepareRemember(
+   screen: { readonly untrusted: boolean; readonly holds: boolean },
+ ): PreparedRemember {
+   if (opts.project) assertCallerProject(opts.project);
+-  assertOwnerIsCallers(ctx, opts.owner);
+   const requestedScope = rememberScope(ctx, opts, screen.untrusted);
+   const vetted = vetSecrets(opts.content);
+   const lead = normalizeLeadIn(opts.leadIn);

@@ -1,7 +1,8 @@
 // The api reads behind `hippo recall`, driven against a real temp store: budget fit, store origin, scoped continuity, JSON rows.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
+import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
@@ -122,10 +123,6 @@ beforeEach(() => {
   }
 });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('fitRecall', () => {
   const textOf = (rows: SearchResult[]): string => rows.map((r) => r.entry.content).join(' ');
   const plain = { render: (rows: SearchResult[]) => rows, textOf };
@@ -165,7 +162,7 @@ describe('recallStoreSetting and recallRowOrigin', () => {
     // The reach is probed when the context is built, so the global store is seen by a context built after it exists.
     initTestStore(globalRoot);
     const s = recallStoreSetting(ctx(), 'team-a');
-    expect(s).toEqual({ globalRoot, primaryIsGlobal: false, activeScope: 'team-a' });
+    expect(s).toEqual({ globalRoot: realpathSync.native(globalRoot), primaryIsGlobal: false, activeScope: 'team-a' });
     const on = recallRowOrigin(ctx(), s);
     expect(on.globalOn).toBe(true);
     // SAFETY: the origin reads only the isGlobal tag, so a bare id is enough of a row.

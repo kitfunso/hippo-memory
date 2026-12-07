@@ -8,7 +8,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { sleepWholeStore, adminActor } from '../../src/api/index.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -56,10 +56,6 @@ describe('api.sleep secretSkipped counter', () => {
     );
 
     ctx = apiCtx(hippoRoot, 'default', adminActor('test:secret-skip'));
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('real sleep reports the withheld share and never leaks the secret row to global', async () => {

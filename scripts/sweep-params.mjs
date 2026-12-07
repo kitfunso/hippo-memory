@@ -103,8 +103,8 @@ for (let i = 0; i < combos.length; i++) {
       summary = await runEval(cases, [], {
         stores: isInitialized(globalRoot)
           ? {
-              local: { root: hippoRoot, store: sqliteStore(hippoRoot) },
-              global: { root: globalRoot, store: sqliteStore(globalRoot) },
+              local: { root: hippoRoot, store: sqliteStore(hippoRoot, { globalRoot }) },
+              global: { root: globalRoot, store: sqliteStore(globalRoot, { globalRoot }) },
             }
           : undefined,
         mmr: c.mmr,

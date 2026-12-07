@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { consolidate } from '../../src/index.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -11,7 +11,7 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { makeOkFetcher, makeScriptedFetcher, rejectValue } from '../_helpers/dag-rebuild.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
@@ -117,10 +117,6 @@ describe('Empty extraction marks', () => {
   beforeEach(() => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     initTestStore(tmpDir);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('skips a source the model found nothing in while its text is unchanged and the mark is young', async () => {

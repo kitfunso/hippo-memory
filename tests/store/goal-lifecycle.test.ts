@@ -146,15 +146,21 @@ describe('goal moves from any tenant', () => {
     await forAll(0x1159, 25, both(pick(tenants), ops), async ([holder, list]) => {
       const sessionId = `goal-run-${run++}`;
       const goal = await goals.push(holder, { sessionId, goalName: 'ship it' });
+      const recalled = { ...createMemory('recalled under the goal', { tenantId: holder }), strength: 0.5 };
+      writeEntry(root, recalled);
+      const log = { goalId: goal.id, memoryId: recalled.id, tenantId: holder, sessionId, score: 1 };
+      onHandle(root, (db) => writeGoalRecallLog(db, [{ ...log, recalledAt: new Date().toISOString() }]));
       let status: string = 'active';
       for (const [actor, op] of list) {
-        if (op === 'complete') await goals.complete(actor, goal.id, {});
+        if (op === 'complete') await goals.complete(actor, goal.id, { outcomeScore: 0.9 });
         else await goals[op](actor, goal.id);
-        if (actor !== holder || status === 'completed') continue;
-        status = op === 'complete' ? 'completed' : (moves.get(`${op} ${status}`) ?? status);
+        if (actor === holder && status !== 'completed') {
+          status = op === 'complete' ? 'completed' : (moves.get(`${op} ${status}`) ?? status);
+        }
+        const stored = (await goals.sessionGoals(holder, sessionId)).find((g) => g.id === goal.id);
+        expect(stored?.status).toBe(status);
       }
-      const stored = (await goals.sessionGoals(holder, sessionId)).find((g) => g.id === goal.id);
-      expect(stored?.status).toBe(status);
+      expect(readEntry(root, recalled.id, holder)?.strength).toBeCloseTo(status === 'completed' ? 0.55 : 0.5);
     });
   });
 });

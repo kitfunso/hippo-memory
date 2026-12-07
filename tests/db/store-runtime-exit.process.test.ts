@@ -29,7 +29,7 @@ describe('process.exit inside a command store runtime', () => {
       `import { withSharedStoreHandles } from ${built('db/index.js')};`,
       `const root = ${JSON.stringify(root)};`,
       'await withStoreRuntime((runtime) => withSharedStoreHandles((session) => {',
-      `  const db = grantFor({ session }).open(root);`,
+      `  const db = grantFor({ session, globalRoot: process.env.HIPPO_HOME }).open(root);`,
       `  db.exec("INSERT INTO meta(key, value) VALUES ('exit-probe', '1')");`,
       `  const at = { hippoRoot: root, runtime };`,
       `  deferMirrorWrite(at, 'probe', () => fs.writeFileSync(${JSON.stringify(marker)}, 'flushed'));`,

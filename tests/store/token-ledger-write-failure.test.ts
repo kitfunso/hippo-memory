@@ -8,7 +8,7 @@ import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { bookTokenUse } from '../../src/api/ledger-db.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { ledgerAt } from '../_helpers/cli-stores.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -18,10 +18,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let root: string;
 let stderrSpy: MockInstance<typeof process.stderr.write>;

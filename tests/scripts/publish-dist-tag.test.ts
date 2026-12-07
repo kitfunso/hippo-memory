@@ -5,32 +5,21 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { distTagFor, fetchLatest } from '../../scripts/publish-dist-tag.mjs';
 
 describe('distTagFor', () => {
-  it('publishes a version newer than latest as latest', () => {
-    expect(distTagFor('1.48.0', '1.47.0')).toBe('latest');
-  });
-
-  it('routes a patch on an older minor to its maint tag', () => {
-    expect(distTagFor('1.47.1', '1.48.0')).toBe('maint-1.47');
-  });
-
-  it('routes a same-version republish to its maint tag (npm refuses the republish anyway)', () => {
-    expect(distTagFor('1.48.0', '1.48.0')).toBe('maint-1.48');
-  });
-
-  it('sends a prerelease to next regardless of latest', () => {
-    expect(distTagFor('2.0.0-rc.1', '1.48.0')).toBe('next');
-  });
-
-  it('compares major.minor.patch numerically, not as strings', () => {
-    expect(distTagFor('1.10.0', '1.9.9')).toBe('latest');
-  });
-
-  it('publishes a release over its own prerelease left on latest', () => {
-    expect(distTagFor('2.0.0', '2.0.0-rc.1')).toBe('latest');
-  });
-
-  it('keeps an older line on its maint tag when latest is a newer prerelease', () => {
-    expect(distTagFor('1.9.0', '2.0.0-rc.1')).toBe('maint-1.9');
+  it.each([
+    ['publishes a version newer than latest as latest', '1.48.0', '1.47.0', 'latest'],
+    ['routes a patch on an older minor to its maint tag', '1.47.1', '1.48.0', 'maint-1.47'],
+    [
+      'routes a same-version republish to its maint tag (npm refuses the republish anyway)',
+      '1.48.0',
+      '1.48.0',
+      'maint-1.48',
+    ],
+    ['sends a prerelease to next regardless of latest', '2.0.0-rc.1', '1.48.0', 'next'],
+    ['compares major.minor.patch numerically, not as strings', '1.10.0', '1.9.9', 'latest'],
+    ['publishes a release over its own prerelease left on latest', '2.0.0', '2.0.0-rc.1', 'latest'],
+    ['keeps an older line on its maint tag when latest is a newer prerelease', '1.9.0', '2.0.0-rc.1', 'maint-1.9'],
+  ] as const)('%s', (_title, version, latest, expected) => {
+    expect(distTagFor(version, latest)).toBe(expected);
   });
 
   it('throws on a version that is not x.y.z[-pre]', () => {

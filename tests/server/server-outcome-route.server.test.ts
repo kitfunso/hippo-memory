@@ -16,10 +16,6 @@ import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /** POST /v1/outcome with no ids as `bearer`, or as the local key, so it lands on that caller's last recall. */
 async function postOutcome(url: string, body: { readonly good: boolean }, bearer?: string): Promise<Response> {
   const auth: Record<string, string> = bearer === undefined ? {} : { authorization: `Bearer ${bearer}` };

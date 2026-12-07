@@ -7,7 +7,7 @@ import { learnFromRepo } from '../../src/surface/cli/shared.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { mcpApiContext } from '../../src/surface/mcp/protocol.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { GitCall, GitRunner } from '../../src/base/ports/git.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { testInfra } from '../_helpers/infra.js';

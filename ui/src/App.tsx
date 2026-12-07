@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { type View } from "./components/ViewSwitch";
-import { OVERVIEW_ROUTE, navigate, useRoute } from "./router";
+import { LESSONS_ROUTE, OVERVIEW_ROUTE, type Route, navigate, useRoute } from "./router";
 import { Board } from "./views/Board/Board";
 import { ActionsProvider } from "./views/Health/actions";
 import { Header } from "./views/Health/Header";
@@ -9,15 +9,24 @@ import { Overview } from "./views/Health/Overview";
 import { ProjectView } from "./views/Health/ProjectView";
 import { Tip } from "./views/Health/Tip";
 import { Toast } from "./views/Health/Toast";
+import { Lessons } from "./views/Lessons/Lessons";
+
+function Page({ route }: { route: Route }) {
+  if (route.view === "board") return <Board />;
+  if (route.view === "lessons") return <Lessons route={route} />;
+  if (route.projectKey === null) return <Overview />;
+  return <ProjectView key={route.projectKey} projectKey={route.projectKey} memoryId={route.memoryId} />;
+}
 
 function Shell() {
   const route = useRoute();
   const { notice, setNotice, tip } = useHealth();
-  const view: View = route.view === "board" ? "board" : "health";
+  const view: View = route.view;
   const projectKey = route.view === "health" ? route.projectKey : null;
 
   const changeView = useCallback((next: View) => {
-    navigate(next === "board" ? { view: "board" } : OVERVIEW_ROUTE);
+    if (next === "board") navigate({ view: "board" });
+    else navigate(next === "lessons" ? LESSONS_ROUTE : OVERVIEW_ROUTE);
   }, []);
 
   useEffect(() => {
@@ -45,7 +54,7 @@ function Shell() {
             </button>
           </div>
         )}
-        {route.view === "board" ? <Board /> : projectKey === null ? <Overview /> : <ProjectView key={projectKey} projectKey={projectKey} memoryId={route.memoryId} />}
+        <Page route={route} />
       </main>
       <Tip ref={tip} />
       <Toast />
@@ -53,7 +62,6 @@ function Shell() {
   );
 }
 
-/** The dashboard: a shared header over the Health view or the Board, routed by hash. */
 export function App() {
   const route = useRoute();
   return (

@@ -1,5 +1,5 @@
 // The store's open-time setup runs on the writer thread before any reader thread is sent a job, since a reader's connection refuses the writes setup makes.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import type { ServerHandle } from '../../src/server.js';
 import { serializeEntry } from '../../src/base/memory/markdown.js';
-import { createSqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
+import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import { mintAdminKey } from '../_helpers/admin-server.js';
 import {
@@ -25,10 +25,6 @@ import {
 } from '../_helpers/store-worker-server.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { META_KEY } from '../../src/db/meta.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 afterEach(undoAll);
 

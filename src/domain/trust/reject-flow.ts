@@ -5,13 +5,14 @@ import type { StoreWith } from '../../base/ports/store.js';
 import { normalizeValueForRejection } from '../../base/records/rejection-digest.js';
 import type { AppliedRejection, LiftedRejection } from '../../base/ports/store/rejections.js';
 import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 export interface RejectFlowOptions {
   tenantId: string;
   actor: string;
   reason: string;
   /** By-id form: reject the CURRENT content of an existing memory. */
-  memoryId?: string;
+  memoryId?: MemoryId;
   /** Pre-emptive form: reject a value not currently stored (or already gone). */
   value?: string;
   /**

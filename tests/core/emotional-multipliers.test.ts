@@ -3,7 +3,7 @@
 // through what a root builds from it.
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { calculateStrength, createMemory } from '../../src/entry/memory.js';
 import { Layer, type EmotionalValence, type MemoryEntry } from '../../src/base/memory/entry.js';
 import {
@@ -19,21 +19,9 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // One instant for every entry age and strength call: two real-clock reads a pause apart moved a ratio past its tolerance.
 const NOW = new Date();
 const RATIO_ENV = 'HIPPO_LOSS_AVERSION_RATIO';
-
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 
 /** The strength options a root builds once HIPPO_LOSS_AVERSION_RATIO reads `raw`. */
 function underEnv(raw: string): StrengthModel {
@@ -72,8 +60,14 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
     expect(posStrength).toBeCloseTo(neuStrength, 6);
   });
 
-  it('2. env var scaling: HIPPO_LOSS_AVERSION_RATIO=0.5 halves negative multiplier', () => {
-    expect(scaledOverBaseline('negative', '0.5')).toBeCloseTo(0.5, 6);
+  it.each([
+    ['2. env var scaling: HIPPO_LOSS_AVERSION_RATIO=0.5 halves negative multiplier', 'negative', '0.5', 0.5],
+    ['4. env=0: REJECTED as invalid (below 0.5 floor), silent fallback to 1.0', 'negative', '0', 1.0],
+    ['6. negative-only invariant: env var does NOT affect positive multiplier', 'positive', '0.6', 1.0],
+    ['7. negative-only invariant: env var does NOT affect critical multiplier', 'critical', '0.6', 1.0],
+    ['8. negative-only invariant: env var does NOT affect neutral multiplier', 'neutral', '0.6', 1.0],
+  ] as const)('%s', (_title, emotion, ratioEnv, expected) => {
+    expect(scaledOverBaseline(emotion, ratioEnv)).toBeCloseTo(expected, 6);
   });
 
   it('3. env var off (no env set): defaults to 1.0 ratio (negative multiplier intact)', () => {
@@ -85,10 +79,6 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
       withLossAversion(PRODUCTION_STRENGTH, envRuntimeSettings().lossAversionRatio),
     );
     expect(unset).toBeCloseTo(calculateStrength(e, NOW, underEnv('1.0')), 6);
-  });
-
-  it('4. env=0: REJECTED as invalid (below 0.5 floor), silent fallback to 1.0', () => {
-    expect(scaledOverBaseline('negative', '0')).toBeCloseTo(1.0, 6);
   });
 
   describe('5. env invalid -> silent fallback to 1.0', () => {
@@ -128,18 +118,6 @@ describe('EMOTIONAL_MULTIPLIERS defaults', () => {
     });
   });
 
-  it('6. negative-only invariant: env var does NOT affect positive multiplier', () => {
-    expect(scaledOverBaseline('positive', '0.6')).toBeCloseTo(1.0, 6);
-  });
-
-  it('7. negative-only invariant: env var does NOT affect critical multiplier', () => {
-    expect(scaledOverBaseline('critical', '0.6')).toBeCloseTo(1.0, 6);
-  });
-
-  it('8. negative-only invariant: env var does NOT affect neutral multiplier', () => {
-    expect(scaledOverBaseline('neutral', '0.6')).toBeCloseTo(1.0, 6);
-  });
-
   it('10. a ratio handed down as a number follows the same floor', () => {
     const e = makeEntry('negative');
     const baseline = calculateStrength(e, NOW);
@@ -160,7 +138,7 @@ describe('the CLI root reads the ratio into the store it builds', () => {
       await outcome(cliApiContext(root, 'default'), [entry.id], false);
       return readEntry(root, entry.id)!.strength;
     } finally {
-      safeRmSync(root);
+      removeDir(root);
     }
   }
 
@@ -179,7 +157,7 @@ describe('behavioral: env=0 ranking effect', () => {
     root = makeRoot('j5-behavioral');
   });
   afterEach(() => {
-    safeRmSync(root);
+    removeDir(root);
   });
 
   /** Recall's strength for the `negative` variant after seeding `valences` scored under `rules`. */
@@ -205,7 +183,7 @@ describe('behavioral: env=0 ranking effect', () => {
     try {
       expect(negStrength).toBeLessThan(await recalledNegative(root2, ['negative'], underEnv('1.0')));
     } finally {
-      safeRmSync(root2);
+      removeDir(root2);
     }
   });
 });

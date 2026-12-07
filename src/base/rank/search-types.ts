@@ -1,4 +1,5 @@
 import type { MemoryEntry } from '../memory/entry.js';
+import { wallMs } from '../util/deadline.js';
 
 /** Default candidate-pool size for `listSearchEntries` when `limit` is undefined; `api.recall`
  * imports it for `RecallResult.windowSize` so the two cannot drift. */
@@ -134,5 +135,5 @@ export interface RankTime {
 /** The instant a ranking scores at: the caller's, else the wall clock, kept for frozen dist scripts that
  *  pass no `now`. */
 export function rankNow(time: Partial<RankTime>): Date {
-  return time.now ?? new Date();
+  return time.now ?? new Date(wallMs());
 }

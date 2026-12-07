@@ -138,7 +138,7 @@ export function loadFreshActiveTaskSnapshot(
   opts: { maxAgeMs?: number; sessionId?: string | null } = {},
   key?: ContinuityKey,
 ): TaskSnapshot | null {
-  return freshActiveSnapshot(loadActiveTaskSnapshot(hippoRoot, tenantId, key), opts);
+  return freshActiveSnapshot(loadActiveTaskSnapshot(hippoRoot, tenantId, key), { ...opts, nowMs: Date.now() });
 }
 
 export async function clearActiveTaskSnapshot(

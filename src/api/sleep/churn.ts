@@ -32,10 +32,12 @@ async function markChurnStale(
   const repo = { root: top.stdout.trim(), git };
   const { name: projectName, legacyName } = projectIdentity(opts.repoDir);
   const detect = { tenantId: ctx.tenantId, projectName, legacyName, dryRun: opts.dryRun };
+  const { clock } = ctx.infra;
   const results: { root: string; result: ChurnStaleResult }[] = [];
   for (const { root, store } of stores) {
     try {
-      results.push({ root, result: await detectChurnStale(store, repo, detect) });
+      const now = clock().getTime();
+      results.push({ root, result: await detectChurnStale(store, repo, { ...detect, now }) });
     } catch (err) {
       // The caller prints the text; the class and stack stay in the debug log.
       log.debug(`churn staleness failed for ${root}: ${errorMessage(err)}`, errorFields(err));

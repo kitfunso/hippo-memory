@@ -14,10 +14,6 @@ import { resolveOpencodePluginPath } from '../../src/surface/hooks-install/openc
 import * as fs from 'node:fs';
 import { withFakeHome } from '../_helpers/with-fake-home.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let lines: string[];
 
 beforeEach(() => {

@@ -1,6 +1,6 @@
 // A by-id write on another person's personal row answers exactly as a missing id does (D6, F13), the owner still gets through, and no reject sweep reaches another person's row.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { reject, remember, supersede, type Actor, type RejectResult } from '../../src/api/index.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { insertDormantRow, readDormantSnapshot } from '../../src/store/sqlite/dormant/dormant-rows.js';
@@ -17,6 +17,7 @@ import { readEntry } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { sqliteStore, apiCtx } = sessionPerTest();
 
@@ -82,10 +83,6 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', globalRoot);
 });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe("by-id writes on someone else's personal row", () => {
   it("supersede by the owner keeps the successor in the owner's scope with origin ''", async () => {
     const id = await personalRow();
@@ -122,14 +119,21 @@ describe('reject next to personal rows', () => {
   it('reject by id: another owner and an unowned admin get the missing-id 404, the owner and the CLI get a 400, and no tombstone is made', async () => {
     const id = await personalRow();
     for (const [, actor] of outsiders) {
-      await expectMissingIdAnswer(id, (target) => reject(ctxFor(actor), { memoryId: target, reason: 'wrong' }));
+      await expectMissingIdAnswer(id, (target) =>
+        reject(ctxFor(actor), { memoryId: parseMemoryId(target), reason: 'wrong' }),
+      );
     }
-    expect(await masked(id, () => reject(ctxFor(actorA), { memoryId: id, reason: 'wrong' }))).toEqual({
+    expect(await masked(id, () => reject(ctxFor(actorA), { memoryId: parseMemoryId(id), reason: 'wrong' }))).toEqual({
       status: 400,
       message: PERSONAL_REFUSAL,
     });
     await expect(
-      rejectValue(sqliteStore(root), { tenantId: 'default', actor: 'cli', reason: 'wrong', memoryId: id }),
+      rejectValue(sqliteStore(root), {
+        tenantId: 'default',
+        actor: 'cli',
+        reason: 'wrong',
+        memoryId: parseMemoryId(id),
+      }),
     ).rejects.toThrow(PERSONAL_REFUSAL);
     expect(await listRejectionsForTenant(sqliteStore(root), 'default')).toHaveLength(0);
     expect(readEntry(root, id, 'default')?.scope).toBe('personal:private:a');

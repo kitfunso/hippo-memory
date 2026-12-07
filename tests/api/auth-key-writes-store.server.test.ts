@@ -211,7 +211,6 @@ describe('POST and GET /v1/auth/keys under another store', () => {
   afterEach(async () => {
     await handle?.stop();
     handle = undefined;
-    vi.unstubAllEnvs();
   });
 
   it('mints and lists through the store that has keyWrites, and the new key works at once', async () => {

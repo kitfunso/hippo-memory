@@ -13,14 +13,15 @@ interface RootWrites {
   timer?: NodeJS.Timeout;
 }
 
-export function writeBestEffort(what: string, write: () => void): void {
+export function writeBestEffort(
+  what: string,
+  write: () => void,
+  outcome = 'the database write succeeded',
+): void {
   try {
     write();
   } catch (err) {
-    log.warn(
-      `${what} not refreshed (${errorMessage(err)}); the database write succeeded`,
-      errorFields(err),
-    );
+    log.warn(`${what} not refreshed (${errorMessage(err)}); ${outcome}`, errorFields(err));
   }
 }
 

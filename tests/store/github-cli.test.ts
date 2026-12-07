@@ -17,7 +17,7 @@ import { hostMismatch, parseGitHubEnterpriseUrl } from '../../src/surface/connec
 import { GitHubPayloadParseError, handleGitHub, parseParkedPayload } from '../../src/surface/cli/github.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { TenantRoute } from '../../src/base/ports/store/connectors.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { runConnectorCommand } from '../../src/server.js';
@@ -54,7 +54,6 @@ describe('hippo github CLI', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('backfill without --repo exits 2 with usage', async () => {
@@ -363,7 +362,7 @@ describe('hippo github CLI', () => {
 
       const archived = await replay(deleted);
       expect(archived.status).toBe(0);
-      expect(archived.stdout).toContain('replay ok: status=replayed memory_id=archived retry_count=1');
+      expect(archived.stdout).toContain('replay ok: status=archived memory_id=(none) retry_count=1');
       expect(liveRaws(artifactRef)).toHaveLength(0);
       expect(loadAllEntries(hippoRoot, 'default')).toHaveLength(0);
 
@@ -430,7 +429,7 @@ describe('hippo github CLI', () => {
     const archived = await replayWith(deleted, { ...GHES_ENV, GITHUB_ENTERPRISE_BARE_REFS_HOST: 'ghes.example.com' });
 
     expect(archived.status).toBe(0);
-    expect(archived.stdout).toContain('memory_id=archived');
+    expect(archived.stdout).toContain('status=archived memory_id=(none)');
     expect(liveRaws(bareRef)).toHaveLength(0);
   });
 
@@ -730,7 +729,6 @@ describe('runConnectorCommand github verbs on a handed store', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     process.chdir(savedCwd);
   });
 

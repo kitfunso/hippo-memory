@@ -1,7 +1,7 @@
 // What one recall returns and writes on each surface (CLI `hippo recall`, MCP hippo_recall, HTTP GET /v1/memories) over
 // one store: each difference in docs/recall-surface-differences.md (D1 to D18) is asserted here and moves only on purpose.
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -27,7 +27,7 @@ import {
   type Templates,
 } from '../_helpers/recall-golden-seed.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
@@ -36,6 +36,7 @@ import { recallAuditOps, recallWrites } from '../_helpers/recall-rows.js';
 import { createCallerState, type CallerState } from '../../src/api/callers.js';
 import { testInfra } from '../_helpers/infra.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 // Each case is one process: its CLI commands and MCP calls share one CallerState, whose rings keep surfaces apart.
 let callers: CallerState;
@@ -183,10 +184,6 @@ describe('recall surface differences', () => {
     for (const k of CLEARED_ENV) vi.stubEnv(k, '');
     vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   // D1, D3, D5, D7, D9, D10: what one plain recall shows and writes, local and global store.
@@ -632,6 +629,8 @@ describe('recall and context validation drift, MCP vs HTTP', () => {
     s = freshStore(templates, 'local');
     handle = await serveKeyed({ hippoRoot: s.root, port: 0 }, serve);
   });
+
+  restubBeforeEach('HIPPO_FAKE_NOW', 'HIPPO_SKIP_AUTO_INTEGRATIONS', ...CLEARED_ENV, 'HIPPO_HOME');
 
   afterAll(async () => {
     await handle.stop();

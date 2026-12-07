@@ -1,12 +1,15 @@
 // Every command that imports agent memories, run through the built CLI in a scratch home (plan design 11).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { claudeFolderName } from '../../src/domain/agent-memories/claude-code.js';
-import { deriveOriginProject, isInitialized } from '../../src/host/project-identity.js';
+import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
+import { runCliCommand } from '../../src/surface/cli/cli-runtime.js';
+import { handleImport } from '../../src/surface/cli/memory-import.js';
+import { globalLink } from '../_helpers/moved-global.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { removeDirOfWorker } from '../_helpers/remove-dir.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -260,6 +263,40 @@ describe('hippo import --agents', () => {
     expect(loadAllEntries(b.global, 'default').find((e) => e.content === HOME_NOTE)?.originProject).toBe('');
   });
 
+  it('--global keeps the home and user notes in the global store the command started with, after the HIPPO_HOME link moves', async ({
+    skip,
+  }) => {
+    const home = globalLink('agentmem-global');
+    if (home === null) return skip('this machine cannot make a folder link');
+    const b = { ...box(), global: home.link };
+    const HOME_NOTE = 'The home folder note says the laptop backs up at noon.';
+    note(projectNotes(b, b.home), 'backup.md', HOME_NOTE);
+    note(userNotes(b), 'voice.md', USER_NOTE);
+    const stubbed = env(b);
+    for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'HIPPO_HOME', 'HIPPO_SKIP_AUTO_INTEGRATIONS']) {
+      vi.stubEnv(key, stubbed[key]);
+    }
+    for (const key of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_DATA_HOME', 'HIPPO_AGENT_MEMORY_TOOLS']) {
+      vi.stubEnv(key, undefined);
+    }
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await runCliCommand(async () => {
+        home.move();
+        await handleImport({
+          hippoRoot: join(b.project, '.hippo'),
+          tenantId: 'default',
+          args: [],
+          flags: { agents: true, global: true },
+        });
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    }
+    expect([imported(home.started), imported(home.moved)]).toEqual([[HOME_NOTE, USER_NOTE].sort(), []]);
+  });
+
   it('in a folder without a store, imports as session end does: the project notes into the global store under its origin', async () => {
     const b = box();
     note(projectNotes(b), 'schema.md', PROJECT_NOTE);
@@ -276,7 +313,7 @@ describe('hippo import --agents', () => {
         .filter((e) => e.source?.startsWith('agent-memory:'))
         .map((e) => [e.content, e.originProject]),
     );
-    expect(byText.get(PROJECT_NOTE)).toBe(deriveOriginProject(b.project));
+    expect(byText.get(PROJECT_NOTE)).toBe(resolveProjectIdentity(b.project).name);
     expect(byText.get(USER_NOTE)).toBe('');
     expect(isInitialized(join(b.project, '.hippo'))).toBe(false);
   });
@@ -307,7 +344,7 @@ describe('hooks in a folder without a store', () => {
     });
     const rows = importedRows();
     expect(rows.map((e) => e.content)).toEqual([transcriptNote]);
-    const origin = deriveOriginProject(b.project);
+    const origin = resolveProjectIdentity(b.project).name;
     expect(origin).not.toBe('');
     expect(rows[0].originProject).toBe(origin);
   });
@@ -328,7 +365,7 @@ describe('hooks in a folder without a store', () => {
     await hippo(b, sub, ['__session-end-worker', '--transcript', transcript, '--session-id', 's1']);
 
     const rows = loadAllEntries(b.global, 'default').filter((e) => e.source?.startsWith('agent-memory:'));
-    const origin = deriveOriginProject(b.project);
+    const origin = resolveProjectIdentity(b.project).name;
     const byText = new Map(rows.map((e) => [e.content, e.originProject]));
     expect([...byText.keys()].sort()).toEqual([PROJECT_NOTE, USER_NOTE, transcriptNote].sort());
     expect(byText.get(PROJECT_NOTE)).toBe(origin);
@@ -346,7 +383,7 @@ describe('hooks in a folder without a store', () => {
     const worktree = join(tmp(), 'feature-wt');
     git(b.project, 'worktree', 'add', '-q', worktree);
     note(projectNotes(b), 'schema.md', PROJECT_NOTE);
-    const [main, wt] = [deriveOriginProject(b.project), deriveOriginProject(worktree)];
+    const [main, wt] = [resolveProjectIdentity(b.project).name, resolveProjectIdentity(worktree).name];
     expect(wt).toBe(main);
 
     await hippo(b, b.project, ['import', '--agents']);

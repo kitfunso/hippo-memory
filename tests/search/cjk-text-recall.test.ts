@@ -1,7 +1,7 @@
 // Chinese, Japanese and Korean text is matched like English: the api read behind `hippo recall` owns the contract,
 // the CLI rows wire it up, and the sleep pass's conflict check reads the same words.
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import { remember, retrieve } from '../../src/api/index.js';
 import { runCli } from '../../src/cli.js';
@@ -28,10 +28,6 @@ const CASES = [
     query: '연결 풀 크기',
   },
 ];
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function apiHome() {
   const home = makeRoot('cjk-api');

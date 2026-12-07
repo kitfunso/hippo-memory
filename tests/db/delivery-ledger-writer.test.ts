@@ -5,7 +5,9 @@ import {
   deliveryPruneSchedule,
   writeDeliveryEventOnHandle,
   writeDeliveryEventVia,
+  writeSessionEvidence,
 } from '../../src/store/sqlite/ledger/delivery-ledger.js';
+import { bindHandleClock } from '../../src/store/sqlite/runtime/handle-clock.js';
 import { readDeliveryEvents } from '../_helpers/delivery-events.js';
 import { createDeliveryRecorder } from '../../src/api/delivery/delivery-recorder.js';
 import { DELIVERY_LEDGER_VERSION } from '../../src/base/session/delivery.js';
@@ -20,9 +22,8 @@ import {
   type StatementLog,
   recordStatementsAsync,
 } from '../_helpers/count-statements.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, handlesOf } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
 // A prompt hook waits a second for a lock in all; the ledger may spend a fraction of it.
@@ -401,6 +402,37 @@ describe('the delivery ledger prune', () => {
     expect(count('delivery_events')).toBe(5);
   });
 
+  describe('on a handle whose clock stands at 2099', () => {
+    const FAR_FUTURE = '2099-01-01T00:00:00.000Z';
+    const writeRealRow = (): number | null =>
+      writeDeliveryEventOnHandle(db, event({ ts: new Date().toISOString(), promptHash: 'real' }));
+
+    beforeEach(() => {
+      bindHandleClock(db, () => new Date(FAR_FUTURE));
+    });
+
+    it('a delivery event stamped 2099 prunes no real row', () => {
+      const real = writeRealRow();
+      const fake = writeDeliveryEventOnHandle(db, event({ ts: FAR_FUTURE, promptHash: 'fake' }));
+      expect(readDeliveryEvents(db, 'default', 'sess-1').map((r) => r.id)).toEqual([real, fake]);
+    });
+
+    it('session evidence stamped 2099 prunes no real row', () => {
+      const real = writeRealRow();
+      const evidence = event({
+        ts: FAR_FUTURE,
+        eventType: 'session-link',
+        sessionId: 'sess-ev',
+        promptHash: null,
+        blockState: 'empty',
+        candidates: [],
+      });
+      expect(writeSessionEvidence(db, [evidence])).toBe(1);
+      expect(readDeliveryEvents(db, 'default', 'sess-1').map((r) => r.id)).toEqual([real]);
+      expect(count('delivery_events')).toBe(2);
+    });
+  });
+
   it('leaves the next write due when the write that would have pruned fails', () => {
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const prune = deliveryPruneSchedule();
@@ -610,7 +642,7 @@ describe('tool-failure rows', () => {
     writeDeliveryEventOnHandle(db, failureEvent({ toolUseId: 'toolu_1', failureId: 3 }));
     const [row] = rows();
     expect([row.ledger_version, row.tool_use_id, row.failure_id]).toEqual([DELIVERY_LEDGER_VERSION, 'toolu_1', 3]);
-    expect(DELIVERY_LEDGER_VERSION).toBe(4);
+    expect(DELIVERY_LEDGER_VERSION).toBe(5);
   });
 
   it('the same tool_use_id twice is a duplicate of the first row and unnumbered', () => {

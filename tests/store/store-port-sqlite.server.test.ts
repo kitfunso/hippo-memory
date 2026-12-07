@@ -1,6 +1,6 @@
 // Each sqliteStore recall method returns and writes what the hippo.db function behind it does on the golden seed, and a
 // recall over serve() opens no more hippo.db handles than today, since every open re-runs the PRAGMAs and migrations.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeHippoDb, getMeta, openHippoDb, setMeta } from '../../src/db/index.js';
@@ -66,11 +66,11 @@ import {
   saveActiveTaskSnapshot,
 } from '../_helpers/root-forms.js';
 import type { AppendAuditOptions } from '../../src/base/ports/store/types.js';
-import { handlesOf, onHandle, openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { onHandle, openStore } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf, grantFor } from '../_helpers/env-global-opens.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
-import { grantFor } from '../../src/store/sqlite/runtime/grant.js';
 
 type Kind = 'local' | 'wide';
 interface Outcome<T> {
@@ -243,10 +243,6 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
   vi.stubEnv('HIPPO_V1_RPS', '0');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('sqliteStore reads equal the hippo.db functions they wrap and open no more handles', () => {

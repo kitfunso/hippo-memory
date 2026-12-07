@@ -2,17 +2,13 @@
 // `hippo stats` reported a number that depended on which surface the caller
 // used. Same class as the 1.38.7 archive and 1.38.9 forget counter bugs.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { openHippoDb, closeHippoDb, getMeta } from '../../src/db/index.js';
 import { remember, retrieve } from '../../src/api/index.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 let home: string;
 let handle: ServerHandle;

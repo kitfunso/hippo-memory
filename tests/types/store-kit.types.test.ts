@@ -14,10 +14,13 @@ import {
   requireGroup,
   sqliteStore,
   type Attribution,
+  type BetterSqliteReadHandle,
   type DeliveryCandidateRecord,
   type DeliveryEventRecord,
   type DeliveryEvidence,
+  type DeliveryEvidenceOptions,
   type HippoStore,
+  type SessionLink,
   type Label,
   type LedgerReadHandle,
   type MemoryEntry,
@@ -32,6 +35,7 @@ import type { StoreRules } from '../../src/base/ports/infra.js';
 type OutcomeRules = { lossAversionRatio?: number; now?: Date };
 
 declare const store: HippoStore;
+declare const nodeHandle: DatabaseSync;
 
 describe('hippo-memory/store-kit entry types', () => {
   it('sqliteStore takes a root path and the ratio its root read, and returns a store with every group', () => {
@@ -115,15 +119,42 @@ describe('hippo-memory/store-kit entry types', () => {
     expectTypeOf<InstanceType<typeof RejectedValueError>>().toMatchTypeOf<Error>();
   });
 
-  it('a plain node:sqlite DatabaseSync is a LedgerReadHandle, and a handle that cannot say whether it is in a transaction is not', () => {
+  it('a node:sqlite DatabaseSync is a LedgerReadHandle, a better-sqlite3 Database is a BetterSqliteReadHandle, and a handle that cannot say whether it is in a transaction is neither', () => {
     expectTypeOf<DatabaseSync>().toMatchTypeOf<LedgerReadHandle>();
+    type BetterSqliteLike = {
+      prepare(sql: string): { all(...params: unknown[]): unknown[] };
+      exec(sql: string): BetterSqliteLike;
+      readonly inTransaction: boolean;
+    };
+    expectTypeOf<BetterSqliteLike>().toMatchTypeOf<BetterSqliteReadHandle>();
+    expectTypeOf<LedgerReadHandle['isTransaction']>().toEqualTypeOf<boolean>();
+    expectTypeOf<BetterSqliteReadHandle['inTransaction']>().toEqualTypeOf<boolean>();
+    interface ExtendedHandle extends LedgerReadHandle {
+      readonly label: string;
+    }
+    expectTypeOf<ExtendedHandle>().toMatchTypeOf<LedgerReadHandle>();
     expectTypeOf(readDeliveryEvidence).parameters.toEqualTypeOf<
-      [handle: LedgerReadHandle, tenantId: string, sessionId: string]
+      [handle: LedgerReadHandle | BetterSqliteReadHandle, tenantId: string, sessionId: string]
     >();
     expectTypeOf(readDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
+    const betterHandle = { prepare: () => ({ all: () => [] }), exec: () => undefined, inTransaction: false };
+    typeOnly(() => readDeliveryEvidence(nodeHandle, 'default', 's1'));
+    typeOnly(() => readDeliveryEvidence(betterHandle, 'default', 's1'));
     const silent = { prepare: () => ({ all: () => [] }), exec: () => undefined };
-    // @ts-expect-error the handle must report isTransaction, since an unreported one skips the read snapshot
+    // @ts-expect-error the handle must report isTransaction or inTransaction, since an unreported one skips the read snapshot
     typeOnly(() => readDeliveryEvidence(silent, 'default', 's1'));
+  });
+
+  it('a ledger group without emittedBlocks and recordEvidence is still a store ledger', () => {
+    expectTypeOf<Omit<StoreGroups['ledger'], 'emittedBlocks' | 'recordEvidence'>>().toMatchTypeOf<
+      StoreGroups['ledger']
+    >();
+    typeOnly((): StoreGroups['ledger'] => ({
+      recordTurn: async () => {},
+      lastSent: async () => null,
+      pilotArm: async () => 'hippo',
+      replaceRereads: async () => 0,
+    }));
   });
 
   it('attributeOutcome takes the outcome, the delivery evidence and an optional label, and assembleDeliveryEvidence builds that evidence from rows', () => {
@@ -132,7 +163,14 @@ describe('hippo-memory/store-kit entry types', () => {
     expectTypeOf(assembleDeliveryEvidence).parameter(0).toEqualTypeOf<{ tenantId: string; sessionId: string }>();
     expectTypeOf(assembleDeliveryEvidence).parameter(1).toEqualTypeOf<readonly DeliveryEventRecord[]>();
     expectTypeOf(assembleDeliveryEvidence).parameter(2).toEqualTypeOf<readonly DeliveryCandidateRecord[]>();
+    expectTypeOf(assembleDeliveryEvidence).parameter(3).toEqualTypeOf<DeliveryEvidenceOptions | undefined>();
+    expectTypeOf<DeliveryEvidenceOptions>().toEqualTypeOf<{
+      confirms?: readonly number[];
+      links?: readonly SessionLink[];
+    }>();
     expectTypeOf(assembleDeliveryEvidence).returns.toEqualTypeOf<DeliveryEvidence>();
+    // @ts-expect-error confirms and links are named in an options object, not passed by position
+    typeOnly(() => assembleDeliveryEvidence({ tenantId: 'default', sessionId: 's1' }, [], [], [1]));
     expectTypeOf<DeliveryEvidence['tenantId']>().toEqualTypeOf<string>();
     expectTypeOf<OutcomeEvidence['tenantId']>().toEqualTypeOf<string>();
     expectTypeOf<'other-tenant'>().toMatchTypeOf<Attribution['reason']>();

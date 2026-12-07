@@ -1,7 +1,7 @@
 // A tool call whose request signal has aborted stops before it reads or writes the store.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleMcpRequest, type McpContext } from '../../src/surface/mcp/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';

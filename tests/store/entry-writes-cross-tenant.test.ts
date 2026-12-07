@@ -11,7 +11,8 @@ import {
   writeEntryDbOnly,
   writePromotedEntry,
 } from '../../src/store/sqlite/entries/entry-writes.js';
-import { onHandle, storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { onHandle } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import type { StoreFiles } from '../../src/store/sqlite/runtime/open.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, openStoreAt } from '../_helpers/make-root.js';
