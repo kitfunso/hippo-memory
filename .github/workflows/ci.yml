@@ -73,8 +73,12 @@ jobs:
         run: npm run check:deps
       - name: No new src line over 120 characters
         run: node scripts/checks/check-long-lines.mjs
+      - name: Unchecked index reads in src may fall per file but never rise
+        run: node scripts/checks/check-index-access.mjs
       - name: Every promise call in src awaited or handled
         run: node scripts/checks/check-floating-promises.mjs
+      - name: Every switch on a closed union in src names each member and ends any default in assertNever
+        run: node scripts/checks/check-switch-exhaustive.mjs
       - name: Every SQLite row cast in src proven by its SELECT
         run: node scripts/checks/check-row-casts.mjs
       - name: Every api write call in src and tests awaited or returned
@@ -98,6 +102,8 @@ jobs:
       - run: node scripts/checks/check-agent-inventory.mjs
       - run: node website/scripts/check-readme-sync.mjs
       - run: node scripts/checks/check-readme-npm-window.mjs
+      - name: Legacy dark-observatory hex codes stay in the token sources
+        run: node scripts/checks/check-token-drift.mjs
       - run: npm run build
       # A module move breaks a script's dist/ import here, not only in the one shard or eval that runs the script.
       - name: Every listed invariant in scope has a catalogue row
