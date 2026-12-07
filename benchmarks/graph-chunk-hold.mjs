@@ -12,6 +12,7 @@ import { openHippoDb, closeHippoDb } from '../dist/db/index.js';
 import { loadConfig } from '../dist/host/config-file.js';
 import { extractGraphChunked } from '../dist/domain/graph/extract.js';
 import { sqliteStore } from '../dist/store/sqlite/store.js';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { saveDecision, savePolicy } from '../dist/entry/testing.js';
 
 const LIMIT_MS = 150;
@@ -19,10 +20,11 @@ const TENANT = 'default';
 const POLICIES = 1_000;
 const DECISIONS = 4_000;
 const MEMORIES = Number(process.argv[2] ?? 20_000);
+const globalRoot = hippoHomeDir();
 
 /** Each decision names two policies, so the graph gets about two references per decision on top of its entities. */
 async function seedObjects(root) {
-  const objects = sqliteStore(root).objects;
+  const objects = sqliteStore(root, { globalRoot }).objects;
   for (let p = 0; p < POLICIES; p++) await savePolicy(objects, loadConfig(root).defaultHalfLifeDays, TENANT, { policyName: `RetryRule${p}`, policyText: `retry budget ${p}` });
   for (let d = 0; d < DECISIONS; d++) {
     await saveDecision(objects, loadConfig(root).defaultHalfLifeDays, TENANT, { decisionText: `Call ${d} applies RetryRule${d % POLICIES} and RetryRule${(d * 7 + 3) % POLICIES}` });
@@ -73,7 +75,7 @@ async function measure(label, root) {
   const started = performance.now();
   let result;
   try {
-    result = await extractGraphChunked(sqliteStore(root), TENANT);
+    result = await extractGraphChunked(sqliteStore(root, { globalRoot }), TENANT);
   } finally {
     timer.restore();
   }

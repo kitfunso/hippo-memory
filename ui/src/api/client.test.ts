@@ -12,7 +12,7 @@ import {
   postWrong,
 } from "./client";
 
-function stubFetch(body: Record<string, string | boolean> = {}, status = 200) {
+function stubFetch(body: Record<string, string | boolean> | null = {}, status = 200) {
   const fn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
   vi.stubGlobal("fetch", fn);
   return fn;
@@ -77,7 +77,41 @@ describe("fetchers", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 404, message: "no such project" });
   });
+
+  it("keeps the status when the error body is JSON null", async () => {
+    stubFetch(null, 404);
+    const err = await fetchOverview().then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 404 });
+  });
+
+  it("keeps the status when the error body is not JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => new Response("gateway down", { status: 502 })));
+    const err = await fetchOverview().then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 502 });
+  });
+
+  it("keeps the status and names the cause when the error body cannot be decoded", async () => {
+    stubBrokenBody(new TypeError("bad gzip"), 404);
+    const err = await fetchOverview().then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 404 });
+    expect(err?.message).toContain("bad gzip");
+  });
+
+  it("rethrows an abort while it reads the error body", async () => {
+    stubBrokenBody(new DOMException("stopped", "AbortError"), 404);
+    const err = await fetchOverview().then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(DOMException);
+    expect(err).toMatchObject({ name: "AbortError" });
+  });
 });
+
+function stubBrokenBody(cause: Error, status: number) {
+  const body = new ReadableStream({ start: (controller) => controller.error(cause) });
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => new Response(body, { status })));
+}
 
 describe("actions", () => {
   async function call(run: () => Promise<object>) {

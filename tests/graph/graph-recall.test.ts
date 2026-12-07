@@ -8,7 +8,6 @@
  * tenant isolation, base-dedup) and the new graph.ts read helpers.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -19,16 +18,10 @@ import { graphExpandRecall } from '../../src/domain/graph/recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadEntitiesByMemoryId, loadNeighborRelations, loadEntitiesByIds } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 /** Write a distilled memory and return the full entry. Pads sub-3-char labels
  *  (createMemory enforces a 3-char minimum) while keeping them distinct. */
 function mem(home: string, tenant: string, text: string): MemoryEntry {
@@ -49,7 +42,7 @@ function sr(entry: MemoryEntry, score: number): SearchResult {
 }
 /** Decision entity from a memory (entity_type 'decision' is in the enum). */
 function ent(home: string, tenant: string, m: MemoryEntry, name: string): number {
-  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: m.id }).id;
+  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: parseMemoryId(m.id) }).id;
 }
 
 describe('graph-recall engine', () => {
@@ -64,7 +57,12 @@ describe('graph-recall engine', () => {
     const b = mem(home, T, 'wholly unrelated wording xyzzy plugh frobnicate');
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
-    insertRelationAt(home, T, { fromEntityId: eb, toEntityId: ea, relType: 'supersedes', memoryId: b.id });
+    insertRelationAt(home, T, {
+      fromEntityId: eb,
+      toEntityId: ea,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(b.id),
+    });
 
     // base = only A (B is lexically orthogonal, would NOT be in any candidate set).
     const base = [sr(a, 1.0)];
@@ -84,8 +82,18 @@ describe('graph-recall engine', () => {
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
     const ec = ent(home, T, c, 'C');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
-    insertRelationAt(home, T, { fromEntityId: eb, toEntityId: ec, relType: 'supersedes', memoryId: b.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
+    insertRelationAt(home, T, {
+      fromEntityId: eb,
+      toEntityId: ec,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(b.id),
+    });
     const base = [sr(a, 1.0)];
 
     // b and c are reached as the `to` endpoint of supersedes edges (superseded), so
@@ -117,7 +125,12 @@ describe('graph-recall engine', () => {
     const es = ent(home, T, seed, 'S');
     const eo = ent(home, T, other, 'O');
     // Edge points O -> S; seed is the `to` endpoint. Traversal must still reach O.
-    insertRelationAt(home, T, { fromEntityId: eo, toEntityId: es, relType: 'supersedes', memoryId: other.id });
+    insertRelationAt(home, T, {
+      fromEntityId: eo,
+      toEntityId: es,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(other.id),
+    });
     const out = await graphExpandRecall([sr(seed, 1.0)], {
       hops: 1,
       store: sqliteStore(home),
@@ -133,8 +146,18 @@ describe('graph-recall engine', () => {
     const b = mem(home, T, 'b');
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
-    insertRelationAt(home, T, { fromEntityId: eb, toEntityId: ea, relType: 'supersedes', memoryId: b.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
+    insertRelationAt(home, T, {
+      fromEntityId: eb,
+      toEntityId: ea,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(b.id),
+    });
     const out = await graphExpandRecall([sr(a, 1.0)], {
       hops: 3,
       store: sqliteStore(home),
@@ -152,7 +175,12 @@ describe('graph-recall engine', () => {
     const neighbors = ['nn1', 'nn2', 'nn3', 'nn4', 'nn5'].map((n) => {
       const m = mem(home, T, n);
       const e = ent(home, T, m, n);
-      insertRelationAt(home, T, { fromEntityId: es, toEntityId: e, relType: 'supersedes', memoryId: seed.id });
+      insertRelationAt(home, T, {
+        fromEntityId: es,
+        toEntityId: e,
+        relType: 'supersedes',
+        memoryId: parseMemoryId(seed.id),
+      });
       return m;
     });
     const out = await graphExpandRecall([sr(seed, 1.0)], {
@@ -176,7 +204,12 @@ describe('graph-recall engine', () => {
     writeEntry(home, old, { actor: 'test' });
     const ea = ent(home, T, a, 'A');
     const eo = ent(home, T, old, 'OLD');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eo, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eo,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
     const base = [sr(a, 1.0)];
 
     const dflt = await graphExpandRecall(base, { hops: 1, store: sqliteStore(home), tenantId: T, budget: 4000 });
@@ -198,7 +231,12 @@ describe('graph-recall engine', () => {
     const newD = mem(home, T, 'the current decision in force');
     const eo = ent(home, T, oldD, 'OLD');
     const en = ent(home, T, newD, 'NEW');
-    insertRelationAt(home, T, { fromEntityId: en, toEntityId: eo, relType: 'supersedes', memoryId: newD.id });
+    insertRelationAt(home, T, {
+      fromEntityId: en,
+      toEntityId: eo,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(newD.id),
+    });
 
     // Seed = the OLD decision (lexical hit). --hops reaches NEW as the `from` endpoint
     // (the current version) -> shown by DEFAULT (no --include-superseded).
@@ -235,7 +273,12 @@ describe('graph-recall engine', () => {
     const future = mem(home, T, 'a future-dated linked decision');
     const ea = ent(home, T, a, 'A');
     const ef = ent(home, T, future, 'F');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: ef, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: ef,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
     // future.valid_from is "now"; ask as-of a date in the past -> it must be dropped.
     const out = await graphExpandRecall([sr(a, 1.0)], {
       hops: 1,
@@ -259,7 +302,12 @@ describe('graph-recall engine', () => {
     writeEntry(home, seed, { actor: 'test' });
     const es = ent(home, T, seed, 'S');
     const ep = ent(home, T, pred, 'P');
-    insertRelationAt(home, T, { fromEntityId: es, toEntityId: ep, relType: 'supersedes', memoryId: seed.id });
+    insertRelationAt(home, T, {
+      fromEntityId: es,
+      toEntityId: ep,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(seed.id),
+    });
 
     // as-of AFTER the successor became valid -> the predecessor is no longer the valid
     // version, must be DROPPED (not merely valid_from <= asOf).
@@ -286,26 +334,26 @@ describe('graph-recall engine', () => {
 
   it('expands the GLOBAL store too: a seed whose graph lives in globalRoot surfaces its neighbour', async () => {
     const glob = makeRoot('graphrecall');
-    try {
-      // The seed + its graph live in the GLOBAL store; the local store has no entities.
-      const seed = mem(glob, T, 'globally-stored seed decision');
-      const linked = mem(glob, T, 'a globally-stored linked predecessor');
-      const es = ent(glob, T, seed, 'S');
-      const el = ent(glob, T, linked, 'L');
-      insertRelationAt(glob, T, { fromEntityId: es, toEntityId: el, relType: 'supersedes', memoryId: seed.id });
-      const out = await graphExpandRecall([sr(seed, 1.0)], {
-        hops: 1,
-        store: sqliteStore(home),
-        global: sqliteStore(glob),
-        tenantId: T,
-        budget: 4000,
-        includeSuperseded: true,
-      });
-      expect(out.map((r) => r.entry.id)).toContain(linked.id);
-      expect(out.find((r) => r.entry.id === linked.id)?.graphVia).toMatchObject({ hops: 1, relType: 'supersedes' });
-    } finally {
-      safeRmSync(glob);
-    }
+    const seed = mem(glob, T, 'globally-stored seed decision');
+    const linked = mem(glob, T, 'a globally-stored linked predecessor');
+    const es = ent(glob, T, seed, 'S');
+    const el = ent(glob, T, linked, 'L');
+    insertRelationAt(glob, T, {
+      fromEntityId: es,
+      toEntityId: el,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(seed.id),
+    });
+    const out = await graphExpandRecall([sr(seed, 1.0)], {
+      hops: 1,
+      store: sqliteStore(home),
+      global: sqliteStore(glob),
+      tenantId: T,
+      budget: 4000,
+      includeSuperseded: true,
+    });
+    expect(out.map((r) => r.entry.id)).toContain(linked.id);
+    expect(out.find((r) => r.entry.id === linked.id)?.graphVia).toMatchObject({ hops: 1, relType: 'supersedes' });
   });
 
   it('--hops 0 is a no-op (identity)', async () => {
@@ -326,7 +374,12 @@ describe('graph-recall engine', () => {
     const big = mem(home, T, 'x'.repeat(8000)); // ~2000 tokens
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, big, 'B');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
     // Budget already nearly consumed by the base entry; the big neighbor overflows it.
     // includeSuperseded so the exclusion under test is the BUDGET, not the superseded-endpoint drop.
     const out = await graphExpandRecall([sr(a, 1.0)], {
@@ -344,7 +397,12 @@ describe('graph-recall engine', () => {
     const b = mem(home, T, 'b');
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
     const base = [sr(a, 1.0), sr(b, 0.9)]; // b already returned lexically -> it is a seed too
     const out = await graphExpandRecall(base, { hops: 1, store: sqliteStore(home), tenantId: T, budget: 4000 });
     expect(out.filter((r) => r.entry.id === b.id)).toHaveLength(1);
@@ -359,7 +417,12 @@ describe('graph-recall engine', () => {
     // A cross-tenant relation cannot be inserted (insertRelation rejects it), so the
     // graphs are disjoint by construction. Expanding tenant T must not surface 'other'.
     expect(() =>
-      insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eo, relType: 'supersedes', memoryId: a.id }),
+      insertRelationAt(home, T, {
+        fromEntityId: ea,
+        toEntityId: eo,
+        relType: 'supersedes',
+        memoryId: parseMemoryId(a.id),
+      }),
     ).toThrow(/another tenant/i);
     const out = await graphExpandRecall([sr(a, 1.0)], { hops: 2, store: sqliteStore(home), tenantId: T, budget: 4000 });
     expect(out.map((r) => r.entry.id)).not.toContain(aOther.id);
@@ -398,8 +461,18 @@ describe('graph.ts read helpers', () => {
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
     const ec = ent(home, T, c, 'C');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id }); // A->B
-    insertRelationAt(home, T, { fromEntityId: ec, toEntityId: ea, relType: 'supersedes', memoryId: c.id }); // C->A
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    }); // A->B
+    insertRelationAt(home, T, {
+      fromEntityId: ec,
+      toEntityId: ea,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(c.id),
+    }); // C->A
     const rels = await loadNeighborRelations(home, T, [ea]); // touches A as from (A->B) and as to (C->A)
     expect(rels).toHaveLength(2);
   });

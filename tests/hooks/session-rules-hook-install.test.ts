@@ -2,7 +2,7 @@
 // there, and uninstall takes out only hippo's own handler. A fake HOME keeps the real settings.json out of it.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   installJsonHooks,
@@ -24,7 +24,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   env.cleanup();
 });
 

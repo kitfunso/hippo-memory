@@ -12,7 +12,7 @@ import { startStdioLoop } from '../../src/surface/mcp/stdio.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { withoutFolderGroups } from '../_helpers/port-only-store.js';
 import { captureWrites, fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
 import { testInfra } from '../_helpers/infra.js';
@@ -30,7 +30,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 function ctx(over: Partial<McpContext> = {}): McpContext {

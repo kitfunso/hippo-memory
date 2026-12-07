@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -18,8 +18,6 @@ async function hippo(home: string, tenant: string, ...args: string[]): Promise<s
 }
 
 describe('cross-tenant recall isolation', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
   it('tenant A recall does not return tenant B memories', async () => {
     const home = makeRoot('iso', { init: false });
     vi.stubEnv('HIPPO_HOME', home);

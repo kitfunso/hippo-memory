@@ -51,6 +51,7 @@ import { resetAllPhysicsState } from '../../dist/db/physics-state.js';
 import { openHippoDb, closeHippoDb, withSharedStoreHandles } from '../../dist/db/index.js';
 import { writeEntryIn } from '../../dist/store/sqlite/fixtures.js';
 import { storeFilesOf } from '../../dist/store/sqlite/runtime/handles.js';
+import { hippoHomeDir } from '../../dist/host/agent-homes.js';
 import { DEFAULT_PHYSICS_CONFIG } from '../../dist/base/rank/physics-config.js';
 
 import { injectStream, writeLabelSidecar } from './inject.mjs';
@@ -137,7 +138,7 @@ async function buildStore(memories) {
   const createdOrder = [];
   // One connection for the seed loop: a close per write checkpoints the WAL, which is slow on Windows.
   await withSharedStoreHandles((session) => {
-    const files = storeFilesOf(root, { session });
+    const files = storeFilesOf(root, { session, globalRoot: hippoHomeDir() });
     for (const m of memories) {
       const e = createMemory(m.content, { tags: m.tags, source: 'lse' });
       writeEntryIn(files, e);

@@ -1,5 +1,5 @@
 // A graph rebuild prepares a fixed set of statements however many ops it applies, and checks each endpoint once.
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';

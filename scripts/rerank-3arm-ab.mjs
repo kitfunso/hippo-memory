@@ -206,12 +206,13 @@ const jevStats = { calls: 0, ok: 0, failed: 0, partial: 0 };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   jevStats.calls++;
-  let expected = null;
+  let payload = null;
   try {
-    expected = Object.keys(JSON.parse(init?.body ?? '{}').questions ?? {}).length;
-  } catch {
-    /* not a Jev call shape */
+    payload = JSON.parse(init?.body ?? '{}');
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
   }
+  const expected = payload === null ? null : Object.keys(payload.questions ?? {}).length;
   try {
     const res = await realFetch(input, init);
     if (!res.ok) {

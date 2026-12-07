@@ -18,6 +18,7 @@ import type { Actor } from '../../src/api/types.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { readEntry } from '../_helpers/root-forms.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const MEMBER: Actor = { subject: 'member', role: 'admin' };
 let root: string;
@@ -28,13 +29,12 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', join(root, '.hippo-global'));
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
 
 async function rejectOne(tenantId: string, content: string): Promise<string> {
   const id = (await remember(ctx(tenantId), { content })).id;
-  const result = await rejectOnHost(ctx(tenantId), { memoryId: id, reason: 'wrong' });
+  const result = await rejectOnHost(ctx(tenantId), { memoryId: parseMemoryId(id), reason: 'wrong' });
   return result.digest;
 }
 

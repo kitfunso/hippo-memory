@@ -16,21 +16,18 @@ function fakeEntry(overrides: Partial<MemoryEntry>): MemoryEntry {
 }
 
 describe('sampleForReplay', () => {
-  it('returns empty when count is zero', async () => {
+  it.each([
+    ['returns empty when count is zero', 0, 0],
+    ['caps sample size at survivors.length', 10, 2],
+  ] as const)('%s', async (_title, count, expected) => {
     const entries = [fakeEntry({ content: 'a' }), fakeEntry({ content: 'b' })];
-    const sample = await sampleForReplay({ survivors: entries, count: 0, now: new Date(), seed: 42 });
-    expect(sample).toHaveLength(0);
+    const sample = await sampleForReplay({ survivors: entries, count, now: new Date(), seed: 42 });
+    expect(sample).toHaveLength(expected);
   });
 
   it('returns empty when survivors are empty', async () => {
     const sample = await sampleForReplay({ survivors: [], count: 5, now: new Date(), seed: 42 });
     expect(sample).toHaveLength(0);
-  });
-
-  it('caps sample size at survivors.length', async () => {
-    const entries = [fakeEntry({ content: 'a' }), fakeEntry({ content: 'b' })];
-    const sample = await sampleForReplay({ survivors: entries, count: 10, now: new Date(), seed: 42 });
-    expect(sample).toHaveLength(2);
   });
 
   it('is deterministic for a given seed', async () => {

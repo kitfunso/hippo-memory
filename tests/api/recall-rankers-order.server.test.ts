@@ -1,7 +1,7 @@
 // The order each recall ranker (the SQL band, the MCP wide list, the CLI core) gives over one seeded store, so a
 // change to how any of them picks its search engine shows up as a moved row.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { retrieve, retrieveRanking } from '../../src/api/recall/recall.js';
 import { retrieveWithCliCore } from '../../src/api/recall/request.js';
@@ -21,7 +21,7 @@ import {
   type Templates,
 } from '../_helpers/recall-golden-seed.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 
 type BandCase = readonly [string, RecallOptions, readonly string[]];
 interface CoreSetup {
@@ -253,10 +253,6 @@ describe('recall ranker order', () => {
     for (const k of CLEARED_ENV) vi.stubEnv(k, '');
     vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
     vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it.each(BAND)('band ranker: %s', async (_name, opts, order) => {

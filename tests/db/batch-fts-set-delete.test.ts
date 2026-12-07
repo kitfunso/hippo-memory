@@ -7,6 +7,7 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { countMatching, recordStatements } from '../_helpers/count-statements.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { both, forAll, int } from '../_helpers/property.js';
 import { writeEntriesTogether, readEntry, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 
 const FTS_WRITE = /(?:INSERT INTO|DELETE FROM) memories_fts\b/;
@@ -120,6 +121,25 @@ describe('batchWriteAndDelete full-text upkeep', () => {
 
     expect(readEntry(root, row!.id)).toBeNull();
     expect(dormantRows(row!.id)).toBe(1);
+  });
+
+  it('moves each dormant memory once when its copies push the queue past the SQL variable limit', async () => {
+    await forAll(0x7001, 3, both(int(1, 5), int(32_767, 33_500)), ([count, queuedCount]) => {
+      const rows = seedRows(count);
+      const dormantAt = new Date().toISOString();
+      const dormant = Array.from({ length: queuedCount }, (_, i) => ({
+        entry: rows[i % rows.length]!,
+        strength: 0.01,
+        reason: 'decay' as const,
+        dormantAt,
+      }));
+      const moved = batchWriteAndDeleteInFolder(root, [], [], { dormant });
+      expect([...moved].sort()).toEqual(rows.map((r) => r.id).sort());
+      for (const r of rows) {
+        expect(readEntry(root, r.id)).toBeNull();
+        expect(dormantRows(r.id)).toBe(1);
+      }
+    });
   });
 
   it('an id written and deleted in one call keeps no full-text row', () => {

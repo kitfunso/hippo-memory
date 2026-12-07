@@ -2,18 +2,6 @@ name: Token eval hooks on Windows
 
 on:
   pull_request:
-    paths:
-      - 'src/surface/hooks-install/**'
-      - 'src/surface/cli/hook.ts'
-      - 'src/surface/cli/init.ts'
-      - 'src/surface/cli/hook-runtime.ts'
-      - 'src/surface/cli/hooks/**'
-      - 'src/entry/json-hooks.ts'
-      - 'extensions/claude-code-plugin/hooks/**'
-      - 'extensions/claude-code-plugin/scripts/**'
-      - 'scripts/ci/hook-harness.mjs'
-      - 'scripts/ci/hook-harness-cases.json'
-      - '.github/workflows/token-eval-hooks-windows.yml'
 
 permissions:
   contents: read

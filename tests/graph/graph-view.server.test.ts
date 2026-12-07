@@ -15,13 +15,10 @@ import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { objectsAt } from '../_helpers/objects-at.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { saveCustomerNote, saveDecision, savePolicy } from '../../src/entry/testing.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { removeDir } from '../_helpers/remove-dir.js';
 
 const T = 'default';
 
@@ -43,11 +40,7 @@ describe('graph-view: buildGraphModel (real DB)', () => {
     home = makeRoot('graphview');
   });
   afterEach(() => {
-    try {
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      /* ignore */
-    }
+    removeDir(home);
   });
 
   it('1. maps entities -> nodes and relations -> edges', async () => {

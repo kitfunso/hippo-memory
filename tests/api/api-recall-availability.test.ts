@@ -14,7 +14,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -23,9 +23,6 @@ import { retrieve } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { writeEntry, apiCtx } = sessionPerTest();
 
 function ctxFor(root: string): FullContext {
@@ -45,7 +42,7 @@ function countAuditOps(root: string, op: string): number {
 /** Seed a query-matching memory with a controllable age (days) + optional scope.
  *  createMemory fixes created=now; we override it before writeEntry to age the row.
  *  last_retrieved stays recent so the row is not decayed out of recall. */
-function seedAged(root: string, content: string, ageDays: number, scope?: string): string {
+function seedAged(root: string, content: string, ageDays: number, scope?: string, atMs = Date.now()): string {
   const options: Parameters<typeof createMemory>[1] = {
     baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
     layer: Layer.Buffer,
@@ -55,7 +52,7 @@ function seedAged(root: string, content: string, ageDays: number, scope?: string
   };
   if (scope !== undefined) options.scope = scope;
   const mem = createMemory(content, options);
-  mem.created = new Date(Date.now() - ageDays * 86_400_000).toISOString();
+  mem.created = new Date(atMs - ageDays * 86_400_000).toISOString();
   writeEntry(root, mem);
   return mem.id;
 }
@@ -64,9 +61,9 @@ function seedAged(root: string, content: string, ageDays: number, scope?: string
 // recent strong-match cluster into the top-K, leaving the older weak matches in
 // the pool but out of the returned slice.
 const QUERY = 'zephyr quasar nimbus';
-function seedFiringFixture(root: string): void {
-  for (let i = 0; i < 4; i++) seedAged(root, `zephyr quasar nimbus recent ${i}`, 0);
-  for (let i = 0; i < 6; i++) seedAged(root, `zephyr older weak ${i}`, 40);
+function seedFiringFixture(root: string, atMs = Date.now()): void {
+  for (let i = 0; i < 4; i++) seedAged(root, `zephyr quasar nimbus recent ${i}`, 0, undefined, atMs);
+  for (let i = 0; i < 6; i++) seedAged(root, `zephyr older weak ${i}`, 40, undefined, atMs);
 }
 
 describe('api.recall availabilityHint', () => {
@@ -84,6 +81,15 @@ describe('api.recall availabilityHint', () => {
     expect(result.availabilityHint!.olderCandidatesPassedOver).toBeGreaterThanOrEqual(3);
     expect(result.availabilityHint!.source).toBe('j2-recency');
     expect(countAuditOps(root, 'recall_availability_detected')).toBe(1);
+  });
+
+  it('measures ages at the root clock, so a clock stopped in 2020 still gets the hint', async () => {
+    const stopped = '2020-01-02T00:00:00.000Z';
+    vi.stubEnv('HIPPO_FAKE_NOW', stopped);
+    seedFiringFixture(root, Date.parse(stopped));
+    const result = await retrieve(ctxFor(root), { query: QUERY, window: { limit: 4 } });
+    expect(result.availabilityHint?.recentCount).toBe(4);
+    expect(result.availabilityHint?.olderCandidatesPassedOver).toBeGreaterThanOrEqual(3);
   });
 
   it('the root turning availability off (HIPPO_AVAILABILITY=off) suppresses the hint and the audit', async () => {

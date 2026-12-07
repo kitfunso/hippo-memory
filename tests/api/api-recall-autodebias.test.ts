@@ -13,7 +13,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { retrieve } from '../../src/api/index.js';
 import { savePrediction } from '../_helpers/save-prediction.js';
@@ -21,9 +21,6 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { closePrediction } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 const { apiCtx } = sessionPerTest();
 
 function ctxFor(root: string, subject: string = 'cli'): FullContext {
@@ -91,9 +88,12 @@ describe('api.recall planningFallacyHint', () => {
     expect(result.planningFallacyHint!.baserateSummary).toContain('migration-effort');
   });
 
-  it('absent when query has no forward-claim phrase', async () => {
+  it.each([
+    ['absent when query has no forward-claim phrase', 'tell me about migration auth flow'],
+    ['absent when query is empty', ''],
+  ] as const)('%s', async (_title, query) => {
     await seedMigrationEffortBaserate(root);
-    const result = await retrieve(ctxFor(root), { query: 'tell me about migration auth flow' });
+    const result = await retrieve(ctxFor(root), { query });
     expect(result.planningFallacyHint).toBeUndefined();
   });
 
@@ -124,12 +124,6 @@ describe('api.recall planningFallacyHint', () => {
     // No audit fires either — off short-circuits before the regex gate.
     expect(countAuditOps(root, 'recall_autodebias_hint')).toBe(0);
     expect(countAuditOps(root, 'recall_autodebias_hint_no_class_match')).toBe(0);
-  });
-
-  it('absent when query is empty', async () => {
-    await seedMigrationEffortBaserate(root);
-    const result = await retrieve(ctxFor(root), { query: '' });
-    expect(result.planningFallacyHint).toBeUndefined();
   });
 
   it('silent on tie: 2 classes with equal overlap returns no hint + emits tiebreak audit', async () => {

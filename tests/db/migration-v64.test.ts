@@ -13,7 +13,7 @@ import { tableColumns, tableHasColumn } from '../../src/db/tables.js';
 import { LEAD_IN_MIN_BINARY } from '../../src/base/util/version.js';
 import { MEMORY_ROW_COLUMNS } from '../../src/store/sqlite/runtime/rows.js';
 import { updateMemoryRows, upsertMemoryRow } from '../../src/store/sqlite/entries/entry-row.js';
-import { initStore } from '../../src/store/sqlite/runtime/handles.js';
+import { initStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';

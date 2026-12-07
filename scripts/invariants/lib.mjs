@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -32,6 +33,39 @@ export function parseTs(file) {
   return parsed.get(file);
 }
 
+const ONE_FILE = { noLib: true, noResolve: true, types: [] };
+const checkers = new WeakMap();
+
+function checkerOf(sf) {
+  if (!checkers.has(sf)) {
+    const host = ts.createCompilerHost(ONE_FILE);
+    host.getSourceFile = () => sf;
+    checkers.set(sf, ts.createProgram({ rootNames: [sf.fileName], options: ONE_FILE, host }).getTypeChecker());
+  }
+  return checkers.get(sf);
+}
+
+export function bindingOf(identifier) {
+  const checker = checkerOf(identifier.getSourceFile());
+  const holder = identifier.parent;
+  const shorthand = holder && ts.isShorthandPropertyAssignment(holder) && holder.name === identifier;
+  const symbol = shorthand
+    ? checker.getShorthandAssignmentValueSymbol(holder)
+    : checker.getSymbolAtLocation(identifier);
+  return symbol && checker.getExportSymbolOfSymbol(symbol);
+}
+
+const modules = new WeakMap();
+
+export function moduleBindings(sf) {
+  if (!modules.has(sf)) {
+    const checker = checkerOf(sf);
+    const symbols = checker.getSymbolsInScope(sf, ts.SymbolFlags.Value | ts.SymbolFlags.Alias);
+    modules.set(sf, new Set(symbols.map((symbol) => checker.getExportSymbolOfSymbol(symbol))));
+  }
+  return modules.get(sf);
+}
+
 export const lineOf = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
 export function visit(node, fn) {
@@ -49,6 +83,6 @@ export function withOrdinals(rows) {
 }
 
 export async function printWhenRun(moduleUrl, list) {
-  if (process.argv[1] === undefined || pathToFileURL(process.argv[1]).href !== moduleUrl) return;
+  if (!isMainModule(moduleUrl)) return;
   for (const row of await list()) console.log(row.key);
 }

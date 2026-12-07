@@ -122,10 +122,13 @@ tokens, and whether it was sent or skipped as unchanged. Counts only, never the 
 _Avoid_: usage log, telemetry, cost log
 
 **Delivery ledger**:
-The optional record of the per-prompt hook, an agent's `hippo context` call, the two compaction
+The optional record of the per-prompt hook, run locally or forwarded to a server, an agent's `hippo context` call, the two compaction
 hooks (`pre-compact` and `compact-resume`), `session-end` and each failure `capture-error` logs: one event per call, and for a
 prompt or context call one row per candidate memory, saying whether it was emitted, reused or
-rejected and why. Ids, hashes, counts and reasons only, never the text. Off by default; kept 90 days.
+rejected and why. A full Claude Code session end adds a `session-link` row for each pull request the session
+opened and a `delivery-confirm` row for each block its transcript shows it was given, read only from lines that
+carry that session's id or none. Ids, refs, hashes, counts
+and reasons only, never the text. Off by default; kept 90 days.
 _Avoid_: delivery log, trace, telemetry
 
 **Delivery class**:
@@ -168,6 +171,13 @@ A rated failure (stored, duplicate or store-failed, from a session with an id) w
 another session hit first. Repeat-error rate compares repeats per session between a hippo arm and
 a holdout arm; it is never reported as one absolute number.
 _Avoid_: duplicate (that is a lesson hippo already holds), recurrence
+
+**Lesson**:
+A live memory that is not raw, as the dashboard's Lessons view lists it, grouped by origin from its
+source and tags. A failed-command lesson "came back" when a **Repeat** of its signature arrives at
+or after the lesson's creation. The view shows counts per lesson and per window, never a rate or a
+percent (see the repeat-error rate).
+_Avoid_: learning, insight; "stopped a repeat" (the view counts, it does not prove)
 
 **At-risk memory**:
 An unpinned memory whose strength, projected 30 days ahead, falls under 0.2. The dashboard's

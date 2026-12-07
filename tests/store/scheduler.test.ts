@@ -2,13 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import {
-  DAILY_TASK_NAME,
-  buildDailyRunnerCommand,
-  registerWorkspace,
-  runDailyMaintenance,
-  workspaceRegistryPath,
-} from '../../src/surface/cli/scheduler.js';
+import { DAILY_TASK_NAME, buildDailyRunnerCommand, runDailyMaintenance } from '../../src/surface/cli/scheduler.js';
+import { registerWorkspace, workspaceRegistryPath } from '../../src/host/workspace-registry.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
@@ -43,6 +38,19 @@ describe('scheduler', () => {
     registerWorkspace(globalRoot, repoA);
     expect(registryOf(globalRoot)).toEqual({ version: 1, workspaces: [norm(repoA), norm(repoB)].sort() });
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps a backslash in a POSIX folder name, so two folders stay two workspaces',
+    () => {
+      const nested = join(root, 'a', 'b');
+      const named = join(root, 'a\\b');
+      mkdirSync(nested, { recursive: true });
+      mkdirSync(named);
+      registerWorkspace(globalRoot, nested);
+      registerWorkspace(globalRoot, named);
+      expect(registryOf(globalRoot).workspaces).toEqual([nested, named].sort());
+    },
+  );
 
   it('moves a damaged registry aside and writes a fresh one', () => {
     mkdirSync(globalRoot, { recursive: true });

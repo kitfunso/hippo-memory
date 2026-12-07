@@ -9,10 +9,6 @@ import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { CONNECTOR_GROUPS } from '../../src/surface/connectors/ingest.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 // v0.39 commit 5 — Server hardening regressions:
 //   - Fix 5.3: /mcp/stream heartbeat re-validates bearer; MCP_SSE_MAX_AGE_SEC
 //     caps stream age. MCP_SSE_HEARTBEAT_MS makes the interval testable.
@@ -60,13 +56,7 @@ describe('server hardening', () => {
   });
 
   afterEach(async () => {
-    if (handle) {
-      try {
-        await handle.stop();
-      } catch {
-        /* already stopped */
-      }
-    }
+    if (handle) await handle.stop();
     vi.stubEnv('SLACK_SIGNING_SECRET', undefined);
     vi.stubEnv('MCP_SSE_MAX_AGE_SEC', undefined);
     vi.stubEnv('MCP_SSE_HEARTBEAT_MS', undefined);
@@ -87,11 +77,7 @@ describe('server hardening', () => {
       expect(res.status).toBe(200);
       const reader = res.body!.getReader();
       const closedReason = await closedReasonOf(reader, '');
-      try {
-        reader.cancel().catch(() => {});
-      } catch {
-        /* no-op */
-      }
+      await reader.cancel();
       expect(closedReason).toBe('max_age_exceeded');
     } finally {
       ac.abort();
@@ -140,11 +126,7 @@ describe('server hardening', () => {
 
       const afterRevoke: string[] = [];
       const closedReason = await closedReasonOf(reader, new TextDecoder().decode(first.value), afterRevoke);
-      try {
-        reader.cancel().catch(() => {});
-      } catch {
-        /* no-op */
-      }
+      await reader.cancel();
       expect(closedReason).toBe('auth_revoked');
       // The revoked key's next server-sent message is the close frame, never another ping.
       expect(afterRevoke.join('')).not.toContain(': ping');
@@ -169,13 +151,11 @@ describe('server hardening', () => {
     handle = await serveKeyed({ hippoRoot: root, host: '127.0.0.1', port: 0 });
 
     const ac = new AbortController();
-    const streamPromise = fetch(`${handle.url}/mcp/stream`, {
+    const res = await fetch(`${handle.url}/mcp/stream`, {
       headers: { accept: 'text/event-stream' },
       signal: ac.signal,
-    }).catch(() => null);
-
-    const res = await streamPromise;
-    expect(res?.status).toBe(200);
+    });
+    expect(res.status).toBe(200);
 
     const warn = vi.spyOn(log, 'warn');
     await handle.stop();

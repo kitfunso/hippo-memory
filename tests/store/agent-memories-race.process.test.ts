@@ -1,5 +1,5 @@
 // Two first imports at once give one row: 4 child processes x 40 notes, sized as store-stats-concurrency.process.test.ts sizes its race.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
@@ -27,6 +27,8 @@ const { importForStore } = await import(syncUrl);
 const { loadConfig } = await import(new URL('../host/config-file.js', syncUrl).href);
 const { sqliteImportStores } = await import(new URL('../store/sqlite/maintenance/agent-import-stores.js', syncUrl).href);
 const { currentMachine } = await import(new URL('../infra/machine.js', syncUrl).href);
+const { createHost } = await import(new URL('../host/host.js', syncUrl).href);
+const { hippoHomeDir } = await import(new URL('../host/agent-homes.js', syncUrl).href);
 const { evalNow } = await import(new URL('../infra/eval-switches.js', syncUrl).href);
 mkdirSync(barrier, { recursive: true });
 const arrivedAt = Date.now();
@@ -37,7 +39,9 @@ while (!everyoneHere()) {
   if (Date.now() - arrivedAt > 20000) throw new Error('barrier timed out: the other workers never started');
   Atomics.wait(pause, 0, 0, 2);
 }
-const report = await importForStore(root, { configAt: loadConfig, tenantId: 'default', stores: sqliteImportStores({}), machine: { ...currentMachine(), home, env: {} }, run: { clock: evalNow } });
+const globalRoot = hippoHomeDir();
+const machine = { ...currentMachine(createHost(globalRoot)), home, env: {} };
+const report = await importForStore(root, { configAt: loadConfig, tenantId: 'default', stores: sqliteImportStores({ globalRoot }), machine, run: { clock: evalNow } });
 const imported = report.tools.reduce((n, t) => n + t.tally.imported, 0);
 process.stdout.write(JSON.stringify({ imported, warnings: report.warnings, arrivedAt, doneAt: Date.now() }));
 `;
@@ -61,7 +65,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 function runWorker(args: readonly string[]): Promise<Finished> {

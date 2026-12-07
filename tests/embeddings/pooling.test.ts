@@ -15,26 +15,19 @@ import { describe, it, expect } from 'vitest';
 import { poolingFor, prefixFor } from '../../src/infra/local-embedder.js';
 
 describe('embeddings: poolingFor', () => {
-  it('returns "cls" for BGE-base', () => {
-    expect(poolingFor('Xenova/bge-base-en-v1.5')).toBe('cls');
-  });
-
-  it('returns "cls" for BAAI/bge-base-en-v1.5 (canonical id)', () => {
-    expect(poolingFor('BAAI/bge-base-en-v1.5')).toBe('cls');
+  it.each([
+    ['returns "cls" for BGE-base', 'Xenova/bge-base-en-v1.5', 'cls'],
+    ['returns "cls" for BAAI/bge-base-en-v1.5 (canonical id)', 'BAAI/bge-base-en-v1.5', 'cls'],
+    ['returns "mean" for MiniLM (existing default model)', 'Xenova/all-MiniLM-L6-v2', 'mean'],
+    ['returns "mean" for paraphrase-multilingual-mpnet', 'Xenova/paraphrase-multilingual-mpnet-base-v2', 'mean'],
+  ] as const)('%s', (_title, model, expected) => {
+    expect(poolingFor(model)).toBe(expected);
   });
 
   it('returns "cls" for BGE variants by family-name match', () => {
     expect(poolingFor('Xenova/bge-large-en-v1.5')).toBe('cls');
     expect(poolingFor('Xenova/bge-small-en-v1.5')).toBe('cls');
     expect(poolingFor('Xenova/bge-m3')).toBe('cls');
-  });
-
-  it('returns "mean" for MiniLM (existing default model)', () => {
-    expect(poolingFor('Xenova/all-MiniLM-L6-v2')).toBe('mean');
-  });
-
-  it('returns "mean" for paraphrase-multilingual-mpnet', () => {
-    expect(poolingFor('Xenova/paraphrase-multilingual-mpnet-base-v2')).toBe('mean');
   });
 
   it('defaults to "mean" for unknown model ids', () => {

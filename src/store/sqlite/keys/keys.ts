@@ -10,6 +10,7 @@ import {
 } from './auth.js';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type {
+  AudienceKeyMint,
   KeyCalls,
   KeyChangeArgs,
   KeyMint,
@@ -22,7 +23,17 @@ import type { OnHandle } from '../runtime/open.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { readApiKeyOwner } from '../runtime/tenant-lookup.js';
 import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
-import { ConflictError, NotFoundError } from '../../../base/errors/api-errors.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../base/errors/api-errors.js';
+import { HOOK_AUDIENCE } from '../../../base/scope/api-key.js';
+
+/** Refuses any audience list but the prompt hook's, so a mint meant to open one route cannot make
+ * an ordinary key. */
+function assertHookAudience(scopes: readonly string[]): void {
+  if (scopes.length === 1 && scopes[0] === HOOK_AUDIENCE) return;
+  throw new BadRequestError(
+    `an audience key opens only ${HOOK_AUDIENCE}, so its scopes must be exactly that, not ${JSON.stringify(scopes)}`,
+  );
+}
 
 // A key write's checks: an unknown key and another tenant's key fail alike, so a caller learns
 // nothing about keys it does not own, and a grant on a revoked key is refused since it would never
@@ -55,6 +66,15 @@ function createAuditOf({ key, actor, metadata }: KeyMint): AppendAuditOptions {
 function createKey(db: DatabaseSyncLike, mint: KeyMint): void {
   withWriteScope(db, 'create_api_key', () => {
     insertApiKey(db, mint.key);
+    appendAuditEvents(db, [createAuditOf(mint)]);
+  });
+}
+
+function createAudienceKey(db: DatabaseSyncLike, mint: AudienceKeyMint): void {
+  assertHookAudience(mint.scopes);
+  withWriteScope(db, 'create_audience_api_key', () => {
+    insertApiKey(db, mint.key);
+    for (const scope of mint.scopes) grantScope(db, mint.key.keyId, scope);
     appendAuditEvents(db, [createAuditOf(mint)]);
   });
 }
@@ -131,6 +151,9 @@ const keyWritesBodies: Bodies<KeyCalls> = {
 };
 
 export function sqliteKeyWrites(on: OnHandle): KeyWrites {
-  // SAFETY: changeKey answers each change with the value the port's overload for it names.
-  return bound(on, keyWritesBodies) as KeyWrites;
+  return {
+    // SAFETY: changeKey answers each change with the value the port's overload for it names.
+    ...(bound(on, keyWritesBodies) as KeyWrites),
+    ...bound<Pick<KeyWrites, 'createAudienceKey'>>(on, { createAudienceKey }),
+  };
 }

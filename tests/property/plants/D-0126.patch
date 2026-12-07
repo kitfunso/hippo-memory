@@ -1,0 +1,22 @@
+diff --git a/src/db/migrations/v15.ts b/src/db/migrations/v15.ts
+index 03ec1d1c4..ff69cb493 100644
+--- a/src/db/migrations/v15.ts
++++ b/src/db/migrations/v15.ts
+@@ -12,7 +12,7 @@ export const v15: Migration = {
+     db.exec(`
+         CREATE TRIGGER trg_memories_kind_check_insert
+         BEFORE INSERT ON memories
+-        WHEN NEW.kind IS NULL OR NEW.kind NOT IN ('raw','distilled','superseded','archived')
++        WHEN NEW.kind IS NOT NULL AND NEW.kind NOT IN ('raw','distilled','superseded','archived')
+         BEGIN
+           SELECT RAISE(ABORT, 'invalid kind: must be raw|distilled|superseded|archived (not null)');
+         END
+@@ -20,7 +20,7 @@ export const v15: Migration = {
+     db.exec(`
+         CREATE TRIGGER trg_memories_kind_check_update
+         BEFORE UPDATE ON memories
+-        WHEN NEW.kind IS NULL OR NEW.kind NOT IN ('raw','distilled','superseded','archived')
++        WHEN NEW.kind IS NOT NULL AND NEW.kind NOT IN ('raw','distilled','superseded','archived')
+         BEGIN
+           SELECT RAISE(ABORT, 'invalid kind: must be raw|distilled|superseded|archived (not null)');
+         END

@@ -11,7 +11,9 @@ import {
   graphReferencedGuard,
   noTenantMoveWhenReferenced,
   rawAppendOnly,
+  supersedeSuccessorTenant,
   supersedeTenant,
+  supersedeTenantInsert,
   tenantMatchInsert,
   tenantMatchUpdate,
 } from '../_helpers/trigger-guards.js';
@@ -59,9 +61,10 @@ const MODELS = new Map<string, () => TriggerModel>([
     [`trg_${table}_tenant_match_insert`, () => tenantMatchInsert(table)],
     [`trg_${table}_tenant_match_update`, () => tenantMatchUpdate(table)],
   ]),
-  ...VERSIONED.map((table): [string, () => TriggerModel] => [
-    `trg_${table}_supersede_tenant_match_update`,
-    () => supersedeTenant(table),
+  ...VERSIONED.flatMap((table): [string, () => TriggerModel][] => [
+    [`trg_${table}_supersede_tenant_match_insert`, () => supersedeTenantInsert(table)],
+    [`trg_${table}_supersede_tenant_match_update`, () => supersedeTenant(table)],
+    [`trg_${table}_supersede_successor_tenant_update`, () => supersedeSuccessorTenant(table)],
   ]),
 ]);
 

@@ -5,12 +5,12 @@ import * as fs from 'node:fs';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import { importForStore } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
 import * as api from '../../api/index.js';
-import { cliConfig, cliApiContext, cliStore, cliSyncOptions } from './api-context.js';
+import { cliConfig, cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { saveVectorGraphFile } from '../open-store.js';
 import { sleepResultLines } from './sleep-render.js';
 import { sleepWasRefused } from '../../api/sleep/one-sleep.js';
@@ -26,7 +26,6 @@ import {
 import { printAgentImport } from './print.js';
 import { repairQualityOnce } from './quality-repair-once.js';
 import { printError } from './output.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { plural } from '../../base/util/format.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 
@@ -37,7 +36,7 @@ export async function handleSleep({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const root = boolFlag(flags, 'global') ? hippoHomeDir() : hippoRoot;
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   await sleepStore({ hippoRoot: root, tenantId, args, flags });
 }
 
@@ -138,10 +137,7 @@ async function learnBeforeSleep(
       }
     }
 
-    printAgentImport(
-      await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine())),
-      '',
-    );
+    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())), '');
   }
 }
 
@@ -183,7 +179,7 @@ async function runSleepCommand(
   const refused = sleepWasRefused(result);
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {
-    await saveVectorGraphFile(hippoRoot, {
+    await saveVectorGraphFile(hippoRoot, cliGlobalRoot(), {
       maxVectors: ctx.config.vectorGraph.maxVectors,
     });
   }

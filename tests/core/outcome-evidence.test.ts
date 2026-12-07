@@ -7,7 +7,7 @@ const T1 = '2026-10-01T00:01:00.000Z';
 const T2 = '2026-10-01T00:02:00.000Z';
 const T3 = '2026-10-01T00:03:00.000Z';
 
-type StubId = Omit<DeliveredId, 'deliveredAt'> & { deliveredAt: string | undefined };
+type StubId = Omit<DeliveredId, 'deliveredAt' | 'eventId'> & { deliveredAt: string | undefined };
 
 const id = (memoryId: string, confirmation: DeliveredId['confirmation'], deliveredAt?: string): StubId => ({
   memoryId,
@@ -26,7 +26,7 @@ function deliveries(...turns: Array<[ts: string, ids: StubId[]]>): DeliveryEvide
       ts,
       eventType: 'prompt-submit',
       blockState: 'sent',
-      ids: ids.map((i) => ({ ...i, deliveredAt: i.deliveredAt ?? ts })),
+      ids: ids.map((i) => ({ ...i, eventId: n + 1, deliveredAt: i.deliveredAt ?? ts })),
     })),
     toolFailures: [],
     links: [],

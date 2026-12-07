@@ -356,7 +356,14 @@ export type {
   VectorCoverage,
   VectorRow,
 } from './store/vectors.js';
-export type { KeyRevoke, KeyMint, SelfKeyMint, KeyListQuery, KeyWrites } from './store/keys.js';
+export type {
+  AudienceKeyMint,
+  KeyRevoke,
+  KeyMint,
+  SelfKeyMint,
+  KeyListQuery,
+  KeyWrites,
+} from './store/keys.js';
 export type {
   AmbientAdmission,
   AmbientCandidateRequest,

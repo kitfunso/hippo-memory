@@ -38,20 +38,16 @@ function entry(queryHash: number, topMemoryId: string | null, anchoredOn?: strin
 }
 
 describe('hashQueryText', () => {
-  it('is deterministic across calls', () => {
-    expect(hashQueryText('foo bar baz')).toBe(hashQueryText('foo bar baz'));
+  it.each([
+    ['is deterministic across calls', 'foo bar baz', 'foo bar baz'],
+    ['is case-insensitive', 'FOO bar', 'foo BAR'],
+    ['collapses whitespace + ignores punctuation', 'foo,  bar!', 'foo bar'],
+  ] as const)('%s', (_title, query, variant) => {
+    expect(hashQueryText(query)).toBe(hashQueryText(variant));
   });
 
   it('returns 0 on empty string', () => {
     expect(hashQueryText('')).toBe(0);
-  });
-
-  it('is case-insensitive', () => {
-    expect(hashQueryText('FOO bar')).toBe(hashQueryText('foo BAR'));
-  });
-
-  it('collapses whitespace + ignores punctuation', () => {
-    expect(hashQueryText('foo,  bar!')).toBe(hashQueryText('foo bar'));
   });
 
   it('collides on token reorder (textual normalization, v1)', () => {
@@ -161,6 +157,11 @@ describe('detectAnchoring — R1 query_repeat', () => {
   it('does NOT fire when currentTopMemoryId is null', () => {
     const hist: RecallHistorySnapshot = [entry(100, null)];
     expect(detectAnchoring(hist, 100, null)).toBeNull();
+  });
+
+  it.each(['', '   '])('gives no hint, and does not throw, for a blank top id (%j)', (blank) => {
+    const hist: RecallHistorySnapshot = [entry(100, blank), entry(100, blank)];
+    expect(detectAnchoring(hist, 100, blank)).toBeNull();
   });
 });
 

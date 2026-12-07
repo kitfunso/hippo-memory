@@ -1,6 +1,7 @@
 // Project ids in real stores: two `api` repos sharing a global store, the upgrade re-sync, folds the sync follows, and the repairs.
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf, sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { diskAgentFiles } from '../../src/infra/agent-files.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,7 +31,6 @@ import {
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
 import { writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
@@ -46,7 +46,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 /** A checkout under the world with `url` as its origin, written as git writes `.git/config`. */
@@ -109,7 +108,7 @@ async function nextProcess() {
         run: TEST_RUN,
         configAt: config.loadConfig,
         tenantId: 'default',
-        stores: importStores.sqliteImportStores({}),
+        stores: importStores.sqliteImportStores({ globalRoot: hippoHomeDir() }),
         machine: w.machine,
       }),
     merge: (from: string, into: string) =>

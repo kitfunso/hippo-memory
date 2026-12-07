@@ -14,7 +14,7 @@ import type { Llm, LlmRequest } from '../../src/base/ports/llm.js';
 import type { RerankerFn } from '../../src/base/ports/reranker.js';
 import type { AgentFiles } from '../../src/base/util/agent-files.js';
 import type { OptionalGroup } from '../../src/base/ports/store.js';
-import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteReach, sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { cwdProject } from '../_helpers/api-ctx.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
@@ -110,7 +110,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 

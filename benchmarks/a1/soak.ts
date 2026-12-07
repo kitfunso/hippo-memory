@@ -41,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../../dist/host/config-file.js';
 import { initStore } from '../../dist/entry/testing.js';
 import { sqliteStore } from '../../dist/store/sqlite/store.js';
+import { getGlobalRoot } from '../../dist/host/global-store.js';
 import { remember as apiRemember } from '../../dist/entry/eval-scripts.js';
 import { serve, type ServerHandle } from '../../dist/server.js';
 import { readLocalKey } from '../../dist/surface/server/local-key.js';
@@ -96,7 +97,7 @@ function seedStore(home: string, count: number): void {
   for (let i = 0; i < count; i++) {
     const tag = SEED_TAGS[i % SEED_TAGS.length]!;
     apiRemember(
-      { tenantId: 'default', actor: { subject: 'localhost:cli', role: 'admin' }, store: sqliteStore(home), config },
+      { tenantId: 'default', actor: { subject: 'localhost:cli', role: 'admin' }, store: sqliteStore(home, { globalRoot: getGlobalRoot() }), config },
       {
         content: `seed-${i} ${tag} ${QUERIES[i % QUERIES.length]} payload number ${i}`,
         tags: [tag],
@@ -122,10 +123,8 @@ function readWalSizeMb(home: string): number | null {
   // between requests, so this often returns null. Kept for forward-compat
   // (long-lived connection mode would surface real WAL growth here).
   for (const candidate of [join(home, 'hippo.db-wal'), join(home, '.hippo', 'hippo.db-wal')]) {
-    try {
-      const s = statSync(candidate);
-      return s.size / 1024 / 1024;
-    } catch { /* keep trying */ }
+    const s = statSync(candidate, { throwIfNoEntry: false });
+    if (s) return s.size / 1024 / 1024;
   }
   return null;
 }
@@ -196,13 +195,16 @@ async function doRequest(
       const body = await res.text();
       let idCreated: string | undefined;
       if (res.ok) {
+        let parsed: { id?: string } | null = null;
         try {
           // SAFETY: `body` is the response from this soak test's own
           // `POST /v1/memories` call a few lines above — a local server we
           // control, not external/untrusted input.
-          const parsed = JSON.parse(body) as { id?: string };
-          if (parsed.id) idCreated = parsed.id;
-        } catch { /* ignore */ }
+          parsed = JSON.parse(body) as { id?: string } | null;
+        } catch (err) {
+          if (!(err instanceof SyntaxError)) throw err;
+        }
+        if (parsed?.id) idCreated = parsed.id;
       }
       return { ok: res.ok, latencyMs: performance.now() - t0, idCreated };
     } else {

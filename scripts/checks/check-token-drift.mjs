@@ -117,7 +117,8 @@ for (const target of SCAN_PATHS) {
     let content;
     try {
       content = readFileSync(file, 'utf8');
-    } catch {
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
       continue;
     }
     const lines = content.split(/\r?\n/);

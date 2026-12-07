@@ -20,16 +20,12 @@ import { captureError, partitionLessons } from '../../src/domain/learn/autolearn
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { addWorkspace } from '../../src/surface/connectors/slack/workspaces.js';
 import { replaySlackDlqEntry } from '../../src/surface/connectors/slack/dlq.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { testInfra } from '../_helpers/infra.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // Built at runtime so no token-shaped literal lands in the repo.
 const GHP = 'ghp_' + 'x1Y2z3W4v5'.repeat(3) + 'Q6r7S8';

@@ -21,12 +21,13 @@ import {
   type StoredRelation,
 } from '../../src/store/rules/graph-delta.js';
 import { insertEntityRow, insertRelationRow } from '../../src/store/sqlite/graph/graph-writes.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { countMatching, peakRowsRead, recordStatementsAsync } from '../_helpers/count-statements.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { objectsAt } from '../_helpers/objects-at.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
+import { parseMemoryId, parseOptionalMemoryId } from '../../src/base/memory/memory-id.js';
 
 const T = 'default';
 const OTHER = 'acme';
@@ -95,7 +96,7 @@ function seedGraph(
     return insertEntityRow(db, tenant, {
       entityType: pick(r, ENTITY_TYPES),
       name: pick(r, NAMES),
-      memoryId: anchored && r() < 0.4 ? null : pick(r, memories),
+      memoryId: parseOptionalMemoryId(anchored && r() < 0.4 ? null : pick(r, memories)),
       sourceObject: anchored ? pick(r, objects) : undefined,
     }).id;
   });
@@ -103,7 +104,7 @@ function seedGraph(
     fromEntityId: pick(r, ids),
     toEntityId: pick(r, ids),
     relType: pick(r, REL_TYPES),
-    memoryId: r() < 0.5 ? null : pick(r, memories),
+    memoryId: r() < 0.5 ? null : parseMemoryId(pick(r, memories)),
     sourceObject: pick(r, objects),
   }));
   // Exact copies, so a key can hold two edges that both match the wanted one in full.

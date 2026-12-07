@@ -17,6 +17,7 @@ import {
   type HippoStore,
 } from '../../src/entry/store-kit.js';
 import { V1_ROWS } from '../_helpers/v1-route-rows.js';
+import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import {
   requestLine,
@@ -27,15 +28,20 @@ import {
   newKey,
   bearer,
 } from '../_helpers/other-store-server.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 describe('serve() under a store that is not hippo.db', () => {
   let root: string;
   let handle: ServerHandle;
   const valid = newKey();
+  const hook = newKey();
   const busy = newKey();
   const probe = newKey();
   const leaky = newKey();
-  const records = new Map([[valid.keyId, valid.record]]);
+  const records = new Map([
+    [valid.keyId, valid.record],
+    [hook.keyId, { ...hook.record, scopes: [HOOK_AUDIENCE] }],
+  ]);
   const blocked: Error[] = [];
   const lookups = new Map<string, number>();
   // Stands in for a store method that still opens hippo.db, so a store-ready route reaching it must answer 501.
@@ -115,6 +121,8 @@ describe('serve() under a store that is not hippo.db', () => {
     });
   });
 
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
+
   afterAll(async () => {
     await handle.stop();
     vi.unstubAllEnvs();
@@ -122,9 +130,9 @@ describe('serve() under a store that is not hippo.db', () => {
 
   it('answers 501 on the /v1 routes that need local files, and never runs the handler', async () => {
     const routes = localFileRoutes();
-    expect(routes).toEqual(['POST /v1/sleep']);
+    expect(routes).toEqual(['POST /v1/context/prompt', 'POST /v1/sleep']);
     for (const route of routes) {
-      const res = await post(route.split(' ')[1]!, valid);
+      const res = await post(route.split(' ')[1]!, route === 'POST /v1/context/prompt' ? hook : valid);
       expect({ route, status: res.status, body: await res.json() }).toEqual({
         route,
         status: 501,
@@ -344,6 +352,8 @@ describe('serve() under another store reads its folder as shared, though no conf
     root = makeRoot('other-store-shared', { init: false });
     handle = await serve({ hippoRoot: root, port: 0, store: stubStore(root, base) });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS');
 
   afterAll(async () => {
     await handle.stop();

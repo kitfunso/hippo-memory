@@ -1,8 +1,8 @@
 // consolidate() handed an integrator's store changes that store, never the folder a path form or the environment names.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import { consolidate, type SleepStore } from '../../src/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { openHippoDb, closeHippoDb, ftsRowCounts, type DatabaseSyncLike } from '../../src/db/index.js';
@@ -38,10 +38,6 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', path.join(base, 'global'));
   seedDrift(a);
   seedDrift(b);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('consolidate on an integrator store with the sleep groups', () => {

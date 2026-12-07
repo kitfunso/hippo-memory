@@ -7,6 +7,7 @@ import type { EmbeddingIndexState } from '../../embeddings/index-identity.js';
 import type { OriginFilter } from './types.js';
 import type { TenantId } from '../../util/tenant.js';
 import type { MethodEffects } from './effects.js';
+import type { MemoryId } from '../../memory/memory-id.js';
 
 export type { EmbeddingIndexState, RecallScopeFilter };
 
@@ -221,7 +222,7 @@ export interface IndexStepAnswers {
 }
 
 /** One memory's vector. */
-export type VectorRow = readonly [memoryId: string, vector: readonly number[]];
+export type VectorRow = readonly [memoryId: MemoryId, vector: readonly number[]];
 
 /** `particles` is null past the caller's limit, so a large store is summed a column at a time,
  * never loaded. */

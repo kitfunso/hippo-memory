@@ -3,12 +3,10 @@
 
 import { envActiveScope } from '../../base/util/env.js';
 import type { DeliveryRecorder } from '../../api/delivery/delivery-recorder.js';
-import { isSubagentPayload } from '../../base/util/hook-payload.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
 import { bookLedgerTurn, ledgerReachOf } from '../../api/ledger-db.js';
 import { readHookStdin } from './stdin.js';
-import { isJsonObject, isJsonString, type JsonValue } from '../../base/util/json.js';
 import * as api from '../../api/index.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../api/context/context.js';
 import { cliApiContext, cliHookRequest, type CliContext } from './api-context.js';
@@ -43,7 +41,6 @@ import {
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit, workingFolder } from './shared.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { continuityTexts } from './print.js';
 import { sessionEventJson, snapshotJson } from '../../api/continuity/continuity-json.js';
 import {
@@ -53,7 +50,8 @@ import {
   payloadCwdRoot,
   inPilotHoldout,
 } from './hook-runtime.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
+import { hookContextSession, type ContextSession } from '../../base/session/hook-session.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 type PrintContextOptions = Omit<RenderContextOptions, 'rec'>;
 
@@ -73,30 +71,6 @@ async function printContext({
   // No try/finally: a render throw keeps its own exit code and writes no event.
   await renderContext({ hippoRoot, tenantId, args, flags, stdinText, rec });
   await flushDeliveryRecorder(rec);
-}
-
-interface HookPayload {
-  readonly sessionId?: string;
-  readonly prompt?: string;
-}
-
-/** The hook payload's session id and raw prompt; a malformed or empty payload yields neither. */
-function readHookPayload(stdinText: string | undefined): HookPayload {
-  let sessionId: string | undefined;
-  let prompt: string | undefined;
-  if (stdinText && stdinText.trim() !== '') {
-    try {
-      const payload: JsonValue = JSON.parse(stdinText.trim());
-      const sid = isJsonObject(payload) ? payload['session_id'] : undefined;
-      const raw = isJsonObject(payload) ? payload['prompt'] : undefined;
-      if (isJsonString(sid) && sid.trim() !== '') sessionId = sid;
-      if (isJsonString(raw)) prompt = raw;
-    } catch (err) {
-      // Malformed/non-JSON stdin: fall through to the env fallback below.
-      log.debug(`context: hook payload is not JSON: ${errorMessage(err)}`, errorFields(err));
-    }
-  }
-  return { sessionId, prompt };
 }
 
 interface ContextGate {
@@ -236,25 +210,8 @@ async function renderContextView(view: ContextView, format: string, query: strin
   }
 }
 
-export interface ContextSession {
-  readonly currentSessionId: string | undefined;
-  readonly ledgerSessionId: string | undefined;
-  readonly payloadSessionId: string | undefined;
-  readonly prompt: string | undefined;
-}
-
 export function resolveContextSession(stdinText: string | undefined): ContextSession {
-  // The session id bounds the active-task-snapshot read: the stdin hook payload wins, then
-  // hostSessionId(); absent both, api.contextGet applies the pure freshness bound.
-  const payload = readHookPayload(stdinText);
-  let payloadSessionId = payload.sessionId;
-  const currentSessionId = payloadSessionId ?? hostSessionId();
-  // A sub-agent's payload and env both carry its parent's session id, so it books no session and
-  // never skips a block.
-  const subagent = isSubagentPayload(stdinText);
-  const ledgerSessionId = subagent ? undefined : currentSessionId;
-  if (subagent) payloadSessionId = undefined;
-  return { currentSessionId, ledgerSessionId, payloadSessionId, prompt: payload.prompt };
+  return hookContextSession(stdinText, hostSessionId());
 }
 
 interface ContextOptsInput {
@@ -387,7 +344,7 @@ export async function handleContext({
 }: CommandContext): Promise<void> {
   const { text: stdinText } = await readHookStdin();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
-  const storeRoot = boolFlag(flags, 'global') ? hippoHomeDir() : hookStoreRoot(root);
+  const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
   await cliHookRequest(() =>
     printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText }),
   );

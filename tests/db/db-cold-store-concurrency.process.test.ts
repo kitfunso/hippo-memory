@@ -9,15 +9,12 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { getCurrentSchemaVersion } from '../../src/db/index.js';
 import { waitFor } from '../_helpers/wait-for.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 
 let root: string;
 
 afterEach(() => {
-  try {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  } catch {
-    // best-effort cleanup only
-  }
+  removeDir(root);
 });
 
 // The race only exists across processes, so the workers import the build output.

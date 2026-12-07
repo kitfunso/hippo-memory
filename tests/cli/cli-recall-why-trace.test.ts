@@ -80,7 +80,6 @@ describe('recall --why rerankTrace', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     if (home) rmSync(home, { recursive: true, force: true });
   });
 

@@ -9,7 +9,7 @@ import {
   runSqliteHookRequest,
   runSqliteRequest,
 } from '../../src/store/sqlite/runtime/request-scope.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 const root = makeRoot('busy-port-error');

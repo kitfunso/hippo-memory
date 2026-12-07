@@ -86,7 +86,7 @@ function factsOf(v: readonly SqlValue[]): FactInputs {
   return factInputs(row);
 }
 
-function isSqlText(v: SqlValue): v is string {
+export function isSqlText(v: SqlValue): v is string {
   return typeof v === 'string';
 }
 
@@ -285,7 +285,6 @@ function tally(db: DatabaseSyncLike, { name, start, step, rules }: TallyOptions)
   });
 }
 
-/** Registers the dashboard's functions on `db`, each scoring strength by `rules`. */
 export function useDashboardFunctions(db: DatabaseSyncLike, rules: StoreModel): void {
   const fixed = { deterministic: true };
   const many = { deterministic: true, varargs: true };

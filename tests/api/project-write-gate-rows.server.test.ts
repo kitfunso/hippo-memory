@@ -540,18 +540,12 @@ describe('project write gate on outcome, when the request ends', () => {
     return { ctx: { ...apiCtx(root, 'default', member), signal: controller.signal, projectWriteGate }, asked };
   }
 
-  it('17b. a request that ends during one gate call starts no second call and no store write', async () => {
+  it.each([
+    ['17b. a request that ends during one gate call starts no second call and no store write', 'beta'],
+    ['17c. a request that ends during its last gate call starts no store write', 'alpha'],
+  ] as const)('%s', async (_title, secondProject) => {
     const root = makeRoot('project-write-gate-outcome-ends');
-    const ids = [rowIn(root, 'alpha'), rowIn(root, 'beta')];
-    const { ctx, asked: calls } = endsDuringTheFirstAsk(root);
-    await expect(outcome(ctx, ids, true)).rejects.toMatchObject({ name: 'AbortError' });
-    expect(calls).toEqual(['alpha']);
-    expect(ids.map((id) => readEntry(root, id)?.outcomePositive)).toEqual([0, 0]);
-  });
-
-  it('17c. a request that ends during its last gate call starts no store write', async () => {
-    const root = makeRoot('project-write-gate-outcome-ends');
-    const ids = [rowIn(root, 'alpha'), rowIn(root, 'alpha')];
+    const ids = [rowIn(root, 'alpha'), rowIn(root, secondProject)];
     const { ctx, asked: calls } = endsDuringTheFirstAsk(root);
     await expect(outcome(ctx, ids, true)).rejects.toMatchObject({ name: 'AbortError' });
     expect(calls).toEqual(['alpha']);
@@ -561,7 +555,6 @@ describe('project write gate on outcome, when the request ends', () => {
 
 describe('project write gate on hippo_outcome over /mcp, when the request ends', () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

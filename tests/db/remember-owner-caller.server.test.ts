@@ -5,6 +5,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { forAll, map, str } from '../_helpers/property.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 
 let root: string;
@@ -50,5 +51,15 @@ describe('POST /v1/memories owner', () => {
 
   it('accepts an admin naming any owner', async () => {
     expect((await post(admin, 'bob@corp.example')).status).toBe(200);
+  });
+
+  it('refuses a member naming any owner other than its own and writes nothing', async () => {
+    const ownerGen = map(str('abcdefghijklmnopqrstuvwxyz0123456789@._-', 1, 20), (s) =>
+      s === 'alice@corp.example' ? `${s}-x` : s,
+    );
+    await forAll(0x4601, 20, ownerGen, async (other) => {
+      expect((await post(member, other)).status).toBe(403);
+      expect(loadAllEntries(root, 'default')).toHaveLength(0);
+    });
   });
 });

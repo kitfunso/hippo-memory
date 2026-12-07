@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { realRerankers } from '../../src/infra/rerankers/index.js';
@@ -7,10 +7,6 @@ import { processHttp } from '../../src/infra/http.js';
 import type { RerankerFn } from '../../src/base/ports/reranker.js';
 
 const getReranker = realRerankers();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 // The stand-in fallback REVERSES its input, so a fallback is distinguishable
 // from both a Jev ordering and an identity ordering.

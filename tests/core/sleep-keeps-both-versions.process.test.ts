@@ -29,11 +29,10 @@ import { computeSalience } from '../../src/base/memory/salience.js';
 import { heldTexts, mergedText } from '../../src/base/util/same-text.js';
 import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { apiCtx, cwdProject } from '../_helpers/api-ctx.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
 import { writeEntry, loadAllEntries, readEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
@@ -65,7 +64,6 @@ function newRoot(): string {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 

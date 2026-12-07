@@ -39,10 +39,6 @@ import {
 
 import { clearAblationEnv, QUESTIONS, cleanupScratch, runPipeline } from './memory-value-fixtures.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 type GateOptions = {
   splitRegistered?: object;
   registeredResults?: object;

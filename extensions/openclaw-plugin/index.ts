@@ -205,7 +205,10 @@ function formatToolErrorMemory(toolName: string, error: string): string {
  * Remove stale hippo-memory.bak-* directories from the OpenClaw extensions folder.
  * These are left behind by plugin updates and cause duplicate plugin ID errors on boot.
  */
-function cleanupBackupPlugins(logger?: { info?: (...args: unknown[]) => void }): void {
+function cleanupBackupPlugins(logger: {
+  info?: (...args: unknown[]) => void;
+  warn?: (...args: unknown[]) => void;
+}): void {
   try {
     const extensionsDir = join(
       process.env.USERPROFILE || process.env.HOME || '',
@@ -217,11 +220,11 @@ function cleanupBackupPlugins(logger?: { info?: (...args: unknown[]) => void }):
       if (entry.startsWith('hippo-memory.bak')) {
         const fullPath = join(extensionsDir, entry);
         rmSync(fullPath, { recursive: true, force: true });
-        logger?.info?.(`[hippo] Removed stale backup: ${entry}`);
+        logger.info?.(`[hippo] Removed stale backup: ${entry}`);
       }
     }
-  } catch {
-    // Best-effort cleanup — don't break boot
+  } catch (err) {
+    logger.warn?.(`[hippo] Could not remove stale backups: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 

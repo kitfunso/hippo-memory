@@ -9,7 +9,7 @@ import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { generateId } from '../../src/base/memory/entry.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { serve, type ServerHandle } from '../../src/server.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { AuthResolver } from '../../src/surface/server/types.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
@@ -17,6 +17,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const ROW_TEXT = 'the vellichorn sluice gate sticks after a thaw';
 const SECRET_TEXT = 'service api key sk_vendor_deadbeef123456 for the ingest worker';
@@ -146,6 +147,8 @@ describe('promote on a shared store over HTTP', () => {
     // SAFETY: a 200 from the supersede route names the successor as newId.
     ids.next = (JSON.parse(sup.text) as { newId: string }).newId;
   });
+
+  restubBeforeEach('HIPPO_HOME', 'HIPPO_V1_RPS');
 
   afterAll(async () => {
     await handle?.stop();
@@ -289,6 +292,8 @@ describe('hippo promote in a shared folder', () => {
     ids.cli = seed('the alpha loading dock opens at six', 'alpha');
     ids.beta = seed('the beta loading dock opens at seven', 'beta');
   });
+
+  restubBeforeEach('HIPPO_HOME', 'HIPPO_TENANT', 'HIPPO_API_KEY');
 
   afterAll(async () => {
     process.chdir(savedCwd);

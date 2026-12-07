@@ -1,5 +1,5 @@
 // The digest row in a real store: one per session, echo sources, tombstones, sharing and consolidation.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import { loadConfig } from '../../src/host/config-file.js';
 import { adminActor, reject } from '../../src/api/index.js';
@@ -15,18 +15,15 @@ import { sessionDigestId, SESSION_DIGEST_TAG, isSessionDigestRow } from '../../s
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 pinClock();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const REPLY = 'Retry `upload()` with backoff because the storage token expires mid-transfer.';
 
@@ -105,7 +102,7 @@ describe('writing the digest row', () => {
   it('skips a digest whose text was rejected', async () => {
     await write('s1', scan(REPLY));
     await reject(apiCtx(hippoRoot, 'default', adminActor('test')), {
-      memoryId: sessionDigestId('default', 's1'),
+      memoryId: parseMemoryId(sessionDigestId('default', 's1')),
       reason: 'not useful',
     });
     expect(await write('s1', scan(REPLY))).toBe('digest: skip: it matches a rejected value');
@@ -115,7 +112,7 @@ describe('writing the digest row', () => {
   it('a reject blocks that text only, so a re-run with a new reply writes the row again', async () => {
     await write('s1', scan(REPLY));
     await reject(apiCtx(hippoRoot, 'default', adminActor('test')), {
-      memoryId: sessionDigestId('default', 's1'),
+      memoryId: parseMemoryId(sessionDigestId('default', 's1')),
       reason: 'not useful',
     });
     expect(await write('s1', scan('Pinned `retry()` to three attempts because the queue backs up.'))).toMatch(WROTE);

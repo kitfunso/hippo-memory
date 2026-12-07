@@ -5,8 +5,8 @@
  * unknown id, 404 for a leaf id, 400 on bad query params.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -14,18 +14,6 @@ import { serve, type ServerHandle } from '../../src/server.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 
 let home: string;
 let handle: ServerHandle;
@@ -37,7 +25,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  safeRmSync(home);
+  removeDir(home);
 });
 
 describe('GET /v1/recall/drill/:id', () => {

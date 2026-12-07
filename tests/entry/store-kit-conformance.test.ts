@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ConnectorEvent } from '../../src/base/ports/store.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
 import { DeliveryHeldError, runStoreConformance } from '../../src/entry/store-kit.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
 import { runPackagedConformance } from '../_helpers/store-conformance.js';

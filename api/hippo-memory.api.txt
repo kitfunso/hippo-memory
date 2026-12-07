@@ -115,6 +115,7 @@ entry/search.d.ts: temporalBoost re-export
 entry/session-text.d.ts: COMPACTION_ITEM_MAX_CHARS re-export
 entry/session-text.d.ts: COMPACTION_ITEM_ROW_CAP re-export
 entry/session-text.d.ts: FailureReport re-export
+entry/session-text.d.ts: GitHubItem re-export
 entry/session-text.d.ts: SeenBlock re-export
 entry/session-text.d.ts: SessionTurn re-export
 entry/session-text.d.ts: WORKING_STATE_CAPS re-export
@@ -164,7 +165,9 @@ entry/store-kit.d.ts: Application re-export
 entry/store-kit.d.ts: AppliedRejection re-export
 entry/store-kit.d.ts: Attribution re-export
 entry/store-kit.d.ts: AttributionReason re-export
+entry/store-kit.d.ts: AudienceKeyMint re-export
 entry/store-kit.d.ts: AuditEvent re-export
+entry/store-kit.d.ts: BetterSqliteReadHandle re-export
 entry/store-kit.d.ts: CallerItems re-export
 entry/store-kit.d.ts: CallerItemsSaved re-export
 entry/store-kit.d.ts: Card re-export
@@ -196,6 +199,7 @@ entry/store-kit.d.ts: DeliveryCandidateRecord re-export
 entry/store-kit.d.ts: DeliveryConfirmation re-export
 entry/store-kit.d.ts: DeliveryEventRecord re-export
 entry/store-kit.d.ts: DeliveryEvidence re-export
+entry/store-kit.d.ts: DeliveryEvidenceOptions re-export
 entry/store-kit.d.ts: DeliveryGap re-export
 entry/store-kit.d.ts: DeliveryHeldError re-export
 entry/store-kit.d.ts: DeliveryToolFailure re-export
@@ -469,6 +473,7 @@ index.d.ts: transferScore re-export
 server.d.ts: Actor re-export
 server.d.ts: AddonCall re-export
 server.d.ts: AddonRoute re-export
+server.d.ts: AuthCreateHookKeyOptions re-export
 server.d.ts: AuthCreateOptions re-export
 server.d.ts: AuthCreateResult re-export
 server.d.ts: AuthCreateSelfOptions re-export
@@ -523,6 +528,7 @@ server.d.ts: WorkingState re-export
 server.d.ts: admitProjectWrite re-export
 server.d.ts: assertGrantableScope re-export
 server.d.ts: authCreate function
+server.d.ts: authCreateHookKey function
 server.d.ts: authCreateSelf function
 server.d.ts: authRevoke function
 server.d.ts: bindSessionOwner re-export

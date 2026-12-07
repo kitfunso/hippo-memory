@@ -1,5 +1,5 @@
 // Pins each MCP tool's reply text on a seeded store, including the early-return and refusal lines, so the per-tool dispatch cannot drift.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleMcpRequest, type McpContext, type McpResponse } from '../../src/surface/mcp/server.js';
@@ -10,6 +10,7 @@ import { createCallerState } from '../../src/api/callers.js';
 import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { mcpContext } from '../_helpers/mcp-context.js';
+import { BadRequestError } from '../../src/base/errors/api-errors.js';
 
 const { sqliteStore } = sessionPerTest();
 
@@ -72,10 +73,6 @@ beforeEach(() => {
     config: loadConfig(root),
     infra: testInfra(),
   });
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe('MCP tool reply text', () => {
@@ -209,6 +206,12 @@ describe('MCP tool reply text', () => {
     expect(await settle('hippo_share', { id: 'mem_missing' })).toMatchInlineSnapshot(
       `"throws: memory not found: mem_missing"`,
     );
+  });
+
+  it('hippo_share answers an id of spaces as a 400 BadRequestError before it reads the store', async () => {
+    const refused = expect(call('hippo_share', { id: '   ' })).rejects;
+    await refused.toBeInstanceOf(BadRequestError);
+    await refused.toMatchObject({ status: 400, message: "empty memory id: '   '" });
   });
 
   it('hippo_peers reports no peers', async () => {

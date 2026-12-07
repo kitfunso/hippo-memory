@@ -8,7 +8,6 @@
  * the seed-linked-to-another-seed case).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rmSync } from 'node:fs';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -16,14 +15,8 @@ import { insertEntityAt, insertRelationAt } from '../_helpers/graph-seed.js';
 import { selectGraphSeeds, graphRankStream, type GraphSeed } from '../../src/domain/graph/stream.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 // makeRoot removes each folder after the file, once this session has closed its handles.
 const { writeEntry, sqliteStore } = sessionPerTest();
 
@@ -41,7 +34,7 @@ function mem(home: string, tenant: string, text: string): MemoryEntry {
   return m;
 }
 function ent(home: string, tenant: string, m: MemoryEntry, name: string): number {
-  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: m.id }).id;
+  return insertEntityAt(home, tenant, { entityType: 'decision', name, memoryId: parseMemoryId(m.id) }).id;
 }
 const seed = (index: number, strength = 1.0): GraphSeed => ({ index, strength });
 /** Like `mem`, but with an explicit envelope scope (v1.26.1 pool-only pinning case). */
@@ -94,7 +87,12 @@ describe('graphRankStream (real SQLite)', () => {
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
     ent(home, T, x, 'X');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
 
     const entries = [a, b, x];
     const out = await graphRankStream(entries, [seed(0)], { store: sqliteStore(home), tenantId: T });
@@ -108,8 +106,18 @@ describe('graphRankStream (real SQLite)', () => {
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
     const ec = ent(home, T, c, 'C');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
-    insertRelationAt(home, T, { fromEntityId: eb, toEntityId: ec, relType: 'supersedes', memoryId: b.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
+    insertRelationAt(home, T, {
+      fromEntityId: eb,
+      toEntityId: ec,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(b.id),
+    });
 
     const entries = [a, b, c];
     const out = await graphRankStream(entries, [seed(0)], { store: sqliteStore(home), tenantId: T, hops: 2 });
@@ -124,7 +132,12 @@ describe('graphRankStream (real SQLite)', () => {
     const ea = ent(home, T, a, 'A');
     for (const n of ns) {
       const en = ent(home, T, n, `N${n.id}`);
-      insertRelationAt(home, T, { fromEntityId: ea, toEntityId: en, relType: 'supersedes', memoryId: a.id });
+      insertRelationAt(home, T, {
+        fromEntityId: ea,
+        toEntityId: en,
+        relType: 'supersedes',
+        memoryId: parseMemoryId(a.id),
+      });
     }
     const entries = [a, ...ns];
     const out = await graphRankStream(entries, [seed(0)], { store: sqliteStore(home), tenantId: T, maxNeighbors: 2 });
@@ -138,8 +151,18 @@ describe('graphRankStream (real SQLite)', () => {
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
     const ec = ent(home, T, c, 'C');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: ec, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: ec,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
     const out = await graphRankStream([a, b, c], [seed(0)], { store: sqliteStore(home), tenantId: T });
     expect(out).toEqual([1, 2]); // b and c both 1-hop from a -> index asc
   });
@@ -156,7 +179,12 @@ describe('graphRankStream (real SQLite)', () => {
     const b = mem(home, T, 'bbb');
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
     // pool excludes b
     const entries = [a, mem(home, T, 'other in pool but no path')];
     expect(await graphRankStream(entries, [seed(0)], { store: sqliteStore(home), tenantId: T })).toEqual([]);
@@ -177,8 +205,18 @@ describe('graphRankStream (real SQLite)', () => {
     const ea = ent(home, T, a, 'A');
     const ePub = ent(home, T, pub, 'PUB');
     const ePriv = ent(home, T, priv, 'PRIV');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: ePub, relType: 'supersedes', memoryId: a.id });
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: ePriv, relType: 'supersedes', memoryId: a.id });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: ePub,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: ePriv,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    });
 
     // pool excludes priv (simulating the caller's own scope-filtered candidate pool).
     const entries = [a, pub];
@@ -194,8 +232,18 @@ describe('graphRankStream (real SQLite)', () => {
     const ea = ent(home, T, a, 'A');
     const eb = ent(home, T, b, 'B');
     const ec = ent(home, T, c, 'C');
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: eb, relType: 'supersedes', memoryId: a.id }); // a-b (both seeds)
-    insertRelationAt(home, T, { fromEntityId: ea, toEntityId: ec, relType: 'supersedes', memoryId: a.id }); // a-c (c not a seed)
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: eb,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    }); // a-b (both seeds)
+    insertRelationAt(home, T, {
+      fromEntityId: ea,
+      toEntityId: ec,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(a.id),
+    }); // a-c (c not a seed)
     const out = await graphRankStream([a, b, c], [seed(0), seed(1, 0.5)], { store: sqliteStore(home), tenantId: T });
     expect(out).toEqual([2]); // only c; seeds 0 and 1 excluded
   });
@@ -221,19 +269,19 @@ describe('graphRankStream (real SQLite)', () => {
       fromEntityId: eStrong,
       toEntityId: eShared,
       relType: 'supersedes',
-      memoryId: seedStrong.id,
+      memoryId: parseMemoryId(seedStrong.id),
     });
     insertRelationAt(home, T, {
       fromEntityId: eWeak,
       toEntityId: eShared,
       relType: 'supersedes',
-      memoryId: seedWeak.id,
+      memoryId: parseMemoryId(seedWeak.id),
     });
     insertRelationAt(home, T, {
       fromEntityId: eWeak,
       toEntityId: eWeakOnly,
       relType: 'supersedes',
-      memoryId: seedWeak.id,
+      memoryId: parseMemoryId(seedWeak.id),
     });
 
     const entries = [seedStrong, seedWeak, nWeakOnly, filler, nShared];
@@ -243,21 +291,22 @@ describe('graphRankStream (real SQLite)', () => {
 
   it('expands across the global store (a global seed reaches a global neighbour)', async () => {
     const glob = makeRoot('graphstream');
-    try {
-      const g = mem(glob, T, 'global seed');
-      const gn = mem(glob, T, 'global neighbour');
-      const eg = ent(glob, T, g, 'G');
-      const egn = ent(glob, T, gn, 'GN');
-      insertRelationAt(glob, T, { fromEntityId: eg, toEntityId: egn, relType: 'supersedes', memoryId: g.id });
-      const entries = [g, gn]; // pool = the two global memories
-      const out = await graphRankStream(entries, [seed(0)], {
-        store: sqliteStore(home),
-        tenantId: T,
-        global: sqliteStore(glob),
-      });
-      expect(out).toEqual([1]); // gn reached via the global graph
-    } finally {
-      safeRmSync(glob);
-    }
+    const g = mem(glob, T, 'global seed');
+    const gn = mem(glob, T, 'global neighbour');
+    const eg = ent(glob, T, g, 'G');
+    const egn = ent(glob, T, gn, 'GN');
+    insertRelationAt(glob, T, {
+      fromEntityId: eg,
+      toEntityId: egn,
+      relType: 'supersedes',
+      memoryId: parseMemoryId(g.id),
+    });
+    const entries = [g, gn];
+    const out = await graphRankStream(entries, [seed(0)], {
+      store: sqliteStore(home),
+      tenantId: T,
+      global: sqliteStore(glob),
+    });
+    expect(out).toEqual([1]);
   });
 });

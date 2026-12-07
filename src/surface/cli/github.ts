@@ -50,6 +50,7 @@ import {
 } from './github-auth.js';
 import { CliExit } from './exit.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 /** Map a parsed envelope + eventName header to an IngestEvent; null for unknown event types or
  * shapes failing the type guards. */
@@ -204,9 +205,9 @@ async function replayPush(
   payload: GitHubPushEvent,
   deliveryId: string,
   site: GitHubSite,
-): Promise<{ memoryId: string | null }> {
+): Promise<{ memoryId: MemoryId | null }> {
   const { memoryIds } = await ingestPushLessons(ctx, payload, { site, deliveryId });
-  return { memoryId: memoryIds[0] ?? null };
+  return { memoryId: parseOptionalMemoryId(memoryIds[0] ?? null) };
 }
 
 function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<number>): IngestHook {
@@ -236,7 +237,7 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
         eventName: event.eventName,
         ownsBareRefs,
       });
-      return { memoryId: r.archivedCount > 0 ? 'archived' : null };
+      return r.archivedCount > 0 ? { status: 'archived', memoryId: null } : { memoryId: null };
     }
     const r = await ingestEvent(innerCtx, {
       event,
@@ -248,7 +249,7 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
         ? trustedUserIds
         : NO_TRUSTED_USER_IDS,
     });
-    return { memoryId: r.memoryId };
+    return { memoryId: parseOptionalMemoryId(r.memoryId) };
   };
 }
 

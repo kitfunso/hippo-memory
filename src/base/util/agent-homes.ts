@@ -24,7 +24,7 @@ export interface Machine {
   /** The folder the process runs in, whose path segments boost a recall; absent, no path boost. */
   readonly cwd?: string;
   /** The project a folder belongs to, as src/host walks its markers. */
-  readonly projectIdentity: (dir: string) => ProjectIdentity;
+  readonly projectIdentity: (dir: string, storeDir?: string) => ProjectIdentity;
   /** hippo's global store folder, read when asked so a changed HIPPO_HOME shows. */
   readonly globalRoot: () => string;
   /** Whether a folder is the global store's, links and case resolved as the disk has them. */

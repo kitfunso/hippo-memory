@@ -137,7 +137,9 @@ function mkTmp() {
 function rmTmp(dir) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
-  } catch {}
+  } catch (err) {
+    console.error(`run-model-profile-bench: could not remove ${dir} (${err.message}).`);
+  }
 }
 
 const HIPPO_BIN = process.platform === 'win32' ? 'hippo.cmd' : 'hippo';
@@ -180,11 +182,7 @@ function setupHippoStore(tmpDir, memories) {
   // HIPPO_HOME. This way local (.hippo under cwd) and global (HIPPO_HOME)
   // both resolve inside tmpDir, preventing leakage from the user's real
   // stores.
-  try {
-    hippoCall(['init', '--no-hooks', '--no-schedule', '--no-learn'], { HIPPO_HOME: tmpDir }, undefined, tmpDir);
-  } catch {
-    // Non-fatal: init may warn if already exists.
-  }
+  hippoCall(['init', '--no-hooks', '--no-schedule', '--no-learn'], { HIPPO_HOME: tmpDir }, undefined, tmpDir);
   for (const m of memories) {
     const args = ['remember', m.content];
     if (m.pinned) args.push('--pin');

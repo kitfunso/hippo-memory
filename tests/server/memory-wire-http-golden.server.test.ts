@@ -21,7 +21,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await handle.stop();
-  vi.unstubAllEnvs();
 });
 
 describe('HTTP memory wire golden', () => {

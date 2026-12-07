@@ -6,11 +6,7 @@ import * as path from 'node:path';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { loadConfig } from '../../src/host/config-file.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { handlesOf } from '../_helpers/env-global-opens.js';
 
 function writeConfig(hippoRoot: string, model: string): void {
   fs.writeFileSync(path.join(hippoRoot, 'config.json'), JSON.stringify({ embeddings: { model } }, null, 2), 'utf8');

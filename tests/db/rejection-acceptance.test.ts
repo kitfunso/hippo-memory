@@ -16,7 +16,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,12 +43,9 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 pinClock();
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function ctx(hippoRoot: string, tenantId: string = 'default'): FullContext {
   return apiCtx(hippoRoot, tenantId, { subject: 'cli', role: 'admin' });
@@ -62,7 +59,7 @@ describe('case 1: acceptance (roadmap-verbatim)', () => {
     const xContent = 'use bearer tokens for outbound api calls';
     const x = createMemory(xContent, { layer: Layer.Episodic });
     writeEntry(home, x);
-    await api.reject(ctx(home), { memoryId: x.id, reason: 'no longer approved for outbound calls' });
+    await api.reject(ctx(home), { memoryId: parseMemoryId(x.id), reason: 'no longer approved for outbound calls' });
     expect(readEntry(home, x.id)).toBeNull();
 
     // A transcript re-asserting X among 3 extractable decision items.
@@ -203,7 +200,7 @@ describe('case 4: legacy-mirror resurrection pin', () => {
     expect(existsSync(mirrorPath)).toBe(true);
     const mirrorSnapshot = readFileSync(mirrorPath, 'utf8');
 
-    await api.reject(ctx(home), { memoryId: rawEntry.id, reason: 'raw content rejected' });
+    await api.reject(ctx(home), { memoryId: parseMemoryId(rawEntry.id), reason: 'raw content rejected' });
     expect(readEntry(home, rawEntry.id)).toBeNull();
     // Post-commit purge removed the mirror (reuses the api.rawArchive pattern).
     expect(existsSync(mirrorPath)).toBe(false);
@@ -329,7 +326,7 @@ describe('case 6: reject removes a value from recall, permanently', () => {
     const before = await api.retrieve(ctx(home), { query: 'zynthkey', window: { limit: 5 } });
     expect(before.results.some((r) => r.id === remembered.id)).toBe(true);
 
-    await api.reject(ctx(home), { memoryId: remembered.id, reason: 'staging creds process changed' });
+    await api.reject(ctx(home), { memoryId: parseMemoryId(remembered.id), reason: 'staging creds process changed' });
 
     const afterReject = await api.retrieve(ctx(home), { query: 'zynthkey', window: { limit: 5 } });
     expect(afterReject.results.some((r) => r.content === wContent)).toBe(false);
@@ -543,7 +540,7 @@ describe('auto-promoted trace tombstone check', () => {
     const traceBefore = loadEveryTenantEntries(home).find((e) => e.layer === Layer.Trace);
     expect(traceBefore?.layer).toBe(Layer.Trace);
 
-    await api.reject(ctx(home), { memoryId: traceBefore!.id, reason: 'trace content was wrong' });
+    await api.reject(ctx(home), { memoryId: parseMemoryId(traceBefore!.id), reason: 'trace content was wrong' });
     expect(readEntry(home, traceBefore!.id)).toBeNull();
 
     const errorSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);

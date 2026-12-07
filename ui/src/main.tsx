@@ -8,5 +8,6 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./tokens.css";
 import "./views/Health/health.css";
+import "./views/Lessons/lessons.css";
 
 createRoot(document.getElementById("root")!).render(<App />);

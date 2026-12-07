@@ -9,8 +9,9 @@ import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const TENANT = 'acme';
 const roots: string[] = [];
@@ -39,7 +40,9 @@ describe('reads through a served store', () => {
     });
     writeEntry(plain, onlyInFolder);
     const ctx = { ...ctxAt(plain), store: portOnlyStore(served, ['rejections']) };
-    await expect(reject(ctx, { memoryId: onlyInFolder.id, reason: 'wrong' })).rejects.toThrow(NotFoundError);
+    await expect(reject(ctx, { memoryId: parseMemoryId(onlyInFolder.id), reason: 'wrong' })).rejects.toThrow(
+      NotFoundError,
+    );
     expect(readEntry(plain, onlyInFolder.id, TENANT)).not.toBeNull();
     expect(await listRejectionsForTenant(sqliteStore(plain), TENANT)).toEqual([]);
   });

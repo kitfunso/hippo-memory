@@ -73,10 +73,18 @@ jobs:
         run: npm run check:deps
       - name: No new src line over 120 characters
         run: node scripts/checks/check-long-lines.mjs
+      - name: Unchecked index reads in src may fall per file but never rise
+        run: node scripts/checks/check-index-access.mjs
       - name: Every promise call in src awaited or handled
         run: node scripts/checks/check-floating-promises.mjs
+      - name: Every switch on a closed union in src names each member and ends any default in assertNever
+        run: node scripts/checks/check-switch-exhaustive.mjs
       - name: Every SQLite row cast in src proven by its SELECT
         run: node scripts/checks/check-row-casts.mjs
+      - name: No cast, type predicate or type argument in src makes a MemoryId
+        run: node scripts/checks/check-brand-casts.mjs
+      - name: Every store write in src that can drop history has an event or a reason
+        run: node scripts/checks/check-update-reasons.mjs
       - name: Every api write call in src and tests awaited or returned
         run: node scripts/checks/check-floating-api.mjs
       - name: Store port methods take data and require a tenant
@@ -91,11 +99,15 @@ jobs:
       # A stub made once under an afterEach unstub is gone after the first test, and a misnamed test gets the wrong timeout.
       - name: Test env stubs and test file names
         run: node scripts/checks/check-test-env.mjs
+      - name: Every proved plant patch applies to this tree
+        run: node scripts/defects/replay.mjs --check-patches
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs
       - run: node scripts/checks/check-agent-inventory.mjs
       - run: node website/scripts/check-readme-sync.mjs
       - run: node scripts/checks/check-readme-npm-window.mjs
+      - name: Legacy dark-observatory hex codes stay in the token sources
+        run: node scripts/checks/check-token-drift.mjs
       - run: npm run build
       # A module move breaks a script's dist/ import here, not only in the one shard or eval that runs the script.
       - name: Every listed invariant in scope has a catalogue row
@@ -107,6 +119,8 @@ jobs:
         run: node scripts/checks/check-hook-block-hashes.mjs
       # The committed API report must match the built declarations.
       - run: npm run check:dts
+      - name: No export of a published entry holds MemoryId
+        run: node scripts/checks/check-public-brands.mjs
       # Tests are type-checked so a wrong-shaped call cannot pass.
       - run: npm run typecheck:tests
       - run: node scripts/checks/check-openclaw-dist.mjs
@@ -139,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -154,7 +168,7 @@ jobs:
         run: |
           started=$SECONDS
           status=0
-          npx vitest run --shard=${{ matrix.shard }}/4 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 || status=$?
+          npx vitest run --shard=${{ matrix.shard }}/8 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 || status=$?
           mkdir -p .vitest/shard-time
           echo "{\"shard\":${{ matrix.shard }},\"seconds\":$((SECONDS - started))}" > .vitest/shard-time/shard-${{ matrix.shard }}.json
           exit $status
@@ -199,12 +213,12 @@ jobs:
           pattern: shard-time-*
           path: .vitest/shard-time
           merge-multiple: true
-      - name: Every shard reported, and how evenly they ran
-        run: node scripts/ci/check-shards.mjs 4
+      - name: Every shard reported
+        run: node scripts/ci/check-shards.mjs 8
       - name: Merged coverage gate
         run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
         env:
-          TIMINGS_SHARDS: '4'
+          TIMINGS_SHARDS: '8'
       - name: Upload coverage summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -221,6 +235,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+      - name: List the test files the shards share
+        run: npx vitest list --filesOnly --json > .vitest/test-files.json
+      - name: Every test file timed, and the predicted split within 1.15 of the mean
+        run: node scripts/ci/check-timings.mjs 8
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so
   # the full-history checkout it needs for the merge base does not slow the test job.
@@ -274,31 +292,12 @@ jobs:
         env:
           HIPPO_TEST_STORE: port-only
 
-  paths:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      retrieval: ${{ steps.retrieval.outputs.retrieval }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - id: retrieval
-        run: node scripts/ci/retrieval-paths.mjs
-
   # Tier-1 micro-eval (benchmarks/micro). Its ranking fixtures are calibrated
   # with the local embedding backend present, so this job installs it without
   # touching package.json and caches the ~175 MB of model weights. Kept apart
   # from `test` so that job stays zero-dep and its timing unchanged. See
   # docs/plans/2026-09-05-micro-eval-red-fixtures.md.
   micro-eval:
-    needs: paths
-    if: github.event_name != 'pull_request' || needs.paths.outputs.retrieval == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -478,3 +477,39 @@ jobs:
         env:
           PYTHONPATH: ${{ runner.temp }}/hermes
           HIPPO_BIN: ${{ github.workspace }}/bin/hippo.js
+
+  ci-ok:
+    if: always()
+    needs: [checks, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    strategy:
+      matrix:
+        event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Pick the gate commit, the base commit only on a PR into exactly master
+        id: gate
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then ref="$GITHUB_SHA"
+          elif [ "$BASE_REF" = master ] && [ -n "$BASE_SHA" ]; then ref="$BASE_SHA"
+          else ref=refs/heads/master; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Check out the gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.gate.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: node scripts/ci/ci-gate.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_EVENT: ${{ matrix.event }}

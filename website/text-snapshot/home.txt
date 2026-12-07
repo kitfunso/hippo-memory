@@ -131,8 +131,8 @@ Any MCP clienthippo mcp, N tools
 N Memory is infrastructure you own
 Your agents' memory belongs in a file you can read, diff and delete, whichever agent you use next year.
 TodayA team server that shares one store over MCP, with API keys, roles, an audit log, and Slack and GitHub connectors.
-PlannedA commercial edition with SSO, SCIM, SIEM export, hosting and an SLA.
-There's no team result yet, so open an issue for a holdout pilot.Enterprise &rarr;
+For teamsSingle sign-on, SCIM, SIEM export and an admin view, on your own servers. From £N a developer a month.
+Measure it on your own work with a N-day pilot.Plans and prices &rarr;
 .hippo/episodic/mem_NcNeNaNdNbNmd
 @@ markdown mirror @@ - new endpoints go under /vN + API vN is deprecated, + new endpoints go under /vN + supersedes: mem_NfNbNcNeNaN
 See what your agents remember

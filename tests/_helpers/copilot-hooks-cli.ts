@@ -10,6 +10,7 @@ import { runInProcess } from './run-in-process.js';
 import { runCliAs } from './run-cli-as.js';
 import { hippoRun } from './spawn-hippo.js';
 import { waitFor } from './wait-for.js';
+import { removeDirOfWorker } from './remove-dir.js';
 import { copilotScratch, type CopilotScratch } from './copilot-hooks.js';
 import { initTestStore } from './store-template.js';
 
@@ -118,9 +119,5 @@ export function useCopilotScratch() {
 }
 
 export function removeScratch() {
-  try {
-    fs.rmSync(s.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  } catch {
-    // The detached session-end worker can still hold a Windows lock; a leftover scratch dir is harmless.
-  }
+  removeDirOfWorker(s.dir);
 }

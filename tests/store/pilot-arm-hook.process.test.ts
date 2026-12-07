@@ -12,6 +12,15 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, saveActiveTaskSnapshot } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { copyTree } from '../_helpers/copy-tree.js';
+import type { Overrides } from '../_helpers/factory-overrides.js';
+import type { SnapshotInput } from '../../src/entry/store-kit.js';
+
+const snapshotInput = <O extends Partial<SnapshotInput>>(o?: Overrides<SnapshotInput, O>): SnapshotInput => ({
+  task: 'ship',
+  summary: 'half done',
+  nextStep: 'run tests',
+  ...o,
+});
 
 const HIPPO_JS = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
 const HOOK_ARGS = ['context', '--pinned-only', '--include-recent', '5', '--format', 'additional-context'];
@@ -70,12 +79,7 @@ async function run(
 }
 
 function snapshotFor(sessionId: string): void {
-  saveActiveTaskSnapshot(store(proj), 'default', {
-    task: 'ship',
-    summary: 'half done',
-    nextStep: 'run tests',
-    sessionId: sessionId,
-  });
+  saveActiveTaskSnapshot(store(proj), 'default', snapshotInput({ sessionId: sessionId }));
 }
 
 const prompt = (sessionId: string, extra: Partial<Payload> = {}): Payload => ({
@@ -270,12 +274,7 @@ describe('the per-prompt hook', () => {
     fs.mkdirSync(globalRoot, { recursive: true });
     initTestStore(globalRoot);
     setRate(10000, globalRoot);
-    saveActiveTaskSnapshot(globalRoot, 'default', {
-      task: 'ship',
-      summary: 'half done',
-      nextStep: 'run tests',
-      sessionId: 'gs1',
-    });
+    saveActiveTaskSnapshot(globalRoot, 'default', snapshotInput({ sessionId: 'gs1' }));
     await run(HOOK_ARGS, prompt('gs1'), bare);
     expect(arms(globalRoot).map((a) => a.block_hash)).toEqual(['holdout']);
     expect((await run(['compact-resume'], { session_id: 'gs1', source: 'compact' }, bare)).stdout).toBe('');
@@ -284,12 +283,7 @@ describe('the per-prompt hook', () => {
 
 describe('compact-resume', () => {
   const snapshot = (sessionId: string): void => {
-    saveActiveTaskSnapshot(store(proj), 'default', {
-      task: 'ship',
-      summary: 'half done',
-      nextStep: 'run tests',
-      sessionId: sessionId,
-    });
+    saveActiveTaskSnapshot(store(proj), 'default', snapshotInput({ sessionId: sessionId }));
   };
 
   it('prints nothing for a holdout session with a fresh snapshot and books no row', async () => {

@@ -19,6 +19,7 @@ import { isSuperseded } from '../../base/memory/liveness.js';
 
 export interface DetectChurnStaleOptions {
   tenantId: string;
+  now: number;
   /** The project id; rows under it or legacyName are checked. */
   projectName: string;
   /** The folder name older rows carry, and the repo folder a memory's paths may start with. */
@@ -167,7 +168,6 @@ async function readChurnAnchors(
   tenantId: string,
   candidates: readonly ChurnCandidate[],
 ) {
-  const firstReadAt = Date.now();
   // A confirmation older than the oldest candidate cannot move any anchor, so the read starts
   // there.
   const oldestCreated = candidates.reduce(
@@ -186,7 +186,7 @@ async function readChurnAnchors(
       ? new Date(confirmedMs).toISOString()
       : new Date(entry.created).toISOString();
   };
-  return { confirmedAt, firstReadAt, anchorOf };
+  return { confirmedAt, anchorOf };
 }
 
 async function readChurnCandidates(
@@ -236,7 +236,7 @@ export async function detectChurnStale(
   if (candidates.length === 0) return emptyChurnResult(dryRun, skippedPinned);
 
   const anchors = await readChurnAnchors(learning, opts.tenantId, candidates);
-  const { confirmedAt, firstReadAt, anchorOf } = anchors;
+  const { confirmedAt, anchorOf } = anchors;
 
   const needs = churnNeeds(candidates);
   if (!needs.paths && !needs.symbols && !needs.scripts) {
@@ -253,7 +253,8 @@ export async function detectChurnStale(
     const toTag = recordChurnEvidence(git, candidates, anchorOf, result);
 
     if (!dryRun && toTag.length > 0) {
-      await tagChurnStale({ learning, tenantId: opts.tenantId, toTag, confirmedAt, firstReadAt });
+      const { tenantId, now: firstReadAt } = opts;
+      await tagChurnStale({ learning, tenantId, toTag, confirmedAt, firstReadAt });
     }
   } catch (err) {
     if (err instanceof GitReadError) return emptyChurnResult(dryRun, skippedPinned, err.message);

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stampOriginProjectForImport } from '../../src/store/sqlite/entries/entry-row.js';
 import { createHost } from '../../src/host/host.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { getGlobalRoot } from '../../src/host/global-store.js';
 import { shareMemory } from '../../src/domain/sharing/share.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
@@ -23,7 +24,7 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { originFromSource } from '../../src/host/project-identity.js';
 import { projectNameRepairOnce } from '../../src/api/objects/projects.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
-import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteReach, sqliteStore } from '../_helpers/env-global-opens.js';
 import { saveCompaction } from '../../src/surface/capture/compaction-record.js';
 import { COMPACTION_MEMORY_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -41,11 +42,7 @@ import {
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-import { both, forAll, pick } from '../_helpers/property.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let tmp: string;
 
@@ -121,10 +118,10 @@ describe('shared store origin stamp', () => {
   it('the import stamp gives NULL with no source evidence and keeps the source evidence', () => {
     for (const { store } of layouts(true)) {
       expect(
-        stampOriginProjectForImport(createHost(), store, createMemory('an imported row')).originProject,
+        stampOriginProjectForImport(createHost(hippoHomeDir()), store, createMemory('an imported row')).originProject,
       ).toBeNull();
       const shared = createMemory('an imported shared row', { source: 'shared:proj:2026-01-01T00:00:00Z' });
-      expect(stampOriginProjectForImport(createHost(), store, shared).originProject).toBe('proj');
+      expect(stampOriginProjectForImport(createHost(hippoHomeDir()), store, shared).originProject).toBe('proj');
     }
   });
 
@@ -276,15 +273,15 @@ describe('a shared store and the operator global store', () => {
         return [flag, root] as const;
       }),
     );
-    await forAll(0x1340, 20, both(pick(flags), pick(flags)), ([config, transport]) => {
+    for (const [config, transport] of flags.flatMap((c) => flags.map((t) => [c, t] as const))) {
       const hippoRoot = stores.get(config)!;
       const reach = sqliteReach({ hippoRoot, store: sqliteStore(hippoRoot), shared: transport });
       const shared = config === true || transport === true;
-      expect({ globalTarget: reach.globalTarget !== undefined, shared: reach.shared }).toEqual({
-        globalTarget: !shared,
-        shared,
-      });
-    });
+      expect(
+        { globalTarget: reach.globalTarget !== undefined, shared: reach.shared },
+        `config ${config}, transport ${transport}`,
+      ).toEqual({ globalTarget: !shared, shared });
+    }
   });
 
   it.each([
@@ -322,7 +319,7 @@ describe('a shared store and the operator global store', () => {
       [
         'share',
         async () => {
-          await shareToGlobal(ctx, row.id, { force: true });
+          await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
         },
       ],
       [

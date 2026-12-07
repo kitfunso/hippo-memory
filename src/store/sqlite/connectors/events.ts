@@ -20,6 +20,8 @@ import {
 } from './github.js';
 import { markSlackEventSeen, slackEventMemory, slackEventRecord, slackEventSeen } from './slack.js';
 import { holdOrRefuse } from './replay.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
+import { storedMemoryId } from '../runtime/stored-memory-id.js';
 
 // The tenant filter keeps one tenant's deletion from reaching another's row under the same ref.
 const RAW_ROWS = `SELECT id FROM memories WHERE artifact_ref IN (?, ?) AND tenant_id = ? AND kind = 'raw'`;
@@ -35,7 +37,7 @@ function eventSeen(db: DatabaseSyncLike, event: ConnectorEvent): boolean {
 export function logEvent(
   db: DatabaseSyncLike,
   event: ConnectorEvent,
-  memoryId: string | null,
+  memoryId: MemoryId | null,
 ): boolean {
   if (event.connector === 'slack') return markSlackEventSeen(db, event.eventId, memoryId);
   const { idempotencyKey, deliveryId, eventName } = event;
@@ -79,13 +81,14 @@ function markOnce(
     deleted.tenantId,
   ) as Array<{ id: string }>;
   const ids = rows.map((r) => r.id);
-  if (ids.length === 0) {
+  const firstId = ids[0];
+  if (firstId === undefined) {
     logEvent(db, event, null);
     return { duplicate: false, archived: 0 };
   }
   withWriteScope(db, 'artifact_delete', () => {
     archiveRawMemories(db, ids, { reason: deleted.reason, who: deleted.actor });
-    logEvent(db, event, ids[0]!);
+    logEvent(db, event, storedMemoryId({ table: 'memories', id: firstId, column: 'id' }, firstId));
   });
   return { duplicate: false, archived: ids.length };
 }

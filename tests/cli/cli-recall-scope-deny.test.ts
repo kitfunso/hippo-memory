@@ -15,7 +15,7 @@
  * seeded against the same SQLite.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { listRecallEntriesInFolder } from '../../src/store/sqlite/fixtures.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -62,10 +62,6 @@ describe('cli recall scope default-deny', () => {
     await hippo(home, 'remember', PRIV_SLACK, '--scope', 'slack:private:C1');
     await hippo(home, 'remember', PRIV_GITHUB, '--scope', 'github:private:owner/repo');
     await hippo(home, 'remember', LEGACY, '--scope', 'unknown:legacy');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('no-scope recall denies private and quarantine rows', async () => {

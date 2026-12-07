@@ -1,0 +1,33 @@
+diff --git a/src/store/sqlite/runtime/status-transitions.ts b/src/store/sqlite/runtime/status-transitions.ts
+index af0d17053..d4487651b 100644
+--- a/src/store/sqlite/runtime/status-transitions.ts
++++ b/src/store/sqlite/runtime/status-transitions.ts
+@@ -125,7 +125,6 @@ export function badStatusTarget(name: TransitionName, to: string): Error {
+ function applyMove(db: DatabaseSyncLike, name: TransitionName, move: LooseMove): number {
+   const spec: Spec = TRANSITIONS[name];
+   const { to, ids, tenantId, set = {} } = move;
+-  if (!spec.to.includes(to)) throw badStatusTarget(name, to);
+   if (ids.length === 0) return 0;
+   const params = [
+     to,
+diff --git a/src/store/sqlite/sessions/sessions.ts b/src/store/sqlite/sessions/sessions.ts
+index cb9b7d948..d98299bb3 100644
+--- a/src/store/sqlite/sessions/sessions.ts
++++ b/src/store/sqlite/sessions/sessions.ts
+@@ -69,7 +69,7 @@ function clearActiveTaskSnapshot(
+   const { hippoRoot } = files;
+   assertTenantId('clearActiveTaskSnapshot', tenantId);
+   assertKeyedOnSharedStore('clearActiveTaskSnapshot', files, undefined);
+-  const to = requireSnapshotCloseStatus(clearedStatus);
++  const to = clearedStatus as ReturnType<typeof requireSnapshotCloseStatus>;
+   const now = handleStamp(db);
+   // The read and the move share one write scope, so a second clear finds no active row.
+   const closed = withWriteScope(db, 'clear_snapshot', () => {
+@@ -102,7 +102,6 @@ function closeTaskSnapshotsForSession(
+   key: ContinuityKey | null | undefined,
+ ): number {
+   assertTenantId('closeTaskSnapshotsForSession', tenantId);
+-  requireSnapshotCloseStatus(status);
+   if (key) continuityStamp(key);
+   // a partial key is a caller bug, so fail loud rather than close nothing
+   const owned = key ? continuityWhere(key) : null;

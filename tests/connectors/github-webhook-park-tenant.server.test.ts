@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { listDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq, replayGithubDlqEntry } from '../../src/surface/connectors/github/dlq.js';
 import type { ConnectorContext } from '../../src/surface/connectors/ingest.js';
@@ -10,10 +10,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { SECRET, defaultHeaders, issueBody, postWebhook, sign } from '../_helpers/github-webhook-route.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
 
 describe('POST /v1/connectors/github/events parks in the tenant the delivery routes to', () => {
   let root: string;
@@ -89,9 +86,9 @@ describe('POST /v1/connectors/github/events parks in the tenant the delivery rou
     expect(await rows('host-tenant')).toEqual([]);
 
     const seen: string[] = [];
-    const ingestHook = async (ctx: ConnectorContext): Promise<{ memoryId: string }> => {
+    const ingestHook = async (ctx: ConnectorContext): Promise<{ memoryId: MemoryId }> => {
       seen.push(ctx.tenantId);
-      return { memoryId: 'm1' };
+      return { memoryId: parseMemoryId('m1') };
     };
     const id = row?.id ?? -1;
     expect(await replayGithubDlqEntry(apiCtx(root, 'host-tenant'), id, { ingestHook })).toMatchObject({

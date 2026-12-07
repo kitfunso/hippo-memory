@@ -1,5 +1,5 @@
 /** Failure log (ROADMAP CD13): every failed tool call is logged as hashes with its session; repeats across sessions count. */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { openHippoDb, type DatabaseSyncLike, closeHippoDb } from '../../src/db/index.js';
@@ -7,13 +7,16 @@ import { summarizeFailures } from '../../src/store/sqlite/capture/failure-log.js
 import { failuresPerSession } from '../../src/base/records/failure-repeats.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { failureSignature, lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
+import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { insertRejectedValue } from '../../src/store/sqlite/review/rejection.js';
 import { normalizeValueForRejection, rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import { RejectedValueError } from '../../src/base/errors/api-errors.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
+import { runCliCommand } from '../../src/surface/cli/cli-runtime.js';
+import { handleFailures } from '../../src/surface/cli/status.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import type { FailureOutcome } from '../../src/base/ports/store/rejections.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
@@ -361,5 +364,22 @@ describe('hippo failures', () => {
     expect(await run(['failures'], '', bare)).toContain(
       'Repeats: 0 of 1 errors first happened in another session. 1 more had no session id.',
     );
+  });
+
+  it('--global reads the global store the command started with, after HIPPO_HOME changes', async () => {
+    const started = makeRoot('failures-global-started');
+    const moved = join(makeRoot('failures-global-moved', { init: false }), 'missing');
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.stubEnv('HIPPO_HOME', started);
+    const report = runCliCommand(async () => {
+      vi.stubEnv('HIPPO_HOME', moved);
+      await handleFailures({ hippoRoot: moved, tenantId: 'default', args: [], flags: { global: true, json: true } });
+    });
+    try {
+      await expect(report).resolves.toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    }
   });
 });

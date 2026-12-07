@@ -9,10 +9,9 @@ import { insertDormantRow, readDormantSnapshot } from '../../src/store/sqlite/do
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
 import type { Rejection } from '../../src/base/ports/store/rejections.js';
 import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { handlesOf, sqliteStore } from '../_helpers/env-global-opens.js';
 import type { OnHandle } from '../../src/store/sqlite/runtime/open.js';
 import { sqliteRejections } from '../../src/store/sqlite/review/rejections.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
 import { mergedText } from '../../src/base/util/same-text.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';

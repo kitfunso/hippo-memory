@@ -16,10 +16,6 @@ import type { IncomingMessage } from 'node:http';
 import { makeStore } from '../_helpers/make-root.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('serve() non-loopback host guard', () => {
   let hippoRoot: string;
   let handle: ServerHandle | undefined;

@@ -5,9 +5,6 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { apply, cleanup, family, find, isolate, lesson, makeRepo, oneLesson, plain, readRecords, run, spec, teach, tmp } from '../fixtures/z0-harness.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe('per-cell grading save', () => {
   afterEach(cleanup);

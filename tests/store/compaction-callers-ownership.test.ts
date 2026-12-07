@@ -40,17 +40,18 @@ sessionPerTest();
 
 useCallerStore();
 
+const NOTHING_BOOKED = { linksBooked: 0, confirmed: 0, dropped: 0 };
+
 describe('sessionEndHandoffForCaller', () => {
   it("writes the owner's handoff and closes only the owner's snapshot", async () => {
     const mine = saveActiveTaskSnapshot(root, TENANT, { ...snapshotFields(STATE), sessionId: 'sA' }, ALICE);
-    // Bob's row names the same session id, so only the key keeps the close off it.
     const bobs = saveActiveTaskSnapshot(
       root,
       TENANT,
       { task: 'Bob task', summary: 'b', nextStep: 'b', sessionId: 'sA' },
       BOB,
     );
-    expect(await sessionEnd(owned('alice'))).toEqual({ handoffWritten: true, snapshotsClosed: 1 });
+    expect(await sessionEnd(owned('alice'))).toEqual({ ...NOTHING_BOOKED, handoffWritten: true, snapshotsClosed: 1 });
     withDb((db) => {
       expect(snapshotRow(db, mine.id)?.status).toBe('session-ended');
       expect(snapshotRow(db, bobs.id)?.status).toBe('active');
@@ -62,8 +63,13 @@ describe('sessionEndHandoffForCaller', () => {
 
   it('writes the handoff from the working state when the owner has no snapshot for the session', async () => {
     const req = { sessionId: 'sA', project: PROJECT, workingState: STATE, evidence: null };
-    expect(await sessionEndHandoffForCaller(owned('alice'), req)).toEqual({ handoffWritten: true, snapshotsClosed: 0 });
     expect(await sessionEndHandoffForCaller(owned('alice'), req)).toEqual({
+      ...NOTHING_BOOKED,
+      handoffWritten: true,
+      snapshotsClosed: 0,
+    });
+    expect(await sessionEndHandoffForCaller(owned('alice'), req)).toEqual({
+      ...NOTHING_BOOKED,
       handoffWritten: false,
       snapshotsClosed: 0,
     });
@@ -76,7 +82,6 @@ describe('sessionEndHandoffForCaller', () => {
 
   it('retry after a failed close writes no second handoff', async () => {
     const mine = saveActiveTaskSnapshot(root, TENANT, { ...snapshotFields(STATE), sessionId: 'sA' }, ALICE);
-    // An earlier save time, so the handoff is strictly newer than the snapshot it covers.
     withDb((db) =>
       db
         .prepare(`UPDATE task_snapshots SET updated_at = ? WHERE id = ?`)
@@ -85,7 +90,7 @@ describe('sessionEndHandoffForCaller', () => {
     const undo = failOn('task_snapshots', 'UPDATE', 'close boom');
     await expect(sessionEnd(owned('alice'))).rejects.toThrow('close boom');
     undo();
-    expect(await sessionEnd(owned('alice'))).toEqual({ handoffWritten: false, snapshotsClosed: 1 });
+    expect(await sessionEnd(owned('alice'))).toEqual({ ...NOTHING_BOOKED, handoffWritten: false, snapshotsClosed: 1 });
     withDb((db) => {
       expect(handoffRows(db)).toHaveLength(1);
       expect(snapshotRow(db, mine.id)?.status).toBe('session-ended');

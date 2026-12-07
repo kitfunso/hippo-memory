@@ -374,7 +374,7 @@ export const SESSION_VERBS = {
       dryRun: false,
       flags: {
         switches: ['dry-run', 'no-learn', 'no-share', 'turn'],
-        values: ['log-file', 'session-id', 'transcript'],
+        values: ['log-file', 'runtime', 'session-id', 'transcript'],
       },
     },
   ),

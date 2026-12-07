@@ -31,11 +31,14 @@ import { isJsonString, type JsonValue } from '../base/util/json.js';
 import {
   bookLedgerTurn,
   bookLedgerTurnPerRow,
+  flushDeliveryRecorder,
   ledgerLastSent,
   ledgerReachOf,
+  startDeliveryRecorder,
   takeDelivery,
   type LedgerReach,
 } from './ledger-db.js';
+import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import type { PilotArm } from '../base/session/pilot-arm.js';
@@ -214,29 +217,79 @@ function renderBlocks(view: ContextView): RenderedBlocks {
 }
 
 async function renderAdditionalContext(view: ContextView): Promise<RenderedContext> {
-  const { rec } = view;
   const { userRules, staticItems, recallItems, staticBlock, recallBlock } = renderBlocks(view);
+  const staticCount = userRules.length + staticItems.length;
+  const recallCount = recallItems.length;
+  const sent = await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount });
+  if (!sent.text) return NOTHING_RENDERED;
+  return {
+    stdout: hookReply(view.envelope ?? 'user-prompt-submit', sent.text),
+    staticHash: sent.staticHash,
+  };
+}
+
+const PROJECT_MEMORY_HEADING = '## Project Memory';
+const RECALL_HEADING = '## Prompt-Relevant Memory';
+
+export async function claudeHookText(
+  view: ContextView,
+  recall: ContextResult | undefined,
+): Promise<string> {
+  const pins = renderBlocks(view);
+  const cut = pins.staticBlock.indexOf(PROJECT_MEMORY_HEADING);
+  const staticBlock = cut > 0 ? pins.staticBlock.slice(cut) : pins.staticBlock;
+  const staticCount = (cut > 0 ? 0 : pins.userRules.length) + pins.staticItems.length;
+  if (cut > 0 && pins.userRules.length > 0) view.rec?.unsent(pins.userRules.map((e) => e.id));
+  const recalled = recall && renderBlocks({ ...view, result: recall });
+  const recallCut = recalled ? recalled.recallBlock.indexOf(RECALL_HEADING) : -1;
+  const recallBlock =
+    recalled && recallCut >= 0 ? recalled.recallBlock.slice(recallCut).trim() : '';
+  const recallItems = recallBlock ? (recalled?.recallItems ?? []) : [];
+  if (recallItems.length > 0) view.rec?.recalled(recallItems);
+  const recallCount = recallItems.length;
+  return (await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount })).text;
+}
+
+interface HookBlocks {
+  readonly staticBlock: string;
+  readonly staticCount: number;
+  readonly recallBlock: string;
+  readonly recallCount: number;
+}
+
+interface DeliveredBlocks {
+  readonly text: string;
+  readonly staticHash: string | null;
+}
+
+const NOTHING_DELIVERED: DeliveredBlocks = Object.freeze({ text: '', staticHash: null });
+
+async function deliverBlocks(view: ContextView, blocks: HookBlocks): Promise<DeliveredBlocks> {
+  const { rec } = view;
+  const { staticBlock, staticCount, recallBlock, recallCount } = blocks;
   if (!staticBlock.trim() && !recallBlock.trim()) {
     rec?.delivered({ state: 'empty' });
-    return NOTHING_RENDERED;
+    return NOTHING_DELIVERED;
   }
 
   const surface: TokenSurface = view.pinnedOnly ? 'hook' : 'context';
-  const staticCount = userRules.length + staticItems.length;
   const sendStatic =
     staticBlock.trim().length > 0 &&
     !(await skipUnchangedStatic({ view, surface, staticBlock, recallBlock, staticCount }));
 
   const finalStatic = sendStatic ? staticBlock : '';
   const additionalContext =
-    finalStatic && recallBlock ? `${finalStatic}\n\n${recallBlock}` : finalStatic || recallBlock;
+    finalStatic && recallBlock
+      ? `${finalStatic}
+
+${recallBlock}`
+      : finalStatic || recallBlock;
   const staticReused = !sendStatic && staticBlock.trim().length > 0;
   if (!additionalContext.trim()) {
     rec?.delivered({ state: 'reused', staticHash: blockHash(staticBlock), staticReused });
-    return NOTHING_RENDERED;
+    return NOTHING_DELIVERED;
   }
 
-  const stdout = hookReply(view.envelope ?? 'user-prompt-submit', additionalContext);
   rec?.delivered({
     state: staticReused ? 'reused-recall-sent' : 'sent',
     staticHash: staticBlock.trim() ? blockHash(staticBlock) : null,
@@ -244,15 +297,13 @@ async function renderAdditionalContext(view: ContextView): Promise<RenderedConte
     emittedText: additionalContext,
     staticReused,
   });
-  if (finalStatic || recallBlock) {
-    await recordAdditionalContextRows(
-      view,
-      surface,
-      { text: finalStatic, items: staticCount },
-      { text: recallBlock, items: recallItems.length },
-    );
-  }
-  return { stdout, staticHash: finalStatic ? blockHash(finalStatic) : null };
+  await recordAdditionalContextRows(
+    view,
+    surface,
+    { text: finalStatic, items: staticCount },
+    { text: recallBlock, items: recallCount },
+  );
+  return { text: additionalContext, staticHash: finalStatic ? blockHash(finalStatic) : null };
 }
 
 interface SkipUnchangedStaticOptions {
@@ -283,22 +334,24 @@ async function skipUnchangedStatic({
   const last = await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
   if (!shouldSkipUnchanged(last, staticHash, injectCfg.refreshTurns)) return false;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
-  await bookLedgerTurn(
-    {
-      uses: [
-        {
-          tenantId: view.tenantId,
-          sessionId: payloadSessionId,
-          surface,
-          event: 'skip',
-          items: staticCount,
-          tokens: estimateTokens(staticBlock),
-          hash: staticHash,
-        },
-      ],
-      delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
-    },
-    view.reach,
+  await bestEffortBooking(() =>
+    bookLedgerTurn(
+      {
+        uses: [
+          {
+            tenantId: view.tenantId,
+            sessionId: payloadSessionId,
+            surface,
+            event: 'skip',
+            items: staticCount,
+            tokens: estimateTokens(staticBlock),
+            hash: staticHash,
+          },
+        ],
+        delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
+      },
+      view.reach,
+    ),
   );
   return true;
 }
@@ -325,15 +378,17 @@ async function recordAdditionalContextRows(
     tokens: estimateTokens(part.text),
     hash: blockHash(part.text),
   });
-  await bookLedgerTurnPerRow(
-    {
-      uses: [
-        ...(staticPart.text ? [row(staticPart, surface)] : []),
-        ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
-      ],
-      delivery: takeDelivery(view.rec),
-    },
-    view.reach,
+  await bestEffortBooking(() =>
+    bookLedgerTurnPerRow(
+      {
+        uses: [
+          ...(staticPart.text ? [row(staticPart, surface)] : []),
+          ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
+        ],
+        delivery: takeDelivery(view.rec),
+      },
+      view.reach,
+    ),
   );
 }
 
@@ -400,46 +455,97 @@ function assertPromptHookRequest(req: PromptHookRequest): void {
  * for this session, read on `ctx`'s store for its project. Omits an unchanged static block only
  * when `printedHash` matches; `arm` is the ledger arm (`hippo` or `holdout`, null at rate 0); a
  * holdout gets empty stdout. `staticHash` is the hash to echo back (null with no static block, a
- * sub-agent or a holdout). Scope detection and delivery-ledger events are CLI-only. Throws
+ * sub-agent or a holdout). Scope detection is CLI-only; the delivery-ledger row is booked as the
+ * CLI hook books its own, never for a sub-agent, and on a shared store only in that store. Throws
  * BadRequestError past the input caps, and on a shared store for a project assertCallerProject
  * refuses, before any arm is booked. */
 export async function buildPromptHookContext(
   ctx: Context,
   req: PromptHookRequest,
   opts: PromptHookOptions = {},
-): Promise<{ arm: PilotArm | null; stdout: string; staticHash: string | null }> {
+): Promise<PromptHookReply> {
   assertPromptHookRequest(req);
-  const { sessionId, payload } = req;
-  const { sharedStore } = opts;
-  if (sharedStore || sharedStoreOf(ctx)) assertCallerProject(req.project);
-  // The test the local hook runs on its stdin, so a sub-agent books no arm and no session rows here
-  // either.
-  const subagent = payload !== undefined && isSubagentPayload(JSON.stringify(payload));
-  const ledgerSessionId = subagent ? undefined : sessionId;
-  const reach = ledgerReachOf(ctx, sharedStore);
+  if (opts.sharedStore || sharedStoreOf(ctx)) assertCallerProject(req.project);
+  const subagent = req.payload !== undefined && isSubagentPayload(JSON.stringify(req.payload));
+  const rec = subagent ? null : await forwardedRecorder(ctx, req, opts.sharedStore);
+  const reply = await promptHookReply(ctx, req, opts, { subagent, rec });
+  await flushForwardedDelivery(rec);
+  return reply;
+}
+
+interface PromptHookReply {
+  arm: PilotArm | null;
+  stdout: string;
+  staticHash: string | null;
+}
+
+async function forwardedRecorder(
+  ctx: Context,
+  { sessionId, payload }: PromptHookRequest,
+  shared: true | undefined,
+): Promise<DeliveryRecorder | null> {
+  const stdinText = JSON.stringify({ ...payload, session_id: sessionId });
+  return startDeliveryRecorder(ctx, {
+    stdinText,
+    runtime: 'claude-code',
+    eventType: 'prompt-submit',
+    envSessionId: sessionId,
+    shared,
+  });
+}
+
+async function flushForwardedDelivery(rec: DeliveryRecorder | null): Promise<void> {
+  await bestEffortBooking(() => flushDeliveryRecorder(rec));
+}
+
+async function bestEffortBooking(book: () => Promise<void>): Promise<void> {
+  try {
+    await book();
+  } catch (error) {
+    log.warn(`delivery ledger write failed: ${errorMessage(error)}`, errorFields(error));
+  }
+}
+
+interface ReplyParts {
+  readonly subagent: boolean;
+  readonly rec: DeliveryRecorder | null;
+}
+
+async function promptHookReply(
+  ctx: Context,
+  req: PromptHookRequest,
+  opts: PromptHookOptions,
+  { subagent, rec }: ReplyParts,
+): Promise<PromptHookReply> {
+  const ledgerSessionId = subagent ? undefined : req.sessionId;
+  const reach = ledgerReachOf(ctx, opts.sharedStore);
   const armOpts = { reach, ownTenantOnly: true };
-  const arm = await sessionPilotArm(ctx.tenantId, sessionId, !subagent, armOpts);
-  if (arm === 'holdout') return { arm, ...NOTHING_RENDERED };
+  const arm = await sessionPilotArm(ctx.tenantId, req.sessionId, !subagent, armOpts);
+  if (arm === 'holdout') {
+    rec?.disabled();
+    return { arm, ...NOTHING_RENDERED };
+  }
   const now = ctx.infra.clock();
-  const result = await assembleContext(ctx, hookContextOptions(req, now, opts));
-  const rendered = hasContextData(result)
-    ? await renderAdditionalContext({
-        config: ctx.config,
-        tenantId: ctx.tenantId,
-        project: req.project,
-        ledgerSessionId,
-        payloadSessionId: ledgerSessionId,
-        pinnedOnly: true,
-        framing: HOOK_FRAMING,
-        rec: null,
-        result,
-        reach,
-        printedHash: req.printedHash ?? null,
-        now,
-        strength: strengthOf(ctx),
-      })
-    : NOTHING_RENDERED;
-  // A sub-agent's output is not the session's, so its caller must not record it as printed.
+  const result = await assembleContext(ctx, hookContextOptions(req, now, opts, rec));
+  if (!hasContextData(result)) {
+    rec?.delivered({ state: 'empty' });
+    return { arm, ...NOTHING_RENDERED };
+  }
+  const rendered = await renderAdditionalContext({
+    config: ctx.config,
+    tenantId: ctx.tenantId,
+    project: req.project,
+    ledgerSessionId,
+    payloadSessionId: ledgerSessionId,
+    pinnedOnly: true,
+    framing: HOOK_FRAMING,
+    rec,
+    result,
+    reach,
+    printedHash: req.printedHash ?? null,
+    now,
+    strength: strengthOf(ctx),
+  });
   return { arm, stdout: rendered.stdout, staticHash: subagent ? null : rendered.staticHash };
 }
 
@@ -447,6 +553,7 @@ function hookContextOptions(
   req: PromptHookRequest,
   now: Date,
   { sharedStore, continuity, ownHandoffOnly }: PromptHookOptions,
+  rec: DeliveryRecorder | null,
 ): ContextOptions {
   const prompt = req.payload?.prompt;
   return {
@@ -461,5 +568,6 @@ function hookContextOptions(
     sharedStore,
     continuity: continuity ?? 'full',
     ownHandoffOnly,
+    deliveryObserver: rec ?? undefined,
   };
 }

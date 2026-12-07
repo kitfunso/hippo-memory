@@ -47,7 +47,9 @@ const props = Astro.props;
                 label.textContent = 'Copied';
                 setTimeout(function () { label.textContent = prev; }, 1600);
               }
-            }).catch(function () {});
+            }).catch(function () {
+              if (live) live.textContent = 'Copy failed. Select the text and copy it by hand.';
+            });
           });
         });
 

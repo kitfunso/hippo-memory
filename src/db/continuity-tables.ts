@@ -103,7 +103,7 @@ function objectsFromChain(): ReadonlyMap<string, ChainObject> {
   try {
     ensureMetaTable(db);
     // No root: only v39 reads it, to backfill rows an empty database does not have.
-    for (const migration of MIGRATIONS) migration.up(db, {});
+    for (const migration of MIGRATIONS) migration.up(db);
     const tables = [...HEALED_TABLES, ...REQUEST_TABLES];
     // SAFETY: rows follow the selected columns, and the WHERE drops the autoindexes whose sql is
     // NULL.
