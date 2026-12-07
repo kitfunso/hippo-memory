@@ -162,5 +162,9 @@
   {
     "file": "tests/eval/token-eval-z0-codex-session.process.test.ts",
     "reason": "process"
+  },
+  {
+    "file": "tests/scripts/http-prompt-hook-pairs.process.test.ts",
+    "reason": "process"
   }
 ]

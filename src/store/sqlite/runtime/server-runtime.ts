@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { createHost, type Host } from '../../../host/host.js';
 import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
 import type { StoreGroups } from '../../../base/ports/store-index.js';
+import type { Ledger } from '../../../base/ports/store/ledger.js';
 import { createSqliteExecutor, type ExecutorOptions } from './executor.js';
 import { workerCounts } from './executor-counts.js';
 import { isHippoDbStore } from './hippo-db-stores.js';
@@ -15,6 +16,7 @@ import {
   type GlobalStores,
   type WriterStores,
   globalStoresFor,
+  ledgerForRequest,
   readerStoresFor,
   storeForRequest,
   workerSqliteStore,
@@ -35,6 +37,8 @@ export interface HookStores {
   readonly reader: HippoStore & StoreGroups;
   readonly sealedReader: HippoStore & StoreGroups;
   readonly writer: HippoStore & StoreGroups;
+  readonly readerLedger: Ledger;
+  readonly sealedReaderLedger: Ledger;
 }
 
 /** The served store and what a listener calls around each response; close() ends it all, the
@@ -164,6 +168,12 @@ function hookStoresOf({
     },
     get writer() {
       return boundToRequest(writerAt(root), limits, session);
+    },
+    get readerLedger() {
+      return ledgerForRequest(readers.open(root), limits);
+    },
+    get sealedReaderLedger() {
+      return ledgerForRequest(sealedReaders.open(root), limits);
     },
   });
 }

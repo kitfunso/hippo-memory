@@ -156,30 +156,19 @@ function heldOpen(file: string): DatabaseSyncLike {
   return holder;
 }
 
-function walWithoutShm(root: string, content: string): void {
-  const file = join(root, 'hippo.db');
-  const holder = heldOpen(file);
-  let wal: Buffer;
-  try {
-    pin(root, content);
-    wal = readFileSync(`${file}-wal`);
-  } finally {
-    holder.close();
-  }
-  writeFileSync(`${file}-wal`, wal);
-}
-
-function shmWithoutWal(root: string, content: string): void {
-  const file = join(root, 'hippo.db');
-  const holder = heldOpen(file);
-  let shm: Buffer;
-  try {
-    pin(root, content);
-    shm = readFileSync(`${file}-shm`);
-  } finally {
-    holder.close();
-  }
-  writeFileSync(`${file}-shm`, shm);
+function leftAlone(end: '-wal' | '-shm'): (root: string, content: string) => void {
+  return (root, content) => {
+    const file = join(root, 'hippo.db');
+    const holder = heldOpen(file);
+    let kept: Buffer;
+    try {
+      pin(root, content);
+      kept = readFileSync(`${file}${end}`);
+    } finally {
+      holder.close();
+    }
+    writeFileSync(`${file}${end}`, kept);
+  };
 }
 
 function walAndShm(root: string, content: string): void {
@@ -249,6 +238,22 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const again = await turn(w, payload(cwd));
     expect({ status: again.status, body: await again.text() }).toEqual({ status: 204, body: '' });
     expect(again.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('four turns at once in each of eight sessions send the pins once per session, each turn deciding after the one before is booked', async () => {
+    const w = await world();
+    const cwd = within(w, 'same-session');
+    await warmLedger(w, cwd);
+    const sessions = Array.from({ length: 8 }, (_, i) => `s-at-once-${i}`);
+    const all = await Promise.all(
+      sessions.flatMap((session) => Array.from({ length: 4 }, () => turn(w, payload(cwd, session)))),
+    );
+    await Promise.all(all.map((res) => res.arrayBuffer()));
+    const events = sessions.map((session) =>
+      ledgerRows(w.home, session).map((row) => JSON.stringify(row).includes('"event":"inject"')),
+    );
+    expect(events).toEqual(sessions.map(() => [true, false, false, false]));
+    expect(all.map((res) => res.status).filter((status) => status === 200)).toHaveLength(8);
   });
 
   it('sends the pins again in the same session when x-claude-hippo-dedupe is off', async () => {
@@ -537,8 +542,8 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const w = await world();
     const states = [
       ['closed', (root: string, content: string) => pin(root, content), 200],
-      ['wal-alone', walWithoutShm, 503],
-      ['shm-alone', shmWithoutWal, 503],
+      ['wal-alone', leftAlone('-wal'), 503],
+      ['shm-alone', leftAlone('-shm'), 503],
       ['wal-and-shm', walAndShm, 200],
     ] as const;
     for (const [label, lay, status] of states) {
