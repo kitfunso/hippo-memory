@@ -27,6 +27,9 @@ import { appendAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { withByteChanged } from '../_helpers/sealed-cursor.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, forAll, pick } from '../_helpers/property.js';
+import { RECALL_RECORDING } from '../../src/api/recall/finish.js';
+import { KeyVerifier } from '../../src/surface/server/api-key.js';
 
 const { writeEntry, readEntry, apiCtx } = sessionPerTest();
 
@@ -69,6 +72,40 @@ describe('api domain — recall/forget/promote/supersede', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('a recorded recall that fails at its search or at its write leaves no audit row', async () => {
+    const as = () => apiCtx(home, 'default', { subject: 'api_key:hk_recall', role: 'admin' });
+    await remember(as(), { content: 'recall-canary alpha-token sentinel' });
+    await remember(as(), { content: 'unrelated content for noise' });
+    const rows = (op?: AuditOp): number => {
+      const db = openHippoDb(home);
+      try {
+        return listAuditEvents(db, { tenantId: 'default', op }).length;
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    const failing = (part: 'search' | 'write') => {
+      const ctx = as();
+      const fail = async (): Promise<never> => {
+        throw new Error(`the recall's ${part} failed`);
+      };
+      const store =
+        part === 'search' ? { ...ctx.store, searchRecallEntries: fail } : { ...ctx.store, finishRecall: fail };
+      return { ...ctx, store } satisfies FullContext;
+    };
+    const trace = { recordAs: RECALL_RECORDING.http };
+    await forAll(0x6202, 3, pick(['alpha-token', 'sentinel canary', 'no row holds this']), async (query) => {
+      for (const part of ['search', 'write'] as const) {
+        const before = rows();
+        await expect(retrieve(failing(part), { query, trace })).rejects.toThrow(`the recall's ${part} failed`);
+        expect({ part, written: rows() - before }).toEqual({ part, written: 0 });
+      }
+      const anchors = rows('recall_anchor_skipped_no_session');
+      await retrieve(as(), { query, trace });
+      expect(rows('recall_anchor_skipped_no_session')).toBe(anchors + 1);
+    });
   });
 
   it('forget deletes the row and audits with the supplied actor', async () => {
@@ -430,6 +467,29 @@ describe('api domain — archive_raw / auth / audit', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('a revoked key stops verifying on the very next check, and every other key keeps verifying', async () => {
+    const ctx = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
+    const verifier = new KeyVerifier();
+    const drawn = arr(pick(['check', 'revoke 0', 'revoke 1']), 0, 4);
+    await forAll(0x5808, 3, drawn, async (steps) => {
+      const keys = [await authCreate(ctx, { label: 'first' }), await authCreate(ctx, { label: 'second' })];
+      const revoked = new Set<number>();
+      for (const [n, step] of ['check', ...steps, 'revoke 0', 'check'].entries()) {
+        if (step === 'check') {
+          const usable = await Promise.all(
+            keys.map(async (key) => (await verifier.verify(key.plaintext, ctx.store)) !== null),
+          );
+          expect({ n, usable }).toEqual({ n, usable: keys.map((_, i) => !revoked.has(i)) });
+          continue;
+        }
+        const i = Number(step.slice(-1));
+        if (revoked.has(i)) continue;
+        await authRevoke(ctx, keys[i]!.keyId);
+        revoked.add(i);
+      }
+    });
   });
 
   it('auditList scopes to ctx.tenantId and filters by op', async () => {
