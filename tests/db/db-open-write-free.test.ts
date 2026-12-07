@@ -11,6 +11,7 @@ import { countMatching, recordStatements, STORE_OPEN } from '../_helpers/count-s
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { initStore } from '../_helpers/env-global-opens.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 const require = createRequire(import.meta.url);
 // SAFETY: node:sqlite has no bundled types; this require + cast mirrors
@@ -55,6 +56,32 @@ describe('openHippoDb on an already-current store is write-free', () => {
       holder.exec('ROLLBACK');
       holder.close();
     }
+  });
+
+  it('opens any current store, whatever rows it holds, with no write and with its busy wait set before journal_mode', async () => {
+    initStore(root);
+    closeHippoDb(openHippoDb(root));
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic];
+    let written = 0;
+    await forAll(105, 8, both(int(0, 3), both(pick(layers), int(1, 3))), ([rows, [layer, opens]]) => {
+      for (let i = 0; i < rows; i++) {
+        writeEntry(
+          root,
+          createMemory(`write-free open row ${written++}`, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer }),
+        );
+      }
+      const outcomes = new Set<string>();
+      for (let i = 0; i < opens; i++) {
+        const { result: db, statements } = recordStatements(() => openHippoDb(root));
+        closeHippoDb(db);
+        const busy = statements.findIndex((sql) => STORE_OPEN.test(sql));
+        const journal = statements.findIndex((sql) => sql.startsWith('PRAGMA journal_mode'));
+        if (statements.some((sql) => NEEDS_WRITE_LOCK.test(sql))) outcomes.add('wrote on open');
+        else if (busy < 0 || (journal >= 0 && journal < busy)) outcomes.add('journal_mode before the busy wait');
+        else outcomes.add('write-free, busy wait first');
+      }
+      expect([...outcomes].join()).toBe('write-free, busy wait first');
+    });
   });
 
   it('self-heal is intact: fresh store stamps fts5_available=1', () => {

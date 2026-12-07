@@ -1,7 +1,7 @@
 // KeyWrites answers: the same values, the same errors and the same audit rows.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
-import { mintApiKey } from '../../src/base/scope/api-key.js';
+import { HOOK_AUDIENCE, mintApiKey, type HookAudience } from '../../src/base/scope/api-key.js';
 import { auditHighId } from '../_helpers/root-forms.js';
 import type { ApiKeyListRow, ApiKeyRecord, AuditEvent, KeyListQuery, NewApiKey } from '../../src/entry/store-kit.js';
 import {
@@ -89,6 +89,9 @@ const settled =
       () => 'stored',
       () => 'refused',
     );
+
+// SAFETY: lists outside the one-audience tuple, as a caller outside TypeScript sends them, to prove the runtime check.
+const audienceNamed = (scopes: readonly string[]): readonly [HookAudience] => scopes as readonly [HookAudience];
 
 const valueOf = (side: Side, i: number): KeyWritesValue => {
   const outcome = side.outcomes[i];
@@ -357,5 +360,47 @@ describe('KeyWrites.listApiKeys', () => {
     const side = await conforms([pages, listIds({ active: false })]);
     expect(side.outcomes[0]).toEqual(side.outcomes[1]);
     expect(valueOf(side, 0)).toHaveLength(7);
+  });
+});
+
+describe('KeyWrites scope grants and audience keys', () => {
+  const addedRows = (side: Side): number => side.audit.length - baseline.audit.length;
+
+  it('type:assert:src/store/sqlite/keys/keys.ts:assertGrantable', async () => {
+    const { memberA, revokedA } = fixture.keys;
+    const keys = [memberA, owned.expired, revokedA, owned.revoked];
+    const cases = keys.flatMap((keyId) => (['auth_grant', 'auth_ungrant'] as const).map((op) => ({ keyId, op })));
+    const side = await conforms(
+      cases.map(
+        ({ keyId, op }): Call =>
+          (g) =>
+            g.changeApiKey('scope', { tenantId: TENANT_A, keyId, scope: 'slack:private:Cops', op, actor: 'cli' }),
+      ),
+    );
+    const revoked = new Set([revokedA, owned.revoked]);
+    const answerOf = ({ keyId, op }: { keyId: string; op: string }) =>
+      op === 'auth_grant' && revoked.has(keyId)
+        ? { error: `ConflictError: ${keyId} is revoked; a grant on it would never apply` }
+        : { value: undefined };
+    expect(side.outcomes).toEqual(cases.map(answerOf));
+    expect(addedRows(side)).toBe(cases.length - revoked.size);
+  });
+
+  it('type:assert:src/store/sqlite/keys/keys.ts:assertHookAudience', async () => {
+    const near = [HOOK_AUDIENCE, '', `${HOOK_AUDIENCE} `, HOOK_AUDIENCE.toUpperCase(), 'route:context', 'recall'];
+    const lists = [[], ...near.map((a) => [a]), ...near.flatMap((a) => near.map((b) => [a, b]))];
+    const side = await conforms(
+      lists.map(
+        (scopes): Call =>
+          (g) =>
+            g.createAudienceKey!({ key: newKey(), actor: 'cli', metadata: {}, scopes: audienceNamed(scopes) }),
+      ),
+    );
+    const refusal = 'BadRequestError: an audience key opens only';
+    const answerOf = (o: Side['outcomes'][number]) =>
+      'error' in o ? (o.error.startsWith(refusal) ? 'refused' : o.error) : 'stored';
+    const onlyHook = (scopes: string[]) => scopes.length === 1 && scopes[0] === HOOK_AUDIENCE;
+    expect(side.outcomes.map(answerOf)).toEqual(lists.map((scopes) => (onlyHook(scopes) ? 'stored' : 'refused')));
+    expect(addedRows(side)).toBe(1);
   });
 });

@@ -1,0 +1,25 @@
+diff --git a/src/api/memories/remember.ts b/src/api/memories/remember.ts
+index 4e940ec1f..18d3e3977 100644
+--- a/src/api/memories/remember.ts
++++ b/src/api/memories/remember.ts
+@@ -332,7 +332,7 @@ async function writeRemembered(
+   opts: RememberOptions,
+ ): Promise<RememberResult> {
+   const reviewer = reviewerOf(ctx);
+-  const prepared = prepareRemember(ctx, opts, { untrusted: false, holds: reviewer !== undefined });
++  const prepared = prepareRemember(ctx, opts, { untrusted: false, holds: false });
+   const write = { entry: prepared.entry, actor: ctx.actor.subject };
+   if (reviewer && prepared.quarantine) {
+     await reviewer.writeConnectorEntry({ ...write, quarantine: prepared.quarantine });
+diff --git a/src/surface/connectors/github/transform.ts b/src/surface/connectors/github/transform.ts
+index cccbafb6b..91e87be65 100644
+--- a/src/surface/connectors/github/transform.ts
++++ b/src/surface/connectors/github/transform.ts
+@@ -69,7 +69,6 @@ function rememberOpts(
+       `user:github:${login}`,
+     ],
+   };
+-  if (hold) opts.hold = hold;
+   return opts;
+ }
+ 

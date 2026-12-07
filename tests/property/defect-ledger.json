@@ -266,13 +266,17 @@
         "#1278",
         "CHANGELOG 3.16.0 Security: A member key's flagged write is held for review, and a GitHub item from an outside author is held by rule."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/member-instruction-frame.test.ts",
+      "plant": "tests/property/plants/D-0026.patch"
     },
     {
       "id": "D-0027",
       "behaviour": "A member key's supersede into a shared scope that the instruction check flags is stored framed in that scope instead of held for review, because the store port has no write that holds it.",
       "sources": ["e9763749b", "#1278", "CHANGELOG 3.16.0 Security: Store port:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/member-instruction-frame.test.ts",
+      "plant": "tests/property/plants/D-0027.patch"
     },
     {
       "id": "D-0028",
@@ -282,13 +286,17 @@
         "#1259",
         "CHANGELOG 3.10.0 Fixed: A reader thread can make the temp tables prompt recall needs."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/learn/server-store-reads-on-readers.server.test.ts",
+      "plant": "tests/property/plants/D-0028.patch"
     },
     {
       "id": "D-0029",
       "behaviour": "A tool-failure lesson now gets a vector.",
       "sources": ["796654644", "#1218", "CHANGELOG 3.7.0 Fixed: A tool-failure lesson now gets a vector."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/capture/auto-capture.test.ts",
+      "plant": "tests/property/plants/D-0029.patch"
     },
     {
       "id": "D-0030",
@@ -318,7 +326,9 @@
         "#1177",
         "CHANGELOG 3.4.0 Fixed: A task snapshot clear no longer closes a snapshot that another process closed first."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/status-transition-guard.test.ts",
+      "plant": "tests/property/plants/D-0032.patch"
     },
     {
       "id": "D-0033",
@@ -340,7 +350,9 @@
         "#1180",
         "CHANGELOG 3.4.0 Fixed: Sleep no longer re-sends the same failing work to the model every run."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/consolidate-batch-extract.test.ts",
+      "plant": "tests/property/plants/D-0034.patch"
     },
     {
       "id": "D-0035",
@@ -350,7 +362,9 @@
         "#1134",
         "CHANGELOG 3.1.1 Fixed: The next daily run or `hippo sleep` sets the cut rows you already have aside once."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/quality-repair-once.test.ts",
+      "plant": "tests/property/plants/D-0035.patch"
     },
     {
       "id": "D-0036",
@@ -362,7 +376,9 @@
         "CHANGELOG 3.1.1 Fixed: The prompt hook no longer drops the Chinese part of a mixed prompt.",
         "CHANGELOG 3.1.1 Fixed: Recall finds Russian, Greek, Arabic, Hebrew and Hindi memories."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/search/cjk-text-recall.test.ts",
+      "plant": "tests/property/plants/D-0036.patch"
     },
     {
       "id": "D-0037",
@@ -377,7 +393,9 @@
         "CHANGELOG 3.1.0 Fixed: `hippo mcp` waits for the embeds its tool calls started before it exits when stdin closes.",
         "CHANGELOG 3.1.0 Fixed: `hippo import` waits for its embedding backfill, and reports a failed one, before it returns."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/util/detached-set.test.ts",
+      "plant": "tests/property/plants/D-0037.patch"
     },
     {
       "id": "D-0038",
@@ -387,7 +405,9 @@
         "#1098",
         "CHANGELOG 3.0.0 Fixed: A store worker or dashboard reader reply that cannot be posted fails its call."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/util/thread-reply.test.ts",
+      "plant": "tests/property/plants/D-0038.patch"
     },
     {
       "id": "D-0039",
@@ -980,7 +1000,9 @@
       "id": "D-0100",
       "behaviour": "Reads no longer write files.",
       "sources": ["6ce7e4dac", "#221", "CHANGELOG 1.45.0 Fixed: Reads no longer write files."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/store.test.ts",
+      "plant": "tests/property/plants/D-0100.patch"
     },
     {
       "id": "D-0101",
@@ -990,13 +1012,17 @@
         "#221",
         "CHANGELOG 1.45.0 Fixed: An older hippo stops when a newer one upgrades the store under it."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/db-binary-guard.test.ts",
+      "plant": "tests/property/plants/D-0101.patch"
     },
     {
       "id": "D-0102",
       "behaviour": "A broken full-text index says so.",
       "sources": ["6ce7e4dac", "#221", "CHANGELOG 1.45.0 Fixed: A broken full-text index says so."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/db-fts-flag-on-busy.test.ts",
+      "plant": "tests/property/plants/D-0102.patch"
     },
     {
       "id": "D-0103",
@@ -1006,7 +1032,9 @@
         "#180",
         "CHANGELOG 1.38.10 Fixed: Several processes opening a store that does not exist yet crashed with `database is locked`."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/db-cold-store-concurrency.process.test.ts",
+      "plant": "tests/property/plants/D-0103.patch"
     },
     {
       "id": "D-0104",
@@ -1016,7 +1044,9 @@
         "#178",
         "CHANGELOG 1.38.9 Fixed: `hippo stats` counters lost increments under concurrency, and a write to one counter could roll back another."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/store.test.ts",
+      "plant": "tests/property/plants/D-0104.patch"
     },
     {
       "id": "D-0105",
@@ -1026,7 +1056,9 @@
         "#172",
         "CHANGELOG 1.38.4 Fixed: `database is locked` on ordinary opens had two independent causes, and the one named in the 1.38.3 follow-up was not either of the ones we had guessed."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/db-open-write-free.test.ts",
+      "plant": "tests/property/plants/D-0105.patch"
     },
     {
       "id": "D-0106",
@@ -1036,7 +1068,9 @@
         "#160",
         "CHANGELOG 1.38.1 Fixed: `hippo context` no longer crashes on a store missing a continuity table."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/db-continuity-tables-self-heal.test.ts",
+      "plant": "tests/property/plants/D-0106.patch"
     },
     {
       "id": "D-0107",
@@ -1047,7 +1081,9 @@
         "CHANGELOG 1.26.0 Fixed: Recall is now deterministic across fresh ingests of identical data.",
         "CHANGELOG 1.26.0 Fixed: Deterministic tie-breaking in recall ranking"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/D-0107.patch"
     },
     {
       "id": "D-0108",
@@ -1057,7 +1093,9 @@
         "#123",
         "CHANGELOG 1.25.0 Fixed: Private rows can no longer starve admitted rows out of the recall candidate window."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/cli/cli-recall-scope-deny.test.ts",
+      "plant": "tests/property/plants/D-0108.patch"
     },
     {
       "id": "D-0109",
@@ -1068,7 +1106,9 @@
         "CHANGELOG 1.6.3 Fixed: `assemble.totalRaw` is now scope-aware unbounded count when truncated",
         "CHANGELOG 1.6.1 Fixed: `assemble.totalRaw` is now post-scope-filter."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+      "plant": "tests/property/plants/D-0109.patch"
     },
     {
       "id": "D-0110",
