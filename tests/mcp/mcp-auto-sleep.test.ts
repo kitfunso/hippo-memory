@@ -119,6 +119,7 @@ describe('MCP auto-sleep', () => {
 
 describe('MCP auto-sleep and the store claim', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -139,20 +140,21 @@ describe('MCP auto-sleep and the store claim', () => {
     return takes.mock.calls.filter(([file]) => file.endsWith('sleep.lock.db')).length;
   }
 
-  it('tries once while another sleep holds the store, and again only after the backoff', async () => {
+  it('tries once while another sleep holds the store, and again after 60 s whatever the root clock says', async () => {
     const root = autoSleepRoot('mcp-autosleep-held');
     const rival = fileLock.takeFileLock(join(root, 'sleep.lock.db'));
     if (rival.kind !== 'taken') throw new Error(`test setup: the claim was already ${rival.kind}`);
     const takes = vi.spyOn(fileLock, 'takeFileLock');
     const skipped = vi.spyOn(log, 'info');
     const host = cliStdioHost();
+    vi.stubEnv('HIPPO_FAKE_NOW', '2020-01-02T00:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-06-01T12:00:00.000Z') });
 
     try {
-      // Ten seconds apart, all inside the minute after the first refusal.
       for (const second of ['00', '10', '20', '30', '40']) {
-        vi.stubEnv('HIPPO_FAKE_NOW', `2026-06-01T12:00:${second}.000Z`);
         await remember(host, root, `alice reviewed change ${second} to the deploy`);
         await host.settle(20_000);
+        vi.advanceTimersByTime(10_000);
       }
 
       expect(claimsAsked(takes)).toBe(1);
@@ -162,7 +164,7 @@ describe('MCP auto-sleep and the store claim', () => {
       // The folder cannot be removed while the lock file is open.
       rival.lock.release();
     }
-    vi.stubEnv('HIPPO_FAKE_NOW', '2026-06-01T12:01:01.000Z');
+    vi.advanceTimersByTime(11_000);
     await remember(host, root, 'alice reviewed the last change to the deploy');
     await host.settle(20_000);
 

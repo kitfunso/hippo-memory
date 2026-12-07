@@ -38,7 +38,7 @@ import type {
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
-import { handleStamp } from '../runtime/handle-clock.js';
+import { handleSqlStamp, handleStamp } from '../runtime/handle-clock.js';
 import { moveStatus } from '../runtime/status-transitions.js';
 
 // The JOIN with both members' memories rows needs each conflict column qualified, or `id` would be
@@ -385,15 +385,16 @@ function rebuildConflictsWithJson(
   // keeps its value and the next sleep redoes the row.
   const update = cachedStatement(
     db,
-    `UPDATE memories SET conflicts_with_json = ?, updated_at = datetime('now') ` +
+    `UPDATE memories SET conflicts_with_json = ?, updated_at = ? ` +
       `WHERE id = ? AND conflicts_with_json IS ?`,
   );
+  const stamp = handleSqlStamp(db);
   const changedIds: string[] = [];
   for (const id of new Set([...storedRefs.keys(), ...refMap.keys()])) {
     const stored = storedRefs.has(id) ? (storedRefs.get(id) ?? null) : '[]';
     const refsJson = JSON.stringify(Array.from(refMap.get(id) ?? []).sort());
     if (stored === refsJson) continue;
-    if (Number(update.run(refsJson, id, stored).changes ?? 0) > 0) changedIds.push(id);
+    if (Number(update.run(refsJson, stamp, id, stored).changes ?? 0) > 0) changedIds.push(id);
   }
   return changedIds;
 }
@@ -500,9 +501,9 @@ function weakenConflictLoser(
 ): LoserRemoval {
   cachedStatement(
     db,
-    `UPDATE memories SET half_life_days = MAX(?, half_life_days * ?), updated_at = datetime('now') ` +
+    `UPDATE memories SET half_life_days = MAX(?, half_life_days * ?), updated_at = ? ` +
       `WHERE id = ? AND tenant_id = ?`,
-  ).run(fate.minHalfLifeDays, fate.halfLifeFactor, loserId, tenantId);
+  ).run(fate.minHalfLifeDays, fate.halfLifeFactor, handleSqlStamp(db), loserId, tenantId);
   return emptyRemoval();
 }
 
@@ -642,8 +643,8 @@ function dropConflictRef(
   });
   cachedStatement(
     db,
-    `UPDATE memories SET conflicts_with_json = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`,
-  ).run(JSON.stringify(refs.filter((r: string) => r !== ref)), id, tenantId);
+    `UPDATE memories SET conflicts_with_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+  ).run(JSON.stringify(refs.filter((r: string) => r !== ref)), handleSqlStamp(db), id, tenantId);
 }
 
 function stripConflictRefs(

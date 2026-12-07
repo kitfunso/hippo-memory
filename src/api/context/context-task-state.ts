@@ -55,7 +55,10 @@ async function loadRawTaskState(
   const block = await store.continuity(ctx.tenantId, CONTINUITY_EVENT_LIMIT, key);
   // Bounded read: an orphaned snapshot ages out of this ambient surface; the owner session's read
   // stays unbounded.
-  const snapshot = freshActiveSnapshot(block.activeSnapshot, { sessionId: opts.currentSessionId });
+  const snapshot = freshActiveSnapshot(block.activeSnapshot, {
+    sessionId: opts.currentSessionId,
+    nowMs: ctx.infra.clock().getTime(),
+  });
   // The block's handoff and events are the raw snapshot's session's, so they stand only while that
   // snapshot is fresh.
   if (snapshot?.sessionId) {

@@ -340,5 +340,6 @@ function detectRecallAvailability(
   return detectAvailabilityBias({
     topK: baseSlice.map((e) => ({ id: e.id, created: e.created })),
     pool: entries.map((e) => ({ id: e.id, created: e.created })),
+    now: ctx.infra.clock().getTime(),
   });
 }
