@@ -7,12 +7,13 @@ import { estimateTokens } from '../../base/util/token-text.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
 import { bookLedgerTurn, ledgerReachOf } from '../../api/ledger-db.js';
 import { readHookStdin } from './stdin.js';
-import * as api from '../../api/index.js';
-import { DEFAULT_CONTEXT_BUDGET } from '../../api/context/context.js';
+import { DEFAULT_CONTEXT_BUDGET, contextGet } from '../../api/context/context.js';
+import { NO_QUERY } from '../../api/context/context-plan.js';
+import type { ContextOptions, ContextResult } from '../../api/context/context-types.js';
 import { cliApiContext, cliHookRequest, type CliContext } from './api-context.js';
 import { renderAmbientSummary } from '../../base/memory/ambient.js';
 import { leadInField } from '../../base/memory/lead-in.js';
-import { strengthOf } from '../../api/types.js';
+import { strengthOf, type Context } from '../../api/types.js';
 import {
   contextBlockLines,
   contextCost,
@@ -96,7 +97,7 @@ async function contextGate({
   rec,
 }: ContextGateOptions): Promise<ContextGate | null> {
   // --pinned-only fires on every prompt, even where no local .hippo exists, so it skips requireInit
-  // and api.contextGet falls back to global-only.
+  // and contextGet falls back to global-only.
   const pinnedOnly = boolFlag(flags, 'pinned-only');
   if (!pinnedOnly) {
     requireInit(hippoRoot);
@@ -158,7 +159,7 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   };
 
   const opts = buildContextOpts(flags, input, ctx);
-  const result = await api.contextGet(ctx, opts);
+  const result = await contextGet(ctx, opts);
   if (!hasContextData(result)) {
     rec?.delivered({ state: 'empty' });
     return;
@@ -170,9 +171,9 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
 }
 
 function contextView(
-  ctx: api.Context,
+  ctx: Context,
   input: ContextOptsInput,
-  result: api.ContextResult,
+  result: ContextResult,
   envelope: HookEnvelope | undefined,
   project: ProjectRef,
 ): ContextView {
@@ -230,7 +231,7 @@ function buildContextOpts(
   flags: CliFlags,
   input: ContextOptsInput,
   ctx: CliContext,
-): api.ContextOptions {
+): ContextOptions {
   // Scope detection uses cwd, so it is resolved here and passed in via opts.scope.
   const ctxExplicitScope = stringFlagOrExit(flags, 'scope') ?? null;
   const ctxActiveScope = ctxExplicitScope || envActiveScope();
@@ -295,7 +296,7 @@ async function renderContextJson(view: ContextView, query: string): Promise<void
     category: r.category ?? null,
   }));
   const jsonText = JSON.stringify({
-    query: query || api.NO_QUERY,
+    query: query || NO_QUERY,
     activeSnapshot: result.activeSnapshot ? snapshotJson(result.activeSnapshot) : null,
     sessionHandoff: result.sessionHandoff ?? null,
     recentSessionEvents: (result.recentEvents ?? []).map(sessionEventJson),

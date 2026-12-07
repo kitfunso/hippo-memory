@@ -5,7 +5,7 @@ import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import * as api from '../../api/index.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
-import { sanitizeLogMessage } from '../capture/compact.js';
+import { sanitizeLogMessage } from '../../base/util/log.js';
 import {
   type CliFlags,
   type CommandContext,

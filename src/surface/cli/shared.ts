@@ -2,9 +2,8 @@
 // This module must never import cli.ts.
 
 import { isSharedStore } from '../../host/config-file.js';
-import { markChurnStaleInReach, type ChurnStaleResult } from '../../api/sleep/churn.js';
+import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
-import { learn, CLI_LEARN } from '../../api/index.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
 import { fail } from './exit.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
@@ -36,6 +35,7 @@ export async function runChurnStaleForRepo(
   dryRun: boolean,
 ): Promise<{ root: string; result: ChurnStaleResult }[]> {
   const ctx = cliApiContext(hippoRoot, tenantId);
+  const { markChurnStaleInReach } = await import('../../api/sleep/churn.js');
   return markChurnStaleInReach(ctx, {
     root: hippoRoot,
     repoDir: workingFolder(ctx),
@@ -79,6 +79,7 @@ export async function learnFromRepo({
   ctx = cliApiContext(hippoRoot, tenantId),
 }: LearnFromRepoOptions): Promise<LearnFromRepoResult> {
   const prefix = label ? `[${label}] ` : '';
+  const { learn, CLI_LEARN } = await import('../../api/sleep/learn.js');
   const result = await learn(ctx, {
     repoPath,
     days,
