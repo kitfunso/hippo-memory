@@ -45,7 +45,6 @@ Four rules decide a status:
 - The status rules in the table above.
 - Every agent named in the README framework table, the MCP recipe's client sentence, its `## Setup` headings, and `package.json` keywords maps to an entry. The table must keep at least six rows and the client sentence must exist, so moving either fails loudly instead of passing empty.
 - Every `integrations/*.md` file and `extensions/*` directory is cited in some entry's `sources`.
-- `tests/hooks/agent-inventory-check.process.test.ts` also checks that every tool `hippo setup` detects has an entry with the matching integration kind.
 
 Website pages are listed in `claims` but not parsed, since they hold no structured agent list. Keep them in step by hand.
 
