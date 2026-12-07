@@ -17,7 +17,7 @@ function widerThan(files: readonly string[], limit: number): string[] {
   return files.filter((file) => (nodeFs.statSync(file).mode & 0o777 & ~limit) !== 0);
 }
 
-function initRecordingModes(root: string) {
+function recordingModes(init: () => void) {
   const realMkdir = nodeFs.mkdirSync;
   const folders: { dir: string; mode: Mode | null | undefined }[] = [];
   const mkdir = vi.spyOn(nodeFs, 'mkdirSync').mockImplementation((dir, options) => {
@@ -29,7 +29,7 @@ function initRecordingModes(root: string) {
   const open = vi.spyOn(nodeFs, 'openSync');
   syncBuiltinESMExports();
   try {
-    initStore(root);
+    init();
     return { folders, opens: [...open.mock.calls] };
   } finally {
     mkdir.mockRestore();
@@ -47,7 +47,7 @@ describe('a new store', () => {
         const root = join(base, ...parents, '.hippo');
         const made = [...parents.map((_, i) => join(base, ...parents.slice(0, i + 1))), root];
         const dbPath = getHippoDbPath(root);
-        const asked = initRecordingModes(root);
+        const asked = recordingModes(() => initStore(root));
         const folders = asked.folders.filter(({ dir }) => dir.startsWith(base));
         const db = openHippoDb(root);
         try {
