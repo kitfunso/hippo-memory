@@ -12,7 +12,6 @@ import { embeddingIndexIdentity, embeddingInputText } from '../../src/base/embed
 import { embedAll, embedMemoryInto, type EmbedTarget } from '../../src/domain/search/embed-memories.js';
 import { warnEmbedFailureOnce } from '../../src/domain/search/embed-failures.js';
 import { errorMessage, log } from '../../src/base/util/log.js';
-import { arr, both, forAll, pick } from '../_helpers/property.js';
 import { embedTurns } from '../../src/domain/search/embed-turns.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
