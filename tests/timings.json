@@ -84,6 +84,7 @@
   "tests/db/copilot-hooks-cli-vscode.process.test.ts": 37084,
   "tests/db/copilot-hooks-cli.process.test.ts": 6634,
   "tests/db/db-binary-guard.test.ts": 445,
+  "tests/db/db-cold-store-concurrency.process.test.ts": 830,
   "tests/db/db-cold-store-concurrency.server.test.ts": 830,
   "tests/db/db-continuity-tables-self-heal.test.ts": 1631,
   "tests/db/db-fts-flag-on-busy.test.ts": 396,
