@@ -4,9 +4,10 @@ import nodeFs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { layerDir, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { layerDir, writeMarkdownMirror, writeMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
 import {
   batchWriteAndDeleteInFolder,
   clearActiveTaskSnapshot,
@@ -124,6 +125,37 @@ describe('mirror files are replaced whole', () => {
     const dir = layerDir(root, entry.layer);
     expect(fs.readdirSync(dir).filter((name) => name.startsWith(entry.id))).toEqual([`${entry.id}.md`]);
     expect(fs.readFileSync(path.join(dir, `${entry.id}.md`), 'utf8')).toContain('second wording of the mirror');
+  });
+
+  it('leaves the mirror whole, old or new, when a write of it dies part way through', async () => {
+    const real = nodeFs.writeFileSync;
+    const texts = ['first wording of the mirror', 'a second, longer wording of the mirror file', 'third'];
+    const writes = arr(both(pick(texts), oneOf([just(null), int(0, 9)])), 1, 4);
+    let n = 0;
+    await forAll(0x5403, 12, writes, async (steps) => {
+      const file = path.join(root, 'episodic', `mirror-${n++}.md`);
+      const onDisk = (): string | null => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+      let whole: string | null = null;
+      for (const [text, diesAt] of steps) {
+        if (diesAt === null) {
+          writeMirror(file, text);
+          whole = text;
+          continue;
+        }
+        const dies = vi.spyOn(nodeFs, 'writeFileSync').mockImplementationOnce((target) => {
+          real(target, text.slice(0, Math.floor((text.length * diesAt) / 10)));
+          throw new Error('the process died mid-write');
+        });
+        syncBuiltinESMExports();
+        try {
+          expect(() => writeMirror(file, text)).toThrow('the process died mid-write');
+        } finally {
+          dies.mockRestore();
+          syncBuiltinESMExports();
+        }
+        expect(onDisk()).toBe(whole);
+      }
+    });
   });
 
   it('a write that cannot rename onto its target throws and leaves no temp file', () => {
