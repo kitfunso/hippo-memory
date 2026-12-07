@@ -6,7 +6,7 @@ import { git } from './exec.mjs';
 import { agentGit } from './checks.mjs';
 import { readerDiff } from './grading.mjs';
 import { lessonIndex } from './lessons.mjs';
-import { listGrades, readRows, resumeCommandsOf, rowsFile } from './regrade.mjs';
+import { listGrades, readRows, resumeCommandsOf, rowsFile, sha256 } from './regrade.mjs';
 import { flipsOf, postfixCheckers } from './g5-flips.mjs';
 import { FORBIDDEN, visibleCommand, blindLeaks, equalShares, fenced, fillStrata, labelsTemplate, parseLabels, proportional, redactor, seededOrder } from './g5-draw.mjs';
 
@@ -16,6 +16,30 @@ const keyFile = (out, k) => sealed(out, `reader-r${k}.key.json`);
 const scoreFile = (out, k) => sealed(out, `reader-r${k}.score.json`);
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
+
+export const POOLED_FAIL_SHA = '8539d370703282381d0f40df73ff2f0f385bcd6ca1f2b249d4352eb1aa7bebf2';
+export const DROPS_SHA = null;
+
+export function pooledFailWith(file, expected) {
+  if (!file) throw new Error('the post-fix and round 2 need --pooled-fail');
+  if (!expected) throw new Error('no pinned sha256 for the pooled fail in this build');
+  if (sha256(fs.readFileSync(file)) !== expected) throw new Error(`${file}: not the pooled fail of 6 Dec`);
+  const g = readJson(file);
+  if (!(g.readerSample.disagreements * 10 > g.readerSample.n)) throw new Error(`${file}: the pooled sample did not fail G5`);
+  if (!g.g5.folders.every((f) => f.g5.readerRound === 1)) throw new Error(`${file}: not a round 1 fail`);
+  return true;
+}
+export const pooledFail = (file) => pooledFailWith(file, POOLED_FAIL_SHA);
+
+export function pinnedDrops(file, expected) {
+  if (!file) throw new Error('round 2 needs --drops');
+  if (!expected) throw new Error('no pinned sha256 for drops.json in this build');
+  if (sha256(fs.readFileSync(file)) !== expected) throw new Error(`${file}: not the pinned drop list`);
+  const { lessons, tasks, supersedes } = readJson(file);
+  if (!Array.isArray(lessons) || !Array.isArray(tasks) || !supersedes || typeof supersedes !== 'object' || Array.isArray(supersedes)) throw new Error(`${file}: drops.json needs lessons, tasks and supersedes`);
+  return { lessons, tasks, supersedes };
+}
+export const readPinnedDrops = (file) => pinnedDrops(file, DROPS_SHA);
 export const fileIds = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix}${String(i + 1).padStart(Math.max(2, String(count).length), '0')}`);
 
 /** The task prompts and lesson rules a reader needs, read from the tasks file the run used (validated by the run). */
