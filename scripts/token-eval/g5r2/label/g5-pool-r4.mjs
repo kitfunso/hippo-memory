@@ -4,13 +4,14 @@ import crypto from 'node:crypto';
 import { FORBIDDEN, leakScan } from '../../g5-draw.mjs';
 import { ALL_ARMS } from '../../arms.mjs';
 
-const R2RUN = process.env.Z0_R4_BATCH || 'C:/z0-runs/r4/batch1';
+const R2RUN = process.env.Z0_R4_BATCH;
 const argv = process.argv.slice(2);
 const stored = argv.includes('--stored');
 const [mode, dest, ...folders] = argv.filter((a) => a !== '--stored');
 if (!dest) throw new Error('usage: node g5-pool-r4.mjs pool <dest dir> <name@r2 folder>... | split <dest dir> | scan <file>...');
 const mapFile = path.join(path.dirname(dest), 'g5-pool-map.json');
 const readerDir = (f) => {
+  if (!R2RUN) throw new Error('pool needs Z0_R4_BATCH: the batch folder that holds the named folders');
   const [name, round = '1'] = f.split('@r');
   return path.join(R2RUN, name, 'run', 'g5', stored ? 'stored' : `reader-r${round}`);
 };
