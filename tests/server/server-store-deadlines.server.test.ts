@@ -5,25 +5,31 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
+import { ClientGoneError, DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { STORE_BUSY_MESSAGE, StoreBusyError } from '../../src/base/ports/store.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
-import { evalNow } from '../../src/infra/eval-switches.js';
+import { DeadlineError } from '../../src/base/util/deadline.js';
 import type { JsonValue } from '../../src/base/util/json.js';
-import { RequestDeadline } from '../../src/base/util/request-scope.js';
+import { RequestDeadline, threadClockNow } from '../../src/base/util/request-scope.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
 import type { AddonCall, AuthResolver, ServeOptions, ServerHandle } from '../../src/server.js';
-import {
-  type CallOptions,
-  type ExecutorOptions,
-  type SqliteExecutor,
-} from '../../src/store/sqlite/runtime/executor.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createSqliteExecutor, workerSqliteStore } from '../_helpers/env-global-workers.js';
+import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import { storeForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
+import { evalNow } from '../../src/infra/eval-switches.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
+import {
+  cleanups,
+  holdWriteLock,
+  lockStoreFile,
+  patientStore,
+  undoAll,
+  watched,
+} from '../_helpers/store-worker-server.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
@@ -38,13 +44,7 @@ const LONG_WAIT_MS = 60_000;
 const SHORT_DEADLINE_MS = '400';
 const PAST_DEADLINE = "past its request's deadline";
 
-type Cleanup = () => Promise<void> | void;
-const cleanups: Cleanup[] = [];
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const undo of cleanups.splice(0).reverse()) await undo();
-});
+afterEach(undoAll);
 
 const newRoot = (): string => makeRoot('store-deadlines');
 
@@ -61,49 +61,6 @@ async function start(root: string, opts: Partial<ServeOptions> = {}): Promise<Se
     await opts.store?.close();
   });
   return server;
-}
-
-/** The real executor, plus a promise that settles once an op has been handed to it a given number of times. */
-function watched(inner: SqliteExecutor) {
-  const seen: string[] = [];
-  const checks: Array<() => void> = [];
-  const executor: SqliteExecutor = {
-    call: <T>(op: string, args: readonly unknown[], opts: CallOptions) => {
-      const result = inner.call<T>(op, args, opts);
-      seen.push(op);
-      for (const check of checks) check();
-      return result;
-    },
-    close: () => inner.close(),
-    liveThreads: () => inner.liveThreads(),
-    setUp: () => inner.setUp(),
-    terminateWriter: () => inner.terminateWriter(),
-  };
-  const sent = (op: string, times: number): Promise<void> =>
-    new Promise((resolve) => {
-      const check = (): void => {
-        if (seen.filter((name) => name === op).length >= times) resolve();
-      };
-      checks.push(check);
-      check();
-    });
-  return { executor, sent };
-}
-
-/** A worker-backed store whose threads wait on a lock for as long as the test holds it. */
-function patientStore(root: string, opts: Omit<ExecutorOptions, 'globalRoot'> = {}) {
-  const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
-  return { sent, store: workerSqliteStore(root, executor) };
-}
-
-/** A second connection, as another process would hold, with the write lock taken until `release`. */
-function holdWriteLock(root: string) {
-  const other = new DatabaseSync(getHippoDbPath(root));
-  cleanups.push(() => {
-    if (other.isOpen !== false) other.close();
-  });
-  other.exec('BEGIN IMMEDIATE');
-  return { release: () => other.exec('COMMIT') };
 }
 
 /** Settles when a line holding `text` is logged at `level`; set before the request that causes it. */
@@ -268,7 +225,7 @@ describe("a store thread's queue", () => {
     expect(claims(root)).toEqual(['warms the writer', 'kept 1', 'kept 2', 'kept 3']);
   });
 
-  it("answers a call still waiting at its request's deadline with the busy 503 and never runs it", async () => {
+  it("answers a call still waiting at its request's deadline with the deadline 504, counts it once, and never runs it", async () => {
     const root = newRoot();
     deadline('0');
     const { store, sent } = patientStore(root);
@@ -282,8 +239,12 @@ describe("a store thread's queue", () => {
     deadline(SHORT_DEADLINE_MS);
     const waited = await save(server, 'expired in the queue');
 
-    await expectBusyReply(waited);
-    expect((await counts(server)).store_jobs_expired).toBe(before.store_jobs_expired + 1);
+    await expectDeadlineReply(waited, 'did not finish by its deadline');
+    const after = await counts(server);
+    expect([after.store_jobs_expired, after.handler_deadlines]).toEqual([
+      before.store_jobs_expired + 1,
+      before.handler_deadlines + 1,
+    ]);
     lock.release();
     expect((await running).status).toBe(201);
     expect(claims(root)).toEqual(['warms the writer', 'runs when the lock is free']);
@@ -297,7 +258,7 @@ describe("a store thread's queue", () => {
     const call = executor.call('objects.listObjects', ['default', 'prediction', { limit: 1 }], {
       mode: 'read',
       requestId: undefined,
-      deadlineAt: Date.now() - 1,
+      deadlineAt: threadClockNow() - 1,
     });
 
     await expect(call).rejects.toBeInstanceOf(StoreBusyError);
@@ -308,49 +269,33 @@ describe("a store thread's queue", () => {
     const worker = workerSqliteStore(newRoot());
     cleanups.push(() => worker.close());
     await worker.readiness.ping();
-    const late = storeForRequest(worker, { deadline: new RequestDeadline(Date.now() - 1) });
-    await expect(late.readiness.ping()).rejects.toBeInstanceOf(StoreBusyError);
+    const late = storeForRequest(worker, { deadline: new RequestDeadline(-1) });
+    await expect(late.readiness.ping()).rejects.toBeInstanceOf(DeadlineExceededError);
     const gone = new AbortController();
     gone.abort(new Error('the caller went away'));
     await expect(storeForRequest(worker, { signal: gone.signal }).readiness.ping()).rejects.toThrow();
   });
 });
 
-describe("a read still running at its request's deadline", () => {
-  it('answers 504 while the lock is still held, then serves the next read on a fresh thread', async () => {
-    // No hippo.db at boot, so the server holds no connection and another one can lock the whole file.
+describe("a read at its request's deadline while the lock is held", () => {
+  it('answers 504, counts the expiry once, and serves the next reads', async () => {
     const root = makeRoot('store-deadlines-bare', { init: false });
     const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
     const server = await start(root, { store: workerSqliteStore(root, executor) });
     const before = await counts(server);
     mkdirSync(join(root, '.hippo'), PRIVATE_DIR);
     initTestStore(root);
-    // The setup runs on the writer before any read. It is asked of the executor, since after any response the server would hold a connection, as the idle writer would.
-    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
-    executor.terminateWriter();
-    while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
-    const other = new DatabaseSync(getHippoDbPath(root));
-    cleanups.push(() => {
-      if (other.isOpen !== false) other.close();
-    });
-    other.exec('PRAGMA locking_mode = EXCLUSIVE');
-    other.exec('BEGIN EXCLUSIVE');
+    const other = await lockStoreFile(root, executor);
 
     deadline(SHORT_DEADLINE_MS);
     const late = await get(server, '/v1/predictions');
 
     await expectDeadlineReply(late, 'did not answer the read');
     deadline('0');
-    other.exec('COMMIT');
-    other.close();
+    other.release();
     expect((await get(server, '/v1/predictions')).status).toBe(200);
-    // The stopped thread exits once its statement has met the freed lock; each look is a round trip, never a pause.
-    let after = await counts(server);
-    while (after.store_workers_replaced === before.store_workers_replaced) after = await counts(server);
-    expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
-      before.store_workers_replaced + 1,
-      before.store_jobs_expired + 1,
-    ]);
+    const after = await counts(server);
+    expect(after.store_jobs_expired).toBe(before.store_jobs_expired + 1);
     expect(
       (await Promise.all([get(server, '/v1/predictions'), get(server, '/v1/predictions')])).map((res) => res.status),
     ).toEqual([200, 200]);
@@ -358,14 +303,20 @@ describe("a read still running at its request's deadline", () => {
 });
 
 describe("a write still running at its request's deadline", () => {
-  it('before it could commit: stops the thread, answers 504 only once the thread has exited, saves nothing, and the next write lands', async () => {
+  async function warmGraceServer(writeGraceMs = LONG_WAIT_MS) {
     const root = newRoot();
     deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
+    const { store } = patientStore(root, { writeGraceMs });
     const server = await start(root, { store });
     expect((await save(server, 'warms the writer')).status).toBe(201);
+    return { root, server };
+  }
+
+  it('before it could commit: stops the thread, answers 504 only once the thread has exited, saves nothing, and the next write lands', async () => {
+    const { root, server } = await warmGraceServer();
     const before = await counts(server);
     const lock = holdWriteLock(root);
+    const warns = vi.spyOn(log, 'warn');
     const expired = logged('warn', PAST_DEADLINE);
     const order: string[] = [];
 
@@ -382,17 +333,18 @@ describe("a write still running at its request's deadline", () => {
 
     await expectDeadlineReply(await write, 'nothing was saved');
     expect(order).toEqual(['health', 'write']);
+    expect(warns.mock.calls.filter(([message]) => message.includes(PAST_DEADLINE))).toHaveLength(1);
     expect((await save(server, 'after the replacement')).status).toBe(201);
     expect(claims(root)).toEqual(['warms the writer', 'after the replacement']);
-    expect((await counts(server)).store_workers_replaced).toBe(before.store_workers_replaced + 1);
+    const after = await counts(server);
+    expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
+      before.store_workers_replaced + 1,
+      before.store_jobs_expired + 1,
+    ]);
   });
 
   it('after it may have committed: leaves the thread running and answers 504 with the outcome unknown once the grace has passed', async () => {
-    const root = newRoot();
-    deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: 1 });
-    const server = await start(root, { store });
-    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const { root, server } = await warmGraceServer(1);
     const before = await counts(server);
     const lock = holdWriteLock(root);
 
@@ -404,16 +356,18 @@ describe("a write still running at its request's deadline", () => {
     lock.release();
     expect((await save(server, 'on the same thread')).status).toBe(201);
     expect(auditOps(root).filter((op) => op === 'predict_baserate')).toHaveLength(1);
-    expect((await counts(server)).store_workers_replaced).toBe(before.store_workers_replaced);
+    const after = await counts(server);
+    expect([after.store_workers_replaced, after.store_jobs_expired]).toEqual([
+      before.store_workers_replaced,
+      before.store_jobs_expired + 1,
+    ]);
   });
 
   it('after it may have committed: answers as usual when the write finishes within the grace', async () => {
-    const root = newRoot();
-    deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
-    const server = await start(root, { store });
-    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const { root, server } = await warmGraceServer();
+    const before = await counts(server);
     const lock = holdWriteLock(root);
+    const warns = vi.spyOn(log, 'warn');
     const expired = logged('warn', PAST_DEADLINE);
 
     deadline(SHORT_DEADLINE_MS);
@@ -425,14 +379,12 @@ describe("a write still running at its request's deadline", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ baserate: { classTag: 'release', nClosed: 0 } });
     expect(auditOps(root).filter((op) => op === 'predict_baserate')).toHaveLength(1);
+    expect((await counts(server)).store_jobs_expired).toBe(before.store_jobs_expired + 1);
+    expect(warns.mock.calls.filter(([message]) => message.includes(PAST_DEADLINE))).toHaveLength(1);
   });
 
   it('answers a finished /mcp tool call with its result when the write finishes within the grace', async () => {
-    const root = newRoot();
-    deadline('0');
-    const { store } = patientStore(root, { writeGraceMs: LONG_WAIT_MS });
-    const server = await start(root, { store });
-    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const { root, server } = await warmGraceServer();
     const lock = holdWriteLock(root);
     const expired = logged('warn', PAST_DEADLINE);
 
@@ -457,18 +409,20 @@ describe("a write still running at its request's deadline", () => {
 });
 
 describe('the handler deadline', () => {
+  function latch() {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { gate, release };
+  }
+
   it.skipIf(needsHippoDb('addon'))(
     'answers 504 with the request id while the handler still runs, and drops what the handler returns later',
     async () => {
       const root = newRoot();
-      let release = (): void => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let returned = (): void => {};
-      const handlerDone = new Promise<void>((resolve) => {
-        returned = resolve;
-      });
+      const { gate, release } = latch();
+      const { gate: handlerDone, release: returned } = latch();
       const routes = [
         {
           path: '/v1/slow',
@@ -511,10 +465,7 @@ describe('the handler deadline', () => {
     'aborts the signal of a handler that runs past the deadline, and not one that finishes inside it',
     async () => {
       const root = newRoot();
-      let release = (): void => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { gate, release } = latch();
       let seen = (_aborted: boolean): void => {};
       const afterGate = new Promise<boolean>((resolve) => {
         seen = resolve;
@@ -556,7 +507,7 @@ describe('the handler deadline', () => {
       signal: controller.signal,
     });
     const outcome = expect(second).rejects.toBeInstanceOf(StoreBusyError);
-    controller.abort();
+    controller.abort(new DeadlineExceededError('the request did not finish by its deadline'));
     lock.release();
     await first;
     await outcome;
@@ -567,10 +518,7 @@ describe('the handler deadline', () => {
     'logs one warn line when the handler fails after the 504, with the request id and the route and none of the error text',
     async () => {
       const root = newRoot();
-      let release = (): void => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { gate, release } = latch();
       const routes = [
         {
           path: '/v1/slow',
@@ -617,10 +565,7 @@ describe('the handler deadline', () => {
 
   it('says nothing when a read finishes after its 504: nothing was written', async () => {
     const root = newRoot();
-    let release = (): void => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { gate, release } = latch();
     const authResolver: AuthResolver = async () => {
       await gate;
       return { tenantId: 'default', subject: 'user-1', role: 'member' };
@@ -708,5 +653,133 @@ describe('a request that finishes inside its deadline and under the queue cap', 
     expect(withDeadline).toEqual(inProcess);
     expect(withoutDeadline).toEqual(inProcess);
     expect(withDeadline.map((reply) => reply.status)).toEqual([201, 400, 200, 200, 404, 200, 400, 200]);
+  });
+});
+
+describe('a write whose caller leaves', () => {
+  const saveRow = (targetStore: ReturnType<typeof workerSqliteStore>, claimText: string) =>
+    targetStore.objects.saveObject('default', 'prediction', {
+      classTag: 'release',
+      claimText,
+      mirror: predictionMirror('default', { classTag: 'release', claimText }, 30, evalNow()),
+      actor: 'test',
+    });
+
+  async function warmLockedWriter() {
+    const root = newRoot();
+    const { executor, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, queueMax: 1 }));
+    const store = workerSqliteStore(root, executor);
+    cleanups.push(() => store.close());
+    await saveRow(store, 'warms the writer');
+    return { root, sent, store, lock: holdWriteLock(root) };
+  }
+
+  it('drops a queued write on ClientGoneError at once, frees its slot, and logs no deadline failure', async () => {
+    const root = newRoot();
+    deadline('0');
+    const { sent, store } = patientStore(root, { queueMax: 1 });
+    const server = await start(root, { store });
+    expect((await save(server, 'warms the writer')).status).toBe(201);
+    const before = await counts(server);
+    const warns = vi.spyOn(log, 'warn');
+    const errors = vi.spyOn(log, 'error');
+    const clientGone = loggedFields('trail', 'request ended after its client closed the connection');
+    const lock = holdWriteLock(root);
+
+    const running = save(server, 'held in writer');
+    await sent(SAVE, 2);
+
+    const clientAbort = new AbortController();
+    const queued = fetch(`${server.url}/v1/predictions`, {
+      method: 'POST',
+      headers: JSON_TYPE,
+      body: JSON.stringify(claim('aborted in queue')),
+      signal: clientAbort.signal,
+    });
+    const queuedSettled = Promise.allSettled([queued]);
+    await sent(SAVE, 3);
+    await expectBusyReply(await save(server, 'queue full before disconnect'));
+
+    clientAbort.abort();
+    await queuedSettled;
+    expect(await clientGone).toMatchObject({ route: '/v1/predictions', errorClass: 'ClientGoneError' });
+
+    const admitted = save(server, 'admitted after disconnect');
+    await sent(SAVE, 5);
+    await expectBusyReply(await save(server, 'overflow after admitted'));
+
+    lock.release();
+    expect((await running).status).toBe(201);
+    expect((await admitted).status).toBe(201);
+    expect(claims(root)).toEqual(['warms the writer', 'held in writer', 'admitted after disconnect']);
+    expect(warns.mock.calls.filter(([message]) => !message.includes('full queue'))).toEqual([]);
+    expect(errors.mock.calls).toEqual([]);
+    expect((await counts(server)).store_jobs_expired).toBe(before.store_jobs_expired);
+  });
+
+  it('handles non-late write aborts at submit, in queue and while running', async () => {
+    const { root, sent, store, lock } = await warmLockedWriter();
+    const expiredBefore = workerCounts.jobsExpired;
+
+    const runningAbort = new AbortController();
+    const running = saveRow(storeForRequest(store, { signal: runningAbort.signal }), 'held running');
+    await sent(SAVE, 2);
+
+    const queuedAbort = new AbortController();
+    const goneQueued = new ClientGoneError('gone in queue');
+    const queued = saveRow(storeForRequest(store, { signal: queuedAbort.signal }), 'aborted in queue');
+
+    const submitAbort = new AbortController();
+    const goneSubmit = new ClientGoneError('gone at submit');
+    submitAbort.abort(goneSubmit);
+    await expect(saveRow(storeForRequest(store, { signal: submitAbort.signal }), 'aborted at submit')).rejects.toBe(
+      goneSubmit,
+    );
+
+    runningAbort.abort(new ClientGoneError('gone while running'));
+    queuedAbort.abort(goneQueued);
+    await expect(queued).rejects.toBe(goneQueued);
+
+    const admitted = saveRow(store, 'admitted after abort');
+    await expect(saveRow(store, 'overflow while held')).rejects.toBeInstanceOf(StoreBusyError);
+
+    lock.release();
+    await expect(running).resolves.toMatchObject({ claimText: 'held running' });
+    await expect(admitted).resolves.toMatchObject({ claimText: 'admitted after abort' });
+    expect(claims(root)).toEqual(['warms the writer', 'held running', 'admitted after abort']);
+    expect(workerCounts.jobsExpired).toBe(expiredBefore);
+  });
+
+  it('drops a queued write on DeadlineError at once and leaves a running write alone', async () => {
+    const { root, sent, store, lock } = await warmLockedWriter();
+
+    const runningAbort = new AbortController();
+    let runningSettled = false;
+    const running = saveRow(storeForRequest(store, { signal: runningAbort.signal }), 'held running');
+    void running.then(
+      () => {
+        runningSettled = true;
+      },
+      () => {
+        runningSettled = true;
+      },
+    );
+    await sent(SAVE, 2);
+
+    const queuedAbort = new AbortController();
+    const queued = saveRow(storeForRequest(store, { signal: queuedAbort.signal }), 'late in queue');
+
+    runningAbort.abort(new DeadlineError(100));
+    queuedAbort.abort(new DeadlineError(100));
+    await expect(queued).rejects.toBeInstanceOf(StoreBusyError);
+    expect(runningSettled).toBe(false);
+
+    const admitted = saveRow(store, 'admitted after late abort');
+    await expect(saveRow(store, 'overflow while held')).rejects.toBeInstanceOf(StoreBusyError);
+
+    lock.release();
+    await expect(running).resolves.toMatchObject({ claimText: 'held running' });
+    await expect(admitted).resolves.toMatchObject({ claimText: 'admitted after late abort' });
+    expect(claims(root)).toEqual(['warms the writer', 'held running', 'admitted after late abort']);
   });
 });

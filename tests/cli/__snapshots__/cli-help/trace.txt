@@ -1,3 +1,0 @@
-  trace <id>               Memory dossier: content, decay trajectory, retrievals,
-                           outcomes, consolidation parents, open conflicts
-    --json                 Output as JSON

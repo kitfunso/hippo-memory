@@ -6392,10 +6392,16 @@
   {
     "id": "I-0427",
     "key": "sort:src/entry/store-conformance.ts:sortedTargetsOf#1",
-    "statement": "sortedTargetsOf lists the target ids in one order whatever order the store returns the rows.",
+    "statement": "sortedTargetsOf lists the target ids in one order whatever order the store returns the rows: nullFirstThenId is a total order that puts null first, then the ids by UTF-16 code units, so a null id and the id \"null\" no longer tie.",
     "source": "sort",
-    "where": "src/entry/store-conformance.ts:107",
-    "status": "broken",
+    "where": "src/entry/store-conformance.ts:114",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "nullFirstThenId over 8 target ids (null, the text null, the empty string, m1, m1x, a with an astral character, and the lone surrogates U+D800 and U+DC00): each with itself, every pair and triple, every ordered selection of up to 6 of the first 6 (1,956 inputs), null against each other id, and sortedTargetsOf on [null, \"null\"] in both orders",
+    "boundWhy": "Ids are text without end, so no grid holds every value. The comparator reads only whether an id is null and the code-unit order of two strings, and the grid holds null, its text form, a prefix, the empty string, a surrogate pair and both lone surrogates.",
+    "initial": "no store: the target ids handed to the comparator the lister finds at the call, and rows built from them handed to sortedTargetsOf compiled from its source",
+    "observes": "the sign of every comparison, the order Array.prototype.sort returns for each input, and the JSON text sortedTargetsOf returns",
+    "covers": "the comparison of each of the 8 ids with itself, every pair and triple of them, all 1,956 ordered selections of up to 6 ids, null before each of the 7 other ids, and the replay of the old counterexample, which now gives [null,\"null\"] in both orders",
     "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/entry/store-conformance.ts:sortedTargetsOf#1"
   },
   {
@@ -6403,7 +6409,7 @@
     "key": "sort:src/entry/store-conformance.ts:ownRowsOf#1",
     "statement": "newestFirst is a total order on the audit rows ownRowsOf sorts, which differ by instant, then stamp text, then id: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",
-    "where": "src/entry/store-conformance.ts:134",
+    "where": "src/entry/store-conformance.ts:141",
     "status": "bounded",
     "runsOn": "the code",
     "bound": "every pair and triple of 9 rows (3 values on each of 2 keys) and every ordered selection of up to 6 of them (1,956 inputs)",
