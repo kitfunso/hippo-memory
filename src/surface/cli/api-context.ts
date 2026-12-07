@@ -1,6 +1,6 @@
 import { evalStoreRules } from '../../infra/eval-switches.js';
-import { adminActor } from '../../api/index.js';
 import {
+  adminActor,
   contextReach,
   type ContextReach,
   type ContextWith,
@@ -11,11 +11,9 @@ import type { SyncOptions } from '../../api/agent-memories.js';
 import type { Machine } from '../../base/util/agent-homes.js';
 import { ledgerReachOf, type LedgerReach } from '../../api/ledger-db.js';
 import { configReader, type ConfigReader } from '../../host/config-file.js';
-import { autoSleepConsolidate, type AutoSleepRunner } from '../../api/sleep/auto-sleep.js';
-import { sleepWasRefused } from '../../api/sleep/one-sleep.js';
+import type { AutoSleepRunner } from '../../api/sleep/auto-sleep.js';
 import { rerankerWithClef } from '../../api/recall/rows.js';
-import type { McpContext, McpHost } from '../mcp/protocol.js';
-import { allMcpTools } from '../mcp/request.js';
+import type { McpContext, McpHost, McpTools } from '../mcp/protocol.js';
 import type { ImportFiles } from '../importers/core.js';
 import type { HippoStore, StoreGroups } from '../../base/ports/store-index.js';
 import type { OptionalGroup, StoreWith } from '../../base/ports/store.js';
@@ -263,8 +261,12 @@ export function cliLedgerReach(hippoRoot: string): LedgerReach {
 /** `root`'s auto-sleep on a session of its own: the sleep outlives the frame whose write started
  * it. */
 function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
-  return () =>
-    runStoreRequest(
+  return async () => {
+    const [{ autoSleepConsolidate }, { sleepWasRefused }] = await Promise.all([
+      import('../../api/sleep/auto-sleep.js'),
+      import('../../api/sleep/one-sleep.js'),
+    ]);
+    const outcome = await runStoreRequest(
       (session) =>
         autoSleepConsolidate({
           store: cliStore(root, session),
@@ -274,13 +276,20 @@ function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
         }),
       'cli',
       cliRuntime(),
-    ).then((outcome) => (sleepWasRefused(outcome) ? outcome : undefined));
+    );
+    return sleepWasRefused(outcome) ? outcome : undefined;
+  };
+}
+
+function mcpToolsOnce(): () => Promise<McpTools<CliStore>> {
+  let table: Promise<McpTools<CliStore>> | undefined;
+  return () => (table ??= import('../mcp/request.js').then((mod) => mod.allMcpTools()));
 }
 
 export function cliStdioHost(): McpHost<CliStore> {
   const hostTenantId = envTenant();
   const shared = createCallerState();
-  const tools = allMcpTools();
+  const loadTools = mcpToolsOnce();
   const detached = cliRuntime() ?? new DetachedSet();
   const byRoot = new Map<string, Pick<AutoSleepHost, 'run' | 'latch'>>();
   const callersOn = (root: string, store: StoreWith<'reports'>): CallerState => {
@@ -292,7 +301,7 @@ export function cliStdioHost(): McpHost<CliStore> {
     return { ...shared, autoSleep: { ...sleeps, hostTenantId, newSince: newRowsOn(store) } };
   };
   const contextIn =
-    (session: StoreSession, signal: AbortSignal) =>
+    (session: StoreSession, signal: AbortSignal, tools: McpTools<CliStore>) =>
     (hippoRoot: string, tenantId: string, cwd?: string): McpContext<CliStore> => {
       const store = cliStore(hippoRoot, session);
       const own = cliInfra();
@@ -316,8 +325,14 @@ export function cliStdioHost(): McpHost<CliStore> {
       };
     };
   return {
-    runFrame: (signal, run) =>
-      runStoreRequest((session) => run(contextIn(session, signal)), 'cli', cliRuntime()),
+    runFrame: async (signal, run) => {
+      const frameTools = await loadTools();
+      return runStoreRequest(
+        (session) => run(contextIn(session, signal, frameTools)),
+        'cli',
+        cliRuntime(),
+      );
+    },
     settle: (withinMs) => detached.settle(withinMs),
   };
 }
