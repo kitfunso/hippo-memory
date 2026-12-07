@@ -13,6 +13,7 @@
     "scripts/z1-replay.mjs",
     "scripts/z1c-eval.mjs",
     "scripts/z0-capture-eval.mjs",
+    "scripts/z7-sidechain-*",
     "scripts/z10-reconstruct.mjs",
     "tests/fixtures/**",
     "tests/**/__snapshots__/**"
