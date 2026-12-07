@@ -4,7 +4,6 @@ import type { TaskSnapshot, SessionEvent } from '../../base/ports/store/sessions
 import type { SessionHandoff } from '../../base/session/handoff.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { DeliveryObserver } from '../delivery/delivery-recorder.js';
-import type { SharedTaskState } from './context-task-state.js';
 import type { AmbientState } from '../../base/memory/ambient.js';
 import type { ProjectRef } from '../../base/scope/project-identity.js';
 
@@ -67,9 +66,6 @@ export interface ContextOptions {
   /** @internal The CLI's delivery-ledger observer; it only reads, so selection is the same with
    *   or without it. */
   deliveryObserver?: DeliveryObserver;
-  /** @internal One snapshot, handoff and events read that the context calls of one hook turn
-   *   share; each call still pays its own sections from its own budget. */
-  sharedTaskState?: SharedTaskState;
   sharedStore?: true;
 }
 

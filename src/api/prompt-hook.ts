@@ -39,7 +39,6 @@ import {
   type LedgerReach,
 } from './ledger-db.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
-import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import type { PilotArm } from '../base/session/pilot-arm.js';
@@ -50,8 +49,6 @@ import {
 } from '../base/scope/project-identity.js';
 import { shouldSkipUnchanged } from '../base/session/skip-unchanged.js';
 import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
-import type { LastSent } from '../base/session/skip-unchanged.js';
-import type { EarlyRead } from '../base/util/early-read.js';
 import { hookPayloadString, isSubagentPayload } from '../base/util/hook-payload.js';
 import { blockHash, estimateTokens } from '../base/util/token-text.js';
 import { DEFAULT_CONTEXT_BUDGET } from './context/context.js';
@@ -72,7 +69,6 @@ export interface ContextView {
   readonly now: Date;
   readonly strength: StrengthModel;
   readonly skipUnchanged?: boolean;
-  readonly hookLastSent?: EarlyRead<LastSent | null | undefined>;
 }
 
 /** `copilot-session-start` is the Copilot harness's top-level reply, `vscode-session-start` the
@@ -335,15 +331,8 @@ async function skipUnchangedStatic({
   if (injectCfg.skipUnchanged === false) return false;
   const staticHash = blockHash(staticBlock);
   if (view.printedHash !== undefined && view.printedHash !== staticHash) return false;
-  const early =
-    view.hookLastSent !== undefined && surface === 'hook'
-      ? await view.hookLastSent.take()
-      : undefined;
-  const last =
-    early !== undefined
-      ? early
-      : await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
-  if (!shouldSkipUnchanged(last ?? null, staticHash, injectCfg.refreshTurns)) return false;
+  const last = await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
+  if (!shouldSkipUnchanged(last, staticHash, injectCfg.refreshTurns)) return false;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
   await bestEffortBooking(() =>
     bookLedgerTurn(
@@ -513,7 +502,6 @@ async function bestEffortBooking(book: () => Promise<void>): Promise<void> {
   try {
     await book();
   } catch (error) {
-    rethrowIfRequestExpired(error);
     log.warn(`delivery ledger write failed: ${errorMessage(error)}`, errorFields(error));
   }
 }

@@ -1,5 +1,3 @@
-import { threadClockNow } from './request-scope.js';
-
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** Thrown by withDeadline when the callback misses its deadline. */
@@ -86,26 +84,6 @@ export async function withDeadline<T>(
   const late = new DeadlineError(deadlineMs);
   if (!abort.signal.aborted) abort.abort(late);
   throw late;
-}
-
-export function whenClockReaches(at: number, run: () => void): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const arm = (): void => {
-    const wait = Math.min(at - threadClockNow(), MAX_TIMER_MS);
-    timer = setTimeout(() => (threadClockNow() < at ? arm() : run()), wait);
-    timer.unref();
-  };
-  arm();
-  return () => clearTimeout(timer);
-}
-
-export function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const stop = (): void => reject(signal.reason);
-    if (signal.aborted) stop();
-    else signal.addEventListener('abort', stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
 }
 
 export function deadlineMsOr(set: number | undefined, fallback: number): number {

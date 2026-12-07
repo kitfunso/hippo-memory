@@ -42,7 +42,6 @@ import type {
 } from './types.js';
 import type { AppendAuditOptions } from '../../base/ports/store/types.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
-import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 
 const MAX_RECALL_LIMIT = 1000;
 // recall() owns the shape rule for scorer_window (invalid_scorer_window); this cap bounds remote
@@ -383,12 +382,13 @@ function secondStore(ctx: Context, core: CliCoreRecall): RequiredStore | undefin
   return sources !== undefined && ctx.reach?.isGlobal !== true ? sources.store : undefined;
 }
 
+// The caller has ranked and is about to print, so a failed audit write is logged and counted, never
+// thrown.
 async function finishOrReport(finish: () => Promise<number | null | void>): Promise<boolean> {
   try {
     await finish();
     return true;
   } catch (err) {
-    rethrowIfRequestExpired(err);
     reportAuditWriteFailure('recall', err);
     return false;
   }

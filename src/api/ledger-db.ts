@@ -1,5 +1,5 @@
 import type { LedgerTurn } from '../base/ports/store.js';
-import type { Ledger, TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
+import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
 import { readOnlyOf, type Context, type GlobalInReach, type LedgerHome } from './types.js';
 import {
@@ -16,7 +16,6 @@ import type {
 import { payloadRuntime } from './delivery/delivery-event.js';
 import type { HookRuntime } from '../base/session/capture-contract.js';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
-import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 
 /** Where a call's ledger can sit: its own store, else the operator's global one; a shared store
  * has no `global`. */
@@ -78,31 +77,14 @@ export async function bookLedgerTurnPerRow(
 }
 
 /** What the session last sent on `surface` in ledgerHome's store; null with no ledger, no row or
- * a failed read; undefined when a read with a time budget gave no answer in time. */
+ * a failed read. */
 export async function ledgerLastSent(
   tenantId: string,
   sessionId: string | null | undefined,
   surface: TokenSurface,
   reach: LedgerReach,
-): Promise<LastSent | null | undefined> {
-  const home = ledgerHome(reach);
-  if (home === null) return null;
-  const { ledger } = home;
-  return timed(ledger)
-    ? ledger.lastSentInTime(tenantId, sessionId, surface)
-    : ledger.lastSent(tenantId, sessionId, surface);
-}
-
-export interface TimedLedger extends Ledger {
-  lastSentInTime(
-    tenantId: string,
-    sessionId: string | null | undefined,
-    surface: TokenSurface,
-  ): Promise<LastSent | null | undefined>;
-}
-
-function timed(ledger: Ledger): ledger is TimedLedger {
-  return 'lastSentInTime' in ledger;
+): Promise<LastSent | null> {
+  return (await ledgerHome(reach)?.ledger.lastSent(tenantId, sessionId, surface)) ?? null;
 }
 
 /** What a hook's delivery row says about the call it records. */
@@ -158,7 +140,6 @@ export async function startDeliveryRecorder(
       now: ctx.infra.clock(),
     });
   } catch (error) {
-    rethrowIfRequestExpired(error);
     log.warn(`delivery ledger skipped: ${errorMessage(error)}`, errorFields(error));
     return null;
   }

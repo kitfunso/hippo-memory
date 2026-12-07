@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import type { SleepOptions, SleepResult } from '../../src/api/index.js';
 import type { SleepEvent } from '../../src/api/sleep/events.js';
@@ -205,69 +204,5 @@ describe('serve({ sleep }) on a store the hippo.db sleep child does not serve', 
       body: { error: '/v1/sleep requires admin role' },
     });
     expect(ran).toBe(0);
-  });
-
-  async function postRawTarget(
-    serverUrl: string,
-    targetPath: string,
-    authorization: Record<string, string>,
-    payload: string,
-  ): Promise<{ status: number; text: string }> {
-    const endpoint = new URL(serverUrl);
-    return new Promise((resolve, reject) => {
-      const req = httpRequest(
-        {
-          host: endpoint.hostname,
-          port: Number(endpoint.port),
-          method: 'POST',
-          path: targetPath,
-          agent: false,
-          headers: { ...authorization, 'content-type': 'application/json' },
-        },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (chunk: Buffer) => chunks.push(chunk));
-          res.on('end', () => {
-            resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') });
-          });
-        },
-      );
-      req.on('error', reject);
-      req.end(payload);
-    });
-  }
-
-  it('gives POST /v1/unused/../sleep no disconnect signal even when routed to POST /v1/sleep', async () => {
-    const store = hippoDbWithoutConsolidation();
-    const signals: Array<AbortSignal | undefined> = [];
-    const seen: SleepOptions[] = [];
-    const server = await serveOn(store, async (ctx, opts) => {
-      signals.push(ctx.signal);
-      seen.push(opts);
-      return resultFor(opts);
-    });
-    try {
-      const res = await postRawTarget(
-        server.url,
-        '/v1/unused/../sleep',
-        bearer(admin),
-        JSON.stringify({ dry_run: true }),
-      );
-      expect(res.status).toBe(200);
-      expect(JSON.parse(res.text)).toEqual({
-        active: 3,
-        removed: 0,
-        mergedEpisodic: 0,
-        newSemantic: 0,
-        dryRun: true,
-        details: [EVENT_LINE],
-      });
-      expect(signals).toEqual([undefined]);
-      expect(seen).toEqual([{ dryRun: true, noShare: false }]);
-    } finally {
-      await server.stop();
-      handle = undefined;
-      await store.close();
-    }
   });
 });
