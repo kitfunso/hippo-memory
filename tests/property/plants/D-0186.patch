@@ -1,0 +1,13 @@
+diff --git a/src/domain/search/embed-failures.ts b/src/domain/search/embed-failures.ts
+index b711aca20..434837831 100644
+--- a/src/domain/search/embed-failures.ts
++++ b/src/domain/search/embed-failures.ts
+@@ -12,7 +12,7 @@ export function noteSkippedEmbedding(id: string): void {
+ 
+ function embedFailureKey(source: string, cause: unknown): string {
+   const kind = errorCode(cause) || (cause instanceof Error ? cause.constructor.name : 'NonError');
+-  return `${source}:${kind}`;
++  return source;
+ }
+ 
+ // A loop, not /\.+$/: that regex retries from every dot, so a provider error with a long run of

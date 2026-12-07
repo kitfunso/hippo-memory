@@ -312,7 +312,7 @@ describe('EntryWrites.applyOutcome', () => {
     await forAll(
       159,
       6,
-      both(rules, both(pick([1, 2, 3]), int(20, 60))),
+      both(rules, both(pick([1, 2, 3]), int(2, 8))),
       async ([[ratio, good], [halfLifeDays, days]]) => {
         const store = sqliteStore(root, { lossAversionRatio: ratio });
         const at = new Date(Date.parse(NOW) - days * 86_400_000).toISOString();

@@ -1,0 +1,12 @@
+diff --git a/src/infra/embedding-provider.ts b/src/infra/embedding-provider.ts
+index 129c4c417..64e1c7c80 100644
+--- a/src/infra/embedding-provider.ts
++++ b/src/infra/embedding-provider.ts
+@@ -287,7 +287,6 @@ class ApiEmbeddingProvider implements EmbeddingProvider {
+             authorization: `Bearer ${key}`,
+           },
+           body: JSON.stringify(spec.buildBody(this.model, chunk.map(redactSecretsStrict), role)),
+-          signal,
+         },
+         {
+           timeoutMs: REQUEST_TIMEOUT_MS,
