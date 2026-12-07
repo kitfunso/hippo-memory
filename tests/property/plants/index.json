@@ -756,6 +756,78 @@
     "build": "none"
   },
   {
+    "id": "D-0121",
+    "patch": "tests/property/plants/D-0121.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "removes the mirror of every row it archives and keeps the mirror of every row it leaves",
+    "failure": "expected 'an archived row left its mirror' to be 'only kept rows keep a mirror'",
+    "build": "none"
+  },
+  {
+    "id": "D-0122",
+    "patch": "tests/property/plants/D-0122.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "writes each archive_raw audit row under the tenant of the row it archived, whatever HIPPO_TENANT holds",
+    "failure": "expected 'audited under the shell tenant' to be 'each row its own tenant'",
+    "build": "none"
+  },
+  {
+    "id": "D-0124",
+    "patch": "tests/property/plants/D-0124.patch",
+    "files": ["src/store/sqlite/audit/audit.ts"],
+    "owner": "tests/store/base-conformance.test.ts",
+    "assertion": "stores each bigint in audit metadata as its decimal text, in a write of one row or many",
+    "failure": "expected 'a bigint broke the audit write' to be 'stored with bigints as text'",
+    "build": "none"
+  },
+  {
+    "id": "D-0125",
+    "patch": "tests/property/plants/D-0125.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "leaves no full-text row for a row it archives, one or many, and keeps the rows it leaves",
+    "failure": "expected 'archived text still searchable' to be 'archived text unsearchable'",
+    "build": "none"
+  },
+  {
+    "id": "D-0127",
+    "patch": "tests/property/plants/D-0127.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "archives every row or none when a hook inside the archive throws, whichever row it throws on",
+    "failure": "expected 'a failed archive left part of it' to be 'all or none'",
+    "build": "none"
+  },
+  {
+    "id": "D-0129",
+    "patch": "tests/property/plants/D-0129.patch",
+    "files": ["src/store/sqlite/recall/search-rows.ts"],
+    "owner": "tests/store/base-conformance.test.ts",
+    "assertion": "a short search term with an underscore matches only the rows that hold it as written",
+    "failure": "expected 'a wildcard matched' to be 'only literal matches'",
+    "build": "none"
+  },
+  {
+    "id": "D-0131",
+    "patch": "tests/property/plants/D-0131.patch",
+    "files": ["src/store/sqlite/runtime/open.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "imports every legacy mirror or none, so a retry after a failed import still imports them all",
+    "failure": "expected 'a failed import lost rows' to be 'every mirror imported'",
+    "build": "none"
+  },
+  {
+    "id": "D-0145",
+    "patch": "tests/property/plants/D-0145.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble keeps the newest rowCap rows the caller may see, whatever hidden rows sit among them",
+    "failure": "expected 'hidden rows took cap slots' to be 'newest visible rows kept'",
+    "build": "none"
+  },
+  {
     "id": "D-0149",
     "patch": "tests/property/plants/D-0149.patch",
     "files": ["src/infra/compaction-spool.ts"],
