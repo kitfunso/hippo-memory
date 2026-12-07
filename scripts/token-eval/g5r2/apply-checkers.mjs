@@ -43,7 +43,7 @@ export const MODULE_FILES = ["command-view.mjs", "bears.mjs", "unwrap.mjs"];
 export const IMPORT_LINE = 'import "./command-view.mjs";';
 const MODULE_SOURCE = fileURLToPath(new URL("./checker/", import.meta.url));
 export const LIBS_FILE = "bears-libs.mjs";
-const LIB_NAMES = [...new Set([...fs.readFileSync(path.join(MODULE_SOURCE, "bears.mjs"), "utf8").matchAll(/\[\s*"(\.\/[\w.-]+\.mjs)"/g)].map((m) => m[1]))].sort();
+const LIB_NAMES = [...new Set([...fs.readFileSync(path.join(MODULE_SOURCE, "bears.mjs"), "utf8").matchAll(/"[\w-]+": \[\s*"(\.\/[^"]+)"/g)].map((m) => m[1]))].sort();
 
 export function bearsLibsText(folderDir) {
   const libs = LIB_NAMES.filter((l) => fs.existsSync(path.join(folderDir, l)));
