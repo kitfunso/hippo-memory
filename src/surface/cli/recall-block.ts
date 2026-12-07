@@ -104,7 +104,14 @@ function recallHinter(
   const queryHash = hashQueryText(query);
   const pool = availabilityPool(ctx.config, () => [...rank.localEntries, ...rank.globalEntries]);
   return (list, held) => {
-    const { anchoring, availability } = detectRecallHints({ list, pool, anchorRing, queryHash });
+    const now = ctx.infra.clock().getTime();
+    const { anchoring, availability } = detectRecallHints({
+      list,
+      pool,
+      anchorRing,
+      queryHash,
+      now,
+    });
     const summary = suppressionSummary(
       {
         // The total includes graph-surfaced rows, so total == preRank + byBudget + returned holds

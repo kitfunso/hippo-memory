@@ -63,15 +63,14 @@ export function findFloatingPromises(program, srcDir) {
   return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-/** The program tsconfig.json describes. */
-export function programFromConfig(configPath) {
+export function programFromConfig(configPath, options = {}) {
   const parsed = ts.getParsedCommandLineOfConfigFile(
     configPath,
     {},
     { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
   );
   if (!parsed) throw new Error(`cannot read ${configPath}`);
-  return ts.createProgram(parsed.fileNames, parsed.options);
+  return ts.createProgram(parsed.fileNames, { ...parsed.options, ...options });
 }
 
 if (isMainModule(import.meta.url)) {

@@ -39,7 +39,7 @@ import {
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { deferDueMirrors, markMirrorsDue } from '../folder-files/due-mirrors.js';
 import type { Handles, StoreFiles, StoreModel } from '../runtime/open.js';
-import { bindHandleClock } from '../runtime/handle-clock.js';
+import { bindHandleClock, handleSqlStamp } from '../runtime/handle-clock.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type { RenameSourceOptions } from '../../../base/ports/store/agent-import.js';
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
@@ -346,8 +346,8 @@ export function strengthenRetrievedOn(
 export function setEntryTagsInTx(db: DatabaseSyncLike, entry: MemoryEntry): void {
   cachedStatement(
     db,
-    `UPDATE memories SET tags_json = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`,
-  ).run(JSON.stringify(entry.tags), entry.id, entry.tenantId);
+    `UPDATE memories SET tags_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+  ).run(JSON.stringify(entry.tags), handleSqlStamp(db), entry.id, entry.tenantId);
   syncFtsRow(db, entry);
 }
 
@@ -400,13 +400,13 @@ export function restampOriginProject(
 ): void {
   cachedStatement(
     db,
-    `UPDATE memories SET origin_project = ?, updated_at = datetime('now') WHERE tenant_id = ? AND origin_project = ?`,
-  ).run(into, tenantId, from);
+    `UPDATE memories SET origin_project = ?, updated_at = ? WHERE tenant_id = ? AND origin_project = ?`,
+  ).run(into, handleSqlStamp(db), tenantId, from);
 }
 
 const ORIGIN_STAMP_SQL =
   `WITH v AS (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS origin FROM json_each(?)) ` +
-  `UPDATE memories SET origin_project = v.origin, updated_at = datetime('now') FROM v ` +
+  `UPDATE memories SET origin_project = v.origin, updated_at = ? FROM v ` +
   `WHERE memories.id = v.id AND memories.tenant_id = ?`;
 
 /** Stamps each id with its project, in one statement. */
@@ -416,7 +416,11 @@ export function stampOriginProjects(
   rows: readonly { id: string; origin: string }[],
 ): void {
   if (rows.length === 0) return;
-  cachedStatement(db, ORIGIN_STAMP_SQL).run(lastPerId(rows.map((r) => [r.id, r.origin])), tenantId);
+  cachedStatement(db, ORIGIN_STAMP_SQL).run(
+    lastPerId(rows.map((r) => [r.id, r.origin])),
+    handleSqlStamp(db),
+    tenantId,
+  );
 }
 
 /** A tenant's row `id` and the source names it moves `from` and `to`. */

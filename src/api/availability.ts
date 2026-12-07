@@ -38,8 +38,8 @@ export interface DetectAvailabilityBiasOptions {
   topK: readonly AgeRef[];
   /** The full matched candidate pool the top-K was drawn from. */
   pool: readonly AgeRef[];
-  /** Reference "now" in epoch ms. Defaults to Date.now(). */
-  now?: number;
+  /** Reference "now" in epoch ms. */
+  now: number;
   /** Recency window in ms; entries newer than this count as "recent". Default 24h. */
   recencyWindowMs?: number;
   /** Minimum recent fraction (exclusive) required to fire. Default 0.7 (>70%). */
@@ -71,7 +71,7 @@ function parseTimestamps(refs: readonly AgeRef[]): { id: string; ts: number }[] 
 export function detectAvailabilityBias(
   opts: DetectAvailabilityBiasOptions,
 ): AvailabilityHint | null {
-  const now = opts.now ?? Date.now();
+  const { now } = opts;
   const recencyWindowMs = opts.recencyWindowMs ?? DEFAULT_RECENCY_WINDOW_MS;
   const recentFractionThreshold = opts.recentFractionThreshold ?? DEFAULT_RECENT_FRACTION_THRESHOLD;
   const minReturned = opts.minReturned ?? DEFAULT_MIN_RETURNED;

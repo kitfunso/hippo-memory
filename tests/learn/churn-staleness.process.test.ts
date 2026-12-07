@@ -113,6 +113,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -128,7 +129,12 @@ describe('detectChurnStale', () => {
     fs.writeFileSync(path.join(repoDir, 'a.ts'), 'v2');
     commit(repoDir, AFTER_ANCHOR);
 
-    const opts = { tenantId: 'default', projectName: 'github.com/acme/churn', dryRun: true };
+    const opts = {
+      tenantId: 'default',
+      now: Date.now(),
+      projectName: 'github.com/acme/churn',
+      dryRun: true,
+    };
     expect(
       (await detectChurnStale(sqliteStore(hippoRoot), { root: repoDir, git: processGit }, opts)).preview,
     ).toHaveLength(0);
@@ -155,6 +161,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -178,6 +185,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -198,6 +206,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -218,6 +227,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -238,6 +248,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -255,6 +266,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -276,6 +288,7 @@ describe('detectChurnStale', () => {
       { root: root, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -295,6 +308,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -314,6 +328,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -332,6 +347,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -352,6 +368,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -372,6 +389,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -391,6 +409,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -410,6 +429,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -419,6 +439,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -438,6 +459,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
         dryRun: true,
       },
@@ -462,6 +484,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -490,6 +513,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
       },
     );
@@ -519,6 +543,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
         dryRun: true,
       },
@@ -539,6 +564,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
         dryRun: true,
       },
@@ -559,6 +585,7 @@ describe('detectChurnStale', () => {
       { root: repoDir, git: processGit },
       {
         tenantId: 'default',
+        now: Date.now(),
         projectName: project,
         dryRun: true,
       },

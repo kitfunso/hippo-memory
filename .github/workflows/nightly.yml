@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
+    inputs:
+      plants_timeout:
+        description: Minutes before the plants job is stopped; a stop counts as cancelled and opens the issue
+        type: number
+        default: 120
 
 permissions:
   contents: read
@@ -24,9 +29,21 @@ jobs:
     permissions:
       contents: read
 
+  plants:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(format('{0}', inputs.plants_timeout || 120)) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run replay -- --json --proved
+
   notify:
-    needs: [ci, token-eval]
-    if: always() && (needs.ci.result == 'failure' || needs.token-eval.result == 'failure')
+    needs: [ci, token-eval, plants]
+    if: always() && (needs.ci.result == 'failure' || needs.ci.result == 'cancelled' || needs.token-eval.result == 'failure' || needs.token-eval.result == 'cancelled' || needs.plants.result == 'failure' || needs.plants.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

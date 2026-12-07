@@ -8,6 +8,7 @@ import {
 } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { QuarantineRefusal } from '../../base/ports/store.js';
+import { assertNever } from '../../base/util/assert-never.js';
 import { StoreNotPortedError } from '../../base/util/store-blocked.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
@@ -118,8 +119,10 @@ function editRefusalError(id: string, refusal: EditRefusal): Error {
       return new ConflictError(`memory ${id} scope changed since quarantine; refusing to edit`);
     case 'not_quarantined':
       return new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
-    default:
+    case 'already_decided':
       return refusalError(id, refusal);
+    default:
+      return assertNever(refusal);
   }
 }
 
