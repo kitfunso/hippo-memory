@@ -188,29 +188,31 @@ describe('withWriteScope busyWaitMs', () => {
       db.exec('PRAGMA busy_timeout = 0');
       await holdWriteLock();
       vi.spyOn(Date, 'now').mockImplementation(() => clock);
-      const named = pick([undefined, 1, 250, 1000, 4999, 5000, 12000]);
-      await forAll(0x5533, 4, both(named, pick([2500, 6000, 12000])), ([busyWaitMs, step]) => {
-        let waits = 0;
-        const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
-          waits += 1;
-          clock += step;
-          return 'timed-out';
-        });
-        try {
-          const attempt = (): void =>
-            withWriteScope(
-              db,
-              'named_wait',
-              () => {
-                put(db, 'named_key');
-              },
-              { busyWaitMs },
-            );
-          expect(attempt).toThrow(/locked|busy/i);
-        } finally {
-          wait.mockRestore();
+      const named = pick([1, 250, 1000, 4999, 5000, 12000]);
+      await forAll(0x5533, 4, both(named, pick([2500, 6000, 12000])), ([drawn, step]) => {
+        for (const busyWaitMs of [undefined, drawn]) {
+          let waits = 0;
+          const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
+            waits += 1;
+            clock += step;
+            return 'timed-out';
+          });
+          try {
+            const attempt = (): void =>
+              withWriteScope(
+                db,
+                'named_wait',
+                () => {
+                  put(db, 'named_key');
+                },
+                { busyWaitMs },
+              );
+            expect(attempt).toThrow(/locked|busy/i);
+          } finally {
+            wait.mockRestore();
+          }
+          expect(waits).toBe(Math.ceil((busyWaitMs ?? DEFAULT_BUSY_WAIT_MS) / step));
         }
-        expect(waits).toBe(Math.ceil((busyWaitMs ?? DEFAULT_BUSY_WAIT_MS) / step));
       });
     } finally {
       vi.restoreAllMocks();

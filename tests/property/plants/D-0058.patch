@@ -1,0 +1,22 @@
+diff --git a/src/surface/server/api-key.ts b/src/surface/server/api-key.ts
+index 115e5736c..0114f1e31 100644
+--- a/src/surface/server/api-key.ts
++++ b/src/surface/server/api-key.ts
+@@ -75,6 +75,7 @@ export class KeyVerifier {
+   // By stored hash and a digest of the token, never the token, so a burst with one unproved key
+   // derives once and is charged once.
+   readonly #inFlight = new Map<string, Promise<boolean>>();
++  readonly #records = new Map<string, Awaited<ReturnType<RequiredStore['findApiKey']>>>();
+ 
+   /** Throws the 429 a refused derivation answers: the process's scrypt queue is full, or `address`
+    * has spent its tries on `keyId` here. */
+@@ -103,7 +104,8 @@ export class KeyVerifier {
+   ): Promise<VerifiedApiKey | null> {
+     const keyId = mintedKeyId(plaintext);
+     if (keyId === null) return null;
+-    const record = await store.findApiKey(keyId);
++    const record = this.#records.get(keyId) ?? (await store.findApiKey(keyId));
++    this.#records.set(keyId, record);
+     if (!isUsableKey(record, Date.now())) {
+       // The caller charges its failed-auth budget here without a derivation, so probing key ids
+       // costs the server nothing.

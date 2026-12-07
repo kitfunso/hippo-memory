@@ -1,0 +1,11 @@
+diff --git a/src/base/memory/dormant-revival.ts b/src/base/memory/dormant-revival.ts
+index 30248a415..50f4710e0 100644
+--- a/src/base/memory/dormant-revival.ts
++++ b/src/base/memory/dormant-revival.ts
+@@ -24,6 +24,5 @@ export function reviveDormant(
+     ...dormant.entry,
+     lastRetrieved: now.toISOString(),
+   };
+-  if (dormant.reason === 'quality-repair') revived.confidence = 'verified';
+   return { ...revived, strength: calculateStrength(revived, now, revival.strength) };
+ }

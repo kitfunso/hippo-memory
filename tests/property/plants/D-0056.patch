@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/folder-files/mirrors.ts b/src/store/sqlite/folder-files/mirrors.ts
+index 2e722542b..7cf60ed18 100644
+--- a/src/store/sqlite/folder-files/mirrors.ts
++++ b/src/store/sqlite/folder-files/mirrors.ts
+@@ -326,7 +326,7 @@ export function buildStatsFromDb(db: DatabaseSyncLike): LegacyStats {
+  * benchmark. */
+ export function writeIndexMirror(hippoRoot: string, index: HippoIndex): void {
+   writeBestEffort('index.json', () =>
+-    overwriteInPlace(path.join(hippoRoot, 'index.json'), JSON.stringify(index, null, 2)),
++    fs.writeFileSync(path.join(hippoRoot, 'index.json'), JSON.stringify(index, null, 2), 'utf8'),
+   );
+ }
+ 

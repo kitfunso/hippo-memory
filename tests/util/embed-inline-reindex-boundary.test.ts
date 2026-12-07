@@ -13,7 +13,7 @@ import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { saveStoredVectors, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 import { handlesOf } from '../_helpers/env-global-opens.js';
-import { forAll, pick } from '../_helpers/property.js';
+import { forAll, int } from '../_helpers/property.js';
 
 const KEY_ENV = 'OPENAI_API_KEY';
 let root: string;
@@ -65,13 +65,15 @@ describe('inline reindex row cap', () => {
         const body = JSON.parse(String(init?.body)) as JsonValue;
         return sum + (isJsonObject(body) && Array.isArray(body.input) ? body.input.length : 0);
       }, 0);
-    await forAll(0x5305, 3, pick([1, 256, 257]), async (rows) => {
-      newRoot();
-      const before = asked();
-      const outcome = await embedMemoryInto(localIndex(root), seed(rows));
-      expect({ outcome, embedded: asked() - before }).toEqual(
-        rows <= 256 ? { outcome: 'indexed', embedded: rows } : { outcome: 'failed', embedded: 0 },
-      );
+    await forAll(0x5305, 1, int(1, 16), async (inside) => {
+      for (const rows of [inside, 256, 257]) {
+        newRoot();
+        const before = asked();
+        const outcome = await embedMemoryInto(localIndex(root), seed(rows));
+        expect({ rows, outcome, embedded: asked() - before }).toEqual(
+          rows <= 256 ? { rows, outcome: 'indexed', embedded: rows } : { rows, outcome: 'failed', embedded: 0 },
+        );
+      }
     });
   });
 });
