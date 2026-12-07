@@ -674,8 +674,8 @@ step_6() {
 }
 
 step_7() {
-  script s4-read "$CHECKOUT" "$ROOT"; check s4-read
-  script s4-read "$CHECKOUT" "$ROOT" --unblind; check s4-read
+  script s4-read "$CHECKOUT" "$ROOT" --regraded; check s4-read
+  script s4-read "$CHECKOUT" "$ROOT" --regraded --unblind; check s4-read
   done_ok
 }
 
@@ -768,7 +768,11 @@ case $STEP in plans | founder-go | cause | stage-checks) ;; *) wait_quiet ;; esa
 
 COMMIT=$(git -C "$CHECKOUT" rev-parse HEAD 2> /dev/null)
 TAG=''
-if git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-5 > /dev/null 2>&1; then TAG=z0-r4-freeze-5
+if git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-9 > /dev/null 2>&1; then TAG=z0-r4-freeze-9
+elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-8 > /dev/null 2>&1; then TAG=z0-r4-freeze-8
+elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-7 > /dev/null 2>&1; then TAG=z0-r4-freeze-7
+elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-6 > /dev/null 2>&1; then TAG=z0-r4-freeze-6
+elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-5 > /dev/null 2>&1; then TAG=z0-r4-freeze-5
 elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-4 > /dev/null 2>&1; then TAG=z0-r4-freeze-4
 elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-3 > /dev/null 2>&1; then TAG=z0-r4-freeze-3
 elif git -C "$CHECKOUT" rev-parse -q --verify refs/tags/z0-r4-freeze-2 > /dev/null 2>&1; then TAG=z0-r4-freeze-2

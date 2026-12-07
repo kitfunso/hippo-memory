@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DESIGNS, designByName, designName, isRound4Design, pairOf } from './arms.mjs';
+import { linesOf, parseOrNull } from './free-cli.mjs';
 import { batchKeysOf, checkAsOf, checkSeedRule, effortOf, expandReadSet, headlineR4, levelsOf, pinsEffort, scoreR4, seedWindows } from './z0-analyze-r4.mjs';
 import { SEALED, blindView, inputHashes, loadOrCreateKey, sha256, unblindRefusal } from './z0-blind.mjs';
 import { filteredInput, readVoids } from './z0-filters.mjs';
@@ -15,7 +16,7 @@ import { BEHAVIOUR_SENTENCE, CODINGS, LESSONS_SENTENCE, NOT_RUN, computeHypothes
 import { spendByArm } from './z0-ledger.mjs';
 import { readMergeManifest } from './z0-merge.mjs';
 import { checkPrices } from './z0-prices.mjs';
-import { isString, parsePlan, parseZ0Records } from './z0-records.mjs';
+import { cellKey, isString, parsePlan, parseZ0Records } from './z0-records.mjs';
 import { NO_VERDICT } from './z0-verdict-r4.mjs';
 
 export { expandReadSet, headlineR4, scoreR4, seedWindows };
@@ -44,6 +45,24 @@ const noRefuse = () => {
   throw new Error('analyzeZ0: unblind needs a refuse callback that runs the commit and G5 checks (z0-blind.mjs unblindRefusal)');
 };
 
+const REGRADED_RUNS = 'runs.regraded.jsonl';
+const isRegraded = (file) => path.basename(file) === REGRADED_RUNS;
+const rawTwinOf = (file) => path.join(path.dirname(file), 'runs.jsonl');
+const rawOf = (records, twins) => (twins === null || twins === undefined ? records : records.map((r) => twins.get(cellKey(r)) ?? r));
+
+export function droppedSpendShares(ledgerRuns, tasks, design, spend) {
+  const dropped = new Set(tasks);
+  const sums = Object.fromEntries(design.arms.map((a) => [a, 0]));
+  for (const dir of ledgerRuns) {
+    const file = path.join(dir, 'runs.jsonl');
+    if (!fs.existsSync(file)) continue;
+    for (const r of linesOf(fs.readFileSync(file, 'utf8')).map(parseOrNull)) {
+      if (r !== null && dropped.has(r.taskId) && Number.isFinite(r.costUsd) && Object.hasOwn(sums, r.arm)) sums[r.arm] += r.costUsd;
+    }
+  }
+  return Object.fromEntries(design.arms.map((a) => [a, spend[a] > 0 ? sums[a] / spend[a] : null]));
+}
+
 const NEEDED_R4 = { levels: '--levels', seedRule: '--seed-rule', batchKeys: '--pins', effort: '--pins', drift: '--drift-runs and --drift-plan', spend: '--ledger-runs' };
 
 /** Round 4's block in place of the hypothesis family: windows, estimates with their closed-test scores, read-outs, drift, headline and publish list.
@@ -57,12 +76,14 @@ function roundFour({ filtered, kept, planCells }, opts, stat) {
   const run = { ...stat, windows, maxSeed: opts.maxSeed ?? null };
   const estimates = estimatesR4(filtered, opts.prices, run);
   const scored = scoreR4(estimates, opts.levels, windows);
-  const readouts = readoutsR4(filtered, opts.prices, run, opts.spend());
+  const spend = opts.spend();
+  const readouts = readoutsR4(filtered, opts.prices, run, spend);
   const { asOf } = opts.prices;
   const headline = headlineR4({ design, effort, scored, estimates, asOf, pooled: readouts.pooled, spendPerSolve: readouts.spendPerSolve });
   return {
     effort, asOf, notes: opts.notes ?? [], windows, levels: opts.levels, estimates, scored, readouts,
-    drift: driftR4(kept, planCells, opts.drift, opts.prices, { ...run, voids: opts.voids ?? [] }), headline, publish: publishR4(filtered, opts.prices, run),
+    drift: driftR4(rawOf(kept, opts.rawTwins), planCells, opts.drift, opts.prices, { ...run, voids: opts.voids ?? [] }), headline, publish: publishR4(filtered, opts.prices, run),
+    ...(opts.droppedSpend ? { droppedSpend: opts.droppedSpend(spend) } : {}),
   };
 }
 
@@ -155,6 +176,38 @@ const isCi = (v) => v === null || (Array.isArray(v) && v.length === 2 && v.every
 const isTable = (t, s) => ['yesYes', 'yesNo', 'noYes', 'noNo'].every((k) => isCount(t?.[k])) && t.yesYes + t.yesNo + t.noYes + t.noNo === s.n && t.yesYes + t.noNo === s.agree;
 const isStoredSample = (s) => s !== null && isCount(s.n) && isCount(s.agree) && s.agree <= s.n && isRate(s.agreement) && isRate(s.kappa) && isCi(s.ci95) && isTable(s.table, s);
 
+const g5Of = (grading) => [grading.g5, ...(grading.g5?.folders ?? []).map((f) => f.g5)].filter((g) => g !== null && g !== undefined);
+const takesDrops = (g5) => (Number.isInteger(g5.readerRound) && g5.readerRound >= 2) || g5.pass === 'postfix';
+const isNameMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(isString);
+
+function checkDrops(grading, file, records) {
+  const needed = g5Of(grading).some(takesDrops);
+  const given = ['droppedTasks', 'parserDroppedLessons', 'supersedes'].some((k) => grading[k] !== undefined);
+  if (!needed && !given) return;
+  if (!(isNames(grading.droppedTasks) && isNames(grading.parserDroppedLessons) && isNameMap(grading.supersedes))) {
+    throw new Error(`${file}: a round 2 or post-fix grading needs droppedTasks, parserDroppedLessons (strings) and supersedes (an object of strings); run z0-grading-combine --round 2 --drops`);
+  }
+  const held = new Set(records.map((r) => r.taskId));
+  const absent = grading.droppedTasks.find((t) => !held.has(t));
+  if (absent !== undefined) throw new Error(`${file}: dropped task ${absent} is in no record of this read`);
+}
+
+function readRawTwins(args, cwd) {
+  const files = args.runs.filter(isRegraded);
+  if (files.length === 0) return null;
+  const twins = new Map();
+  for (const f of files) {
+    const twinFile = rawTwinOf(path.resolve(cwd, f));
+    if (!fs.existsSync(twinFile)) throw new Error(`${f}: its raw twin ${twinFile} is missing; the drift line reads raw records`);
+    const raw = parseZ0Records(fs.readFileSync(twinFile, 'utf8'), twinFile).records;
+    const byCell = new Map(raw.map((r) => [cellKey(r), r]));
+    const regraded = parseZ0Records(fs.readFileSync(path.resolve(cwd, f), 'utf8'), f).records;
+    if (regraded.length !== byCell.size || regraded.some((r) => !byCell.has(cellKey(r)))) throw new Error(`${f}: its cells differ from ${twinFile}`);
+    for (const [k, r] of byCell) twins.set(k, r);
+  }
+  return twins;
+}
+
 /** Round 4's own inputs, each read only when its flag is given: the levels (with minLevels' notes), the seed rule, the pins (frozen layout's keys and the effort) and the drift records. */
 function readRoundFour(args, cwd, design) {
   const out = { warnings: [] };
@@ -202,6 +255,7 @@ export function loadInputs(args, cwd) {
   if (grading?.storedSample !== undefined && !isStoredSample(grading.storedSample)) {
     throw new Error(`${args.grading}: storedSample needs n and agree (integers, agree <= n), agreement and kappa (numbers or null), ci95 (two rates, low first, or null) and table (four counts that sum to n)`);
   }
+  if (grading !== null) checkDrops(grading, args.grading, records);
   const dropList = args.dropList === null ? null : readJson(cwd, args.dropList);
   if (dropList !== null && !(isNames(dropList.droppedLessons) && isNames(dropList.droppedFamilies))) {
     throw new Error(`${args.dropList}: needs droppedLessons and droppedFamilies (strings)`);
@@ -218,7 +272,7 @@ export function loadAnalyzeInputs(args, cwd) {
   const inputs = loadInputs(args, cwd);
   if (!isRound4Design(inputs.design)) return inputs;
   const { warnings, ...own } = readRoundFour(args, cwd, inputs.design);
-  return { ...inputs, warnings: [...inputs.warnings, ...warnings], ...own };
+  return { ...inputs, warnings: [...inputs.warnings, ...warnings], ...own, rawTwins: readRawTwins(args, cwd) };
 }
 
 /** The report object; blind mode keys every per-arm figure by code and carries no outcome by arm. */
@@ -238,6 +292,7 @@ export function buildReport(analysis, inputs, args, codes, hashes) {
     counts: view.perCode, voids, gates: view.gates, invalid: abandoned ? null : analysis.gates.failed,
     hypotheses, reported: abandoned ? NOT_ANALYSED : blind ? SEALED : analysis.reported, hashes,
     storedSample: inputs.grading?.storedSample ?? null,
+    g5Drops: inputs.grading?.droppedTasks === undefined ? null : { lessons: inputs.grading.parserDroppedLessons.length, tasks: inputs.grading.droppedTasks.length },
   };
 }
 
@@ -440,6 +495,7 @@ function hypothesisLinesR4(h, rep, design) {
     ...driftLines(h.drift),
     `  pooled task-level solve difference, ${treat} against ${base}, seeds 1 to ${r.seeds.pooled}: ${pooled} points, no verdict`,
     `  recorded spend per paired solve: ${[treat, base, alone].map((a) => `${a} ${usd(r.spendPerSolve[a])}`).join(', ')}; no verdict`,
+    ...(h.droppedSpend ? [`  dropped tasks' share of each arm's recorded spend (discarded work, kept in the spend above and in the drift): ${Object.entries(h.droppedSpend).map(([a, x]) => `${a} ${x === null ? 'n/a' : pct(x)}`).join(', ')}; no verdict`] : []),
     ...s1Lines(h.scored.s1, design), ...publishLines(h.publish),
   ];
 }
@@ -466,6 +522,7 @@ export function renderText(r, design = DESIGNS.r3) {
   // Holds no arm, so it prints in blind mode too; reported only, prereg 179 sets no gate on it.
   const s = r.storedSample;
   if (s) lines.push(`stored sample (179): agreement ${f3(s.agreement)} [${f3(s.ci95?.[0])}, ${f3(s.ci95?.[1])}], kappa ${f3(s.kappa)}, n ${s.n}`);
+  if (r.g5Drops) lines.push(`G5 round 2 drops: ${r.g5Drops.lessons} lessons and ${r.g5Drops.tasks} tasks left every arm and seed`);
   if (r.gates !== null) lines.push(r.invalid.length === 0 ? 'valid: every gate passes' : `invalid: ${r.invalid.join(', ')}`);
   if (isString(r.hypotheses)) lines.push(r.hypotheses);
   else {
@@ -479,7 +536,8 @@ export function renderText(r, design = DESIGNS.r3) {
 /** The hash rows beyond the main inputs, each only when its flag is set, in the order the plan names them; the ledger folders only once the codes are open. */
 const extraRows = (args, opened) => [
   ...args.levels.map((f) => ['levels', f]), ['seed-rule', args.seedRule], ['read-set', args.readSet], ...args.mergeManifest.map((f) => ['merge-manifest', f]), ['pins', args.pins],
-  ...args.driftRuns.map((f) => ['drift-runs', f]), ...args.driftPlan.map((f) => ['drift-plan', f]), ...(opened ? args.ledgerRuns : []).map((f) => ['ledger-runs', f]),
+  ...args.driftRuns.map((f) => ['drift-runs', f]), ...args.driftPlan.map((f) => ['drift-plan', f]), ...args.runs.filter(isRegraded).map((f) => ['raw-runs', rawTwinOf(f)]),
+  ...(opened ? args.ledgerRuns : []).map((f) => ['ledger-runs', f]),
 ].filter(([, f]) => f !== null);
 
 /** The whole CLI as a function of argv and cwd, so tests drive it without a child process. */
@@ -497,7 +555,9 @@ export function runCli(argv, cwd = process.cwd()) {
     inputs = loadAnalyzeInputs(args, cwd);
     if (isRound4Design(inputs.design)) checkAsOf(inputs.prices, args.prices);
     const spend = () => spendByArm({ runs: args.ledgerRuns.map((f) => path.resolve(cwd, f)), prices: inputs.prices, design: inputs.design, pricesFile: args.prices });
-    analysis = analyzeZ0(inputs.records, { ...inputs, iterations: args.iterations ?? ITERATIONS, seed: args.seed ?? SEED, unblind: args.unblind, refuse: (gates) => unblindRefusal(args, gates, cwd), spend });
+    const tasks = inputs.grading?.droppedTasks ?? [];
+    const droppedSpend = tasks.length > 0 ? (spent) => droppedSpendShares(args.ledgerRuns.map((f) => path.resolve(cwd, f)), tasks, inputs.design, spent) : undefined;
+    analysis = analyzeZ0(inputs.records, { ...inputs, iterations: args.iterations ?? ITERATIONS, seed: args.seed ?? SEED, unblind: args.unblind, refuse: (gates) => unblindRefusal(args, gates, cwd), spend, droppedSpend });
     if (analysis.refusal !== null) return fail(2, `unblind refused: ${analysis.refusal}`);
     // Before the blind key is written, so a failed hash leaves no key behind.
     hashes = inputHashes(args, cwd, { extra: extraRows(args, analysis.hypotheses !== null) });

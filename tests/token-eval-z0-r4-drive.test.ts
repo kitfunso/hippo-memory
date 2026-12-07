@@ -87,7 +87,7 @@ function expectedPrint(c: DriveCase, plans = false) {
       `z0-seed-rule.mjs --design r4 --read-set ${R}/seed/read-set.txt --prices ${R}/prices.json --grading ${R}/seed/grading.json --drop-list ${R}/seed/drop-list.json --cost-ratio <r> ${lv} --out ${R}/seed-rule.json`,
       `z0-budget.mjs admit --step seeds ${units('raise', [...BATCH1, ...BATCH2], 2)} --seed-rule ${R}/seed-rule.json --seal ${R}/raise/max-seed.json ${tail('<L>', ` --pilot ${R}/pilot.json --mark ${R}/raise/ADMITTED`)}`,
       `s4-batch.sh raise ${K} ${R} ${poll}`],
-    7: [pins, `s4-read.sh ${K} ${R}`, `s4-read.sh ${K} ${R} --unblind`],
+    7: [pins, `s4-read.sh ${K} ${R} --regraded`, `s4-read.sh ${K} ${R} --regraded --unblind`],
     8: [pins, `z0-budget.mjs report --log ${R}/budget-log.jsonl --ledger-total <L> --approved 2140 --pins ${R}/pins-r4.json --pilot ${R}/pilot.json --stopped <id> --step <step>`],
     'stage-checks': [pins, `z0-size.mjs --check-levels ${R}/levels/pre-freeze.json`, `git -C ${K} diff --stat 04835462b HEAD -- src extensions`],
   };
@@ -226,7 +226,7 @@ describe.skipIf(!HAVE)('the driver: needs win32, PowerShell 5.1, Git Bash and th
     expect(outcomeOf(c, await c.run('4'))).toEqual([3, 'DRIVE: step 4 needs step 3 at 0']);
     c.plant({ step: '6', exit: 6, stopId: 'cap', line: 'CAP: max-seed 3 of 9' });
     expect((await c.run('7')).code).toBe(0);
-    expect(stubArgv(c, 's4-read')).toEqual([[c.checkout, c.root], [c.checkout, c.root, '--unblind']]);
+    expect(stubArgv(c, 's4-read')).toEqual([[c.checkout, c.root, '--regraded'], [c.checkout, c.root, '--regraded', '--unblind']]);
     expect(c.entries()).toEqual([c.entry({ step: '4', exit: 3, stopId: 'order', line: 'DRIVE: step 4 needs step 3 at 0' }), c.entry({ step: '6', exit: 6, stopId: 'cap', line: 'CAP: max-seed 3 of 9' }), c.entry({ step: '7', exit: 0 })]);
 
     const t = mk('terminal');
@@ -491,7 +491,7 @@ describe.skipIf(!HAVE)('the driver: needs win32, PowerShell 5.1, Git Bash and th
     expect(outcomeOf(r, a)).toEqual([1, miss, line]);
     expect(r.entries().at(-1)).toEqual(r.entry({ step: '7', exit: 1, stopId: 'fault', line }));
     expect((await r.run('7')).code).toBe(0);
-    expect(stubArgv(r, 's4-read')).toEqual([[r.checkout, r.root], [r.checkout, r.root], [r.checkout, r.root, '--unblind']]);
+    expect(stubArgv(r, 's4-read')).toEqual([[r.checkout, r.root, '--regraded'], [r.checkout, r.root, '--regraded'], [r.checkout, r.root, '--regraded', '--unblind']]);
   }, 300_000);
 
   it('15. smoke: the plan-only call, one admit, one launch, g1-pins --strict, exit 0; attempt 2 runs a second admit', async () => {
