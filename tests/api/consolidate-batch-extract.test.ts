@@ -284,20 +284,18 @@ describe('work the model keeps failing on', () => {
         if (prompt.includes(SOURCE)) sent.push('extract');
         return { ok: true, text: prompt.includes(SOURCE) ? '[]' : 'too short' };
       };
-      const hold: { failures: number; retryAfter: string | null; markedAt: number | null } = {
-        failures: 0,
-        retryAfter: null,
-        markedAt: null,
-      };
+      let failures = 0;
+      let retryAfter: string | null = null;
+      let markedAt: number | null = null;
       const expected: string[][] = [];
       const seen: string[][] = [];
       let at = FIXED_NOW.getTime();
       for (const gap of [0, ...steps]) {
         at += gap;
-        const rebuild = hold.retryAfter === null || Date.parse(hold.retryAfter) <= at;
-        if (rebuild) hold.retryAfter = rebuildRetryAfter(++hold.failures, new Date(at));
-        const extract = hold.markedAt === null || at - hold.markedAt >= EMPTY_EXTRACTION_TTL_DAYS * DAY;
-        if (extract) hold.markedAt = at;
+        const rebuild = retryAfter === null || Date.parse(retryAfter) <= at;
+        if (rebuild) retryAfter = rebuildRetryAfter(++failures, new Date(at));
+        const extract = markedAt === null || at - markedAt >= EMPTY_EXTRACTION_TTL_DAYS * DAY;
+        if (extract) markedAt = at;
         expected.push([...(extract ? ['extract'] : []), ...(rebuild ? ['rebuild'] : [])]);
         await runConsolidation(store, {
           strength: PRODUCTION_STRENGTH,

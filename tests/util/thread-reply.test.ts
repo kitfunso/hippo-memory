@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { postReply } from '../../src/base/util/thread-reply.js';
+import { postReply, type ReplyPort } from '../../src/base/util/thread-reply.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
 
 const failure = (cause: unknown) => ({ ok: false, why: cause instanceof Error ? cause.message : 'x' });
@@ -51,8 +51,8 @@ describe('postReply', () => {
       const posted: unknown[] = [];
       let calls = 0;
       let ended = 0;
-      const port = {
-        postMessage: (message: unknown) => {
+      const port: ReplyPort = {
+        postMessage: (message) => {
           if (!lands[calls++]) throw new Error(`post of ${n} refused`);
           posted.push(message);
         },
