@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs, { rmSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { log } from '../../src/base/util/log.js';
 import { openHippoDb, openHippoDbReadOnly, closeHippoDb } from '../../src/db/index.js';
 import { archiveRawMemories, archiveRawMemory, markMirrorCleaned } from '../../src/store/sqlite/entries/raw-archive.js';
@@ -12,6 +12,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { sqliteStore } from '../_helpers/test-session.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 interface ArchivedRawPayload {
   redacted?: boolean;
@@ -31,6 +32,12 @@ const insertRaw = (db: ReturnType<typeof openHippoDb>, id: string, kind = 'raw')
 const count = (db: ReturnType<typeof openHippoDb>, sql: string): number =>
   // SAFETY: COUNT(*) answers one row.
   (db.prepare(sql).get() as { n: number }).n;
+const countIn = (db: ReturnType<typeof openHippoDb>, table: string, column: string, ids: readonly string[]): number =>
+  Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} IN (SELECT value FROM json_each(?))`)
+      .get(JSON.stringify(ids))?.['n'] ?? 0,
+  );
 
 describe('archiveRawMemory', () => {
   it('snapshots row into raw_archive then removes it from memories', () => {
@@ -111,12 +118,15 @@ describe('archiveRawMemory', () => {
     // Pre-condition: FTS finds it
     const before = db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all('zylph');
     expect(before.length).toBe(1);
-    archiveRawMemory(db, 'rfts', { reason: 'GDPR delete', who: 'user:99' });
-    // Post-condition: FTS no longer finds it
-    const after = db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all('zylph');
-    expect(after.length).toBe(0);
-    closeHippoDb(db);
-    rmSync(home, { recursive: true, force: true });
+    try {
+      archiveRawMemory(db, 'rfts', { reason: 'GDPR delete', who: 'user:99' });
+      // Post-condition: FTS no longer finds it
+      const after = db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all('zylph');
+      expect(after.length).toBe(0);
+    } finally {
+      closeHippoDb(db);
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('a failed full-text purge fails the archive and rolls all of it back', () => {
@@ -178,6 +188,68 @@ describe('archiveRawMemories', () => {
     } finally {
       closeHippoDb(db);
       rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves no full-text row for a row it archives, one or many, and keeps the rows it leaves', async () => {
+    const home = makeRoot('arch');
+    let run = 0;
+    await forAll(125, 6, arr(pick([true, false]), 1, 5), (archived) => {
+      const words = archived.map((_, i) => `zq${run}w${i}`);
+      run++;
+      const rows = words.map((word) => createMemory(`raw text holding ${word}`, { kind: 'raw' }));
+      for (const row of rows) writeEntry(home, row);
+      const db = openHippoDb(home);
+      try {
+        archiveRawMemories(
+          db,
+          rows.filter((_, i) => archived[i]).map((row) => row.id),
+          { reason: 'GDPR delete', who: 'user:1' },
+        );
+        const found = words.map(
+          (word) => db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all(word).length,
+        );
+        const want = archived.map((gone) => (gone ? 0 : 1));
+        expect(found.join() === want.join() ? 'archived text unsearchable' : 'archived text still searchable').toBe(
+          'archived text unsearchable',
+        );
+      } finally {
+        closeHippoDb(db);
+      }
+    });
+  });
+
+  it('archives every row or none when a hook inside the archive throws, whichever row it throws on', async () => {
+    const home = makeRoot('arch');
+    const db = openHippoDb(home);
+    let run = 0;
+    try {
+      await forAll(127, 8, both(int(1, 4), int(0, 4)), ([rows, at]) => {
+        const ids = Array.from({ length: rows }, (_, i) => `tx${run}r${i}`);
+        run++;
+        for (const id of ids) insertRaw(db, id);
+        const fault = ids[at];
+        try {
+          archiveRawMemories(db, ids, {
+            reason: 'test',
+            who: 'user:1',
+            afterArchive: (_db, id) => {
+              if (id === fault) throw new Error('planted hook fault');
+            },
+          });
+        } catch (err) {
+          if (!(err instanceof Error) || err.message !== 'planted hook fault') throw err;
+        }
+        const left = [
+          countIn(db, 'memories', 'id', ids),
+          countIn(db, 'raw_archive', 'memory_id', ids),
+          countIn(db, 'audit_log', 'target_id', ids),
+        ];
+        const want = fault === undefined ? [0, rows, rows] : [rows, 0, 0];
+        expect(left.join() === want.join() ? 'all or none' : 'a failed archive left part of it').toBe('all or none');
+      });
+    } finally {
+      closeHippoDb(db);
     }
   });
 });
@@ -401,5 +473,75 @@ describe('the mirror stamp of a raw row a command removes', () => {
 
     closeHippoDb(openHippoDb(home));
     expect(storedStamp(home, first!)).toMatch(ISO_MS_UTC);
+  });
+});
+
+describe('archiveRaw through the store', () => {
+  const archiveThroughStore = (home: string, row: MemoryEntry) =>
+    sqliteStore(home).entryWrites.archiveRaw({
+      id: row.id,
+      tenantId: row.tenantId ?? 'default',
+      actor: 'cli',
+      role: 'admin',
+      ownScope: null,
+      reason: 'property test',
+    });
+
+  it('removes the mirror of every row it archives and keeps the mirror of every row it leaves', async () => {
+    const home = makeRoot('arch');
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic] as const;
+    let run = 0;
+    await forAll(121, 6, arr(both(pick(layers), pick([true, false])), 1, 4), async (plan) => {
+      const rows = plan.map(([layer, archived], i) => ({
+        entry: createMemory(`raw mirror row ${i} of run ${run}`, { kind: 'raw', layer }),
+        archived,
+      }));
+      run++;
+      for (const { entry } of rows) writeEntry(home, entry);
+      for (const { entry } of rows.filter((row) => row.archived)) await archiveThroughStore(home, entry);
+      const left = rows.map(({ entry }) => mirrorsOf(home, entry.id).length);
+      const want = rows.map(({ archived }) => (archived ? 0 : 1));
+      expect(left.join() === want.join() ? 'only kept rows keep a mirror' : 'an archived row left its mirror').toBe(
+        'only kept rows keep a mirror',
+      );
+    });
+  });
+
+  it('writes each archive_raw audit row under the tenant of the row it archived, whatever HIPPO_TENANT holds', async () => {
+    const home = makeRoot('arch');
+    const tenants = ['default', 'acme', 'globex'];
+    let run = 0;
+    try {
+      await forAll(
+        122,
+        6,
+        both(arr(pick(tenants), 1, 3), pick([undefined, ...tenants])),
+        async ([rowTenants, shell]) => {
+          vi.stubEnv('HIPPO_TENANT', shell);
+          const rows = rowTenants.map((tenantId, i) =>
+            createMemory(`tenant row ${i} of run ${run}`, { kind: 'raw', tenantId }),
+          );
+          run++;
+          for (const row of rows) writeEntry(home, row);
+          for (const row of rows) await archiveThroughStore(home, row);
+          const db = openHippoDbReadOnly(home);
+          try {
+            const audited = rows.map(
+              (row) =>
+                db.prepare(`SELECT tenant_id FROM audit_log WHERE op = 'archive_raw' AND target_id = ?`).get(row.id)?.[
+                  'tenant_id'
+                ],
+            );
+            expect(
+              audited.join() === rowTenants.join() ? 'each row its own tenant' : 'audited under the shell tenant',
+            ).toBe('each row its own tenant');
+          } finally {
+            closeHippoDb(db);
+          }
+        },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

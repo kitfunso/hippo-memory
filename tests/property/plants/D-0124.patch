@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/audit/audit.ts b/src/store/sqlite/audit/audit.ts
+index 5c33d9eba..ee9a73c59 100644
+--- a/src/store/sqlite/audit/audit.ts
++++ b/src/store/sqlite/audit/audit.ts
+@@ -56,7 +56,7 @@ function auditRowValues(opts: AppendAuditOptions): [string, string, string, stri
+     opts.actor,
+     opts.op,
+     opts.targetId ?? null,
+-    JSON.stringify(opts.metadata ?? {}, bigintSafeReplacer),
++    JSON.stringify(opts.metadata ?? {}),
+   ];
+ }
+ 

@@ -84,6 +84,33 @@ describe('totalRaw is post-scope', () => {
     );
   });
 
+  it('assemble keeps the newest rowCap rows the caller may see, whatever hidden rows sit among them', async () => {
+    const scopes = [null, 'slack:public:CGEN', 'slack:private:CSEC', 'github:private:owner/repo'] as const;
+    const asked = [undefined, 'slack:private:CSEC'] as const;
+    let session = 0;
+    await forAll(
+      145,
+      12,
+      both(arr(pick(scopes), 1, 8), both(int(1, 8), pick(asked))),
+      async ([rowScopes, [rowCap, scope]]) => {
+        const sessionId = `sess-keep-${session++}`;
+        const rows = rowScopes.map((s, i) => {
+          const e = makeRaw(`kept row ${i}`, sessionId, { scope: s });
+          e.created = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+          return e;
+        });
+        writeEntriesTogether(root, rows);
+        const seen = rows.filter((e) => (scope ? e.scope === scope : !e.scope || !e.scope.includes(':private:')));
+        const want = seen.slice(-rowCap).map((e) => e.id);
+        const r = await assemble(ctxFor(root), sessionId, { rowCap, scope, budget: 100_000, summarizeOlder: false });
+        const got = r.items.map((it) => it.id);
+        expect(got.join() === want.join() ? 'newest visible rows kept' : 'hidden rows took cap slots').toBe(
+          'newest visible rows kept',
+        );
+      },
+    );
+  });
+
   it('all-private session: totalRaw=0, items=[], no false positive', async () => {
     for (let i = 0; i < 4; i++) {
       const e = makeRaw(`secret content ${i}`, 'sess-p', { scope: 'slack:private:CSEC' });
