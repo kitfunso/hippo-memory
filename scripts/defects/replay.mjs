@@ -25,6 +25,7 @@ import {
   isReplayable,
   LEDGER_FILE,
   patchFiles,
+  PLANT_DIR,
   PLANTS_FILE,
   protectedFiles,
   readLedger,
@@ -437,12 +438,13 @@ function replayRow(ctx, { plants, rows }, id) {
   return { id, behaviour, state, build: plant.build, owner: plant.owner, ...replayPlant(ctx, plant) };
 }
 
-function select(root, ids) {
+function select(root, ids, provedOnly = false) {
   const ledger = readLedger(root);
   const plants = readPlants(root);
   const rows = new Map([...ledger.rows, ...ledger.intake].map((row) => [row.id, row]));
-  const wanted =
-    ids.length > 0 ? ids : plants.map((plant) => plant.id).filter((id) => isReplayable(rows.get(id) ?? { state: '' }));
+  const state = (id) => rows.get(id)?.state ?? '';
+  const runs = (id) => (provedOnly ? state(id) === 'proved' : isReplayable({ state: state(id) }));
+  const wanted = ids.length > 0 ? ids : plants.map((plant) => plant.id).filter(runs);
   return { ledger, plants, rows, wanted };
 }
 
@@ -471,7 +473,7 @@ function keepLedger(ledger, rows, results, plants) {
 }
 
 function replay(root, ids, opts = {}) {
-  const chosen = select(root, ids);
+  const chosen = select(root, ids, opts.provedOnly);
   const { ledger, plants, rows, wanted } = chosen;
   const modules = resolve(opts.modules ?? join(root, 'node_modules'));
   const ts = typescriptIn(modules);
@@ -483,12 +485,67 @@ function replay(root, ids, opts = {}) {
     for (const { dest } of ctx.cleans.values()) drop(dest);
   }
   const others =
-    ids.length > 0
+    ids.length > 0 || opts.provedOnly
       ? []
       : [...rows.values()].filter((row) => !wanted.includes(row.id)).map(({ id, state }) => ({ id, state }));
   const kept = opts.write ? keepLedger(ledger, rows, results, plants) : { changed: false, notes: {} };
   if (kept.changed) writeLedger(root, ledger);
   return { results, others, notes: kept.notes, written: kept.changed };
+}
+
+function patchCopy(root, plant) {
+  const dest = mkdtempSync(join(tmpdir(), 'hippo-patch-check-'));
+  try {
+    for (const file of plant.files) {
+      const from = join(root, file);
+      if (!existsSync(from)) continue;
+      mkdirSync(dirname(join(dest, file)), { recursive: true });
+      copyFileSync(from, join(dest, file));
+    }
+    return applyPatch(dest, join(root, plant.patch), plant);
+  } finally {
+    rmSync(dest, { recursive: true, force: true });
+  }
+}
+
+function noPlantEntry(id) {
+  const detail = `${PLANTS_FILE} has no entry for ${id}`;
+  return { id, patch: `${PLANT_DIR}/${id}.patch`, files: [], ok: false, detail };
+}
+
+function checkPatches(root) {
+  const ledger = readLedger(root);
+  const plants = readPlants(root);
+  const proved = [...ledger.rows, ...ledger.intake].filter((row) => row.state === 'proved');
+  return proved.map(({ id }) => {
+    const plant = plants.find((entry) => entry.id === id);
+    if (!plant) return noPlantEntry(id);
+    return { id, patch: plant.patch, files: plant.files, ...patchCopy(root, plant) };
+  });
+}
+
+function refreshLine({ id, patch, files }) {
+  const tree = `../plant-${id}`;
+  const names = files.length > 0 ? files.join(' ') : '<the files of the patch>';
+  const steps = [
+    `git worktree add --detach ${tree}`,
+    `put the same defect back in ${names} there`,
+    `git -C ${tree} diff -- ${names} > ${patch}`,
+    `git worktree remove --force ${tree}`,
+    `node scripts/defects/replay.mjs ${id}, which must print proved`,
+  ];
+  return `Fix: refresh ${patch} against this tree: ${steps.join('; ')}. See "Add a plant" in tests/property/README.md.`;
+}
+
+function patchCheckExit(results) {
+  const stale = results.filter((result) => !result.ok);
+  for (const result of stale) {
+    console.error([`PATCH ERROR ${result.patch}`, result.detail, refreshLine(result)].join('\n'));
+  }
+  if (results.length === 0) console.error(`no proved plant to check; see ${LEDGER_FILE} and ${PLANTS_FILE}`);
+  else if (stale.length > 0) console.error(`${stale.length} of ${results.length} proved plant patches do not apply`);
+  else console.log(`all ${results.length} proved plant patches apply to this tree`);
+  return results.length === 0 ? 2 : stale.length > 0 ? 1 : 0;
 }
 
 const LEDGER_WORD = { proved: 'proved', stuck: 'stuck', unproven: 'unproven' };
@@ -528,7 +585,16 @@ function secondsOf(text) {
 }
 
 function parseArgs(argv) {
-  const opts = { ids: [], json: false, write: false, root: null, modules: null, timeoutMs: PHASE_TIMEOUT_MS };
+  const opts = {
+    ids: [],
+    json: false,
+    write: false,
+    root: null,
+    modules: null,
+    timeoutMs: PHASE_TIMEOUT_MS,
+    provedOnly: false,
+    checkPatches: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--json') opts.json = true;
@@ -536,12 +602,17 @@ function parseArgs(argv) {
     else if (arg === '--root' && argv[i + 1]) opts.root = resolve(argv[++i]);
     else if (arg === '--node-modules' && argv[i + 1]) opts.modules = resolve(argv[++i]);
     else if (arg === '--timeout' && argv[i + 1]) opts.timeoutMs = secondsOf(argv[++i]);
+    else if (arg === '--proved') opts.provedOnly = true;
+    else if (arg === '--check-patches') opts.checkPatches = true;
     else if (/^DI?-\d{4}$/.test(arg)) opts.ids.push(arg);
     else {
       throw new Error(
-        `unknown argument ${arg}; use ids like D-0001, --json, --write, --root <dir>, --node-modules <dir>, --timeout <seconds>`,
+        `unknown argument ${arg}; use ids like D-0001, --json, --write, --proved, --check-patches, --root <dir>, --node-modules <dir>, --timeout <seconds>`,
       );
     }
+  }
+  if (opts.checkPatches && (opts.ids.length > 0 || opts.json || opts.write || opts.provedOnly)) {
+    throw new Error('--check-patches runs alone; the only argument it takes is --root <dir>');
   }
   return opts;
 }
@@ -576,8 +647,17 @@ function printText(commit, done) {
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const root = opts.root ?? fileURLToPath(new URL('../../', import.meta.url));
+  if (opts.checkPatches) {
+    process.exitCode = patchCheckExit(checkPatches(root));
+    return;
+  }
   const commit = headOf(root);
-  const done = replay(root, opts.ids, { write: opts.write, modules: opts.modules, timeoutMs: opts.timeoutMs });
+  const done = replay(root, opts.ids, {
+    write: opts.write,
+    modules: opts.modules,
+    timeoutMs: opts.timeoutMs,
+    provedOnly: opts.provedOnly,
+  });
   if (opts.json) console.log(JSON.stringify({ commit, ...done }));
   else printText(commit, done);
   process.exitCode = done.results.length === 0 ? 2 : exitCodeOf(done.results);
