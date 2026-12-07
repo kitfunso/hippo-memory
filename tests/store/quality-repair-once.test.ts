@@ -19,6 +19,9 @@ import {
 } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
+import { mergedText } from '../../src/base/util/same-text.js';
+import { dormantRestore } from '../../src/api/index.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 
 const CUT = 'Found local migration files to be';
 const DOUBTFUL = 'When CI fails we retry once';
@@ -170,6 +173,56 @@ describe('repairQualityOnce', () => {
     expect(await repairQualityOnce(storeFilesOf(root), 'default')).toMatchObject({ supported: false, appliedIds: [] });
     expect(flag(root)).toBe('');
     expect(ids(root)).toEqual([bad.id]);
+  });
+});
+
+describe('audit repair', () => {
+  const CERTAIN = [CUT, BOLD_CUT, ASIDE_CUT];
+  const CLEAN =
+    'Keep test schema setup outside production migrations because production applies every sorted migration.';
+  const preview = async (store: string) =>
+    (await repairAutomaticMemories(storeFilesOf(store), { tenantId: 'default', protect })).issues;
+
+  it('sets a derived bundle aside only when every part has a certain defect and every parent is automatic', async () => {
+    const gen = both(arr(pick(CERTAIN), 1, 3), both(pick([DOUBTFUL, CLEAN]), pick(['cli', 'gone'])));
+    await forAll(0x6606, 4, gen, async ([parts, [weak, person]]) => {
+      const store = makeRoot('quality-bundle');
+      const parent = (source: string): string =>
+        source === 'gone' ? 'mem_gone_parent' : seed(store, CLEAN, { source }).id;
+      const automatic = [parent('capture'), parent('capture')];
+      const bundle = (texts: readonly string[], parents: string[]): string =>
+        seed(store, mergedText('[Consolidated from 2 related memories, newest first]', texts), {
+          source: 'consolidation',
+          layer: Layer.Semantic,
+          parents,
+        }).id;
+      const expected = new Map([
+        [bundle(parts, automatic), 'set-aside'],
+        [bundle([...parts, weak], automatic), 'review'],
+        [bundle(parts, [...automatic, parent(person)]), 'review'],
+      ]);
+      const issues = await preview(store);
+      const judged = [...expected.keys()].map((id) => issues.find((issue) => issue.id === id)?.disposition);
+      expect(judged).toEqual([...expected.values()]);
+    });
+  });
+
+  it('a memory restored after it was set aside comes back verified, so the next repair leaves it alone', async () => {
+    const rows = arr(both(pick(CERTAIN), pick(['observed', 'inferred'] as const)), 1, 3);
+    await forAll(0x6707, 3, rows, async (drawn) => {
+      const store = makeRoot('quality-restore');
+      const seeded = drawn.map(([content, confidence]) => seed(store, content, { confidence }).id);
+      const apply = async () =>
+        (await repairAutomaticMemories(storeFilesOf(store), { tenantId: 'default', protect, apply: true })).appliedIds;
+      const first = await apply();
+      const restored: MemoryEntry[] = [];
+      for (const id of first) restored.push(await dormantRestore(apiCtx(store), id));
+      expect({
+        first: [...first].sort(),
+        confidence: restored.map((entry) => entry.confidence),
+        again: await apply(),
+      }).toEqual({ first: [...seeded].sort(), confidence: seeded.map(() => 'verified'), again: [] });
+    });
   });
 });
 

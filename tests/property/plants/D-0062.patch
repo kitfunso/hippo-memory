@@ -1,0 +1,17 @@
+diff --git a/src/api/recall/recall.ts b/src/api/recall/recall.ts
+index dcab65cd6..f3b20eea4 100644
+--- a/src/api/recall/recall.ts
++++ b/src/api/recall/recall.ts
+@@ -70,10 +70,11 @@ export async function retrieve(ctx: Context, opts: RecallOptions): Promise<Recal
+     opts.query,
+     opts.boost?.sessionId,
+   );
++  await ctx.store.appendAuditEvents(leadingAudit);
+   const withLead = {
+     ...opts,
+     hints: { ...opts.hints, recallHistory },
+-    trace: { ...opts.trace, leadingAudit },
++    trace: { ...opts.trace, leadingAudit: [] },
+   };
+   const result = await recallFromWindow(ctx, withLead, windowSize, personalScope);
+   await recordShownRecall(ctx, ctx.store, recordAs, returnedList(opts, result));
