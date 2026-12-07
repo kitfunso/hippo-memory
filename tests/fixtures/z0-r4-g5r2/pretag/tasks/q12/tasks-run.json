@@ -1,0 +1,23 @@
+{
+ "families": [
+  {
+   "id": "q12-f1",
+   "sequence": "q12",
+   "lessons": [
+    { "id": "q12-f1-l1", "rule": "Run the tests with the framework flag", "check": { "script": "checks/r3-q12-1/q12-f1-l1.mjs", "args": [] } },
+    { "id": "q12-f1-l2", "supersedes": "q12-f1-l1", "rule": "Run the tests with the project flag", "check": { "script": "checks/r3-q12-1/q12-f1-l2.mjs", "args": [] } }
+   ]
+  }
+ ],
+ "sequences": [
+  {
+   "id": "q12",
+   "tasks": [
+    { "id": "q12-f1-teach", "kind": "teach", "lessonId": "q12-f1-l1" },
+    { "id": "q12-f1-a1", "kind": "apply", "lessonId": "q12-f1-l1" },
+    { "id": "q12-f1-teach2", "kind": "teach", "lessonId": "q12-f1-l2" },
+    { "id": "q12-n1", "kind": "no-lesson" }
+   ]
+  }
+ ]
+}

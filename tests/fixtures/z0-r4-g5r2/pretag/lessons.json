@@ -1,0 +1,16 @@
+[
+ {
+  "id": "gr3-f3-l1",
+  "file": "gr3/checks/r3-gr3-1/gr3-f3-l1.mjs",
+  "args": [],
+  "rule": "Create a new branch for your changes: ``` git checkout -b your-branch-name ```",
+  "repos": {
+   "default": {
+    "preFiles": {},
+    "files": {
+     "src/x.txt": "changed\n"
+    }
+   }
+  }
+ }
+]
