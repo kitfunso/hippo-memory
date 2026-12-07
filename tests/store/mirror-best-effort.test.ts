@@ -3,10 +3,12 @@ import * as fs from 'node:fs';
 import nodeFs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
+import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { layerDir, writeMarkdownMirror, writeMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { log, type LogFields } from '../../src/base/util/log.js';
 import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
 import {
   batchWriteAndDeleteInFolder,
@@ -55,6 +57,65 @@ describe('mirror write failures after COMMIT', () => {
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining(`${entry.id}.md`));
     expect(deleteEntry(root, entry.id)).toBe(true);
     expect(readEntry(root, entry.id)).toBeNull();
+  });
+});
+
+function fieldsOf(calls: readonly (readonly [string, LogFields?])[], text: string): (LogFields | undefined)[] {
+  return calls.filter(([message]) => message.includes(text)).map(([, fields]) => fields);
+}
+
+const carriesError = (fields: LogFields | undefined): boolean =>
+  Boolean(fields?.['errorClass']) && Boolean(fields?.['stack']);
+
+describe('a mirror failure keeps its error', () => {
+  it('warns about a session mirror it could not refresh with the error class and stack, on a read or a clear', async () => {
+    const snapshot = { summary: 'moved', nextStep: 'gates', source: 'test' };
+    await forAll(176, 6, both(pick(['read', 'clear'] as const), int(0, 9)), async ([step, n]) => {
+      const at = makeRoot('mirror-fields');
+      writeEntry(at, createMemory('seed row so legacy bootstrap never rescans'));
+      const mirror = path.join(at, 'buffer', 'active-task.md');
+      const warned = vi.spyOn(log, 'warn');
+      try {
+        saveActiveTaskSnapshot(at, 'default', { ...snapshot, task: `ship ${n}` });
+        fs.rmSync(mirror, { force: true });
+        fs.mkdirSync(mirror, { recursive: true });
+        if (step === 'read') loadActiveTaskSnapshot(at, 'default');
+        else await clearActiveTaskSnapshot(at, 'default');
+        const lines = fieldsOf(warned.mock.calls, 'active-task.md not refreshed');
+        const kept = lines.length > 0 && lines.every(carriesError);
+        expect(kept ? 'warned with its error' : 'warned without the error').toBe('warned with its error');
+      } finally {
+        warned.mockRestore();
+      }
+    });
+  });
+
+  it('logs the first failed purge of a deleted memory mirror at debug with its error, before the retry', async () => {
+    await forAll(
+      183,
+      6,
+      both(arr(pick([Layer.Buffer, Layer.Episodic, Layer.Semantic]), 1, 3), int(0, 9)),
+      async ([layers, n]) => {
+        const debugs = vi.spyOn(log, 'debug');
+        try {
+          const ids = layers.map((layer, i) => {
+            const entry = createMemory(`purged row ${n} ${i}`, { layer });
+            writeEntry(root, entry);
+            fs.rmSync(path.join(root, layer, `${entry.id}.md`), { force: true });
+            blockMarkdownMirror(entry.id, layer);
+            return entry.id;
+          });
+          for (const id of ids) deleteEntry(root, id);
+          const logged = ids.every((id) => {
+            const lines = fieldsOf(debugs.mock.calls, `mirror cleanup for ${id} failed once`);
+            return lines.length === 1 && lines.every(carriesError);
+          });
+          expect(logged ? 'first failure logged' : 'first failure unlogged').toBe('first failure logged');
+        } finally {
+          debugs.mockRestore();
+        }
+      },
+    );
   });
 });
 
