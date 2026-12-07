@@ -1,6 +1,6 @@
 # Tests
 
-Run one file: `npx vitest run tests/store/memory-columns.test.ts`. Never run the bare suite on a small box.
+Run one file: `npx vitest run tests/essentials.server.test.ts`. Never run the bare suite on a small box.
 
 ## What vitest.config.ts isolates
 
@@ -28,7 +28,7 @@ A PR runs less. It has no node-floor, no macOS or Windows suite, no Windows toke
 
 The micro-eval job and `token-eval.yml` run on every PR and push, and `token-eval-hooks-windows.yml` on every PR (a push runs the Windows shards of `token-eval.yml`). None of the three has a `paths` or `paths-ignore` filter, and no job or step in them has an `if`, except the Linux and Windows temp-dir checks of `token-eval.yml`. A new `if` fails the test until someone reviews it and adds it to the allowed list in the test, as the whole step: its job, its unique `id`, its exact `if` and its exact `run` text (or `uses` and `with`), with no other key. The same text on the Vitest step fails, a step that takes the name of an approved one fails, and so does any change to an approved step, such as an added command in its `run` text: the test names the step. It also fails when an approved id is missing or appears twice. The list is compared as exact YAML values, so `if: false` fails too, and the check follows the `needs` chain of the micro-eval job to its end. Two tests in `tests/scripts/eval-workflows-run-on-every-change.test.ts` pin both rules. A filter needs a proof that no job reads a skipped file, and a static trace of the commands cannot give one: each review round found a read it missed (script arguments, `--flag=value`, `working-directory`, `defaults`, lifecycle scripts). The last list also saved nothing, since it skipped none of the last 50 merged PRs. The `ci-ok` gate holds the same rule: `scripts/ci/ci-legs.json` lists `micro-eval` for a PR too, so a PR whose micro-eval was skipped or did not run fails the gate. Do not add a filter or a changed-file condition to these three.
 
-`node scripts/ci/job-graph.mjs [--event <event>] [--workflow <file>] [--json]` prints the jobs for each event. A `?` after a name marks a job that runs only if a condition holds that the file cannot decide. `tests/scripts/ci-job-graph.test.ts` pins the lists.
+`node scripts/ci/job-graph.mjs [--event <event>] [--workflow <file>] [--json]` prints the jobs for each event. A `?` after a name marks a job that runs only if a condition holds that the file cannot decide.
 
 `job-graph.mjs` reads only the constructs the workflows use and throws, with the workflow file and the job name, on any other, so a GitHub rule it does not model stops the run and is never guessed. To use a new construct, teach the script and add a case to the test in the same PR. It reads:
 
@@ -56,17 +56,11 @@ The micro-eval job and `token-eval.yml` run on every PR and push, and `token-eva
 
 ## Order events with a signal, never a pause
 
-A test that needs event A before event B waits for a signal that A happened: a promise a spy resolves, or a latch. No `setTimeout` to order events, and no timing upper bounds (`tests/scripts/elapsed-time-upper-bounds.test.ts`).
+A test that needs event A before event B waits for a signal that A happened: a promise a spy resolves, or a latch. No `setTimeout` to order events, and no timing upper bounds.
 
 ## Process tests
 
 A `*.process.test.ts` spawns `node dist/...` through `tests/_helpers/spawn-hippo.ts`, so it needs a fresh build. Children get the isolated env above. Coverage does not count their lines.
-
-## Surface snapshot
-
-`tests/surface/surface-snapshot.process.test.ts` pins what a caller can see: each CLI verb with its aliases and its flags by kind (switch, value, number, list), each `/v1` and host HTTP route without its handler, each MCP tool with its input schema, and the names each `package.json` exports entry loads from the tarball. The tarball comes from `scripts/lib/pack-install.mjs`, which packs it and extracts it with `tar`; `npm run smoke:pack` installs the same tarball with npm. The global `--help` and `--version` stay with `cli-help` and `cli-version`, and type-level exports stay with `api/hippo-memory.api.txt`. A switch that becomes a valued flag, a renamed route and a removed export each fail it. Behaviour stays with the owner tests.
-
-To change the surface on purpose, run `npm run build`, then `npx vitest run tests/surface -u`, and read the snapshot diff before you commit it: every changed line is a change a caller will see.
 
 ## Rule tests that scan the tree
 

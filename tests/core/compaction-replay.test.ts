@@ -24,6 +24,7 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { compactionFolder } from '../_helpers/cli-stores.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { log as hippoLog, type LogFields } from '../../src/base/util/log.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const MINUTE = 60_000;
 const ITEMS = [
@@ -179,6 +180,55 @@ describe('replay of records a killed hook left', () => {
     expect(await replayCompactions(compactionFolder(s.hippoRoot), log)).toBe(0);
     expect(warned).toHaveBeenCalledTimes(3);
     expect(new Set(warned.mock.calls.map(([key]) => key)).size).toBe(1);
+  });
+
+  it('replays every readable stalled record, whatever unreadable ones sit among them, and names each unreadable one', async () => {
+    const warned = vi.spyOn(hippoLog, 'warnThenDebug').mockImplementation(() => undefined);
+    const lessons = [
+      ...ITEMS,
+      'Release tags are cut from the main branch only after the canary passes.',
+      'The nightly backup window runs from two to four in the morning.',
+    ];
+    await forAll(0x5003, 6, arr(both(pick([true, false]), int(11, 60)), 1, 4), async (drawn) => {
+      const at = scratch();
+      try {
+        initTestStore(at.hippoRoot);
+        warned.mockClear();
+        const records = drawn.map(([readable, minutesAgo], i) => ({
+          id: `cmp-${i}`,
+          readable,
+          minutesAgo,
+          item: lessons[i]!,
+        }));
+        for (const { id, readable, minutesAgo, item } of records) {
+          seed(at.hippoRoot, {
+            id,
+            status: 'summarised',
+            startedMinutesAgo: minutesAgo + 5,
+            summarizedMinutesAgo: minutesAgo,
+            items: [item],
+            session: id,
+          });
+          if (!readable) run(at.hippoRoot, `UPDATE compactions SET items_json = '{not json' WHERE id = ?`, id);
+        }
+        const replayed = await replayCompactions(compactionFolder(at.hippoRoot), log);
+        const skipped = warned.mock.calls.flatMap(
+          ([, message]) => /compaction (cmp-\d+) skipped/.exec(String(message))?.slice(1) ?? [],
+        );
+        const readable = records.filter((r) => r.readable);
+        expect({
+          replayed,
+          items: compactionMemories(at.hippoRoot).map((r) => r.content),
+          skipped: [...new Set(skipped)].sort(),
+        }).toEqual({
+          replayed: readable.length,
+          items: readable.map((r) => r.item).sort(),
+          skipped: records.filter((r) => !r.readable).map((r) => r.id),
+        });
+      } finally {
+        removeScratch(at);
+      }
+    });
   });
 
   it('answers a request lookup that lands on a record with malformed items with null and a warning, not a throw', () => {

@@ -1,7 +1,6 @@
 // The per-prompt hook's block and ledger rows, rendered here for `hippo context` and for
 // promptHookContext (a remote hook route's call). promptHookContext copies the CLI's contextGet
-// flags (surface/cli/context.ts) bar `continuity` and `ownHandoffOnly`, both opt-in here. Parity:
-// tests/store/prompt-hook-context.process.test.ts.
+// flags (surface/cli/context.ts) bar `continuity` and `ownHandoffOnly`, both opt-in here.
 import type { Context } from './types.js';
 import type {
   ContextOptions,

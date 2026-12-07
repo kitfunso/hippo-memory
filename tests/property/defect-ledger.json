@@ -417,7 +417,9 @@
         "#915",
         "CHANGELOG 3.0.0 Fixed: Stats counters no longer lose increments when the store is busy."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/server/server-write-busy-after-commit.server.test.ts",
+      "plant": "tests/property/plants/D-0039.patch"
     },
     {
       "id": "D-0040",
@@ -461,7 +463,9 @@
         "#989",
         "CHANGELOG 3.0.0 Fixed: A process that makes a store forgets the project names it worked out."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/project-identity.test.ts",
+      "plant": "tests/property/plants/D-0043.patch"
     },
     {
       "id": "D-0044",
@@ -479,7 +483,9 @@
         "#918",
         "CHANGELOG 3.0.0 Security: A write into a private scope now needs the grant a read of it needs."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/remember-private-scope-grant.server.test.ts",
+      "plant": "tests/property/plants/D-0045.patch"
     },
     {
       "id": "D-0046",
@@ -501,7 +507,9 @@
         "#943",
         "CHANGELOG 3.0.0 Security: A replayed Slack request is answered as a duplicate and not acted on."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/connectors/slack-webhook-replay.server.test.ts",
+      "plant": "tests/property/plants/D-0047.patch"
     },
     {
       "id": "D-0048",
@@ -511,7 +519,9 @@
         "#980",
         "CHANGELOG 3.0.0 Security: A team member's instruction-like write to a shared scope is kept, tagged and framed."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/member-instruction-frame.test.ts",
+      "plant": "tests/property/plants/D-0048.patch"
     },
     {
       "id": "D-0049",
@@ -528,7 +538,9 @@
         "#838",
         "CHANGELOG 2.0.0 Fixed: A stalled compaction record with unreadable items is logged, and the other stalled records still replay."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/compaction-replay.test.ts",
+      "plant": "tests/property/plants/D-0050.patch"
     },
     {
       "id": "D-0051",
@@ -538,7 +550,9 @@
         "#838",
         "CHANGELOG 2.0.0 Fixed: A busy or locked database on open no longer turns off full-text search; only a missing fts5 module does."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/db-fts-flag-on-busy.test.ts",
+      "plant": "tests/property/plants/D-0051.patch"
     },
     {
       "id": "D-0052",
@@ -560,7 +574,9 @@
         "#827",
         "CHANGELOG 2.0.0 Fixed: A fire-and-forget embed no longer re-embeds the whole store under the embed lock after a model change."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/util/embed-inline-reindex-boundary.test.ts",
+      "plant": "tests/property/plants/D-0053.patch"
     },
     {
       "id": "D-0054",
@@ -570,7 +586,9 @@
         "#827",
         "CHANGELOG 2.0.0 Fixed: Mirror files are written through a temp file and a rename,"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0054.patch"
     },
     {
       "id": "D-0055",
@@ -580,7 +598,9 @@
         "#784",
         "CHANGELOG 1.72.0 Fixed: An open that names no lock wait now waits 5 s everywhere."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/trial-and-busy-scope.process.test.ts",
+      "plant": "tests/property/plants/D-0055.patch"
     },
     {
       "id": "D-0056",
@@ -1122,61 +1142,81 @@
       "id": "D-0111",
       "behaviour": "`loadSessionRawMemories` row cap.",
       "sources": ["036da6766", "CHANGELOG 1.6.1 Fixed: `loadSessionRawMemories` row cap."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+      "plant": "tests/property/plants/D-0111.patch"
     },
     {
       "id": "D-0112",
       "behaviour": "P0: Rollback guard now enforced.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Rollback guard now enforced."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0112.patch"
     },
     {
       "id": "D-0113",
       "behaviour": "P0: Comment-deletion atomicity.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Comment-deletion atomicity."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0113.patch"
     },
     {
       "id": "D-0114",
       "behaviour": "P0: Idempotency key now bridges backfill and webhook.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Security: P0: Idempotency key now bridges backfill and webhook."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-backfill.test.ts",
+      "plant": "tests/property/plants/D-0114.patch"
     },
     {
       "id": "D-0115",
       "behaviour": "DLQ replay actually replays.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: DLQ replay actually replays."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-cli.test.ts",
+      "plant": "tests/property/plants/D-0115.patch"
     },
     {
       "id": "D-0116",
       "behaviour": "Backfill HWM stays put on capped streams.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: Backfill HWM stays put on capped streams."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0116.patch"
     },
     {
       "id": "D-0117",
       "behaviour": "Backfill issues HWM advances past skipped PRs.",
       "sources": ["607f3fdf8", "CHANGELOG 1.3.1 Fixed: Backfill issues HWM advances past skipped PRs."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+      "plant": "tests/property/plants/D-0117.patch"
     },
     {
       "id": "D-0118",
       "behaviour": "`promote()` promotes a memory to global without checking that it belongs to ctx.tenantId, and `authCreate` takes the tenant from the request body, so a caller can act on another tenant.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Cross-tenant authorization:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-tenant-isolation.process.test.ts",
+      "plant": "tests/property/plants/D-0118.patch"
     },
     {
       "id": "D-0119",
       "behaviour": "Two concurrent `supersede()` calls that both read the old memory before either writes each store a live replacement, and the last write wins the old memory's one `superseded_by` link, so one replacement stays live outside the chain.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: Supersede CAS race:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/api-tenant-isolation.process.test.ts",
+      "plant": "tests/property/plants/D-0119.patch"
     },
     {
       "id": "D-0120",
       "behaviour": "An MCP outcome from one client changes the memories another client recalled, because every client shares one `lastRecalledIds` set.",
       "sources": ["39bbee660", "#19", "CHANGELOG 0.39.0 Security: MCP cross-tenant outcome poisoning:"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/mcp/mcp-tenant-isolation.test.ts",
+      "plant": "tests/property/plants/D-0120.patch"
     },
     {
       "id": "D-0121",

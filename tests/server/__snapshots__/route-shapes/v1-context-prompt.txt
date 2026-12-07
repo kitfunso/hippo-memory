@@ -1,8 +1,0 @@
-GET /v1/context/prompt -> 404 not found
-POST /v1/context/prompt -> 403 POST /v1/context/prompt takes only a prompt hook key; mint one with `hippo auth create --hook`
-DELETE /v1/context/prompt -> 404 not found
-PUT /v1/context/prompt -> 404 not found
-GET /v1/context/prompt/ -> 404 not found
-POST /v1/context/prompt/ -> 404 not found
-DELETE /v1/context/prompt/ -> 404 not found
-PUT /v1/context/prompt/ -> 404 not found
