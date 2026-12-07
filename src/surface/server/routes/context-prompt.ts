@@ -1,10 +1,11 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { contextReach, type Context } from '../../../api/index.js';
 import { claudeHookTurn, PROMPT_RECALL_MS } from '../../../api/claude-hook.js';
 import type { HippoConfig } from '../../../base/config/config.js';
-import { HttpError } from '../../../base/errors/http-errors.js';
-import type { HippoStore } from '../../../base/ports/store.js';
+import { HttpError, requestExpiry } from '../../../base/errors/http-errors.js';
+import type { HippoStore, StoreReach } from '../../../base/ports/store.js';
 import type { StoreGroups } from '../../../base/ports/store-index.js';
+import type { Ledger } from '../../../base/ports/store/ledger.js';
 import {
   activeScopeOf,
   envBodyTimeoutMs,
@@ -12,12 +13,17 @@ import {
   flagSpelling,
 } from '../../../base/util/env.js';
 import { isJsonString } from '../../../base/util/json.js';
-import { RequestDeadline, type RequestLimits } from '../../../base/util/request-scope.js';
+import {
+  narrowedLimits,
+  RequestDeadline,
+  type RequestLimits,
+} from '../../../base/util/request-scope.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import { bodyDeadlineMs, isHeaderString, readBody, sendJson } from '../../http/http-util.js';
 import { defaultReach } from '../../open-store.js';
 import { buildContextWithAuth, isLocalCaller } from '../auth.js';
 import { budgetedLedger } from '../budgeted-ledger.js';
+import { isAbandoned } from '../deadline.js';
 import { hookTarget, type HookTarget } from '../prompt-hook-target.js';
 import type { AuthedRouteRequest, ResolvedServeOptions } from '../types.js';
 import { parseJsonObjectText } from '../validation.js';
@@ -81,8 +87,8 @@ function sealedServer(opts: ResolvedServeOptions): boolean {
 function keyReader(opts: ResolvedServeOptions, sealed: boolean): HippoStore {
   const { builtInAuth, storeDir, storesAt } = opts.promptHook;
   if (!builtInAuth) return opts.store;
-  const deadline = new RequestDeadline(Date.now() + KEY_LOOKUP_MS);
-  const stores = storesAt(storeDir, { deadline, signal: opts.signal });
+  const keyLookup = { deadline: new RequestDeadline(KEY_LOOKUP_MS) };
+  const stores = storesAt(storeDir, narrowedLimits(opts.promptHook.limits, keyLookup));
   return sealed ? stores.sealedReader : stores.reader;
 }
 
@@ -109,42 +115,82 @@ interface HookScope {
   readonly headers: HookHeaders;
 }
 
-function hookContext(
-  { caller, opts, target, headers }: HookScope,
-  limits?: RequestLimits,
-): Context {
-  const { promptHook } = opts;
-  const configAt = (root: string): HippoConfig => {
+function turnConfigs(
+  opts: ResolvedServeOptions,
+  headers: HookHeaders,
+): (root: string) => HippoConfig {
+  const configs = new Map<string, HippoConfig>();
+  return (root) => {
+    const known = configs.get(root);
+    if (known !== undefined) return known;
     const config = opts.configAt(root);
     const readOnly = headers.readOnly || config.runtime?.readOnly === true;
     const activeScope = headers.scope ?? undefined;
-    return { ...config, runtime: { ...config.runtime, readOnly, activeScope } };
+    const made = { ...config, runtime: { ...config.runtime, readOnly, activeScope } };
+    configs.set(root, made);
+    return made;
   };
+}
+
+function hookContexts({
+  caller,
+  opts,
+  target,
+  headers,
+}: HookScope): (limits?: RequestLimits) => Context {
+  const { promptHook } = opts;
+  const configAt = turnConfigs(opts, headers);
   const config = configAt(target.root);
   const readOnly = config.runtime?.readOnly === true;
-  const readerAt = (root: string): HippoStore & StoreGroups => {
+  const readerAt = (root: string, limits?: RequestLimits): HippoStore & StoreGroups => {
     const stores = promptHook.storesAt(root, limits);
     return readOnly ? stores.sealedReader : stores.reader;
   };
-  const reader = readerAt(target.root);
-  const books = readOnly ? reader : promptHook.storesAt(target.root, limits).writer;
-  const ledger = {
-    ledger: budgetedLedger({ books: books.ledger, reads: reader.ledger }, opts.detached, readOnly),
-    folderFiles: reader.folderFiles,
-    config,
+  const ledgerAt = (root: string, limits: RequestLimits): Ledger => {
+    const stores = promptHook.storesAt(root, limits);
+    return readOnly ? stores.sealedReaderLedger : stores.readerLedger;
   };
-  const reach = defaultReach({
+  const probed = defaultReach({
     hippoRoot: target.root,
-    store: reader,
-    openGlobal: readerAt,
+    store: readerAt(target.root),
+    openGlobal: (root) => readerAt(root),
     host: promptHook.host,
   });
-  const embedderFor = caller.infra.embedderFor;
+  return (limits) => {
+    const bound = narrowedLimits(promptHook.limits, limits ?? {});
+    const reader = readerAt(target.root, bound);
+    const books = readOnly ? reader : promptHook.storesAt(target.root, bound).writer;
+    const reads = (budget: AbortSignal) =>
+      ledgerAt(target.root, narrowedLimits(bound, { signal: budget }));
+    const ledger = {
+      ledger: budgetedLedger(
+        { books: books.ledger, reads, request: promptHook.limits },
+        opts.detached,
+        readOnly,
+      ),
+      folderFiles: reader.folderFiles,
+      config,
+    };
+    const reach =
+      limits === undefined ? probed : reboundReach(probed, (root) => readerAt(root, bound));
+    return {
+      ...caller,
+      store: reader,
+      config,
+      reach: contextReach(reach, configAt, caller.infra.embedderFor, ledger),
+    };
+  };
+}
+
+function reboundReach(
+  reach: StoreReach,
+  readerAt: (root: string) => HippoStore & StoreGroups,
+): StoreReach {
+  const { global, globalTarget } = reach;
   return {
-    ...caller,
-    store: reader,
-    config,
-    reach: contextReach(reach, configAt, embedderFor, ledger),
+    ...reach,
+    global: global && { root: global.root, store: readerAt(global.root) },
+    globalTarget: globalTarget && { root: globalTarget.root, store: readerAt(globalTarget.root) },
   };
 }
 
@@ -162,7 +208,8 @@ async function hookTurnText(
   const target = hookTarget(cwd, storeDir, globalRoot, headers.readOnly || sealedServer(opts));
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
-  const hook = hookContext(scope);
+  const contextFor = hookContexts(scope);
+  const hook = contextFor();
   if (hook.config.runtime?.readOnly === true) {
     await opts.promptHook.storesAt(target.root).sealedReader.readiness.ping();
   } else {
@@ -176,9 +223,11 @@ async function hookTurnText(
       on: !headers.recallOff,
       budgetMs: envPromptRecallMs() ?? PROMPT_RECALL_MS,
       pause: opts.promptHook.recall,
-      within: (limits) => hookContext(scope, limits),
+      within: contextFor,
     },
+    request: opts.promptHook.limits,
     dedupe: !headers.dedupeOff,
+    sessionTurns: opts.promptHook.sessionTurns,
   });
 }
 
@@ -197,6 +246,13 @@ export async function handleContextPrompt({
     deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()),
   });
   const text = await hookTurnText(ctx, opts, stdinText, headers);
+  sendHookReply(res, opts.promptHook.limits, text);
+}
+
+function sendHookReply(res: ServerResponse, limits: RequestLimits, text: string): void {
+  if (isAbandoned(res)) return;
+  const expired = requestExpiry(limits);
+  if (expired !== undefined) throw expired;
   if (!text) {
     res.writeHead(204, { 'cache-control': 'no-store' });
     res.end();

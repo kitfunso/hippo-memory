@@ -265,17 +265,14 @@
       "files": [
         "src/base/util/log.ts",
         "src/base/util/deadline.ts",
+        "src/base/util/request-scope.ts",
         "src/base/util/write-budget.ts",
         "src/base/memory/entry.ts"
       ],
       "rules": { "boundaries/no-ambient-clock": "off" }
     },
     {
-      "files": [
-        "src/api/claude-hook.ts",
-        "src/store/sqlite/capture/compaction-hooks.ts",
-        "src/store/sqlite/runtime/executor.ts"
-      ],
+      "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
       "rules": { "boundaries/no-ambient-clock": "off" }
     },
     {

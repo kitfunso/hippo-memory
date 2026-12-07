@@ -27,6 +27,9 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { cleanups, holdWriteLock, keyFor, onDb, start, undoAll } from '../_helpers/store-worker-server.js';
+import { heldPosts, heldTimeouts } from '../_helpers/store-call-holds.js';
+import { isRecallArgs } from '../_helpers/prompt-hook-server.js';
+import { JOB_CLAIM } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { ageSchema, churnWal, storeFileHashes } from '../_helpers/store-file-fixtures.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -46,6 +49,8 @@ const HOOK_ROUTE_ONLY = 'POST /v1/context/prompt takes only a prompt hook key';
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 const WARM_TRIES = 6;
 const WARM_GAP_MS = 300;
+const HELD_RECALL_MS = 43_210;
+const RECALL_READ = 'contextReads.ambientCandidates';
 
 interface HookPayload {
   readonly session_id: string;
@@ -156,30 +161,19 @@ function heldOpen(file: string): DatabaseSyncLike {
   return holder;
 }
 
-function walWithoutShm(root: string, content: string): void {
-  const file = join(root, 'hippo.db');
-  const holder = heldOpen(file);
-  let wal: Buffer;
-  try {
-    pin(root, content);
-    wal = readFileSync(`${file}-wal`);
-  } finally {
-    holder.close();
-  }
-  writeFileSync(`${file}-wal`, wal);
-}
-
-function shmWithoutWal(root: string, content: string): void {
-  const file = join(root, 'hippo.db');
-  const holder = heldOpen(file);
-  let shm: Buffer;
-  try {
-    pin(root, content);
-    shm = readFileSync(`${file}-shm`);
-  } finally {
-    holder.close();
-  }
-  writeFileSync(`${file}-shm`, shm);
+function leftAlone(end: '-wal' | '-shm'): (root: string, content: string) => void {
+  return (root, content) => {
+    const file = join(root, 'hippo.db');
+    const holder = heldOpen(file);
+    let kept: Buffer;
+    try {
+      pin(root, content);
+      kept = readFileSync(`${file}${end}`);
+    } finally {
+      holder.close();
+    }
+    writeFileSync(`${file}${end}`, kept);
+  };
 }
 
 function walAndShm(root: string, content: string): void {
@@ -204,13 +198,6 @@ async function bookHoldout(w: World, cwd: string, session: string): Promise<void
     },
     { what: `the holdout arm of ${session} in the ledger`, intervalMs: WARM_GAP_MS },
   );
-}
-
-async function lateJobs(w: World): Promise<number> {
-  const res = await fetch(`${w.server.url}/health`);
-  // SAFETY: /health answers a loopback caller with its counters, read by name below.
-  const health = (await res.json()) as { store_jobs_expired: number; store_workers_replaced: number };
-  return health.store_jobs_expired + health.store_workers_replaced;
 }
 
 function postWithoutKey(w: World, body: string): Promise<number> {
@@ -249,6 +236,22 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const again = await turn(w, payload(cwd));
     expect({ status: again.status, body: await again.text() }).toEqual({ status: 204, body: '' });
     expect(again.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('four turns at once in each of eight sessions send the pins once per session, each turn deciding after the one before is booked', async () => {
+    const w = await world();
+    const cwd = within(w, 'same-session');
+    await warmLedger(w, cwd);
+    const sessions = Array.from({ length: 8 }, (_, i) => `s-at-once-${i}`);
+    const all = await Promise.all(
+      sessions.flatMap((session) => Array.from({ length: 4 }, () => turn(w, payload(cwd, session)))),
+    );
+    await Promise.all(all.map((res) => res.arrayBuffer()));
+    const events = sessions.map((session) =>
+      ledgerRows(w.home, session).map((row) => JSON.stringify(row).includes('"event":"inject"')),
+    );
+    expect(events).toEqual(sessions.map(() => [true, false, false, false]));
+    expect(all.map((res) => res.status).filter((status) => status === 200)).toHaveLength(8);
   });
 
   it('sends the pins again in the same session when x-claude-hippo-dedupe is off', async () => {
@@ -537,8 +540,8 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     const w = await world();
     const states = [
       ['closed', (root: string, content: string) => pin(root, content), 200],
-      ['wal-alone', walWithoutShm, 503],
-      ['shm-alone', shmWithoutWal, 503],
+      ['wal-alone', leftAlone('-wal'), 503],
+      ['shm-alone', leftAlone('-shm'), 503],
       ['wal-and-shm', walAndShm, 200],
     ] as const;
     for (const [label, lay, status] of states) {
@@ -780,14 +783,18 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     pin(root, 'the busy project pin');
     remember(root, RECALLED);
     expect(await contextOf(await turn(w, payload(cwd, 's-0')))).toContain(RECALL_HEADING);
-    const before = await lateJobs(w);
-    vi.stubEnv('HIPPO_PROMPT_RECALL_MS', '1');
+    vi.stubEnv('HIPPO_PROMPT_RECALL_MS', String(HELD_RECALL_MS));
+    const budgets = heldTimeouts(HELD_RECALL_MS);
+    const reads = heldPosts((job) => job.op === RECALL_READ && isRecallArgs(job.args));
     const sessions = ['s-1', 's-2', 's-3', 's-4'];
-    const answers = await Promise.all(sessions.map(async (s) => contextOf(await turn(w, payload(cwd, s)))));
-    for (const text of answers) {
+    const answered = Promise.all(sessions.map(async (s) => contextOf(await turn(w, payload(cwd, s)))));
+    await waitFor(() => reads.held.length > 0, { what: 'a recall read sent to a reader' });
+    budgets.fire();
+    for (const text of await answered) {
       expect(text).toContain('the busy project pin');
       expect(text).not.toContain(RECALL_HEADING);
     }
-    expect(await lateJobs(w)).toBeGreaterThan(before);
+    const claims = reads.held.map(({ job }) => job.startClaim && Atomics.load(new Int32Array(job.startClaim), 0));
+    expect(claims).toEqual(reads.held.map(() => JOB_CLAIM.dropped));
   });
 });
