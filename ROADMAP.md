@@ -3758,3 +3758,79 @@ MiniLM reads only 512 wordpieces (`docs/evals/2026-09-28-recall-cli-longmemeval-
 - RL lifted LongMemEval-S from 77.7% to 78.2% on 200 test questions (p = 0.90; noise at either count), and the paper has no clearly same-model test of RL: the Table 1 caption puts the row without RL on Qwen3-4B, but the paper names other models for that row elsewhere.
 - Its two runs with no training sit on both sides of the RL model: Gemini 2.0 Flash 79.8%, GPT-4o-mini 71.0%.
 - Its training reward calls an outside LLM judge on each turn and a Qwen3-32B answer agent on each sample (pp. 5, 11). LC4 stays parked as research.
+
+## Part XXIX - 2026-12-06 update: architecture audit of src (Track AR)
+
+**Why.** Rows 3 (deep modules) and 28 (scale checks) of the 2026-12-03 principles audit asked for one audit of `src/` for module depth, and for a large-input test. The report is [`docs/audits/architecture-2026-12.html`](docs/audits/architecture-2026-12.html), made on tree `e03e4dd4e`. It found 8 problems, ranked by what they cost the people who change the code: 3 high (AR1 to AR3), 3 medium (AR4 to AR6) and 2 low (AR7, AR8). AR9 is the 500,000-row scale check. The report gives the file and line behind each claim. No row is claimed or started. Z0 priority, frozen defaults and locked registrations stay.
+
+### AR1. One read for each row walk, and a port size ratchet [planned; added 2026-12-06]
+
+**Problem.** The store port has 188 methods, and 103 of them have one caller file outside `src/store`. Three page walks keep their own methods (`Consolidation.entryIdsPage`, `Sharing.entriesWithSignals`, `Sharing.textKeysPage`), though `entriesWhere` exists so that no group keeps a read per caller (`src/base/ports/store.ts:257-260`). 27 of the 114 `src` commits since 2026-11-02 changed the port.
+
+**Change.** Give `entriesWhere` a typed column choice (ids, text keys or whole rows) and move the three walks onto it. Add a check that counts the port's effect entries and fails above a committed baseline; its `--update` only lowers the baseline.
+
+**Check.** The store conformance suite passes on the SQLite and port-only stores. A planted extra effect entry fails the new check. **Size:** medium, about 2 slices.
+
+### AR2. One write policy above the store port [planned; added 2026-12-06]
+
+**Problem.** The write rules live in two places: `src/api/memories/write-screen.ts` (remember, rememberUntrusted, supersede) and the SQLite adapter's `gatedWrite` and `captures.write` (capture, compaction items, agent imports). They disagree. Remember redacts secret text and the gated path skips the row. Only the gated path runs the worth check, and only the api path runs the instruction screen. A second adapter must copy the dedupe, rule-replace, worth and secret rules from SQLite code. 20 of the 114 `src` commits since 2026-11-02 changed these paths.
+
+**Change.** A pure write policy decides each candidate row: write, or skip with a reason, plus the marks to add and the ids to supersede. Both paths call it. The adapter keeps only what must be atomic: the held-text check, the insert and the supersede, in one transaction. Decide once whether secret text is redacted or skipped, and write the choice in the policy. Best done before SI4 adds producer rules, so each rule has one home.
+
+**Check.** First, a table test sends the same texts through remember and capture and records each decision. `tests/store/gated-write.test.ts` and `tests/capture/` stay green after each step. **Size:** medium, 2 to 3 slices.
+
+### AR3. Carry the api Context through MCP as one object [planned; added 2026-12-06]
+
+**Problem.** HTTP-MCP builds an api `Context`, flattens it into `McpCaller`, and builds it again for each tool call (`src/surface/server/mcp-http.ts:82-113`, `src/surface/mcp/protocol.ts:146-177`). Most fields are optional, so a dropped field fails with no error. Commit `687abc366` fixed MCP tools that ran every HTTP caller as admin. Commit `090a5536f` edited four surface files to add one context field.
+
+**Change.** `McpCaller` holds the api `Context` whole, beside the MCP fields `hippoRoot`, `storeFor`, `tools` and `project`. `mcpApiContext` returns that context with the MCP client key. The stdio root builds its admin actor on purpose.
+
+**Check.** `tests/store/security-member-key-boundaries.server.test.ts` stays green. A new case asserts that each tool's api context equals the context the HTTP auth built, for an admin, a member and a viewer key. **Size:** small, 1 slice.
+
+### AR4. Decide each open recall surface difference [planned; rollout gate: Z0; added 2026-12-06]
+
+**Problem.** Recall runs under three profiles (`src/api/recall/profiles.ts:25,36,47`), so one query on one store gives a different answer on the CLI, MCP and HTTP. `docs/recall-surface-differences.md` lists 19 differences, and 14 are open; its opening line still says 18. `TODOS.md` item A7.2, a v1.18.0 follow-up, is still open.
+
+**Change.** For each open difference, keep it with a written product reason, or close it by giving its profile field one value. Close one difference per PR, with its doc entry and its asserts in the same PR.
+
+**Check.** `tests/store/recall-surface-differences.server.test.ts` moves with each PR. A change to hook output passes the Z0 gate first. **Size:** large; it gets its own plan and outside review, as A7.2 asks.
+
+### AR5. No optional methods inside a store group [planned; added 2026-12-06]
+
+**Problem.** Ten port methods are optional inside a group that is set, so the bind-time group check cannot see them. Their callers skip, run unguarded or throw in the middle of a request. A store without `claimSleep` runs every sleep unguarded (`src/api/sleep/one-sleep.ts:51`); the one-sleep decision record measured doubled model calls from two overlapped sleeps. The published `runStoreConformance` names none of the ten.
+
+**Change.** Make each method required in its group, or move it to an optional group of its own that routes name at bind time. Add each one to `runStoreConformance`. The store kit is published, so the change follows semver.
+
+**Check.** The port-only store run passes. A planted store without `claimSleep` fails at bind time. **Size:** small, 1 slice.
+
+### AR6. Capture rules to domain, and an api operation for cards [planned; added 2026-12-06]
+
+**Problem.** Four capture modules with no file, process or store access (`extract.ts`, `session-links.ts`, `follow-up.ts`, `failure-reading.ts`; 1,434 lines) sit in `src/surface/capture`, where domain code cannot import them and the core lint rules do not reach. Cards have no api module: the CLI (`src/surface/cli/card.ts`) and the dashboard (`src/surface/dashboard/dashboard.ts:66,77`) each call the card port.
+
+**Change.** Move the four modules to `src/domain/capture`, with the GitHub ref helper that `session-links.ts` imports. The `./session-text` entry keeps its export names. Add `src/api/objects/cards.ts`, and route the CLI and the dashboard through it.
+
+**Check.** `npm run check:deps`, `check:dts` and `tests/capture/` pass. **Size:** medium, 2 slices.
+
+### AR7. Vector and physics row SQL moves to src/store [planned; added 2026-12-06]
+
+**Problem.** `src/db/vector-store.ts` and `src/db/physics-state.ts` read and write rows, but `docs/ARCHITECTURE.md` puts row SQL in `src/store`. The api lint message says SQL runs in both (`.oxlintrc.json:279`).
+
+**Change.** Keep the DDL in `src/db` and move the row functions to `src/store/sqlite/vectors/`. Make the architecture note and the lint message say the same thing. Do it with the write-reasons list (principles plan, slice 5), so that list reads one layer.
+
+**Check.** `npm run check:deps` and the vector and physics tests pass. **Size:** small, 1 slice.
+
+### AR8. Agent docs name only src paths that exist [planned; added 2026-12-06]
+
+**Problem.** 4 of the 25 backticked `src/*.ts` paths in `AGENTS.md`, `docs/ARCHITECTURE.md` and `CONTEXT.md` do not exist. Three are in the `AGENTS.md` rule on the compactions table and the delete rules; the fourth is `src/store/tombstone-checks.ts`.
+
+**Change.** Fix the four paths. Add a check, run in CI, that fails when a backticked `src/` path in those three files does not exist.
+
+**Check.** The check fails on a planted wrong path and passes after the fix. **Size:** small.
+
+### AR9. A 500,000-row scale check in the nightly run [planned; added 2026-12-06]
+
+**Problem.** Principle row 28 asks for one large-input test for each data path, with a time limit. No test or benchmark runs a store of 500,000 rows. The largest measured store holds 10,000 memories ([Capture and scale findings](#capture-and-scale-findings-2026-09-24-measured)).
+
+**Change.** A job in `.github/workflows/nightly.yml` seeds 500,000 memories of about 180 characters, in 2 tenants and 20 projects, through a batch write path. It times recall (CLI and HTTP), the prompt hook's context, one remember, one capture, `hippo sleep --dry-run` and the dashboard reads, with no model calls, and records peak memory. The first run records each value. Then each path gets a bound in the `benchmarks/speed/gates.json` shape. A path over its bound, or a run over the job timeout, fails the job, and the notify job opens the nightly issue.
+
+**Check.** One `workflow_dispatch` run passes, and a planted slow read fails it. **Size:** medium, 2 slices. It measures the A9 goal on today's paths before A9 changes them.

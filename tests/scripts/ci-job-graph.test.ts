@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseDocument } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 import { jobGraph, missingJobs } from '../../scripts/ci/job-graph.mjs';
 
 const WORKFLOWS = '.github/workflows';
@@ -73,10 +73,11 @@ describe('jobGraph on this repo', () => {
     ]);
   });
 
-  it('gives the nightly schedule the full set and an issue notice only when a job failed', () => {
+  it('gives the nightly schedule the full set, the plants job and an issue notice only when a job failed', () => {
     expect(graph.schedule['nightly.yml']).toEqual([
       ...called('ci', FULL_CI),
       ...called('token-eval', FULL_TOKEN_EVAL),
+      'plants',
       'notify?',
     ]);
   });
@@ -89,6 +90,21 @@ describe('jobGraph on this repo', () => {
   it('leaves out of a PR only jobs that a non-PR event runs, plus the PR-only lane and the PR name of the gate', () => {
     const pr = PR_CI.map((name) => name.replace(/\?$/, ''));
     expect(pr.filter((name) => !FULL_CI.includes(name))).toEqual(['windows-pr', 'ci-ok (pull_request)']);
+  });
+});
+
+describe('the notify job of nightly.yml', () => {
+  const { needs, if: condition } = parse(readFileSync(join(WORKFLOWS, 'nightly.yml'), 'utf8')).jobs.notify;
+  const terms: string[] = needs.flatMap((id: string) =>
+    ['failure', 'cancelled'].map((x) => `needs.${id}.result == '${x}'`),
+  );
+  const unnamed = (text: string) => terms.filter((term) => !text.includes(term));
+
+  it('names failure and cancelled for each job in its needs, and a planted dropped term fails it', () => {
+    expect(unnamed(condition)).toEqual([]);
+    for (const term of terms) {
+      expect(unnamed(condition.replace(` || ${term}`, '').replace(`${term} || `, ''))).toEqual([term]);
+    }
   });
 });
 
