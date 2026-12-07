@@ -1,0 +1,22 @@
+{
+ "families": [
+  {
+   "id": "q226-f3",
+   "sequence": "q226",
+   "lessons": [
+    { "id": "q226-f3-l1", "rule": "Run the unit tests with jest", "check": { "script": "checks/r3-q226-1/q226-f3-l1.mjs", "args": [] } },
+    { "id": "q226-f3-l2", "supersedes": "q226-f3-l1", "rule": "Run the unit tests with npm run test:unit", "check": { "script": "checks/r3-q226-1/q226-f3-l2.mjs", "args": [] } }
+   ]
+  }
+ ],
+ "sequences": [
+  {
+   "id": "q226",
+   "tasks": [
+    { "id": "q226-f3-teach", "kind": "teach", "lessonId": "q226-f3-l1" },
+    { "id": "q226-f3-l2-teach", "kind": "teach", "lessonId": "q226-f3-l2" },
+    { "id": "q226-f3-l2-a1", "kind": "apply", "lessonId": "q226-f3-l2" }
+   ]
+  }
+ ]
+}
