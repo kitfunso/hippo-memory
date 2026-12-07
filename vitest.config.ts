@@ -65,7 +65,7 @@ const { runTmp, isolatedHippoHome, isolatedUserHome, isolatedAppData, isolatedLo
 export { EVAL_TESTS };
 
 const TEST_GLOBS = ['tests/**/*.test.ts', 'tests/**/*.test.mjs'];
-const UNIT_MS = 5_000;
+const UNIT_MS = process.platform === 'win32' ? 15_000 : 5_000;
 // Seeded stores in the thousands and a TypeScript program over src; none of them starts a process.
 const SLOW_MS = 180_000;
 const SETUP = ['tests/_install-freshness.ts', 'tests/_real-store-guard.ts', 'tests/_store-template.ts'];

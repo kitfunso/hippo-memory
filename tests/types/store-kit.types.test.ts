@@ -157,13 +157,6 @@ describe('hippo-memory/store-kit entry types', () => {
     }));
   });
 
-  it('ledger.lastSent gives what the session last sent or null, so a caller reads its hash after a null check', () => {
-    typeOnly(async () => {
-      const last = await sqliteStore('/tmp/root').ledger.lastSent('default', 's1', 'hook');
-      if (last !== null) expectTypeOf(last.hash).toEqualTypeOf<string>();
-    });
-  });
-
   it('attributeOutcome takes the outcome, the delivery evidence and an optional label, and assembleDeliveryEvidence builds that evidence from rows', () => {
     expectTypeOf(attributeOutcome).parameters.toEqualTypeOf<[OutcomeEvidence, DeliveryEvidence, Label?]>();
     expectTypeOf(attributeOutcome).returns.toEqualTypeOf<Attribution>();

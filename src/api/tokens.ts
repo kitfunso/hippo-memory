@@ -1,7 +1,6 @@
 // Token-use and failure reports.
 
 import { rethrowIfStoreBlocked } from '../base/util/store-blocked.js';
-import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 import type { TokenSummary, TokenSurface } from '../base/ports/store/ledger.js';
 import type { FailureSummary } from '../base/ports/store/rejections.js';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
@@ -9,7 +8,8 @@ import { readOnlyOf, type Context, type ContextWith } from './types.js';
 import { DAY_MS } from '../base/util/time.js';
 import { DEFAULT_REPORT_WINDOW_DAYS } from '../base/util/limits.js';
 
-/** Records memory text handed to an agent in the token ledger. */
+/** Records memory text handed to an agent in the token ledger. Best-effort: never throws, since
+ * a ledger failure must not fail the recall or context call. */
 export async function recordTokens(
   ctx: Context,
   surface: TokenSurface,
@@ -27,7 +27,6 @@ export async function recordTokens(
     });
   } catch (err) {
     rethrowIfStoreBlocked(err);
-    rethrowIfRequestExpired(err);
     log.warnThenDebug(
       'api-token-ledger',
       `token ledger write failed; the reply is unaffected: ${errorMessage(err)}`,

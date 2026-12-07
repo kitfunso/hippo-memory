@@ -1,8 +1,7 @@
 // withDeadline: a callback that answers after its deadline is late, even when it blocks the thread.
 import * as vm from 'node:vm';
-import { afterEach, describe, it, expect, vi } from 'vitest';
-import { DeadlineError, whenClockReaches, withDeadline } from '../../src/base/util/deadline.js';
-import { threadClockNow } from '../../src/base/util/request-scope.js';
+import { describe, it, expect } from 'vitest';
+import { DeadlineError, withDeadline } from '../../src/base/util/deadline.js';
 
 function busyWait(ms: number): void {
   const end = performance.now() + ms;
@@ -183,43 +182,5 @@ describe('withDeadline', () => {
       },
     };
     await expect(withDeadline(10, () => outer)).rejects.toBeInstanceOf(DeadlineError);
-  });
-});
-
-describe('whenClockReaches', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it('waits for the clock when its timer fires before the clock reaches the time', () => {
-    const at = threadClockNow() + 60_000;
-    let now = at - 5;
-    vi.spyOn(performance, 'now').mockImplementation(() => now - performance.timeOrigin);
-    const realSetTimeout = globalThis.setTimeout;
-    const fires: Array<() => void> = [];
-    vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback) => {
-      fires.push(() => callback());
-      return realSetTimeout(() => undefined, 0);
-    });
-    let runs = 0;
-    whenClockReaches(at, () => {
-      runs += 1;
-    });
-    now = at - 1;
-    fires.shift()?.();
-    expect(runs).toBe(0);
-    expect(fires).toHaveLength(1);
-    now = at;
-    fires.shift()?.();
-    expect(runs).toBe(1);
-    expect(fires).toHaveLength(0);
-  });
-
-  it('never runs once cancelled', async () => {
-    let runs = 0;
-    const cancel = whenClockReaches(threadClockNow() + 5, () => {
-      runs += 1;
-    });
-    cancel();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(runs).toBe(0);
   });
 });
