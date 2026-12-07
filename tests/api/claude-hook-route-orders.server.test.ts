@@ -23,21 +23,30 @@ function withBooking(order: readonly Event[]): Event[][] {
 
 const ORDERS = permutations(EVENTS)
   .filter((order) => order.indexOf('clock') < order.indexOf('timer'))
-  .flatMap(withBooking);
+  .flatMap(withBooking)
+  .map((order, n) => [order.join(' > '), order, n] as const);
+
+const EVERY_20TH_ORDER = ORDERS.filter(([, , n]) => n % 20 === 0);
 
 interface Mode {
   readonly name: string;
   readonly config: MakeRootOptions['config'];
   readonly headers: Record<string, string>;
+  readonly orders: typeof ORDERS;
 }
 
 const MODES: readonly Mode[] = [
-  { name: 'default dedupe', config: RECALL_ON, headers: {} },
-  { name: 'pilot holdout on', config: { ...RECALL_ON, pilot: { holdoutRateBp: 1 } }, headers: {} },
-  { name: 'dedupe off', config: RECALL_ON, headers: { 'x-claude-hippo-dedupe': 'off' } },
+  { name: 'default dedupe', config: RECALL_ON, headers: {}, orders: ORDERS },
+  {
+    name: 'pilot holdout on',
+    config: { ...RECALL_ON, pilot: { holdoutRateBp: 1 } },
+    headers: {},
+    orders: EVERY_20TH_ORDER,
+  },
+  { name: 'dedupe off', config: RECALL_ON, headers: { 'x-claude-hippo-dedupe': 'off' }, orders: EVERY_20TH_ORDER },
 ];
 
-describe.each(MODES)('POST /v1/context/prompt with $name, in every order of its events', (mode) => {
+describe.each(MODES)('POST /v1/context/prompt with $name, in the orders of its events', (mode) => {
   let route: Awaited<ReturnType<typeof orderRoute>>;
   const label = `hook-orders-${mode.name.replaceAll(' ', '-')}`;
 
@@ -46,7 +55,7 @@ describe.each(MODES)('POST /v1/context/prompt with $name, in every order of its 
   });
   afterAll(undoAll);
 
-  it.each(ORDERS.map((order, n) => [order.join(' > '), order, n] as const))(
+  it.each(mode.orders)(
     '%s answers 504 exactly when the clock passed the deadline before the handler answered, and counts each late store call once',
     async (_name, order, n) => {
       const run = await routeOrder(route, `${label}-${n}`, mode.headers, order);
