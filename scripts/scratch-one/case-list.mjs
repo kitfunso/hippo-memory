@@ -10,8 +10,8 @@ let toList = [...cuttable];
 let cases = [];
 for (let tries = 0; tries < 20 && toList.length > 0; tries++) {
   rmSync('.cases.json', { force: true });
-  const r = spawnSync('npx', ['vitest', 'list', '--json=.cases.json', ...toList], { encoding: 'utf8', maxBuffer: 1 << 28, shell: process.platform === 'win32' });
-  const bad = [...`${r.stdout}\n${r.stderr}`.matchAll(/No test suite found in file (\S+)/g)].map((m) => relative(process.cwd(), m[1]).replaceAll('\\', '/'));
+  const r = spawnSync('npx', ['vitest', 'list', '--json=.cases.json', ...toList], { encoding: 'utf8', maxBuffer: 1 << 28, shell: process.platform === 'win32', env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+  const bad = [...`${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, '').matchAll(/No test suite found in file (\S+)/g)].map((m) => relative(process.cwd(), m[1]).replaceAll('\\', '/'));
   console.log(`round ${tries + 1}: ${toList.length} files, exit ${r.status}, bad ${bad.join(' ')}`);
   if (r.status === 0 && existsSync('.cases.json')) {
     cases = JSON.parse(readFileSync('.cases.json', 'utf8'));
