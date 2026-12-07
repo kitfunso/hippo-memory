@@ -26,7 +26,7 @@ import {
   startRawPrompt,
 } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { jobPosted } from '../_helpers/store-call-holds.js';
+import { jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
 import { orderRoute, routeOrder, stalledLedgerRead, startedReadAtDeadline } from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
@@ -220,7 +220,7 @@ async function promptRoute(label: string) {
     body: '{}',
   });
   expect(warmAuth.status).toBe(400);
-  return { ...route, release: releaseOnce(held.release), entered: jobPosted };
+  return { ...route, release: releaseOnce(held.release), entered: jobPosted, started: jobStarted };
 }
 
 describe('the ledger a budgeted read binds', () => {
@@ -682,11 +682,11 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     async ({ label, deadlineMs }) => {
       vi.stubEnv('HIPPO_LOG', 'info');
       if (deadlineMs !== undefined) vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', deadlineMs);
-      const { postPrompt, release, entered } = await promptRoute(`hook-route-b5-${label.replaceAll(' ', '-')}`);
+      const { postPrompt, release, started } = await promptRoute(`hook-route-b5-${label.replaceAll(' ', '-')}`);
       const stderr = captureStderr();
       const client = new AbortController();
       try {
-        const continuityEntered = entered('base.continuity');
+        const continuityEntered = started('base.continuity');
         const gone = postPrompt('s-route-b5', { 'x-claude-hippo-dedupe': 'off' }, client.signal);
         const settled = Promise.allSettled([gone]);
         await Promise.race([continuityEntered, settled]);
@@ -756,9 +756,9 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
   it('gives an absolute-form POST /v1/context/prompt target a disconnect signal with deadlines off, and logs no failure', async () => {
     vi.stubEnv('HIPPO_LOG', 'info');
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-    const { server, hookKey, cwd, postPrompt, release, entered } = await promptRoute('hook-route-abs');
+    const { server, hookKey, cwd, postPrompt, release, started } = await promptRoute('hook-route-abs');
     const stderr = captureStderr();
-    const continuityEntered = entered('base.continuity');
+    const continuityEntered = started('base.continuity');
     const body = JSON.stringify({
       session_id: 's-route-abs',
       prompt: 'what does the deploy need first',

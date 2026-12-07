@@ -1,6 +1,7 @@
 import { expect, vi } from 'vitest';
 import { Worker } from 'node:worker_threads';
-import type { Job } from '../../src/store/sqlite/runtime/worker-ops.js';
+import { JOB_CLAIM, type Job } from '../../src/store/sqlite/runtime/worker-ops.js';
+import { waitFor } from './wait-for.js';
 
 const HELD_TIMER_MS = 60_000;
 
@@ -67,22 +68,34 @@ export function heldPosts(match: (job: Job) => boolean) {
   };
 }
 
-export function jobPosted(op: string): Promise<void> {
-  return new Promise((resolve) => {
-    const realPostMessage = Worker.prototype.postMessage;
-    const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
-    postSpy.mockImplementation((value, transferList) => {
-      const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
-      if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
-      const matched = value instanceof Object && 'op' in value && value.op === op;
-      try {
-        realPostMessage.call(target, value, transferList);
-      } finally {
-        if (matched) {
-          postSpy.mockRestore();
-          resolve();
-        }
+function onPost(op: string, then: (job: Job) => void): void {
+  const realPostMessage = Worker.prototype.postMessage;
+  const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
+  postSpy.mockImplementation((value: Job | 'stop', transferList) => {
+    const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
+    if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
+    const job = value !== 'stop' && value.op === op ? value : undefined;
+    try {
+      realPostMessage.call(target, value, transferList);
+    } finally {
+      if (job) {
+        postSpy.mockRestore();
+        then(job);
       }
-    });
+    }
   });
+}
+
+export function jobPosted(op: string): Promise<void> {
+  return new Promise((resolve) => onPost(op, () => resolve()));
+}
+
+export function jobStarted(op: string): Promise<void> {
+  return new Promise((resolve, reject) =>
+    onPost(op, ({ startClaim }) => {
+      waitFor(() => startClaim === undefined || Atomics.load(new Int32Array(startClaim), 0) === JOB_CLAIM.started, {
+        what: `the store worker started '${op}'`,
+      }).then(resolve, reject);
+    }),
+  );
 }
