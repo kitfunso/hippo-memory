@@ -10,6 +10,7 @@ import type { RecallSearchArgs } from '../../src/base/ports/store/recall-writes.
 import type { PredictionSave } from '../../src/base/ports/store/objects.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
+  outcomeOf,
   runOnFixture,
   seedTwoTenants,
   TENANT_A,
@@ -205,58 +206,69 @@ describe('HippoStore base writes', () => {
 
 describe('HippoStore audit metadata', () => {
   it('stores each bigint in audit metadata as its decimal text, in a write of one row or many', async () => {
-    await forAll(124, 6, both(arr(both(pick([true, false]), int(0, 9)), 1, 3), int(1, 3)), async ([values, rows]) => {
-      const text = `{${values.map(([big, k], i) => (big ? `"b${i}":"${SAFE + BigInt(k)}"` : `"v${i}":${k}`)).join(',')}}`;
-      const targets = Array.from({ length: rows }, (_, i) => `big-${i}`);
-      const { outcomes, audit } = await conforms([
-        (s) =>
-          s.appendAuditEvents(
-            targets.map((targetId) => ({
-              tenantId: TENANT_A,
-              actor: 'cli',
-              op: 'remember',
-              targetId,
-              metadata: withBigInts(text),
-            })),
-          ),
-      ]);
-      const stored = audit
-        .filter((row) => targets.includes(row.targetId ?? ''))
-        .map((row) => JSON.stringify(row.metadata));
-      const kept = 'value' in outcomes[0]! && stored.length === rows && stored.every((json) => json === text);
-      expect(kept ? 'stored with bigints as text' : 'a bigint broke the audit write').toBe(
-        'stored with bigints as text',
-      );
-    });
+    let run = 0;
+    const { outcomes } = await conforms([
+      (s) =>
+        forAll(
+          124,
+          6,
+          both(both(int(0, 9), arr(both(pick([true, false]), int(0, 9)), 0, 2)), int(1, 3)),
+          async ([[first, others], rows]) => {
+            const values = [[true, first] as const, ...others];
+            const text = `{${values.map(([big, k], i) => (big ? `"b${i}":"${SAFE + BigInt(k)}"` : `"v${i}":${k}`)).join(',')}}`;
+            const actor = `cli-big-${run++}`;
+            const written = await outcomeOf(() =>
+              s.appendAuditEvents(
+                Array.from({ length: rows }, (_, i) => ({
+                  tenantId: TENANT_A,
+                  actor,
+                  op: 'remember' as const,
+                  targetId: `big-${i}`,
+                  metadata: withBigInts(text),
+                })),
+              ),
+            );
+            if ('error' in written && !written.error.includes('BigInt')) throw new Error(written.error);
+            const stored = (await s.auditLog.listAuditEvents({ tenantId: TENANT_A, actor })).map((row) =>
+              JSON.stringify(row.metadata),
+            );
+            const kept = 'value' in written && stored.length === rows && stored.every((json) => json === text);
+            expect(kept ? 'stored with bigints as text' : 'a bigint broke the audit write').toBe(
+              'stored with bigints as text',
+            );
+          },
+        ),
+    ]);
+    for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
   });
 });
 
 describe('HippoStore recall search terms', () => {
   it('a short search term with an underscore matches only the rows that hold it as written', async () => {
-    const tenantId = 'like-tenant';
-    await forAll(
-      129,
-      8,
-      both(both(pick(SPOTS), int(0, 6)), both(int(1, 3), int(1, 3))),
-      async ([[spot, at], [hits, misses]]) => {
-        const [c, d] = [LETTERS.charAt(at), LETTERS.charAt(at + 1)];
-        const term = spot.term(c);
-        const texts = [
-          ...Array.from({ length: hits }, (_, i) => `zz${term}zz ${i}`),
-          ...Array.from({ length: misses }, (_, i) => `zz${spot.near(c, d)}zz ${i}`),
-        ];
-        const { outcomes } = await conforms([
-          async (_s, store) => {
+    let run = 0;
+    const { outcomes } = await conforms([
+      (s) =>
+        forAll(
+          129,
+          8,
+          both(both(pick(SPOTS), int(0, 6)), both(int(1, 3), int(1, 3))),
+          async ([[spot, at], [hits, misses]]) => {
+            const tenantId = `like-tenant-${run++}`;
+            const [c, d] = [LETTERS.charAt(at), LETTERS.charAt(at + 1)];
+            const term = spot.term(c);
+            const texts = [
+              ...Array.from({ length: hits }, (_, i) => `zz${term}zz ${i}`),
+              ...Array.from({ length: misses }, (_, i) => `zz${spot.near(c, d)}zz ${i}`),
+            ];
             for (const text of texts) {
-              await store.entryWrites.writeEntry({ entry: createMemory(text, { tenantId }), actor: 'cli' });
+              await s.entryWrites.writeEntry({ entry: createMemory(text, { tenantId }), actor: 'cli' });
             }
+            const found = contents(await s.searchRecallEntries(term, search({ tenantId })));
+            const literal = found.length === hits && found.every((content) => content.includes(term));
+            expect(literal ? 'only literal matches' : 'a wildcard matched').toBe('only literal matches');
           },
-          (s) => s.searchRecallEntries(term, search({ tenantId })).then(contents),
-        ]);
-        const found = valueAt<string[]>(outcomes, 1);
-        const literal = found.length === hits && found.every((content) => content.includes(term));
-        expect(literal ? 'only literal matches' : 'a wildcard matched').toBe('only literal matches');
-      },
-    );
+        ),
+    ]);
+    for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
   });
 });

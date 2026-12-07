@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/runtime/executor.ts b/src/store/sqlite/runtime/executor.ts
+index d304fec9f..151d03926 100644
+--- a/src/store/sqlite/runtime/executor.ts
++++ b/src/store/sqlite/runtime/executor.ts
+@@ -165,7 +165,7 @@ function laneOf(mode: OpMode, pinned = false): Lane {
+ function terminateLogged(worker: Worker): void {
+   worker
+     .terminate()
+-    .catch(<E>(err: E) => log.warn('the store worker did not terminate cleanly', errorFields(err)));
++    .catch(() => undefined);
+ }
+ 
+ /** Gives `pending`'s caller its one answer; a second call does nothing. */

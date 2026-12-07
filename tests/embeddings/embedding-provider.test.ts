@@ -10,6 +10,7 @@ import {
 import { loadConfig } from '../../src/host/config-file.js';
 import { saveEmbeddingIndex } from '../_helpers/root-forms.js';
 import { handlesOf } from '../_helpers/env-global-opens.js';
+import { both, forAll, int } from '../_helpers/property.js';
 
 interface EmbeddingsConfig {
   provider?: string;
@@ -304,6 +305,62 @@ describe('EmbeddingProvider', () => {
     ] as const)('%s', (_title, apiBaseUrl) => {
       const root = mkRoot({ provider: 'openai', model: 'm', apiBaseUrl });
       expect(resolveEmbeddingProvider(loadConfig(root).embeddings).id).toBe('openai:m');
+    });
+  });
+
+  describe('an API embed under a budget', () => {
+    it('ends at once when its signal aborts, however many batches it has and however long the API holds the reply', async () => {
+      vi.stubEnv('OPENAI_API_KEY', 'sk-test');
+      await forAll(189, 4, both(int(1, 5), int(1, 3)), async ([count, batchSize]) => {
+        const root = mkRoot({ provider: 'openai', model: 'm', batchSize });
+        let over = false;
+        vi.stubGlobal('fetch', (_url: string, init: { signal: AbortSignal }) =>
+          over
+            ? Promise.resolve(errorResponse(400, 'the test is over'))
+            : new Promise<Response>((_resolve, reject) => {
+                init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+              }),
+        );
+        const budget = new AbortController();
+        const texts = Array.from({ length: count }, (_, i) => `query ${i}`);
+        const embedding = resolveEmbeddingProvider(loadConfig(root).embeddings)
+          .embed(texts, 'query', { signal: budget.signal })
+          .then(
+            () => 'answered',
+            () => 'ended',
+          );
+        setTimeout(() => budget.abort(new Error('the recall budget ran out')), 10);
+        const outcome = await Promise.race([embedding, new Promise((resolve) => setTimeout(resolve, 400, 'held'))]);
+        over = true;
+        expect(outcome === 'ended' ? 'ended with its budget' : 'outlived its budget').toBe('ended with its budget');
+      });
+    });
+  });
+
+  describe('an API embed reply', () => {
+    it('refuses a reply past its size cap and takes one under it, for any number of inputs', async () => {
+      vi.stubEnv('OPENAI_API_KEY', 'sk-test');
+      const root = mkRoot({ provider: 'openai', model: 'm' });
+      await forAll(195, 4, int(1, 3), async (count) => {
+        const cap = 64 * 1024 + count * 512 * 1024;
+        const head = JSON.stringify({ data: Array.from({ length: count }, () => ({ embedding: [3, 4] })) }).slice(
+          0,
+          -1,
+        );
+        const reply = (bytes: number): string => `${head},"pad":"${'x'.repeat(bytes - head.length - 10)}"}`;
+        const replies = [reply(cap + 1024), reply(cap - 1024)];
+        vi.stubGlobal('fetch', async () => new Response(replies.shift() ?? ''));
+        const provider = resolveEmbeddingProvider(loadConfig(root).embeddings);
+        const texts = Array.from({ length: count }, (_, i) => `passage ${i}`);
+        const take = (): Promise<string> =>
+          provider.embed(texts, 'passage').then(
+            () => 'took',
+            () => 'refused',
+          );
+        const oversized = await take();
+        const fitting = await take();
+        expect(`${oversized}/${fitting}`).toBe('refused/took');
+      });
     });
   });
 });
