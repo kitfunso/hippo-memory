@@ -9,6 +9,6 @@ index 7e72078f4..5d6a90022 100644
 -  if (currentVersion > 0 && missingHealedTables(db).size > 0) {
 -    withWriteScope(db, 'heal_tables', () => ensureContinuityTables(db), { busyWaitMs });
 -  }
-   for (const migration of MIGRATIONS) {
+   for (const migration of migrationChain()) {
      if (migration.version <= currentVersion) continue;
      currentVersion = applyMigration(db, migration, at, busyWaitMs);

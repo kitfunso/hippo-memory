@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
+index 17d788efd..d2b9bdd54 100644
+--- a/src/store/sqlite/entries/entry-writes.ts
++++ b/src/store/sqlite/entries/entry-writes.ts
+@@ -756,7 +756,6 @@ export function commitSupersede(
+  * reaper retries, as mirror_cleaned_at stays NULL. */
+ function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
+   try {
+-    removeEntryMirrors(files.hippoRoot, id);
+   } catch (mirrorErr) {
+     log.error(
+       `archiveRaw: mirror cleanup failed for ${id} (will retry via reaper on next openHippoDb): ` +

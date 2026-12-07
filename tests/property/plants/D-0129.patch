@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/recall/search-rows.ts b/src/store/sqlite/recall/search-rows.ts
+index 59d57c09f..515f29be6 100644
+--- a/src/store/sqlite/recall/search-rows.ts
++++ b/src/store/sqlite/recall/search-rows.ts
+@@ -448,7 +448,7 @@ function windowArm(terms: readonly string[], p: SearchPredicates, limit: number)
+   // One JSON array, not an OR per term: a long CJK query has 1,000s of terms, past SQLite's
+   // expression depth.
+   const likes = JSON.stringify(
+-    terms.slice(0, LIKE_WINDOW_TERMS).map((term) => `%${escapeLike(term)}%`),
++    terms.slice(0, LIKE_WINDOW_TERMS).map((term) => `%${term}%`),
+   );
+   // idx_memories_tenant_created serves a tenant's newest rows; with no tenant only the table's own
+   // order needs no sort.
