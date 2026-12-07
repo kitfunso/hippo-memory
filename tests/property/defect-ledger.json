@@ -1679,7 +1679,9 @@
       "id": "D-0184",
       "behaviour": "no silent embed, pidfile or worker failures",
       "sources": ["bf9e504ed", "#817"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/server/store-thread-terminate.server.test.ts",
+      "plant": "tests/property/plants/D-0184.patch"
     },
     {
       "id": "D-0185",
@@ -1692,7 +1694,9 @@
       "id": "D-0186",
       "behaviour": "log the failures that were silent",
       "sources": ["a4db40ca9", "#767"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/embed-writes-through-store.test.ts",
+      "plant": "tests/property/plants/D-0186.patch"
     },
     {
       "id": "D-0187",
@@ -1705,13 +1709,16 @@
       "id": "D-0188",
       "behaviour": "load the local embedder in test runners and run its tests in CI",
       "sources": ["f7dc6b8c4", "#724"],
-      "state": "listed"
+      "state": "notabug",
+      "reason": "Test-runner only: the Function-built import failed inside vitest's module runner, which has no dynamic-import callback. Under Node the local embedder loaded the same before and after; the fix let the suite load it and stop skipping its tests."
     },
     {
       "id": "D-0189",
       "behaviour": "budget the recall's query embedding and surface late failures",
       "sources": ["6c8fa71f5", "#728"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/embeddings/embedding-provider.test.ts",
+      "plant": "tests/property/plants/D-0189.patch"
     },
     {
       "id": "D-0190",
@@ -1731,7 +1738,9 @@
       "id": "D-0192",
       "behaviour": "close five reliability gaps in spawn, fetch, write and logs",
       "sources": ["7145aa11c", "#719"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/fail-soft-write-logs.test.ts",
+      "plant": "tests/property/plants/D-0192.patch"
     },
     {
       "id": "D-0193",
@@ -1744,13 +1753,17 @@
       "id": "D-0194",
       "behaviour": "keep the cause when an error is logged or a read fails",
       "sources": ["876579180", "#700"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/fail-soft-write-logs.test.ts",
+      "plant": "tests/property/plants/D-0194.patch"
     },
     {
       "id": "D-0195",
       "behaviour": "refuse % in the cron path and cap reranker reply size",
       "sources": ["381b540ce", "#698"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/embeddings/embedding-provider.test.ts",
+      "plant": "tests/property/plants/D-0195.patch"
     },
     {
       "id": "D-0196",
@@ -1777,13 +1790,16 @@
       "id": "D-0199",
       "behaviour": "read worker error text through errorMessage",
       "sources": ["6e70725fd", "#638"],
-      "state": "listed"
+      "state": "notabug",
+      "reason": "A lint fix: errorMessage of a value that is not an Error was String(value) then (src/log.ts:89-91 at 6e70725fd), so the codec sent the same text before and after, as the commit says."
     },
     {
       "id": "D-0200",
       "behaviour": "log dropped ledger errors, add /ready, answer malformed MCP frames, bound scheduler calls",
       "sources": ["5ee55d7ef", "#621"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/readiness-ping.test.ts",
+      "plant": "tests/property/plants/D-0200.patch"
     },
     {
       "id": "D-0201",
@@ -1810,7 +1826,9 @@
       "id": "D-0204",
       "behaviour": "uninstall removes only hippo's own Claude Code hook handlers",
       "sources": ["6f2f2238c", "#499"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+      "plant": "tests/property/plants/D-0204.patch"
     },
     {
       "id": "D-0205",

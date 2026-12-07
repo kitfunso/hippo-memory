@@ -10,6 +10,9 @@ import { closeHippoDb, getMeta, openHippoDb } from '../../src/db/index.js';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import { embeddingIndexIdentity, embeddingInputText } from '../../src/base/embeddings/index-identity.js';
 import { embedAll, embedMemoryInto, type EmbedTarget } from '../../src/domain/search/embed-memories.js';
+import { warnEmbedFailureOnce } from '../../src/domain/search/embed-failures.js';
+import { errorMessage, log } from '../../src/base/util/log.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 import { embedTurns } from '../../src/domain/search/embed-turns.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
@@ -361,4 +364,30 @@ describe('embedMemory with a store', () => {
       });
     },
   );
+});
+
+const EMBED_FAILURES = {
+  refused: () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED' }),
+  timeout: () => Object.assign(new Error('the embeddings request timed out'), { code: 'ETIMEDOUT' }),
+  reply: () => new TypeError('the embeddings reply had no data'),
+  text: () => 'a provider threw a string',
+};
+
+describe('an embed failure warning', () => {
+  it('warns in full once for each kind of failure from each source, however the failures repeat and interleave', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const failure = both(pick(['openai', 'voyage', 'config']), pick(['refused', 'timeout', 'reply', 'text'] as const));
+    await forAll(186, 6, arr(failure, 0, 8), (drawn) => {
+      warn.mockClear();
+      const failures = [['openai', 'refused'] as const, ['openai', 'reply'] as const, ...drawn];
+      const notices = new FailureNotices();
+      for (const [source, kind] of failures) {
+        const err = EMBED_FAILURES[kind]();
+        warnEmbedFailureOnce(notices, source, errorMessage(err), err);
+      }
+      const full = warn.mock.calls.filter(([message]) => message.startsWith('embedding failed (')).length;
+      const kinds = new Set(failures.map(([source, kind]) => `${source}:${kind}`)).size;
+      expect(full === kinds ? 'one warning per kind' : 'a kind went unwarned').toBe('one warning per kind');
+    });
+  });
 });
