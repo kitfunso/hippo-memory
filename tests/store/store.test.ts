@@ -309,7 +309,9 @@ describe('index.json and stats.json rewrites', () => {
     let died = false;
     const spies = [
       vi.spyOn(nodeFs, 'writeSync').mockImplementationOnce((fd: number, data: NodeJS.ArrayBufferView | string) => {
-        const bytes = Buffer.from(String(data));
+        const bytes = ArrayBuffer.isView(data)
+          ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+          : Buffer.from(data);
         realWriteSync(fd, bytes, 0, kept(bytes.length), 0);
         died = true;
         throw new Error('the process died mid-write');

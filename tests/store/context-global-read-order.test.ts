@@ -291,7 +291,6 @@ describe('global recall read order', () => {
 
 describe('the recent-context floor', () => {
   it("holds a row hippo wrote to the automatic check and a person's row to the older, looser floor", async () => {
-    recallOff(local);
     const cut = [
       'Found local migration files to be',
       'Found the flaky retry test in the deploy suite to be',
@@ -311,6 +310,11 @@ describe('the recent-context floor', () => {
     let run = 0;
     const other = <T>(texts: readonly T[], i: number, step: number): T => texts[(i + step) % texts.length]!;
     await forAll(0x6808, 4, both(int(0, 3), both(int(1, 3), int(0, 1))), async ([split, [apart, side]]) => {
+      const fresh = path.join(tmpRoot, `run-${run}`, '.hippo');
+      fs.mkdirSync(fresh, { recursive: true });
+      initTestStore(fresh);
+      ctx = apiCtx(fresh, 'default', { subject: 'cli', role: 'admin' });
+      recallOff(fresh);
       const rows = [
         [cut[split]!, 'hippo', false],
         [other(cut, split, apart), 'person', true],
@@ -320,9 +324,10 @@ describe('the recent-context floor', () => {
         [other(dropped, side, 1), 'person', false],
       ] as const;
       const at = startMs + run++ * 60_000;
-      const seeded = rows.map(([text, writer], i) =>
-        seed(local, text, { ...writers[writer], created: new Date(at + i * 1000).toISOString() }),
-      );
+      const seeded = rows.map(([text, writer], i) => {
+        const stamp = new Date(at + i * 1000).toISOString();
+        return seed(fresh, text, { ...writers[writer], created: stamp, lastRetrieved: stamp });
+      });
       const result = await contextGet(ctx, {
         pinnedOnly: true,
         currentProject: PROJECT,
