@@ -1,0 +1,13 @@
+diff --git a/src/db/busy.ts b/src/db/busy.ts
+index 453b48143..2b8ae4d58 100644
+--- a/src/db/busy.ts
++++ b/src/db/busy.ts
+@@ -37,7 +37,7 @@ function noteLongWait(db: DatabaseSyncLike, sql: string, startedAt: number): voi
+ export function execWithBusyRetry(
+   db: DatabaseSyncLike,
+   sql: string,
+-  timeoutMs = DEFAULT_BUSY_WAIT_MS,
++  timeoutMs = 30000,
+ ): void {
+   const startedAt = Date.now();
+   const deadline = startedAt + timeoutMs;
