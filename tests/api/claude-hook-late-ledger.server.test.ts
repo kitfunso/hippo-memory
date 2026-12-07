@@ -12,7 +12,7 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { hookHealth, promptHookServer } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
+import { heldPosts, jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
 import { stalledLedgerRead } from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
@@ -144,6 +144,8 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
 
     const stderr = captureStderr();
     const countsBefore = await hookHealth(server);
+    // A read thread that boots inside the deadline would start the read; held, it stays unstarted on any host.
+    const unstarted = heldPosts((job) => job.op === 'base.continuity');
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
     try {
       const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
@@ -153,8 +155,10 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         code: 'deadline_exceeded',
         requestId: res.headers.get('x-request-id'),
       });
+      expect(unstarted.held.map(({ job }) => job.op)).toEqual(['base.continuity']);
     } finally {
       vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+      unstarted.release();
       release();
     }
     const lateOps = (): string[] =>
