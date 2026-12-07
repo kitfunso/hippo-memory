@@ -35,10 +35,17 @@ const ERROR_BODY_MAX_BYTES = ERROR_DETAIL_CHARS * 4;
 const EMBED_REPLY_BYTES_PER_INPUT = 512 * 1024;
 const EMBED_REPLY_BASE_BYTES = 64 * 1024;
 
-export const API_PROVIDER_KINDS: readonly EmbeddingProviderKind[] = ['openai', 'voyage', 'cohere'];
+export const API_PROVIDER_KINDS: readonly EmbeddingProviderKind[] = [
+  'openai',
+  'voyage',
+  'cohere',
+  'assetfeed',
+];
 
-function isApiProviderKind(x: string): x is 'openai' | 'voyage' | 'cohere' {
-  return x === 'openai' || x === 'voyage' || x === 'cohere';
+type ApiProviderKind = 'openai' | 'voyage' | 'cohere' | 'assetfeed';
+
+function isApiProviderKind(x: string): x is ApiProviderKind {
+  return x === 'openai' || x === 'voyage' || x === 'cohere' || x === 'assetfeed';
 }
 
 const DEFAULT_API_BATCH_SIZE = 64;
@@ -105,6 +112,8 @@ interface ApiProviderSpec {
   path: string;
   /** Provider flagship model, used when config selects the provider but no API model. */
   defaultModel: string;
+  /** Largest number of inputs the API takes per request; a larger configured batchSize is capped to it. */
+  maxBatchSize?: number;
   /** Build the POST body for a batch of texts. */
   buildBody(model: string, texts: string[], role?: EmbeddingRole): EmbeddingRequestBody;
   /** Extract the ordered vectors from the parsed JSON response. */
@@ -162,7 +171,24 @@ const API_PROVIDER_SPECS = {
       return emb?.float ?? [];
     },
   },
-} satisfies Record<'openai' | 'voyage' | 'cohere', ApiProviderSpec>;
+  assetfeed: {
+    keyEnv: 'ASSETFEED_API_KEY',
+    defaultBaseUrl: 'https://api.assetfeed.com/api/v1/models',
+    path: 'embeddings',
+    defaultModel: 'assetfeed/assetfeed-embed-v1',
+    maxBatchSize: 64,
+    buildBody: (model, texts, role) => {
+      const body: EmbeddingRequestBody = { model, input: texts };
+      if (role) body.input_type = role === 'query' ? 'query' : 'document';
+      return body;
+    },
+    extractVectors: (json) => {
+      // SAFETY: OpenAI-format envelope; embedChunk validates vector count and non-emptiness afterward.
+      const data = (json as VectorArrayResponse).data ?? [];
+      return data.map((d) => d.embedding ?? []);
+    },
+  },
+} satisfies Record<ApiProviderKind, ApiProviderSpec>;
 
 /** Remove a secret substring from any string before it surfaces in an error. */
 function redact(text: string, secret: string | undefined): string {
@@ -185,7 +211,7 @@ function l2normalize(v: number[]): number[] {
 }
 
 interface ApiProviderSettings {
-  readonly kind: 'openai' | 'voyage' | 'cohere';
+  readonly kind: ApiProviderKind;
   readonly model: string;
   readonly baseUrl: string;
   readonly batchSize: number;
@@ -193,7 +219,7 @@ interface ApiProviderSettings {
 }
 
 class ApiEmbeddingProvider implements EmbeddingProvider {
-  readonly kind: 'openai' | 'voyage' | 'cohere';
+  readonly kind: ApiProviderKind;
   readonly model: string;
 
   constructor(private readonly settings: ApiProviderSettings) {
@@ -387,7 +413,7 @@ export function resolveEmbeddingProvider(
   }
 
   const kind = requested;
-  const spec = API_PROVIDER_SPECS[kind];
+  const spec: ApiProviderSpec = API_PROVIDER_SPECS[kind];
   // If no API model was chosen (config left the local default in place), fall back to the
   // provider's flagship model rather than POSTing a local model id.
   const requestedModel = (opts.model ?? cfg.model)?.trim();
@@ -396,9 +422,10 @@ export function resolveEmbeddingProvider(
       ? requestedModel
       : spec.defaultModel;
   const baseUrl = validateBaseUrl(cfg.apiBaseUrl, spec.defaultBaseUrl);
-  const batchSize =
+  const configuredBatch =
     cfg.batchSize !== undefined && Number.isInteger(cfg.batchSize) && cfg.batchSize > 0
       ? cfg.batchSize
       : DEFAULT_API_BATCH_SIZE;
+  const batchSize = Math.min(configuredBatch, spec.maxBatchSize ?? configuredBatch);
   return new ApiEmbeddingProvider({ kind, model, baseUrl, batchSize, enabled });
 }

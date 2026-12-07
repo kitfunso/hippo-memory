@@ -2,7 +2,7 @@
 // src/infra/embedding-provider.ts builds the real ones.
 import type { EmbeddingsConfig } from '../config/config.js';
 
-export type EmbeddingProviderKind = 'local' | 'openai' | 'voyage' | 'cohere';
+export type EmbeddingProviderKind = 'local' | 'openai' | 'voyage' | 'cohere' | 'assetfeed';
 
 /** `query` is search input, `passage` is a document being indexed; no role means no prefix on
  * any model. */
