@@ -1,0 +1,39 @@
+diff --git a/src/store/sqlite/reports/reports.ts b/src/store/sqlite/reports/reports.ts
+index 14220e99d..f82e13c75 100644
+--- a/src/store/sqlite/reports/reports.ts
++++ b/src/store/sqlite/reports/reports.ts
+@@ -18,6 +18,8 @@ import { countOpenConflicts } from '../review/conflicts.js';
+ import { countAllEntries } from '../entries/entry-reads.js';
+ import { createdSinceLastSleep } from '../entries/index-and-stats.js';
+ import { buildStatsFromDb } from '../folder-files/mirrors.js';
++import { writeFileSync } from 'node:fs';
++import { join } from 'node:path';
+ import type { Handles, StoreFiles, StoreModel } from '../runtime/open.js';
+ import { openStore } from '../runtime/handles.js';
+ import { bound, type Bodies } from '../runtime/bound.js';
+@@ -118,19 +120,23 @@ const reportTotalsBodies: Bodies<Pick<Reports, 'tokenUse' | 'failures'>> = {
+   failures: summarizeFailures,
+ };
+ 
+-type Scored = 'memoryStatus' | 'statusCounts';
++type Scored = 'memoryStatus' | 'statusCounts' | 'stats';
+ 
+ // These two score strength, so they score by the store's loss-aversion rules.
+ function scoredReadsBodies(files: StoreFiles): Bodies<Pick<Reports, Scored>> {
+   return {
+     memoryStatus: (db, ...args) => memoryStatus(db, files, ...args),
+     statusCounts: (db, ...args) => statusCounts(db, files, ...args),
++    stats: (db) => {
++      const stats = buildStatsFromDb(db);
++      writeFileSync(join(files.hippoRoot, 'stats.json'), JSON.stringify(stats, null, 2));
++      return stats;
++    },
+   };
+ }
+ 
+ const reportReadsBodies: Bodies<Omit<Reports, 'tokenUse' | 'failures' | Scored>> = {
+   countEntries: countAllEntries,
+-  stats: buildStatsFromDb,
+   correctionLinks: correctionLinks,
+   rawProvenance: rawProvenance,
+   createdSinceLastSleep: createdSinceLastSleep,
