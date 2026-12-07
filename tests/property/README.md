@@ -54,9 +54,10 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 npm run replay -- D-0001 D-0002
 npm run replay -- --write D-0001
 npm run replay -- --json D-0001
+npm run replay -- --json --proved
 ```
 
-With no id, the replay runs every row that holds a plant, then prints a line for each ledger row it did not replay and how many rows of the whole ledger are proved. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. The plant copy gets its own git root, so `git apply` works when the temp directory sits inside another checkout, and a patch that changes no file, content or mode, is an error. A text file that differs only in CRLF or LF line ends counts as unchanged; a binary file, one with a NUL byte in its first 8000 bytes as git reads it, is compared byte for byte. Git runs without the caller's `GIT_DIR`, `GIT_INDEX_FILE` and the other names `git rev-parse --local-env-vars` prints, so a replay from a git hook reads its own tree. Pass `--root <dir>` for another tree, `--node-modules <dir>` for another install (the replay also loads TypeScript from it, so the tree needs no install of its own) and `--timeout <seconds>` for the limit on each build and test run (1200 by default).
+With no id, the replay runs every row that holds a plant, then prints a line for each ledger row it did not replay and how many rows of the whole ledger are proved. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. The plant copy gets its own git root, so `git apply` works when the temp directory sits inside another checkout, and a patch that changes no file, content or mode, is an error. A text file that differs only in CRLF or LF line ends counts as unchanged; a binary file, one with a NUL byte in its first 8000 bytes as git reads it, is compared byte for byte. Git runs without the caller's `GIT_DIR`, `GIT_INDEX_FILE` and the other names `git rev-parse --local-env-vars` prints, so a replay from a git hook reads its own tree. `--proved` replays only the rows that are `proved`, so a plant that is still `written`, `red` or `stuck` stays out of the run. Pass `--root <dir>` for another tree, `--node-modules <dir>` for another install (the replay also loads TypeScript from it, so the tree needs no install of its own) and `--timeout <seconds>` for the limit on each build and test run (1200 by default).
 
 | Phase   | What happens                                                                      | Expected            |
 | ------- | --------------------------------------------------------------------------------- | ------------------- |
@@ -87,6 +88,24 @@ The verdict is `proved` only for clean `PASS`, plant `FAIL` and restore `PASS`. 
 Exit code: 0 when every row is proved, 1 when a row is stuck, 2 when a row is unproven.
 
 `--write` moves each row along the edges above: written to red to proved, written to stuck, and stuck back through written to proved. It leaves the file alone when no edge leads there: a proved row never goes to stuck. It writes the file in the layout `oxfmt` keeps, so a replay leaves no formatting diff.
+
+## Check the patches
+
+```bash
+node scripts/defects/replay.mjs --check-patches
+```
+
+The `checks` job of `ci.yml` runs this on each PR. It runs the apply check of the replay (`applyPatch` in `scripts/defects/replay.mjs`) on each proved plant, in a copy that holds only the files the patch names. It builds nothing and runs no test. It takes no argument except `--root <dir>`. Exit code: 0 when each patch applies, 1 when one does not, 2 when no row is proved or the check cannot run. A row that is not proved yet is not checked.
+
+A patch that does not apply fails the PR check. The output gives the patch name, the `git apply` error and a `Fix:` line. The PR that edits a hunk of a plant refreshes the patch in the same PR: follow "Add a plant", then replay the id until it prints `proved`.
+
+Two PRs can each pass this check alone and still make a patch stale when both merge. The first PR edits a hunk, and the second PR does not know it. Then the nightly plants job fails with `PATCH ERROR` for that id, and the `notify` job opens or updates the "Nightly CI failed" issue. Refresh the patch as the `Fix:` line says.
+
+## The nightly plants job
+
+`nightly.yml` runs `npm run replay -- --json --proved` in its `plants` job. The job fails when a proved plant leaves its test green (exit 1), when a replay cannot run (exit 2) or when the job runs past its timeout. A timeout ends a job as `cancelled`, so the `if` of the `notify` job names `failure` and `cancelled` for each job in its `needs`, and `tests/scripts/ci-job-graph.test.ts` fails when a term is missing. A manual cancel of the run also opens the issue.
+
+To test the notify path with no branch edit, run the Nightly workflow by hand (`workflow_dispatch`) and set `plants_timeout` to `1`. The plants job stops after one minute and `notify` opens or updates the issue. The default is 120 minutes.
 
 ## A stuck row
 
