@@ -103,8 +103,15 @@ async function seedAuditRows(store: HippoStore, rows: readonly AuditSeed[] = AUD
 const targetsOf = (rows: readonly { targetId: string | null }[]) =>
   JSON.stringify(rows.map((row) => row.targetId));
 
+function nullFirstThenId(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return a < b ? -1 : 1;
+}
+
 const sortedTargetsOf = (rows: readonly { targetId: string | null }[]) =>
-  JSON.stringify(rows.map((row) => row.targetId).sort());
+  JSON.stringify(rows.map((row) => row.targetId).sort(nullFirstThenId));
 
 function stampMs(ts: string): number {
   const ms = Date.parse(ts);

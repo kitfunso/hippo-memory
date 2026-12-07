@@ -5,6 +5,7 @@ import type {
   DeliveryWriteStore,
 } from '../base/session/delivery.js';
 import { errorClassFields, formatFields, log } from '../base/util/log.js';
+import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 import { deliveryHome } from './ledger-db.js';
 import type { Context } from './types.js';
 
@@ -163,6 +164,7 @@ export async function bookSessionEvidence(
     };
     await writeEvidence(ledger, row, evidence, booked);
   } catch (err) {
+    rethrowIfRequestExpired(err);
     log.warn('session evidence: a ledger write failed', errorClassFields(err));
     booked.warnings.push(
       `session evidence: a ledger write failed:${formatFields(errorClassFields(err))}`,

@@ -1,0 +1,15 @@
+diff --git a/src/store/sqlite/entries/entry-reads.ts b/src/store/sqlite/entries/entry-reads.ts
+index adde780d3..cc85ec395 100644
+--- a/src/store/sqlite/entries/entry-reads.ts
++++ b/src/store/sqlite/entries/entry-reads.ts
+@@ -165,8 +165,8 @@ export function countSessionRawMemories(
+   const admit = sessionScopeAdmit(query);
+   const row = cachedStatement(
+     db,
+-    `SELECT COUNT(*) AS c FROM memories WHERE ${where.sql} AND ${admit.sql}`,
+-  ).get(...where.params, ...admit.params) as { c?: number } | undefined;
++    `SELECT COUNT(*) AS c FROM memories WHERE ${where.sql}`,
++  ).get(...where.params) as { c?: number } | undefined;
+   return Number(row?.c ?? 0);
+ }
+ 

@@ -8,7 +8,14 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
-import { makeOkFetcher, makeScriptedFetcher, rejectValue } from '../_helpers/dag-rebuild.js';
+import {
+  forceMarkDirty,
+  makeChild,
+  makeOkFetcher,
+  makeScriptedFetcher,
+  makeSummary,
+  rejectValue,
+} from '../_helpers/dag-rebuild.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
@@ -16,8 +23,12 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
 import type { Llm } from '../../src/base/ports/llm.js';
+import { rebuildRetryAfter } from '../../src/domain/consolidate/retry-holds.js';
+import { arr, both, forAll, map, pick } from '../_helpers/property.js';
 
 pinClock();
+
+const RETRY_HOLD_DAYS = 30;
 
 let tmpDir: string;
 
@@ -241,5 +252,63 @@ describe('Empty extraction marks', () => {
 
     expect(send).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ extractionCandidates: 1, extractionHeld: 0 });
+  });
+});
+
+describe('work the model keeps failing on', () => {
+  const SOURCE = 'the deploy pipeline uses blue-green strategy on kubernetes';
+  const CHILD = 'held child fact about the nightly backup window';
+  const HOUR = 3_600_000;
+  const DAY = DAY_MS;
+  const pinned = (entry: MemoryEntry): MemoryEntry => ({ ...entry, pinned: true });
+
+  it('goes back to the model only when its hold ends: a summary after three failed rebuilds, a source after an empty extraction', async () => {
+    const gaps = map(
+      both(arr(pick([HOUR, 6 * HOUR, DAY, 2 * DAY, 31 * DAY]), 2, 2), pick([HOUR, 6 * HOUR])),
+      ([early, last]) => [...early, last],
+    );
+    await forAll(0x3403, 2, gaps, async (steps) => {
+      const dir = makeRoot('sleep-holds', { init: false });
+      initTestStore(dir);
+      const summary = pinned(makeSummary('a summary the model cannot rebuild'));
+      writeEntry(dir, summary);
+      writeEntry(dir, { ...pinned(makeChild(summary.id, CHILD)), layer: Layer.Semantic });
+      forceMarkDirty(dir, summary.id);
+      writeEntry(
+        dir,
+        pinned(createMemory(SOURCE, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Episodic })),
+      );
+      const store = sqliteStore(dir);
+      const config = loadConfig(dir);
+      const sent: string[] = [];
+      const send: Llm['send'] = async ({ prompt }) => {
+        if (prompt.includes(CHILD)) sent.push('rebuild');
+        if (prompt.includes(SOURCE)) sent.push('extract');
+        return { ok: true, text: prompt.includes(SOURCE) ? '[]' : 'too short' };
+      };
+      let failures = 0;
+      let retryAfter: string | null = null;
+      let markedAt: number | null = null;
+      const expected: string[][] = [];
+      const seen: string[][] = [];
+      let at = FIXED_NOW.getTime();
+      for (const gap of [0, ...steps]) {
+        at += gap;
+        const rebuild = retryAfter === null || Date.parse(retryAfter) <= at;
+        if (rebuild) retryAfter = rebuildRetryAfter(++failures, new Date(at));
+        const extract = markedAt === null || at - markedAt >= RETRY_HOLD_DAYS * DAY;
+        if (extract) markedAt = at;
+        expected.push([...(extract ? ['extract'] : []), ...(rebuild ? ['rebuild'] : [])]);
+        await runConsolidation(store, {
+          strength: PRODUCTION_STRENGTH,
+          now: new Date(at),
+          config,
+          tenantId: 'default',
+          llm: { send },
+        });
+        seen.push(sent.splice(0));
+      }
+      expect(seen).toEqual(expected);
+    });
   });
 });

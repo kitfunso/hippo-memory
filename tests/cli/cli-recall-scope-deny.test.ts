@@ -24,7 +24,9 @@ import { handleExplain } from '../../src/surface/cli/explain.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { runCli } from '../../src/cli.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { writeEntriesTogether } from '../_helpers/root-forms.js';
+import { batchWriteAndDeleteInFolder, writeEntriesTogether } from '../_helpers/root-forms.js';
+import { passesScopeFilterForRecall } from '../../src/base/scope/recall-scope.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
@@ -180,5 +182,51 @@ describe('cli recall scope default-deny', () => {
     expect(res.stdout).not.toContain(PRIV_GITHUB);
     expect(res.stdout).not.toContain(LEGACY);
     expect(res.stderr).toMatch(/hidden by recall scope policy/);
+  });
+});
+
+describe('the recall candidate window under private rows', () => {
+  it('private rows never crowd admitted rows out of the candidate window, whatever their count, rank or scope', async () => {
+    const root = makeRoot('private-window');
+    const queries: readonly string[] = ['deploy', 'deplo', '', 'zebra'];
+    const scopes: readonly string[] = ['slack:private:C1', 'github:private:owner/repo', 'slack:private:Cbulk'];
+    const gen = both(pick([1, 2, 3, 5]), both(int(0, 2), both(int(1, 3), both(pick(queries), pick(scopes)))));
+    const stamp = (minutes: number): string => new Date(Date.UTC(2026, 0, 1) + minutes * 60_000).toISOString();
+    const note = (text: string, created: string, scope?: string) => ({
+      ...createMemory(text, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, scope }),
+      created,
+    });
+    await forAll(108, 16, gen, async ([window, [extra, [admitted, [query, scope]]]]) => {
+      const oldFirst = query === '' || query === 'zebra';
+      const keep = Math.min(admitted, window);
+      const privateCount = window + extra;
+      const admittedRows = Array.from({ length: keep }, (_, i) =>
+        note(`deploy admitted note ${i}`, stamp((oldFirst ? privateCount : 0) + i)),
+      );
+      const privateRows = Array.from({ length: privateCount }, (_, i) =>
+        note(`deploy deploy deploy private note ${i}`, stamp((oldFirst ? 0 : keep) + i), scope),
+      );
+      let kept = false;
+      try {
+        writeEntriesTogether(root, oldFirst ? [...privateRows, ...admittedRows] : [...admittedRows, ...privateRows]);
+        const got = listRecallEntriesInFolder(root, query, { limit: window, tenantId: 'default' })
+          .filter((e) => passesScopeFilterForRecall(e.scope ?? null, undefined))
+          .map((e) => e.id)
+          .sort();
+        kept =
+          got.join() ===
+          admittedRows
+            .map((e) => e.id)
+            .sort()
+            .join();
+      } finally {
+        batchWriteAndDeleteInFolder(
+          root,
+          [],
+          [...admittedRows, ...privateRows].map((e) => e.id),
+        );
+      }
+      expect(kept ? 'admitted rows kept' : 'admitted rows crowded out').toBe('admitted rows kept');
+    });
   });
 });

@@ -1,0 +1,12 @@
+diff --git a/src/base/rank/compare.ts b/src/base/rank/compare.ts
+index 81d605f9c..9612ce4b5 100644
+--- a/src/base/rank/compare.ts
++++ b/src/base/rank/compare.ts
+@@ -24,7 +24,6 @@ export interface EntryIdentity {
+  */
+ export function compareEntryIdentity(a: EntryIdentity, b: EntryIdentity): number {
+   return (
+-    compareStrings(a.content, b.content) ||
+     compareStrings(a.leadIn ?? '', b.leadIn ?? '') ||
+     layerRank(a.layer) - layerRank(b.layer) ||
+     compareStrings(a.layer ?? '', b.layer ?? '') ||

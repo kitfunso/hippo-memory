@@ -1,6 +1,7 @@
 // The status guard sits in the UPDATE: a row outside a transition's from-set is left alone, and a one-row move on it throws.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { onHandle } from '../_helpers/test-session.js';
 import { withWriteScopeOr, type DatabaseSyncLike, type SqlValue } from '../../src/db/index.js';
@@ -304,6 +305,29 @@ describe('status transitions', () => {
       const before = rowOf(db, 'conflictStale', resolved);
       expect(many(db, 'conflictStale', [open, resolved, openToo])).toBe(2);
       expect(rowOf(db, 'conflictStale', resolved)).toEqual(before);
+    });
+  });
+
+  it('a snapshot keeps the first close when writers that read it active close it again', async () => {
+    let next = 1;
+    const closes = arr(both(pick(SPECS.snapshotClose.to), int(0, 9)), 2, 5);
+    await forAll(0x3203, 30, closes, (writers) => {
+      onHandle(root, (db) => {
+        const id = next++;
+        SPECS.snapshotClose.seed(db, { id, status: 'active', tenant: TENANT });
+        const stamp = (i: number, minute: number) => `2026-01-0${i + 1}T00:0${minute}:00.000Z`;
+        const moved = writers.map(([to, minute], i) =>
+          moveStatus(db, 'snapshotClose', {
+            ...MOVES.snapshotClose.many([id], to),
+            set: { updated_at: stamp(i, minute) },
+          }),
+        );
+        const [[firstTo, firstMinute]] = writers;
+        expect({ moved, row: rowOf(db, 'snapshotClose', id) }).toMatchObject({
+          moved: writers.map((_, i) => (i === 0 ? 1 : 0)),
+          row: { status: firstTo, updated_at: stamp(0, firstMinute) },
+        });
+      });
     });
   });
 

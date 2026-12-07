@@ -684,3 +684,40 @@ describe('a write by id from any member key on any rows', () => {
     throwAny(side);
   });
 });
+
+describe('catalogue rows: a write by id answers every row it may not see alike', () => {
+  const writeAs =
+    (verb: string, id: string, reader: Reader): Call =>
+    async (g) => {
+      const at = target(id, null, TENANT_A, reader);
+      if (verb === 'archiveRaw') await g.archiveRaw({ ...at, reason: 'r' });
+      else if (verb === 'setPinned') await g.setPinned({ ...at, pinned: true });
+      else if (verb === 'supersede') await g.supersede({ ...at, oldId: id, successor: fresh(`successor of ${id}`) });
+      else await g.forget(at);
+    };
+
+  it('type:assert:src/store/sqlite/entries/entry-writes.ts:assertMayChange', async () => {
+    const { noteB, rawB, personal } = seeded;
+    const restricted = fresh('the ops rota sits in the locked channel', { scope: 'slack:private:Cops', owner: BOB });
+    const member: Reader = { role: 'member', owner: BOB };
+    const unseen: [string, Reader][] = [
+      [noteB.id, ADMIN],
+      [rawB.id, ADMIN],
+      [personal.id, ADMIN],
+      ['mem_missing', ADMIN],
+      [noteB.id, member],
+      [personal.id, member],
+      [restricted.id, member],
+      ['mem_missing', member],
+    ];
+    const verbs = ['forget', 'archiveRaw', 'setPinned', 'supersede'];
+    const writes = unseen.flatMap(([id, reader]) => verbs.map((verb) => writeAs(verb, id, reader)));
+    const seed: Call = async (g) => {
+      await g.writeEntry({ entry: restricted, actor: ACTOR });
+    };
+    const side = await conforms([seed, ...writes]);
+    const expected = unseen.flatMap(([id]) => verbs.map(() => ({ error: `NotFoundError: memory not found: ${id}` })));
+    expect(side.outcomes.slice(1)).toEqual(expected);
+    expect(added(side).map((row) => row.op)).toEqual(['remember']);
+  });
+});

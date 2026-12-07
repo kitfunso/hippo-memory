@@ -1,0 +1,15 @@
+diff --git a/src/db/migrate.ts b/src/db/migrate.ts
+index 7e72078f4..f7198163d 100644
+--- a/src/db/migrate.ts
++++ b/src/db/migrate.ts
+@@ -304,10 +304,6 @@ function ensureOptionalFts(db: DatabaseSyncLike): void {
+       );
+       return;
+     }
+-    log.warn(
+-      `full-text index unavailable (${errorMessage(err)}); search falls back to slower LIKE matching`,
+-      errorFields(err),
+-    );
+     writeFtsFlag(db, '0');
+     return;
+   }

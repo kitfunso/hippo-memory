@@ -1,0 +1,13 @@
+diff --git a/src/db/connect.ts b/src/db/connect.ts
+index 57ad589a2..305c480d9 100644
+--- a/src/db/connect.ts
++++ b/src/db/connect.ts
+@@ -332,7 +332,7 @@ export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_W
+   const db = new DatabaseSync(getHippoDbPath(hippoRoot));
+   try {
+     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
+-    execWithBusyRetry(db, 'PRAGMA journal_mode = WAL', busyWaitMs);
++    db.exec('PRAGMA journal_mode = WAL');
+     db.exec('PRAGMA synchronous = NORMAL');
+     db.exec(
+       `PRAGMA wal_autocheckpoint = ${autoCheckpointPages(getHippoDbPath(hippoRoot), at.runtime)}`,

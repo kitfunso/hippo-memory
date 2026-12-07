@@ -16,11 +16,15 @@ import {
   loadCard,
   loadCardRuns,
   claimCard,
+  heartbeatCard,
   blockCard,
   reviewCard,
   completeCard,
   addCardComment,
 } from '../_helpers/root-forms.js';
+import type { HandoffOutcome } from '../../src/base/session/handoff.js';
+import { assertFilled } from '../../src/store/sqlite/records/card-rows.js';
+import { outcomeOf } from '../_helpers/store-conformance.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { root, useCardsRoot } from '../_helpers/work-queue-cards.js';
 
@@ -301,5 +305,110 @@ describe('createCard/claimCard/blockCard/addCardComment validate their inputs', 
     const card = await createCard(root, 'default', { title: 'x' });
     await expect(addCardComment(root, 'default', card.id, 'author', '')).rejects.toThrow('body must not be empty');
     expect((await cardDetailOf(root, 'default', card.id))?.comments).toEqual([]);
+  });
+});
+
+const TRIM_SPACE = [
+  0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008,
+  0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+];
+const RUN_IDS = [
+  1,
+  2,
+  Number.MAX_SAFE_INTEGER,
+  0,
+  -0,
+  -1,
+  -Number.MAX_SAFE_INTEGER,
+  0.5,
+  1.5,
+  Number.MAX_SAFE_INTEGER + 1,
+  2 ** 53 + 2,
+  Number.MIN_VALUE,
+  NaN,
+  Infinity,
+  -Infinity,
+];
+const isRunId = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= 2 ** 53 - 1;
+const refusal = async (pattern: string, run: () => Promise<object | null>): Promise<boolean> => {
+  const outcome = await outcomeOf(run);
+  return 'error' in outcome && outcome.error.startsWith(`Error: ${pattern}`);
+};
+// SAFETY: values outside the union, as a caller outside TypeScript can send them, to prove the runtime check.
+const outcomeNamed = (text: string | undefined): HandoffOutcome => text as HandoffOutcome;
+
+describe('catalogue rows: the card input checks hold on every input of their grids', () => {
+  it('type:assert:src/store/sqlite/records/card-rows.ts:assertFilled', () => {
+    const space = new Set(TRIM_SPACE);
+    const wrong: string[] = [];
+    const refuses = (value: string): boolean => {
+      try {
+        assertFilled('title', value);
+        return false;
+      } catch (err) {
+        if (!(err instanceof Error) || err.message !== 'title must not be empty') throw err;
+        return true;
+      }
+    };
+    if (!refuses('')) wrong.push('empty');
+    for (let unit = 0; unit <= 0xffff; unit++) {
+      const char = String.fromCharCode(unit);
+      const blank = space.has(unit);
+      const answers = [refuses(char), refuses(` ${char}\t`), refuses(`x${char}`)];
+      if (answers.join() !== [blank, blank, false].join()) wrong.push(unit.toString(16));
+    }
+    for (const char of ['\u{10000}', '\u{e0020}', '\u{1d159}']) if (refuses(char)) wrong.push(char);
+    expect(wrong).toEqual([]);
+  });
+
+  it('type:assert:src/store/sqlite/records/card-runs.ts:assertRunId', async () => {
+    const card = await createCard(root, 'default', { title: 'x' });
+    const answers = [];
+    for (const runId of RUN_IDS) {
+      const calls = [
+        () => heartbeatCard(root, 'default', card.id, runId),
+        () => blockCard(root, 'default', card.id, 'r', runId),
+        () => reviewCard(root, 'default', card.id, runId),
+        () => completeCard(root, 'default', card.id, 'success', runId),
+      ];
+      const refused = [];
+      for (const call of calls) refused.push(await refusal(`Invalid run id: ${runId} `, call));
+      answers.push([runId, refused]);
+    }
+    expect(answers).toEqual(RUN_IDS.map((runId) => [runId, Array(4).fill(!isRunId(runId))]));
+    expect((await loadCard(root, 'default', card.id))?.status).toBe('ready');
+  });
+
+  it('type:assert:src/store/sqlite/records/card-runs.ts:assertCardOutcome', async () => {
+    const card = await createCard(root, 'default', { title: 'x' });
+    const outcomes = ['success', 'failure', 'partial', 'Success', '', ' success', 'success ', 'done', 'shelved'];
+    const answers = [];
+    for (const text of [...outcomes, undefined]) {
+      const complete = () => completeCard(root, 'default', card.id, outcomeNamed(text));
+      answers.push(await refusal('invalid card outcome', complete));
+    }
+    expect(answers).toEqual([false, false, false, ...Array(7).fill(true)]);
+    expect((await loadCard(root, 'default', card.id))?.status).toBe('ready');
+  });
+
+  it('type:assert:src/store/sqlite/records/cards.ts:assertCardCreate', async () => {
+    const budgets = [undefined, 1, 2, Number.MAX_SAFE_INTEGER, 0, -0, -1, 1.5, 2 ** 53, NaN, Infinity];
+    const answers = [];
+    for (const title of ['x', '', ' \n']) {
+      for (const budget of budgets) {
+        const outcome = await outcomeOf(() => createCard(root, 'default', { title, budget }));
+        answers.push('error' in outcome ? outcome.error.split(':')[1]!.trim() : 'created');
+      }
+    }
+    const forBudget = (budget: number | undefined) =>
+      budget === undefined || isRunId(budget) ? 'created' : 'Invalid budget';
+    const blank = budgets.map(() => 'title must not be empty');
+    expect(answers).toEqual([...budgets.map(forBudget), ...blank, ...blank]);
+    const db = openHippoDb(root);
+    try {
+      expect(countRows(db, 'cards')).toBe(budgets.filter((budget) => forBudget(budget) === 'created').length);
+    } finally {
+      closeHippoDb(db);
+    }
   });
 });
