@@ -11,6 +11,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
 import { batchWriteAndDeleteInFolder, writeEntriesTogether } from '../_helpers/root-forms.js';
+import { RECALL_RECORDING } from '../../src/api/recall/finish.js';
 
 const roots: string[] = [];
 
@@ -176,5 +177,35 @@ describe('a superseded summary never stands in for its children', () => {
     expect(await summaryIds()).toEqual([summary.id]);
     await supersede(ctxFor(root), summary.id, 'session rollup, revised');
     expect(await summaryIds()).toEqual([]);
+  });
+});
+
+describe('an HTTP recall over a superseded chain', () => {
+  it('returns only the current version of a fact in every mode and at any limit, however many versions it replaced', async () => {
+    const root = newRoot();
+    const ctx = ctxFor(root);
+    let run = 0;
+    await forAll(0x8989, 3, both(int(1, 3), int(2, 6)), async ([versions, drawnLimit]) => {
+      const topic = `rollout${run++}`;
+      const first = createMemory(`${topic} ${topic} ${topic} ships on monday`);
+      writeEntry(root, first);
+      let current = first.id;
+      for (let i = 0; i < versions; i++) current = (await supersede(ctx, current, `${topic} ships on day ${i}`)).newId;
+      const seen = [];
+      const expected = [];
+      for (const mode of ['bm25', 'hybrid'] as const) {
+        for (const limit of [1, drawnLimit]) {
+          const result = await retrieve(ctx, {
+            query: topic,
+            window: { limit },
+            mode,
+            trace: { recordAs: RECALL_RECORDING.http },
+          });
+          seen.push({ mode, limit, ids: result.results.map((r) => r.id) });
+          expected.push({ mode, limit, ids: [current] });
+        }
+      }
+      expect(seen).toEqual(expected);
+    });
   });
 });

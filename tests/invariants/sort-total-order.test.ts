@@ -135,7 +135,7 @@ const CASES = {
     ),
   'sort:src/entry/store-conformance.ts:ownRowsOf#1': async (key: string) =>
     everyRow(await comparatorAt<Stamped>(key, 'newestFirst'), stamped, TWO, SIX_OF_TWO_KEYS),
-  'sort:src/store/sqlite/recall/search-rows.ts:listFtsTopRows#1': async (key: string) =>
+  'sort:src/store/sqlite/recall/search-rows.ts:topAnswer#1': async (key: string) =>
     everyRow(await comparatorAt<Picked>(key, 'byPickOrder'), picked, ONE, product(ONE)),
   'sort:src/store/sqlite/recall/fts-phrase.ts:lowestScores#1': async (key: string) =>
     everyRow(await comparatorAt<Scored>(key, 'byScoreThenRowid'), scored, TWO, SIX_OF_TWO_KEYS),

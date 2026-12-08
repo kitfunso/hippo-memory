@@ -63,6 +63,7 @@ import { META_KEY } from '../../../db/meta.js';
 import { noteRebuildFailures } from './rebuild-holds.js';
 import { emptyExtractions, noteEmptyExtractions } from './empty-extractions.js';
 import { sleepClaim } from './sleep-lock.js';
+import { mergeFtsIndex } from '../../../db/fts-index.js';
 
 // A half-life move reads, writes, audits and records its base on one handle, so it commits whole or
 // not at all.
@@ -159,6 +160,11 @@ function chunkedCommit({ onAsync }: Handles): Consolidation['commit'] {
   };
 }
 
+function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex'] {
+  return () =>
+    onAsync((db) => mergeFtsIndex(db, WRITE_BUDGET), sleepOpener).catch(rethrowInPortTerms);
+}
+
 type StoreBodies =
   | 'begin'
   | 'entryIdsPage'
@@ -220,6 +226,7 @@ export function sqliteConsolidation(handles: Handles): Consolidation {
     ...bound(on, recordSleepBody(files), openStore),
     ...bound(on, bareBodies),
     commit: chunkedCommit(handles),
+    mergeSearchIndex: mergeSearchIndex(handles),
     ...sleepClaim(files.hippoRoot),
   };
 }

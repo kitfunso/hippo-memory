@@ -1,0 +1,26 @@
+diff --git a/src/api/recall/compose.ts b/src/api/recall/compose.ts
+index 925fa8990..c4d8f32fd 100644
+--- a/src/api/recall/compose.ts
++++ b/src/api/recall/compose.ts
+@@ -217,7 +217,7 @@ function admitCandidates(
+   personalScope: string | undefined,
+   grants: readonly string[] | undefined,
+ ): CandidateWindow {
+-  const current = all.filter((e) => !isSuperseded(e));
++  const current = all;
+   const scope = opts.filter?.scope;
+   let entries: typeof all;
+   if (scope !== undefined && scope !== '') {
+diff --git a/src/api/recall/recall.ts b/src/api/recall/recall.ts
+index dcab65cd6..34af2f51d 100644
+--- a/src/api/recall/recall.ts
++++ b/src/api/recall/recall.ts
+@@ -185,7 +185,7 @@ function rankRequestOf(
+   return {
+     query: opts.query,
+     scorerWindow: windowSize,
+-    includeSuperseded: false,
++    includeSuperseded: true,
+     explicitScope: opts.filter?.scope ?? null,
+     scopeMode: 'exact',
+     ownScope: personalScope,
