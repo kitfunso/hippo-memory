@@ -74,12 +74,12 @@ export const HOST_ICON = {
   'Pi': 'i-pi',
   'OpenClaw': 'i-openclaw',
   'OpenCode': 'i-opencode',
-  'Hermes Agent': 'i-host',
-  'Junie': 'i-host',
-  'Antigravity': 'i-host',
-  'Grok Build': 'i-host',
-  'Muse Code': 'i-host',
-  'Kiro': 'i-host',
+  'Hermes Agent': 'i-host-h',
+  'Junie': 'i-host-j',
+  'Antigravity': 'i-host-a',
+  'Grok Build': 'i-host-g',
+  'Muse Code': 'i-host-m',
+  'Kiro': 'i-host-k',
   'any MCP client': 'i-mcp',
 };
 
