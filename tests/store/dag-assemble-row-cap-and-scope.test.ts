@@ -66,6 +66,21 @@ describe('loadSessionRawMemories row cap', () => {
       expect(capped ? 'capped at rowCap' : 'loaded past rowCap').toBe('capped at rowCap');
     });
   });
+
+  it('assemble says truncated exactly when the session holds more rows than rowCap', async () => {
+    let run = 0;
+    await forAll(215, 12, both(int(0, 7), int(1, 7)), async ([rows, rowCap]) => {
+      const session = `sess-flag-${run++}`;
+      for (let i = 0; i < rows; i++) {
+        const e = makeRaw(`flagged session row ${i}`, session);
+        e.created = `2026-03-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`;
+        writeEntry(root, e);
+      }
+      const r = await assemble(ctxFor(root), session, { rowCap, budget: 1_000_000, summarizeOlder: false });
+      const ok = r.truncated === rows > rowCap && r.totalRaw === rows;
+      expect(ok ? 'flag matches the cut' : 'flag differs from the cut').toBe('flag matches the cut');
+    });
+  });
 });
 
 describe('totalRaw is post-scope', () => {
