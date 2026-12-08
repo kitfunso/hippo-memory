@@ -1996,6 +1996,16 @@
       "state": "proved",
       "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
       "plant": "tests/property/plants/DI-0006.patch"
+    },
+    {
+      "id": "DI-0007",
+      "behaviour": "A session that holds exactly rowCap raw rows is reported as truncated although no row was cut.",
+      "sources": [
+        "changelog.d/fix-assemble-truncated-at-cap.md: `assemble` reports `truncated` only when `rowCap` cut rows from the window."
+      ],
+      "state": "proved",
+      "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+      "plant": "tests/property/plants/DI-0007.patch"
     }
   ]
 }

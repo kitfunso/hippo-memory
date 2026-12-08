@@ -792,6 +792,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0007",
+    "patch": "tests/property/plants/DI-0007.patch",
+    "files": ["src/api/assemble.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble says truncated exactly when the session holds more rows than rowCap",
+    "failure": "flag differs from the cut",
+    "build": "none"
+  },
+  {
     "id": "D-0100",
     "patch": "tests/property/plants/D-0100.patch",
     "files": ["src/store/sqlite/reports/reports.ts"],
