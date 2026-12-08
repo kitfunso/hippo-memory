@@ -1,3 +1,5 @@
+import type { WriteBudget } from '../base/util/write-budget.js';
+import { withWriteScope } from './busy.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { tableExists } from './tables.js';
 
@@ -53,4 +55,49 @@ export function isFtsMissing(message: string): boolean {
   return (
     (/no such module/i.test(message) && /fts5/i.test(message)) || /no such tokenizer/i.test(message)
   );
+}
+
+const MERGE_PAGES = 64;
+
+function segmentCount(db: DatabaseSyncLike): number {
+  // SAFETY: count() answers one row.
+  const row = db.prepare('SELECT count(DISTINCT segid) AS n FROM memories_fts_idx').get() as {
+    n: number;
+  };
+  return row.n;
+}
+
+function totalChanges(db: DatabaseSyncLike): number {
+  // SAFETY: total_changes() answers one row.
+  const row = db.prepare('SELECT total_changes() AS n').get() as { n: number };
+  return row.n;
+}
+
+function mergeStep(db: DatabaseSyncLike, pages: number): boolean {
+  const before = totalChanges(db);
+  db.prepare(`INSERT INTO memories_fts(memories_fts, rank) VALUES ('merge', ?)`).run(pages);
+  return totalChanges(db) - before >= 2;
+}
+
+export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): Promise<number> {
+  if (segmentCount(db) <= 1) return 0;
+  let pages = -MERGE_PAGES;
+  let writes = 0;
+  let committedAt = 0;
+  let more = true;
+  while (more) {
+    if (writes > 0) await budget.pause(committedAt);
+    more = withWriteScope(db, 'merge_fts_chunk', () => {
+      const begunAt = budget.clock();
+      let worked: boolean;
+      do {
+        worked = mergeStep(db, pages);
+        pages = MERGE_PAGES;
+      } while (worked && budget.clock() - begunAt < budget.holdMs);
+      return worked;
+    });
+    committedAt = budget.clock();
+    writes += 1;
+  }
+  return writes;
 }
