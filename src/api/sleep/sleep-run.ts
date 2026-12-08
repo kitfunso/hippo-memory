@@ -147,16 +147,21 @@ async function runCorePhases(
   // and ambient each page through the store after the phase before them wrote, holding one page at
   // a time.
   const pages = (): AsyncIterable<MemoryEntry[]> => entryPages(store, phases.pageSize);
+  const goneAfterConsolidate = new Set(dryRun ? (consolidateResult.removedIds ?? []) : []);
 
-  // Phase 2: Dedup (post-consolidate near-duplicate cleanup).
+  // Phase 2: Dedup (post-consolidate near-duplicate cleanup; a dry run skips rows consolidation
+  // would remove).
   const actor = ctx.actor.subject;
-  const dedupResult = await phases.deduplicateStore(store, { dryRun, actor, pages: pages() });
+  const dedupPages = pagesWithout(pages(), goneAfterConsolidate);
+  const dedupResult = await phases.deduplicateStore(store, { dryRun, actor, pages: dedupPages });
   counts.dedup = dedupResult.removed;
   if (dedupResult.removed > 0) result.deduped = dedupSummary(dedupResult);
 
   // Phase 3: Quality audit (remove junk, report warnings; a dry run skips rows earlier phases would
   // remove).
-  const auditOptions = { dryRun, consolidateResult, dedupResult, result, pages };
+  const dedupGone = dryRun ? dedupResult.pairs.map((p) => p.removed) : [];
+  const goneAfterDedup = new Set([...goneAfterConsolidate, ...dedupGone]);
+  const auditOptions = { dryRun, result, pages: () => pagesWithout(pages(), goneAfterDedup) };
   counts.auditDeleted = await runQualityAudit(ctx, phases, auditOptions);
   return { result, pages };
 }
@@ -227,10 +232,15 @@ async function* entryPages(
   } while (after);
 }
 
+async function* pagesWithout(
+  pages: AsyncIterable<MemoryEntry[]>,
+  gone: ReadonlySet<string>,
+): AsyncGenerator<MemoryEntry[]> {
+  for await (const page of pages) yield page.filter((e) => !gone.has(e.id));
+}
+
 interface QualityAuditOptions {
   readonly dryRun: boolean;
-  readonly consolidateResult: ConsolidateOutcome;
-  readonly dedupResult: DedupOutcome;
   readonly result: SleepResult;
   readonly pages: () => AsyncIterable<MemoryEntry[]>;
 }
@@ -242,16 +252,9 @@ async function runQualityAudit(
   phases: SleepPhases,
   options: QualityAuditOptions,
 ): Promise<number> {
-  const { dryRun, consolidateResult, dedupResult, result, pages } = options;
-  // The pages follow consolidation and dedup, so only a dry run still holds the rows they would
-  // remove.
-  const wouldGo = dryRun
-    ? [...(consolidateResult.removedIds ?? []), ...dedupResult.pairs.map((p) => p.removed)]
-    : [];
-  const planned = new Set(wouldGo);
+  const { dryRun, result, pages } = options;
   const issues: AuditIssue[] = [];
-  for await (const page of pages()) {
-    const rows = page.filter((e) => !planned.has(e.id));
+  for await (const rows of pages()) {
     const backing = await ctx.store.auditMaintenance.objectBackedAmong(rows.map((e) => e.id));
     issues.push(...phases.auditMemories(rows, backing).issues);
   }
