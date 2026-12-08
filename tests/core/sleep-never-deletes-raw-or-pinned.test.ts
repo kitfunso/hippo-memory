@@ -1,5 +1,6 @@
 // C1 + H10: sleep never auto-deletes a raw or pinned row, keeps a change made while it
 // awaits the LLM, and a dry run previews the deletes a real sleep would make.
+import { arr, int } from '../_helpers/property.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
@@ -80,6 +81,192 @@ describe('consolidate never deletes a raw row', () => {
     // A second sleep has nothing left to remove: the plain row is already gone and the raw row is never deleted.
     await expect(consolidate(root, { now: sixtyDaysOn() })).resolves.toMatchObject({ removed: 0 });
     expect(readEntry(root, raw.id)?.kind).toBe('raw');
+  });
+});
+
+describe('sleep over raw, superseded and changed rows', () => {
+  const longAgo = (): string => new Date(Date.now() - 400 * DAY_MS).toISOString();
+  const faded = (content: string): MemoryEntry => ({
+    ...createMemory7(content),
+    created: longAgo(),
+    lastRetrieved: longAgo(),
+  });
+  const answering = (onFirstCall: () => Promise<void>) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('real network call in a test');
+      }),
+    );
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-not-a-key');
+    let calls = 0;
+    return vi.fn<typeof fetch>(async () => {
+      if (calls++ === 0) await onFirstCall();
+      return new Response(JSON.stringify({ content: [{ text: '[]' }] }), { status: 200 });
+    });
+  };
+
+  it('arbitrary decayed raw rows stay through every later sleep on both decay paths', async () => {
+    const texts = [
+      'slack message: the deploy moved to friday',
+      'github comment: lgtm, ship it',
+      'yes!',
+      'standup notes: blocked on the vpn',
+    ];
+    const root = newRoot();
+    await forAll(0x9393, 3, both(arr(pick(texts), 1, 3), int(0, 2)), async ([rawTexts, extraPlain]) => {
+      const seen = [];
+      const expected = [];
+      for (const mv of [false, true]) {
+        writeFileSync(
+          join(root, 'config.json'),
+          JSON.stringify({ memoryValue: { enabled: mv }, dormant: { enabled: mv } }),
+        );
+        const raws = rawTexts.map((text) => rawRow(text));
+        const plains = Array.from({ length: extraPlain + 1 }, (_, i) =>
+          createMemory7(`an ordinary memory number ${i} that should decay away`),
+        );
+        for (const e of [...raws, ...plains]) writeEntry(root, e);
+        const slept = await consolidate(root, { now: sixtyDaysOn() }).then(() => 'slept', String);
+        seen.push({
+          mv,
+          slept,
+          raw: raws.map((r) => readEntry(root, r.id)?.kind ?? null),
+          plainLeft: plains.filter((p) => readEntry(root, p.id) !== null).length,
+        });
+        expected.push({ mv, slept: 'slept', raw: raws.map(() => 'raw'), plainLeft: 0 });
+      }
+      expect(seen).toEqual(expected);
+    });
+  });
+
+  it('sleep builds no merge, fact, summary or rebuild from a superseded row, whatever it says', async () => {
+    const gen = both(
+      pick(['zorblat', 'quexil', 'vandrop']),
+      both(pick(['march', 'june']), pick(['billing', 'payroll'])),
+    );
+    await forAll(0x9292, 2, gen, async ([marker, [month, table]]) => {
+      const root = newRoot();
+      const base = `the ${month} outage postmortem blamed the dropped ${table} table`;
+      const episodes = [base, `${base} in production`].map((text) => createMemory7(text));
+      const staleEpisode = createMemory7(
+        `the ${month} outage postmortem blamed ${marker} for dropping the ${table} table in production`,
+      );
+      const fact = (text: string, dagParentId?: string) =>
+        createMemory7(text, { layer: Layer.Semantic, dagLevel: 1, dagParentId, tags: ['extracted', 'speaker:alice'] });
+      const facts = [
+        'alice moved the deploy to friday',
+        'alice owns the billing service',
+        'alice reviews every schema change',
+      ];
+      const staleFact = fact(`alice owns the ${marker} payroll service`);
+      const summary = createMemory7('alice runs billing and payroll', {
+        layer: Layer.Semantic,
+        dagLevel: 2,
+        tags: ['speaker:alice', 'dag-summary'],
+      });
+      const staleChild = fact(`alice runs ${marker} payroll on fridays`, summary.id);
+      const written = [...episodes, staleEpisode, ...facts.map((text) => fact(text)), staleFact, summary];
+      for (const e of [...written, fact('alice runs billing on mondays', summary.id), staleChild]) writeEntry(root, e);
+      const stale = [staleEpisode, staleFact, staleChild];
+      for (const e of stale) await supersede(ctxFor(root), e.id, `nobody holds the ${table} duty any more`);
+      const before = new Set(loadEveryTenantEntries(root).map((e) => e.id));
+      const staleIds = new Set(stale.map((e) => e.id));
+      const fetcher = summarizer('[]');
+
+      await consolidate(root, { now: new Date(Date.now() + DAY_MS), fetcher });
+
+      const sent = fetcher.mock.calls.map(([, init]) => String(init?.body)).join('\n');
+      const made = loadEveryTenantEntries(root).filter((e) => !before.has(e.id));
+      expect({
+        staleSent: sent.includes(marker),
+        staleBuilt: made.some((e) => e.content.includes(marker) || e.parents.some((p) => staleIds.has(p))),
+        merged: made.some((e) => e.source === 'consolidation'),
+        factsSent: sent.includes('alice reviews every schema change'),
+      }).toEqual({ staleSent: false, staleBuilt: false, merged: true, factsSent: true });
+    });
+  });
+
+  it('every change another writer makes while sleep awaits the LLM survives the flush', async () => {
+    const gen = both(
+      pick(['owner:payments', 'team:infra', 'env:staging']),
+      pick(['invoices are exported as parquet on the first monday', 'invoices now go out as pdf files on fridays']),
+    );
+    await forAll(0x9595, 2, gen, async ([tag, rewrite]) => {
+      const root = newRoot();
+      const fresh = (content: string) => createMemory7(content, { baseHalfLifeDays: 30 });
+      const condemned = faded('a fact that decayed below the threshold long before today');
+      const tagged = fresh('the staging cluster restarts every sunday at noon');
+      const rewritten = fresh('invoices are exported as csv files on the first monday');
+      const forgotten = fresh('the release train leaves every second thursday');
+      const replaced = fresh('the on-call rota flips at nine on mondays');
+      for (const e of [condemned, tagged, rewritten, forgotten, replaced]) writeEntry(root, e);
+      const fetcher = answering(async () => {
+        writeEntry(root, { ...readEntry(root, condemned.id)!, pinned: true });
+        writeEntry(root, { ...readEntry(root, tagged.id)!, tags: [...tagged.tags, tag] });
+        writeEntry(root, { ...readEntry(root, rewritten.id)!, content: rewrite });
+        deleteEntry(root, forgotten.id);
+        await supersede(ctxFor(root), replaced.id, 'the on-call rota now flips at ten on tuesdays');
+      });
+
+      const result = await consolidate(root, { now: new Date(Date.now() + DAY_MS), fetcher });
+
+      expect({
+        called: fetcher.mock.calls.length > 0,
+        pinned: readEntry(root, condemned.id)?.pinned ?? null,
+        removedIds: result.removedIds,
+        tagged: readEntry(root, tagged.id)?.tags.includes(tag) ?? null,
+        content: readEntry(root, rewritten.id)?.content ?? null,
+        forgotten: readEntry(root, forgotten.id),
+        replaced: (readEntry(root, replaced.id)?.supersededBy ?? '') !== '',
+      }).toEqual({
+        called: true,
+        pinned: true,
+        removedIds: [],
+        tagged: true,
+        content: rewrite,
+        forgotten: null,
+        replaced: true,
+      });
+    });
+  });
+
+  it('a dry run previews exactly the decay, dedup and audit deletes the real sleep then makes', async () => {
+    const gen = both(
+      pick(['nope', 'wait', 'tbd!', 'done']),
+      both(pick([CACHE_FACT, 'the token rule lives in config/rules.yaml on main']), int(0, 2)),
+    );
+    await forAll(0x9696, 2, gen, async ([junk, [dupText, extraFaded]]) => {
+      const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, dormant: { enabled: false } }));
+      const rows = [
+        createMemory7(junk),
+        faded(`${junk}.`),
+        ...Array.from({ length: extraFaded + 1 }, (_, i) => faded(`invoice export ${i} runs on the first monday`)),
+        { ...createMemory7(dupText), retrievalCount: 2 },
+        { ...createMemory(dupText), strength: 0.5 },
+        createMemory7(`${junk}?`),
+        createMemory7(`${junk}?`),
+      ];
+      for (const e of rows) writeEntry(root, e);
+      const tally = (r: Awaited<ReturnType<typeof sleepWholeStore>>) => ({
+        decay: r.removed,
+        dedup: r.deduped?.removed ?? 0,
+        audit: r.audit?.errorsRemoved ?? 0,
+      });
+
+      const dry = tally(await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true }));
+      const afterDry = loadEveryTenantEntries(root).length;
+      const slept = await sleepWholeStore(ctxFor(root), { noShare: true });
+      const afterReal = loadEveryTenantEntries(root).length;
+
+      const preview = { decay: extraFaded + 2, dedup: 2, audit: 2 };
+      expect({ dry, afterDry, real: tally(slept), afterReal }).toEqual({
+        dry: preview,
+        afterDry: rows.length,
+        real: preview,
+        afterReal: rows.length - extraFaded - 6 + slept.newSemantic,
+      });
+    });
   });
 });
 

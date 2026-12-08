@@ -1,0 +1,26 @@
+diff --git a/src/base/memory/keep-rules.ts b/src/base/memory/keep-rules.ts
+index 7465dcee4..80e366436 100644
+--- a/src/base/memory/keep-rules.ts
++++ b/src/base/memory/keep-rules.ts
+@@ -27,7 +27,7 @@ export function isKeptForGood(
+ export function canAutoDelete(
+   entry: Pick<MemoryEntry, 'pinned' | 'kind' | 'tags' | 'source' | 'supersededBy'>,
+ ): boolean {
+-  return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry);
++  return !entry.pinned && !isKeptForGood(entry);
+ }
+ 
+ /** Counts the outcome and scores the entry at `now`; calculateStrength turns the counts into a
+diff --git a/src/store/sqlite/runtime/rule-sql.ts b/src/store/sqlite/runtime/rule-sql.ts
+index cdaaa6791..4c6554d42 100644
+--- a/src/store/sqlite/runtime/rule-sql.ts
++++ b/src/store/sqlite/runtime/rule-sql.ts
+@@ -98,7 +98,7 @@ const KEEP_PAIR_SQL = KEEP_PAIRS.map(keepPairSql);
+ // Pinned and kept rows stay (a superseded row is not kept: its successor carries the tag and
+ // source); raw rows leave only through archiveRawMemory. The SQL twin guards the DELETE itself.
+ export const AUTO_DELETABLE: SqlFragment = {
+-  sql: `pinned = 0 AND kind != 'raw'${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
++  sql: `pinned = 0${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
+   params: KEEP_PAIR_SQL.flatMap((k) => k.params),
+ };
+ 
