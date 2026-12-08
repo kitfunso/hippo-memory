@@ -70,7 +70,11 @@ async function mcp(method: string, params: Record<string, JsonValue> = {}): Prom
   return JSON.stringify(body['result']);
 }
 
-const tool = (name: string, args: Record<string, JsonValue>) => mcp('tools/call', { name, arguments: args });
+async function tool(name: string, args: Record<string, JsonValue>): Promise<string> {
+  // SAFETY: tools/call answers { content: [{ type: 'text', text }] }.
+  const result = JSON.parse(await mcp('tools/call', { name, arguments: args })) as { content: { text: string }[] };
+  return result.content.map((part) => part.text).join('\n');
+}
 
 describe('the CLI', () => {
   let factId = '';
@@ -147,7 +151,15 @@ describe('the MCP tools', () => {
   it('remembers, recalls and builds context through the tools', async () => {
     expect(await tool('hippo_remember', { text: MCP_FACT })).toContain('mem_');
     expect(await tool('hippo_recall', { query: 'tessaline cache' })).toContain(MCP_FACT);
-    expect(await tool('hippo_context', { budget: 2000 })).toMatch(/memories/);
-    expect(await tool('hippo_status', {})).not.toBe('');
+    // A daemon run outside a git checkout has no git topic, so context lists the strongest memories.
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(project);
+    try {
+      expect(await tool('hippo_context', { budget: 2000 })).toContain(MCP_FACT);
+    } finally {
+      cwd.mockRestore();
+    }
+    const status = await tool('hippo_status', {});
+    expect(status).toMatch(/^Memories: [1-9]\d* \(\d+ pinned, 0 errors\)$/m);
+    expect(status).toMatch(/^Open conflicts: 0$/m);
   });
 });

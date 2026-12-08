@@ -32,7 +32,7 @@ export function defaultHeaders(body: string, eventName: string, deliveryId: stri
   };
 }
 
-export interface IssueBodyOptions {
+interface IssueBodyOptions {
   action?: string;
   number?: number;
   installationId?: number | null;

@@ -23,13 +23,13 @@ const { DatabaseSync, StatementSync } = require('node:sqlite') as {
 export const STORE_OPEN = /^PRAGMA busy_timeout = [1-9]/;
 
 /** One read statement and how many rows it handed to JavaScript; an iterate's count grows as its caller pulls rows. */
-export interface StatementRead {
+interface StatementRead {
   readonly sql: string;
   readonly params: SqlParams;
   rows: number;
 }
 
-export interface StatementLog<T> {
+interface StatementLog<T> {
   result: T;
   statements: string[];
   /** Rows the statements handed to JavaScript, the work a caller then hydrates and scores. */

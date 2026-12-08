@@ -2,7 +2,7 @@
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 
 /** One stored `delivery_candidates` row. */
-export interface DeliveryCandidateRow {
+interface DeliveryCandidateRow {
   event_id: number;
   tenant_id: string;
   memory_id: string;

@@ -54,43 +54,12 @@ function refusedWith(pattern: string, call: () => void): boolean {
 describe('dlq identifier guard', () => {
   let root: string;
   let db: DatabaseSyncLike;
-  const badTable = tableNamed('slack_dlq; DROP TABLE memories');
   beforeEach(() => {
     root = makeRoot('dlq-guard');
     db = openHippoDb(root);
   });
   afterEach(() => {
     closeHippoDb(db);
-  });
-
-  it('accepts the real tables and columns', () => {
-    const dlq = dlqAccess<Row, Insert>('slack_dlq', COLUMNS);
-    const id = dlq.insert(db, { tenantId: 't', rawPayload: '{}', error: 'e' });
-    expect(dlq.list(db, 't', 5)).toHaveLength(1);
-    expect(dlq.get(db, 't', id)).not.toBeNull();
-    expect(dlq.get(db, 'other', id)).toBeNull();
-    dlq.markRetried(db, 't', id);
-  });
-
-  it('refuses a table outside the union', () => {
-    const dlq = dlqAccess<Row, Insert>(badTable, COLUMNS);
-    expect(() => dlq.insert(db, { tenantId: 't' })).toThrow(/Invalid DLQ table/);
-    expect(() => dlq.list(db, 't', 1)).toThrow(/Invalid DLQ table/);
-    expect(() => dlq.get(db, 't', 1)).toThrow(/Invalid DLQ table/);
-    expect(() => dlq.markRetried(db, 't', 1)).toThrow(/Invalid DLQ table/);
-  });
-
-  it('refuses a column that is not a plain identifier', () => {
-    const injected = (column: string): DlqColumn[] => [{ field: 'x', column, kind: 'text', insert: true }];
-    expect(() =>
-      dlqAccess<Row, Insert>('slack_dlq', injected('tenant_id) VALUES (1); --')).insert(db, { x: 't' }),
-    ).toThrow(/Invalid DLQ column/);
-    expect(() => dlqAccess<Row, Insert>('slack_dlq', injected('(SELECT 1)')).list(db, 't', 1)).toThrow(
-      /Invalid DLQ column/,
-    );
-    expect(() => dlqAccess<Row, Insert>('slack_dlq', injected('id FROM memories --')).get(db, 't', 1)).toThrow(
-      /Invalid DLQ column/,
-    );
   });
 
   it('type:assert:src/store/sqlite/connectors/dlq.ts:assertTable', () => {

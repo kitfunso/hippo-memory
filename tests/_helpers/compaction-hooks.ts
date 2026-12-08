@@ -43,23 +43,6 @@ export function runHippo(
   return runCliAs(args, { cwd, env, input });
 }
 
-export async function initProject(s: Scratch): Promise<void> {
-  expect((await runHippo(['init', '--no-hooks', '--no-schedule', '--no-learn'], s.proj, s.env)).status).toBe(0);
-}
-
-export async function initGlobal(s: Scratch): Promise<void> {
-  expect(
-    (await runCliAs(['init', '--global', '--no-hooks', '--no-schedule', '--no-learn'], { cwd: s.proj, env: s.env }))
-      .status,
-  ).toBe(0);
-}
-
-export interface FixturePayload {
-  session_id: string;
-  compact_summary: string;
-  trigger: string;
-}
-
 /** One of the five real PostCompact payloads, with the machine paths swapped for the scratch project. */
 export function fixturePayload(index: number, over: Record<string, string> = {}): string {
   const lines = fs.readFileSync(FIXTURE, 'utf8').split('\n').filter(Boolean);
@@ -112,7 +95,7 @@ export function compactionRows(hippoRoot: string): CompactionRow[] {
   return all<CompactionRow>(hippoRoot, `SELECT * FROM compactions ORDER BY started_at, id`);
 }
 
-export interface CompactionMemoryRow {
+interface CompactionMemoryRow {
   content: string;
   source: string;
   source_session_id: string | null;
