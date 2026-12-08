@@ -428,7 +428,7 @@ describe('a sealed open of a closed store, which opens it by an immutable file U
     const file = join(root, 'hippo.db');
     const backup = join(makeRoot('sealed-shrink-backup', { init: false }), 'hippo.db');
     copyFileSync(file, backup);
-    for (let i = 0; i < 40; i++) writeEntry(root, createMemory(`shrink row ${i} ${'x'.repeat(2000)}`));
+    for (let i = 0; i < 3; i++) writeEntry(root, createMemory(`shrink row ${i} ${'x'.repeat(30000)}`));
     const grown = statSync(file).size;
     const runtime = new StoreRuntime({ sealed: true });
     let runs = 0;
