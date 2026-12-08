@@ -114,12 +114,6 @@ jobs:
       # Tests are type-checked so a wrong-shaped call cannot pass.
       - run: npm run typecheck:tests
       - run: node scripts/checks/check-openclaw-dist.mjs
-      - name: Perf regression gate
-        run: node scripts/checks/check-request-path-timing.mjs
-      # Small N keeps it near 30 s; the 10k-memory ROADMAP gate (benchmarks/a1/p99-recall.ts defaults) stays a manual run.
-      # Gated on the fastest of 5 rounds, so one runner stall does not fail it; docs/ARCHITECTURE.md has the margin's numbers.
-      - name: p99 recall at 1k memories
-        run: node --experimental-strip-types benchmarks/a1/p99-recall.ts --store-size 1000 --warmup 50 --rounds 5 --queries 200 --gate-ms 40
       - name: Install the packed tarball
         run: npm run smoke:pack
       - name: Provenance gate
@@ -136,6 +130,24 @@ jobs:
       - name: Binary floors name a release that ships their schema
         if: always()
         run: node scripts/checks/check-expiring-keys-floor.mjs
+
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Perf regression gate
+        run: node scripts/checks/check-request-path-timing.mjs
+      # Small N keeps it near 30 s; the 10k-memory ROADMAP gate (benchmarks/a1/p99-recall.ts defaults) stays a manual run.
+      # Gated on the fastest of 5 rounds, so one runner stall does not fail it; docs/ARCHITECTURE.md has the margin's numbers.
+      - name: p99 recall at 1k memories
+        run: node --experimental-strip-types benchmarks/a1/p99-recall.ts --store-size 1000 --warmup 50 --rounds 5 --queries 200 --gate-ms 40
 
   test:
     runs-on: ubuntu-latest
@@ -470,7 +482,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [checks, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    needs: [checks, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
     strategy:
       matrix:
         event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}

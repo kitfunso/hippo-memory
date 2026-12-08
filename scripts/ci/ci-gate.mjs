@@ -4,6 +4,7 @@ import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const JOBS = [
   'checks',
+  'perf',
   'test',
   'coverage',
   'open-core',
