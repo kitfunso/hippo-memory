@@ -39,16 +39,6 @@ Production: https://hippo-memory.com (apex custom domain on Cloudflare Pages). T
 hippo-memory.pages.dev subdomain still serves the same deployment; canonical tags point
 to the apex.
 
-After a production deploy is live, submit the changed URLs to IndexNow. The search
-engines fetch the key file (`public/<key>.txt`) from the site, so never run it before the
-deploy.
-
-```bash
-node scripts/indexnow.mjs --dry-run   # print the payload, send nothing
-node scripts/indexnow.mjs             # every URL in dist/sitemap-0.xml
-node scripts/indexnow.mjs https://hippo-memory.com/faq/   # only the URLs given
-```
-
 ## Notes
 
 - **Social proof** (`src/lib/stats.ts`): GitHub stars + npm downloads are fetched at

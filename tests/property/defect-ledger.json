@@ -1908,7 +1908,9 @@
       "id": "D-0207",
       "behaviour": "Hook, capture, session, spool, dashboard-url and backup writes make `~/.hippo` or a project `.hippo` with the default mode before the store's first open, so the open-time mode check warns on every later open.",
       "sources": ["f47079ad0", "#1077"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/private-store-folders.test.ts",
+      "plant": "tests/property/plants/D-0207.patch"
     },
     {
       "id": "D-0208",
@@ -1918,7 +1920,9 @@
         "#1177",
         "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/status-transition-guard.test.ts",
+      "plant": "tests/property/plants/D-0208.patch"
     }
   ],
   "intake": [
@@ -1930,7 +1934,9 @@
         "#1347",
         "changelog.d/fix-delivery-hold-in-write.md: A Slack or GitHub delivery whose write fails holds nothing."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-webhook-route.server.test.ts",
+      "plant": "tests/property/plants/DI-0001.patch"
     },
     {
       "id": "DI-0002",
@@ -1940,7 +1946,8 @@
         "#1347",
         "changelog.d/fix-delivery-hold-in-write.md: A GitHub push whose lesson write fails holds nothing."
       ],
-      "state": "listed"
+      "state": "notabug",
+      "reason": "No behaviour changed for a push: at 43b8f694f, the parent of e2547e267, the handler took the hold before routing and freed it on any thrown error (src/surface/connectors/github/webhook.ts:151 and :167 there), and a failed lesson write threw out of ingestPushLessons, so a failed push held nothing then too. The fix's own push-hold tests ('a push webhook on' in tests/store/github-lessons-webhook.server.test.ts at e2547e267) pass on 43b8f694f. When the free fails as well, both versions keep the hold."
     },
     {
       "id": "DI-0003",

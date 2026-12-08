@@ -18,8 +18,7 @@
     "dist-bench/**",
     "dist-ui/**",
     "ui/dist/**",
-    "tools/oxlint/anti-slop/**",
-    "website/scripts/figure/**"
+    "tools/oxlint/anti-slop/**"
   ],
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
