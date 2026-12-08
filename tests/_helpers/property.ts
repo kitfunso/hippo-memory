@@ -2,7 +2,7 @@
 import { inspect } from 'node:util';
 
 /** Numbers in [0, 1); one seed always gives one sequence. */
-export type Rng = () => number;
+type Rng = () => number;
 
 export function mulberry32(seed: number): Rng {
   let state = seed >>> 0;
@@ -16,7 +16,7 @@ export function mulberry32(seed: number): Rng {
 }
 
 /** A generated value and the simpler values to try in its place once it fails a check. */
-export interface Sample<T> {
+interface Sample<T> {
   readonly value: T;
   readonly smaller: () => Sample<T>[];
 }

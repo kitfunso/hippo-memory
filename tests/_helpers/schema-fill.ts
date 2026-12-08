@@ -155,7 +155,7 @@ export function parentColumn(db: DatabaseSyncLike, link: Link): string {
   return link.to === '' ? layoutOf(db, link.parent).key[0]! : link.to;
 }
 
-export function valueOf(layout: TableLayout, column: Column, n: number): SqlParam {
+function valueOf(layout: TableLayout, column: Column, n: number): SqlParam {
   const picked = PICKED.get(`${layout.name}.${column.name}`);
   if (picked !== undefined) return picked;
   if (column.name === 'tenant_id') return TENANT;
@@ -173,7 +173,7 @@ export function insertSql(layout: TableLayout): string {
   return `INSERT INTO main."${layout.name}" (${names}) VALUES (${layout.columns.map(() => '?').join(', ')})`;
 }
 
-export interface KeyFilter {
+interface KeyFilter {
   readonly sql: string;
   readonly values: SqlParam[];
 }

@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-export const HASHED_DIM = 16;
+const HASHED_DIM = 16;
 
 /** The vector the server answers for `text`, L2-normalized; all zeros only for empty text. */
 export function hashedVector(text: string): number[] {
@@ -29,7 +29,7 @@ export interface HashedEmbeddings {
   close(): Promise<void>;
 }
 
-export type EmbeddingFault = 'stall' | 'reset' | number | null;
+type EmbeddingFault = 'stall' | 'reset' | number | null;
 
 export async function startHashedEmbeddings(): Promise<HashedEmbeddings> {
   let received = 0;

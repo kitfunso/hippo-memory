@@ -13,7 +13,7 @@ import {
   type Write,
 } from './trigger-model.js';
 
-export type WriteOp = 'insert' | 'update';
+type WriteOp = 'insert' | 'update';
 
 const touch = (column: string): Row => given([[column, 'touched']]);
 const RAISE = 'raise';

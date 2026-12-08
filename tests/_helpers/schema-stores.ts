@@ -4,7 +4,7 @@ import { DatabaseSync } from '../../src/db/sqlite.js';
 import { initStore } from './env-global-opens.js';
 import { makeRoot } from './make-root.js';
 
-export const V1_DDL = `
+const V1_DDL = `
   CREATE TABLE memories (
     id TEXT PRIMARY KEY, created TEXT NOT NULL, last_retrieved TEXT NOT NULL,
     retrieval_count INTEGER NOT NULL, strength REAL NOT NULL, half_life_days REAL NOT NULL,
@@ -24,10 +24,10 @@ export const V1_DDL = `
   PRAGMA user_version = 1;
 `;
 
-export const STORE_KINDS = ['fresh', 'v1'] as const;
-export type StoreKind = (typeof STORE_KINDS)[number];
+const STORE_KINDS = ['fresh', 'v1'] as const;
+type StoreKind = (typeof STORE_KINDS)[number];
 
-export function storeOfKind(kind: StoreKind, label: string): string {
+function storeOfKind(kind: StoreKind, label: string): string {
   if (kind === 'fresh') return makeRoot(`${label}-fresh`);
   const root = makeRoot(`${label}-v1`, { init: false });
   const old = new DatabaseSync(getHippoDbPath(root));

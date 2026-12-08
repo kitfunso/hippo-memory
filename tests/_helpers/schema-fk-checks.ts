@@ -3,7 +3,7 @@ import type { DatabaseSyncLike } from '../../src/db/index.js';
 import { insertSql, parentColumn, Seeder, layoutOf, whereKey, type Link, type TableLayout } from './schema-fill.js';
 import { attempt, type SqlParam } from './schema-stores.js';
 
-export const FK_REFUSED = 'FOREIGN KEY constraint failed';
+const FK_REFUSED = 'FOREIGN KEY constraint failed';
 
 const TARGETS = ['p1', 'p2', 'missing', 'null'] as const;
 type Target = (typeof TARGETS)[number];
@@ -18,7 +18,7 @@ const STEPS: readonly Step[] = [
   { op: 'rekey-parent' },
 ];
 
-export const FK_SEQUENCES: readonly (readonly Step[])[] = [
+const FK_SEQUENCES: readonly (readonly Step[])[] = [
   ...STEPS.map((step) => [step]),
   ...STEPS.flatMap((first) => STEPS.map((second) => [first, second])),
 ];

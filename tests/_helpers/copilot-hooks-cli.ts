@@ -21,12 +21,6 @@ export const PROJ_PIN = 'The proj auth client keeps its retry budget in src/auth
 export const GLOBAL_PIN = 'Global pin: prefer small pull requests over large ones';
 export const SESSION = 'copilot-sess-1';
 export const WORKER_DONE = `active snapshot(s) for session ${SESSION}`;
-// Forward slashes, since NODE_OPTIONS reads a backslash as an escape.
-export const RECORD_SPAWN = path.resolve(__dirname, '..', '_helpers', 'record-spawn.cjs').split(path.sep).join('/');
-export const CURSOR_SAVE_FAULT = path
-  .resolve(__dirname, '..', '_helpers', 'cursor-save-fault.cjs')
-  .split(path.sep)
-  .join('/');
 
 export let s: CopilotScratch;
 export const hippo = (args: string[], cwd: string, env: NodeJS.ProcessEnv, input?: string) =>
@@ -52,7 +46,7 @@ export async function pin(text: string, global: boolean): Promise<void> {
   }
 }
 
-export function patchConfig(hippoRoot: string, patch: { [key: string]: JsonValue }): void {
+function patchConfig(hippoRoot: string, patch: { [key: string]: JsonValue }): void {
   const file = path.join(hippoRoot, 'config.json');
   // SAFETY: config.json is a JSON object hippo init wrote, or absent.
   const config = (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) as { [key: string]: JsonValue };
@@ -101,9 +95,9 @@ export function initStoreIn(dir: string): string {
 }
 
 // The detached workers are real processes, so a wait gets a generous bound under load.
-export const WORKER_WAIT_MS = 25_000;
+const WORKER_WAIT_MS = 25_000;
 
-export const readLog = (logFile: string): string => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '');
+const readLog = (logFile: string): string => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '');
 
 export async function waitForLog(logFile: string, marker: string, timeoutMs = WORKER_WAIT_MS): Promise<string> {
   await waitFor(() => readLog(logFile).includes(marker), { what: `log line ${marker}`, timeoutMs });

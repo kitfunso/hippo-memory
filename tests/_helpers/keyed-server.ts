@@ -3,11 +3,6 @@ import type { ServerHandle } from '../../src/server.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { serve as serveSwitched } from './store-switch.js';
 
-/** The 401 a request from this machine with no key gets, pinned word for word since it tells a user where the key is. */
-export const KEY_REQUIRED_MESSAGE =
-  'auth required: this server takes no request without an API key. Mint one with `hippo auth create` and send it as ' +
-  '"Authorization: Bearer <key>"; the hippo CLI reads HIPPO_API_KEY, else the key `hippo serve` wrote to server.key.';
-
 type ServeOptions = Parameters<typeof serveSwitched>[0];
 
 export interface KeyedServer extends ServerHandle {

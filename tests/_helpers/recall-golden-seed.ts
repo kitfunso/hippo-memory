@@ -1,7 +1,7 @@
 // The recall golden seed: one local store, one wide store and one global store, copied fresh for each test,
 // so the surface goldens, the port-only parity test and the sqliteStore tests replay the same rows.
 import { vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
@@ -9,7 +9,6 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { savePrediction } from './save-prediction.js';
-import type { RecallResult } from '../../src/api/index.js';
 import {
   pushGoal,
   closePrediction,
@@ -40,74 +39,7 @@ export const CLEARED_ENV = [
   'HIPPO_ABLATE_RECALL_BOOST',
 ];
 
-/** Bad and edge recall inputs, keyed by MCP argument name; HTTP sends `query` as `q`. */
-export const RECALL_INPUTS: readonly [string, Record<string, string | number | boolean>][] = [
-  ['empty query', { query: '' }],
-  ['scorer_window 0', { query: 'deploy', scorer_window: 0 }],
-  ['scorer_window 5000', { query: 'deploy', scorer_window: 5000 }],
-  ['scorer_window abc', { query: 'deploy', scorer_window: 'abc' }],
-  ['fresh_tail_count -1', { query: 'deploy', fresh_tail_count: -1 }],
-  ['fresh_tail_count abc', { query: 'deploy', fresh_tail_count: 'abc' }],
-  ['fresh_tail_session_id 300 chars', { query: 'deploy', fresh_tail_count: 1, fresh_tail_session_id: 'f'.repeat(300) }],
-  ['session_id 300 chars', { query: 'deploy', session_id: 's'.repeat(300) }],
-  ['session_id blank', { query: 'deploy', session_id: '   ' }],
-  ['summarize_overflow banana', { query: 'deploy', summarize_overflow: 'banana' }],
-  ['scope empty', { query: 'deploy', scope: '' }],
-  ['budget -1', { query: 'deploy', budget: -1 }],
-  ['mode bogus', { query: 'deploy', mode: 'bogus' }],
-  ['limit 0', { query: 'deploy', limit: 0 }],
-];
-
-type BranchArgs = Record<string, string | number | boolean>;
-
-/** The recall branches the surface goldens skip; HTTP takes strings and MCP takes JSON types, so each names its arguments once per surface. */
-export const RECALL_BRANCHES: readonly {
-  name: string;
-  query: string;
-  http: BranchArgs;
-  mcp: BranchArgs;
-  reaches?: (r: RecallResult) => boolean;
-}[] = [
-  {
-    name: 'include_continuity',
-    query: 'deploy',
-    http: { include_continuity: 'true' },
-    mcp: { include_continuity: true },
-    reaches: (r) => r.continuity?.activeSnapshot != null,
-  },
-  {
-    name: 'fresh_tail_count 1 with a session',
-    query: 'deploy',
-    http: { fresh_tail_count: '1', fresh_tail_session_id: SESSION, session_id: SESSION },
-    mcp: { fresh_tail_count: 1, fresh_tail_session_id: SESSION, session_id: SESSION },
-    reaches: (r) => r.results.some((x) => x.isFreshTail),
-  },
-  {
-    name: 'summarize_overflow',
-    query: 'deploy',
-    http: { limit: '2', summarize_overflow: 'true' },
-    mcp: { summarize_overflow: true },
-    reaches: (r) => r.results.some((x) => x.isSummary),
-  },
-  {
-    name: 'forward claim',
-    query: 'the deploy will take 3 days',
-    http: {},
-    mcp: {},
-    reaches: (r) => r.planningFallacyHint !== undefined,
-  },
-  {
-    name: 'scope team-alpha',
-    query: 'deploy',
-    http: { scope: 'team-alpha' },
-    mcp: { scope: 'team-alpha' },
-    reaches: (r) => r.results.length > 0,
-  },
-  { name: 'no terms', query: '!!', http: {}, mcp: {} },
-  { name: 'LIKE path', query: 'caf', http: {}, mcp: {}, reaches: (r) => r.results.some((x) => x.id === 'mem_x_cafe') },
-];
-
-export function seeded(
+function seeded(
   content: string,
   id: string,
   created: string,
@@ -251,7 +183,7 @@ export async function seedPortBranches(root: string): Promise<void> {
 }
 
 /** writeEntry stamps updated_at from SQLite's real clock and recall breaks bm25 ties on it, so one stamp keeps the order fixed. */
-export function pinUpdatedAt(root: string): void {
+function pinUpdatedAt(root: string): void {
   const db = openHippoDb(root);
   try {
     db.prepare('UPDATE memories SET updated_at = ?').run('2026-02-01 00:00:00');
@@ -338,29 +270,4 @@ export function rowsOf(root: string) {
   } finally {
     closeHippoDb(db);
   }
-}
-
-/** The stats.json mirror the SQLite store rewrites after each counter bump, or null before the first. */
-export function statsMirror(root: string): string | null {
-  const file = join(root, 'stats.json');
-  return existsSync(file) ? readFileSync(file, 'utf8') : null;
-}
-
-/** One recall over HTTP (GET /v1/memories) or MCP (hippo_recall) against a running server; MCP names `project` in a header. */
-export async function sendRecall(
-  url: string,
-  via: 'http' | 'mcp',
-  args: Readonly<Record<string, string | number | boolean>>,
-  project: string,
-): Promise<{ status: number; body: unknown }> {
-  if (via === 'http') {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(args)) params.set(k === 'query' ? 'q' : k, String(v));
-    const res = await fetch(`${url}/v1/memories?${params.toString()}`);
-    return { status: res.status, body: await res.json() };
-  }
-  const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'hippo_recall', arguments: args } };
-  const headers = { 'content-type': 'application/json', 'x-hippo-project': project };
-  const res = await fetch(`${url}/mcp`, { method: 'POST', headers, body: JSON.stringify(rpc) });
-  return { status: res.status, body: await res.json() };
 }

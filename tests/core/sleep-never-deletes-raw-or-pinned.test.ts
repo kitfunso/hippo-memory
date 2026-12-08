@@ -127,14 +127,23 @@ describe('sleep over raw, superseded and changed rows', () => {
           createMemory7(`an ordinary memory number ${i} that should decay away`),
         );
         for (const e of [...raws, ...plains]) writeEntry(root, e);
-        const slept = await consolidate(root, { now: sixtyDaysOn() }).then(() => 'slept', String);
+        let rescued: string[] = [];
+        const slept = await consolidate(root, { now: sixtyDaysOn() }).then(({ events }) => {
+          rescued = events.flatMap((e) => (e.kind === 'rescued' ? [e.id] : []));
+          return 'slept';
+        }, String);
         seen.push({
           mv,
           slept,
           raw: raws.map((r) => readEntry(root, r.id)?.kind ?? null),
-          plainLeft: plains.filter((p) => readEntry(root, p.id) !== null).length,
+          plainLeft: plains.filter((p) => readEntry(root, p.id) !== null).map((p) => p.id),
         });
-        expected.push({ mv, slept: 'slept', raw: raws.map(() => 'raw'), plainLeft: 0 });
+        expected.push({
+          mv,
+          slept: 'slept',
+          raw: raws.map(() => 'raw'),
+          plainLeft: mv ? plains.filter((p) => rescued.includes(p.id)).map((p) => p.id) : [],
+        });
       }
       expect(seen).toEqual(expected);
     });

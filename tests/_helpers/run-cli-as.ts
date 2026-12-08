@@ -8,7 +8,7 @@ import { withHookStdin } from './hook-stdin.js';
 import { runInProcess, type InProcessResult } from './run-in-process.js';
 import { HIPPO_BIN } from './hippo-bin.js';
 
-export interface CliAsOptions {
+interface CliAsOptions {
   readonly cwd?: string;
   /** The whole env the verb sees, as a spawned child's would be; omitted keeps this process's env. */
   readonly env?: NodeJS.ProcessEnv;

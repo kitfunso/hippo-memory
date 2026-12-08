@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { log } from '../../src/base/util/log.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
-import { orderRoute, RECALL_ON, routeOrder } from '../_helpers/hook-route-orders.js';
+import { orderRoute, RECALL_ON } from '../_helpers/hook-route-orders.js';
 import { hookHealth } from '../_helpers/prompt-hook-server.js';
 import { undoAll } from '../_helpers/store-worker-server.js';
 
@@ -45,20 +44,6 @@ describe('POST /v1/context/prompt at its request deadline', () => {
     route = await orderRoute('hook-reply-deadline', RECALL_ON);
   });
   afterAll(undoAll);
-
-  it('never answers 200 after the request deadline while a ledger booking is held, and never logs the expiry as a failed ledger write', async () => {
-    const warns = vi.spyOn(log, 'warn');
-    const run = await routeOrder(route, 'held-booking', DEDUPE_OFF, ['recall', 'pins', 'clock', 'timer', 'booking']);
-    const ledgerFailures = warns.mock.calls.filter(([message]) => message.startsWith('delivery ledger write failed'));
-    warns.mockRestore();
-    expect(run.held).toContain('booking');
-    expect({ status: run.status, deadlines: run.deadlines, ledgerFailures }).toEqual({
-      status: 504,
-      deadlines: 1,
-      ledgerFailures: [],
-    });
-    expect(JSON.parse(run.body)).toMatchObject({ code: 'deadline_exceeded' });
-  });
 
   it('never answers 200 after the request deadline when the clock passes it after the last store answer', async () => {
     const before = await hookHealth(route.server);

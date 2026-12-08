@@ -1,12 +1,9 @@
-// Fixed-size store seeds and statement patterns the per-row query count tests share; useQueryCountRoots removes their scratch roots.
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { afterEach, vi } from 'vitest';
 import { apiCtx, type FullContext } from './api-ctx.js';
 import { makeRoot } from './make-root.js';
 import { MEMORY_SELECT_COLUMNS } from '../../src/store/sqlite/runtime/rows.js';
 import { createMemory } from '../../src/entry/memory.js';
-import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { adminActor } from '../../src/api/types.js';
 import { closeHippoDb } from '../../src/db/index.js';
@@ -17,9 +14,6 @@ import { removeDir } from './remove-dir.js';
 
 export const SIZES = [10, 200] as const;
 export const ROW_READ = MEMORY_SELECT_COLUMNS;
-/** The tenant scan's statement: one page of full rows of one tenant, which holds all of a small tenant. */
-export const TENANT_READ =
-  /FROM memories WHERE \(1\) AND tenant_id = \?( AND created >= \? AND \(created .*\))? ORDER BY created ASC, id ASC LIMIT \?$/;
 const roots: string[] = [];
 
 export function useQueryCountRoots(): void {
@@ -61,20 +55,4 @@ export function seed(
 
 export function rows(n: number, label: string, extra: Partial<MemoryEntry> = {}): MemoryEntry[] {
   return Array.from({ length: n }, (_, i) => memory(`${label} memory number ${i} about the zephyrine cache`, extra));
-}
-
-/** Mirror files rewritten since `ageMirrors`, read from their mtimes. */
-export function ageMirrors(root: string): () => number {
-  const old = new Date('2001-01-01T00:00:00Z');
-  const files = Object.values(Layer).flatMap((layer) => {
-    const dir = path.join(root, layer);
-    return fs.existsSync(dir)
-      ? fs
-          .readdirSync(dir)
-          .filter((f) => f.endsWith('.md'))
-          .map((f) => path.join(dir, f))
-      : [];
-  });
-  for (const file of files) fs.utimesSync(file, old, old);
-  return () => files.filter((file) => fs.existsSync(file) && fs.statSync(file).mtimeMs > old.getTime() + 1000).length;
 }

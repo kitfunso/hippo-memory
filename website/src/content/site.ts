@@ -53,9 +53,6 @@ export const heroScene = {
   ],
 } as const;
 
-// README.md line 32, "Works with".
-export const worksWith = ['Claude Code', 'Codex', 'Cursor', 'OpenClaw', 'OpenCode', 'Pi', 'any MCP client'] as const;
-
 // Quickstart is the nav's install button, so it is not repeated here.
 export const nav = [
   { label: 'How it works', href: '/how-it-works/' },

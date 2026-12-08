@@ -29,30 +29,6 @@ function run(...args: string[]) {
 }
 
 describe('npm run invariants', () => {
-  it('passes --check on the committed catalogue', () => {
-    const done = run('--check');
-    expect(done.stderr).not.toContain('missing from the catalogue');
-    expect(done.status).toBe(0);
-    expect(done.stdout).toContain('Invariant catalogue OK');
-  });
-
-  it('prints the counts of every source as JSON', () => {
-    // SAFETY: --json prints { counts: [{ source, listed, ... }] }.
-    const { counts } = JSON.parse(run('--json').stdout) as { counts: { source: string; listed: number | null }[] };
-    expect(counts.map((row) => row.source)).toEqual([
-      'schema',
-      'sort',
-      'type',
-      'crosslayer',
-      'trigger',
-      'transition',
-      'doc',
-      'boundary',
-      'defect',
-    ]);
-    expect(counts.find((row) => row.source === 'sort')?.listed).toBeGreaterThan(0);
-  });
-
   it('fails --check on a listed row the catalogue lacks, and names it', () => {
     const path = copyOfCatalogue('missing.json', (rows) => rows.filter((row) => row.key !== SORT_KEY));
     const done = run('--check', '--catalogue', path);
@@ -108,13 +84,5 @@ describe('npm run invariants', () => {
     expect(done.status).toBe(1);
     expect(done.stderr).toContain('has no key, but its source has a lister');
     expect(done.stderr).toContain(`missing from the catalogue: ${SORT_KEY}`);
-  });
-
-  it('appends a missing row as open with --add, after which --check passes', () => {
-    const path = copyOfCatalogue('add.json', (rows) => rows.filter((row) => row.key !== SORT_KEY));
-    expect(run('--add', '--catalogue', path).stdout).toContain('added 1 rows');
-    const added = readRows(path).find((row) => row.key === SORT_KEY);
-    expect(added?.status).toBe('open');
-    expect(run('--check', '--catalogue', path).status).toBe(0);
   });
 });

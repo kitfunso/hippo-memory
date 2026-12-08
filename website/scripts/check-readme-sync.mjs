@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mdText, parseComparison, parseFaq } from '../src/content/readme-parse.mjs';
+import { mdText, parseComparison, parseFaq, parseWorksWith } from '../src/content/readme-parse.mjs';
 import { withPublicTests } from './readme-public-tests.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,7 +20,12 @@ try {
   const readmeLf = readme.replace(/\r\n/g, '\n');
   const { systems, rows } = parseComparison(readmeLf);
   const faq = parseFaq(readmeLf);
-  parsed = `${systems.length} systems x ${rows.length} comparison rows, ${faq.length} FAQ answers`;
+  const hosts = parseWorksWith(readmeLf);
+  const home0 = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
+  for (const { name, icon } of hosts) {
+    if (!home0.includes(`<symbol id="${icon}"`)) missing.push(`works with: ${name} maps to ${icon}, which the index.astro sprite does not define`);
+  }
+  parsed = `${hosts.length} hosts, ${systems.length} systems x ${rows.length} comparison rows, ${faq.length} FAQ answers`;
   // FAQPage JSON-LD carries these answers as plain text, so no markdown may survive mdText.
   for (const { q, a } of faq) {
     if (/`|\]\(|\*\*|__/.test(mdText(a))) missing.push(`faq: markdown left in the JSON-LD answer to "${q}"`);
