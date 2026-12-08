@@ -1,13 +1,14 @@
 // README.md is the source of truth for the comparison table and the FAQ; parsing both at build time
 // means the site cannot drift from it, and a parse that finds nothing fails the build.
 import raw from '../../../README.md?raw';
-import { LINK, REPO, mdText, parseComparison, parseFaq, unescapeMd } from './readme-parse.mjs';
+import { LINK, REPO, mdText, parseComparison, parseFaq, parseWorksWith, unescapeMd } from './readme-parse.mjs';
 
 export { REPO, mdText };
 
 export const readmeText = raw.replace(/\r\n/g, '\n');
 export const readmeComparison = parseComparison(readmeText);
 export const readmeFaq = parseFaq(readmeText);
+export const readmeWorksWith = parseWorksWith(readmeText);
 
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

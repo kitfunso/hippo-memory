@@ -10,16 +10,23 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { consolidate } from '../../src/index.js';
 import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { sleepWholeStore, supersede } from '../../src/api/index.js';
+import { runSleep } from '../../src/api/sleep/sleep-run.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { sleepResultLines } from '../../src/surface/cli/sleep-render.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadEveryTenantEntries, deleteEntry, loadAllDirtySummaries } from '../_helpers/root-forms.js';
+import {
+  loadEveryTenantEntries,
+  deleteEntry,
+  loadAllDirtySummaries,
+  batchWriteAndDeleteInFolder,
+} from '../_helpers/root-forms.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { detailLines } from '../_helpers/sleep-lines.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { both, forAll, pick } from '../_helpers/property.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 /** Sleep and decay here run on the pre-1.46 7-day base, so memories fade within the test's horizon. */
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
@@ -299,6 +306,41 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
 
     expect(readEntry(root, keeper.id)?.content).toBe(CACHE_FACT);
     expect(readEntry(root, pinnedCopy.id)).toMatchObject({ content: CACHE_FACT, pinned: true });
+  });
+
+  it('an automatic delete refuses a pinned or raw row; an explicit forget still deletes', () => {
+    const root = newRoot();
+    const pinned = createMemory7('ok ok', { pinned: true });
+    const raw = rawRow('yes!');
+    for (const e of [pinned, raw]) writeEntry(root, e);
+
+    expect(deleteEntry(root, pinned.id, { automatic: true })).toBe(false);
+    expect(deleteEntry(root, raw.id, { automatic: true })).toBe(false);
+    expect(readEntry(root, raw.id)).not.toBeNull();
+    expect(deleteEntry(root, pinned.id)).toBe(true);
+  });
+
+  it('the sleep audit keeps a row pinned after its snapshot was taken', async () => {
+    const root = newRoot();
+    const pinned = createMemory7('nope', { pinned: true });
+    writeEntry(root, pinned);
+    const staleIssue = {
+      memoryId: parseMemoryId(pinned.id),
+      content: 'nope',
+      severity: 'error' as const,
+      reason: 'too short',
+    };
+
+    const result = await runSleep(
+      ctxFor(root),
+      { noShare: true },
+      {
+        auditMemories: () => ({ total: 1, clean: 0, issues: [staleIssue] }),
+      },
+    );
+
+    expect(readEntry(root, pinned.id)).not.toBeNull();
+    expect(result.audit?.errorsRemoved ?? 0).toBe(0);
   });
 
   it('a dry run previews the dedup and audit deletes and deletes nothing', async () => {
@@ -595,5 +637,24 @@ describe('a row changed while sleep awaits the LLM keeps the change', () => {
     await consolidate(root, { now: new Date(Date.now() + DAY_MS), fetcher: summarizer(rebuilt) });
 
     expect(readEntry(root, summary.id)?.content).toBe(rebuilt);
+  });
+
+  it('a row queued twice in one flush keeps its last version, even a field set back to its loaded value', () => {
+    const root = newRoot();
+    writeEntry(root, createMemory7('the deploy runs on friday'));
+    const [loaded] = loadEveryTenantEntries(root);
+    const snapshot = new Map([[loaded!.id, structuredClone(loaded!)]]);
+
+    batchWriteAndDeleteInFolder(
+      root,
+      [
+        { ...loaded!, strength: 0.5 },
+        { ...loaded!, retrievalCount: 1 },
+      ],
+      [],
+      { snapshot },
+    );
+
+    expect(readEntry(root, loaded!.id)).toMatchObject({ strength: loaded!.strength, retrievalCount: 1 });
   });
 });
