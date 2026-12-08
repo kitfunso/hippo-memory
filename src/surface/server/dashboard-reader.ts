@@ -1,6 +1,6 @@
 // The dashboard's reads answered from one thread of their own: each runs a synchronous aggregate
 // over a tenant's rows, so on the server thread it would hold every other request.
-import { fileURLToPath } from 'node:url';
+import * as path from 'node:path';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
@@ -16,6 +16,7 @@ import type {
 import { StoreBusyError } from '../../base/ports/store.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { replyError, type FailureReply } from './failure-reply.js';
+import { PACKAGE_ROOT } from '../../host/package-root.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 
 export interface DashboardReader {
@@ -80,8 +81,12 @@ export interface ReaderClocks {
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const THREAD_ENTRY = fileURLToPath(
-  new URL('../../../dist/surface/server/dashboard-reader-thread.js', import.meta.url),
+const THREAD_ENTRY = path.join(
+  PACKAGE_ROOT,
+  'dist',
+  'surface',
+  'server',
+  'dashboard-reader-thread.js',
 );
 
 const READER_GONE = 'the dashboard reader has stopped';

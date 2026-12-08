@@ -1,6 +1,6 @@
 // The server thread's side of the store workers: SQLite's synchronous statements and lock waits run
 // on their threads, so the event loop keeps answering.
-import { fileURLToPath } from 'node:url';
+import * as path from 'node:path';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { addAuditWriteFailures } from '../../../base/records/audit-report.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
@@ -26,11 +26,17 @@ import {
   JOB_CLAIM,
 } from './worker-ops.js';
 import { globalRootIn } from '../../../host/agent-homes.js';
+import { PACKAGE_ROOT } from '../../../host/package-root.js';
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const WORKER_ENTRY = fileURLToPath(
-  new URL('../../../../dist/store/sqlite/runtime/worker-entry.js', import.meta.url),
+const WORKER_ENTRY = path.join(
+  PACKAGE_ROOT,
+  'dist',
+  'store',
+  'sqlite',
+  'runtime',
+  'worker-entry.js',
 );
 
 const WORKER_GONE =
