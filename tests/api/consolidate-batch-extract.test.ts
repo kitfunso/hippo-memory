@@ -17,9 +17,11 @@ import {
   rejectValue,
 } from '../_helpers/dag-rebuild.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
+import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
+import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
+import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
 import type { Llm } from '../../src/base/ports/llm.js';
 import { rebuildRetryAfter } from '../../src/domain/consolidate/retry-holds.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
@@ -35,6 +37,26 @@ beforeEach(() => {
 });
 
 describe('Batch extraction during consolidation', () => {
+  it('reports extractionCandidates for episodic memories without facts', async () => {
+    initTestStore(tmpDir);
+
+    const ep1 = createMemory('the deploy pipeline uses blue-green strategy on kubernetes', {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      layer: Layer.Episodic,
+    });
+    const ep2 = createMemory('redis cache eviction policy is set to allkeys-lru in production', {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      layer: Layer.Episodic,
+    });
+    writeEntry(tmpDir, ep1);
+    writeEntry(tmpDir, ep2);
+
+    const result = await consolidate(tmpDir, { dryRun: false, now: FIXED_NOW });
+
+    expect(result.extractionCandidates).toBe(2);
+    expect(result.extracted).toBe(0);
+  });
+
   it('skips episodic memories that already have extracted facts', async () => {
     initTestStore(tmpDir);
 
@@ -56,6 +78,37 @@ describe('Batch extraction during consolidation', () => {
 
     expect(result.extractionCandidates).toBe(0);
   });
+
+  it('does not offer an episodic memory whose superseded_by is blank: a blank link counts as superseded', async () => {
+    initTestStore(tmpDir);
+
+    const live = createMemory('redis cache eviction policy is set to allkeys-lru in production', {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      layer: Layer.Episodic,
+    });
+    const blank = createMemory('the deploy pipeline uses blue-green strategy on kubernetes', {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      layer: Layer.Episodic,
+    });
+    writeEntry(tmpDir, live);
+    writeEntry(tmpDir, blank);
+    // The writer stores NULL for a blank link, so SQL makes the blank. The subject is the read, so its strength is
+    // pinned to the decayed value the sleep computes and no strength refresh rewrites the row.
+    const db = openHippoDb(tmpDir);
+    try {
+      const decayed = calculateStrength(blank, FIXED_NOW, PRODUCTION_STRENGTH, {
+        decayBasis: loadConfig(tmpDir).decayBasis,
+        ...sessionDecayContext({ sleepCount: 0, recentRuns: [] }),
+      });
+      db.prepare(`UPDATE memories SET superseded_by = '', strength = ? WHERE id = ?`).run(decayed, blank.id);
+    } finally {
+      closeHippoDb(db);
+    }
+
+    const result = await consolidate(tmpDir, { dryRun: false, now: FIXED_NOW });
+
+    expect(result.extractionCandidates).toBe(1);
+  });
 });
 
 describe('Empty extraction marks', () => {
@@ -69,11 +122,48 @@ describe('Empty extraction marks', () => {
     ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Episodic, pinned: true }),
     created: created.toISOString(),
   });
-  const sleepAt = (fetcher: typeof fetch) => consolidate(tmpDir, { now: FIXED_NOW, fetcher });
+  const sleepAt = (fetcher: typeof fetch, days = 0) =>
+    consolidate(tmpDir, { now: new Date(FIXED_NOW.getTime() + days * DAY_MS), fetcher });
 
   beforeEach(() => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     initTestStore(tmpDir);
+  });
+
+  it('skips a source the model found nothing in while its text is unchanged and the mark is young', async () => {
+    writeEntry(tmpDir, episodic(SOURCE));
+    const fetcher = makeOkFetcher('[]');
+
+    const first = await sleepAt(fetcher);
+    const second = await sleepAt(fetcher);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(first).toMatchObject({ extractionCandidates: 1, extractionHeld: 0 });
+    expect(second).toMatchObject({ extractionCandidates: 0, extractionHeld: 1 });
+  });
+
+  it('offers the source again once its text changes', async () => {
+    const source = episodic(SOURCE);
+    writeEntry(tmpDir, source);
+    const fetcher = makeOkFetcher('[]');
+    await sleepAt(fetcher);
+
+    writeEntry(tmpDir, { ...source, content: `${SOURCE}, with canary releases first` });
+    const second = await sleepAt(fetcher);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(second).toMatchObject({ extractionCandidates: 1, extractionHeld: 0 });
+  });
+
+  it('offers the source again after the mark is 30 days old', async () => {
+    writeEntry(tmpDir, episodic(SOURCE));
+    const fetcher = makeOkFetcher('[]');
+    await sleepAt(fetcher);
+
+    await sleepAt(fetcher, 29);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await sleepAt(fetcher, 31);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('marks a source whose every fact a tombstone refuses', async () => {

@@ -9,7 +9,7 @@ import * as deleteAndBatchSql from '../../../src/store/sqlite/entries/delete-and
 import type { DormantMemory, ListDormantOptions } from '../../../src/base/ports/store/dormant.js';
 import { listDormantRows } from '../../../src/store/sqlite/dormant/dormant-rows.js';
 import { EVERY_SCOPE } from '../../../src/store/sqlite/runtime/rule-sql.js';
-import { iterateEveryTenantEntries } from '../../../src/store/sqlite/entries/entry-reads.js';
+import { listEntryTextKeysPage, iterateEveryTenantEntries } from '../../../src/store/sqlite/entries/entry-reads.js';
 import { listEntriesWhere } from '../../../src/store/sqlite/entries/entry-filter.js';
 import * as entryReadsSql from '../../../src/store/sqlite/entries/entry-reads.js';
 import * as entryWritesSql from '../../../src/store/sqlite/entries/entry-writes.js';
@@ -17,9 +17,14 @@ import { waitingOpener } from '../../../src/store/sqlite/runtime/open.js';
 import { openStore } from '../../../src/store/sqlite/runtime/handles.js';
 import type { SqlFragment } from '../../../src/db/sql.js';
 import * as searchRowsSql from '../../../src/store/sqlite/recall/search-rows.js';
-import type { EntryCursor } from '../../../src/base/ports/store/types.js';
-import type { ContextCandidateFilter } from '../../../src/base/ports/store/context-reads.js';
-import type { RecallSearchEntriesOptions } from '../../../src/base/ports/store/sharing.js';
+import type { HeldText, EntryCursor } from '../../../src/base/ports/store/types.js';
+import type {
+  AmbientLoadResult,
+  AmbientRecallRequest,
+  ContextCandidateFilter,
+  RecentOrigins,
+} from '../../../src/base/ports/store/context-reads.js';
+import type { SourceTally, EntryTextKey, RecallSearchEntriesOptions } from '../../../src/base/ports/store/sharing.js';
 import type { FlushComponent, LoadedRows } from '../../../src/base/ports/store/consolidation.js';
 import { ALL_TENANTS, type TenantId } from '../../../src/base/util/tenant.js';
 import { READ_PAGE_ROWS, rowsInPages } from '../../../src/base/util/pages.js';
@@ -40,6 +45,22 @@ export function loadAllEntries(hippoRoot: string, tenantId: string): MemoryEntry
   return onHandle(hippoRoot, (db) => Array.from(rowsInPages(page(db))), openStore);
 }
 
+export function loadAmbientCandidates(
+  hippoRoot: string,
+  tenantId: string,
+  recentNeeded: number,
+  admit: (e: MemoryEntry) => boolean,
+  recall?: AmbientRecallRequest,
+  origins?: RecentOrigins,
+): AmbientLoadResult {
+  const judge = (e: MemoryEntry) => (admit(e) ? null : ('admission' as const));
+  return onHandle(
+    hippoRoot,
+    (db) => candidatesSql.listAmbientCandidates(db, tenantId, { recentNeeded, judge, recall, origins }),
+    openStore,
+  );
+}
+
 export function loadContextCandidates(
   hippoRoot: string,
   tenantId: string,
@@ -50,6 +71,28 @@ export function loadContextCandidates(
     (db) => candidatesSql.listContextCandidates(db, evalSwitches().strength, tenantId, filter),
     openStore,
   );
+}
+
+export function loadTextsHolding(
+  hippoRoot: string,
+  tenantId: TenantId = ALL_TENANTS,
+  texts: readonly string[],
+  project?: readonly string[],
+  admit?: SqlFragment,
+): HeldText[] {
+  return onHandle(
+    hippoRoot,
+    (db) => candidatesSql.listTextsHolding(db, { tenantId, texts, project, admit }),
+    openStore,
+  );
+}
+
+export function tallySources(hippoRoot: string, tenantId: TenantId = ALL_TENANTS): SourceTally[] {
+  return onHandle(hippoRoot, (db) => candidatesSql.tallySources(db, tenantId), openStore);
+}
+
+export function memoriesBackingAmong(hippoRoot: string, ids: readonly string[]): Set<string> {
+  return onHandle(hippoRoot, (db) => deleteAndBatchSql.memoriesBackingAmong(db, ids));
 }
 
 export function deleteEntry(
@@ -103,12 +146,57 @@ export function loadSessionRawMemories(
   );
 }
 
+export function countSessionRawMemories(
+  hippoRoot: string,
+  sessionId: string,
+  tenantId: TenantId = ALL_TENANTS,
+  scope?: string,
+  ownScope?: string,
+  origins?: readonly string[],
+): number {
+  return onHandle(
+    hippoRoot,
+    (db) => entryReadsSql.countSessionRawMemories(db, { sessionId, tenantId, scope, ownScope, origins }),
+    openStore,
+  );
+}
+
+export function loadFreshRawMemories(
+  hippoRoot: string,
+  count: number,
+  tenantId: TenantId = ALL_TENANTS,
+  sessionId?: string,
+  origins?: readonly string[],
+): MemoryEntry[] {
+  return onHandle(
+    hippoRoot,
+    (db) => entryReadsSql.listFreshRawMemories(db, count, tenantId, sessionId, origins),
+    openStore,
+  );
+}
+
 export function readEntry(hippoRoot: string, id: string, tenantId: TenantId = ALL_TENANTS): MemoryEntry | null {
   return onHandle(hippoRoot, (db) => entryReadsSql.readEntry(db, id, tenantId), openStore);
 }
 
 export function loadEveryTenantEntries(hippoRoot: string): MemoryEntry[] {
   return onHandle(hippoRoot, (db) => [...iterateEveryTenantEntries(db)], openStore);
+}
+
+export function loadEntryTextKeys(hippoRoot: string, tenantId: TenantId = ALL_TENANTS, pageRows = 500): EntryTextKey[] {
+  return onHandle(
+    hippoRoot,
+    (db) => {
+      const keys: EntryTextKey[] = [];
+      for (let after: EntryCursor | null | undefined; after !== null;) {
+        const page = listEntryTextKeysPage(db, tenantId, { limit: pageRows, after });
+        keys.push(...page.keys);
+        after = page.next;
+      }
+      return keys;
+    },
+    openStore,
+  );
 }
 
 export function writeEntriesTogether(hippoRoot: string, entries: readonly MemoryEntry[]): number {
@@ -150,4 +238,12 @@ export function loadSearchEntries(
   tenantId: TenantId = ALL_TENANTS,
 ): MemoryEntry[] {
   return onHandle(hippoRoot, (db) => searchRowsSql.listSearchEntries(db, query, limit, tenantId), openStore);
+}
+
+export function writePromotedEntry(
+  hippoRoot: string,
+  entry: MemoryEntry,
+  opts: Parameters<typeof entryWritesSql.writePromotedEntry>[3],
+): void {
+  onHandle(hippoRoot, (db) => entryWritesSql.writePromotedEntry(db, storeFilesOf(hippoRoot), entry, opts), openStore);
 }

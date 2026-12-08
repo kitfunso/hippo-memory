@@ -20,6 +20,23 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+describe('legacy index.json and stats.json shapes', () => {
+  it.each(['null', '[]', '"text"', '7'])('opens a store whose index.json holds %s, twice', (body) => {
+    const { root } = makeStore('shapes', { init: false });
+    const legacy = createMemory('the build runs nightly');
+    fs.mkdirSync(path.join(root, 'episodic'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'episodic', `${legacy.id}.md`), serializeEntry(legacy), 'utf8');
+    fs.writeFileSync(path.join(root, 'index.json'), body, 'utf8');
+    fs.writeFileSync(path.join(root, 'stats.json'), body, 'utf8');
+    // SAFETY: COUNT(*) always returns one row with the aliased integer column n.
+    const memoryCount = (): number =>
+      onHandle(root, (db) => (db.prepare('SELECT COUNT(*) AS n FROM memories').get() as { n: number }).n, openStoreAt);
+    expect(memoryCount()).toBe(1);
+    expect(memoryCount()).toBe(1);
+    expect(fs.readFileSync(path.join(root, 'index.json'), 'utf8')).toBe(body);
+  });
+});
+
 type LegacyScalar = null | number | string | boolean;
 type LegacyJson = LegacyScalar | LegacyScalar[] | { [key: string]: LegacyScalar };
 const SCALARS = oneOf<LegacyScalar>([just(null), int(-3, 3), str('ab1', 0, 3), pick([true, false])]);

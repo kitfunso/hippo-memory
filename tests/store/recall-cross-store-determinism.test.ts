@@ -18,7 +18,7 @@
  * Real SQLite stores in temp dirs, no mocks (project convention).
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -28,6 +28,7 @@ import { hybridSearch } from '../../src/entry/folder-search.js';
 import { searchBothHybrid } from '../../src/domain/sharing/search-both.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { arr, both, forAll, int } from '../_helpers/property.js';
@@ -62,6 +63,10 @@ const CONTENTS = [
   'ocelot jackal wombat zzyzx signalword',
   'signalword appears here too but this particular document is padded with a great many additional filler words so its length differs substantially from the short tie group above',
 ];
+
+// The tie group [1..4] in content-ascending order (what compareEntryIdentity
+// must produce in BOTH stores regardless of ids):
+const TIE_GROUP_SORTED = [CONTENTS[3], CONTENTS[4], CONTENTS[2], CONTENTS[1]].sort();
 
 const QUERY = 'signalword';
 
@@ -105,6 +110,76 @@ describe('recall cross-store determinism', () => {
     storeB = makeRoot('tiebreak-storeB-different-name');
     ingestFixture(storeA, 'path:store-a');
     ingestFixture(storeB, 'path:store-b');
+  });
+
+  it('hybridSearch returns identical top-K content sequences across differently-named fresh stores', async () => {
+    const entriesA = loadAllEntries(storeA, 'default');
+    const entriesB = loadAllEntries(storeB, 'default');
+    expect(entriesA.length).toBe(CONTENTS.length);
+    expect(entriesB.length).toBe(CONTENTS.length);
+
+    const resultsA = await hybridSearch(QUERY, entriesA, {
+      budget: 100_000,
+      now: NOW,
+      hippoRoot: storeA,
+      minResults: 1,
+    });
+    const resultsB = await hybridSearch(QUERY, entriesB, {
+      budget: 100_000,
+      now: NOW,
+      hippoRoot: storeB,
+      minResults: 1,
+    });
+
+    const contentsA = resultsA.map((r) => r.entry.content);
+    const contentsB = resultsB.map((r) => r.entry.content);
+
+    // The acceptance criterion: identical top-K CONTENT sequences,
+    // independent of the store's directory name / per-instance ids.
+    expect(contentsA).toEqual(contentsB);
+
+    // The unrelated filler doc never matches the probe query.
+    expect(contentsA).not.toContain(CONTENTS[0]);
+
+    // The genuine 4-way tie (anagram group: identical BM25 AND identical
+    // pinned timestamps -> exactly equal composite scores) is broken by
+    // content ascending in BOTH stores — not by scan order / random id,
+    // which would order the group differently across the two
+    // independently-created stores (and only match lexicographic order
+    // with ~1/24 luck).
+    const groupOrderA = contentsA.filter((c) => TIE_GROUP_SORTED.includes(c));
+    const groupOrderB = contentsB.filter((c) => TIE_GROUP_SORTED.includes(c));
+    expect(groupOrderA).toEqual(TIE_GROUP_SORTED);
+    expect(groupOrderB).toEqual(TIE_GROUP_SORTED);
+  });
+
+  it('searchBothHybrid starts the global load while the local one is still out', async () => {
+    const [local, global] = sharingStores(storeA, storeB);
+    const events: string[] = [];
+    const searchLocal = local.store.sharing.searchEntries.bind(local.store.sharing);
+    const searchGlobal = global.store.sharing.searchEntries.bind(global.store.sharing);
+    // The local answer waits a turn of the event loop, so a global load that waits on it starts after local:end.
+    vi.spyOn(local.store.sharing, 'searchEntries').mockImplementation(async (...args) => {
+      events.push('local:start');
+      await new Promise((done) => setImmediate(done));
+      const found = await searchLocal(...args);
+      events.push('local:end');
+      return found;
+    });
+    vi.spyOn(global.store.sharing, 'searchEntries').mockImplementation(async (...args) => {
+      events.push('global:start');
+      return searchGlobal(...args);
+    });
+
+    const results = await searchBothHybrid(QUERY, local, global, {
+      tenantId: ALL_TENANTS,
+      embedderFor: resolveEmbeddingProvider,
+      budget: 100_000,
+      now: NOW,
+    });
+
+    expect(events).toEqual(['local:start', 'global:start', 'local:end']);
+    expect(results.length).toBeGreaterThan(0);
   });
 
   it('searchBothHybrid returns identical top-K content sequences across differently-named fresh stores', async () => {

@@ -1,7 +1,7 @@
 import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import type { StoreFiles } from '../../src/store/sqlite/runtime/open.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROTECTED_ROWS as protect } from '../../src/base/memory/memory-audit.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
@@ -41,10 +41,10 @@ const ids = (store: string) =>
     .map((entry) => entry.id)
     .sort();
 const repairQualityOnce = (files: StoreFiles, tenantId: string) => repairStoreOnce(files, tenantId, protect);
-function flag(store: string): string {
+function flag(store: string, key = 'quality_repair_gate'): string {
   const db = new DatabaseSync(join(store, 'hippo.db'));
   try {
-    return getMeta(db, 'quality_repair_gate');
+    return getMeta(db, key);
   } finally {
     db.close();
   }
@@ -64,6 +64,21 @@ describe('repairQualityOnce', () => {
     root = makeRoot('quality-once');
   });
 
+  it("sets aside certain defects on the first run only, and never a person's words", async () => {
+    const bad = seed(root, CUT);
+    const person = seed(root, CUT, { source: 'cli' });
+    const first = await repairQualityOnce(storeFilesOf(root), 'default');
+    expect(first?.appliedIds).toEqual([bad.id]);
+    expect(existsSync(first!.backup!)).toBe(true);
+    expect(ids(root)).toEqual([person.id]);
+    expect(flag(root)).toBe('2');
+    expect(flag(root, 'quality_repair_auto')).toBe('1');
+
+    const later = seed(root, CUT);
+    expect(await repairQualityOnce(storeFilesOf(root), 'default')).toBeNull();
+    expect(ids(root)).toEqual([person.id, later.id].sort());
+  });
+
   it('reads the tenant once per plan, and under its lock the apply reads only the rows it moves', async () => {
     seed(root, CUT);
     const tenantPage = /FROM memories WHERE \(1\) AND tenant_id = \? ORDER BY created/;
@@ -79,6 +94,37 @@ describe('repairQualityOnce', () => {
     expect(statements).toContain('BEGIN IMMEDIATE');
     expect(countMatching(locked, tenantPage)).toBe(0);
     expect(countMatching(locked, /FROM memories WHERE id IN \(SELECT value FROM json_each\(\?\)\)/)).toBeGreaterThan(0);
+  });
+
+  it('marks a clean store done without a backup', async () => {
+    seed(
+      root,
+      'Keep test schema setup outside production migrations because production applies every sorted migration.',
+    );
+    expect(await repairQualityOnce(storeFilesOf(root), 'default')).toMatchObject({ appliedIds: [], backup: null });
+    expect(existsSync(join(root, 'backups'))).toBe(false);
+    expect(flag(root)).toBe('2');
+    expect(flag(root, 'quality_repair_auto')).toBe('1');
+  });
+
+  it('runs once more on a store only an older gate marked, and keeps a pinned cut row', async () => {
+    const cut = seed(root, BOLD_CUT);
+    const pinned = seed(root, ASIDE_CUT, { pinned: true });
+    markOldGate(root);
+    expect(flag(root)).toBe('');
+
+    const again = await repairQualityOnce(storeFilesOf(root), 'default');
+    expect(again?.appliedIds).toEqual([cut.id]);
+    expect(again?.issues.find((issue) => issue.id === pinned.id)).toMatchObject({
+      disposition: 'protected',
+      protection: 'pinned',
+    });
+    expect(ids(root)).toEqual([pinned.id]);
+    expect(flag(root)).toBe('2');
+    expect(flag(root, 'quality_repair_auto')).toBe('1');
+
+    seed(root, BOLD_CUT);
+    expect(await repairQualityOnce(storeFilesOf(root), 'default')).toBeNull();
   });
 
   it('sets aside each unpinned cut row once on a store an older gate or no gate marked', async () => {

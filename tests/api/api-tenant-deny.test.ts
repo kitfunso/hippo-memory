@@ -28,6 +28,75 @@ describe('api tenant deny - rawArchive and forget', () => {
     home = makeRoot('tenant-deny');
   });
 
+  it('rawArchive refuses to archive a row that belongs to another tenant', async () => {
+    // Tenant A creates a kind='raw' memory.
+    const created = await remember(apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' }), {
+      content: 'raw-row-from-alpha tenant-deny canary',
+      kind: 'raw',
+    });
+
+    // Tenant B (bravo) tries to archive it. Should fail with not-found.
+    await expect(
+      rawArchive(
+        apiCtx(home, 'bravo', { subject: 'api_key:bravo-key', role: 'admin' }),
+        created.id,
+        'cross-tenant probe',
+      ),
+    ).rejects.toThrow(/memory not found/i);
+
+    // Original row must still exist with its kind intact.
+    const db = openHippoDb(home);
+    try {
+      const row = selectRow<{ tenant_id: string; kind: string }>(
+        db,
+        `SELECT tenant_id, kind FROM memories WHERE id = ?`,
+        created.id,
+      );
+      expect(row!.tenant_id).toBe('alpha');
+      expect(row!.kind).toBe('raw');
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+
+  it('forget refuses to delete a row that belongs to another tenant', async () => {
+    // Tenant A creates a kind='distilled' memory.
+    const created = await remember(apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' }), {
+      content: 'distilled-row-from-alpha tenant-deny canary',
+      kind: 'distilled',
+    });
+
+    // Tenant B tries to forget it.
+    await expect(
+      forget(apiCtx(home, 'bravo', { subject: 'api_key:bravo-key', role: 'admin' }), created.id),
+    ).rejects.toThrow(/memory not found/i);
+
+    // Original row must still exist.
+    const db = openHippoDb(home);
+    try {
+      const row = selectRow<{ tenant_id: string }>(db, `SELECT tenant_id FROM memories WHERE id = ?`, created.id);
+      expect(row!.tenant_id).toBe('alpha');
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+
+  it('forget still works for the owning tenant', async () => {
+    const created = await remember(apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' }), {
+      content: 'owning-tenant forget happy-path',
+    });
+    const result = await forget(apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' }), created.id);
+    expect(result.ok).toBe(true);
+
+    const db = openHippoDb(home);
+    try {
+      const row = selectRow<{ id?: string }>(db, `SELECT id FROM memories WHERE id = ?`, created.id);
+      expect(row).toBeUndefined();
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+
   it('denies cross-tenant rawArchive and forget across arbitrary distinct tenants without side effects', async () => {
     const OWNER = 'person-7';
     const GRANT = 'slack:private:C9';

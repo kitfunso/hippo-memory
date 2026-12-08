@@ -6,10 +6,11 @@ import { SKILL } from '../../src/domain/objects/skills.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { packVectors, vectorViewsOf } from '../../src/store/sqlite/runtime/vector-pack.js';
+import { WORKER_OPS } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { hashedVector } from '../_helpers/hashed-embedding-server.js';
 import { leftBehind, type MovedReadsSeed, seedMovedReads, VECTOR_IDENTITY } from '../_helpers/moved-reads-seed.js';
 import { FAKE_NOW, freshStore, SESSION, TENANT } from '../_helpers/recall-golden-seed.js';
-import { cleanups, mirrorFiles, onDb, patientStore, undoAll } from '../_helpers/store-worker-server.js';
+import { cleanups, holdWriteLock, mirrorFiles, onDb, patientStore, undoAll } from '../_helpers/store-worker-server.js';
 import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { rejectValue } from '../../src/domain/trust/reject-flow.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -27,6 +28,7 @@ import {
   type Served,
   shown,
 } from '../_helpers/local-group-reads.js';
+import { waitFor } from '../_helpers/wait-for.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 import { vectorCandidatesOutside } from '../../src/domain/search/vector.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -651,6 +653,17 @@ describe('a read the op table places on a reader thread', () => {
     await inProcess.close();
   });
 
+  it('has a row here for every method tagged read or pinned-read', () => {
+    const tagged = Object.entries(WORKER_OPS).flatMap(([group, places]) =>
+      Object.entries(places)
+        .filter(([, place]) => place === 'read' || place === 'pinned-read')
+        .map(([method]) => (group === 'base' ? method : `${group}.${method}`)),
+    );
+
+    // A row named `<method> <case>` is one more case of that method.
+    expect([...new Set(READS.map((row) => row.name.split(' ')[0]))].sort()).toEqual(tagged.sort());
+  });
+
   it.each(READS)('$name answers as the in-process store does', async ({ run, shows }) => {
     const answer = await run(onWorkers, seed);
 
@@ -703,6 +716,33 @@ describe('a read the op table places on a reader thread', () => {
       expect(await arm(onWorkers)).toEqual(here);
     });
     expect(found).toBeGreaterThan(0);
+  });
+
+  it('answers every one of them while a write waits for the write lock', async () => {
+    const root = copy();
+    const { store, sent } = patientStore(root);
+    cleanups.push(() => store.close());
+    await store.bumpRecallStats(1);
+    await Promise.all([store.readiness.ping(), store.readiness.ping()]);
+    const lock = holdWriteLock(root);
+    const blocked = store.bumpRecallStats(1);
+    await sent('base.bumpRecallStats', 2);
+
+    for (const { name, run } of READS) {
+      let answered = false;
+      const answer = run(store, seed);
+      const settle = (): void => {
+        answered = true;
+      };
+      void answer.then(settle, settle);
+      // A read sent to the writer thread waits behind the blocked write until the lock is let go, which is only below.
+      await waitFor(() => answered, {
+        what: `${name} to answer with the write lock held`,
+      });
+      await answer;
+    }
+    lock.release();
+    await blocked;
   });
 });
 

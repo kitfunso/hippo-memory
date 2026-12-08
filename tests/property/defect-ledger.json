@@ -1119,7 +1119,7 @@
         "CHANGELOG 1.38.10 Fixed: Several processes opening a store that does not exist yet crashed with `database is locked`."
       ],
       "state": "proved",
-      "test": "tests/db/db-cold-store-concurrency.server.test.ts",
+      "test": "tests/db/db-cold-store-concurrency.process.test.ts",
       "plant": "tests/property/plants/D-0103.patch"
     },
     {

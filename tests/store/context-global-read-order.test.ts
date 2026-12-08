@@ -7,7 +7,7 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { contextGet, type ContextOptions } from '../../src/api/index.js';
-import { createDeliveryRecorder } from '../../src/api/delivery/delivery-recorder.js';
+import { createDeliveryRecorder, type DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionDigestId, SESSION_DIGEST_TAG } from '../../src/base/session/session-digest-row.js';
 import { saveSessionHandoff } from '../_helpers/root-forms.js';
@@ -45,6 +45,19 @@ function writeConfig(root: string, json: string): void {
 
 function recallOff(root: string): void {
   writeConfig(root, '{"pinnedInject":{"promptRecall":false}}');
+}
+
+function promptRecallOn(root: string): void {
+  writeConfig(
+    root,
+    JSON.stringify({
+      pinnedInject: {
+        promptRecall: true,
+        promptRecallThreshold: 0.1,
+        promptRecallMinShared: 1,
+      },
+    }),
+  );
 }
 
 beforeEach(() => {
@@ -184,6 +197,95 @@ describe('a pinned-only context call with a transcript handoff', () => {
     expect(ids(result)).toContain(older.id);
     expect(ids(result)).not.toContain(digest.id);
     expect(counted.calls()).toBe(1);
+  });
+
+  it('offers a matching unpinned handoff digest to prompt recall, where eligibility rejects it, so the delivery rows match master', async () => {
+    promptRecallOn(local);
+    const globalRoot = path.join(tmpRoot, 'global');
+    const digest = seedHandoffDigest(globalRoot);
+    saveTranscriptHandoff(local);
+    const rec = createDeliveryRecorder({
+      now: evalNow(),
+      ledger: sqliteStore(local).ledger,
+      storeHash: 'aaaaaaaaaaaaaaaa',
+      writeStore: 'local',
+      tenantId: 'default',
+      stdinText: JSON.stringify({ session_id: 'now', hook_event_name: 'UserPromptSubmit' }),
+    });
+    const offeredPromptRecall: string[] = [];
+    const filteredIds: string[] = [];
+    const observer: DeliveryObserver = {
+      ...rec,
+      offer: (entries, isGlobal, pool) => {
+        if (pool === 'prompt-recall') offeredPromptRecall.push(...entries.map((entry) => entry.id));
+        rec.offer(entries, isGlobal, pool);
+      },
+      filtered: (id) => {
+        filteredIds.push(id);
+        rec.filtered(id);
+      },
+    };
+    const result = await contextGet(ctx, {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      currentSessionId: 'now',
+      ownHandoffOnly: true,
+      prompt: 'deploy review tag plan',
+      budget: 2000,
+      deliveryObserver: observer,
+    });
+
+    expect(ids(result)).not.toContain(digest.id);
+    expect({ offeredPromptRecall, filteredIds }).toEqual({ offeredPromptRecall: [digest.id], filteredIds: [] });
+    expect(rec.takeEvent()).toMatchObject({
+      consideredCount: 1,
+      filteredCount: 0,
+      rejectedCount: 1,
+      candidates: [
+        {
+          memoryId: digest.id,
+          sourceStore: 'global',
+          pool: 'prompt-recall',
+          stage: 'eligible',
+          outcome: 'rejected',
+          reason: 'scope',
+          rank: null,
+          score: null,
+          tokens: null,
+        },
+      ],
+    });
+  });
+});
+
+describe('global recall read order', () => {
+  it('starts the global recall read before the task sections finish loading, with the same rows', async () => {
+    promptRecallOn(local);
+    seed(path.join(tmpRoot, 'global'), 'the postgres migration script needs a rollback plan before deploy');
+    const opts: ContextOptions = {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      prompt: 'postgres migration rollback plan',
+    };
+    const plain = await contextGet(ctx, opts);
+    const events: string[] = [];
+    const baseWatched = withGlobalAmbient(ctx, (args) => {
+      events.push(args[1].recall === undefined ? 'global pins' : 'global recall');
+    });
+    const watched: FullContext = {
+      ...baseWatched,
+      store: {
+        ...ctx.store,
+        continuity: async (...args: Parameters<typeof ctx.store.continuity>) => {
+          await new Promise((settle) => setTimeout(settle, 30));
+          events.push('sections');
+          return ctx.store.continuity(...args);
+        },
+      },
+    };
+    const early = await contextGet(watched, opts);
+
+    expect({ events, ids: ids(early) }).toEqual({ events: ['global recall', 'sections'], ids: ids(plain) });
   });
 });
 

@@ -36,6 +36,55 @@ function apiHome() {
   return apiCtx(home);
 }
 
+describe('CJK remember then recall, through the api', () => {
+  it.each(CASES)(
+    '$lang: a query finds the memory holding its words, and only that one',
+    async ({ fact, other, query }) => {
+      const ctx = apiHome();
+      await remember(ctx, { content: fact });
+      await remember(ctx, { content: other });
+      const { results } = await retrieve(ctx, { query, window: { limit: 5 } });
+      expect(results.map((r) => r.content)).toEqual([fact]);
+    },
+  );
+
+  it('a mixed English and Chinese query finds rows holding either word, the row holding both first', async () => {
+    const ctx = apiHome();
+    const both = 'Postgres 连接池的大小必须设置为二十';
+    const english = 'Postgres vacuum runs every night';
+    const chinese = '连接池在部署后泄漏';
+    for (const content of [both, english, chinese, '部署前必须先运行迁移脚本']) await remember(ctx, { content });
+    const { results } = await retrieve(ctx, { query: 'postgres 连接池', window: { limit: 5 } });
+    expect(results[0]?.content).toBe(both);
+    expect(results.map((r) => r.content).sort()).toEqual([both, english, chinese].sort());
+  });
+});
+
+// The word splitter once cut every non-ASCII letter into a space, so these had no words at all.
+const OTHER_SCRIPTS = [
+  { script: 'Cyrillic', fact: 'сервер перезагружается ночью', other: 'база данных хранит заказы', query: 'сервер' },
+  {
+    script: 'Greek',
+    fact: 'ο διακομιστής επανεκκινείται τη νύχτα',
+    other: 'η βάση δεδομένων κρατά παραγγελίες',
+    query: 'διακομιστής',
+  },
+  { script: 'Arabic', fact: 'الخادم يعيد التشغيل كل ليلة', other: 'قاعدة البيانات تحفظ الطلبات', query: 'الخادم' },
+  { script: 'Hebrew', fact: 'השרת מופעל מחדש בלילה', other: 'מסד הנתונים שומר הזמנות', query: 'השרת' },
+  { script: 'Devanagari', fact: 'सर्वर हर रात फिर से चालू होता है', other: 'डेटाबेस ऑर्डर सहेजता है', query: 'सर्वर' },
+  { script: 'accented Latin', fact: 'the café opens at nine', other: 'the cafeteria closes at noon', query: 'café' },
+];
+
+describe('other scripts, through the api', () => {
+  it.each(OTHER_SCRIPTS)('$script: one word finds the memory holding it, and only that one', async (c) => {
+    const ctx = apiHome();
+    await remember(ctx, { content: c.fact });
+    await remember(ctx, { content: c.other });
+    const { results } = await retrieve(ctx, { query: c.query, window: { limit: 5 } });
+    expect(results.map((r) => r.content)).toEqual([c.fact]);
+  });
+});
+
 const SCRIPT_WORDS: readonly { readonly join: string; readonly words: readonly string[] }[] = [
   { join: ' ', words: ['сервер', 'база', 'данных', 'ночью', 'заказы'] },
   { join: ' ', words: ['διακομιστής', 'νύχτα', 'βάση', 'δεδομένων', 'παραγγελίες'] },
@@ -92,6 +141,20 @@ describe('CJK remember then recall, through the CLI', () => {
     const out = await hippo(home, 'recall', query);
     expect(out).toContain(fact);
     expect(out).not.toContain(other);
+  });
+});
+
+describe('a one-letter CJK query, through the CLI', () => {
+  it('finds the memory holding the letter inside a longer word', async () => {
+    const home = makeRoot('cjk-cli-one', { init: false });
+    vi.stubEnv('HIPPO_HOME', join(home, 'global-hippo'));
+    vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+    await hippo(home, 'init', '--no-hooks', '--no-schedule', '--no-learn');
+    await hippo(home, 'remember', '연결 풀은 이십으로 설정한다');
+    await hippo(home, 'remember', '배포 전에 스크립트를 실행한다');
+    const out = await hippo(home, 'recall', '풀');
+    expect(out).toContain('연결 풀은 이십으로 설정한다');
+    expect(out).not.toContain('배포 전에 스크립트를 실행한다');
   });
 });
 

@@ -912,7 +912,7 @@
     "id": "D-0103",
     "patch": "tests/property/plants/D-0103.patch",
     "files": ["src/db/connect.ts"],
-    "owner": "tests/db/db-cold-store-concurrency.server.test.ts",
+    "owner": "tests/db/db-cold-store-concurrency.process.test.ts",
     "assertion": "waits out any lock another connection holds on a store that does not exist yet and reaches the current schema",
     "failure": "expected 'failed on the held lock' to be 'opened at the current schema'",
     "build": "dist"

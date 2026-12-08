@@ -65,4 +65,15 @@ describe('ranking properties', () => {
       expect(order([...first].reverse())).toEqual(order(first));
     });
   });
+
+  it("raising one candidate's score never moves it down the ranking", async () => {
+    const raise = both(ARRIVALS, both(int(0, 11), pick([1e-9, 0.2, 0.5, 2])));
+    await forAll(0x4a15e, 500, raise, ([arrivals, [slot, by]]) => {
+      const before = arrivals.map((a) => a.scored);
+      if (before.length === 0) return;
+      const chosen = before[slot % before.length]!;
+      const after = before.map((c) => (c === chosen ? { ...c, score: c.score + by } : c));
+      expect(ranked(after).indexOf(chosen.entry.id)).toBeLessThanOrEqual(ranked(before).indexOf(chosen.entry.id));
+    });
+  });
 });

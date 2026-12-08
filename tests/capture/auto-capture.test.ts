@@ -10,9 +10,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
 import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
@@ -44,6 +46,14 @@ function run(args: string[], cwd: string, env: NodeJS.ProcessEnv, input?: string
 }
 
 describe('transcript mining', () => {
+  it('keeps a comma-split decision as one whole sentence', () => {
+    expect(
+      extractFromTexts(['Decision: we use pnpm, never npm, because the lockfile is pnpm-lock.yaml.']).map(
+        (i) => i.content,
+      ),
+    ).toEqual(['we use pnpm, never npm, because the lockfile is pnpm-lock.yaml']);
+  });
+
   it('SessionEnd capture scrubs a token from a VS Code prompt before it becomes a memory', async () => {
     const { dir, env } = scratch();
     const token = 'ghp_' + 'a'.repeat(36);
@@ -252,6 +262,34 @@ describe('transcript mining', () => {
       removeDir(dir);
     }
   });
+
+  it('with no store anywhere, the compaction hooks create nothing', async () => {
+    const { dir, env } = scratch();
+    try {
+      const transcript = path.join(dir, 't.jsonl');
+      fs.writeFileSync(
+        transcript,
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'Fix the flaky login test.' } }) + '\n',
+      );
+      expect(
+        (
+          await run(
+            ['pre-compact', '--log-file', path.join(dir, 'logs', 'pc.log')],
+            dir,
+            env,
+            JSON.stringify({ session_id: 's1', transcript_path: transcript, cwd: dir }),
+          )
+        ).status,
+      ).toBe(0);
+      expect(
+        (await run(['compact-resume'], dir, env, JSON.stringify({ session_id: 's1', source: 'compact' }))).status,
+      ).toBe(0);
+      expect(fs.existsSync(path.join(dir, '.hippo'))).toBe(false);
+      expect(fs.existsSync(path.join(dir, 'global'))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('failed-tool capture', () => {
@@ -295,6 +333,61 @@ describe('failed-tool capture', () => {
       text: "Bash: Exit code 1 Error: Cannot find module 'express'",
       detail: "Bash npm test: Exit code 1 Error: Cannot find module 'express'",
     });
+  });
+
+  it('reads a command past any leading cd, and tells OS permission errors from declines', () => {
+    const bash = (command: string, error: string) =>
+      lessonFromFailure({ tool_name: 'Bash', tool_input: { command }, error });
+    const broke = 'Exit code 1 Error: Cannot find module express';
+    expect(bash('cd /repo && npm test', broke)).toMatchObject({ detail: `Bash npm test: ${broke}` });
+    expect(bash('cd /repo; cd sub && npm run build', broke)).toMatchObject({ detail: `Bash npm run: ${broke}` });
+    expect(bash('cd /missing', 'cd: /missing: No such file or directory')).toEqual({
+      text: 'Bash: cd: /missing: No such file or directory',
+      detail: 'Bash cd /missing: cd: /missing: No such file or directory',
+    });
+    expect(bash('cd /repo && grep -r TODO src', 'Exit code 1 (no output)')).toMatchObject({
+      skip: 'skipped-routine',
+      rule: 'quiet-exit',
+    });
+    expect(bash('git push', 'git@github.com: Permission denied (publickey).')).toMatchObject({
+      skip: 'skipped-routine',
+      rule: 'os-permission',
+    });
+    expect(
+      lessonFromFailure({ tool_name: 'Read', error: "EACCES: permission denied, open '/srv/app/config.json'" }),
+    ).toMatchObject({ rule: 'os-permission' });
+    expect(lessonFromFailure({ tool_name: 'Bash', error: 'Permission to use Bash has been denied.' })).toMatchObject({
+      rule: 'declined',
+    });
+  });
+
+  it('stores an unverified error memory once, however often it repeats, and embeds it once', async () => {
+    const { dir } = scratch();
+    try {
+      initTestStore(dir);
+      const payload = {
+        tool_name: 'Bash',
+        tool_input: { command: 'npm run build' },
+        error: 'Exit code 2\nsrc/a.ts(12,3): error TS2304: Cannot find name foo',
+      };
+      const embedded: string[] = [];
+      const target = { ...failureTarget(dir), embed: (entry: { id: string }) => embedded.push(entry.id) };
+      expect(await captureToolFailure(target, payload)).toBe('stored');
+      expect(
+        await captureToolFailure(target, {
+          ...payload,
+          error: 'Exit code 2\nsrc/a.ts(40,9): error TS2304: Cannot find name foo',
+        }),
+      ).toBe('duplicate');
+      const rows = loadAllEntries(dir, 'default');
+      expect(rows).toHaveLength(1);
+      expect(embedded).toEqual([rows[0]!.id]);
+      expect(rows[0]!.tags).toEqual(expect.arrayContaining(['error', 'auto-captured']));
+      expect(rows[0]!.confidence).toBe('observed');
+      expect(failureSignature('line 12 at 0xdeadbeef')).toBe(failureSignature('line 40 at 0x1234567'));
+    } finally {
+      removeDir(dir);
+    }
   });
 
   it('hands each lesson it stores to the embedder once, and never a repeat', async () => {
@@ -368,6 +461,38 @@ describe('both install routes wire compaction and failed-tool capture', () => {
   });
   afterEach(() => {
     removeDir(dir);
+  });
+
+  it('hippo hook install adds PreCompact and PostToolUseFailure, idempotently', () => {
+    const first = installJsonHooks('claude-code');
+    expect(first.installedPreCompact).toBe(true);
+    expect(first.installedCaptureError).toBe(true);
+    expect(first.installedPostCompact).toBe(true);
+    expect(installJsonHooks('claude-code').installedCaptureError).toBe(false);
+    const settings = fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8');
+    expect(settings).toContain('hippo pre-compact');
+    expect(settings).toContain('hippo capture-error');
+    expect(settings).toContain('hippo post-compact');
+  });
+
+  it('hippo hook install adds the note-written hook once, filtered to memory notes', () => {
+    const userGroup = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo user-post' }] };
+    const settingsPath = path.join(dir, '.claude', 'settings.json');
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, JSON.stringify({ hooks: { PostToolUse: [userGroup] } }));
+
+    expect(installJsonHooks('claude-code').installedNoteWritten).toBe(true);
+    expect(installJsonHooks('claude-code').installedNoteWritten).toBe(false);
+
+    const groups = JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PostToolUse;
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toEqual(userGroup);
+    expect(groups[1].matcher).toBe('Edit|Write|MultiEdit');
+    const command = `hippo note-written --log-file "${path.join(dir, '.hippo', 'logs', 'note-written.log')}"`;
+    expect(groups[1].hooks).toEqual([
+      { type: 'command', command, timeout: 10, if: 'Write(//**/projects/*/memory/*.md)' },
+      { type: 'command', command, timeout: 10, if: 'Edit(//**/projects/*/memory/*.md)' },
+    ]);
   });
 
   it('re-running hippo init adds hooks a newer hippo introduced even when CLAUDE.md already has the block', async () => {

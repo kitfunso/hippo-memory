@@ -3,7 +3,8 @@ import type { FullContext } from './api-ctx.js';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { vi } from 'vitest';
 import { adminActor } from '../../src/api/index.js';
 import { claudeFolderName } from '../../src/domain/agent-memories/claude-code.js';
@@ -21,6 +22,7 @@ import type { AuditOp } from '../../src/base/records/audit-ops.js';
 import { initTestStore } from './store-template.js';
 import { removeDir } from './remove-dir.js';
 import { REAL_IO } from './real-io.js';
+import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
 export interface World {
   readonly dir: string;
@@ -66,12 +68,30 @@ export function note(dir: string, file: string, body: string, yaml = 'type: feed
 export const projectNotes = (w: World, project = w.project): string =>
   join(w.home, '.claude', 'projects', claudeFolderName(project), 'memory');
 
+/** Claude Code's user folder is whatever `autoMemoryDirectory` in its user settings names. */
+export function userNotes(w: World): string {
+  const dir = join(w.home, 'automem');
+  mkdirSync(join(w.home, '.claude'), { recursive: true });
+  writeFileSync(join(w.home, '.claude', 'settings.json'), JSON.stringify({ autoMemoryDirectory: dir }), 'utf8');
+  return dir;
+}
+
 /** A Codex memory summary; the lines follow its `## User Profile` heading. */
 export function codexSummary(w: World, ...lines: string[]): string {
   const file = join(w.home, '.codex', 'memories', 'memory_summary.md');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, ['v1', '', '## User Profile', '', ...lines, ''].join('\n'), 'utf8');
   return file;
+}
+
+/** A store config naming its agent memory tools (null is every tool), with embeddings off. */
+export function writeConfig(root: string, tools: readonly string[] | null): void {
+  mkdirSync(root, PRIVATE_DIR);
+  writeFileSync(
+    join(root, 'config.json'),
+    JSON.stringify({ agentMemories: { tools }, embeddings: { enabled: false } }),
+    'utf8',
+  );
 }
 
 export const agentRows = (root: string): MemoryEntry[] =>
@@ -99,6 +119,12 @@ export const dormantRows = (root: string): DormantMemory[] =>
 export const auditCount = (root: string, op: AuditOp): number =>
   withDb(root, (db) => listAuditEvents(db, { tenantId: 'default', op, limit: 10000 }).length);
 
+export function auditTotal(root: string): number {
+  // SAFETY: the SELECT names one aliased COUNT column.
+  const row = withDb(root, (db) => db.prepare('SELECT COUNT(*) AS n FROM audit_log').get()) as { n: number };
+  return Number(row.n);
+}
+
 export const toolTally = (report: ImportReport, tool: ToolId): Tally =>
   report.tools.find((t) => t.tool === tool)?.tally ?? emptyTally();
 
@@ -113,3 +139,7 @@ export function expectedContainer(dir: string, scope: 'p' | 'u'): string {
   const real = realpathSync.native(dir).replace(/\\/g, '/');
   return `${scope}-${sha(process.platform === 'win32' ? real.toLowerCase() : real).slice(0, 12)}`;
 }
+
+const REPO = resolve(import.meta.dirname, '..', '..');
+
+export const distUrl = (rel: string): string => pathToFileURL(join(REPO, 'dist', rel)).href;

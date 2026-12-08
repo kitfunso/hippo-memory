@@ -4,7 +4,10 @@ import { EMBEDDING_MODEL_META_KEY, upsertVectors } from '../../src/db/vector-sto
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
 import { createMemory } from './default-half-life-memory.js';
 
-interface VectorRowSeed {
+/** Vectors the nearest-vector scan reads a statement. */
+export const SCAN_PAGE_ROWS = 1024;
+
+export interface VectorRowSeed {
   readonly id: string;
   readonly tenantId: string;
   readonly scope?: string;
@@ -12,7 +15,7 @@ interface VectorRowSeed {
 }
 
 /** mulberry32: the same seed gives the same numbers on every runner. */
-function seededRandom(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;

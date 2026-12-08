@@ -10,6 +10,31 @@ beforeEach(() => {
   home = makeRoot('key-defaults');
 });
 
+describe('store createApiKey defaults', () => {
+  it('mints a member key that expires, matching the API layer', () => {
+    const db = openHippoDb(home);
+    try {
+      const { keyId } = createApiKey(db, { tenantId: 'default' });
+      const rec = readApiKeyRecord(db, keyId)!;
+      expect(rec.role).toBe('member');
+      const days = (Date.parse(rec.expiresAt!) - Date.now()) / 86_400_000;
+      expect(Math.round(days)).toBe(DEFAULT_KEY_TTL_DAYS);
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+
+  it('still mints an admin key when asked', () => {
+    const db = openHippoDb(home);
+    try {
+      const { keyId } = createApiKey(db, { tenantId: 'default', role: 'admin' });
+      expect(readApiKeyRecord(db, keyId)!.role).toBe('admin');
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+});
+
 describe('a key the store mints from any options', () => {
   it('is a member key unless asked for admin, and expires when asked or after the default days', async () => {
     const roles = oneOf([just(undefined), pick(['admin', 'member'] as const)]);

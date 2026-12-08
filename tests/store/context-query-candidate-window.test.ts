@@ -2,6 +2,7 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../src/base/rank/search-types.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -11,6 +12,7 @@ import { contextGet, adminActor } from '../../src/api/index.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../src/api/context/context.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { recordStatementsAsync, countMatching } from '../_helpers/count-statements.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
@@ -96,6 +98,16 @@ afterAll(() => {
 });
 
 describe('contextGet with a query reads the FTS candidate window', () => {
+  it('ranks at most the window from a local store of many windows', async () => {
+    vi.stubEnv('HIPPO_HOME', join(local, 'no-global'));
+    const counter = admitCounter();
+    const result = await contextGet(ctxNow(), { q: QUERY, currentProject: '', deliveryObserver: counter.obs });
+
+    expectBudgetFilled(result.entries.length);
+    expect(counter.calls()).toBe(DEFAULT_SEARCH_CANDIDATE_LIMIT);
+    for (const r of result.entries) expect(counter.seen.has(r.entry.id)).toBe(true);
+  });
+
   it('ranks at most one window per store when the global store exists', async () => {
     vi.stubEnv('HIPPO_HOME', global);
     const counter = admitCounter();
@@ -106,9 +118,58 @@ describe('contextGet with a query reads the FTS candidate window', () => {
     expect(counter.calls()).toBe(2 * DEFAULT_SEARCH_CANDIDATE_LIMIT);
     for (const r of result.entries) expect(counter.seen.has(r.entry.id)).toBe(true);
   });
+
+  it('books the local window before the global one when the global store answers first', async () => {
+    vi.stubEnv('HIPPO_HOME', global);
+    const counter = admitCounter();
+    const ctx = ctxNow();
+    const slowLocal = {
+      ...ctx.store,
+      searchRecallEntries: async (...args: Parameters<typeof ctx.store.searchRecallEntries>) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return ctx.store.searchRecallEntries(...args);
+      },
+    };
+    await contextGet({ ...ctx, store: slowLocal }, { q: QUERY, currentProject: '', deliveryObserver: counter.obs });
+
+    const firstGlobal = counter.stores.indexOf('global');
+    expect([firstGlobal, counter.stores.lastIndexOf('local')]).toEqual([
+      DEFAULT_SEARCH_CANDIDATE_LIMIT,
+      DEFAULT_SEARCH_CANDIDATE_LIMIT - 1,
+    ]);
+  });
+
+  it("keeps other projects out of the window, so they cannot crowd out this project's rows", async () => {
+    vi.stubEnv('HIPPO_HOME', join(local, 'no-global'));
+    const counter = admitCounter();
+    const result = await contextGet(ctxNow(), {
+      q: QUERY,
+      currentProject: 'proj',
+      budget: 5000,
+      deliveryObserver: counter.obs,
+    });
+
+    expect(result.entries).toHaveLength(OWN_ROWS);
+    expect(result.entries.every((r) => r.entry.originProject === 'proj')).toBe(true);
+    expect(counter.calls()).toBe(OWN_ROWS);
+  });
 });
 
 describe('contextGet with a query labels each result local or global', () => {
+  const INDEX_READ = 'SELECT id, created, last_retrieved, strength, layer, tags_json, pinned FROM memories';
+
+  it('reads no index of the local store to do it', async () => {
+    vi.stubEnv('HIPPO_HOME', global);
+    const { result, statements, rowsRead } = await recordStatementsAsync(() =>
+      contextGet(ctxNow(), { q: QUERY, currentProject: '' }),
+    );
+
+    expectBudgetFilled(result.entries.length);
+    expect(countMatching(statements, INDEX_READ)).toBe(0);
+    // Two windows and their neighbours read far fewer rows than the local store alone holds.
+    expect(rowsRead).toBeLessThan(ROWS);
+  });
+
   it('labels a global hit local when sync left a copy outside the local window, and global when it did not', async () => {
     const small = makeRoot('ctx-window-small-global');
     try {

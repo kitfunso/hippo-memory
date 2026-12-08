@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { log } from '../../src/base/util/log.js';
@@ -132,6 +132,30 @@ describe('hippo import embedding backfill', () => {
       await embeddings.close();
     }
   }
+
+  // The command's store runtime closes as the command returns, so the backfill must settle by then.
+  it('embeds the imported rows before the command returns', async () => {
+    const { stdout, warnings } = await importWithEmbeddings(200);
+    expect(stdout).toMatch(/Imported: +2/);
+    expect(warnings).toEqual([]);
+    expect(Object.keys(loadEmbeddingIndex(hippoRoot))).toHaveLength(2);
+  });
+
+  it('reports a backfill the embedding server fails before the command returns', async () => {
+    const { stdout, warnings } = await importWithEmbeddings(500);
+    expect(stdout).toMatch(/Imported: +2/);
+    expect(contents()).toHaveLength(2);
+    expect(warnings).toEqual([
+      expect.stringMatching(/^import: embedding backfill failed \(.+\); 2 rows have no vector; run 'hippo embed'/),
+    ]);
+  });
+
+  it('embeds the rows a vault import writes before the command returns', async () => {
+    const { stdout, warnings } = await importWithEmbeddings(200, VAULT);
+    expect(stdout).toMatch(/Imported: +2/);
+    expect(warnings).toEqual([]);
+    expect(Object.keys(loadEmbeddingIndex(hippoRoot))).toHaveLength(2);
+  });
 
   it('reports a vault backfill the embedding server fails before the command returns', async () => {
     const { stdout, warnings } = await importWithEmbeddings(500, VAULT);

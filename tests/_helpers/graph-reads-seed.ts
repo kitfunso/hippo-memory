@@ -15,12 +15,12 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const TEAM_SCOPE = null;
 export const HELD_SCOPE = 'slack:private:Csecret';
-const ALICE_SCOPE = 'personal:private:alice';
-const SOLO_TENANT = 'solo';
+export const ALICE_SCOPE = 'personal:private:alice';
+export const SOLO_TENANT = 'solo';
 export const BULK_TENANT = 'bulk';
 /** One over a batch of 400 plus a few, so a walk from the name crosses a batch boundary. */
 export const MANY = 405;
-const seededAt = (second: number): string => `2020-03-01T00:00:${String(second).padStart(2, '0')}.000Z`;
+export const seededAt = (second: number): string => `2020-03-01T00:00:${String(second).padStart(2, '0')}.000Z`;
 
 type InTenantA =
   | 'hub'

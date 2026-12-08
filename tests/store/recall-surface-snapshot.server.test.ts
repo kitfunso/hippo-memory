@@ -1,6 +1,6 @@
 // The whole reply of each recall surface (HTTP GET /v1/memories JSON, MCP hippo_recall text, CLI `hippo recall --json`)
 // and every row the recall writes, over one seeded store with vectors, pinned byte for byte: a ranking change on any
-// surface moves this snapshot, and docs/recall-surface-differences.md names the differences between surfaces.
+// surface moves this snapshot, while recall-surface-differences.server.test.ts names which difference it touched.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
