@@ -1,0 +1,16 @@
+diff --git a/src/store/sqlite/vectors/embedding-index.ts b/src/store/sqlite/vectors/embedding-index.ts
+index b97a8557f..f26d68697 100644
+--- a/src/store/sqlite/vectors/embedding-index.ts
++++ b/src/store/sqlite/vectors/embedding-index.ts
+@@ -76,10 +76,7 @@ function rebuildSteps(
+   hippoRoot: string,
+ ): Pick<Steps, 'lock' | 'begin' | 'stage' | 'commit' | 'close'> {
+   return {
+-    lock: (session) => {
+-      session.lock ??= tryEmbedLock(hippoRoot);
+-      return session.lock !== null;
+-    },
++    lock: () => true,
+     begin: (session) => {
+       if (session.rebuild !== null) {
+         throw new Error('a vector rebuild is already open on this session');
