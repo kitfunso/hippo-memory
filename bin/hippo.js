@@ -18,7 +18,11 @@ if (await answersVersionAlone()) {
   if (!/^\d+\.\d+\.\d+/.test(manifest.version)) throw new Error('package.json has no version');
   console.log(manifest.version);
 } else {
-  const { runCli } = await import('../dist/bundle/cli.js');
+  const { runCli } = await import('../dist/bundle/cli.js').catch((err) => {
+    if (err?.code !== 'ERR_MODULE_NOT_FOUND' || !/dist[\\/]bundle[\\/]/.test(String(err.message))) throw err;
+    console.error('hippo: the build in dist/bundle is missing or partial. Run npm run build.');
+    process.exit(1);
+  });
 
   runCli();
 }
