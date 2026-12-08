@@ -26,8 +26,14 @@ import {
   startRawPrompt,
 } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
-import { orderRoute, routeOrder, stalledLedgerRead, startedReadAtDeadline } from '../_helpers/hook-route-orders.js';
+import { heldPosts, jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
+import {
+  orderRoute,
+  routeOrder,
+  stalledLedgerRead,
+  stalledLedgerReadAtDeadline,
+  startedReadAtDeadline,
+} from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
   cleanups,
@@ -59,14 +65,14 @@ function turnOf(root: string, sessionTurns: SerialQueues<string>): ClaudeHookTur
   };
 }
 
-function onWorkersWithBudgetedLedger(root: string): Context {
+function onWorkersWithBudgetedLedger(root: string, runtime: StoreRuntime): Context {
   const { store } = patientStore(root);
   cleanups.push(() => store.close());
   const ctx = apiCtx(root);
   const { reach } = ctx;
   if (reach?.ledger === undefined) throw new Error('the store has no ledger');
   const reads = (budget: AbortSignal) => ledgerForRequest(store, { signal: budget });
-  const ledger = budgetedLedger({ books: store.ledger, reads }, new StoreRuntime(), false);
+  const ledger = budgetedLedger({ books: store.ledger, reads }, runtime, false);
   return { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
 }
 
@@ -90,12 +96,14 @@ describe('a hook turn whose early ledger lookup ran out of time', () => {
     expect(await claudeHookTurn(first, turnOf(root, sessionTurns))).toContain(PIN);
     await first.store.close();
 
-    const ctx = onWorkersWithBudgetedLedger(root);
+    const runtime = new StoreRuntime();
+    const ctx = onWorkersWithBudgetedLedger(root, runtime);
     const held = holdWholeFile(root);
     const second = claudeHookTurn(ctx, turnOf(root, sessionTurns));
     setTimeout(held.release, PAST_LEDGER_BUDGET_MS);
 
     expect(await second).not.toContain(PIN);
+    await runtime.settle();
     expect(hookEvents(root)).toEqual(['inject', 'skip']);
   });
 });
@@ -109,6 +117,8 @@ const RECALL_BUDGET_MS = 20_000;
 const HELD_READ_DEADLINE_MS = 2_000;
 const SERVER_HELD_READ_DEADLINE_MS = SERVER_DB_WAIT_MS - 50;
 const SHORTER_THAN_LEDGER_BUDGET_MS = 100;
+const LEDGER_STOPPED_AT_BUDGET = 'prompt hook ledger read stopped: it ran past its budget';
+const READ_LATE = 'the store did not answer the read';
 const WORKER_STOPPED_LEDGER_READ = "read worker stopped 'ledger.lastSent' because its caller aborted it";
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 const PILOT_ON = { ...RECALL_ON, pilot: { holdoutRateBp: 1 } };
@@ -537,6 +547,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
 
     const stderr = captureStderr();
     const countsBefore = await hookHealth(server);
+    const unstarted = heldPosts((job) => job.op === 'base.continuity');
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
     try {
       const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
@@ -548,6 +559,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       });
     } finally {
       vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+      unstarted.release();
       release();
     }
     const lateOps = (): string[] =>
@@ -629,23 +641,11 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
 
   it('stops a stalled ledger read at its budget while the store is held, so the default dedupe path answers 504 deadline_exceeded', async () => {
     vi.stubEnv('HIPPO_LOG', 'info');
-    const { postPrompt, release } = await promptRoute('hook-route-r71');
+    const route = await promptRoute('hook-route-r71');
     const stderr = captureStderr();
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
-    try {
-      const res = await postPrompt('s-route-r71');
-      expect(res.status).toBe(504);
-      expect(await res.json()).toMatchObject({
-        error: expect.stringContaining('the store did not answer the read'),
-        code: 'deadline_exceeded',
-      });
-      expect(
-        stderr.filter((line) => line.includes('prompt hook ledger read stopped: it ran past its budget')),
-      ).toHaveLength(1);
-    } finally {
-      vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-      release();
-    }
+    const { body } = await stalledLedgerReadAtDeadline(route, 's-route-r71', 'base.continuity');
+    expect(JSON.parse(body)).toMatchObject({ error: expect.stringContaining(READ_LATE), code: 'deadline_exceeded' });
+    expect(stderr.filter((line) => line.includes(LEDGER_STOPPED_AT_BUDGET))).toHaveLength(1);
   });
 
   it('stops a stalled ledger read at its budget while the store is held, and answers without it once the store is free', async () => {
@@ -662,7 +662,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         what: 'the store worker stopped the stalled ledger read at its budget while the store stayed held',
         timeoutMs: 3_000,
       });
-      route.release();
+      stalled.freeStore();
       const reply = await stalled.answered;
       expect(reply.status, reply.body).toBe(200);
       expect(reply.body).toContain(RECALL_PIN);
@@ -671,7 +671,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
       await stalled.restore();
     }
     expect(ownLines(WORKER_STOPPED_LEDGER_READ)).toHaveLength(1);
-    expect(ownLines('prompt hook ledger read stopped: it ran past its budget')).toHaveLength(1);
+    expect(ownLines(LEDGER_STOPPED_AT_BUDGET)).toHaveLength(1);
   });
 
   it.each([
