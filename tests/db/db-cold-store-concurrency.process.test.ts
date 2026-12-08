@@ -11,12 +11,16 @@ import { Worker } from 'node:worker_threads';
 import {
   closeHippoDb,
   getCurrentSchemaVersion,
+  getHippoDbPath,
   getSchemaVersion,
   isSqliteBusy,
   openHippoDb,
 } from '../../src/db/index.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { hippoOut } from '../_helpers/spawn-hippo.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
 
 let root: string;
@@ -148,5 +152,28 @@ describe('openHippoDb on a cold store another opener holds', () => {
       mkdirSync(dir);
       expect(await openWhileHeld(dir, begin, holdMs)).toBe('opened at the current schema');
     });
+  });
+});
+
+describe('a schema 64 store opened through bin/hippo.js', () => {
+  it('reaches the current schema through the bundled migration chain', () => {
+    root = makeRoot('cold-bundle');
+    const old = new DatabaseSync(getHippoDbPath(root));
+    try {
+      old.prepare("UPDATE meta SET value = '64' WHERE key = 'schema_version'").run();
+      old.exec('PRAGMA user_version = 64');
+    } finally {
+      old.close();
+    }
+    const env = { ...process.env, HIPPO_HOME: root, HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+    hippoOut(['remember', 'cold store through bin', '--global'], { cwd: root, env });
+    const migrated = new DatabaseSync(getHippoDbPath(root));
+    try {
+      expect(migrated.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({
+        value: String(getCurrentSchemaVersion()),
+      });
+    } finally {
+      migrated.close();
+    }
   });
 });

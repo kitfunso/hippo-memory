@@ -115,6 +115,48 @@ describe('embeddings.json import at schema v52', () => {
     expect(loadEmbeddingIndex(root)).toEqual({ [a.id]: [0, 1] });
     expect(backups()).toHaveLength(1);
   });
+
+  it('keeps a broken file aside whole, marks the index for a rebuild and keeps every stored vector', async () => {
+    const nonIndexes = ['[1, 2]', '"vectors"', '7', 'null', 'true', '{"mem_x": [1, "y"]'];
+    const gen = both(
+      arr(int(1, 9), 2, 4),
+      both(
+        int(0, 40),
+        map(int(0, nonIndexes.length - 1), (i) => nonIndexes[i]),
+      ),
+    );
+    await forAll(0x7707, 2, gen, async ([vector, [cut, nonIndex]]) => {
+      const seen = [];
+      const expected = [];
+      for (const kind of ['cut', 'not an index'] as const) {
+        root = makeRoot('vec-corrupt');
+        const a = createMemory('alpha note', { tenantId: 'default', baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
+        writeEntry(root, a);
+        saveEmbeddingIndex(root, { [a.id]: vector });
+        const whole = JSON.stringify({ [a.id]: vector });
+        const broken = kind === 'cut' ? whole.slice(0, Math.min(cut, whole.length - 1)) : nonIndex;
+        fs.writeFileSync(path.join(root, 'embeddings.json'), broken, 'utf8');
+
+        const vectors = loadEmbeddingIndex(root);
+        const aside = fs.readdirSync(root).filter((f) => f.startsWith('embeddings.json'));
+        seen.push({
+          kind,
+          vectors,
+          aside: aside.map((f) => f.replace(/\.corrupt-.*$/, '.corrupt-*')),
+          bytes: aside.map((f) => fs.readFileSync(path.join(root, f), 'utf8')),
+          model: withDb((db) => getMeta(db, 'embedding_model')),
+        });
+        expected.push({
+          kind,
+          vectors: { [a.id]: vector },
+          aside: ['embeddings.json.corrupt-*'],
+          bytes: [broken],
+          model: 'quarantined-corrupt-index',
+        });
+      }
+      expect(seen).toEqual(expected);
+    });
+  });
 });
 
 describe('memory_vectors upkeep', () => {
