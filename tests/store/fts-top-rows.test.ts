@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { sleepWholeStore } from '../../src/api/index.js';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { FILTERS, prompts, store } from '../_helpers/fts-phrase-fixture.js';
-import { recallAgainstToday, seedRows, type SeededRow } from '../_helpers/fts-recall.js';
+import { byLength, recallAgainstToday, seedRows, type SeededRow } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 interface Answered {
   top: number;
@@ -56,5 +59,43 @@ describe('FTS top rows', () => {
       for (const limit of [3, 5]) expectTodaysIds(db, ['zeta'], limit, answered);
     });
     expect(answered.fallback).toBeGreaterThan(0);
+  });
+
+  it('read 3 x limit rows when 1.5 x limit cannot prove the answer, and start there next time', () => {
+    const filtered = byLength('kappa', 20).map((row, i) => ({
+      ...row,
+      tenant: i < 4 || i === 5 ? 'other' : 'default',
+    }));
+    const tied = Array.from({ length: 8 }, (_, i) => ({ content: `kappa tied ${i}` }));
+    for (const rows of [filtered, tied]) {
+      onStore(rows, (db) => {
+        const runs = [0, 1].map(() => recallAgainstToday(db, ['kappa'], 4));
+        for (const run of runs) expect(run.ids).toEqual(run.expected);
+        expect(runs.map((run) => [run.topRuns, run.fellBack])).toEqual([
+          [2, false],
+          [1, false],
+        ]);
+      });
+    }
+  });
+});
+
+describe('sleep', () => {
+  const { writeEntry, apiCtx, sessionDb } = sessionPerTest();
+
+  it('merges the search index into one b-tree, and recall still answers as the full ranking', async () => {
+    const home = makeRoot('fts-merge-sleep');
+    for (const content of ['kappa alpha', 'kappa beta', 'lambda kappa gamma']) writeEntry(home, createMemory(content));
+    const db = sessionDb(home);
+    const segments = (): number => {
+      // SAFETY: count() answers one row.
+      const row = db.prepare('SELECT count(DISTINCT segid) AS n FROM memories_fts_idx').get() as { n: number };
+      return row.n;
+    };
+    expect(segments()).toBeGreaterThan(1);
+    await sleepWholeStore(apiCtx(home, 'default', { subject: 'test', role: 'admin' }), { noShare: true });
+    expect(segments()).toBe(1);
+    const run = recallAgainstToday(db, ['kappa'], 2);
+    expect(run.ids).toEqual(run.expected);
   });
 });
