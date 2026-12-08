@@ -783,6 +783,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0006",
+    "patch": "tests/property/plants/DI-0006.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "a dry run counts a faded row with a live twin once, as the real sleep does",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0100",
     "patch": "tests/property/plants/D-0100.patch",
     "files": ["src/store/sqlite/reports/reports.ts"],

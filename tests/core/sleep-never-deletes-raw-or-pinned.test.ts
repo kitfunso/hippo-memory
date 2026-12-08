@@ -372,6 +372,55 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
     expect(out).not.toMatch(/Deduped|removed 1 junk/);
   });
 
+  it('a dry run counts a faded row with a live twin once, as the real sleep does', async () => {
+    const facts = [
+      CACHE_FACT,
+      'the token rule lives in config/rules.yaml on main',
+      'invoice export runs on the first monday of each month',
+      'staging deploys need a green smoke test before noon',
+      'the search index rebuilds every night at two',
+      'release notes go to the product channel on fridays',
+    ];
+    const longAgo = (): string => new Date(Date.now() - 400 * DAY_MS).toISOString();
+    const gen = both(pick(['exact', 'spaced'] as const), pick([0, 1, 2]));
+    await forAll(0x0d0d, 2, gen, async ([copy, extraTwins]) => {
+      const twin = (text: string): MemoryEntry => ({
+        ...createMemory7(copy === 'exact' ? text : text.split(' ').join('  ')),
+        created: longAgo(),
+        lastRetrieved: longAgo(),
+      });
+      const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, dormant: { enabled: false } }));
+      const rows = [
+        twin(facts[0]),
+        ...facts.slice(1, 2 + extraTwins).flatMap((text) => [twin(text), createMemory7(text)]),
+        createMemory7(facts[4]),
+        { ...createMemory(facts[4]), strength: 0.5 },
+        twin(facts[4]),
+        { ...createMemory7(facts[5]), retrievalCount: 2 },
+        { ...createMemory(facts[5]), strength: 0.5 },
+      ];
+      for (const e of rows) writeEntry(root, e);
+      const tally = (r: Awaited<ReturnType<typeof sleepWholeStore>>) => ({
+        decay: r.removed,
+        dedup: r.deduped?.removed ?? 0,
+        audit: r.audit?.errorsRemoved ?? 0,
+      });
+
+      const dry = tally(await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true }));
+      const afterDry = loadEveryTenantEntries(root).length;
+      const slept = await sleepWholeStore(ctxFor(root), { noShare: true });
+      const afterReal = loadEveryTenantEntries(root).length;
+
+      const preview = { decay: extraTwins + 3, dedup: 2, audit: 0 };
+      expect({ dry, afterDry, real: tally(slept), afterReal }).toEqual({
+        dry: preview,
+        afterDry: rows.length,
+        real: preview,
+        afterReal: rows.length - extraTwins - 5 + slept.newSemantic,
+      });
+    });
+  });
+
   it('keeps arbitrary pinned junk and duplicate rows across sleepWholeStore and automatic delete', async () => {
     const junkTexts: readonly string[] = [
       'nope',

@@ -1985,6 +1985,17 @@
       "state": "proved",
       "test": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
       "plant": "tests/property/plants/DI-0005.patch"
+    },
+    {
+      "id": "DI-0006",
+      "behaviour": "A dry-run sleep counts a faded row that has a live twin as decayed and again as a dedup loser, so it previews one more delete than the real sleep makes.",
+      "sources": [
+        "98308ded7",
+        "changelog.d/fix-dry-run-dedup-count.md: `hippo sleep --dry-run` no longer counts a faded memory twice."
+      ],
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/DI-0006.patch"
     }
   ]
 }
