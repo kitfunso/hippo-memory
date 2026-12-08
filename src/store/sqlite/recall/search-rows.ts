@@ -283,8 +283,9 @@ function listFtsTopRows(
   const filterKey = ftsTopKey(p);
   const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
   if (ftsTopSkipped(db, filterKey, tieKey)) return null;
+  const match = { terms, ftsQuery, phrasesKept: db.isTransaction === false && phrasesKeptOn(db) };
   const top = (topRows: number): TopAnswer | null =>
-    topAnswer(ftsTopRowsOf(db, { terms, ftsQuery }, p, limit, topRows), topRows, limit);
+    topAnswer(ftsTopRowsOf(db, match, p, limit, topRows), topRows, limit);
   if (!ftsTopNarrowSkipped(db, filterKey)) {
     const narrow = top(Math.ceil(NARROW_TOP_ROWS_PER_LIMIT * limit));
     if (narrow === null) return null;
@@ -340,16 +341,17 @@ function keptTop(rows: readonly RankedRowid[]): TopSource {
 interface FtsMatch {
   readonly terms: readonly string[];
   readonly ftsQuery: string;
+  readonly phrasesKept: boolean;
 }
 
 function ftsTopRowsOf(
   db: DatabaseSyncLike,
-  { terms, ftsQuery }: FtsMatch,
+  { terms, ftsQuery, phrasesKept }: FtsMatch,
   p: SearchPredicates,
   limit: number,
   topRows: number,
 ): FtsTopRow[] {
-  if (db.isTransaction !== false || !phrasesKeptOn(db)) {
+  if (!phrasesKept) {
     return queryFtsTopRows(db, matchedTop(ftsQuery, topRows), p, limit, topRows);
   }
   return withReadSnapshot(db, () => {
