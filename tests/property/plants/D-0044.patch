@@ -1,0 +1,44 @@
+diff --git a/src/store/sqlite/connectors/replay.ts b/src/store/sqlite/connectors/replay.ts
+index 14ac0ec44..311bd15fc 100644
+--- a/src/store/sqlite/connectors/replay.ts
++++ b/src/store/sqlite/connectors/replay.ts
+@@ -4,24 +4,17 @@
+ import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
+ import type { DeliveryClaim } from '../../../base/ports/store/connectors.js';
+ import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
+-import { cachedStatement } from '../../../db/statement-cache.js';
+ 
+ const HOLD = 'delivery_hold:';
+-// The first key past every hold key, as ';' follows ':'.
+-const HOLD_END = 'delivery_hold;';
++const holds = new Map<string, number>();
+ 
+ const holdKey = (connector: string, key: string): string => `${HOLD}${connector}:${key}`;
+ 
+-function takeHold(db: DatabaseSyncLike, { connector, key, nowMs, ttlMs }: DeliveryClaim): boolean {
+-  cachedStatement(
+-    db,
+-    `DELETE FROM meta WHERE key >= ? AND key < ? AND CAST(value AS INTEGER) <= ?`,
+-  ).run(HOLD, HOLD_END, nowMs);
+-  const taken = cachedStatement(db, `INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)`).run(
+-    holdKey(connector, key),
+-    String(nowMs + ttlMs),
+-  );
+-  return Number(taken.changes ?? 0) !== 0;
++function takeHold(_db: DatabaseSyncLike, { connector, key, nowMs, ttlMs }: DeliveryClaim): boolean {
++  for (const [held, until] of holds) if (until <= nowMs) holds.delete(held);
++  if (holds.has(holdKey(connector, key))) return false;
++  holds.set(holdKey(connector, key), nowMs + ttlMs);
++  return true;
+ }
+ 
+ export function claimDelivery(db: DatabaseSyncLike, claim: DeliveryClaim): boolean {
+@@ -32,6 +25,6 @@ export function holdOrRefuse(db: DatabaseSyncLike, claim: DeliveryClaim): void {
+   if (!takeHold(db, claim)) throw new DeliveryHeldError(claim.connector);
+ }
+ 
+-export function releaseDelivery(db: DatabaseSyncLike, connector: string, key: string): void {
+-  cachedStatement(db, `DELETE FROM meta WHERE key = ?`).run(holdKey(connector, key));
++export function releaseDelivery(_db: DatabaseSyncLike, connector: string, key: string): void {
++  holds.delete(holdKey(connector, key));
+ }

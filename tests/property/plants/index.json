@@ -261,6 +261,24 @@
     "build": "none"
   },
   {
+    "id": "D-0030",
+    "patch": "tests/property/plants/D-0030.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "a forget or reject returns once it committed, whichever raw rows find the store busy at the stamp, and the next open stamps them",
+    "failure": "database is locked",
+    "build": "none"
+  },
+  {
+    "id": "D-0031",
+    "patch": "tests/property/plants/D-0031.patch",
+    "files": ["src/store/sqlite/consolidation/consolidation.ts"],
+    "owner": "tests/consolidate/sleep-one-per-store.process.test.ts",
+    "assertion": "runs one sleep at a time on a store, in any order sleeps start and end, so each source is extracted once",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
     "id": "D-0032",
     "patch": "tests/property/plants/D-0032.patch",
     "files": ["src/store/sqlite/runtime/status-transitions.ts"],
@@ -349,6 +367,15 @@
     "assertion": "names its folder's project as a fresh walk does once it exists, whatever the walk before it found",
     "failure": "to deeply equal",
     "build": "none"
+  },
+  {
+    "id": "D-0044",
+    "patch": "tests/property/plants/D-0044.patch",
+    "files": ["src/store/sqlite/connectors/replay.ts"],
+    "owner": "tests/connectors/delivery-hold-durable.process.test.ts",
+    "assertion": "answers each claim and release across server restarts as one hold per key that lasts its TTL",
+    "failure": "to deeply equal",
+    "build": "dist"
   },
   {
     "id": "D-0045",
