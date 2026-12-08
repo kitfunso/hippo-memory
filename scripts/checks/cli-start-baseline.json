@@ -1,7 +1,6 @@
 {
   "flags": {
     "--help": [
-      "dist/base/config/package-root.js",
       "dist/base/errors/read-only.js",
       "dist/base/ports/store.js",
       "dist/base/ports/store/dormant.js",
@@ -22,6 +21,7 @@
       "dist/base/util/tenant.js",
       "dist/cli.js",
       "dist/host/json-file.js",
+      "dist/host/package-root.js",
       "dist/host/package-version.js",
       "dist/surface/cli/cli-runtime.js",
       "dist/surface/cli/exit.js",
@@ -47,7 +47,6 @@
     "dist/base/config/config-keys.js",
     "dist/base/config/config-rules.js",
     "dist/base/config/config.js",
-    "dist/base/config/package-root.js",
     "dist/base/embeddings/index-identity.js",
     "dist/base/embeddings/local.js",
     "dist/base/errors/api-errors.js",
@@ -213,6 +212,7 @@
     "dist/host/host.js",
     "dist/host/json-file.js",
     "dist/host/key-gitignore.js",
+    "dist/host/package-root.js",
     "dist/host/package-version.js",
     "dist/host/private-dir.js",
     "dist/host/project-identity.js",
@@ -880,5 +880,16 @@
     "unreject": 193,
     "watch": 116,
     "wm": 64
+  },
+  "hook": {
+    "bundle": [
+      "dist/bundle/cli-global.js",
+      "dist/bundle/cli.js",
+      "dist/bundle/context.js",
+      "dist/bundle/core.js",
+      "dist/bundle/open-store.js",
+      "dist/bundle/project-identity.js",
+      "dist/bundle/rolldown-runtime.js"
+    ]
   }
 }

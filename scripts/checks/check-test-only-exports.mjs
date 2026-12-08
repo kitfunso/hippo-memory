@@ -5,6 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { BUNDLE_INPUTS } from '../lib/bundle-inputs.mjs';
 import { createPurityRule } from '../lib/export-purity.mjs';
 import { scriptCallers } from '../lib/script-callers.mjs';
 import { stripComments } from '../lib/source-text.mjs';
@@ -32,6 +33,7 @@ const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const readJson = (p, fallback) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : fallback);
 const idents = (text) => new Set(text.match(IDENT_RE) ?? []);
 const toSrc = (dist) => dist.replace(/^dist\//, 'src/').replace(/\.js$/, '.ts');
+const bundled = (dist) => BUNDLE_INPUTS[dist.match(/^dist\/bundle\/([\w-]+)\.js$/)?.[1]] ?? dist;
 const isSource = (n) => n.endsWith('.ts') && !n.endsWith('.d.ts');
 const isScript = (n) => /\.([cm]?js|[cm]?ts)$/.test(n) && !/\.d\.[cm]?ts$/.test(n);
 
@@ -44,7 +46,9 @@ function entryFiles(root, pkg) {
     else dists.push(bin);
   }
   return new Set(
-    dists.filter((d) => /(^|\/)dist\//.test(d)).map((d) => toSrc(d.replace(/^\.\//, '').replace(/^.*?(dist\/)/, '$1'))),
+    dists
+      .filter((d) => /(^|\/)dist\//.test(d))
+      .map((d) => toSrc(bundled(d.replace(/^\.\//, '').replace(/^.*?(dist\/)/, '$1')))),
   );
 }
 

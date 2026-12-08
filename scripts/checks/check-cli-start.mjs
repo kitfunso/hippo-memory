@@ -11,7 +11,9 @@ const ROOT = path.resolve(HERE, '..', '..');
 const BASELINE_FILE = path.join(HERE, 'cli-start-baseline.json');
 const BASELINE_LABEL = 'scripts/checks/cli-start-baseline.json';
 const BIN = path.join(ROOT, 'bin', 'hippo.js');
+const DIST_CLI = path.join(ROOT, 'dist', 'cli.js');
 const DIST_PREFIX = `${pathToFileURL(path.join(ROOT, 'dist')).href.toLowerCase()}/`;
+const BUNDLE_PREFIX = `${DIST_PREFIX}bundle/`;
 const VERB_ROW = pathToFileURL(path.join(ROOT, 'dist', 'surface', 'cli', 'verb-row.js')).href;
 const VERB_LOADED_EXIT = 64;
 const WRITE_COMMAND = 'node scripts/checks/check-cli-start.mjs --write';
@@ -19,6 +21,9 @@ const WRITE_HINT = `Run ${WRITE_COMMAND}.`;
 const ADVICE = `Make the new import lazy (a dynamic import in the code path that needs it), or accept a module the command truly needs with ${WRITE_COMMAND}, which rewrites ${BASELINE_LABEL} from this run.`;
 
 const FLAGS = ['--version', '--help'];
+const HOOK_ARGS = ['context', '--pinned-only', '--include-recent', '5', '--format', 'additional-context'];
+const hookInput = (session) =>
+  JSON.stringify({ prompt: 'start path probe', hook_event_name: 'UserPromptSubmit', session_id: session });
 
 const LOAD_RECORDER = `
 import { registerHooks } from 'node:module';
@@ -45,33 +50,60 @@ function probeEnv(logFile, sandbox) {
   return { ...Object.fromEntries(inherited), HIPPO_LOAD_LOG: logFile, HIPPO_SKIP_AUTO_INTEGRATIONS: '1', ...sandbox };
 }
 
-function exitOf(args, env, cwd) {
+function exitOf({ entry, args, input }, env, cwd) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', RECORDER, BIN, ...args], {
+    const child = spawn(process.execPath, ['--import', RECORDER, entry, ...args], {
       env,
       cwd,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
+    let stdout = '';
     let stderr = '';
+    child.stdout.on('data', (chunk) => (stdout += chunk));
     child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.stdin?.end(input);
     child.on('error', reject);
-    child.on('close', (code) => resolve({ code, stderr }));
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
   });
 }
 
 const moduleName = (url) => url.slice(DIST_PREFIX.length - 'dist/'.length);
+const inDist = (url) => url.startsWith(DIST_PREFIX);
+const entryOf = (args) => (args[0] === '--version' ? BIN : DIST_CLI);
+const namesOf = (urls, keep) =>
+  [
+    ...new Set(
+      urls
+        .map((url) => url.split('?')[0])
+        .filter((url) => keep(url.toLowerCase()))
+        .map(moduleName),
+    ),
+  ].sort();
 
-async function distModulesLoaded(probe, scratch) {
+async function loadedUrls(probe, scratch) {
   const label = probe.args.join(' ');
   const logFile = path.join(scratch, `${probe.id}.json`);
   const env = probeEnv(logFile, probe.sandbox);
-  const { code, stderr } = await exitOf(probe.args, env, probe.sandbox ? probe.cwd : ROOT);
+  const { code, stdout, stderr } = await exitOf(probe, env, probe.sandbox ? probe.cwd : ROOT);
   if (code !== probe.exit) {
     throw new Error(`hippo ${label} exited ${code}, expected ${probe.exit}: ${stderr.trim()}`);
   }
-  const urls = JSON.parse(readFileSync(logFile, 'utf8'));
-  const dist = urls.filter((url) => url.toLowerCase().startsWith(DIST_PREFIX));
-  return [...new Set(dist.map((url) => moduleName(url.split('?')[0])))];
+  return { urls: JSON.parse(readFileSync(logFile, 'utf8')), stdout };
+}
+
+async function hookRow(scratch) {
+  const home = path.join(scratch, 'hook');
+  mkdirSync(home, { recursive: true });
+  const sandbox = { HIPPO_HOME: path.join(home, '.hippo'), HOME: home, USERPROFILE: home };
+  const run = (id, args, input) => ({ id, entry: BIN, args, input, exit: 0, sandbox, cwd: home });
+  await loadedUrls(run('hook-seed', ['remember', 'start path probe', '--pin', '--global']), scratch);
+  await loadedUrls(run('hook-1', HOOK_ARGS, hookInput('hook-1')), scratch);
+  const { urls, stdout } = await loadedUrls(run('hook-2', HOOK_ARGS, hookInput('hook-2')), scratch);
+  if (stdout.trim() === '') {
+    throw new Error('check-cli-start: the hook row printed nothing, so it never reached the render path');
+  }
+  const bundled = (url) => url.startsWith(BUNDLE_PREFIX);
+  return { bundle: namesOf(urls, bundled), dist: namesOf(urls, (url) => inDist(url) && !bundled(url)) };
 }
 
 async function inPool(items, size, work) {
@@ -109,7 +141,7 @@ async function verbProbes(scratch) {
   mkdirSync(home);
   mkdirSync(cwd);
   const sandbox = { HIPPO_HOME: home, HIPPO_LOAD_STOP_AT: VERB_ROW, HOME: home, USERPROFILE: home };
-  return Object.keys(COMMANDS).map((verb) => ({ args: [verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
+  return Object.keys(COMMANDS).map((verb) => ({ entry: DIST_CLI, args: [verb], exit: VERB_LOADED_EXIT, sandbox, cwd }));
 }
 
 const inSortedOrder = (record) =>
@@ -124,7 +156,10 @@ export function sharedCore(loadsByVerb) {
   return [...(loadSets[0] ?? [])].filter((name) => loadSets.every((loaded) => loaded.has(name))).sort();
 }
 
-export function recordBaseline({ flags, verbs }) {
+export function recordBaseline({ flags, verbs, hook }) {
+  if (hook.dist.length > 0) {
+    throw new Error(`the hook row loaded dist files outside dist/bundle: ${hook.dist.join(', ')}`);
+  }
   const core = sharedCore(verbs);
   const inCore = new Set(core);
   const outside = Object.entries(verbs).map(([verb, loaded]) => [verb, loaded.filter((name) => !inCore.has(name))]);
@@ -133,6 +168,7 @@ export function recordBaseline({ flags, verbs }) {
     core,
     beyondCore: [...new Set(outside.flatMap(([, names]) => names))].sort(),
     verbs: inSortedOrder(Object.fromEntries(outside.map(([verb, names]) => [verb, names.length]))),
+    hook: { bundle: [...hook.bundle].sort() },
   };
 }
 
@@ -147,12 +183,13 @@ export function parseBaseline(text) {
     isRecord(baseline.flags) &&
     Object.values(baseline.flags).every(Array.isArray) &&
     isRecord(baseline.verbs) &&
-    Object.values(baseline.verbs).every(Number.isInteger);
+    Object.values(baseline.verbs).every(Number.isInteger) &&
+    Array.isArray(baseline.hook?.bundle);
   if (!isBaseline) throw new Error(`${BASELINE_LABEL} is not a start-path baseline. ${WRITE_HINT}`);
   return baseline;
 }
 
-export function measureStartPath({ flags, verbs }, baseline) {
+export function measureStartPath({ flags, verbs, hook }, baseline) {
   assertOneRow('flags', 'flag', Object.keys(flags), baseline.flags);
   assertOneRow('verbs', 'verb', Object.keys(verbs), baseline.verbs);
   const core = new Set(baseline.core);
@@ -181,13 +218,22 @@ export function measureStartPath({ flags, verbs }, baseline) {
   const fresh = [...loaders.keys()].sort().map((name) => ({ name, ...loaders.get(name) }));
   const loadedAnywhere = new Set(Object.values(verbs).flat());
   const unloadedCore = baseline.core.filter((name) => !loadedAnywhere.has(name));
-  return { flags: flagRows, verbs: verbRows, fresh, unloadedCore };
+  const recordedBundle = new Set(baseline.hook.bundle);
+  const added = hook.bundle.filter((name) => !recordedBundle.has(name));
+  const hookMeasure = {
+    loaded: hook.bundle,
+    recorded: recordedBundle.size,
+    added,
+    dist: hook.dist,
+    over: added.length > 0 || hook.dist.length > 0,
+  };
+  return { flags: flagRows, verbs: verbRows, fresh, unloadedCore, hook: hookMeasure };
 }
 
 const listed = (names) => names.map((name) => `  ${name}`);
 const status = (over) => `check-cli-start: ${over ? 'FAIL' : 'ok'}`;
 
-export function reportStartPath({ flags, verbs, fresh, unloadedCore }) {
+export function reportStartPath({ flags, verbs, fresh, unloadedCore, hook }) {
   const freshNames = new Set(fresh.map((row) => row.name));
   const lines = [];
   for (const { flag, loaded, recorded, added, over } of flags) {
@@ -203,10 +249,13 @@ export function reportStartPath({ flags, verbs, fresh, unloadedCore }) {
       lines.push(...listed(extra.filter((name) => !freshNames.has(name))));
     }
   }
-  const failed = flags.some((row) => row.over) || verbs.some((row) => row.over) || fresh.length > 0;
+  lines.push(`${status(hook.over)} hippo hook loads ${hook.loaded.length} bundle files (recorded ${hook.recorded})`);
+  lines.push(...listed(hook.added), ...listed(hook.dist.map((name) => `${name} (dist file outside the bundle)`)));
+  const failed = flags.some((row) => row.over) || verbs.some((row) => row.over) || hook.over || fresh.length > 0;
   const below = [
     ...flags.map((row) => [row.loaded.length, row.recorded]),
     ...verbs.map((row) => [row.extra.length, row.ceiling]),
+    [hook.loaded.length, hook.recorded],
   ];
   const belowCount = below.filter(([count, ceiling]) => count < ceiling).length;
   if (belowCount > 0 || unloadedCore.length > 0) {
@@ -237,7 +286,7 @@ function readBaseline() {
 
 function writeBaseline(baseline) {
   writeFileSync(BASELINE_FILE, serializeBaseline(baseline));
-  const counts = `${baseline.core.length} core modules, ${Object.keys(baseline.verbs).length} verbs`;
+  const counts = `${baseline.core.length} core modules, ${Object.keys(baseline.verbs).length} verbs, ${baseline.hook.bundle.length} hook bundle files`;
   console.log(`check-cli-start: wrote ${counts} and ${Object.keys(baseline.flags).length} flags to ${BASELINE_LABEL}`);
   return baseline;
 }
@@ -246,13 +295,17 @@ async function main(write) {
   const baselineBefore = write ? null : readBaseline();
   const scratch = mkdtempSync(path.join(tmpdir(), 'hippo-cli-start-'));
   try {
-    const flagProbes = FLAGS.map((flag) => ({ args: [flag], exit: 0 }));
+    const flagProbes = FLAGS.map((flag) => ({ entry: entryOf([flag]), args: [flag], exit: 0 }));
     const verbProbeList = await verbProbes(scratch);
     const verbNames = verbProbeList.map((probe) => probe.args[0]);
     if (baselineBefore) assertOneRow('verbs', 'verb', verbNames, baselineBefore.verbs);
     const probes = [...flagProbes, ...verbProbeList].map((probe, id) => ({ ...probe, id }));
-    const loaded = await inPool(probes, availableParallelism(), (probe) => distModulesLoaded(probe, scratch));
+    const loaded = await inPool(probes, availableParallelism(), async (probe) =>
+      namesOf((await loadedUrls(probe, scratch)).urls, inDist),
+    );
+    const hook = await hookRow(scratch);
     const loads = {
+      hook,
       flags: Object.fromEntries(FLAGS.map((flag, i) => [flag, loaded[i]])),
       verbs: Object.fromEntries(verbNames.map((verb, i) => [verb, loaded[FLAGS.length + i]])),
     };
