@@ -48,6 +48,8 @@ Gates are the few checks that guard a whole class of failure. No prune, speed-up
 - `tests/mcp/mcp-read-tools-golden.test.ts` and `tests/store/recall-surface-snapshot.server.test.ts`: guards the public contract of the MCP tools and the recall output that CLI, HTTP and MCP share.
 - `scripts/smoke-pack.mjs` (`npm run smoke:pack`) and `tests/surface/bundle.process.test.ts`: guards the release. The packed npm tarball installs, and its `hippo` CLI runs the core commands from the bundle.
 
+Test intake: a feature slice adds one test file, and each test guards one named result. Variants of one rule go in one table test (`it.each`), not near-copies. A bug fix adds one test that fails without the fix.
+
 ## Never Do
 - Never store secrets, API keys, tokens, raw private emails, or sensitive personal data in Hippo memories.
 - Never break the public `hippo` CLI command names without a migration path.
