@@ -27,6 +27,7 @@ import {
   rowCount,
 } from '../_helpers/delivery-hold-triggers.js';
 import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
@@ -498,6 +499,35 @@ describe('POST /v1/connectors/github/events', () => {
     expect(await again.json()).toEqual({ ok: true, status: 'archived', archivedCount: 1 });
     expect(comments()).toHaveLength(0);
     expect(holdCount(root, `github:${sign(deleted)}`)).toBe(1);
+  });
+
+  it('14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once', async () => {
+    const kinds = [
+      { table: 'github_event_log', body: (n: number) => issueBody({ number: 600 + n }) },
+      { table: 'memories', body: (n: number) => issueBody({ number: 600 + n }) },
+      { table: 'github_dlq', body: (n: number) => `not-json-${n}` },
+    ];
+    let next = 0;
+    await forAll(0xd1001, 6, both(pick(kinds), int(1, 3)), async ([kind, failures]) => {
+      const n = next++;
+      const body = kind.body(n);
+      const send = async (delivery: string): Promise<string> => {
+        const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', delivery));
+        const reply = await jsonAs<{ status?: string }>(res);
+        return `${res.status} ${reply.status ?? 'refused'} with ${holdCount(root, `github:${sign(body)}`)} holds`;
+      };
+      const tries: string[] = [];
+      breakWritesAndFreeing(root, kind.table);
+      try {
+        for (let i = 0; i < failures; i++) tries.push(await send(`d-14i-${n}-${i}`));
+      } finally {
+        mendWritesAndFreeing(root, kind.table);
+      }
+      const landed = await send(`d-14i-${n}-again`);
+      expect([...tries, landed.replace(/ (ingested|dlq) /, ' stored ')].join(', ')).toBe(
+        [...Array<string>(failures).fill('500 refused with 0 holds'), '200 stored with 1 holds'].join(', '),
+      );
+    });
   });
 
   it('14c. a bad signature never claims a delivery id, so the signed delivery under that id still lands', async () => {
