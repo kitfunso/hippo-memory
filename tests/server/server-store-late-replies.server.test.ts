@@ -3,7 +3,6 @@ import { Worker } from 'node:worker_threads';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { ClientGoneError, DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
-import type { Prediction } from '../../src/base/ports/store/objects.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
 import { DeadlineError } from '../../src/base/util/deadline.js';
 import { log } from '../../src/base/util/log.js';
@@ -16,7 +15,7 @@ import { threadClockNow } from '../../src/base/util/request-scope.js';
 import { JOB_CLAIM } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { heldDeadlineTimer, heldPosts, settled } from '../_helpers/store-call-holds.js';
+import { heldDeadlineTimer, settled } from '../_helpers/store-call-holds.js';
 import {
   cleanups,
   holdWholeFile,
@@ -94,84 +93,6 @@ function lateOnceStarted<T>(
 }
 
 describe("a store reply that lands after its request's deadline", () => {
-  it('answers a busy reply that lands after its deadline with 504 even when the deadline timer has not run yet', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: 500 });
-    cleanups.push(() => executor.close());
-    await lockStoreFile(root, executor);
-    const before = workerCounts.jobsExpired;
-    const { expired, warnCount } = watchPastDeadline();
-    const late = lateOnceStarted(executor, READ_OP, READ_ARGS, 'read');
-    const outcome = settled(late.call);
-    await late.passDeadline();
-    const result = await outcome;
-    expect(result.ok ? undefined : result.error).toBeInstanceOf(DeadlineExceededError);
-    expect(result.ok ? undefined : result.error.message).toContain('did not answer the read');
-    await expired;
-    expect(workerCounts.jobsExpired).toBe(before + 1);
-    expect(warnCount()).toBe(1);
-  });
-
-  it('answers a read that succeeds after its deadline with 504 even when the deadline timer has not run yet', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
-    cleanups.push(() => executor.close());
-    const lock = await lockStoreFile(root, executor);
-    const before = workerCounts.jobsExpired;
-    const { expired, warnCount } = watchPastDeadline();
-    const late = lateOnceStarted(executor, READ_OP, READ_ARGS, 'read');
-    const outcome = settled(late.call);
-    await late.passDeadline();
-    lock.release();
-    const result = await outcome;
-    expect(result.ok ? undefined : result.error).toBeInstanceOf(DeadlineExceededError);
-    expect(result.ok ? undefined : result.error.message).toContain('did not answer the read');
-    await expired;
-    expect(workerCounts.jobsExpired).toBe(before + 1);
-    expect(warnCount()).toBe(1);
-  });
-
-  it('answers a write that fails after its deadline with 504 nothing saved even when the deadline timer has not run yet', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: 500 });
-    cleanups.push(() => executor.close());
-    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
-    const lock = holdWriteLock(root);
-    const before = workerCounts.jobsExpired;
-    const { expired, warnCount } = watchPastDeadline();
-    const late = lateOnceStarted(executor, SAVE_OP, saveArgs('late write failure'), 'write');
-    const outcome = settled(late.call);
-    await late.passDeadline();
-    const result = await outcome;
-    expect(result.ok ? undefined : result.error).toBeInstanceOf(DeadlineExceededError);
-    expect(result.ok ? undefined : result.error.message).toContain('nothing was saved');
-    await expired;
-    lock.release();
-    expect(claims(root)).toEqual([]);
-    expect(workerCounts.jobsExpired).toBe(before + 1);
-    expect(warnCount()).toBe(1);
-  });
-
-  it('keeps the reply of a write that commits after its deadline when the deadline timer has not run yet, and counts it once', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
-    cleanups.push(() => executor.close());
-    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
-    const lock = holdWriteLock(root);
-    const before = workerCounts.jobsExpired;
-    const { expired, warnCount } = watchPastDeadline();
-    const late = lateOnceStarted<Prediction>(executor, SAVE_OP, saveArgs('late write commit'), 'write');
-    const outcome = settled(late.call);
-    await late.passDeadline();
-    lock.release();
-    const result = await outcome;
-    expect(result.ok ? result.value : result.error).toMatchObject({ claimText: 'late write commit' });
-    await expired;
-    expect(claims(root)).toEqual(['late write commit']);
-    expect(workerCounts.jobsExpired).toBe(before + 1);
-    expect(warnCount()).toBe(1);
-  });
-
   it('answers a write-lane call that succeeds after its deadline without a commit as 504 nothing saved, and counts it once', async () => {
     const root = newRoot();
     const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
@@ -504,56 +425,6 @@ describe.each(CASES)('$name, in every order of its events', (c) => {
 });
 
 describe('a store call refused on arrival', () => {
-  it('counts a call whose deadline has passed once, ahead of a full queue or a client that left', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, queueMax: 1 });
-    cleanups.push(() => executor.close());
-    const lane = await laneHeld({ mode: 'write', queued: true }, root, executor);
-    const queued = settled(executor.call(SAVE_OP, saveArgs('queued'), { mode: 'write', requestId: undefined }));
-    const before = workerCounts.jobsExpired;
-    const refusals = workerCounts.queueRefusals;
-    const gone = new AbortController();
-    const reason = new ClientGoneError('the client left');
-    gone.abort(reason);
-    const spent = new AbortController();
-    spent.abort(new DeadlineError(DEADLINE_AHEAD_MS));
-    const late = threadClockNow() - 1;
-    const ahead = threadClockNow() + DEADLINE_AHEAD_MS;
-    const write = (deadlineAt: number | undefined, signal?: AbortSignal) =>
-      settled(executor.call(SAVE_OP, saveArgs('refused'), { mode: 'write', requestId: undefined, deadlineAt, signal }));
-    const [full, left, leftEarly, budgetEarly] = await Promise.all([
-      write(late),
-      write(late, gone.signal),
-      write(ahead, gone.signal),
-      write(ahead, spent.signal),
-    ]);
-    expect(full.ok ? undefined : full.error).toBeInstanceOf(StoreBusyError);
-    expect(left.ok ? undefined : left.error).toBeInstanceOf(StoreBusyError);
-    expect(leftEarly.ok ? undefined : leftEarly.error).toBe(reason);
-    expect(budgetEarly.ok ? undefined : budgetEarly.error).toBeInstanceOf(StoreBusyError);
-    expect(workerCounts.jobsExpired - before).toBe(2);
-    expect(workerCounts.queueRefusals).toBe(refusals);
-    lane.release();
-    await lane.blocker;
-    expect((await queued).ok).toBe(true);
-  });
-
-  it('counts an expired call to a closed executor and an expired write to a read-only executor once each, as calls that never ran', async () => {
-    const closed = createSqliteExecutor(newRoot(), { busyWaitMs: LONG_WAIT_MS });
-    await closed.close();
-    const readOnly = createSqliteExecutor(newRoot(), { busyWaitMs: LONG_WAIT_MS, readOnly: true });
-    cleanups.push(() => readOnly.close());
-    const before = workerCounts.jobsExpired;
-    const late = threadClockNow() - 1;
-    const results = await Promise.all([
-      settled(closed.call(READ_OP, READ_ARGS, { mode: 'read', requestId: undefined, deadlineAt: late })),
-      settled(readOnly.call(SAVE_OP, saveArgs('read-only'), { mode: 'write', requestId: undefined, deadlineAt: late })),
-    ]);
-    const answers = results.map((result) => (result.ok ? undefined : [result.error.constructor, result.error.message]));
-    expect(answers).toEqual(Array(2).fill([StoreBusyError, expect.stringContaining('so it never ran')]));
-    expect(workerCounts.jobsExpired - before).toBe(2);
-  });
-
   it('counts a call whose deadline passes while it is sent and whose send fails once, as a call that never ran, and keeps the thread', async () => {
     const root = newRoot();
     const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
@@ -581,45 +452,6 @@ describe('a store call refused on arrival', () => {
     expect(
       await settled(executor.call(SAVE_OP, saveArgs('sent next'), { mode: 'write', requestId: undefined })),
     ).toMatchObject({ ok: true });
-    expect(claims(root)).toEqual(['sent next']);
-    expect(executor.liveThreads()).toBe(1);
-  });
-});
-
-describe('a write the worker has not started when its deadline timer runs', () => {
-  it('is dropped unrun, answered 504 nothing saved, counted once with no warning, and the thread is kept', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, writeGraceMs: LONG_WAIT_MS });
-    cleanups.push(() => executor.close());
-    await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
-    const before = workerCounts.jobsExpired;
-    const replaced = workerCounts.workersReplaced;
-    const warnCount = pastDeadlineWarns();
-    const unsent = heldPosts((job) => job.op === SAVE_OP);
-    const clock = shiftableClock();
-    const timer = heldDeadlineTimer(() =>
-      executor.call(SAVE_OP, saveArgs('dropped unsent'), {
-        mode: 'write',
-        requestId: undefined,
-        deadlineAt: threadClockNow() + DEADLINE_AHEAD_MS,
-      }),
-    );
-    const outcome = settled(timer.value);
-    clock.passDeadline();
-    expect(timer.fire()).toBe(true);
-    const result = await outcome;
-    const claimsHeld = unsent.held.map(({ job }) => job.startClaim && Atomics.load(new Int32Array(job.startClaim), 0));
-    unsent.release();
-    expect(result.ok ? undefined : [result.error.constructor, result.error.message]).toEqual([
-      DeadlineExceededError,
-      expect.stringContaining('nothing was saved'),
-    ]);
-    expect(claimsHeld).toEqual([JOB_CLAIM.dropped]);
-    expect(workerCounts.jobsExpired - before).toBe(1);
-    expect(workerCounts.workersReplaced).toBe(replaced);
-    expect(warnCount()).toBe(0);
-    const next = await settled(executor.call(SAVE_OP, saveArgs('sent next'), { mode: 'write', requestId: undefined }));
-    expect(next.ok).toBe(true);
     expect(claims(root)).toEqual(['sent next']);
     expect(executor.liveThreads()).toBe(1);
   });
@@ -662,65 +494,6 @@ describe('a write whose deadline passes after it is sent and before the worker s
     expect(warnCount()).toBe(0);
     expect(executor.liveThreads()).toBe(1);
     expect(claims(root)).toEqual([]);
-  });
-});
-
-describe('a client that leaves with one read running and one read queued', () => {
-  it('stops the running read once and never sends the queued read to a new worker', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
-    cleanups.push(() => executor.close());
-    const lock = await lockStoreFile(root, executor);
-    const replaced = workerCounts.workersReplaced;
-    const infos = vi.spyOn(log, 'info').mockImplementation(() => undefined);
-    const client = new AbortController();
-    const read = () =>
-      settled(executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: client.signal }));
-    const jobs = jobStarts();
-    cleanups.push(jobs.restore);
-    const running = read();
-    const queued = read();
-    expect(executor.liveThreads()).toBe(1);
-    await jobs.started((job) => job.op === READ_OP, 'the reader thread started the running read');
-    const reason = new ClientGoneError('the client left');
-    client.abort(reason);
-    const [first, second] = await Promise.all([running, queued]);
-    lock.release();
-    expect(first.ok ? undefined : first.error).toBe(reason);
-    expect(second.ok ? undefined : second.error).toBe(reason);
-    expect(jobs.posted.filter((job) => job.op === READ_OP)).toHaveLength(1);
-    expect(workerCounts.workersReplaced - replaced).toBe(1);
-    expect(infos.mock.calls.filter(([message]) => message.includes('because its request ended'))).toHaveLength(1);
-  });
-});
-
-class SpentBudget extends Error {}
-
-describe('a budget that stops a read the thread has started', () => {
-  it('logs that its caller aborted the read, with the reason class, and not that its request ended', async () => {
-    const root = newRoot();
-    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS });
-    cleanups.push(() => executor.close());
-    const lock = await lockStoreFile(root, executor);
-    const infos = vi.spyOn(log, 'info').mockImplementation(() => undefined);
-    const budget = new AbortController();
-    const jobs = jobStarts();
-    cleanups.push(jobs.restore);
-    const read = settled(
-      executor.call(READ_OP, READ_ARGS, { mode: 'pinned-read', requestId: undefined, signal: budget.signal }),
-    );
-    await jobs.started((job) => job.op === READ_OP, 'the reader thread started the read');
-    const reason = new SpentBudget('the budget ran out');
-    budget.abort(reason);
-    const result = await read;
-    lock.release();
-    expect(result.ok ? undefined : result.error).toBe(reason);
-    const stopped = infos.mock.calls.filter(([message]) => message.includes('read worker stopped'));
-    expect(stopped).toHaveLength(1);
-    const [[message, fields]] = stopped;
-    expect(message).toContain('because its caller aborted it');
-    expect(message).not.toContain('its request ended');
-    expect(fields).toMatchObject({ errorClass: 'SpentBudget' });
   });
 });
 

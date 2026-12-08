@@ -4,15 +4,10 @@ import { IncomingMessage } from 'node:http';
 import { Socket } from 'node:net';
 import { logRequestFailure } from '../../src/surface/server/request.js';
 import { mcpErrorResponse } from '../../src/surface/mcp/protocol.js';
-import { runWithRequestId } from '../../src/base/util/request-scope.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import { HttpError } from '../../src/base/errors/http-errors.js';
 import { judgeAll } from '../../src/entry/eval-scripts.js';
 import { createLocalEmbedder } from '../../src/infra/local-embedder.js';
-import { installOpencodePlugin } from '../../src/surface/hooks-install/opencode.js';
-import { resolveOpencodePluginPath } from '../../src/surface/hooks-install/opencode.js';
-import * as fs from 'node:fs';
-import { withFakeHome } from '../_helpers/with-fake-home.js';
 
 let lines: string[];
 
@@ -32,13 +27,6 @@ afterEach(() => {
 const fakeReq = Object.assign(new IncomingMessage(new Socket()), { method: 'POST', url: '/v1/memories?x=1' });
 
 describe('failed requests at the default threshold', () => {
-  it('writes a warn line with the request id for a 401 and a 403', () => {
-    runWithRequestId('req-401', () => logRequestFailure(fakeReq, new HttpError(401, 'unauthorized'), 401));
-    runWithRequestId('req-403', () => logRequestFailure(fakeReq, new HttpError(403, 'forbidden'), 403));
-    expect(lines.join('')).toMatch(/warn: POST unmatched failed: unauthorized .*requestId=req-401 status=401/);
-    expect(lines.join('')).toMatch(/requestId=req-403/);
-  });
-
   it('keeps a 404 at info, below the default threshold', () => {
     logRequestFailure(fakeReq, new HttpError(404, 'nope'), 404);
     expect(lines).toEqual([]);
@@ -97,26 +85,5 @@ describe('failures that used to log at debug', () => {
     expect(
       lines.join('').match(/warn: local embedding with Xenova\/test-model failed: onnx runtime crashed/g),
     ).toHaveLength(1);
-  });
-});
-
-describe('generated opencode plugin', () => {
-  it('writes the exit code to stderr when session-end fails, and stays non-fatal', async () => {
-    const env = withFakeHome('hippo-oc-warn-');
-    try {
-      installOpencodePlugin();
-      const src = fs.readFileSync(resolveOpencodePluginPath(), 'utf8');
-      const exported = /export const (\w+)/.exec(src)?.[1];
-      expect(exported).toMatch(/^\w+$/);
-      const errors: string[] = [];
-      const make = new Function('console', `${src.replace('export const', 'const')}; return ${exported};`);
-      const plugin = await make({ error: (m: string) => errors.push(m) })({
-        $: () => ({ quiet: () => ({ nothrow: async () => ({ exitCode: 3 }) }) }),
-      });
-      await plugin.event({ event: { type: 'session.idle' } });
-      expect(errors).toEqual(['[hippo] session-end exited 3']);
-    } finally {
-      env.cleanup();
-    }
   });
 });

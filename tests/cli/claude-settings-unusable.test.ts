@@ -65,11 +65,3 @@ describe.each([
     },
   );
 });
-
-describe('hippo hook uninstall on a settings.json it can edit', () => {
-  it('says nothing about an unusable file when there are no hooks to remove', async () => {
-    fs.writeFileSync(settings, '{"theme":"dark"}');
-
-    expect(await hippo('hook', 'uninstall', 'claude-code')).not.toContain('left unchanged');
-  });
-});

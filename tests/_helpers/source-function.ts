@@ -399,7 +399,7 @@ async function importedValue(file: string, { spec, imported }: Import): Promise<
   return imported === '*' ? loaded : new Map(Object.entries(loaded)).get(imported);
 }
 
-export interface SortSite {
+interface SortSite {
   readonly file: string;
   readonly argument: string;
   readonly local: readonly string[];

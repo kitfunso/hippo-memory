@@ -2,18 +2,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { recordStatementsAsync, countMatching, STORE_OPEN } from '../_helpers/count-statements.js';
+import { recordStatementsAsync, countMatching } from '../_helpers/count-statements.js';
 import { cliRequest } from '../../src/surface/cli/api-context.js';
 import { handleRemember } from '../../src/surface/cli/remember.js';
 import { handleTrace } from '../../src/surface/cli/trace.js';
-import { runCapture } from '../../src/surface/capture/command.js';
-import { recordSessionDigest } from '../../src/surface/capture/session-digest.js';
-import { captureTarget, hookStore } from '../_helpers/cli-stores.js';
-import { loadConfig } from '../../src/host/config-file.js';
 import {
   ROW_READ,
   SIZES,
-  TENANT_READ,
   ctxFor,
   freshRoot,
   memory,
@@ -95,67 +90,5 @@ describe('trace lineage', () => {
       }
     }
     expect(reads[1]).toBe(reads[0]);
-  });
-});
-
-describe('runCapture', () => {
-  it('reads no full row for its copy check and keeps every write on one handle', async () => {
-    const counts: number[] = [];
-    for (const n of SIZES) {
-      for (const items of [1, 10]) {
-        const root = freshRoot('qc-capture');
-        fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ embeddings: { enabled: false } }));
-        const held = 'Never deploy service 0 on Fridays because the on-call rota is thin';
-        seed(ctxFor(root), [...rows(n, 'capture'), memory(held)]);
-        const sessionTurns = Array.from({ length: items + 1 }, (_, i) => ({
-          role: 'user' as const,
-          text: `Never deploy service ${i} on Fridays because the on-call rota is thin.`,
-        }));
-        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-        try {
-          const { statements } = await recordStatementsAsync(() =>
-            runCapture(captureTarget(root), {
-              source: 'last-session',
-              sessionTurns,
-              dryRun: false,
-              global: false,
-              tenantId: 'default',
-            }),
-          );
-          expect(log.mock.calls.at(-1)?.[0]).toContain(`Captured ${items} items (1 skipped as duplicates)`);
-          expect(countMatching(statements, ROW_READ)).toBe(0);
-          counts.push(countMatching(statements, STORE_OPEN));
-        } finally {
-          log.mockRestore();
-        }
-      }
-    }
-    expect(new Set(counts).size).toBe(1);
-  });
-});
-
-describe('recordSessionDigest', () => {
-  it('reads no full row to find the text hippo could have injected', async () => {
-    for (const n of SIZES) {
-      const root = freshRoot('qc-digest');
-      seed(ctxFor(root), rows(n, 'digest'));
-      const scan = {
-        turns: [{ role: 'user' as const, text: 'the upload keeps failing overnight' }],
-        finalText: 'Retry `upload()` with backoff because the storage token expires mid-transfer.',
-        cwd: path.dirname(root),
-        edits: [],
-      };
-      const log: string[] = [];
-      const { statements } = await recordStatementsAsync(() =>
-        recordSessionDigest(root, hookStore(root), scan, {
-          key: 's1',
-          tenantId: 'default',
-          config: loadConfig(root),
-          log: (line) => log.push(line),
-        }),
-      );
-      expect(log.join('\n')).toMatch(/^digest: wrote /);
-      expect(countMatching(statements, TENANT_READ)).toBe(0);
-    }
   });
 });

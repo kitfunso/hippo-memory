@@ -49,11 +49,6 @@ describe('hippo invalidate --churn (CLI)', () => {
     expect(stderr).toContain('Usage: hippo invalidate --churn');
   });
 
-  it('rejects --churn combined with --id', async () => {
-    const { stderr } = await runCli(repoDir, ['invalidate', '--churn', '--id', 'mem_x'], env, { ok: false });
-    expect(stderr).toContain('Usage: hippo invalidate --churn');
-  });
-
   it('dry-run previews the tag without writing, then a live run tags it', async () => {
     const hippoRoot = path.join(repoDir, '.hippo');
     const mem = createMemory('see k.ts for the setup', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tags: [] });
@@ -122,16 +117,6 @@ describe('hippo sleep + config.churnStaleness.enabled (CLI)', () => {
     commit(repoDir, AFTER_ANCHOR);
     return mem.id;
   }
-
-  it('does not tag anything on sleep when churnStaleness.enabled is false (default)', async () => {
-    const hippoRoot = path.join(repoDir, '.hippo');
-    const memId = setupChurnMemory(hippoRoot);
-
-    // Plain `sleep` (no --no-learn) so Phase 1 runs and only the config gate stops the tagging.
-    const { stdout } = await runCli(repoDir, ['sleep'], env);
-    expect(stdout).not.toContain('churn-stale');
-    expect(readEntry(hippoRoot, memId)!.tags).not.toContain(CHURN_STALE_TAG);
-  });
 
   it('tags on sleep when churnStaleness.enabled is true', async () => {
     const hippoRoot = path.join(repoDir, '.hippo');

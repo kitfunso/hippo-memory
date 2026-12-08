@@ -260,29 +260,6 @@ function postHeld(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, hea
   };
 }
 
-export async function startedReadAtDeadline(
-  route: Pick<PromptRoute, 'server' | 'postPrompt'> & { readonly release: () => void },
-  sessionId: string,
-  requestId: string,
-  op: string,
-) {
-  const before = await hookHealth(route.server);
-  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
-  const held = postHeld(route, sessionId, { 'x-claude-hippo-dedupe': 'off', 'x-request-id': requestId });
-  let reply: Awaited<typeof held.answered>;
-  try {
-    await held.started(op);
-    held.clock.passDeadline();
-    held.timers.fire(DEADLINE_TIMERS);
-    reply = await held.answered;
-  } finally {
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-    route.release();
-    await held.restore();
-  }
-  return { ...reply, before, after: await hookHealth(route.server) };
-}
-
 /** Holds the first store call of `op` until released, so it cannot wait out the store's lock wait first. */
 function heldCall(op: string) {
   const pool: SqliteExecutor = Object.getPrototypeOf(createSqliteExecutor(newRoot('hook-orders-proto')));
@@ -332,27 +309,4 @@ export function stalledLedgerRead(
       await held.restore();
     },
   };
-}
-
-/** Stops the stalled ledger read at its budget, then passes the request deadline once `nextOp` has started. */
-export async function stalledLedgerReadAtDeadline(
-  route: Pick<PromptRoute, 'postPrompt'> & { readonly release: () => void },
-  sessionId: string,
-  nextOp: string,
-) {
-  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
-  const held = postHeld(route, sessionId, {});
-  try {
-    await held.started('ledger.lastSent');
-    held.clock.passBudget();
-    held.timers.fire(LEDGER_BUDGET_TIMERS);
-    await held.started(nextOp);
-    held.clock.passDeadline();
-    held.timers.fire(DEADLINE_TIMERS);
-    return await held.answered;
-  } finally {
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-    route.release();
-    await held.restore();
-  }
 }
