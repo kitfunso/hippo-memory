@@ -1,0 +1,13 @@
+diff --git a/src/db/vector-store.ts b/src/db/vector-store.ts
+index 70a4192e0..071be66ad 100644
+--- a/src/db/vector-store.ts
++++ b/src/db/vector-store.ts
+@@ -255,7 +255,7 @@ function moveAside(fp: string, aside: string): boolean {
+ function parseLegacyIndex(raw: string): Map<string, number[]> | null {
+   // Text that is not JSON reads as corrupt: the caller quarantines the file and logs it.
+   const parsed: unknown = tryParseJson(raw);
+-  if (!(parsed instanceof Object) || Array.isArray(parsed)) return null;
++  if (!(parsed instanceof Object) || Array.isArray(parsed)) return new Map();
+   const index = new Map<string, number[]>();
+   for (const [id, value] of Object.entries(parsed)) {
+     if (Array.isArray(value) && value.every(Number.isFinite)) index.set(id, value);

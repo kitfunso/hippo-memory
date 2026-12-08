@@ -13,6 +13,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 // Each store holds several windows of matches (DEFAULT_SEARCH_CANDIDATE_LIMIT is 200), enough for a cap to show.
 const ROWS = 2_000;
@@ -145,5 +146,29 @@ describe('contextGet with a query labels each result local or global', () => {
     } finally {
       removeDir(small);
     }
+  });
+});
+
+describe('the Memory state line of a contextGet with a query', () => {
+  it('counts every row the read may show, however few rows the query matched or the budget chose', async () => {
+    vi.stubEnv('HIPPO_HOME', global);
+    const seeded = { '': ROWS + GLOBAL_ROWS, proj: OWN_ROWS + GLOBAL_ROWS };
+    const gen = both(pick(['', 'proj'] as const), int(ROWS - OWN_ROWS, ROWS - 1));
+    await forAll(0x7272, 2, gen, async ([currentProject, own]) => {
+      const queries = [QUERY, String(own)];
+      const totals = [];
+      const seen = [];
+      for (const q of queries) {
+        const result = await contextGet(ctxNow(), { q, currentProject });
+        const total = result.ambientState?.totalMemories ?? 0;
+        totals.push(total);
+        const counts = total >= seeded[currentProject] ? 'every seeded row' : `${total} rows`;
+        seen.push({ q, shown: result.entries.length > 0, counts });
+      }
+      expect({ seen, sameTotal: new Set(totals).size === 1 }).toEqual({
+        seen: queries.map((q) => ({ q, shown: true, counts: 'every seeded row' })),
+        sameTotal: true,
+      });
+    });
   });
 });

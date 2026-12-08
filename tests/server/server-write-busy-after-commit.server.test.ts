@@ -1,14 +1,16 @@
 // A busy store never fails a routed write that already committed, and a busy 503 always means nothing landed, so the thin client may replay it.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import nodeFs from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { basename, join } from 'node:path';
 import { sqliteStore, storeFilesOf } from '../_helpers/env-global-opens.js';
 import { portError } from '../../src/store/sqlite/runtime/port-errors.js';
 import { openHippoDb, closeHippoDb, getHippoDbPath, isSqliteBusy, type DatabaseSyncLike } from '../../src/db/index.js';
 import * as client from '../../src/surface/cli/client.js';
 import { mcpErrorResponse } from '../../src/surface/mcp/server.js';
 import { mintAdminKey } from '../_helpers/admin-server.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { updateStatsUnlessBusy, copyToGlobal } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -278,6 +280,53 @@ describe('routed writes under a busy store', () => {
     } finally {
       stderr.mockRestore();
     }
+  });
+
+  describe.skipIf(needsHippoDb('lock'))('a removal the store committed', () => {
+    it('a forget or archive the store committed returns ok when the store turns busy right after the commit', async () => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      const realUnlink = nodeFs.unlinkSync;
+      const holder = new DatabaseSync(getHippoDbPath(home));
+      let armed = '';
+      const unlink = vi.spyOn(nodeFs, 'unlinkSync').mockImplementation((file) => {
+        realUnlink(file);
+        if (armed !== '' && basename(String(file)) === `${armed}.md` && !holder.isTransaction) {
+          holder.exec('BEGIN IMMEDIATE');
+        }
+      });
+      syncBuiltinESMExports();
+      const removals = ['forget', 'archiveRaw'] as const;
+      const texts = ['the nightly export lands in the eu bucket', 'the release train leaves every other tuesday'];
+      try {
+        await forAll(0x7303, 2, both(pick([1, 20, 60]), pick(texts)), async ([busyWaitMs, text]) => {
+          const store = sqliteStore(home, { busyWaitMs });
+          const seen = [];
+          for (const removal of removals) {
+            const entry = createMemory(`${removal}: ${text}`, removal === 'archiveRaw' ? { kind: 'raw' } : {});
+            await store.entryWrites.writeEntry({ entry, actor: 'cli' });
+            const target = { id: entry.id, tenantId: 'default', actor: 'cli', role: 'admin', ownScope: null } as const;
+            armed = entry.id;
+            const removed =
+              removal === 'forget'
+                ? store.entryWrites.forget(target)
+                : store.entryWrites.archiveRaw({ ...target, reason: 'busy after commit' });
+            const outcome = await removed.then(() => 'ok', String);
+            armed = '';
+            const lockTaken = holder.isTransaction;
+            if (holder.isTransaction) holder.exec('ROLLBACK');
+            const left = count(home, `SELECT COUNT(*) AS n FROM memories WHERE id = ?`, entry.id);
+            seen.push({ removal, outcome, lockTaken, left });
+          }
+          expect(seen).toEqual(removals.map((removal) => ({ removal, outcome: 'ok', lockTaken: true, left: 0 })));
+        });
+      } finally {
+        if (holder.isTransaction) holder.exec('ROLLBACK');
+        holder.close();
+        unlink.mockRestore();
+        syncBuiltinESMExports();
+        stderr.mockRestore();
+      }
+    });
   });
 
   it.skipIf(needsHippoDb('lock'))(

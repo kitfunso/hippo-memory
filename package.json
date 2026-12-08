@@ -38,7 +38,7 @@
   ],
   "scripts": {
     "baseline": "npm run build && npm test",
-    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.extensions.json && node scripts/checks/check-cli-start.mjs",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.extensions.json && rolldown -c rolldown.config.mjs && node scripts/checks/check-cli-start.mjs",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "check:dts": "node scripts/checks/check-dts-diff.mjs --check",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs && depcruise src --config .dependency-cruiser-cycles.cjs",
@@ -112,6 +112,7 @@
     "dependency-cruiser": "^18.7.0",
     "oxfmt": "0.75.0",
     "oxlint": "^1.78.0",
+    "rolldown": "1.2.15",
     "typescript": "^5.4.0",
     "vite": "^8.3.2",
     "vitest": "^5.0.3",

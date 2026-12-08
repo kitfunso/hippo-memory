@@ -189,4 +189,75 @@ describe('derived memory scope properties', () => {
       session.close();
     }
   });
+
+  it('consolidate merge and dedupe keep two projects apart, whether the other is named, user-global or unknown', async () => {
+    const home = makeRoot('derived-origin-prop');
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+    const session = new RequestStores();
+    const files = storeFilesOf(home, { session });
+    const episodic = (content: string, originProject: string | null) => ({
+      ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Episodic }),
+      originProject,
+    });
+    const gen = both(pick(['billing', 'search', 'checkout']), pick(['certificates', 'pipelines', 'rollbacks']));
+    try {
+      await forAll(0x7606, 2, gen, async ([named, topic]) => {
+        const others = [`${named}-fork`, '', null];
+        const seen = [];
+        for (const other of others) {
+          const base = `rotate the staging ${topic} keys before expiry`;
+          const dupText = `verify the ${topic} backup digest weekly`;
+          const dup = (originProject: string | null, strength: number) => ({
+            ...createMemory(dupText, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Semantic }),
+            originProject,
+            strength,
+          });
+          batchWriteAndDeleteInFolder(
+            home,
+            [
+              episodic(base, named),
+              episodic(`${base} ownmark-${topic} notify oncall`, named),
+              episodic(base, other),
+              episodic(`${base} othermark-${topic} inform channel`, other),
+              dup(named, 0.9),
+              dup(other, 0.1),
+            ],
+            loadAllEntriesIn(files).map((e) => e.id),
+          );
+
+          const merged = await consolidate(home, { dryRun: false });
+          const made = loadAllEntriesIn(files).filter(
+            (e) => e.layer === Layer.Semantic && e.source === 'consolidation',
+          );
+          const marksOf = (origin: string | null) =>
+            made
+              .filter((e) => e.originProject === origin)
+              .map((e) => ['ownmark', 'othermark'].filter((mark) => e.content.includes(`${mark}-${topic}`)));
+          const deduped = await deduplicateStore(directSqliteStore(home, { session }));
+          seen.push({
+            other,
+            merged: merged.merged,
+            created: merged.semanticCreated,
+            own: marksOf(named),
+            theirs: marksOf(other),
+            dedupeRemoved: deduped.removed,
+            copiesLeft: loadAllEntriesIn(files).filter((e) => e.content === dupText).length,
+          });
+        }
+        expect(seen).toEqual(
+          others.map((other) => ({
+            other,
+            merged: 4,
+            created: 2,
+            own: [['ownmark']],
+            theirs: [['othermark']],
+            dedupeRemoved: 0,
+            copiesLeft: 2,
+          })),
+        );
+      });
+    } finally {
+      session.close();
+    }
+  });
 });

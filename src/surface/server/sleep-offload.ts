@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import * as path from 'node:path';
 import { type Actor, type SleepOptions, type SleepResult, type Context } from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { envSleepTimeoutMs } from '../../base/util/env.js';
 import { HttpError, STORE_NOT_PORTED_MESSAGE } from '../../base/errors/http-errors.js';
 import { replyError, type FailureReply } from './failure-reply.js';
+import { PACKAGE_ROOT } from '../../host/package-root.js';
 import type { ServeOptions } from './types.js';
 
 const DEFAULT_SLEEP_DEADLINE_MS = 600_000;
@@ -29,9 +30,7 @@ export type SleepReply<R = SleepResult> = { readonly ok: true; readonly result: 
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const CHILD_ENTRY = fileURLToPath(
-  new URL('../../../dist/surface/server/sleep-child.js', import.meta.url),
-);
+const CHILD_ENTRY = path.join(PACKAGE_ROOT, 'dist', 'surface', 'server', 'sleep-child.js');
 
 /** The shape check for what crosses the IPC channel; the result's own fields are the API's to
  * define. */
