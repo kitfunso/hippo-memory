@@ -261,6 +261,7 @@
   "tests/store/worker-jobs-cleanup.server.test.ts": 530,
   "tests/store/working-memory-buffer.test.ts": 1501,
   "tests/store/writers-configured-half-life.process.test.ts": 2576,
+  "tests/surface/bundle.process.test.ts": 8525,
   "tests/types/store-kit.types.test.ts": 364,
   "tests/util/atomic-write.test.ts": 121,
   "tests/util/cmd-arg-quoting.process.test.ts": 93,

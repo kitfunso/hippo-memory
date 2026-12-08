@@ -1,6 +1,6 @@
-// Reads the package's own package.json, found from src/base/config/package-root.ts.
+// Reads the package's own package.json, found from src/host/package-root.ts.
 import * as path from 'node:path';
-import { PACKAGE_ROOT } from '../base/config/package-root.js';
+import { PACKAGE_ROOT } from './package-root.js';
 import { isJsonObject, isJsonString } from '../base/util/json.js';
 import { readJsonFile } from './json-file.js';
 

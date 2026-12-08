@@ -166,5 +166,9 @@
   {
     "file": "tests/scripts/http-prompt-hook-pairs.process.test.ts",
     "reason": "process"
+  },
+  {
+    "file": "tests/surface/bundle.process.test.ts",
+    "reason": "process"
   }
 ]
