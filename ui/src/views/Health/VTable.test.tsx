@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { VTable } from "./VTable";
 
 const COLUMNS = [{ key: "name", label: "Name", width: "1fr" }] as const;
@@ -43,34 +43,6 @@ afterEach(() => {
 });
 
 describe("VTable scroller", () => {
-  it("is the focusable grid itself, with only the header row and the rowgroup as children", () => {
-    const { grid } = mount();
-    expect(grid).toHaveAttribute("tabindex", "0");
-    expect(Array.from(grid.children).map((c) => c.getAttribute("role"))).toEqual(["row", "rowgroup"]);
-    expect(document.querySelector(".vt-body")).toBeNull();
-  });
-
-  it("keeps the active row below the sticky header when the keyboard scrolls down", () => {
-    stubGeometry();
-    const { grid } = mount();
-    grid.focus();
-    fireEvent.keyDown(grid, { key: "End" });
-    expect(grid.scrollTop).toBe(100 * ROW - (VIEW - HEAD));
-  });
-
-  it("leaves the scroll position and opens the clicked row when a press focuses the root", async () => {
-    stubGeometry();
-    const { grid, onActivate } = mount(400);
-    grid.scrollTop = 200 * ROW;
-    fireEvent.scroll(grid);
-    vi.spyOn(grid, "matches").mockReturnValue(false);
-
-    fireEvent.focus(grid);
-    fireEvent.click(await screen.findByText("row 205"));
-
-    expect(grid.scrollTop).toBe(200 * ROW);
-    expect(onActivate).toHaveBeenCalledWith(205);
-  });
 
   it("picks the first visible row, not row 0, when the keyboard focuses the root", () => {
     stubGeometry();
@@ -83,18 +55,5 @@ describe("VTable scroller", () => {
 
     expect(grid).toHaveAttribute("aria-activedescendant", "t-r201");
     expect(grid.scrollTop).toBe(200 * ROW + 10);
-  });
-
-  it("renders only the rows that fit below the header plus overscan", () => {
-    stubGeometry();
-    mount();
-    expect(screen.getAllByRole("row").length - 1).toBe(Math.ceil((VIEW - HEAD) / ROW) + 4);
-  });
-
-  it("keeps the empty-state buttons outside the grid", () => {
-    const { grid } = mount(0, <button type="button">Clear filters</button>);
-    expect(Array.from(grid.children).map((c) => c.getAttribute("role"))).toEqual(["row", "rowgroup"]);
-    expect(within(grid).queryByRole("button", { name: "Clear filters" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
   });
 });

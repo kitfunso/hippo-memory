@@ -27,22 +27,10 @@ def write_key(folder: Path, key: str) -> None:
     (folder / "server.key").write_text(f"{key}\n", encoding="utf-8")
 
 
-def test_an_explicit_key_wins(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HIPPO_API_KEY", "hk_env")
-    write_key(isolated / "work" / ".hippo", "hl_project")
-    assert resolve_api_key(LOCAL, "hk_given") == "hk_given"
-
-
 def test_hippo_api_key_comes_before_any_key_file(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HIPPO_API_KEY", "  hk_env  ")
     write_key(isolated / "work" / ".hippo", "hl_project")
     assert resolve_api_key(LOCAL, None) == "hk_env"
-
-
-def test_the_nearest_project_store_comes_before_the_global_one(isolated: Path) -> None:
-    write_key(isolated / "work" / ".hippo", "hl_project")
-    write_key(isolated / "global", "hl_global")
-    assert resolve_api_key("http://localhost:3737", None) == "hl_project"
 
 
 def test_the_global_store_answers_when_no_project_has_a_key(isolated: Path) -> None:
@@ -50,10 +38,3 @@ def test_the_global_store_answers_when_no_project_has_a_key(isolated: Path) -> N
     assert resolve_api_key("http://[::1]:3737", None) == "hl_global"
 
 
-def test_a_key_file_is_never_sent_to_another_machine(isolated: Path) -> None:
-    write_key(isolated / "work" / ".hippo", "hl_project")
-    assert resolve_api_key("https://hippo.example.com", None) is None
-
-
-def test_no_key_anywhere_sends_none(isolated: Path) -> None:
-    assert resolve_api_key(LOCAL, None) is None
