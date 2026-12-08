@@ -176,6 +176,7 @@ jobs:
           exit $status
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
+          TMPDIR: /dev/shm
       - name: Upload blob report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -362,6 +363,7 @@ jobs:
         run: npx vitest run --shard=${{ matrix.shard }}/3
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
+          TMPDIR: /dev/shm
 
   # Every other job is Linux, where platform branches, path case rules and the temp-inside-home layout never run.
   # One slow job sets the wall time of the whole run, so the Windows and macOS suites split in three.
