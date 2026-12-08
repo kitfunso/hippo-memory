@@ -57,7 +57,7 @@
   "tests/cli/versioned-object-cli-golden.test.ts": 1437,
   "tests/connectors/connector-events-conformance.test.ts": 1352,
   "tests/connectors/connector-writes-conformance.test.ts": 2339,
-  "tests/connectors/delivery-hold-durable.test.ts": 702,
+  "tests/connectors/delivery-hold-durable.process.test.ts": 3419,
   "tests/connectors/github-dlq.test.ts": 2004,
   "tests/connectors/slack-backfill-ratelimit.test.ts": 848,
   "tests/connectors/slack-webhook-replay.server.test.ts": 6439,

@@ -12,7 +12,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { sqliteStore } from '../_helpers/test-session.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
-import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { arr, both, forAll, int, map, oneOf, pick } from '../_helpers/property.js';
 
 interface ArchivedRawPayload {
   redacted?: boolean;
@@ -278,56 +278,22 @@ function storedStamp(home: string, id: string): string | null {
   }
 }
 
-/** A store with the `ids` archived and unstamped, and a second connection to take its write lock. */
-function withArchivedRows(ids: readonly string[], run: (db: Db, holder: Db) => void): void {
+/** A store with the `ids` archived and unstamped. */
+function withArchivedRows(ids: readonly string[], run: (db: Db) => void): void {
   const home = makeRoot('arch');
   const db = openHippoDb(home, { busyWaitMs: 50 });
-  const holder = openHippoDb(home);
   try {
     for (const id of ids) {
       insertRaw(db, id);
       archiveRawMemory(db, id, { reason: 'test', who: 'user:1' });
     }
-    run(db, holder);
+    run(db);
   } finally {
-    if (holder.isTransaction) holder.exec('ROLLBACK');
-    closeHippoDb(holder);
     closeHippoDb(db);
   }
 }
 
 describe('markMirrorCleaned', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('leaves the row for the reaper instead of throwing while another connection holds the write lock', () => {
-    const warned = vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
-    withArchivedRows(['r1'], (db, holder) => {
-      holder.exec('BEGIN IMMEDIATE');
-      expect(() => markMirrorCleaned(db, parseMemoryId('r1'), STAMP)).not.toThrow();
-      expect(stampOf(db, 'r1')).toBeNull();
-      expect(warned.mock.calls.map(([key]) => key)).toEqual([BUSY_KEY]);
-
-      holder.exec('ROLLBACK');
-      markMirrorCleaned(db, parseMemoryId('r1'), STAMP);
-      expect(stampOf(db, 'r1')).toBe(STAMP);
-    });
-  });
-
-  it('a busy stamp on one id does not skip the ids after it', () => {
-    vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
-    withArchivedRows(['a', 'b'], (db, holder) => {
-      holder.exec('BEGIN IMMEDIATE');
-      for (const id of ['a', 'b']) {
-        markMirrorCleaned(db, parseMemoryId(id), STAMP);
-        if (holder.isTransaction) holder.exec('ROLLBACK');
-      }
-      expect(stampOf(db, 'a')).toBeNull();
-      expect(stampOf(db, 'b')).toBe(STAMP);
-    });
-  });
-
   it('rethrows an error that is not a busy store', () => {
     withArchivedRows(['r1'], (db) => {
       db.exec('DROP TABLE raw_archive');
@@ -378,22 +344,42 @@ const mirrorsOf = (home: string, id: string): string[] =>
     .map(String)
     .filter((file) => file.endsWith(`${id}.md`));
 
-/** Wraps the real unlink so `holder` takes the write lock once the first mirror of `ids` is gone, which is after the
- * remove committed, and lets it go before the second one goes. Returns the ids as they are unlinked. */
-function lockAfterFirstMirrorUnlink(holder: Db, ids: readonly string[]): string[] {
+async function withBusyStamps<T>(
+  home: string,
+  ids: readonly string[],
+  busy: readonly boolean[],
+  act: () => Promise<T>,
+): Promise<{ result: T; unlinked: string[] }> {
+  const holder = openHippoDb(home, { busyWaitMs: 50 });
   const realUnlink = fs.unlinkSync;
   const unlinked: string[] = [];
-  vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
+  const unlink = vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
     const id = ids.find((candidate) => path.basename(String(file)) === `${candidate}.md`);
     if (id !== undefined && holder.isTransaction) holder.exec('ROLLBACK');
     realUnlink(file);
     if (id === undefined) return;
+    if (busy[unlinked.length]) holder.exec('BEGIN IMMEDIATE');
     unlinked.push(id);
-    if (unlinked.length === 1) holder.exec('BEGIN IMMEDIATE');
   });
   syncBuiltinESMExports();
-  return unlinked;
+  try {
+    return { result: await act(), unlinked };
+  } finally {
+    unlink.mockRestore();
+    syncBuiltinESMExports();
+    if (holder.isTransaction) holder.exec('ROLLBACK');
+    closeHippoDb(holder);
+  }
 }
+
+type Removal = readonly ['forget' | 'reject', readonly boolean[]];
+
+const REMOVALS = oneOf<Removal>([
+  map(pick([true, false]), (busy): Removal => ['forget', [busy]]),
+  map(arr(pick([true, false]), 1, 3), (busy): Removal => ['reject', busy]),
+]);
+const DUPLICATE = 'duplicate raw text for the mirror stamp tests';
+const SPELLINGS = [DUPLICATE, DUPLICATE.toUpperCase(), `D${DUPLICATE.slice(1)}`];
 
 describe('the mirror stamp of a raw row a command removes', () => {
   afterEach(() => {
@@ -401,19 +387,36 @@ describe('the mirror stamp of a raw row a command removes', () => {
     syncBuiltinESMExports();
   });
 
-  it('is an ISO-8601 UTC millisecond time after resolve --forget', async () => {
-    const home = makeRoot('arch');
-    const seed = await conflictOverRawLoser(home);
-    expect(await forgetLoser(sqliteStore(home), seed)).toBe(true);
-    expect(storedStamp(home, seed.loser.id)).toMatch(ISO_MS_UTC);
-  });
-
-  it('is an ISO-8601 UTC millisecond time after reject', async () => {
-    const home = makeRoot('arch');
-    const loser = createMemory('raw text to reject for the mirror stamp tests', { kind: 'raw' });
-    writeEntry(home, loser);
-    await rejectById(sqliteStore(home), loser.id);
-    expect(storedStamp(home, loser.id)).toMatch(ISO_MS_UTC);
+  it('a forget or reject returns once it committed, whichever raw rows find the store busy at the stamp, and the next open stamps them', async () => {
+    const warned = vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
+    await forAll(0x3003, 8, REMOVALS, async ([verb, busy]) => {
+      warned.mockClear();
+      const home = makeRoot('arch');
+      const conflict = verb === 'forget' ? await conflictOverRawLoser(home) : undefined;
+      const raws = conflict ? [conflict.loser] : busy.map((_, k) => createMemory(SPELLINGS[k]!, { kind: 'raw' }));
+      if (conflict === undefined) for (const raw of raws) writeEntry(home, raw);
+      const ids = raws.map((raw) => raw.id);
+      const { result: removed, unlinked } = await withBusyStamps(home, ids, busy, async () => {
+        const store = sqliteStore(home, { busyWaitMs: 20 });
+        if (conflict) return (await forgetLoser(store, conflict)) ? ids : [];
+        return (await rejectById(store, ids[0]!)).removedRawIds;
+      });
+      const stamped = () => unlinked.map((id) => ISO_MS_UTC.test(storedStamp(home, id) ?? ''));
+      const seen = {
+        removed: [...removed].sort(),
+        mirrors: ids.flatMap((id) => mirrorsOf(home, id)),
+        stamped: stamped(),
+        warned: warned.mock.calls.filter(([key]) => key === BUSY_KEY).length,
+      };
+      closeHippoDb(openHippoDb(home));
+      expect({ ...seen, reopened: stamped() }).toEqual({
+        removed: [...ids].sort(),
+        mirrors: [],
+        stamped: busy.map((held) => !held),
+        warned: busy.filter(Boolean).length,
+        reopened: busy.map(() => true),
+      });
+    });
   });
 
   it('is an ISO-8601 UTC millisecond time after archiveRaw', async () => {
@@ -429,50 +432,6 @@ describe('the mirror stamp of a raw row a command removes', () => {
       reason: 'mirror stamp test',
     });
     expect(storedStamp(home, raw.id)).toMatch(ISO_MS_UTC);
-  });
-
-  it('resolve --forget returns when the store turns busy at the stamp, and the next open stamps it', async () => {
-    vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
-    const home = makeRoot('arch');
-    const seed = await conflictOverRawLoser(home);
-    const holder = openHippoDb(home, { busyWaitMs: 50 });
-    try {
-      lockAfterFirstMirrorUnlink(holder, [seed.loser.id]);
-      expect(await forgetLoser(sqliteStore(home, { busyWaitMs: 100 }), seed)).toBe(true);
-    } finally {
-      if (holder.isTransaction) holder.exec('ROLLBACK');
-      closeHippoDb(holder);
-    }
-    expect(mirrorsOf(home, seed.loser.id)).toEqual([]);
-    expect(storedStamp(home, seed.loser.id)).toBeNull();
-
-    closeHippoDb(openHippoDb(home));
-    expect(storedStamp(home, seed.loser.id)).toMatch(ISO_MS_UTC);
-  });
-
-  it('reject stamps the second duplicate after the first was busy, and the next open stamps the first', async () => {
-    vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
-    const home = makeRoot('arch');
-    const a = createMemory('duplicate raw text for the mirror stamp tests', { kind: 'raw' });
-    const b = createMemory('DUPLICATE RAW TEXT FOR THE MIRROR STAMP TESTS', { kind: 'raw' });
-    writeEntry(home, a);
-    writeEntry(home, b);
-    const holder = openHippoDb(home, { busyWaitMs: 50 });
-    let unlinked: string[];
-    try {
-      unlinked = lockAfterFirstMirrorUnlink(holder, [a.id, b.id]);
-      const applied = await rejectById(sqliteStore(home, { busyWaitMs: 100 }), a.id);
-      expect([...applied.removedRawIds].sort()).toEqual([a.id, b.id].sort());
-    } finally {
-      if (holder.isTransaction) holder.exec('ROLLBACK');
-      closeHippoDb(holder);
-    }
-    const [first, second] = unlinked;
-    expect(storedStamp(home, first!)).toBeNull();
-    expect(storedStamp(home, second!)).toMatch(ISO_MS_UTC);
-
-    closeHippoDb(openHippoDb(home));
-    expect(storedStamp(home, first!)).toMatch(ISO_MS_UTC);
   });
 });
 

@@ -306,17 +306,17 @@
         "#1196",
         "CHANGELOG 3.5.0 Fixed: `hippo resolve --forget` and `hippo reject` no longer exit with a busy-store error after they removed the memory."
       ],
-      "state": "noprop",
+      "state": "proved",
       "test": "tests/db/raw-archive.test.ts",
-      "reason": "The defect needs SQLITE_BUSY at the mirror stamp after the forget has committed. The example test forces it with a second handle that holds the lock; no generated input reaches that timing."
+      "plant": "tests/property/plants/D-0030.patch"
     },
     {
       "id": "D-0031",
       "behaviour": "Two sleeps on one store no longer run at once.",
       "sources": ["48f7ec7cf", "#1197", "CHANGELOG 3.5.0 Fixed: Two sleeps on one store no longer run at once."],
-      "state": "noprop",
+      "state": "proved",
       "test": "tests/consolidate/sleep-one-per-store.process.test.ts",
-      "reason": "The defect needs two sleeps that overlap in time on one store. The example test runs two processes against one lock; a property over inputs does not control that interleaving."
+      "plant": "tests/property/plants/D-0031.patch"
     },
     {
       "id": "D-0032",
@@ -471,9 +471,9 @@
       "id": "D-0044",
       "behaviour": "The Slack replay window survives a restart.",
       "sources": ["d652c4e1a", "#987", "CHANGELOG 3.0.0 Security: The Slack replay window survives a restart."],
-      "state": "noprop",
-      "test": "tests/connectors/delivery-hold-durable.test.ts",
-      "reason": "The defect lived in an in-process replay hold that the fix deleted, so no small plant can bring it back; the example test reopens the store as a restarted server would."
+      "state": "proved",
+      "test": "tests/connectors/delivery-hold-durable.process.test.ts",
+      "plant": "tests/property/plants/D-0044.patch"
     },
     {
       "id": "D-0045",
