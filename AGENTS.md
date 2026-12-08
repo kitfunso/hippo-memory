@@ -36,6 +36,18 @@ npm run smoke:openclaw-install
 - Use Hippo memory commands when useful, but do not store secrets.
 - The `compactions` table is one record per Claude Code compaction, not a memory row: recall, FTS, context and sleep's memory passes never read it. Memories saved from a compaction carry the `compaction-memory` tag and a `compaction:` source and fade like any other memory; a restated item is skipped, and another session's restatement strengthens the row it repeats. The keep rule (`KEEP_PAIRS` in `src/base/memory/memory.ts`) covers imported agent memories only and needs tag and source both; `canAutoDelete` and `AUTO_DELETABLE_SQL` (`src/store/rule-sql.ts`) must change together. No automatic pass (sleep, dedupe, audit) deletes a memory that backs an object: `AUTOMATIC_DELETE_SQL` in `src/store/delete-and-batch.ts` checks every table in `MEMORY_BACKED_TABLES`.
 
+## Test gates
+
+Gates are the few checks that guard a whole class of failure. No prune, speed-up or test-tier change may delete, skip or weaken a gate. Only Keith adds or removes one.
+
+- `tests/property/defect-ledger.json` and `scripts/defects/replay.mjs`: guards every real past bug in the ledger. Each `proved` row names the test that fails when its bug is planted back; that test is a gate too.
+- `tests/api/api-tenant-isolation.process.test.ts`, `tests/mcp/mcp-tenant-isolation.test.ts` and `scripts/checks/check-store-port.mjs`: guards tenant and client isolation. No caller reaches another tenant's rows over HTTP or MCP, and every store port method takes a tenant.
+- `tests/core/llm-egress-redaction.test.ts`: guards user data leaving the box. Every LLM, reranker and embedder call scrubs secrets first; it came with fix 3e0733dba (#225).
+- `tests/core/sleep-never-deletes-raw-or-pinned.test.ts`: guards data loss. No automatic pass deletes a raw or pinned memory; it came with fix eef9bfa0d (#218).
+- `tests/db/db-binary-guard.test.ts` and `scripts/checks/check-expiring-keys-floor.mjs`: guards schema compatibility. An older binary never migrates or misreads a store that a newer one moved on; the test came with fix 6ce7e4dac (#221).
+- `tests/mcp/mcp-read-tools-golden.test.ts` and `tests/store/recall-surface-snapshot.server.test.ts`: guards the public contract of the MCP tools and the recall output that CLI, HTTP and MCP share.
+- `scripts/smoke-pack.mjs` (`npm run smoke:pack`) and `tests/surface/bundle.process.test.ts`: guards the release. The packed npm tarball installs, and its `hippo` CLI runs the core commands from the bundle.
+
 ## Never Do
 - Never store secrets, API keys, tokens, raw private emails, or sensitive personal data in Hippo memories.
 - Never break the public `hippo` CLI command names without a migration path.
