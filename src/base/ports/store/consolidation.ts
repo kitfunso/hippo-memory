@@ -110,6 +110,7 @@ export interface Consolidation {
   /** Marks the tenant's pending graph work up to `maxId` processed; returns how many rows it
    * marked. */
   markGraphDrained(tenantId: string, maxId: number): Promise<number>;
+  mergeSearchIndex(): Promise<number>;
   /** Takes the right to run a sleep on this store; `held` says another sleep has it and since
    * when. One holder at a time across processes, and a holder that dies frees it. Optional: a
    * store without it runs its sleeps unguarded. */
@@ -143,6 +144,7 @@ export const CONSOLIDATION_EFFECTS = {
   duplicateCandidates: 'read',
   dirtyGraphTenants: 'read',
   markGraphDrained: 'write',
+  mergeSearchIndex: 'write',
   claimSleep: 'write',
   releaseSleep: 'write',
 } as const satisfies MethodEffects<Consolidation>;

@@ -220,6 +220,7 @@
   "tests/store/fts-phrase-arg-limit.slow.test.ts": 2691,
   "tests/store/fts-search-fallback.test.ts": 900,
   "tests/store/fts-sync-check-count.test.ts": 1266,
+  "tests/store/fts-top-rows.test.ts": 6122,
   "tests/store/github-backfill.test.ts": 1491,
   "tests/store/github-cli.test.ts": 2818,
   "tests/store/github-lessons-cli.test.ts": 1383,
