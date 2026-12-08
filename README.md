@@ -16,8 +16,8 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
 </p>
 
 ```
-Works with:    Claude Code, Codex, Cursor, Pi, OpenClaw, OpenCode, Hermes Agent, Junie,
-               Antigravity, Grok Build, Muse Code, any MCP client
+Works with:    Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Pi, OpenClaw, OpenCode,
+               Hermes Agent, Junie, Antigravity, Grok Build, Muse Code, Kiro, any MCP client
 Imports from:  ChatGPT, Claude (CLAUDE.md), Cursor (.cursorrules), Slack, markdown
 Storage:       SQLite with markdown mirrors you can read and commit
 Dependencies:  Zero runtime deps. Node.js 22.16+. Embeddings: `hippo init` installs the local Transformers.js embedder (`@huggingface/transformers@4.3.2`, about 480 MB) into a global npm install, and `--no-embeddings` skips it. An API embedder (OpenAI/Voyage/Cohere) is opt-in.

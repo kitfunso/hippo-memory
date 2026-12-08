@@ -5,7 +5,7 @@ import type { JsonValue } from '../../src/base/util/json.js';
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ISSUE_TIME = '2026-11-22T11:00:00Z';
 
-export interface MintReply {
+interface MintReply {
   readonly status: number;
   readonly token?: string;
   readonly expiresAt?: string;
@@ -13,14 +13,14 @@ export interface MintReply {
   readonly location?: string;
 }
 
-export interface LookupReply {
+interface LookupReply {
   readonly status: number;
   readonly id?: number;
   readonly body?: string;
   readonly location?: string;
 }
 
-export interface FakeRequest {
+interface FakeRequest {
   readonly method: string;
   readonly path: string;
   readonly authorization: string | undefined;
@@ -36,7 +36,7 @@ export interface FakeGitHub {
   close(): Promise<void>;
 }
 
-export interface FakeRefusal {
+interface FakeRefusal {
   readonly route: 'list' | 'detail';
   readonly status: number;
   readonly headers?: Record<string, string>;
@@ -52,7 +52,7 @@ export interface FakeCommits {
   readonly refuse?: FakeRefusal;
 }
 
-export interface FakeGitHubOptions {
+interface FakeGitHubOptions {
   readonly commits?: FakeCommits;
   readonly installationId?: number;
   readonly onRequest?: (method: string, path: string) => void;

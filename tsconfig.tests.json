@@ -13,8 +13,7 @@
   "include": [
     "src/**/*",
     "tests/**/*.ts",
-    "benchmarks/a1/**/*.ts",
-    "benchmarks/q3b-ranker-floor/**/*.ts"
+    "benchmarks/a1/**/*.ts"
   ],
   "exclude": [
     "node_modules",

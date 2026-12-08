@@ -26,6 +26,7 @@ npm run smoke:openclaw-install
 - One owner per contract at the strongest boundary, with one wire-up row per other transport; a test written to carry a refactor is deleted by the PR that lands it.
 - No production export for a test; seed helpers live in `tests/_helpers`.
 - Do not commit generated `dist/` or UI build output unless the repo expects it for a release.
+- `bin/hippo.js` runs `dist/bundle`, which only `npm run build` makes. After `tsc` or `tsc --watch`, run `npm run build` before you run bin, or bin runs the old bundle beside new dist workers.
 - A PR's changelog entry goes in its own `changelog.d/<branch-with-dashes>.md`, never in `CHANGELOG.md`; the release commit folds them in (`changelog.d/README.md`).
 - The site in `website/` has its own rules, in `website/AGENTS.md`: read them before a change there.
 - CI fails when any oxlint rule's hit count, or the count of `oxlint-disable` and `eslint-disable` comments that name it, rises above `.oxlint-baseline.json`. Fix new hits in the files you touch; after clearing old ones, `node scripts/checks/check-lint-ratchet.mjs --update` and commit the lower baseline.
@@ -34,6 +35,20 @@ npm run smoke:openclaw-install
 - An eval that reads host transcripts (`~/.claude/projects/*.jsonl`) copies its corpus outside the repo at registration and names the copy in the prereg: Claude Code deletes sessions after 30 days by default, so a live-path corpus cannot be re-run.
 - Use Hippo memory commands when useful, but do not store secrets.
 - The `compactions` table is one record per Claude Code compaction, not a memory row: recall, FTS, context and sleep's memory passes never read it. Memories saved from a compaction carry the `compaction-memory` tag and a `compaction:` source and fade like any other memory; a restated item is skipped, and another session's restatement strengthens the row it repeats. The keep rule (`KEEP_PAIRS` in `src/base/memory/memory.ts`) covers imported agent memories only and needs tag and source both; `canAutoDelete` and `AUTO_DELETABLE_SQL` (`src/store/rule-sql.ts`) must change together. No automatic pass (sleep, dedupe, audit) deletes a memory that backs an object: `AUTOMATIC_DELETE_SQL` in `src/store/delete-and-batch.ts` checks every table in `MEMORY_BACKED_TABLES`.
+
+## Test gates
+
+Gates are the few checks that guard a whole class of failure. No prune, speed-up or test-tier change may delete, skip or weaken a gate. Only Keith adds or removes one.
+
+- `tests/property/defect-ledger.json` and `scripts/defects/replay.mjs`: guards every real past bug in the ledger. Each `proved` row names the test that fails when its bug is planted back; that test is a gate too.
+- `tests/api/api-tenant-isolation.process.test.ts`, `tests/mcp/mcp-tenant-isolation.test.ts` and `scripts/checks/check-store-port.mjs`: guards tenant and client isolation. No caller reaches another tenant's rows over HTTP or MCP, and every store port method takes a tenant.
+- `tests/core/llm-egress-redaction.test.ts`: guards user data leaving the box. Every LLM, reranker and embedder call scrubs secrets first; it came with fix 3e0733dba (#225).
+- `tests/core/sleep-never-deletes-raw-or-pinned.test.ts`: guards data loss. No automatic pass deletes a raw or pinned memory; it came with fix eef9bfa0d (#218).
+- `tests/db/db-binary-guard.test.ts` and `scripts/checks/check-expiring-keys-floor.mjs`: guards schema compatibility. An older binary never migrates or misreads a store that a newer one moved on; the test came with fix 6ce7e4dac (#221).
+- `tests/mcp/mcp-read-tools-golden.test.ts` and `tests/store/recall-surface-snapshot.server.test.ts`: guards the public contract of the MCP tools and the recall output that CLI, HTTP and MCP share.
+- `scripts/smoke-pack.mjs` (`npm run smoke:pack`) and `tests/surface/bundle.process.test.ts`: guards the release. The packed npm tarball installs, and its `hippo` CLI runs the core commands from the bundle.
+
+Test intake: a feature slice adds one test file, and each test guards one named result. Variants of one rule go in one table test (`it.each`), not near-copies. A bug fix adds one test that fails without the fix.
 
 ## Never Do
 - Never store secrets, API keys, tokens, raw private emails, or sensitive personal data in Hippo memories.

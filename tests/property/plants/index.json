@@ -549,6 +549,15 @@
     "build": "none"
   },
   {
+    "id": "D-0069",
+    "patch": "tests/property/plants/D-0069.patch",
+    "files": ["src/db/busy.ts"],
+    "owner": "tests/db/trial-and-busy-scope.process.test.ts",
+    "assertion": "waits its turn behind another process holding the write lock, however many reads come before its write",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
     "id": "D-0070",
     "patch": "tests/property/plants/D-0070.patch",
     "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
@@ -558,12 +567,120 @@
     "build": "none"
   },
   {
+    "id": "D-0072",
+    "patch": "tests/property/plants/D-0072.patch",
+    "files": ["src/api/context/context.ts"],
+    "owner": "tests/store/context-query-candidate-window.test.ts",
+    "assertion": "counts every row the read may show, however few rows the query matched or the budget chose",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0073",
+    "patch": "tests/property/plants/D-0073.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/server/server-write-busy-after-commit.server.test.ts",
+    "assertion": "a forget or archive the store committed returns ok when the store turns busy right after the commit",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0074",
+    "patch": "tests/property/plants/D-0074.patch",
+    "files": ["src/host/private-dir.ts"],
+    "owner": "tests/db/store-files-owner-only.test.ts",
+    "assertion": "makes every folder and its database file owner-only, however deep its missing parents go",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0075",
+    "patch": "tests/property/plants/D-0075.patch",
+    "files": ["src/domain/agent-memories/legacy.ts"],
+    "owner": "tests/agent-memories/agent-memories-sync.process.test.ts",
+    "assertion": "a legacy row holding any emails in clear is adopted by its masked note, and the note never imports again",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0076",
+    "patch": "tests/property/plants/D-0076.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/store/derived-memory-scope.test.ts",
+    "assertion": "consolidate merge and dedupe keep two projects apart, whether the other is named, user-global or unknown",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0077",
+    "patch": "tests/property/plants/D-0077.patch",
+    "files": ["src/db/vector-store.ts"],
+    "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+    "assertion": "keeps a broken file aside whole, marks the index for a rebuild and keeps every stored vector",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0078",
+    "patch": "tests/property/plants/D-0078.patch",
+    "files": ["src/api/context/context-search.ts"],
+    "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
+    "assertion": "context, API and MCP recall audit any query by its hash and length, never its words",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0079",
+    "patch": "tests/property/plants/D-0079.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "keeps a junk, faded or duplicate memory that backs any kind of object across sleepWholeStore and automatic delete",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0080",
     "patch": "tests/property/plants/D-0080.patch",
     "files": ["src/base/memory/entry.ts"],
     "owner": "tests/core/supersede-provenance.test.ts",
     "assertion": "preserves provenance across arbitrary superseded entries",
     "failure": "expected { provenance: false, fields: true } to deeply equal { provenance: true, fields: true }",
+    "build": "none"
+  },
+  {
+    "id": "D-0081",
+    "patch": "tests/property/plants/D-0081.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-keeps-both-versions.test.ts",
+    "assertion": "holds the old and the new value through merges, dedupes and fading, whichever version is longer",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0082",
+    "patch": "tests/property/plants/D-0082.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-cli.test.ts",
+    "assertion": "imports each changed value as its own memory and skips only the same text apart from spacing",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0083",
+    "patch": "tests/property/plants/D-0083.patch",
+    "files": ["src/store/sqlite/records/object-writes.ts"],
+    "owner": "tests/store/writers-configured-half-life.process.test.ts",
+    "assertion": "starts every typed object memory on the configured default half-life, as an ordinary memory",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0084",
+    "patch": "tests/property/plants/D-0084.patch",
+    "files": ["src/domain/sharing/share.ts"],
+    "owner": "tests/store/shared-store-origin.test.ts",
+    "assertion": "share, auto-share and promote copy no quarantined row to the global store, whatever scope held it",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {
@@ -585,12 +702,66 @@
     "build": "none"
   },
   {
+    "id": "D-0087",
+    "patch": "tests/property/plants/D-0087.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/recall-named-scope.test.ts",
+    "assertion": "returns its rows only to a key that may read the scope, and refuses every other key with a 403",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0088",
+    "patch": "tests/property/plants/D-0088.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/recall-strengthen-live-row.test.ts",
+    "assertion": "moves only the retrieval stats of the live row, so a change that lands while it ranks survives",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0089",
+    "patch": "tests/property/plants/D-0089.patch",
+    "files": ["src/api/recall/compose.ts", "src/api/recall/recall.ts"],
+    "owner": "tests/core/recall-superseded-window.test.ts",
+    "assertion": "returns only the current version of a fact in every mode and at any limit, however many versions it replaced",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0090",
     "patch": "tests/property/plants/D-0090.patch",
     "files": ["src/store/sqlite/recall/search-rows.ts"],
     "owner": "tests/core/recall-superseded-window.test.ts",
     "assertion": "arbitrary superseded counts never crowd current rows out of the candidate window",
     "failure": "expected 'current rows crowded out' to be 'current rows kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0091",
+    "patch": "tests/property/plants/D-0091.patch",
+    "files": ["src/surface/cli/sleep.ts"],
+    "owner": "tests/cli/sleep-dry-run-writes-nothing.test.ts",
+    "assertion": "a dry run of the project or the global store learns no agent note and writes no memory",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0092",
+    "patch": "tests/property/plants/D-0092.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "sleep builds no merge, fact, summary or rebuild from a superseded row, whatever it says",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0093",
+    "patch": "tests/property/plants/D-0093.patch",
+    "files": ["src/base/memory/keep-rules.ts", "src/store/sqlite/runtime/rule-sql.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "arbitrary decayed raw rows stay through every later sleep on both decay paths",
+    "failure": "to deeply equal",
     "build": "none"
   },
   {
@@ -603,6 +774,24 @@
     "build": "none"
   },
   {
+    "id": "D-0095",
+    "patch": "tests/property/plants/D-0095.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "every change another writer makes while sleep awaits the LLM survives the flush",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0096",
+    "patch": "tests/property/plants/D-0096.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "a dry run previews exactly the decay, dedup and audit deletes the real sleep then makes",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
     "id": "D-0097",
     "patch": "tests/property/plants/D-0097.patch",
     "files": ["src/api/memories/remember.ts"],
@@ -610,6 +799,24 @@
     "assertion": "api.remember starts new memories on arbitrary configured half-lives",
     "failure": "expected 'returned another half-life' to be 'configured half-life'",
     "build": "dist"
+  },
+  {
+    "id": "D-0098",
+    "patch": "tests/property/plants/D-0098.patch",
+    "files": ["src/store/sqlite/vectors/embedding-index.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "keeps the vector another process saves under the folder lock while this one rebuilds or backfills",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0099",
+    "patch": "tests/property/plants/D-0099.patch",
+    "files": ["src/db/held-writes.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "is reported as done and kept, whichever writer saved it and whichever layer blocks its mirror",
+    "failure": "to deeply equal",
+    "build": "none"
   },
   {
     "id": "D-0110",
@@ -663,6 +870,24 @@
     "owner": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
     "assertion": "starts on every change: no paths or paths-ignore filter under pull_request or push",
     "failure": "token-eval-hooks-windows.yml pull_request: expected [ 'paths-ignore' ] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0006",
+    "patch": "tests/property/plants/DI-0006.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "a dry run counts a faded row with a live twin once, as the real sleep does",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-0007",
+    "patch": "tests/property/plants/DI-0007.patch",
+    "files": ["src/api/assemble.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble says truncated exactly when the session holds more rows than rowCap",
+    "failure": "flag differs from the cut",
     "build": "none"
   },
   {
@@ -1078,5 +1303,36 @@
     "assertion": "removes hippo's handlers and keeps every user handler in its own group, however the two share groups",
     "failure": "took a user handler",
     "build": "none"
+  },
+  {
+    "id": "D-0207",
+    "patch": "tests/property/plants/D-0207.patch",
+    "files": [
+      "src/infra/compaction-spool.ts",
+      "src/surface/cli/dashboard-banner.ts",
+      "src/surface/cli/hook-runtime.ts"
+    ],
+    "owner": "tests/store/private-store-folders.test.ts",
+    "assertion": "makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode",
+    "failure": "expected '1 wide-mode warnings' to be '0 wide-mode warnings'",
+    "build": "none"
+  },
+  {
+    "id": "D-0208",
+    "patch": "tests/property/plants/D-0208.patch",
+    "files": ["src/db/migrations/v62.ts"],
+    "owner": "tests/store/status-transition-guard.test.ts",
+    "assertion": "the store refuses every conflict status outside open | resolved, on insert and on update, and keeps its rows",
+    "failure": "expected 'written / written'",
+    "build": "none"
+  },
+  {
+    "id": "DI-0001",
+    "patch": "tests/property/plants/DI-0001.patch",
+    "files": ["src/surface/connectors/delivery-hold.ts"],
+    "owner": "tests/store/github-webhook-route.server.test.ts",
+    "assertion": "14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once",
+    "failure": "500 refused with 1 holds",
+    "build": "dist"
   }
 ]

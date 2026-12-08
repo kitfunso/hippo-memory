@@ -52,28 +52,6 @@ function matchesInTodaysOrder(db: DatabaseSyncLike, terms: readonly string[]): M
     .all(ftsAnyPhrase(terms)) as MatchedRow[];
 }
 
-export function oldestAdmitted(db: DatabaseSyncLike, limit: number, scope: string | undefined): string[] {
-  // SAFETY: the SELECT names every key of MatchedRow.
-  const rows = db
-    .prepare('SELECT id, tenant_id, scope, kind FROM memories ORDER BY created ASC, id ASC')
-    .all() as MatchedRow[];
-  return rows
-    .filter(admitted('default', scope))
-    .slice(0, limit)
-    .map((row) => row.id);
-}
-
-export interface PlanRow {
-  id: number;
-  parent: number;
-  detail: string;
-}
-
-export function queryPlan(db: DatabaseSyncLike, sql: string): PlanRow[] {
-  // SAFETY: EXPLAIN QUERY PLAN answers id, parent, notused and detail for each step.
-  return db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as PlanRow[];
-}
-
 function admitted(tenant: string, scope: string | undefined): (row: MatchedRow) => boolean {
   const inScope = (row: MatchedRow): boolean =>
     scope === undefined
@@ -87,12 +65,8 @@ export interface FtsRecall {
   readonly expected: string[];
   readonly fellBack: boolean;
   readonly triedTop: boolean;
+  readonly topRuns: number;
   readonly topRowsRead: number;
-}
-
-export interface Retried {
-  readonly skipped: number;
-  readonly run: FtsRecall;
 }
 
 export function recallAgainstToday(
@@ -111,8 +85,9 @@ export function recallAgainstToday(
   return {
     ids: result.map((e) => e.id),
     expected,
-    fellBack: countMatching(statements, 'bm25(memories_fts)') > 0,
+    fellBack: countMatching(statements, 'ORDER BY bm25(memories_fts), m.updated_at') > 0,
     triedTop: countMatching(statements, TOP_ROWS_SQL) > 0,
+    topRuns: countMatching(statements, TOP_ROWS_SQL),
     topRowsRead: peakRowsRead(reads, TOP_ROWS_SQL),
   };
 }
@@ -120,5 +95,3 @@ export function recallAgainstToday(
 export const padded = (word: string, pad: number): string => `${word} ${'pad '.repeat(pad)}`.trim();
 export const byLength = (word: string, count: number, extra: Partial<SeededRow> = {}): SeededRow[] =>
   Array.from({ length: count }, (_, i) => ({ content: padded(word, i + 1), ...extra }));
-export const worseThan = (rows: readonly SeededRow[]): SeededRow[] =>
-  rows.map((r) => ({ ...r, content: `${r.content} ${'tail '.repeat(150)}`.trim() }));

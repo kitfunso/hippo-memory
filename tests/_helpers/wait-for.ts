@@ -1,4 +1,4 @@
-export interface WaitForOptions {
+interface WaitForOptions {
   readonly timeoutMs?: number;
   readonly intervalMs?: number;
   /** Named in the timeout error so a failure says what never happened. */
@@ -27,14 +27,6 @@ async function poll(
     if (Date.now() >= deadline) return { met: false, lastError };
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
-}
-
-export async function tryWaitFor(
-  check: () => boolean | Promise<boolean>,
-  opts: Pick<WaitForOptions, 'timeoutMs' | 'intervalMs'> = {},
-): Promise<boolean> {
-  const { timeoutMs = 10_000, intervalMs = 20 } = opts;
-  return (await poll(check, timeoutMs, intervalMs, false)).met;
 }
 
 export async function waitFor(check: () => boolean | Promise<boolean>, opts: WaitForOptions = {}): Promise<void> {

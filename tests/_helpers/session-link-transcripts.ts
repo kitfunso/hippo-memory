@@ -4,8 +4,6 @@ import { isJsonString, tryParseJson } from '../../src/base/util/json.js';
 
 const FILE = path.resolve(__dirname, '..', 'fixtures', 'capture', 'session-link-transcripts.json');
 
-export const SHARED_TRANSCRIPT_MAX_CHARS = 4000;
-
 function readTranscripts(): readonly string[] {
   const parsed = tryParseJson(fs.readFileSync(FILE, 'utf8'));
   if (!Array.isArray(parsed) || !parsed.every(isJsonString)) {

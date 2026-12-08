@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
-from pathlib import Path
+import time
 
 import pytest
 
 import hippo
-from hippo_cases import (UNICODE, capture_names, hook_reply, recall_reply, remember_reply, same_path, session,
-                         transcript_lines)
+from hippo_cases import (recall_reply, same_path)
 
 
 def test_outcome_marks_every_id_of_the_last_recall_in_one_call(fake, start, env):
@@ -25,6 +23,26 @@ def test_outcome_marks_every_id_of_the_last_recall_in_one_call(fake, start, env)
     assert "error" in json.loads(provider.handle_tool_call("hippo_outcome", {"good": False}))
     assert "error" in json.loads(provider.handle_tool_call("hippo_outcome", {"good": "yes"}))
     assert len(fake.calls("outcome")) == 1
+
+
+HOLDER_JS = r"""
+const held = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 12000)'],
+  { stdio: ['ignore', 'inherit', 'inherit'], detached: true });
+require('fs').writeFileSync(process.env.HOLDER_PID, String(held.pid));
+setTimeout(() => {}, 30000);
+"""
+
+
+def test_a_timed_out_call_returns_while_a_grandchild_holds_its_output(tmp_path, monkeypatch):
+    script, pid_file = tmp_path / "holder.js", tmp_path / "holder.pid"
+    script.write_text(HOLDER_JS, encoding="utf-8")
+    monkeypatch.setenv("HIPPO_BIN", str(script))
+    monkeypatch.setenv("HOLDER_PID", str(pid_file))
+    monkeypatch.setitem(hippo.TIMEOUTS, "recall", 3)
+    began = time.monotonic()
+    assert hippo.run_hippo("recall", [], text="x") is None
+    assert time.monotonic() - began < 3 + hippo.KILL_GRACE_S + 5
+    assert pid_file.exists()
 
 
 @pytest.mark.parametrize("name", ["hippo.cmd.", "hippo.cmd. .", "HIPPO.CMD", "hippo.bat", "hippo.com",

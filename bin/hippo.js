@@ -18,7 +18,7 @@ if (await answersVersionAlone()) {
   if (!/^\d+\.\d+\.\d+/.test(manifest.version)) throw new Error('package.json has no version');
   console.log(manifest.version);
 } else {
-  const { runCli } = await import('../dist/cli.js');
+  const { runCli } = await import('../dist/bundle/cli.js');
 
   runCli();
 }

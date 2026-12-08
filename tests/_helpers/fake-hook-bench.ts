@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -125,7 +124,7 @@ function benchDistImports(): DistImport[] {
   }));
 }
 
-export interface ServePlan {
+interface ServePlan {
   readonly failFirst?: boolean;
   readonly slow?: readonly number[];
   readonly slowMs?: number;
@@ -145,7 +144,7 @@ export interface ServePlan {
   readonly tokenWarn?: readonly number[];
 }
 
-export interface FakeBuild {
+interface FakeBuild {
   readonly firstImportTail?: string;
   readonly working?: boolean;
   readonly dist?: Readonly<Record<string, string>>;
@@ -195,22 +194,4 @@ export function benchStores(root: string, alsoRecalled: readonly string[] = []):
   storeCopy(makeRoot('bench-global'), stores, 'global');
   storeCopy(project, stores, 'project');
   return stores;
-}
-
-export interface OlderRow {
-  readonly store: 'global' | 'project';
-  readonly session: string;
-  readonly prompt: string;
-}
-
-export function addOlderPromptRows(stores: string, rows: readonly OlderRow[]): void {
-  for (const { store, session, prompt } of rows) {
-    const db = new DatabaseSync(join(stores, store, '.hippo', 'hippo.db'));
-    try {
-      const promptHash = createHash('sha256').update(prompt).digest('hex').slice(0, 16);
-      db.prepare(LEDGER_ROW).run(new Date().toISOString(), session, promptHash, 'older-recall');
-    } finally {
-      db.close();
-    }
-  }
 }

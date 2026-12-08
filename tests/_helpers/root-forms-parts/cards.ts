@@ -1,8 +1,7 @@
 // Root-keyed cards forms tests call; production code goes through the port or the handle-first forms.
 
-import type { Card, CardComment, CardRun } from '../../../src/base/records/card.js';
+import type { Card, CardComment } from '../../../src/base/records/card.js';
 import type { HandoffOutcome } from '../../../src/base/session/handoff.js';
-import { assertTenantId } from '../../../src/base/scope/tenant-id.js';
 import { sqliteStore } from '../test-session.js';
 
 export async function createCard(
@@ -21,11 +20,6 @@ export async function createCard(
 
 export async function loadCard(hippoRoot: string, tenantId: string, id: string): Promise<Card | null> {
   return (await sqliteStore(hippoRoot).cards.detail(tenantId, id))?.card ?? null;
-}
-
-export async function loadCardRuns(hippoRoot: string, tenantId: string, id: string): Promise<CardRun[]> {
-  assertTenantId('loadCardRuns', tenantId);
-  return (await sqliteStore(hippoRoot).cards.detail(tenantId, id))?.runs ?? [];
 }
 
 export async function claimCard(
@@ -74,10 +68,6 @@ export async function completeCard(
   runId?: number,
 ): Promise<{ card: Card; promotedChildren: string[] } | null> {
   return await sqliteStore(hippoRoot).cards.complete(tenantId, id, outcome, runId);
-}
-
-export async function reclaimExpiredCards(hippoRoot: string, tenantId: string): Promise<string[]> {
-  return await sqliteStore(hippoRoot).cards.reclaimExpired(tenantId);
 }
 
 export async function addCardComment(

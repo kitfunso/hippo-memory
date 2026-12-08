@@ -13,8 +13,7 @@ Covers:
 
 from __future__ import annotations
 
-from hippo_memory import Hippo, HippoSync, Policy
-import hippo_memory.models as models
+from hippo_memory import Policy
 
 
 def _roundtrip(model_cls, payload: dict) -> None:

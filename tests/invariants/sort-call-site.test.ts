@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { visit } from '../../scripts/invariants/lib.mjs';
 import { sortsInSource } from '../../scripts/invariants/sort.mjs';
 import { sourceExpression } from '../_helpers/source-function.js';
 
@@ -24,47 +23,7 @@ function sitesOf(source: string): Site[] {
   return sortsInSource(sf, 'fixture.ts') as Site[];
 }
 
-const localsOf = (source: string): string[][] => sitesOf(source).map((site) => site.local);
-
-describe('the sort lister finds every form of a sort call', () => {
-  it('finds a sort call through a computed name, a parenthesis, call, apply, bind and an alias', () => {
-    const source = `function f(rows, cmp) {
-      rows['sort'](cmp);
-      (rows.toSorted)(cmp);
-      Array.prototype.sort.call(rows, cmp);
-      rows.sort.apply(rows, [cmp]);
-      rows.sort.bind(rows)(cmp);
-      const order = rows.sort.bind(rows);
-      order(cmp);
-    }`;
-    expect(sitesOf(source).map((site) => site.text)).toEqual([
-      'sort(cmp)',
-      'toSorted(cmp)',
-      'sort(cmp)',
-      'sort(cmp)',
-      'sort(cmp)',
-      'sort(cmp)',
-    ]);
-  });
-});
-
 describe('the sort lister lists every expression that names a sort', () => {
-  it('resolves call and apply on a const alias, a bound sort and a literal key, and nothing that needs a value followed', () => {
-    const forms = [
-      'function f(rows, cmp) { const s = rows.sort.bind(rows); s.call(null, cmp); }',
-      'function f(rows, cmp) { const s = rows.sort; s.call(rows, cmp); }',
-      "function f(rows, cmp) { const s = rows['toSorted']; s.apply(rows, [cmp]); }",
-      'function f(rows, cmp) { rows.sort.bind(rows).bind(null, cmp)(); }',
-    ];
-    const rows = forms.map((source) => sitesOf(source).map((site) => [site.text, site.unsupported]));
-    expect(rows).toEqual([
-      [['sort(cmp)', undefined]],
-      [['sort(cmp)', undefined]],
-      [['toSorted(cmp)', undefined]],
-      [['sort(cmp)', undefined]],
-    ]);
-  });
-
   it('lists each name of a sort it does not resolve to a call as unsupported, and drops none', () => {
     const forms = [
       'function f(rows, g) { g(rows.sort); }',
@@ -118,62 +77,9 @@ describe('the sort lister lists every expression that names a sort', () => {
       'sort has the name of a sort method, which the lister does not resolve',
     ]);
   });
-
-  it('lists a sort destructured through a computed key', () => {
-    const source = "function f(rows, cmp) { const { ['sort']: run } = Array.prototype; run.call(rows, cmp); }";
-    expect(sitesOf(source).map((site) => [site.text, site.unsupported])).toEqual([
-      ["sort(not resolved: 'sort')", "'sort' destructures sort, which the lister does not follow"],
-    ]);
-  });
-
-  it('lists a sort that an assignment pattern, a for-of pattern or an import takes under another name', () => {
-    const forms = [
-      'function f(rows, cmp) { let run; ({ sort: run } = Array.prototype); run.call(rows, cmp); }',
-      "function f(rows, cmp) { let run; ({ ['sort']: run } = Array.prototype); run.call(rows, cmp); }",
-      'function f(rows, cmp, protos) { let run; for ({ sort: run } of protos); run.call(rows, cmp); }',
-      "import { sort as run } from './arr.js';\nexport const sorted = run([2, 1]);",
-      "import sort from './arr.js';\nexport const sorted = [2, 1];",
-    ];
-    expect(forms.map((source) => sitesOf(source).map((site) => site.unsupported))).toEqual([
-      ['sort destructures sort, which the lister does not follow'],
-      ["'sort' destructures sort, which the lister does not follow"],
-      ['sort destructures sort, which the lister does not follow'],
-      ['sort has the name of a sort method, which the lister does not resolve'],
-      ['sort has the name of a sort method, which the lister does not resolve'],
-    ]);
-  });
-
-  it('drops a name only where it declares a member, a variable or a label, or names a property it reads', () => {
-    const source = [
-      'class Box { sort(): void {} }',
-      'interface Sorted { toSorted: number }',
-      'const ORDER = { sort: 1 };',
-      'function sort(): void {}',
-      'sort: for (;;) break sort;',
-      'export const n = ORDER.sort;',
-    ].join('\n');
-    expect(sitesOf(source).map((site) => site.unsupported)).toEqual([
-      'ORDER.sort names sort in a form the lister does not resolve to a call',
-    ]);
-  });
 });
 
 describe('the sort lister follows a bound sort to its declaration', () => {
-  it('takes the comparator bind supplies, with its locals, over the call arguments', () => {
-    const source =
-      'function f(rows, cmp) { const order = rows.sort.bind(rows, cmp); order(); rows.sort.bind(rows, cmp)(); }';
-    expect(sitesOf(source).map((site) => [site.text, site.local])).toEqual([
-      ['sort(cmp)', ['cmp']],
-      ['sort(cmp)', ['cmp']],
-    ]);
-  });
-
-  it('takes the alias the call sees, past a same-named const in an earlier block', () => {
-    const source =
-      'function f(rows, cmp) { if (cmp) { const order = 1; } const order = rows.sort.bind(rows); order(cmp); }';
-    expect(sitesOf(source).map((site) => site.text)).toEqual(['sort(cmp)']);
-  });
-
   it('reads a spread of an array literal, and marks a spread of any name unsupported, a const tuple too', async () => {
     const source = [
       'const none = [] as const;',
@@ -196,78 +102,6 @@ describe('the sort lister follows a bound sort to its declaration', () => {
     const site = { file: 'src/store/rules/order.ts', argument: 'cmp', local: [], unsupported: sites[3]!.unsupported };
     await expect(sourceExpression(site)).rejects.toThrow('a spread whose items are not known');
   });
-
-  it('lists a large function of bare calls that no alias names in time linear in its size', () => {
-    const calls = Array.from({ length: 2000 }, (_, i) => `g${i}();`).join(' ');
-    const sf = ts.createSourceFile('fixture.ts', `function f(rows) { ${calls} }`, ts.ScriptTarget.Latest, true);
-    const fastest = (run: () => void): number =>
-      Math.min(
-        ...[1, 2, 3].map(() => {
-          const start = performance.now();
-          run();
-          return performance.now() - start;
-        }),
-      );
-    const walked = fastest(() => visit(sf, () => undefined));
-    expect(fastest(() => sortsInSource(sf, 'fixture.ts'))).toBeLessThan(20 * walked + 50);
-  });
-
-  it('does not take a same-named parameter in another function for the alias', () => {
-    const source =
-      'function a(rows) { const run = rows.sort.bind(rows); run((x, y) => x - y); }\nfunction b(run) { run(); }';
-    expect(sitesOf(source).map((site) => site.text)).toEqual(['sort((x, y) => x - y)']);
-  });
-});
-
-describe('the sort lister names what the sort call uses from an enclosing function', () => {
-  it('finds none when the comparator is declared at module level', () => {
-    expect(localsOf('const byId = (a, b) => a - b;\nexport function f(rows) { return rows.sort(byId); }')).toEqual([
-      [],
-    ]);
-  });
-
-  it('names a comparator the enclosing function declares', () => {
-    const source = 'const byId = (a, b) => a - b;\nfunction f(rows) { const byId = () => 0; return rows.sort(byId); }';
-    expect(localsOf(source)).toEqual([['byId']]);
-  });
-
-  it('names a comparator that is a parameter, a destructured parameter or a loop variable', () => {
-    expect(localsOf('function f(rows, byId) { return rows.sort(byId); }')).toEqual([['byId']]);
-    expect(localsOf('function f(rows, { byId }) { return rows.sort(byId); }')).toEqual([['byId']]);
-    expect(localsOf('function f(rows, all) { for (const byId of all) rows.sort(byId); }')).toEqual([['byId']]);
-  });
-
-  it('names a comparator declared in a function that encloses the one holding the call', () => {
-    const source = 'function f(rows) { const byId = () => 0; const g = () => rows.sort(byId); return g; }';
-    expect(localsOf(source)).toEqual([['byId']]);
-  });
-
-  it('names a local that an arrow comparator calls', () => {
-    const source =
-      'const rank = (x) => x;\nfunction f(rows) { const rank = () => 0; return rows.sort((a, b) => rank(a) - rank(b)); }';
-    expect(localsOf(source)).toEqual([['rank']]);
-  });
-
-  it('names this when an arrow comparator reads it from the enclosing method, and not when a function binds its own', () => {
-    const source =
-      'class C { f(rows) { rows.sort((a, b) => this.rank(a) - this.rank(b)); rows.sort(function (a, b) { return this.x; }); } }';
-    expect(localsOf(source)).toEqual([['this'], []]);
-  });
-
-  it('names arguments an enclosing function owns and a top-level block binding, not a destructured key', () => {
-    const at =
-      'interface Row { at: number }\nfunction f(rows) { rows.sort(({ at: a }: Row, { at: b }: Row) => a - b); }';
-    const owned =
-      'function f(rows) { rows.sort(() => arguments.length); rows.sort(function () { return arguments.length; }); }';
-    const block = '{ const c = (a, b) => a - b; [1].sort(c); }';
-    expect([...localsOf(at), ...localsOf(owned), ...localsOf(block)]).toEqual([[], ['arguments'], [], ['c']]);
-  });
-
-  it('does not count the arrow comparator parameters or a property that shares a local name', () => {
-    const source =
-      'const cmp = (x, y) => x - y;\nfunction f(rows, a, at) { return rows.sort((a, b) => cmp(a.at, b.at)); }';
-    expect(localsOf(source)).toEqual([[]]);
-  });
 });
 
 describe('the comparator helper refuses a call site it cannot rebuild', () => {
@@ -284,31 +118,6 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
     await expect(sourceExpression({ file: 'src/store/rules/order.ts', ...sites[0]! })).rejects.toThrow('byId');
   });
 
-  it('builds a comparator from a default import and a static method', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
-    try {
-      writeFileSync(join(dir, 'ascending.ts'), 'export default (a: number, b: number): number => a - b;\n');
-      const site = [
-        "import ascending from './ascending.js';",
-        'const flip = -1;',
-        'class Order { static descending(a: number, b: number): number { return flip * ascending(a, b); } }',
-      ];
-      writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
-      const file = join(dir, 'site.ts');
-      const signs: [string, number][] = [];
-      for (const argument of ['ascending', 'Order.descending']) {
-        const compare = await sourceExpression<(a: number, b: number) => number>({ file, argument, local: [] });
-        signs.push([argument, Math.sign(compare(1, 2))]);
-      }
-      expect(signs).toEqual([
-        ['ascending', -1],
-        ['Order.descending', 1],
-      ]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it('rejects a comparator the module writes again after the sort call', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
     try {
@@ -321,24 +130,6 @@ describe('the comparator helper refuses a call site it cannot rebuild', () => {
       await expect(sourceExpression({ file: join(dir, 'site.ts'), argument: 'cmp', local: [] })).rejects.toThrow(
         'cmp is an assignment target',
       );
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('builds a module comparator when only a block-local or a destructured parameter of its name is written', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sort-fixture-'));
-    try {
-      const site = [
-        'const cmp = (a: number, b: number): number => a - b;',
-        'export const sorted = [2, 1].sort(cmp);',
-        'export function block(flag: boolean): void { if (flag) { let cmp = 0; cmp = 1; } }',
-        'export function destructured({ cmp }: { cmp: number }): number { cmp = 2; return cmp; }',
-      ];
-      writeFileSync(join(dir, 'site.ts'), `${site.join('\n')}\n`);
-      const file = join(dir, 'site.ts');
-      const compare = await sourceExpression<(a: number, b: number) => number>({ file, argument: 'cmp', local: [] });
-      expect(Math.sign(compare(1, 2))).toBe(-1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

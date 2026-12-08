@@ -8,13 +8,12 @@ contract for each Pydantic model.
 from __future__ import annotations
 
 from hippo_memory import (
-    MemoryEnvelope, RecallResult,
+    RecallResult,
     RecallSuppressionSummary, PlanningFallacyHint, PlanningFallacyWatching, AnchoringHint,
     AvailabilityHint,
     ContextEntry, ContextResult, OutcomeResult, SleepResult,
     ArchiveResult, SupersedeResult, PromoteResult,
-    ForgetResult, AuthCreated, AuthKey,
-    HippoError,
+    ForgetResult,
 )
 
 

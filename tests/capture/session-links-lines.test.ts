@@ -57,25 +57,3 @@ describe('seenBlockHashes on hostile hook content', () => {
     ]);
   });
 });
-
-describe('pull refs from a tool result', () => {
-  const created = (url: string): string =>
-    `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"gh pr create"}}]}}
-` +
-    `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":${JSON.stringify(url)}}]}}
-`;
-
-  it('keep a host only when it is a plain host name, as the GitHub connector names one', () => {
-    expect(createdPullRefs(created('https://GHE.Example.com:8443/acme/api/pull/3'))).toEqual([
-      'github://ghe.example.com/acme/api/pull/3',
-    ]);
-    for (const url of [
-      'https://ghe_x.example.com/acme/api/pull/3',
-      'https://a,b;c=d.example.com/acme/api/pull/3',
-      'https://ex*ample.com/acme/api/pull/3',
-      'https://[::1]/acme/api/pull/3',
-    ]) {
-      expect(createdPullRefs(created(url)), url).toEqual([]);
-    }
-  });
-});

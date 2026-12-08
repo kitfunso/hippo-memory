@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 from agent.prompt_builder import STEER_MARKER_OPEN, steer_user_row
-from session_rules.turns import (
-    SUMMARY_PREFIX, _MERGED_PRIOR_CONTEXT_HEADER, _MERGED_SUMMARY_DELIMITER,
-)
 
 from hippo import chat_lines
 

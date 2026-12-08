@@ -12,8 +12,6 @@ Covers:
 from __future__ import annotations
 
 from hippo_memory import (
-    Hippo,
-    HippoSync,
     Prediction,
     PredictionBaserate,
 )

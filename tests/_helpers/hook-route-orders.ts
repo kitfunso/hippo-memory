@@ -260,31 +260,38 @@ function postHeld(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, hea
   };
 }
 
-export async function startedReadAtDeadline(
-  route: Pick<PromptRoute, 'server' | 'postPrompt'> & { readonly release: () => void },
-  sessionId: string,
-  requestId: string,
-  op: string,
-) {
-  const before = await hookHealth(route.server);
-  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
-  const held = postHeld(route, sessionId, { 'x-claude-hippo-dedupe': 'off', 'x-request-id': requestId });
-  let reply: Awaited<typeof held.answered>;
-  try {
-    await held.started(op);
-    held.clock.passDeadline();
-    held.timers.fire(DEADLINE_TIMERS);
-    reply = await held.answered;
-  } finally {
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-    route.release();
-    await held.restore();
-  }
-  return { ...reply, before, after: await hookHealth(route.server) };
+/** Holds the first store call of `op` until released, so it cannot wait out the store's lock wait first. */
+function heldCall(op: string) {
+  const pool: SqliteExecutor = Object.getPrototypeOf(createSqliteExecutor(newRoot('hook-orders-proto')));
+  const realCall = pool.call;
+  const onPool = <V>(value: V): value is V & SqliteExecutor =>
+    value instanceof Object && Object.getPrototypeOf(value) === pool;
+  let resume: (() => void) | undefined;
+  let released = false;
+  const callSpy = vi.spyOn(pool, 'call');
+  callSpy.mockImplementation(<T>(...call: CallArgs): Promise<T> => {
+    const self = callSpy.mock.contexts[callSpy.mock.contexts.length - 1];
+    if (!onPool(self)) throw new Error('expected a store executor receiver');
+    const run = (): Promise<T> => realCall.call<SqliteExecutor, CallArgs, Promise<T>>(self, ...call);
+    if (released || resume !== undefined || call[0] !== op) return run();
+    return new Promise<T>((resolve, reject) => {
+      resume = () => run().then(resolve, reject);
+    });
+  });
+  return () => {
+    released = true;
+    callSpy.mockRestore();
+    resume?.();
+  };
 }
 
-export function stalledLedgerRead(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, requestId: string) {
+export function stalledLedgerRead(
+  route: Pick<PromptRoute, 'postPrompt'> & { readonly release: () => void },
+  sessionId: string,
+  requestId: string,
+) {
   vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+  const releaseNext = heldCall('base.continuity');
   const held = postHeld(route, sessionId, { 'x-request-id': requestId });
   return {
     answered: held.answered,
@@ -293,6 +300,13 @@ export function stalledLedgerRead(route: Pick<PromptRoute, 'postPrompt'>, sessio
       held.clock.passBudget();
       held.timers.fire(LEDGER_BUDGET_TIMERS);
     },
-    restore: held.restore,
+    freeStore: () => {
+      route.release();
+      releaseNext();
+    },
+    restore: async () => {
+      releaseNext();
+      await held.restore();
+    },
   };
 }

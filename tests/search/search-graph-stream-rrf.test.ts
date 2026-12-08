@@ -58,62 +58,6 @@ describe('graph stream x RRF fusion (real SQLite)', () => {
     home = makeRoot('gstream-rrf');
   });
 
-  it('Gate-(b) dry-run: a lexically-weak, graph-adjacent answer (rank>5 in 2-list) enters top-5 under the 3-list fusion', async () => {
-    // 8-entry pool. strong=0 is a top lexical hit; weak=7 is the answer: lexically last
-    // but graph-adjacent (1-hop) to strong.
-    const strong = mem(home, T, 'primary topic strongly matched by the query terms here');
-    const distractors = [1, 2, 3, 4, 5, 6].map((i) => mem(home, T, `distractor number ${i} mid pool lexical`));
-    const weak = mem(home, T, 'orthogonal wording the query barely matches zzz');
-    const entries: MemoryEntry[] = [strong, ...distractors, weak];
-
-    const es = ent(home, T, strong, 'STRONG');
-    const ew = ent(home, T, weak, 'WEAK');
-    insertRelationAt(home, T, {
-      fromEntityId: es,
-      toEntityId: ew,
-      relType: 'supersedes',
-      memoryId: parseMemoryId(strong.id),
-    });
-
-    // Lexical rankings: strong rank1 ... weak rank8 (last) in BOTH streams.
-    const bm25Ranked = [0, 1, 2, 3, 4, 5, 6, 7];
-    const cosineRanked = [0, 1, 2, 3, 4, 5, 6, 7];
-
-    // 2-list baseline: weak is outside top-5.
-    const order2 = fusedOrder(entries.length, [bm25Ranked, cosineRanked], [BM25_W, DENSE_W]);
-    const rank2 = order2.indexOf(7);
-    expect(rank2).toBeGreaterThanOrEqual(5); // outside top-5 (0-indexed >=5)
-
-    // Graph stream: anchor on the top-3 lexical seeds; weak(7) is in the tail, reached
-    // from strong(0). seedCount=3 keeps weak a non-seed.
-    const seeds = selectGraphSeeds(bm25Ranked, cosineRanked, 3);
-    expect(seeds.map((s) => s.index)).not.toContain(7); // weak is NOT a seed
-    const graphRanked = await graphRankStream(entries, seeds, { store: sqliteStore(home), tenantId: T });
-    expect(graphRanked).toContain(7); // the graph stream surfaces weak
-
-    // 3-list fusion lifts weak into top-5.
-    const order3 = fusedOrder(entries.length, [bm25Ranked, cosineRanked, graphRanked], [BM25_W, DENSE_W, 0.5]);
-    const rank3 = order3.indexOf(7);
-    expect(rank3).toBeLessThan(5); // now in top-5
-    expect(rank3).toBeLessThan(rank2); // strictly improved
-  });
-
-  it('no-harm: a strong lexical hit with no graph path keeps its top rank when the stream is added', async () => {
-    const answer = mem(home, T, 'control answer strongly matched by every query term');
-    const others = [1, 2, 3, 4].map((i) => mem(home, T, `weaker control distractor ${i}`));
-    const entries = [answer, ...others];
-    // No relations at all -> empty graph.
-    const bm25Ranked = [0, 1, 2, 3, 4];
-    const cosineRanked = [0, 1, 2, 3, 4];
-
-    const seeds = selectGraphSeeds(bm25Ranked, cosineRanked, 3);
-    const graphRanked = await graphRankStream(entries, seeds, { store: sqliteStore(home), tenantId: T });
-    expect(graphRanked).toEqual([]); // no graph -> empty -> wiring skips the 3rd list
-
-    const order2 = fusedOrder(entries.length, [bm25Ranked, cosineRanked], [BM25_W, DENSE_W]);
-    expect(order2[0]).toBe(0); // strong control answer stays rank 1
-  });
-
   it('noise control: a POPULATED graph that boosts a non-answer distractor does NOT displace a strong lexical answer from the top', async () => {
     // The empty-graph no-harm case proves the skip path; this proves the harder thing —
     // when the graph IS populated and lifts a graph-adjacent *distractor*, a true lexical

@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
-from types import SimpleNamespace
 
 import pytest
 from agent.memory_manager import MemoryManager
 
 import hippo
-from hippo_cases import hook_reply, recall_reply, session, transcript_lines, write_config
+from hippo_cases import session, write_config
 
 ALL = dict.fromkeys(hippo.OPS, True)
 NONE = dict.fromkeys(hippo.OPS, False)

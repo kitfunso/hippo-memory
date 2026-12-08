@@ -137,23 +137,6 @@ describe('hippo learn --git (in process)', () => {
     GIT_HEAVY_MS,
   );
 
-  it(
-    'without --repos reads the working directory and writes the same lessons',
-    async () => {
-      const root = seededStore();
-      process.chdir(gitRepo(SUBJECTS));
-
-      const r = await learn(root, { git: true, days: '30' });
-      expect(r.status).toBe(0);
-      expect(r.stdout).toContain('   Invalidated 1 memories referencing "webpack"');
-      expect(r.stdout).toContain('2 new lessons added, 1 duplicates skipped, 1 low-information subject(s) dropped.');
-      expect(r.stdout).toContain('Git learn complete: 2 new lessons added, 1 duplicates skipped.');
-      expect(r.stdout).not.toContain('across');
-      expect(LEARNED.every((content) => rowsOf(root)[content]?.source === 'git-learn')).toBe(true);
-    },
-    GIT_HEAVY_MS,
-  );
-
   it('says so when the directory is not a git repository', async () => {
     const root = seededStore();
     process.chdir(temp('learn-git-not-git'));

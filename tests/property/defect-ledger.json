@@ -753,7 +753,9 @@
         "#496",
         "CHANGELOG 1.64.0 Fixed: Two hippo processes writing to one store at once now take turns instead of failing with \"database is locked\"."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/trial-and-busy-scope.process.test.ts",
+      "plant": "tests/property/plants/D-0069.patch"
     },
     {
       "id": "D-0070",
@@ -786,7 +788,9 @@
         "#440",
         "CHANGELOG 1.61.0 Fixed: The `Memory state:` line under `hippo context` describes the whole store, not just the rows a bounded read loads."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/context-query-candidate-window.test.ts",
+      "plant": "tests/property/plants/D-0072.patch"
     },
     {
       "id": "D-0073",
@@ -796,13 +800,17 @@
         "#434",
         "CHANGELOG 1.61.0 Fixed: A busy store never fails a write that already committed."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/server/server-write-busy-after-commit.server.test.ts",
+      "plant": "tests/property/plants/D-0073.patch"
     },
     {
       "id": "D-0074",
       "behaviour": "New stores are owner-only on Linux and macOS.",
       "sources": ["7f6555420", "#432", "CHANGELOG 1.61.0 Security: New stores are owner-only on Linux and macOS."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/db/store-files-owner-only.test.ts",
+      "plant": "tests/property/plants/D-0074.patch"
     },
     {
       "id": "D-0075",
@@ -812,7 +820,9 @@
         "#408",
         "CHANGELOG 1.59.0 Fixed: A note with an email address no longer imports twice after an upgrade."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/agent-memories/agent-memories-sync.process.test.ts",
+      "plant": "tests/property/plants/D-0075.patch"
     },
     {
       "id": "D-0076",
@@ -822,7 +832,9 @@
         "#407",
         "CHANGELOG 1.59.0 Fixed: Sleep no longer mixes memories from different projects in a shared store."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/derived-memory-scope.test.ts",
+      "plant": "tests/property/plants/D-0076.patch"
     },
     {
       "id": "D-0077",
@@ -832,7 +844,9 @@
         "#382",
         "CHANGELOG 1.58.0 Fixed: A corrupt `embeddings.json` no longer wipes every vector."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+      "plant": "tests/property/plants/D-0077.patch"
     },
     {
       "id": "D-0078",
@@ -842,7 +856,9 @@
         "#356",
         "CHANGELOG 1.54.0 Security: Context recall and CLI recall no longer write query text into the audit log."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/mcp/mcp-tenant-isolation.test.ts",
+      "plant": "tests/property/plants/D-0078.patch"
     },
     {
       "id": "D-0079",
@@ -852,7 +868,9 @@
         "#348",
         "CHANGELOG 1.53.1 Fixed: Sleep, dedupe and `hippo audit --fix` no longer delete a memory that backs a decision, incident, prediction, process, policy, skill, project brief or customer note."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0079.patch"
     },
     {
       "id": "D-0080",
@@ -877,7 +895,9 @@
         "CHANGELOG 1.52.9 Fixed: Recall and context show a merged row, not the memories it holds.",
         "CHANGELOG 1.52.9 Fixed: Merged rows written before this release keep their old text, except a rejected value they hold in full: `hippo reject` takes it out at once, live or dormant, and a value rejected before this release l"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-keeps-both-versions.test.ts",
+      "plant": "tests/property/plants/D-0081.patch"
     },
     {
       "id": "D-0082",
@@ -887,7 +907,9 @@
         "#323",
         "CHANGELOG 1.52.9 Fixed: Learning, import, capture and sharing no longer skip a changed value as a copy of the old one; only tool-failure capture still does, on purpose."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/import-cli.test.ts",
+      "plant": "tests/property/plants/D-0082.patch"
     },
     {
       "id": "D-0083",
@@ -897,7 +919,9 @@
         "#289",
         "CHANGELOG 1.52.7 Fixed: Decisions, incidents, policies and the other objects no longer fade faster than ordinary memories."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/writers-configured-half-life.process.test.ts",
+      "plant": "tests/property/plants/D-0083.patch"
     },
     {
       "id": "D-0084",
@@ -907,7 +931,9 @@
         "#251",
         "CHANGELOG 1.50.0 Security: A quarantined row can no longer be shared to the global store"
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/shared-store-origin.test.ts",
+      "plant": "tests/property/plants/D-0084.patch"
     },
     {
       "id": "D-0085",
@@ -936,19 +962,25 @@
         "687abc366",
         "CHANGELOG 1.46.0 Security: A member key can no longer read a private scope by naming it."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/recall-named-scope.test.ts",
+      "plant": "tests/property/plants/D-0087.patch"
     },
     {
       "id": "D-0088",
       "behaviour": "A recall no longer writes back the copy it read.",
       "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: A recall no longer writes back the copy it read."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/api/recall-strengthen-live-row.test.ts",
+      "plant": "tests/property/plants/D-0088.patch"
     },
     {
       "id": "D-0089",
       "behaviour": "HTTP recall skips superseded memories.",
       "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: HTTP recall skips superseded memories."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/recall-superseded-window.test.ts",
+      "plant": "tests/property/plants/D-0089.patch"
     },
     {
       "id": "D-0090",
@@ -966,7 +998,9 @@
       "id": "D-0091",
       "behaviour": "`hippo sleep --dry-run` writes nothing.",
       "sources": ["3e0733dba", "#225", "CHANGELOG 1.45.0 Fixed: `hippo sleep --dry-run` writes nothing."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/cli/sleep-dry-run-writes-nothing.test.ts",
+      "plant": "tests/property/plants/D-0091.patch"
     },
     {
       "id": "D-0092",
@@ -976,13 +1010,17 @@
         "#225",
         "CHANGELOG 1.45.0 Fixed: Sleep never builds a new memory from a superseded one."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0092.patch"
     },
     {
       "id": "D-0093",
       "behaviour": "Sleep no longer gets stuck on a decayed raw memory.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: Sleep no longer gets stuck on a decayed raw memory."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0093.patch"
     },
     {
       "id": "D-0094",
@@ -1000,13 +1038,17 @@
         "#225",
         "CHANGELOG 1.45.0 Fixed: Sleep's final write no longer undoes changes made while it ran."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0095.patch"
     },
     {
       "id": "D-0096",
       "behaviour": "`sleep --dry-run` previews every delete.",
       "sources": ["eef9bfa0d", "#218", "CHANGELOG 1.45.0 Fixed: `sleep --dry-run` previews every delete."],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/D-0096.patch"
     },
     {
       "id": "D-0097",
@@ -1024,7 +1066,9 @@
         "#221",
         "CHANGELOG 1.45.0 Fixed: Two hippo processes no longer lose each other's embeddings."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/core/embed-writes-through-store.test.ts",
+      "plant": "tests/property/plants/D-0098.patch"
     },
     {
       "id": "D-0099",
@@ -1034,7 +1078,9 @@
         "#221",
         "CHANGELOG 1.45.0 Fixed: A failed mirror write no longer reports a saved change as failed."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/mirror-best-effort.test.ts",
+      "plant": "tests/property/plants/D-0099.patch"
     },
     {
       "id": "D-0100",
@@ -1888,7 +1934,9 @@
       "id": "D-0207",
       "behaviour": "Hook, capture, session, spool, dashboard-url and backup writes make `~/.hippo` or a project `.hippo` with the default mode before the store's first open, so the open-time mode check warns on every later open.",
       "sources": ["f47079ad0", "#1077"],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/private-store-folders.test.ts",
+      "plant": "tests/property/plants/D-0207.patch"
     },
     {
       "id": "D-0208",
@@ -1898,7 +1946,9 @@
         "#1177",
         "CHANGELOG 3.4.0 Fixed: The store refuses a task snapshot or conflict status outside its list."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/status-transition-guard.test.ts",
+      "plant": "tests/property/plants/D-0208.patch"
     }
   ],
   "intake": [
@@ -1910,7 +1960,9 @@
         "#1347",
         "changelog.d/fix-delivery-hold-in-write.md: A Slack or GitHub delivery whose write fails holds nothing."
       ],
-      "state": "listed"
+      "state": "proved",
+      "test": "tests/store/github-webhook-route.server.test.ts",
+      "plant": "tests/property/plants/DI-0001.patch"
     },
     {
       "id": "DI-0002",
@@ -1920,7 +1972,8 @@
         "#1347",
         "changelog.d/fix-delivery-hold-in-write.md: A GitHub push whose lesson write fails holds nothing."
       ],
-      "state": "listed"
+      "state": "notabug",
+      "reason": "No behaviour changed for a push: at 43b8f694f, the parent of e2547e267, the handler took the hold before routing and freed it on any thrown error (src/surface/connectors/github/webhook.ts:151 and :167 there), and a failed lesson write threw out of ingestPushLessons, so a failed push held nothing then too. The fix's own push-hold tests ('a push webhook on' in tests/store/github-lessons-webhook.server.test.ts at e2547e267) pass on 43b8f694f. When the free fails as well, both versions keep the hold."
     },
     {
       "id": "DI-0003",
@@ -1952,6 +2005,27 @@
       "state": "proved",
       "test": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
       "plant": "tests/property/plants/DI-0005.patch"
+    },
+    {
+      "id": "DI-0006",
+      "behaviour": "A dry-run sleep counts a faded row that has a live twin as decayed and again as a dedup loser, so it previews one more delete than the real sleep makes.",
+      "sources": [
+        "98308ded7",
+        "changelog.d/fix-dry-run-dedup-count.md: `hippo sleep --dry-run` no longer counts a faded memory twice."
+      ],
+      "state": "proved",
+      "test": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+      "plant": "tests/property/plants/DI-0006.patch"
+    },
+    {
+      "id": "DI-0007",
+      "behaviour": "A session that holds exactly rowCap raw rows is reported as truncated although no row was cut.",
+      "sources": [
+        "changelog.d/fix-assemble-truncated-at-cap.md: `assemble` reports `truncated` only when `rowCap` cut rows from the window."
+      ],
+      "state": "proved",
+      "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+      "plant": "tests/property/plants/DI-0007.patch"
     }
   ]
 }

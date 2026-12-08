@@ -7,7 +7,7 @@ test). If the subprocess fails to come up, tests are SKIPPED not FAILED.
 
 from __future__ import annotations
 
-from hippo_memory import HippoSync, HippoError, AuthCreated, AuthKey
+from hippo_memory import HippoSync, HippoError
 
 
 def test_sync_health_reports_version(hippo_server: str):

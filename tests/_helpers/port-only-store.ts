@@ -111,7 +111,7 @@ function logged<S extends HippoStore>(store: S, calls: string[]): S {
 }
 
 /** A port-only store that logs its recall reads, and a read of every audit row it holds, oldest first. */
-export interface PortOnlySide<G extends OptionalGroup = never> {
+interface PortOnlySide<G extends OptionalGroup = never> {
   readonly store: StoreWith<G>;
   readonly calls: readonly string[];
   readonly auditRows: () => AuditEvent[];

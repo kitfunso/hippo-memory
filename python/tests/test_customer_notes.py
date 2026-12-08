@@ -13,9 +13,7 @@ Covers:
 
 from __future__ import annotations
 
-import hippo_memory
-from hippo_memory import Hippo, HippoSync, CustomerNote
-import hippo_memory.models as models
+from hippo_memory import CustomerNote
 
 
 def _roundtrip(model_cls, payload: dict) -> None:
