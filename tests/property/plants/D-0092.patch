@@ -1,0 +1,12 @@
+diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
+index d348bd71f..fcb492440 100644
+--- a/src/domain/consolidate/merge.ts
++++ b/src/domain/consolidate/merge.ts
+@@ -147,7 +147,6 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
+   for await (const e of run.survivors.rows()) {
+     const candidate =
+       e.layer === Layer.Episodic &&
+-      !isSuperseded(e) &&
+       !keptAsWritten(e) &&
+       !alreadyMergedIds.has(e.id) &&
+       !e.pinned && // a pin merged with a look-alike would read as one of two values

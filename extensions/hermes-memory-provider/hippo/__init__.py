@@ -25,6 +25,7 @@ from agent.memory_provider import MemoryProvider, ctx_bound
 logger = logging.getLogger(__name__)
 
 TIMEOUTS = {"context": 6, "recall": 6, "remember": 6, "outcome": 6, "capture": 30}
+KILL_GRACE_S = 1.0
 EXIT_WATCHDOG_DEFAULT_S = 30.0
 NO_WATCHDOG_DEADLINE_S = 30.0
 HERMES_PRE_SHUTDOWN_S = 15.0
@@ -184,8 +185,12 @@ def run_hippo(verb: str, args: list[str], text: Optional[str] = None, stdin: Opt
         out, err = proc.communicate(stdin, timeout=TIMEOUTS[verb])
     except subprocess.TimeoutExpired:
         proc.kill()
-        proc.communicate()
         logger.warning("hippo %s timed out after %d s", verb, TIMEOUTS[verb])
+        try:
+            proc.communicate(timeout=KILL_GRACE_S)
+        except subprocess.TimeoutExpired:
+            logger.warning("hippo %s output was still open %g s after the kill; Hermes stops waiting for it",
+                           verb, KILL_GRACE_S)
         return None
     return Result(proc.returncode, out, err)
 

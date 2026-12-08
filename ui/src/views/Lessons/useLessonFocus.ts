@@ -1,4 +1,4 @@
-import { type FocusEvent, type RefObject, useEffect, useRef } from "react";
+import { type FocusEvent, type RefObject, useEffect, useRef, useState } from "react";
 
 interface OpenedEntry {
   readonly lessonOpened?: string;
@@ -47,7 +47,7 @@ export function useLessonFocus(
   loading: boolean,
 ): LessonFocus {
   const tracked = useRef<Tracked | null>(null);
-  const moreFrom = useRef<number | null>(null);
+  const [moreFrom, setMoreFrom] = useState<number | null>(null);
   const back = useRef<string | null>(null);
 
   useEffect(() => {
@@ -69,11 +69,10 @@ export function useLessonFocus(
   }, [ids, root, heading]);
 
   useEffect(() => {
-    const from = moreFrom.current;
-    if (from === null || loading) return;
-    moreFrom.current = null;
-    if (ids.length > from) linkFor(root.current, ids[from])?.focus();
-  }, [ids, loading, root]);
+    if (moreFrom === null || loading) return;
+    setMoreFrom(null);
+    if (ids.length > moreFrom) linkFor(root.current, ids[moreFrom])?.focus();
+  }, [moreFrom, ids, loading, root]);
 
   return {
     onFocus(e) {
@@ -81,8 +80,6 @@ export function useLessonFocus(
       const id = row?.dataset.lessonId;
       tracked.current = id === undefined ? null : { id, order: ids };
     },
-    expectMore(shown) {
-      moreFrom.current = shown;
-    },
+    expectMore: setMoreFrom,
   };
 }

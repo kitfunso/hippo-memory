@@ -1,6 +1,80 @@
+import { mulberry32 } from '../../src/base/util/prng.js';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { ftsAnyPhrase, phrasesKeptOn } from '../../src/store/sqlite/recall/fts-phrase.js';
+import type { SeededRow } from './fts-recall.js';
+
+const VOCAB = [
+  'alpha',
+  'beta',
+  'gamma',
+  'delta',
+  'cache_key',
+  'build_step',
+  'node',
+  'store',
+  'recall',
+  'ledger',
+  'prompt',
+  'hook',
+  'scope',
+  'tenant',
+  'worker',
+  'reader',
+  'writer',
+  'index',
+  'phrase',
+  'token',
+  'merge',
+  'branch',
+  'commit',
+  'review',
+  'bench',
+  'timing',
+  'parity',
+  'query',
+  'filter',
+  'window',
+];
+export const FILTERS = [
+  { tenant: 'default', scope: undefined },
+  { tenant: 'other', scope: undefined },
+  { tenant: 'default', scope: 'proj:a' },
+] as const;
+
+function zipfWord(next: () => number): string {
+  return VOCAB[Math.min(VOCAB.length - 1, Math.floor(VOCAB.length * next() ** 2.5))]!;
+}
+
+export function store(seed: number): SeededRow[] {
+  const next = mulberry32(seed);
+  const rows = Array.from({ length: 700 }, () => {
+    const words = Array.from({ length: 2 + Math.floor(next() * 7) }, () => zipfWord(next));
+    const roll = next();
+    return {
+      content: words.join(' '),
+      tenant: roll < 0.2 ? 'other' : 'default',
+      scope: roll > 0.8 ? 'proj:a' : null,
+    };
+  });
+  const tied = Array.from({ length: 40 }, () => ({ content: 'alpha cache_key beta' }));
+  return [...rows, ...tied];
+}
+
+export function prompts(seed: number, count: number): string[][] {
+  const next = mulberry32(seed);
+  const seen = new Set<string>();
+  const out: string[][] = [];
+  while (out.length < count) {
+    const size = 1 + Math.floor(next() * 5);
+    const terms = [...new Set(Array.from({ length: size }, () => zipfWord(next)))];
+    const key = [...terms].sort().join(' ');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(terms);
+  }
+  return out;
+}
 
 export function sqlLowest(
   db: DatabaseSyncLike,

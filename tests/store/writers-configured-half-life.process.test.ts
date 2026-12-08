@@ -30,6 +30,9 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { both, forAll, pick } from '../_helpers/property.js';
+import { objectCreate } from '../../src/api/objects/objects.js';
+import { incidentOpen } from '../../src/api/objects/object-kinds.js';
+import { predictionRecord } from '../../src/api/objects/predictions.js';
 
 pinClock();
 
@@ -294,6 +297,41 @@ const writers: [string, (root: string) => Promise<MemoryEntry[]>][] = [
     },
   ],
 ];
+
+describe('typed object writers on a configured default half-life', () => {
+  it('starts every typed object memory on the configured default half-life, as an ordinary memory', async () => {
+    const kinds = ['decision', 'process', 'policy', 'skill', 'brief', 'customer note', 'incident', 'prediction'];
+    await forAll(0x8383, 2, pick([1, 14, 30, 60, 180, 365, 730, 1095]), async (days) => {
+      const seen: string[] = [];
+      const root = store();
+      fs.writeFileSync(
+        path.join(root, 'config.json'),
+        JSON.stringify({ defaultHalfLifeDays: days, replay: { count: 0 } }),
+      );
+      const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
+      try {
+        const saved = [
+          await objectCreate(ctx, 'decision', { decisionText: `freeze deploys ${days} days before launch` }),
+          await objectCreate(ctx, 'process', { processName: 'release', steps: ['tag', `wait ${days} days`] }),
+          await objectCreate(ctx, 'policy', { policyName: 'retention', policyText: `keep logs ${days} days` }),
+          await objectCreate(ctx, 'skill', { skillName: 'rotate', instructions: `rotate keys every ${days} days` }),
+          await objectCreate(ctx, 'project_brief', { repo: 'billing', summary: `billing ships every ${days} days` }),
+          await objectCreate(ctx, 'customer_note', { customer: 'globex', note: `globex renews in ${days} days` }),
+          await incidentOpen(ctx, { incidentText: `the deploy stalled for ${days} minutes` }),
+          await predictionRecord(ctx, { classTag: 'latency', claimText: `p99 stays under ${days} ms` }),
+        ];
+        saved.forEach(({ memoryId }, i) => {
+          const entry = memoryId === null ? null : readEntry(root, memoryId);
+          const onDefault = entry !== null && entry.halfLifeDays === deriveHalfLife(days, entry);
+          seen.push(`${kinds[i]} at ${days}: ${onDefault ? 'configured' : String(entry?.halfLifeDays)}`);
+        });
+      } finally {
+        await ctx.store.close();
+      }
+      expect(seen).toEqual(kinds.map((kind) => `${kind} at ${days}: configured`));
+    });
+  });
+});
 
 describe('writers on a configured default half-life', () => {
   it.each(writers)('%s starts the new memory on the configured default', async (name, write) => {

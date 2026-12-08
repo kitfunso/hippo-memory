@@ -199,7 +199,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         what: 'the store worker stopped the stalled ledger read at its budget while the store stayed held',
         timeoutMs: 3_000,
       });
-      route.release();
+      stalled.freeStore();
       const reply = await stalled.answered;
       expect(reply.status, reply.body).toBe(200);
       expect(reply.body).toContain(RECALL_PIN);

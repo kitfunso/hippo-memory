@@ -70,6 +70,12 @@ export async function recordStatementsAsync<T>(fn: () => Promise<T>): Promise<St
   }
 }
 
+/** The most rows any one read whose SQL matches `pattern` handed back; 0 when none matched. */
+export function peakRowsRead(reads: readonly StatementRead[], pattern: RegExp | string): number {
+  const matched = reads.filter(({ sql }) => (pattern instanceof RegExp ? pattern.test(sql) : sql.includes(pattern)));
+  return Math.max(0, ...matched.map((read) => read.rows));
+}
+
 function* countEach(rows: Iterable<object>, tally: Tally, read: StatementRead): Generator<object> {
   for (const row of rows) {
     tally.rows += 1;
