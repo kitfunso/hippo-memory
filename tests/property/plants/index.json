@@ -1078,5 +1078,36 @@
     "assertion": "removes hippo's handlers and keeps every user handler in its own group, however the two share groups",
     "failure": "took a user handler",
     "build": "none"
+  },
+  {
+    "id": "D-0207",
+    "patch": "tests/property/plants/D-0207.patch",
+    "files": [
+      "src/infra/compaction-spool.ts",
+      "src/surface/cli/dashboard-banner.ts",
+      "src/surface/cli/hook-runtime.ts"
+    ],
+    "owner": "tests/store/private-store-folders.test.ts",
+    "assertion": "makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode",
+    "failure": "expected '1 wide-mode warnings' to be '0 wide-mode warnings'",
+    "build": "none"
+  },
+  {
+    "id": "D-0208",
+    "patch": "tests/property/plants/D-0208.patch",
+    "files": ["src/db/migrations/v62.ts"],
+    "owner": "tests/store/status-transition-guard.test.ts",
+    "assertion": "the store refuses every conflict status outside open | resolved, on insert and on update, and keeps its rows",
+    "failure": "expected 'written / written'",
+    "build": "none"
+  },
+  {
+    "id": "DI-0001",
+    "patch": "tests/property/plants/DI-0001.patch",
+    "files": ["src/surface/connectors/delivery-hold.ts"],
+    "owner": "tests/store/github-webhook-route.server.test.ts",
+    "assertion": "14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once",
+    "failure": "500 refused with 1 holds",
+    "build": "dist"
   }
 ]

@@ -1,0 +1,21 @@
+diff --git a/src/surface/connectors/delivery-hold.ts b/src/surface/connectors/delivery-hold.ts
+index 0550ec1bb..ceb1df9d8 100644
+--- a/src/surface/connectors/delivery-hold.ts
++++ b/src/surface/connectors/delivery-hold.ts
+@@ -20,14 +20,10 @@ export class DeliveryHold {
+   }
+ 
+   async carry<T>(
+-    held: (writes: HeldWrites, claim: DeliveryClaim) => Promise<T>,
++    _held: (writes: HeldWrites, claim: DeliveryClaim) => Promise<T>,
+     plain: () => Promise<T>,
+   ): Promise<T> {
+-    const writes = this.#store.heldWrites;
+-    if (writes === undefined) return this.first(plain);
+-    const result = await held(writes, this.#claim);
+-    this.#taken = true;
+-    return result;
++    return this.first(plain);
+   }
+ 
+   async first<T>(write: () => Promise<T>): Promise<T> {
