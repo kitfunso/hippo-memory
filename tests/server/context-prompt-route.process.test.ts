@@ -214,22 +214,21 @@ function postWithoutKey(w: World, body: string): Promise<number> {
   });
 }
 
-async function warmLedger(w: World, cwd: string): Promise<void> {
+async function warmThenHoldClock(w: World, cwd: string): Promise<void> {
   const statuses: number[] = [];
   for (let tries = 0; tries < WARM_TRIES && statuses.at(-1) !== 204; tries++) {
-    const res = await turn(w, payload(cwd, 'warm-up'));
-    await res.arrayBuffer();
-    statuses.push(res.status);
+    statuses.push(await statusOf(await turn(w, payload(cwd, 'warm-up'))));
     await new Promise((settle) => setTimeout(settle, WARM_GAP_MS));
   }
   expect(statuses.at(-1), `warm-up statuses ${statuses.join(', ')}`).toBe(204);
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
 }
 
 describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
   it('answers a folder with no store from the global pins, then 204 while the pins stay the same', async () => {
     const w = await world();
     const cwd = within(w, 'no-store');
-    await warmLedger(w, cwd);
+    await warmThenHoldClock(w, cwd);
     expect(await contextOf(await turn(w, payload(cwd)))).toContain(GLOBAL_PIN);
     await waitFor(() => ledgerRows(w.home, 's-1').length > 0, { what: 'the first turn in the ledger' });
     const again = await turn(w, payload(cwd));
@@ -240,7 +239,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
   it('four turns at once in each of eight sessions send the pins once per session, each turn deciding after the one before is booked', async () => {
     const w = await world();
     const cwd = within(w, 'same-session');
-    await warmLedger(w, cwd);
+    await warmThenHoldClock(w, cwd);
     const sessions = Array.from({ length: 8 }, (_, i) => `s-at-once-${i}`);
     const all = await Promise.all(
       sessions.flatMap((session) => Array.from({ length: 4 }, () => turn(w, payload(cwd, session)))),
