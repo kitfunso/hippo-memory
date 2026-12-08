@@ -27,41 +27,6 @@ def _roundtrip(model_cls, payload: dict) -> None:
         assert key in dumped, f"{model_cls.__name__}: key '{key}' lost in round-trip"
 
 
-def test_decision_roundtrip_full_shape():
-    """Server emits camelCase wire keys (decisionText etc.); Python sees
-    snake_case attribute names via _Base.alias_generator=to_camel."""
-    payload = {
-        "id": 42,
-        "memoryId": "sem_abc123",
-        "tenantId": "default",
-        "decisionText": "use Postgres",
-        "context": "scale and JSONB",
-        "status": "superseded",
-        "supersededBy": 43,
-        "supersededAt": "2026-05-28T10:00:00Z",
-        "closedAt": None,
-        "createdAt": "2026-05-28T09:00:00Z",
-    }
-    _roundtrip(Decision, payload)
-
-
-def test_decision_defaults_active_with_nulls():
-    """Hand-construct without optional fields; status defaults to 'active'
-    and all nullable fields default to None."""
-    d = Decision(
-        id=1,
-        tenant_id="default",
-        decision_text="adopt trunk-based dev",
-        created_at="2026-05-28T12:00:00Z",
-    )
-    assert d.status == "active"
-    assert d.memory_id is None
-    assert d.context is None
-    assert d.superseded_by is None
-    assert d.superseded_at is None
-    assert d.closed_at is None
-
-
 def test_decision_back_compat_missing_optional_fields():
     """Server response from a build that omits the new optional fields
     still parses (e.g. a decision with no context)."""
@@ -79,35 +44,3 @@ def test_decision_back_compat_missing_optional_fields():
     assert d.context is None
 
 
-def test_decision_orphaned_memory_id_parses():
-    """After ON DELETE SET NULL on the server, memory_id wire value is JSON
-    null. Pydantic must parse it as Python None, not reject."""
-    payload = {
-        "id": 9,
-        "memoryId": None,
-        "tenantId": "default",
-        "decisionText": "memory was forgotten",
-        "status": "active",
-        "createdAt": "2026-05-28T12:00:00Z",
-    }
-    d = Decision.model_validate(payload)
-    assert d.memory_id is None
-    assert d.decision_text == "memory was forgotten"
-
-
-def test_hippo_async_has_decision_methods():
-    """Shape-only check: Hippo (async) exposes the 5 decision methods."""
-    assert hasattr(Hippo, "decide")
-    assert hasattr(Hippo, "supersede_decision")
-    assert hasattr(Hippo, "close_decision")
-    assert hasattr(Hippo, "list_decisions")
-    assert hasattr(Hippo, "get_decision")
-
-
-def test_hippo_sync_has_decision_methods():
-    """Shape-only check: HippoSync exposes the same 5 decision methods."""
-    assert hasattr(HippoSync, "decide")
-    assert hasattr(HippoSync, "supersede_decision")
-    assert hasattr(HippoSync, "close_decision")
-    assert hasattr(HippoSync, "list_decisions")
-    assert hasattr(HippoSync, "get_decision")

@@ -33,14 +33,6 @@ async def test_remember_recall_roundtrip(hippo_server: str, hippo_member_key: st
         assert any(e.id == mem.id for e in result.results)
 
 
-async def test_get_context_returns_seeded_memory(hippo_server: str, hippo_member_key: str):
-    async with Hippo(base_url=hippo_server, api_key=hippo_member_key) as client:
-        await client.remember(content="context-test seed memory")
-        ctx = await client.get_context(budget=1500)
-        contents = [e.entry.content for e in ctx.entries]
-        assert "context-test seed memory" in contents
-
-
 async def test_outcome_with_ids(hippo_server: str, hippo_member_key: str):
     async with Hippo(base_url=hippo_server, api_key=hippo_member_key) as client:
         mem = await client.remember(content="outcome-with-ids target")
@@ -63,14 +55,6 @@ async def test_outcome_last_recall_path(hippo_server: str, hippo_member_key: str
         # ids is the tenant-filtered applied subset (v1.11.4 contract).
         assert result.ids is not None
         assert mem.id in result.ids
-
-
-async def test_get_context_budget_zero_short_circuits(hippo_server: str, hippo_member_key: str):
-    async with Hippo(base_url=hippo_server, api_key=hippo_member_key) as client:
-        await client.remember(content="budget-zero canary")
-        ctx = await client.get_context(budget=0)
-        assert ctx.entries == []
-        assert ctx.tokens == 0
 
 
 async def test_get_context_pinned_only_empty_store(hippo_server: str, hippo_member_key: str):

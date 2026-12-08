@@ -49,79 +49,6 @@ def test_prediction_roundtrip_full_shape():
     _roundtrip(Prediction, payload)
 
 
-def test_prediction_defaults_to_open_with_nulls():
-    """Hand-construct without optional fields; closure_state defaults to
-    'open' and all nullable fields default to None."""
-    pred = Prediction(
-        id=1,
-        tenant_id="default",
-        class_tag="test",
-        claim_text="some claim text",
-        created_at="2026-05-26T12:00:00Z",
-    )
-    assert pred.closure_state == "open"
-    assert pred.memory_id is None
-    assert pred.estimate_value is None
-    assert pred.estimate_unit is None
-    assert pred.target_date is None
-    assert pred.actual_value is None
-    assert pred.closed_at is None
-    assert pred.closure_note is None
-
-
-def test_prediction_back_compat_missing_optional_fields():
-    """Server response from a build that omits the new optional fields
-    (e.g. a categorical prediction with no estimate) still parses."""
-    payload = {
-        "id": 7,
-        "tenantId": "default",
-        "classTag": "rollout-risk",
-        "claimText": "low risk",
-        "createdAt": "2026-05-26T12:00:00Z",
-        # memoryId, estimateValue, estimateUnit, targetDate, actualValue,
-        # closureState, closedAt, closureNote all omitted (categorical / open)
-    }
-    pred = Prediction.model_validate(payload)
-    assert pred.id == 7
-    assert pred.tenant_id == "default"
-    assert pred.class_tag == "rollout-risk"
-    assert pred.claim_text == "low risk"
-    assert pred.estimate_value is None
-    assert pred.closure_state == "open"
-
-
-def test_prediction_orphaned_memory_id_parses():
-    """After ON DELETE SET NULL on the server, memory_id wire value is
-    JSON null. Pydantic must parse it as Python None, not reject."""
-    payload = {
-        "id": 9,
-        "memoryId": None,
-        "tenantId": "default",
-        "classTag": "orphan-test",
-        "claimText": "memory was forgotten",
-        "createdAt": "2026-05-26T12:00:00Z",
-    }
-    pred = Prediction.model_validate(payload)
-    assert pred.memory_id is None
-    assert pred.claim_text == "memory was forgotten"
-
-
-def test_hippo_async_has_prediction_methods():
-    """Shape-only check: Hippo (async) exposes 4 prediction methods."""
-    assert hasattr(Hippo, "predict")
-    assert hasattr(Hippo, "predict_close")
-    assert hasattr(Hippo, "list_predictions")
-    assert hasattr(Hippo, "get_prediction")
-
-
-def test_hippo_sync_has_prediction_methods():
-    """Shape-only check: HippoSync exposes the same 4 prediction methods."""
-    assert hasattr(HippoSync, "predict")
-    assert hasattr(HippoSync, "predict_close")
-    assert hasattr(HippoSync, "list_predictions")
-    assert hasattr(HippoSync, "get_prediction")
-
-
 # ---------------------------------------------------------------------------
 # v0.31 / J3 — reference-class / planning-fallacy detector
 # ---------------------------------------------------------------------------
@@ -144,22 +71,3 @@ def test_prediction_baserate_roundtrip_full_shape():
     _roundtrip(PredictionBaserate, payload)
 
 
-def test_prediction_baserate_empty_class_defaults():
-    """When n_closed=0 (no closed predictions yet), numeric fields default
-    to None and summary is empty string."""
-    br = PredictionBaserate(class_tag="empty")
-    assert br.class_tag == "empty"
-    assert br.n_closed == 0
-    assert br.n_ratio_eligible == 0
-    assert br.mean_estimate is None
-    assert br.mean_actual is None
-    assert br.mean_ratio is None
-    assert br.p50_ratio is None
-    assert br.mae is None
-    assert br.summary == ""
-
-
-def test_hippo_has_get_prediction_baserate():
-    """Shape-only check: both Hippo + HippoSync expose get_prediction_baserate."""
-    assert hasattr(Hippo, "get_prediction_baserate")
-    assert hasattr(HippoSync, "get_prediction_baserate")

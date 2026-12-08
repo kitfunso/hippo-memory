@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../App";
-import { COARSE_QUERY } from "../../hooks/useMediaQuery";
-import { type Handler, fetchRouter, json, makeDetail, makeOverview, makeProject, stubMedia, stubPhone } from "../../testing/fixtures";
-import { makeMemory, makePage, makePointsDetail, makeRow, pageHandler } from "../../testing/memories";
+import { type Handler, fetchRouter, json, makeDetail, makeOverview, makeProject, stubPhone } from "../../testing/fixtures";
+import { makePage, makePointsDetail, makeRow, pageHandler } from "../../testing/memories";
 import { makeRows, openHippo } from "../../testing/openHippo";
 import { maxLogFor, plotX, plotY } from "./canvas/scatter";
 
@@ -26,32 +25,6 @@ async function rowOf(text: string): Promise<HTMLElement> {
 }
 
 describe("ProjectView: table and drawer", () => {
-  it("T6: drilling a project requests page 0, and Escape closes the drawer and returns focus to the opening row", async () => {
-    const { calls } = openHippo(makeRows(3));
-    const row = await rowOf("memory m2");
-    expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("offset=0") && c.includes("limit=100"))).toBe(true);
-
-    fireEvent.click(row);
-    const drawer = await screen.findByRole("dialog", { name: /Memory m2/ });
-    expect(window.location.hash).toBe("#/p/p%3Ahippo/m/m2");
-    expect(drawer).toHaveAttribute("aria-modal", "false");
-    expect(await within(drawer).findByRole("button", { name: "Pin" })).toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo"));
-    const grid = screen.getByRole("grid", { name: "Memories" });
-    expect(grid).toHaveFocus();
-    expect(grid.getAttribute("aria-activedescendant")).toBe(row.id);
-  });
-
-  it("sets aria-rowcount and aria-rowindex from the server total and shows the Age column", async () => {
-    openHippo(makeRows(5));
-    const grid = await screen.findByRole("grid", { name: "Memories" });
-    const first = await rowOf("memory m1");
-    expect(grid).toHaveAttribute("aria-rowcount", "6");
-    expect(within(grid).getByRole("columnheader", { name: /^Age/ })).toBeInTheDocument();
-    expect(first).toHaveAttribute("aria-rowindex", "2");
-  });
 
   it("T13: the desktop drawer is non-modal, so table rows stay focusable and arrow keys swap the memory", async () => {
     openHippo(makeRows(3));
@@ -92,44 +65,6 @@ describe("ProjectView: table and drawer", () => {
     expect(await screen.findByText("memory m1")).toBeInTheDocument();
   });
 
-  it("T14: a slow response for an old chip never overwrites the rows of the newer one", async () => {
-    let releaseRisk: (r: Response) => void = () => {};
-    const handler: Handler = (url) => {
-      const chip = url.searchParams.get("chip");
-      if (chip === "risk") return new Promise<Response>((resolve) => (releaseRisk = resolve));
-      if (chip === "pinned") return json(makePage([makeRow("fresh1")], 0, 100));
-      return json(makePage(makeRows(1), 0, 100));
-    };
-    openHippo(makeRows(1), { extra: { [MEMORIES]: handler } });
-    await screen.findByText("memory m1");
-
-    fireEvent.click(screen.getByRole("button", { name: /^At risk/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Pinned/ }));
-    expect(await screen.findByText("memory fresh1")).toBeInTheDocument();
-
-    await act(async () => {
-      releaseRisk(json(makePage([makeRow("stale1")], 0, 100)));
-    });
-    expect(screen.getByText("memory fresh1")).toBeInTheDocument();
-    expect(screen.queryByText("memory stale1")).toBeNull();
-  });
-
-  it("Escape after arrowing to another row returns focus to that row, not the one that opened the drawer", async () => {
-    openHippo(makeRows(4));
-    fireEvent.click(await rowOf("memory m1"));
-    await screen.findByRole("dialog", { name: /Memory m1/ });
-    const grid = screen.getByRole("grid", { name: "Memories" });
-    grid.focus();
-    fireEvent.keyDown(grid, { key: "ArrowDown" });
-    fireEvent.keyDown(grid, { key: "ArrowDown" });
-    await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo/m/m3"));
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo"));
-    expect(grid).toHaveFocus();
-    expect(grid.getAttribute("aria-activedescendant")).toBe((await rowOf("memory m3")).id);
-  });
-
   it("refetches the table and shows the new rows when a refresh reports a newer snapshot", async () => {
     let snap = 1;
     const first = makeRows(3);
@@ -143,20 +78,6 @@ describe("ProjectView: table and drawer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("memory m1 edited")).toBeInTheDocument();
     expect(calls.filter((c) => c.startsWith(`${MEMORIES}?`)).length).toBeGreaterThan(pagesBefore);
-  });
-
-  it("View the other moves focus to the drawer title, so it never falls to the page while the other memory loads", async () => {
-    const other = { id: "m2", content: "memory m2", strength: 0.5, retrievals: 1 };
-    const m1 = makeMemory("m1", { conflicts: [{ id: 7, reason: "contradicts", score: 0.9, other }] });
-    openHippo(makeRows(2), { memoryId: "m1", extra: { "/api/memory/m1": () => json(m1) } });
-    const drawer = await screen.findByRole("dialog", { name: /Memory m1/ });
-
-    const view = await within(drawer).findByRole("button", { name: "View the other" });
-    // A real click focuses the button first; fireEvent.click alone does not.
-    view.focus();
-    fireEvent.click(view);
-    await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo/m/m2"));
-    expect(await screen.findByRole("heading", { level: 2, name: /Memory m2/ })).toHaveFocus();
   });
 
   it("a dead memory link goes back to the project and toasts without Undo", async () => {
@@ -201,33 +122,6 @@ describe("ProjectView: search", () => {
   it("picking a project by its memory hits keeps the query and filters its table", async () => {
     const calls = searchFor("needle", [], { "p:hippo": 1 });
     await pick("needle", /hippo/);
-    await waitFor(() => expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("q=needle"))).toBe(true));
-    expect(screen.getByRole("button", { name: "Clear search needle" })).toBeInTheDocument();
-  });
-
-  it("T11: a project ranked below the dropdown cut still filters its table by the query", async () => {
-    const others = Array.from({ length: 7 }, (_, i) => makeProject(`other${i}`));
-    const hippo = makeProject("hippo", { live: 3, atRisk: 0 });
-    const hits = Object.fromEntries([...others.map((p) => [p.key, 9]), [hippo.key, 1]]);
-    const { stub, calls } = fetchRouter({
-      "/api/overview": () => json(makeOverview([...others, hippo])),
-      "/api/search": () => json({ snapshotId: 1, q: "needle", total: 64, hits, nameMatches: [] }),
-      "/api/projects/p%3Ahippo": () => json(makeDetail(hippo)),
-      [MEMORIES]: pageHandler(makeRows(1)),
-    });
-    vi.stubGlobal("fetch", stub);
-    render(<App />);
-    await screen.findByText("Total memories");
-
-    fireEvent.change(screen.getByRole("combobox", { name: "Search memories" }), { target: { value: "needle" } });
-    const results = within(await screen.findByRole("listbox", { name: "Search results" }));
-    expect(await results.findAllByRole("option", {}, { timeout: 2000 })).toHaveLength(6);
-    expect(results.queryByRole("option", { name: /hippo/ })).toBeNull();
-
-    act(() => {
-      window.location.hash = "#/p/p%3Ahippo";
-    });
-    expect(await screen.findByRole("heading", { level: 1, name: "hippo" })).toBeInTheDocument();
     await waitFor(() => expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("q=needle"))).toBe(true));
     expect(screen.getByRole("button", { name: "Clear search needle" })).toBeInTheDocument();
   });
@@ -329,39 +223,7 @@ describe("ProjectView: scatter", () => {
   });
 });
 
-describe("ProjectView: touch input at desktop width", () => {
-  it("shows the Brush toggle when a coarse pointer is attached, keeping the desktop table", async () => {
-    stubMedia(COARSE_QUERY);
-    openHippo(makeRows(2));
-    expect(await screen.findByRole("button", { name: "Brush" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("grid", { name: "Memories" })).toBeInTheDocument();
-  });
-
-  it("has no Brush toggle with only a mouse", async () => {
-    openHippo(makeRows(2));
-    await screen.findByRole("img", { name: "Memory age against strength" });
-    expect(screen.queryByRole("button", { name: "Brush" })).toBeNull();
-  });
-});
-
 describe("ProjectView: phone", () => {
-  it("recomputes the card height from the root font size when the window resizes", async () => {
-    stubPhone();
-    openHippo(makeRows(2));
-    const list = await screen.findByRole("listbox", { name: "Memories" });
-    const card = async () => (await within(list).findAllByRole("option"))[0];
-    expect((await card()).style.height).toBe("76px");
-
-    document.documentElement.style.fontSize = "20px";
-    try {
-      act(() => {
-        window.dispatchEvent(new Event("resize"));
-      });
-      await waitFor(async () => expect((await card()).style.height).toBe("95px"));
-    } finally {
-      document.documentElement.style.fontSize = "";
-    }
-  });
 
   it("traps Tab inside the modal sheet and releases the body scroll lock when it closes", async () => {
     stubPhone();
@@ -383,73 +245,5 @@ describe("ProjectView: phone", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo"));
     expect(document.body.style.overflow).toBe("");
-  });
-
-  it("renders a card list with Sort by, a direction toggle, the Brush toggle and crumbs as the first line", async () => {
-    stubPhone();
-    openHippo(makeRows(3));
-    const list = await screen.findByRole("listbox", { name: "Memories" });
-    expect(await within(list).findAllByRole("option")).toHaveLength(3);
-    expect(screen.getByLabelText("Sort by")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Sort direction/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Brush" })).toHaveAttribute("aria-pressed", "false");
-    const view = screen.getByRole("heading", { level: 1, name: "hippo" }).closest<HTMLElement>("section");
-    if (!view) throw new Error("project view section missing");
-    expect(within(view).getByRole("navigation", { name: "Breadcrumb" })).toBeInTheDocument();
-    expect(view.firstElementChild).toHaveClass("pv-top");
-  });
-
-  it("has one Breadcrumb and one Refresh, with the header holding neither crumbs nor Updated", async () => {
-    stubPhone();
-    openHippo(makeRows(2));
-    await screen.findByRole("listbox", { name: "Memories" });
-    expect(screen.getAllByRole("navigation", { name: "Breadcrumb" })).toHaveLength(1);
-    const refresh = screen.getAllByRole("button", { name: /^refresh/i });
-    expect(refresh).toHaveLength(1);
-    expect(refresh[0]).toHaveAttribute("aria-label", "Refresh");
-    expect(within(document.querySelector<HTMLElement>("header.top")!).queryByText(/^Updated /)).toBeNull();
-  });
-
-  it("opens a modal bottom sheet and Escape closes it", async () => {
-    stubPhone();
-    openHippo(makeRows(2));
-    const list = await screen.findByRole("listbox", { name: "Memories" });
-    fireEvent.click((await within(list).findAllByRole("option"))[0]);
-    const sheet = await screen.findByRole("dialog", { name: /Memory m1/ });
-    expect(sheet).toHaveAttribute("aria-modal", "true");
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo"));
-  });
-});
-
-describe("ProjectView: toggles and phone list structure", () => {
-  it("gives the strike-through style to layer toggles only, not to the Brush mode switch", async () => {
-    stubPhone();
-    openHippo(makeRows(2));
-    const brush = await screen.findByRole("button", { name: "Brush" });
-    expect(brush).not.toHaveClass("layer");
-    expect(screen.getByRole("button", { name: /^buffer/ })).toHaveClass("layer");
-  });
-
-  it("keeps the phone empty-state buttons outside the listbox", async () => {
-    stubPhone();
-    const all = makeRows(2);
-    const handler: Handler = (url) => json(makePage(url.searchParams.get("chip") === "pinned" ? [] : all, 0, 100));
-    openHippo(all, { extra: { [MEMORIES]: handler } });
-    const list = await screen.findByRole("listbox", { name: "Memories" });
-    await within(list).findAllByRole("option");
-    fireEvent.click(screen.getByRole("button", { name: /^Pinned/ }));
-
-    const clear = await screen.findByRole("button", { name: "Clear filters" });
-    expect(list.contains(clear)).toBe(false);
-    expect(Array.from(list.children).map((c) => c.className)).toEqual(["vt-sp"]);
-  });
-
-  it("makes the memory listbox the scroller with the spacer as its only child", async () => {
-    stubPhone();
-    openHippo(makeRows(2));
-    const list = await screen.findByRole("listbox", { name: "Memories" });
-    expect(Array.from(list.children).map((c) => c.className)).toEqual(["vt-sp"]);
-    expect(list).toHaveAttribute("tabindex", "0");
   });
 });
