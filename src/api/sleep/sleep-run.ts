@@ -115,7 +115,16 @@ async function runSleepPhases(
   counts.ambient = await summarizeAmbient(ctx, phases, result, pages);
 
   await drainGraphQueue(ctx, phases, snapshot, result);
+  await mergeSearchIndex(ctx);
   return result;
+}
+
+async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
+  try {
+    await ctx.store.consolidation.mergeSearchIndex();
+  } catch (mergeErr) {
+    log.warn(`sleep: search index merge failed: ${errorMessage(mergeErr)}`, errorFields(mergeErr));
+  }
 }
 
 interface CorePhasesRun {
