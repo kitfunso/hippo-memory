@@ -485,6 +485,76 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
       expect(outcome).toBe('pinned rows kept');
     });
   });
+
+  it('keeps a junk, faded or duplicate memory that backs any kind of object across sleepWholeStore and automatic delete', async () => {
+    const objects = {
+      predictions: ['class_tag', 'claim_text'],
+      decisions: ['decision_text'],
+      incidents: ['incident_text'],
+      processes: ['process_name'],
+      policies: ['policy_name', 'policy_text', 'valid_from'],
+      skills: ['skill_name', 'instructions'],
+      project_briefs: ['repo', 'summary'],
+      customer_notes: ['customer', 'note'],
+    };
+    const backWith = (root: string, table: string, columns: readonly string[], memoryId: string): void => {
+      const db = openHippoDb(root);
+      try {
+        db.prepare(
+          `INSERT INTO ${table} (memory_id, tenant_id, created_at, ${columns.join(', ')}) ` +
+            `VALUES (?, 'default', ?, ${columns.map(() => '?').join(', ')})`,
+        ).run(memoryId, new Date().toISOString(), ...columns.map((column) => `${column} of ${memoryId}`));
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    const longAgo = new Date(Date.now() - 400 * DAY_MS).toISOString();
+    const root = newRoot();
+    await forAll(
+      0x7909,
+      2,
+      both(pick(['nope', 'wait', 'tbd!', 'done']), pick([false, true])),
+      async ([junkText, mv]) => {
+        writeFileSync(
+          join(root, 'config.json'),
+          JSON.stringify({ memoryValue: { enabled: mv }, dormant: { enabled: false } }),
+        );
+        const backed = Object.entries(objects).flatMap(([table, columns]) => {
+          const dupText = `the ${table} cache lives under /var/cache/hippo`;
+          const rows = {
+            junk: createMemory7(junkText),
+            faded: {
+              ...createMemory7(`the ${table} ledger closes on the first monday of every month`),
+              created: longAgo,
+              lastRetrieved: longAgo,
+            },
+            duplicate: { ...createMemory7(dupText, { layer: Layer.Semantic }), strength: 0.4 },
+          };
+          writeEntry(root, { ...createMemory7(dupText, { layer: Layer.Semantic }), retrievalCount: 2 });
+          return Object.entries(rows).map(([why, entry]) => {
+            writeEntry(root, entry);
+            backWith(root, table, columns, entry.id);
+            return { name: `${table} ${why}`, id: entry.id };
+          });
+        });
+        const plainJunk = createMemory7(`${junkText}.`);
+        const plainFaded = {
+          ...createMemory7('invoice exports run on the first monday of every month'),
+          created: longAgo,
+          lastRetrieved: longAgo,
+        };
+        for (const e of [plainJunk, plainFaded]) writeEntry(root, e);
+
+        await sleepWholeStore(ctxFor(root), { noShare: true });
+
+        const missing = backed.filter((b) => readEntry(root, b.id) === null).map((b) => b.name);
+        const autoDeleted = backed.filter((b) => deleteEntry(root, b.id, { automatic: true })).map((b) => b.name);
+        const controlsLeft = [plainJunk, plainFaded].filter((e) => readEntry(root, e.id) !== null).length;
+        for (const b of backed) deleteEntry(root, b.id);
+        expect({ missing, autoDeleted, controlsLeft }).toEqual({ missing: [], autoDeleted: [], controlsLeft: 0 });
+      },
+    );
+  });
 });
 
 describe('a row changed while sleep awaits the LLM keeps the change', () => {

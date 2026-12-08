@@ -1,6 +1,7 @@
 // withTrialScope undoes every write; withWriteScope's busyWaitMs reaches the lock wait. Real SQLite; the lock holder is a child process.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import type { Writable } from 'node:stream';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -14,7 +15,7 @@ import {
 } from '../../src/db/index.js';
 import { DEFAULT_BUSY_WAIT_MS, withWriteScopeOr } from '../../src/db/busy.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { both, forAll, pick } from '../_helpers/property.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 let root: string;
 
@@ -118,6 +119,56 @@ async function holdWriteLock(holdMs?: number): Promise<void> {
   });
 }
 
+const TURNS = `
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.argv[2]);
+require('node:readline')
+  .createInterface({ input: process.stdin })
+  .on('line', (line) => {
+    const [word, ms] = line.split(' ');
+    if (word === 'hold') {
+      db.exec('BEGIN IMMEDIATE');
+      console.log('held');
+      return;
+    }
+    setTimeout(() => {
+      db.exec('COMMIT');
+      console.log('free ' + Date.now());
+    }, Number(ms));
+  })
+  .on('close', () => db.close());
+`;
+
+function lockTaker() {
+  const script = path.join(root, 'turns.cjs');
+  fs.writeFileSync(script, TURNS);
+  const child = spawn(process.execPath, [script, path.join(root, 'hippo.db')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  holderStdin = child.stdin;
+  holder = new Promise<void>((resolve) => {
+    child.on('close', () => resolve());
+  });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const said = async (word: string): Promise<string> => {
+    const next = await lines.next();
+    const [first, rest = ''] = next.done === true ? [''] : next.value.split(' ');
+    if (first !== word) {
+      throw new Error(`the lock holder said ${next.done === true ? 'nothing' : next.value}, not ${word}`);
+    }
+    return rest;
+  };
+  return {
+    hold: async (): Promise<void> => {
+      child.stdin.write('hold\n');
+      await said('held');
+    },
+    releaseAfter: (holdMs: number): Promise<void> =>
+      new Promise<void>((resolve, reject) => {
+        child.stdin.write(`release ${holdMs}\n`, (error) => (error ? reject(error) : resolve()));
+      }),
+    freedAt: async (): Promise<number> => Number(await said('free')),
+  };
+}
+
 describe('withWriteScope busyWaitMs', () => {
   it('waits out a lock held for a while when given a longer wait', async () => {
     const db = openHippoDb(root);
@@ -175,6 +226,37 @@ describe('withWriteScope busyWaitMs', () => {
       });
     } finally {
       vi.restoreAllMocks();
+      closeHippoDb(db);
+    }
+  });
+
+  it('waits its turn behind another process holding the write lock, however many reads come before its write', async () => {
+    const db = openHippoDb(root);
+    const turns = lockTaker();
+    let turn = 0;
+    try {
+      await forAll(0x6909, 2, both(int(1, 3), pick([50, 100])), async ([drawnReads, holdMs]) => {
+        const keys = [0, drawnReads].map((reads) => ({ reads, key: `turn_${turn++}_after_${reads}_reads` }));
+        const outcomes: { key: string; outcome: string; waited: boolean }[] = [];
+        for (const { reads, key } of keys) {
+          await turns.hold();
+          await turns.releaseAfter(holdMs);
+          const startedAt = Date.now();
+          let outcome: string;
+          try {
+            withWriteScope(db, 'takes_turns', () => {
+              for (let i = 0; i < reads; i++) metaCount(db, key);
+              put(db, key);
+            });
+            outcome = `landed ${metaCount(db, key)}`;
+          } catch (error) {
+            outcome = `failed: ${String(error)}`;
+          }
+          outcomes.push({ key, outcome, waited: (await turns.freedAt()) >= startedAt });
+        }
+        expect(outcomes).toEqual(keys.map(({ key }) => ({ key, outcome: 'landed 1', waited: true })));
+      });
+    } finally {
       closeHippoDb(db);
     }
   });

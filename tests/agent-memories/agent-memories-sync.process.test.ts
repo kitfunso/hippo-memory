@@ -42,6 +42,7 @@ import { writeEntry, loadAllEntries, readEntry } from '../_helpers/root-forms.js
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 pinClock();
 
@@ -264,6 +265,33 @@ describe('agent memory sync', () => {
     const copy = liveRows(w.local).find((e) => e.content === MASKED.replace('Release', 'Weekly'));
     expect(readEntry(w.local, stale.id)?.supersededBy).toBe(copy?.id);
     expect(liveRows(w.local).filter((e) => e.content.includes('Weekly'))).toHaveLength(1);
+  });
+
+  it('a legacy row holding any emails in clear is adopted by its masked note, and the note never imports again', async () => {
+    const dir = projectNotes(w);
+    const mails = ['ops-team@example.com', 'a.b+tag@corp.example.org', 'oncall_7@example.net', 'X9@Example.IO'];
+    let made = 0;
+    await forAll(
+      0x7505,
+      2,
+      both(arr(pick(mails), 1, 3), pick(['deploys', 'restores', 'rotates'])),
+      async ([drawn, verb]) => {
+        const rows = [[], drawn].map((emails) => {
+          const n = made++;
+          const who = emails.length === 0 ? 'the owner signs off' : `${emails.join(' and ')} sign off`;
+          const text = `Release step ${n} ${verb} the cluster only after ${who}.`;
+          note(dir, `step-${n}.md`, text);
+          return legacyRow(text, `old-step-name-${n}.md`);
+        });
+        const tally = claude(await sync());
+        expect({
+          adopted: tally.adopted,
+          imported: tally.imported,
+          successors: rows.map((row) => readEntry(w.local, row.id)?.supersededBy ?? null),
+          live: liveRows(w.local).length,
+        }).toEqual({ adopted: 2, imported: 0, successors: [null, null], live: made });
+      },
+    );
   });
 
   it.skipIf(process.platform !== 'win32')(
