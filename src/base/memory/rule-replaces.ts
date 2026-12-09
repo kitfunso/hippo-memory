@@ -27,7 +27,9 @@ export type RetireCandidate = Pick<
 > & { id: string; confidence: string };
 
 // "Is no longer flaky" or "the problem" says a fault is gone; only a lost role reverses a rule.
-const FAULT = /(?:\s+\w+){0,2}\s+(?:problem|issue|bug|cause|bottleneck|blocker|culprit|failure|error)s?\b/.source;
+const FAULT =
+  /(?:\s+\w+){0,2}\s+(?:problem|issue|bug|cause|bottleneck|blocker|culprit|failure|error)s?\b/
+    .source;
 const NO_LONGER = new RegExp(
   String.raw`\`([^\`\n]+)\`\s+is no longer\s+` +
     String.raw`(?:(?:the|our)\b(?!${FAULT})|used|needed|required|supported|allowed|valid|in use)\b`,
