@@ -461,7 +461,7 @@ const APPROVAL = /^(?:\S+\s+){0,3}(?:looks?|works?|worked)\s+(?:good|great|fine|
 const LOG_CUE = new RegExp(
   [
     String.raw`^#\d+\s|^\S*\w\.[A-Za-z]+:\d+|\w\.[A-Za-z]+:\d+:\d+`,
-    String.raw`^(?:\w*Error(?:\s*\[[^\]]*\])?:|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
+    String.raw`^(?:\w*Error(?:\s+[A-Z]+\d+|\s*\[[^\]]*\])?:|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
     String.raw`\bexpected\b.+\bto (?:be|equal|have)\b`,
   ].join('|'),
 );

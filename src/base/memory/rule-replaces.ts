@@ -26,7 +26,9 @@ export type RetireCandidate = Pick<
   'content' | 'pinned' | 'tags' | 'source' | 'originProject' | 'supersededBy' | 'scope'
 > & { id: string; confidence: string };
 
-const NO_LONGER = /`([^`\n]+)`\s+is no longer\b/gi;
+// "Is no longer flaky" says a fault is gone; only a lost role reverses a rule.
+const NO_LONGER =
+  /`([^`\n]+)`\s+is no longer\s+(?:the|an?|our|used|needed|required|supported|allowed|valid|in use)\b/gi;
 
 export function retiredSpans(content: string): string[] {
   return [...new Set([...content.matchAll(NO_LONGER)].map((m) => m[1]))];

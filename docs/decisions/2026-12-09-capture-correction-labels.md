@@ -19,20 +19,22 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 ## Decision
 - A later reply sentence that opens with `No:` or `Yes, keep doing that:`, has 4 or more words and gives a reason ("because"), takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. "No: revert `src/net.ts`.", "No: only change `fetchJson` in this file." and the comma form "no," stay notes.
 - Capture strips the two labels, as it strips `rule:`, for pattern rules and model picks.
-- A stated rule that says "`X` is no longer" supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
-- The log-line check needs a colon after an error word (`TypeError:`), so a rule that opens "Error wrapping:" is not read as pasted output.
+- A stated rule that says "`X` is no longer" plus a role word (the, a, our, used, needed, required, supported, allowed, valid, in use) supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
+- The log-line check needs a colon after an error word or its code (`TypeError:`, `Error TS2345:`), so a rule that opens "Error wrapping:" is not read as pasted output.
 
 ## Alternatives considered
 - Pin every reply that opens with "No" or "no,": the real-session replay shows it brings back one-off orders, which #1165 removed.
 - The label with the reply gates and no reason check (398 cells): it pins one-off orders and status lines.
 - Strip only at render time: the stored text and its duplicate key keep the label, and new rows still carry it.
+- Retire on any "`X` is no longer": the ship review showed "`npm test` is no longer flaky" would retire a rule that still holds.
 - Also retire on "instead of `X`": no round 4 pair uses it, and it can retire a rule that agrees, such as "Avoid `B`".
 - Model capture (`capture.followUpRules`): needs a key and is off by default.
 
 ## Consequences
 - A person can teach a rule with no rule word by opening the reply with the label. Real sessions on one machine never used the label, so the gain shows where people or harnesses write corrections in that form.
 - Rows saved before this change keep their label; `hippo forget` removes them.
-- A retired rule leaves the session rule block with no capture output line; `hippo recall --include-superseded` shows it.
+- A retired rule leaves the session rule block with no capture output line; `hippo recall --include-superseded` shows it. The same words cannot pin it again, because the retired row still holds them: reword it, or forget the old row first.
+- Sleep auto-share copies a pinned rule to the global store, and the retire leaves that copy live. Session start does not print it, but recall can still show it.
 - The gain in repeat mistakes is not measured. Only a new paid Z0 run measures it.
 
 ## Reconsider when

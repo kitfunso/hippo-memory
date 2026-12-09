@@ -47,6 +47,7 @@ describe('which labelled replies pin', () => {
     ['a comma reply with a limit', [REQUEST, 'no, not the round 4 run. we ran a benchmark at midnight.'], 2],
     ['a retry', [REQUEST, 'Nope, try again.'], 2],
     ['a pasted Node error', [REQUEST, 'No: Error [ERR_MODULE_NOT_FOUND]: no `x.js`, because the path is wrong.'], 2],
+    ['a pasted compiler error', [REQUEST, 'No: Error TS2345: `x` is not a `Y`, because the types differ.'], 2],
   ])('does not pin %s', (_name, texts, userTexts) => {
     expect(extractFromTexts(texts, userTexts, 1).filter(isStatedRule)).toEqual([]);
   });
@@ -56,6 +57,7 @@ describe('a rule that says `X` is no longer', () => {
   const OLD_RULE = 'Run the tests with `npm test -- <file>`, not the bare `vitest`';
   const NEW_RULE = 'Run the tests with `npx vitest run <file>`; `npm test -- <file>` is no longer the test command';
   const KEEP_RULE = 'Run `npm test` before every push';
+  const FIXED_RULE = '`npm test -- <file>` is no longer flaky after the retry fix';
   const AGREE_RULES = [
     'Run the tests with `npx vitest run <file>`, not the bare `npm test -- <file>`',
     'Use `npx vitest run <file>` instead of `npm test -- <file>`',
@@ -121,6 +123,12 @@ describe('a rule that says `X` is no longer', () => {
     await captureIn('proj-a', teach(OLD_RULE));
     await captureIn('proj-a', teach(NEW_RULE));
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it('retires nothing when the rule says only that a fault is gone', async () => {
+    await captureIn('proj-a', teach(OLD_RULE));
+    await captureIn('proj-a', teach(FIXED_RULE));
+    expect(liveRules('proj-a')).toEqual([stored(FIXED_RULE), stored(OLD_RULE)].sort());
   });
 
   it('retires an old rule taught earlier in the same session', async () => {
