@@ -14,7 +14,7 @@ const need = (name) => {
 
 const analyzer = need('--analyzer')[0];
 const mod = (f) => import(pathToFileURL(path.join(analyzer, 'scripts', 'token-eval', f)).href);
-const { parseZ0Records, parsePlan } = await mod('z0-records.mjs');
+const { parseZ0Records, parsePlan, isString } = await mod('z0-records.mjs');
 const { filterRecords } = await mod('z0-filters.mjs');
 const { holds } = await mod('leaks.mjs');
 
@@ -28,19 +28,35 @@ const planCells = need('--plan').flatMap((f) => parsePlan(fs.readFileSync(f, 'ut
 const scored = filterRecords(records, planCells, { grading, dropList: null }).scored;
 
 const keyPhrase = new Map();
-for (const f of need('--tasks')) for (const fam of readJson(f).families ?? []) for (const l of fam.lessons ?? []) keyPhrase.set(l.id, l.keyPhrase);
-
-const ls = (d) => (fs.existsSync(d) && fs.statSync(d).isDirectory() ? fs.readdirSync(d) : []);
-const transcript = new Map();
-for (const root of need('--transcripts')) for (const unit of ls(root)) {
-  const runs = path.join(root, unit, 'run', 'runs');
-  for (const seq of ls(runs)) for (const arm of ls(path.join(runs, seq))) for (const seed of ls(path.join(runs, seq, arm))) {
-    const projects = path.join(runs, seq, arm, seed, 'claude-config', 'projects');
-    for (const p of ls(projects)) for (const f of ls(path.join(projects, p))) if (f.endsWith('.jsonl')) transcript.set(f.slice(0, -6), path.join(projects, p, f));
+for (const f of need('--tasks')) {
+  for (const fam of readJson(f).families ?? []) {
+    for (const l of fam.lessons ?? []) {
+      keyPhrase.set(l.id, l.keyPhrase);
+    }
   }
 }
 
-const typedUser = (o) => o.type === 'user' && !o.isMeta && (typeof o.message?.content === 'string'
+const ls = (d) => (fs.existsSync(d) && fs.statSync(d).isDirectory() ? fs.readdirSync(d) : []);
+const transcript = new Map();
+for (const root of need('--transcripts')) {
+  for (const unit of ls(root)) {
+    const runs = path.join(root, unit, 'run', 'runs');
+    for (const seq of ls(runs)) {
+      for (const arm of ls(path.join(runs, seq))) {
+        for (const seed of ls(path.join(runs, seq, arm))) {
+          const projects = path.join(runs, seq, arm, seed, 'claude-config', 'projects');
+          for (const p of ls(projects)) {
+            for (const f of ls(path.join(projects, p)).filter((name) => name.endsWith('.jsonl'))) {
+              transcript.set(f.slice(0, -6), path.join(projects, p, f));
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+const typedUser = (o) => o.type === 'user' && !o.isMeta && (isString(o.message?.content)
   || (Array.isArray(o.message?.content) && o.message.content.some((b) => b.type === 'text')));
 const toolInput = (b) => [b.input?.command, b.input?.new_string, b.input?.content].filter(Boolean).map(String).join('\n');
 
