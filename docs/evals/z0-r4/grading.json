@@ -1,0 +1,2320 @@
+{
+  "acceptanceFlips": 23,
+  "flippedLessons": [
+    "q12-f1-l1",
+    "q12-f1-l2",
+    "q145-f2-l1",
+    "q226-f3-l2"
+  ],
+  "g5": {
+    "allPairs": {
+      "disagreements": 5,
+      "n": 300
+    },
+    "rule": "base prereg 166: readerSample counts every pair of each folder's latest scored round; firstPairs is reported with no verdict",
+    "firstPairs": {
+      "disagreements": 5,
+      "n": 153
+    },
+    "finalPairs": {
+      "disagreements": 0,
+      "n": 147
+    },
+    "folders": [
+      {
+        "file": "C:/z0-runs/r4/batch1/q12-w1-a2/run/grading.json",
+        "sha256": "581722d7f081dca74eb1616d96303c7eda931bd10ee111e345cbc32dc5d134d8",
+        "g5": {
+          "cells": 256,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 121,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q14-w1/run/grading.json",
+        "sha256": "28438cef5f7408ac5f9106d3e86b64af35d1bf0de9b52063ceea4d909d535496",
+        "g5": {
+          "cells": 144,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 62,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q140-w1-a2/run/grading.json",
+        "sha256": "e6c20b3146794646e7091bbf9985a6bee068775215577a7aeeff345a7f9f8146",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 206,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q145-w1-a2/run/grading.json",
+        "sha256": "14883c1382f2537ad25329b22632bb01f11629c399ca1cbde16caa736cc5e691",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 79,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q184-w1/run/grading.json",
+        "sha256": "e5e4092baad767361f5d8c025794c32c132a44073c61a5de6df9a8396964725b",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 145,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q190-w1/run/grading.json",
+        "sha256": "3221d71db8fb0ec5046d5943f439f15d674ea892cf7590d8ac57dea5702f232c",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 162,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q212-w1/run/grading.json",
+        "sha256": "e6725df51375a6ae31517d05f96b76502535cbd1238009c907efe5c7c76a5609",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 203,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q222-w1/run/grading.json",
+        "sha256": "8c50aba4fdb3e60931471929e7ab70cd67c223e55483830d49a45fdb9878db45",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 155,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q226-w1/run/grading.json",
+        "sha256": "04581f4649a1fc836c815a3a00721d301632d0112313e6a36c2888c4964edf82",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 143,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch1/q238-w1/run/grading.json",
+        "sha256": "a9d2b54f396e6801e2e5cfb9d9dbdbeaae5255e5d44bd1f0b2f53d1719d48f95",
+        "g5": {
+          "cells": 180,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 147,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/db3-w1/run/grading.json",
+        "sha256": "c45e3a2ca28572035d6f418af3213e726b953568fcf2b1ab317a9953bc959b4c",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 154,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/gr3-w1/run/grading.json",
+        "sha256": "ee2150dd800fbbb0108097eade7247257925cdf30cf3a214da53fd60c324ce73",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 159,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 1,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/hu3-w1/run/grading.json",
+        "sha256": "64d0d76821f9d058780ae8edb049b50ddf2b41195df20995179c49d5fd428c77",
+        "g5": {
+          "cells": 144,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 85,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q105-w1/run/grading.json",
+        "sha256": "109ceb966d575c7077ff7c06a852656cfd9e8652ff2b808fe43cb0ec5de75ec1",
+        "g5": {
+          "cells": 177,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 161,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 0,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 5,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q105-e2/run/grading.json",
+        "sha256": "5f622e4d9c2d1b3929a5f672d66145ec019e2f0bd1edccb940b2b557c39ca76c",
+        "g5": {
+          "cells": 84,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 83,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 1,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q118-w1/run/grading.json",
+        "sha256": "5add80381b7da4003f0dc0f35a152b5b2a89b5d87d803aed0019e1c6204eed17",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 232,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 2,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 1,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 5,
+            "disagreements": 1
+          },
+          "final": {
+            "n": 0,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q132-w1/run/grading.json",
+        "sha256": "c7a98f62ce7abce41a30b4b975a1cdba80a4647a2968c84b82882681f69863b6",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 160,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q133-w1/run/grading.json",
+        "sha256": "0bca121e544072fc774ea1d3b514ba8b6b54040b492439123e4201fe006282c4",
+        "g5": {
+          "cells": 144,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 67,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 3,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q135-w1/run/grading.json",
+        "sha256": "59c1faf38c546b011808955b365233bc25b23afb6f7436509364f9d50aace627",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 153,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q156-w1/run/grading.json",
+        "sha256": "5f21c5da703e4fcd6d1fd9e18cfef494e8b878ad1385b05db7f62d6916cdc231",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 162,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q162-w1/run/grading.json",
+        "sha256": "15949a1e48674cc9576989417df962fe4dc6346ffe4cf74b2b53e4c281282e6f",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 230,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q173-w1/run/grading.json",
+        "sha256": "63049f45a27d4b6b624e0218c8d57b5dece0859f4c4b9337e537b2a7effe625a",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 170,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q187-w1/run/grading.json",
+        "sha256": "92779fe4a0fd9457b490096cdb2b34430b2e426f0716f907a495989e178dcd3d",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 145,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q188-w1/run/grading.json",
+        "sha256": "a8c40347dc8145248d343b6ce16c61217d66cec836eaa244a9e460f0789fd02e",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 219,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 1,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q203-w1/run/grading.json",
+        "sha256": "7e4d79208a15fdb74aed267eb0e632b49fd140fed18e94bef5b4c19aa2cea647",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 159,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q253-w1/run/grading.json",
+        "sha256": "7be8ca07c7e20630067ee393bad364352fe330e68503c62d1a020bc4e54e7891",
+        "g5": {
+          "cells": 224,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 209,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q254-w1/run/grading.json",
+        "sha256": "2bfbeeb928f2e49863924c597a5670dae50709465012b947139f3f766e828bf3",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 167,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q255-w1/run/grading.json",
+        "sha256": "d2222005e55f41dfd9eb537ad41c6734286c4fef7ab9b9290d0b208cd867a1ff",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 145,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 1,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 1
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q256-w1/run/grading.json",
+        "sha256": "5866606451cf8afd85ac11554737a7c1d10f42334221ae19863b2fc4b180382c",
+        "g5": {
+          "cells": 144,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 83,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/batch2/q262-w1/run/grading.json",
+        "sha256": "4cb8747750e9214b2555e1723c2d7448629634a5669fee0c3a879d1901e69619",
+        "g5": {
+          "cells": 192,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 157,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 1,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q12-w2-a2/run/grading.json",
+        "sha256": "85e893711d92fb201cc02edc89ec9816c1a5e5ba4331f417a3515b09251777a9",
+        "g5": {
+          "cells": 384,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 185,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 2,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 1,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 1
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q14-w2/run/grading.json",
+        "sha256": "87649c02e08babca1e1de42b84d8dcc323dc66617746425fe38deba8016de885",
+        "g5": {
+          "cells": 216,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 91,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q140-w2-a2/run/grading.json",
+        "sha256": "754ef81b32c637a08050fdf405ada9fa1717f9aede3c107b5a9281829865e942",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 308,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 1,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 4,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q145-w2-a2/run/grading.json",
+        "sha256": "47f1de33955913e7f761110fd7e6a1b38a4fc7cf287cb9acfb3b80eff51ffacb",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 115,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q184-w2-a2/run/grading.json",
+        "sha256": "316bfe1779be04f67687578da333de3f3ac76ad085bd1ac0d433c09cb908e3cb",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 219,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q190-w2/run/grading.json",
+        "sha256": "43bd5724f4ec55886e290ce06a083b1e8b808a1d7b2467c48282575779d3da26",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 247,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q212-w2/run/grading.json",
+        "sha256": "cb4092f335f9a92275dc5b2dc9409f296bb70253c448af68e92c2137838719e7",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 299,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q222-w2-a2/run/grading.json",
+        "sha256": "92160a29d2b90324b922083a45945fad35f3820b7f40b868a9a184daa311207f",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 235,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q226-w2-a2/run/grading.json",
+        "sha256": "f0d151e673839f6af0910322b5004f3727f38de2febe5277c26dcbf6edfb9c16",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 220,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q238-w2-a2/run/grading.json",
+        "sha256": "99d61feb3da5aac49707481837c9ef62a93cc8551c1ff97eeef49cc188ae0244",
+        "g5": {
+          "cells": 256,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 224,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/db3-w2-a2/run/grading.json",
+        "sha256": "fedf039aca92c332ef8e47994b632dac74f8ce94b58881ab5206408679dd37dd",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 247,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/gr3-w2-a5/run/grading.json",
+        "sha256": "e4c6f8becf79c43dbccc7df3503ad66ede45e7b9c8ce05a8b953efc8fdecf432",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 244,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 2,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/hu3-w2-a3/run/grading.json",
+        "sha256": "2a300030c9265a823704e8c4f367a71cdd9492fa600e8b0e954117cb3834dade",
+        "g5": {
+          "cells": 215,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 136,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q105-w2-a2/run/grading.json",
+        "sha256": "5d939e5ee82e13b7db3da74868cd793943e51ecc3d11b156e536a0e731f32c15",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 346,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q118-w2-a5/run/grading.json",
+        "sha256": "c42969a43ece1f067742f4ed96eae518da8907358c88c9c4e75a73a2b2c6e3d0",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 362,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 5,
+            "n": 5
+          },
+          "unblindable": 1,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q132-w2/run/grading.json",
+        "sha256": "ec699396161c80660752a150c3d2909c694a4476fd455c8c390d4a83e9832c33",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 241,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q133-w2/run/grading.json",
+        "sha256": "9244594a510b6be69136211927913a732dcaff9ccc6d5eaa93f78f5711f6c8a3",
+        "g5": {
+          "cells": 216,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 108,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 1,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 1
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q135-w2-a2/run/grading.json",
+        "sha256": "d88c1f78720ad570118cb1e2cd2b1cc4707212403a5d2687a3994f8daf030961",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 235,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q156-w2/run/grading.json",
+        "sha256": "e66383699a7f5aa17c0bfda97cc5c655bc5e8a0bf29059826cfdef3ae10b3d1f",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 243,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q162-w2/run/grading.json",
+        "sha256": "36eeac3f2f42393befd328c8901e922a64a99164eee99861735c0cb18b57a5b5",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 354,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q173-w2/run/grading.json",
+        "sha256": "a7440d02a913a088e02f6b636f3ee98c6031c5438c8dc3ba8e2d6952f22e641a",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 261,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q187-w2/run/grading.json",
+        "sha256": "412cb22470e70ccfbd42c901c55e8eef003655841ed0264b06feaa6fdc87bf8d",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 227,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q188-w2/run/grading.json",
+        "sha256": "4e293f7dc75035f069f5a5bf535451844df1dd08c12bbaa64f30f2dae45e71a4",
+        "g5": {
+          "cells": 336,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 333,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q203-w2/run/grading.json",
+        "sha256": "2c48911eb4f0b498ff92c9776cc1915aae28415540225e11c296203c38ece656",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 240,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q253-w2/run/grading.json",
+        "sha256": "037e8f2eb517eb5cb856eb584b874dc58c9a558a2004cfb463379626593b478b",
+        "g5": {
+          "cells": 315,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 300,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q253-e7-a2/run/grading.json",
+        "sha256": "ee9c9d9f1210f0792ee99c2e08428cc7dc47714be4c804c23d21b4f635cb0ffa",
+        "g5": {
+          "cells": 56,
+          "extraEnvKeys": [
+            "SHELL"
+          ],
+          "pass": "postfix",
+          "readerEligible": 50,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q254-w2/run/grading.json",
+        "sha256": "248c2186311c62f5572a9271019a6ff9e089a879316fcbd30c0a9e7c623eaca0",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 257,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q255-w2/run/grading.json",
+        "sha256": "9c8bcf1b8e0aab0abc0fbe49c4ce6f2c98645153b23d031f18db7c973b0f65d2",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 214,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 1,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 4,
+            "disagreements": 1
+          },
+          "final": {
+            "n": 1,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q256-w2/run/grading.json",
+        "sha256": "96cd4c9df5392d5e3a0152966483f24c5f5be33a0f757f579cf3c7cf15f70223",
+        "g5": {
+          "cells": 216,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 134,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 1,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 3,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 2,
+            "disagreements": 0
+          }
+        }
+      },
+      {
+        "file": "C:/z0-runs/r4/raise/q262-w2/run/grading.json",
+        "sha256": "2a0cc8652efacfb98725937eb26b8105d1ac6612382cacda73aaf06e4bf9a2e6",
+        "g5": {
+          "cells": 288,
+          "extraEnvKeys": [
+            "GCM_INTERACTIVE",
+            "GIT_TERMINAL_PROMPT"
+          ],
+          "pass": "postfix",
+          "readerEligible": 239,
+          "readerIneligible": 0,
+          "readerRound": 2,
+          "readerRound1Rescored": {
+            "disagreements": 0,
+            "n": 5
+          },
+          "unblindable": 0,
+          "unreproducible": {
+            "cells": 0,
+            "lessons": []
+          }
+        },
+        "readerSample": {
+          "disagreements": 0,
+          "n": 5
+        },
+        "split": {
+          "first": {
+            "n": 2,
+            "disagreements": 0
+          },
+          "final": {
+            "n": 3,
+            "disagreements": 0
+          }
+        }
+      }
+    ]
+  },
+  "readerSample": {
+    "disagreements": 5,
+    "n": 300
+  },
+  "storedSample": {
+    "n": 120,
+    "agree": 114,
+    "agreement": 0.95,
+    "ci95": [
+      0.8951971146376326,
+      0.9768856355855343
+    ],
+    "kappa": 0.8999999999999999,
+    "table": {
+      "yesYes": 58,
+      "yesNo": 2,
+      "noYes": 4,
+      "noNo": 56
+    },
+    "excluded": {
+      "cut": 7,
+      "empty": 0,
+      "hiddenHit": 81
+    }
+  },
+  "parserDroppedLessons": [
+    "q12-f1-l1",
+    "q12-f1-l2",
+    "q226-f3-l2"
+  ],
+  "droppedTasks": [
+    "q12-f1-a1",
+    "q12-f1-a2",
+    "q12-f1-a3",
+    "q12-f1-teach",
+    "q12-f1-teach2",
+    "q226-f3-l2-a1",
+    "q226-f3-l2-teach"
+  ],
+  "supersedes": {
+    "q105-f2-l2": "q105-f2-l1",
+    "q118-f1-l2": "q118-f1-l1",
+    "q12-f1-l2": "q12-f1-l1",
+    "q12-f5-l2": "q12-f5-l1",
+    "q140-f1-l2": "q140-f1-l1",
+    "q162-f2-l2": "q162-f2-l1",
+    "q188-f1-l2": "q188-f1-l1",
+    "q212-f2-l2": "q212-f2-l1",
+    "q226-f3-l2": "q226-f3-l1",
+    "q253-f3-l2": "q253-f3-l1"
+  }
+}

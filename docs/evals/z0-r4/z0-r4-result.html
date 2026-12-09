@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Z0 Round 4 Result</title>
+<style>
+  :root { --ink:#1d2430; --muted:#5b6473; --line:#d9dee6; --win:#1f7a4d; --nowin:#a33b2b; --bg:#fbfcfd; --hippo:#2f6fd6; --opus:#7a4fc9; --plain:#9aa3b2; }
+  body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 36px 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .answer { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--hippo); padding: 16px 20px; border-radius: 6px; }
+  .answer p { margin: 6px 0; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+  .kpi b { display: block; font-size: 24px; }
+  .kpi span { color: var(--muted); font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; font-variant-numeric: tabular-nums; }
+  th, td { border-bottom: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; white-space: nowrap; }
+  .win { color: var(--win); font-weight: 600; }
+  .nowin { color: var(--nowin); font-weight: 600; }
+  .note { color: var(--muted); font-size: 13px; }
+  code { font-size: 13px; background: #eef1f5; padding: 1px 4px; border-radius: 3px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); }
+  svg text { font: 12px system-ui, sans-serif; fill: var(--ink); }
+</style>
+<main>
+<h1>Z0 Round 4 Result</h1>
+<p class="sub">Unblinded read, valid, finished 9 Dec 2026 05:19. Sonnet 5.5 with hippo against Opus 5.5, medium effort, prices as of 2026-11-11.</p>
+
+<div class="answer">
+  <p><b>Hippo cuts Sonnet's repeat mistakes by 39 points, and Sonnet with hippo costs about a third of Opus for each solved task.</b></p>
+  <p>Sonnet with hippo solves about as many tasks as Opus, and that test passed. But it still repeats a taught mistake more often than Opus (42% against 24% of first applies). So the main test, "Sonnet with hippo meets the Opus bar", did not pass.</p>
+  <p class="note">The analyzer's own headline: "At medium effort, hippo cuts Sonnet's repeat mistakes, but this run did not show that Sonnet with hippo meets the Opus bar."</p>
+  <div class="kpis">
+    <div class="kpi"><b>81% → 42%</b><span>Sonnet repeat rate on first applies, without and with hippo (T1 win)</span></div>
+    <div class="kpi"><b>$0.116 vs $0.342</b><span>Cost per solved task, Sonnet with hippo against Opus (ratio 0.338, T2a win)</span></div>
+    <div class="kpi"><b>95.2% vs 96.5%</b><span>Tasks solved, Sonnet with hippo against Opus (T2b win)</span></div>
+  </div>
+</div>
+
+<h2>The preregistered tests</h2>
+<table>
+  <tr><th>Test</th><th>Question</th><th class="num">Estimate [95% CI]</th><th>Verdict</th></tr>
+  <tr><td>T1</td><td>Does hippo cut Sonnet's repeat mistakes? (S2 against S1)</td><td class="num">−0.388 [−0.484, −0.292]</td><td class="win">Win, p 0.000</td></tr>
+  <tr><td>T2a</td><td>Is Sonnet with hippo cheaper than Opus? Cost ratio S2 / O1</td><td class="num">0.338 [0.321, 0.356]</td><td class="win">Win</td></tr>
+  <tr><td>T2b</td><td>Does Sonnet with hippo solve as many tasks as Opus? Resolve difference</td><td class="num">−0.009 [−0.024, 0.006]</td><td class="win">Win</td></tr>
+  <tr><td>T2c</td><td>Does Sonnet with hippo repeat mistakes no more than Opus? Repeat difference</td><td class="num">+0.187 [0.072, 0.301]</td><td class="nowin">No win</td></tr>
+  <tr><td>T2</td><td>All three parts together (the Opus bar)</td><td class="num">p 1.000</td><td class="nowin">No pass</td></tr>
+  <tr><td>T3</td><td>Do hippo's lessons do the work, or only its hooks? (S2 against sham S5)</td><td class="num">−0.398 [−0.499, −0.296]</td><td class="win">Win, p 0.000</td></tr>
+  <tr><td>H4</td><td>Does hippo keep the cost of the other tasks (set N) flat? Cost ratio S2 / S1</td><td class="num">1.065 [1.020, 1.112]</td><td class="nowin">Fail</td></tr>
+</table>
+<p class="note">Repeat figures are the "violation" scoring. The "excluded" scoring gives the same verdicts (T1 −0.388, T2c +0.202, T3 −0.398). T1, T2c and T3 ran at 9 seeds by the cap branch, with power 0.892, 0.607 and 0.784.</p>
+
+<h2>Each arm</h2>
+<table>
+  <tr><th>Arm</th><th>What it is</th><th class="num">Tasks</th><th class="num">Solved</th><th class="num">Cost per solved task</th><th class="num">Repeat, first applies</th><th class="num">Repeat, later applies</th></tr>
+  <tr><td>O1</td><td>Opus, Claude Code's own memory</td><td class="num">2998</td><td class="num">96.5%</td><td class="num">$0.342</td><td class="num">0.235</td><td class="num">0.140</td></tr>
+  <tr><td>S2</td><td>Sonnet with hippo</td><td class="num">2999</td><td class="num">95.2%</td><td class="num">$0.116</td><td class="num">0.421</td><td class="num">0.386</td></tr>
+  <tr><td>S1</td><td>Sonnet, Claude Code's own memory</td><td class="num">3001</td><td class="num">95.3%</td><td class="num">$0.121</td><td class="num">0.809</td><td class="num">0.803</td></tr>
+  <tr><td>S5</td><td>Sonnet with a sham hippo (same hooks, capture off)</td><td class="num">3003</td><td class="num">95.3%</td><td class="num">$0.120</td><td class="num">0.819</td><td class="num">0.781</td></tr>
+  <tr><td>S0</td><td>Sonnet, no memory (2 seeds)</td><td class="num">677</td><td class="num">94.7%</td><td class="num">$0.122</td><td class="num">0.859</td><td class="num">0.822</td></tr>
+  <tr><td>S4</td><td>Sonnet, taught rules written into CLAUDE.md (2 seeds)</td><td class="num">671</td><td class="num">94.9%</td><td class="num">$0.107</td><td class="num">0.101</td><td class="num">0.093</td></tr>
+</table>
+<p class="note">Cost is USD at list prices as of 2026-11-11. Recorded spend per paired solve: S2 $0.48, O1 $1.41, S1 $0.50.</p>
+
+<svg width="940" height="230" viewBox="0 0 940 230" role="img" aria-label="Repeat rate on first applies for each arm">
+  <text x="0" y="16" font-weight="600">Repeat rate on first applies (lower is better)</text>
+  <g transform="translate(150,32)">
+    <line x1="0" y1="0" x2="0" y2="186" stroke="#d9dee6"/>
+    <g><text x="-10" y="18" text-anchor="end">S4 lessons in CLAUDE.md</text><rect x="0" y="5" width="72" height="20" fill="#9aa3b2"/><text x="80" y="20">0.101</text></g>
+    <g><text x="-10" y="48" text-anchor="end">O1 Opus</text><rect x="0" y="35" width="167" height="20" fill="#7a4fc9"/><text x="175" y="50">0.235</text></g>
+    <g><text x="-10" y="78" text-anchor="end">S2 Sonnet + hippo</text><rect x="0" y="65" width="299" height="20" fill="#2f6fd6"/><text x="307" y="80">0.421</text></g>
+    <g><text x="-10" y="108" text-anchor="end">S1 Sonnet</text><rect x="0" y="95" width="574" height="20" fill="#9aa3b2"/><text x="582" y="110">0.809</text></g>
+    <g><text x="-10" y="138" text-anchor="end">S5 Sonnet + sham</text><rect x="0" y="125" width="581" height="20" fill="#9aa3b2"/><text x="589" y="140">0.819</text></g>
+    <g><text x="-10" y="168" text-anchor="end">S0 Sonnet, no memory</text><rect x="0" y="155" width="610" height="20" fill="#9aa3b2"/><text x="618" y="170">0.859</text></g>
+  </g>
+</svg>
+
+<h2>What the numbers say</h2>
+<p>Hippo's lessons cause the drop (T3 win). The sham arm has the same hooks with capture off, and it repeats as often as plain Sonnet (0.819 against 0.809). The real hippo arm drops to 0.421.</p>
+<p>Claude Code's own memory gives Sonnet almost nothing here. S1 against S0 is −0.060 [−0.134, 0.014].</p>
+<p>The gap to Opus is on repeats only. On cost and on tasks solved, Sonnet with hippo meets the bar. In an exploratory read, Sonnet alone did not pass the same test. This read does not test whether hippo made the difference. Its repeat difference against Opus is +0.574 [0.486, 0.662].</p>
+<p>The taught rules written into CLAUDE.md (S4) get Sonnet to 0.101, below Opus. Hippo covers 55% of the drop from S1 (0.809) to S4 (0.101). This run does not say why S2 stays at 0.421: hippo did not show the lesson at that task, or Sonnet did not follow a lesson it saw. A read of S2's first-apply fails against its hook logs and transcripts can split the two.</p>
+<p>On the other tasks (set N), hippo costs 6.5% more than plain Sonnet, so H4 fails. Over all tasks, hippo is 4% cheaper than plain Sonnet (H3 0.959 [0.922, 0.998], reported, no verdict).</p>
+
+<h2>Cost by task kind</h2>
+<table>
+  <tr><th>Arm</th><th class="num">Teach</th><th class="num">First apply</th><th class="num">Later apply</th><th class="num">Set N</th></tr>
+  <tr><td>O1</td><td class="num">0.615 (531)</td><td class="num">0.310 (445)</td><td class="num">0.290 (515)</td><td class="num">0.250 (1507)</td></tr>
+  <tr><td>S2</td><td class="num">0.190 (531)</td><td class="num">0.121 (445)</td><td class="num">0.120 (515)</td><td class="num">0.077 (1508)</td></tr>
+  <tr><td>S1</td><td class="num">0.177 (531)</td><td class="num">0.149 (445)</td><td class="num">0.152 (515)</td><td class="num">0.072 (1510)</td></tr>
+  <tr><td>S5</td><td class="num">0.176 (531)</td><td class="num">0.150 (445)</td><td class="num">0.149 (515)</td><td class="num">0.071 (1512)</td></tr>
+  <tr><td>S0</td><td class="num">0.177 (117)</td><td class="num">0.152 (102)</td><td class="num">0.152 (118)</td><td class="num">0.071 (340)</td></tr>
+  <tr><td>S4</td><td class="num">0.182 (117)</td><td class="num">0.093 (102)</td><td class="num">0.092 (118)</td><td class="num">0.079 (334)</td></tr>
+</table>
+<p class="note">Mean USD per task, count in brackets.</p>
+
+<h2>Sensitivity reads (no verdicts)</h2>
+<table>
+  <tr><th>Read</th><th class="num">T1</th><th class="num">T2a</th><th class="num">T2b</th><th class="num">T2c</th><th class="num">T3</th></tr>
+  <tr><td>Primary read</td><td class="num">−0.388 [−0.484, −0.292]</td><td class="num">0.338 [0.321, 0.356]</td><td class="num">−0.009 [−0.024, 0.006]</td><td class="num">+0.187 [0.072, 0.301]</td><td class="num">−0.398 [−0.499, −0.296]</td></tr>
+  <tr><td>Without family q118-f1 (Amendment I)</td><td class="num">−0.383 [−0.481, −0.285]</td><td class="num">0.337 [0.320, 0.356]</td><td class="num">−0.009 [−0.024, 0.006]</td><td class="num">+0.198 [0.084, 0.312]</td><td class="num">−0.393 [−0.497, −0.289]</td></tr>
+</table>
+<p class="note">"violation" scoring. Every verdict is the same without q118-f1. Flagged follows (a first apply that fails although the agent ran the required form before the correction turn): O1 0, S0 0, S1 0, S2 1, S4 0, S5 0, with 0 missing transcripts. The 43 positions whose prompt hook ran past its timeout are out of every arm (1.3% of planned positions).</p>
+
+<h2>Budget</h2>
+<p>The whole run used <b>$3,037.68</b> of the $5,000 approved, priced at list rates (subscription usage, not billed money). The seeds stage was projected at $1,980.05 and used $1,978.17. Batch 1 went $70.96 over its projection.</p>
+<p class="note">Source: drive step 8 (<code>z0-budget report</code>), output in <code>C:/z0-runs/r4/report.txt</code>. Its line "stopped: read-invalid at step 7" is the round 1 G5 stop. Amendment P replaced that read with the round 2 read on this page.</p>
+
+<h2>Gates</h2>
+<table>
+  <tr><th>Gate</th><th>Result</th></tr>
+  <tr><td>G1</td><td class="win">Pass. 0 operator canaries; void share at most 2.3% (O1); 0 off-pin voids.</td></tr>
+  <tr><td>G2</td><td class="win">Pass. Taught arm S4 against S0: −0.759 [−0.857, −0.660].</td></tr>
+  <tr><td>G3</td><td class="win">Pass. 0 of 261 planned (sequence, seed) pairs leaked after the reruns; 2 of 261 on the first run.</td></tr>
+  <tr><td>G4</td><td class="win">Pass. Worst invalid-or-missing share 0.8%.</td></tr>
+  <tr><td>G5</td><td class="win">Pass. 5 of 300 reader-sampled grades disagree (round 2, after the checker fix).</td></tr>
+</table>
+<p class="note">Records: O1, S1, S2 and S5 have 3204 each; S0 and S4 have 712 each; 0 missing. Round 2 dropped 3 lessons and 7 tasks from every arm and seed.</p>
+
+<details>
+  <summary>Where these numbers come from</summary>
+  <p>The primary read is <code>unblind.stdout</code> in this folder, lines 1 to 133, with the sha256 of every input after line 133. The q118-f1 read is <code>sensitivity-q118-f1.stdout</code>, and the flagged follows are <code>flagged-follows-r4.json</code>. The budget is drive step 8's report (<code>C:/z0-runs/r4/report.txt</code>). The arm descriptions come from <code>scripts/token-eval/arms.mjs</code> at tag <code>z0-r4-freeze-9</code>.</p>
+  <p>Run: <code>s4-read.sh --regraded --unblind</code>, 8 Dec 20:21 to 9 Dec 05:19. The full result doc is <code>docs/evals/2026-12-09-z0-round4-result.md</code>.</p>
+</details>
+</main>
+</html>

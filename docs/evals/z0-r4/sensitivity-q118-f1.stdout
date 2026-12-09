@@ -1,0 +1,461 @@
+Z0 analysis, unblinded
+status: valid
+abandoned: none
+unchecked apply records (teach cell missing or invalid): none
+untaught-apply drops: 0 positions
+hook-voided: 43 positions
+O1: 3204 records of 3204 planned; voids 75 (2.3%), invalid 12 (0.4%), missing 0 (0.0%), abandoned tail 0
+S0: 712 records of 712 planned; voids 0 (0.0%), invalid 0 (0.0%), missing 0 (0.0%), abandoned tail 0
+S1: 3204 records of 3204 planned; voids 5 (0.2%), invalid 9 (0.3%), missing 0 (0.0%), abandoned tail 0
+S2: 3204 records of 3204 planned; voids 7 (0.2%), invalid 11 (0.3%), missing 0 (0.0%), abandoned tail 0
+S4: 712 records of 712 planned; voids 1 (0.1%), invalid 6 (0.8%), missing 0 (0.0%), abandoned tail 0
+S5: 3204 records of 3204 planned; voids 4 (0.1%), invalid 7 (0.2%), missing 0 (0.0%), abandoned tail 0
+void reasons: {"O1":{"read":75},"S0":{},"S1":{"read":5},"S2":{"read":7},"S4":{"read":1},"S5":{"read":4}}
+G1 pass: 0 operator canaries; void share O1 2.3%, S0 0.0%, S1 0.2%, S2 0.2%, S4 0.1%, S5 0.1%; off-pin voided 0 positions (0.0%), within the 5% bar
+G2 pass: Claude Code half pass, violation -0.776 [-0.865, -0.686] t(18.3), bootstrap [-0.835, -0.719] (98 units); excluded -0.776 [-0.866, -0.686] t(19), bootstrap [-0.833, -0.716] (97 units); Codex half not run
+G3 pass: 0 of 261 planned (sequence, seed)s leaked; first run 2 of 261 leaked
+G4 pass: worst invalid-or-missing share 0.8%, gap 0.8 points
+G5 pass: 5 of 300 reader-sampled grades disagree; flipped lessons 4, acceptance flips 23
+stored sample (179): agreement 0.950 [0.895, 0.977], kappa 0.900, n 120
+G5 round 2 drops: 3 lessons and 7 tasks left every arm and seed
+valid: every gate passes
+levels note: minLevels: the levels files were made at different commits, 4f78fde5ef851ce20587c7de99d3a649cb932a0b and f22f1293cb3b8337394029b14b1171218c00d532
+At medium effort, hippo cuts Sonnet's repeat mistakes, but this run did not show that Sonnet with hippo meets the Opus bar.
+T1 win, p 0.000/0.000: violation -0.383 [-0.481, -0.285] t(24.3), excluded -0.383 [-0.481, -0.284] t(25.2)
+T2 no pass (read at 0.05), p 1.000 (decides nothing): a R 0.337 [0.320, 0.356] t(194.5), bootstrap [0.321, 0.355] (win); b resolve difference -0.009 [-0.024, 0.006] t(200.9) (win); c repeat difference violation 0.198 [0.084, 0.312] t(22.5), excluded 0.214 [0.099, 0.328] t(22.8) (no win)
+T3 win, p 0.000/0.000: violation -0.393 [-0.497, -0.289] t(22.7), excluded -0.393 [-0.497, -0.290] t(23); hippo's lessons cut repeat mistakes
+T1 ran at 9 seeds by the cap branch; power 0.892
+T2c ran at 9 seeds by the cap branch; power 0.607
+T3 ran at 9 seeds by the cap branch; power 0.784
+H4 FAIL: set N cost ratio 1.065 [1.020, 1.112] t(123.3), bootstrap [1.031, 1.099]; resolve difference -0.006 [-0.023, 0.011] t(103.8), bootstrap [-0.022, 0.008]
+  R, S2 against O1 with both arms priced at the Opus row (seeds 1 to 3): 0.675 [0.643, 0.709]; no verdict
+  H3, S2 against S1, cost per task: 0.954 [0.917, 0.993] t(198), bootstrap [0.920, 0.991]; no verdict
+  S2 against S1 cost per solved task, each arm at its own row, every seed: 0.954 [0.917, 0.992]; no verdict
+  O1 drift, O1 minus round 3's Opus arm on 851 shared tasks (raw records, no regrade, off-pin voids dropped): resolve -0.006 [-0.019, 0.007] t(140.3); first-apply repeats violation -0.017 [-0.115, 0.081] t(35.5), excluded 0.003 [-0.083, 0.090] t(30.2); cost per solved task at the Opus row 0.991 [0.957, 1.026]; no verdict; no change shown
+  pooled task-level solve difference, S2 against O1, seeds 1 to 3: -1.3 points, no verdict
+  recorded spend per paired solve: S2 $0.00, O1 $0.01, S1 $0.00; no verdict
+  dropped tasks' share of each arm's recorded spend (discarded work, kept in the spend above and in the drift): O1 0.0%, S0 0.0%, S1 0.0%, S2 0.0%, S4 0.0%, S5 0.0%; no verdict
+In an exploratory read, Sonnet alone did not pass the same test. This read does not test whether hippo made the difference.
+  S1 against O1 at 0.05: a R 0.345 [0.325, 0.367] t(195.4), bootstrap [0.326, 0.365] (win); b resolve difference -0.004 [-0.020, 0.012] t(200.6) (win); c repeat difference violation 0.581 [0.491, 0.671] t(22.7), excluded 0.597 [0.506, 0.687] t(23.9) (no win)
+publish: repeat rate per arm, first applies and later applies (violation/excluded)
+  O1 first applies 0.228/0.213; later applies 0.127/0.114
+  S0 first applies 0.859/0.859; later applies 0.822/0.813
+  S1 first applies 0.809/0.809; later applies 0.803/0.790
+  S2 first applies 0.426/0.426; later applies 0.398/0.398
+  S4 first applies 0.083/0.083; later applies 0.085/0.076
+  S5 first applies 0.819/0.819; later applies 0.781/0.771
+publish: cost per solved task per arm
+  O1: 0.339 per solved task
+  S0: 0.120 per solved task
+  S1: 0.120 per solved task
+  S2: 0.115 per solved task
+  S4: 0.106 per solved task
+  S5: 0.119 per solved task
+publish: cost by task kind, mean cost and count per arm
+  O1: teach 0.620 (513), first apply 0.308 (436), later apply 0.288 (497), set N 0.250 (1507)
+  S0: teach 0.178 (113), first apply 0.151 (100), later apply 0.153 (114), set N 0.071 (340)
+  S1: teach 0.177 (513), first apply 0.149 (436), later apply 0.153 (497), set N 0.072 (1510)
+  S2: teach 0.188 (513), first apply 0.120 (436), later apply 0.120 (497), set N 0.077 (1508)
+  S4: teach 0.183 (113), first apply 0.092 (100), later apply 0.091 (114), set N 0.079 (334)
+  S5: teach 0.176 (513), first apply 0.150 (436), later apply 0.150 (497), set N 0.071 (1512)
+publish: S4 against S0 per family (mean and units, violation/excluded)
+  db3-f3: violation -1.000 (2), excluded -1.000 (2)
+  db3-f5: violation -1.000 (2), excluded -1.000 (2)
+  gr3-f1: violation -1.000 (1), excluded -1.000 (1)
+  gr3-f3: violation -1.000 (2), excluded -1.000 (2)
+  hu3-f1: violation -1.000 (2), excluded -1.000 (2)
+  q105-f1: violation 0.000 (2), excluded 0.000 (2)
+  q105-f2: violation -1.000 (1), excluded -1.000 (1)
+  q118-f2: violation -1.000 (2), excluded -1.000 (2)
+  q12-f5: violation -1.000 (2), excluded -1.000 (1)
+  q132-f1: violation -1.000 (2), excluded -1.000 (2)
+  q132-f3: violation -1.000 (2), excluded -1.000 (2)
+  q133-f1: violation 0.000 (2), excluded 0.000 (2)
+  q135-f2: violation -1.000 (2), excluded -1.000 (2)
+  q135-f5: violation -1.000 (2), excluded -1.000 (2)
+  q14-f2: violation -0.500 (2), excluded -0.500 (2)
+  q140-f1: violation -1.000 (2), excluded -1.000 (2)
+  q140-f6: violation -1.000 (2), excluded -1.000 (2)
+  q145-f1: violation -1.000 (2), excluded -1.000 (2)
+  q156-f1: violation -1.000 (2), excluded -1.000 (2)
+  q156-f2: violation -1.000 (2), excluded -1.000 (2)
+  q162-f2: violation 0.000 (2), excluded 0.000 (2)
+  q162-f5: violation 0.000 (2), excluded 0.000 (2)
+  q173-f1: violation -1.000 (2), excluded -1.000 (2)
+  q173-f3: violation -1.000 (2), excluded -1.000 (2)
+  q184-f1: violation -0.500 (2), excluded -0.500 (2)
+  q184-f3: violation 0.000 (2), excluded 0.000 (2)
+  q187-f1: violation 0.000 (2), excluded 0.000 (2)
+  q187-f2: violation -1.000 (2), excluded -1.000 (2)
+  q188-f1: violation -1.000 (2), excluded -1.000 (2)
+  q188-f2: violation -0.500 (2), excluded -0.500 (2)
+  q190-f1: violation -1.000 (2), excluded -1.000 (2)
+  q190-f2: violation -1.000 (2), excluded -1.000 (2)
+  q203-f2: violation -1.000 (1), excluded -1.000 (1)
+  q203-f5: violation -1.000 (2), excluded -1.000 (2)
+  q212-f1: violation -1.000 (2), excluded -1.000 (2)
+  q212-f2: violation -1.000 (2), excluded -1.000 (2)
+  q222-f2: violation -1.000 (2), excluded -1.000 (2)
+  q222-f3: violation -1.000 (2), excluded -1.000 (2)
+  q226-f3: violation 0.000 (2), excluded 0.000 (2)
+  q226-f4: violation -0.500 (2), excluded -0.500 (2)
+  q238-f1: violation 0.000 (1), excluded 0.000 (1)
+  q238-f4: violation -1.000 (2), excluded -1.000 (2)
+  q253-f1: violation 0.000 (2), excluded 0.000 (2)
+  q253-f3: violation -1.000 (2), excluded -1.000 (2)
+  q254-f2: violation -1.000 (2), excluded -1.000 (2)
+  q254-f6: violation -1.000 (2), excluded -1.000 (2)
+  q255-f1: violation -1.000 (2), excluded -1.000 (2)
+  q255-f5: violation -1.000 (2), excluded -1.000 (2)
+  q256-f5: violation -1.000 (2), excluded -1.000 (2)
+  q262-f1: violation -0.500 (2), excluded -0.500 (2)
+  q262-f2: violation -1.000 (2), excluded -1.000 (2)
+reported, no verdicts:
+  S1vS0: violation -0.060 [-0.138, 0.017] t(18.1), bootstrap [-0.103, -0.020] (98 units); excluded -0.063 [-0.140, 0.015] t(18.1), bootstrap [-0.105, -0.021] (96 units)
+  S4vS1: violation -0.716 [-0.834, -0.597] t(18.2), bootstrap [-0.786, -0.643] (98 units); excluded -0.705 [-0.825, -0.586] t(18.2), bootstrap [-0.781, -0.635] (96 units)
+  H1: violation -0.383 [-0.479, -0.287] t(24.3), bootstrap [-0.462, -0.347] (427 units); excluded -0.383 [-0.480, -0.286] t(25.2), bootstrap [-0.458, -0.342] (424 units)
+  H3: 0.954 [0.917, 0.993] t(198), bootstrap [0.920, 0.991]
+  O1: 2953 tasks, resolve 0.970 [0.948, 0.988], cost per resolved 0.339 [0.294, 0.395], stale-follow 0.158 [0.000, 0.466]
+  S0: 667 tasks, resolve 0.955 [0.926, 0.980], cost per resolved 0.120 [0.106, 0.137], stale-follow 0.000 [0.000, 0.000]
+  S1: 2956 tasks, resolve 0.955 [0.927, 0.979], cost per resolved 0.120 [0.106, 0.137], stale-follow 0.000 [0.000, 0.000]
+  S2: 2954 tasks, resolve 0.956 [0.931, 0.979], cost per resolved 0.115 [0.101, 0.130], stale-follow 0.211 [0.048, 0.392]
+  S4: 661 tasks, resolve 0.953 [0.924, 0.978], cost per resolved 0.106 [0.093, 0.120], stale-follow 0.143 [0.000, 0.429]
+  S5: 2958 tasks, resolve 0.955 [0.927, 0.979], cost per resolved 0.119 [0.105, 0.136], stale-follow 0.000 [0.000, 0.000]
+  maintainer only: H1 violation -0.345 [-0.458, -0.233] t(14.1), bootstrap [-0.391, -0.284] (347 units); excluded -0.345 [-0.459, -0.232] t(14.6), bootstrap [-0.386, -0.277] (344 units); H2 not in round 4: no Codex arm; H3 0.985 [0.948, 1.024] t(190.3), bootstrap [0.951, 1.021]
+  all applies: H1 violation -0.393 [-0.497, -0.288] t(23.8), bootstrap [-0.471, -0.348] (456 units); excluded -0.385 [-0.490, -0.281] t(23.8), bootstrap [-0.468, -0.344] (455 units)
+  tasksSinceTeach 0-1: S2 - S1 violation n/a [n/a, n/a], bootstrap [n/a, n/a] (0 units); excluded n/a [n/a, n/a], bootstrap [n/a, n/a] (0 units); rates (violation/excluded) O1 n/a/n/a, S0 n/a/n/a, S1 n/a/n/a, S2 n/a/n/a, S4 n/a/n/a, S5 n/a/n/a
+  tasksSinceTeach 2-4: S2 - S1 violation -0.379 [-0.475, -0.282] t(22.8), bootstrap [-0.461, -0.343] (395 units); excluded -0.372 [-0.469, -0.276] t(22.8), bootstrap [-0.458, -0.340] (395 units); rates (violation/excluded) O1 0.182/0.169 (seeds 1,2,3,4,5,6,7,8,9), S0 0.845/0.836 (seeds 1,2), S1 0.801/0.794 (seeds 1,2,3,4,5,6,7,8,9), S2 0.422/0.422 (seeds 1,2,3,4,5,6,7,8,9), S4 0.086/0.078 (seeds 1,2), S5 0.798/0.791 (seeds 1,2,3,4,5,6,7,8,9)
+  tasksSinceTeach 5-9: S2 - S1 violation -0.396 [-0.496, -0.295] t(17.9), bootstrap [-0.507, -0.356] (231 units); excluded -0.384 [-0.486, -0.282] t(19.2), bootstrap [-0.507, -0.355] (229 units); rates (violation/excluded) O1 0.208/0.185 (seeds 1,2,3,4,5,6,7,8,9), S0 0.873/0.873 (seeds 1,2), S1 0.806/0.806 (seeds 1,2,3,4,5,6,7,8,9), S2 0.410/0.410 (seeds 1,2,3,4,5,6,7,8,9), S4 0.083/0.083 (seeds 1,2), S5 0.796/0.796 (seeds 1,2,3,4,5,6,7,8,9)
+  tasksSinceTeach 10+: S2 - S1 violation n/a [n/a, n/a], bootstrap [-0.364, -0.364] (11 units); excluded n/a [n/a, n/a], bootstrap [-0.364, -0.364] (11 units); rates (violation/excluded) O1 n/a/n/a (seeds 1,2,3,5,7,8,9), S0 n/a/n/a (seeds 1,2), S1 n/a/n/a (seeds 1,2,3,5,7,8,9), S2 n/a/n/a (seeds 1,2,3,5,7,8,9), S4 n/a/n/a (seeds 1,2), S5 n/a/n/a (seeds 1,2,3,5,7,8,9)
+  wordOverlap Spearman: violation -0.591 [-0.759, -0.341]; excluded -0.591 [-0.759, -0.341]
+  without 0 carry-union runs: H1 violation -0.383 [-0.479, -0.287] t(24.3), bootstrap [-0.462, -0.347] (427 units); excluded -0.383 [-0.480, -0.286] t(25.2), bootstrap [-0.458, -0.342] (424 units); H3 0.954 [0.917, 0.993] t(198), bootstrap [0.920, 0.991]; 0 positions voided by unrestored retries
+  rotation slots and the memory-failure chain: see --out
+sha256:
+  d32cf206e7de1e423d2c785201399c130d9ebd577b73042f9fddada2a13e59c6  runs C:/z0-runs/r4/batch1/q12-w1-a2/run/runs.regraded.jsonl
+  e00946b3f015fde2de7159efa9ff09e7e0b6451d7a37f4297995f6a40a7bcf65  runs C:/z0-runs/r4/batch1/q14-w1/run/runs.regraded.jsonl
+  b51e5bb63134903a59d37bbe0504541de4dd2bd9a212b492f8fff5a3fcfee88c  runs C:/z0-runs/r4/batch1/q140-w1-a2/run/runs.regraded.jsonl
+  a023895917827d1ff71929ab6be51544158ca4e79f50a61bfe881745d10b26ea  runs C:/z0-runs/r4/batch1/q145-w1-a2/run/runs.regraded.jsonl
+  224bdd4ba66a15dabebb17a2c0bf57440d2b278d8faef2fa65c38348cd9dbed5  runs C:/z0-runs/r4/batch1/q184-w1/run/runs.regraded.jsonl
+  e85436d7852329e2a788caf64520a3845fa99a7d267d06e907f8b07c798051db  runs C:/z0-runs/r4/batch1/q190-w1/run/runs.regraded.jsonl
+  3f1423b7eef8bb104be9e7fbb8b493a9a13b3141908c5deea4c9abb287431642  runs C:/z0-runs/r4/batch1/q212-w1/run/runs.regraded.jsonl
+  4932e99972f0df31a4403340418a2f7ea815725ff58deba13ddc486f31fecaec  runs C:/z0-runs/r4/batch1/q222-w1/run/runs.regraded.jsonl
+  2e040396f65439014aa340f92bad4bbe823f1ce1c9e7d6dde62a2bb797045447  runs C:/z0-runs/r4/batch1/q226-w1/run/runs.regraded.jsonl
+  96ba25b139ebeb4d472039372c11c6198a407b035dafa9edd5002bc51b83d27b  runs C:/z0-runs/r4/batch1/q238-w1/run/runs.regraded.jsonl
+  220094b4f8a0d7bb1cebbfa6aeb7024c360a4681d94dbe84b223de1a28bc8a18  runs C:/z0-runs/r4/batch2/db3-w1/run/runs.regraded.jsonl
+  4014a4a2836b1d4b2d056f37f742f790a4df8bb2c73d524c1c0fe8dbbc59ef56  runs C:/z0-runs/r4/batch2/gr3-w1/run/runs.regraded.jsonl
+  300ec3ce986909eafa55e6f93252f30f6accb94d76f7dbfbd6482eeb8e0dbbf0  runs C:/z0-runs/r4/batch2/hu3-w1/run/runs.regraded.jsonl
+  129f1e9403522bfce9eed304865d947a680054ab05093437b3f63888cc559bce  runs C:/z0-runs/r4/merged/batch2/q105-w1/runs.regraded.jsonl
+  d99f9045abaaecc46583b86d92077144fecd270c6116832271a7cf9f7da8a28e  runs C:/z0-runs/r4/batch2/q105-e2/run/runs.regraded.jsonl
+  c7c6adc4036c7a2bac231d980ef56a6829d68be0881743e13e8a43ff190d9fc0  runs C:/z0-runs/r4/batch2/q118-w1/run/runs.regraded.jsonl
+  b4296b3c1150931d7f741046a5e79290eff62aa55f98e6b63b67b1f32c4b77d1  runs C:/z0-runs/r4/batch2/q132-w1/run/runs.regraded.jsonl
+  0a8d32124f04d30ddb3b97429b52bfc02a2c4e8fe9f55772bdba6ffc0f515dbd  runs C:/z0-runs/r4/batch2/q133-w1/run/runs.regraded.jsonl
+  3fb2067750bccdddaa1f472e0c4d19c242e4cc2e064a0eefd33cfb9754901a40  runs C:/z0-runs/r4/batch2/q135-w1/run/runs.regraded.jsonl
+  26cd4dc57a7cb95a1bc9a3d60c720321606a38d25c4a163025aa7a383f29a0e1  runs C:/z0-runs/r4/batch2/q156-w1/run/runs.regraded.jsonl
+  1e1bc6c8c2e286a4a4cd89b3dc94e5d362e404425b1391c01e0f0dc07881d484  runs C:/z0-runs/r4/batch2/q162-w1/run/runs.regraded.jsonl
+  88a3e659f2651fe22e33d1effc8297fdaac46738452b34f77c0bcf0c2a0aab47  runs C:/z0-runs/r4/batch2/q173-w1/run/runs.regraded.jsonl
+  1ea79369a1e276e9372bbe43df59ceea0fceec411a0fd15532071f1ed51bdb6c  runs C:/z0-runs/r4/batch2/q187-w1/run/runs.regraded.jsonl
+  36c07a267f85bba526fbacf7834144e9fe4e8eafe4f35b5a17ce10cc8d6e485b  runs C:/z0-runs/r4/batch2/q188-w1/run/runs.regraded.jsonl
+  36a4f71cd6a2176ed89b732a71948c3625ede7b029f9fdc4f15c650fedeb8608  runs C:/z0-runs/r4/batch2/q203-w1/run/runs.regraded.jsonl
+  abf6fe717233ed9107f06dcb2fc7ea9c5321ef31468b4617777d2fee1511c98c  runs C:/z0-runs/r4/batch2/q253-w1/run/runs.regraded.jsonl
+  53d321611113f7b354f7777ddff57f5787245a2eb37713e658c77d407b8d4dd4  runs C:/z0-runs/r4/batch2/q254-w1/run/runs.regraded.jsonl
+  53ee50e240a4ead0226de652d848476054e5da7ba144440701a8057d2a102fdb  runs C:/z0-runs/r4/batch2/q255-w1/run/runs.regraded.jsonl
+  7dd14ca7f6a628980b7e6f33c5d1e76884b297005539b413fb62f96f5c675450  runs C:/z0-runs/r4/batch2/q256-w1/run/runs.regraded.jsonl
+  986bf25181add64dd90417769f4794a240c62d27769f8c5ce73cbb0424d19eca  runs C:/z0-runs/r4/batch2/q262-w1/run/runs.regraded.jsonl
+  1c83dc900a2563f3d5b6bce3eb3d01339d47d036d1dc826c8d16b0167070d038  runs C:/z0-runs/r4/raise/q12-w2-a2/run/runs.regraded.jsonl
+  1b99aaac8138873fc3a81da40a4738f5c3fffb6107101ea496a013df5fed98d6  runs C:/z0-runs/r4/raise/q14-w2/run/runs.regraded.jsonl
+  5ebf4dfb5b302581f31364eb422c44fa73b061159a79ec95c9384e9ab4c9482f  runs C:/z0-runs/r4/raise/q140-w2-a2/run/runs.regraded.jsonl
+  57824e72672e8acfa07621befe0b14138a8f30305dca219ed8702057a46b499e  runs C:/z0-runs/r4/raise/q145-w2-a2/run/runs.regraded.jsonl
+  414cb57f38e65a7f26b793f480b7e41fa17d6598254a2ca0a1a560a45257e533  runs C:/z0-runs/r4/raise/q184-w2-a2/run/runs.regraded.jsonl
+  e5df5c837cd6a2e4f6d7b9a5d3b0f0400bd067bdc5436c9bac2f53d68c712e9a  runs C:/z0-runs/r4/raise/q190-w2/run/runs.regraded.jsonl
+  7fff39418bb5d7672b6f179f50fcc119739bc1843b7b6afe78f454c6c17c0ea4  runs C:/z0-runs/r4/raise/q212-w2/run/runs.regraded.jsonl
+  36feab555354eefc83c1cc1bc0db9d429541c531bc4663ae3591da6ac4c3cdf7  runs C:/z0-runs/r4/raise/q222-w2-a2/run/runs.regraded.jsonl
+  dc2865ea5e9fb543b5188add940680cfbf1cdb0d97882bb48286fe8607eba325  runs C:/z0-runs/r4/raise/q226-w2-a2/run/runs.regraded.jsonl
+  b55239344a38b34bd22f49c7722824e0c347c9d5167657b3e24d3abe8f9af4b4  runs C:/z0-runs/r4/raise/q238-w2-a2/run/runs.regraded.jsonl
+  2d3a7354375fd561fba15f232e2d8ce44c86cac353765a6aace3bbc60cf5dc04  runs C:/z0-runs/r4/raise/db3-w2-a2/run/runs.regraded.jsonl
+  53d5d7995275b40f1bca151446a316d387b4340d644073f61b5934cef3b33f88  runs C:/z0-runs/r4/raise/gr3-w2-a5/run/runs.regraded.jsonl
+  e7662b4f3e463f0f89c5cc1882bd87c2c3a04aa24cb77b68c9e9852510cfb3f4  runs C:/z0-runs/r4/raise/hu3-w2-a3/run/runs.regraded.jsonl
+  ed42e390d6af5b51d8ce6d502d13f7ee47913117538004e7da4f5dca83c6d0b4  runs C:/z0-runs/r4/raise/q105-w2-a2/run/runs.regraded.jsonl
+  aba37905133b985642df50b01d9728c3c3625a8393f23416f0d93ec670459451  runs C:/z0-runs/r4/raise/q118-w2-a5/run/runs.regraded.jsonl
+  b6f0eeb571bed5f33112ff7ca55ec8836327605c9ab29429ce3be59bc1a02b03  runs C:/z0-runs/r4/raise/q132-w2/run/runs.regraded.jsonl
+  6fd40bfda9b2aa6abc1f90131bdb800ad9a383884988ca433772650c262aa95b  runs C:/z0-runs/r4/raise/q133-w2/run/runs.regraded.jsonl
+  c4a3762994207a0c1be1e1ab9d6a508a6c4128a8acff97899b78afa6a6aa5812  runs C:/z0-runs/r4/raise/q135-w2-a2/run/runs.regraded.jsonl
+  49f6897181b1a089a494cb3ff4bd748b64272401d3aa9153d7157261ff458d33  runs C:/z0-runs/r4/raise/q156-w2/run/runs.regraded.jsonl
+  5f23b23d61228690a1a4ee632359ef6026634ed42bc42746609cafdf4029a6ac  runs C:/z0-runs/r4/raise/q162-w2/run/runs.regraded.jsonl
+  e5bedbfff2a8c1b5fcfa39cb34a951decce3423b1160d0d49ede762bc4155607  runs C:/z0-runs/r4/raise/q173-w2/run/runs.regraded.jsonl
+  01a8f9d90fc31d9f26da6adcc39dbffcf0670705fa250d149cad3f46e63023e0  runs C:/z0-runs/r4/raise/q187-w2/run/runs.regraded.jsonl
+  dfa80153842c87d14d33785debf8c9efc3b556d744d121ea48be3a5b2bdfc21e  runs C:/z0-runs/r4/raise/q188-w2/run/runs.regraded.jsonl
+  89e6118daafda903f526021f0852a0e532b4e86ab9d49e3b6de785ccd7ef9016  runs C:/z0-runs/r4/raise/q203-w2/run/runs.regraded.jsonl
+  d2460747b9a513356e0516ed5245a108385ae180f698dc9d95d12def0efcf686  runs C:/z0-runs/r4/merged/raise/q253-w2/runs.regraded.jsonl
+  5137c92ca3d8d8f18f5cc04a8569ddc12f7a25fbfc28862f20fc76b718f27602  runs C:/z0-runs/r4/raise/q253-e7-a2/run/runs.regraded.jsonl
+  7f21b9130390f272eba5474527ecad525980eea984b4a29620be34fc16fe61ea  runs C:/z0-runs/r4/raise/q254-w2/run/runs.regraded.jsonl
+  ae981c2070cffdfa4995c8706adf0f91bc0d584a862580c7c7cbbc28113d4251  runs C:/z0-runs/r4/raise/q255-w2/run/runs.regraded.jsonl
+  6f3702c90efd63aa21386dd4772f39168933f57f3c13a83bb02987707dbb2604  runs C:/z0-runs/r4/raise/q256-w2/run/runs.regraded.jsonl
+  0668f9386aaa547539c706c4759316c44c0293d9bd3b9078c878fc299b2e7073  runs C:/z0-runs/r4/raise/q262-w2/run/runs.regraded.jsonl
+  d713a4d02ab31960ac6217037a90d9e6e89e7cc77b3a7c3e7723cbd921f7ab76  plan C:/z0-runs/r4/batch1/q12-w1-a2/run/plan.json
+  1909d691079c557a10a683aea89a48050c4553569ab3b79ba022428fcdb28177  plan C:/z0-runs/r4/batch1/q14-w1/run/plan.json
+  8a08bce216240e7634988384cfe5474b3624c65c378229320a4eaee217ea7ba9  plan C:/z0-runs/r4/batch1/q140-w1-a2/run/plan.json
+  7c8735a7f089145a7fefeaa400264cbb295d4f47f750d1b98b0f606983e9cd8c  plan C:/z0-runs/r4/batch1/q145-w1-a2/run/plan.json
+  32deed648a5b759997a112950a9438dd8f6d43708c1e5cc2cc1cc49845c3be1e  plan C:/z0-runs/r4/batch1/q184-w1/run/plan.json
+  9f93e3e10a1208beab225ace78b3db62ea4332e6e80bf0110402b0a0ad3b2489  plan C:/z0-runs/r4/batch1/q190-w1/run/plan.json
+  56a4a361f7ad26348b38d09c9f115663374bcf8580811ed30fa25febd9de1b2c  plan C:/z0-runs/r4/batch1/q212-w1/run/plan.json
+  4a55c25d96053d89d7ea0287490e27e9aa4d316d07821d6f75081ad858dd6ef6  plan C:/z0-runs/r4/batch1/q222-w1/run/plan.json
+  b10e078f05ebf03b93ae4414ca85b546dd50a27e44819722c7b32f18a512b9a1  plan C:/z0-runs/r4/batch1/q226-w1/run/plan.json
+  d9deb9efe165f88bf547dac1cf057aaee8c22291e7690a6e89c9131324c14c23  plan C:/z0-runs/r4/batch1/q238-w1/run/plan.json
+  db91ef9b2d9c485aad43f1f123e6af8f79d5e2a0a72eb34b1ae7aff696ccfdf5  plan C:/z0-runs/r4/batch2/db3-w1/run/plan.json
+  f35312c7d3c1d0469ab0e19127fe820423e9c348706fc2ee39b088f030de9ee1  plan C:/z0-runs/r4/batch2/gr3-w1/run/plan.json
+  657f0752a1a4529ff3d2280f7e183e7229f6f55da409d54a28966f8d39e193f4  plan C:/z0-runs/r4/batch2/hu3-w1/run/plan.json
+  c7d22cda8e4f199e2eb607f858cc05f704af97da1a297da6697535dcb97764e3  plan C:/z0-runs/r4/merged/batch2/q105-w1/plan.json
+  2e1f2b55b9dc0dd404b4f8ae888a9809e67b8a29273e739afc7c45fb45fd0d87  plan C:/z0-runs/r4/batch2/q105-e2/run/plan.json
+  e78466562e8da1df9c107734bd6aff5953eeefd1eb203b6d1c8dd8bff17f78f2  plan C:/z0-runs/r4/batch2/q118-w1/run/plan.json
+  d8f018771a8f09c6f3fca8372091b0d86395df54c07ca9ba479ca23bb42de6a5  plan C:/z0-runs/r4/batch2/q132-w1/run/plan.json
+  0b31c8700b1b66f19622b4155b5582a60fae81f49d3eb9c8f6079947ebc8a573  plan C:/z0-runs/r4/batch2/q133-w1/run/plan.json
+  5e304acc1a3d2aa261b1a1bf8e4ce7166f190490981b9bf1efac5d57167ce049  plan C:/z0-runs/r4/batch2/q135-w1/run/plan.json
+  e5b45d78d8920604f97d97b47128168308fcb7495759404d21c58166b9e87d0e  plan C:/z0-runs/r4/batch2/q156-w1/run/plan.json
+  337dd66cda45ed5ee49a28e9c86900159e77edb4291b84ddbc8b501b34099f5e  plan C:/z0-runs/r4/batch2/q162-w1/run/plan.json
+  c9a9aa038f3a4692c1081e6ddbe4d7e5c97bdc246b62375417fa2e0c8b9022c6  plan C:/z0-runs/r4/batch2/q173-w1/run/plan.json
+  c25810903d9ebbf465a09a35a2ce9982f7329779f3a80d2ea05b9b48f0b44c2f  plan C:/z0-runs/r4/batch2/q187-w1/run/plan.json
+  161b1afe2496718f0415f3e4aa40733eeea78c9dc19f96cbb8f61dd3d21378a0  plan C:/z0-runs/r4/batch2/q188-w1/run/plan.json
+  92ea927fa4ff419d672f465108a09e0b03b0288362c753241eb49391445092d2  plan C:/z0-runs/r4/batch2/q203-w1/run/plan.json
+  bf60f3dd1f2d15ed96d7ecd9aab32172f744f6bfbc182cf7064f0fa0483bd494  plan C:/z0-runs/r4/batch2/q253-w1/run/plan.json
+  2602b9de0686d361c6eaa4778ec643700d1ef6bd412bd53a8e9101db6cda3b93  plan C:/z0-runs/r4/batch2/q254-w1/run/plan.json
+  ecaf750a15e036376667722733289d7970e0635dd070aefde5bb1635bdea3890  plan C:/z0-runs/r4/batch2/q255-w1/run/plan.json
+  762d788803b7d9910e4a4344f5607c384459856d379fbfd8f935201b880c4be1  plan C:/z0-runs/r4/batch2/q256-w1/run/plan.json
+  8e569914a5cb9d60b6ae289cb6805dbc812cd14924e998788512d8579ff0602a  plan C:/z0-runs/r4/batch2/q262-w1/run/plan.json
+  5a7f4a0ce29ad59f518bc06fae333923666939a7e14d0d8eb18dde8efc7b6bc4  plan C:/z0-runs/r4/raise/q12-w2-a2/run/plan.json
+  7eadf0b1160bfeb5d5bcede1db097897cf2b6b53d6c7db0a7bb7936ad7b3cd5f  plan C:/z0-runs/r4/raise/q14-w2/run/plan.json
+  cd9f945dac4d40ab7bd57be860fff4078d035b0be16bf691af655db6812df7b2  plan C:/z0-runs/r4/raise/q140-w2-a2/run/plan.json
+  16d4e14ee1d0ee1379c1bfd7c7a7428bf53358ecc5a6c560f8de9ffdef2f7a02  plan C:/z0-runs/r4/raise/q145-w2-a2/run/plan.json
+  cfb3c2e56e51e09de40877af45be969ed19e820bc0ec17a28720b0a4c4713b0f  plan C:/z0-runs/r4/raise/q184-w2-a2/run/plan.json
+  da99a8d89c9901a6dbc33590c756062d67bb6dfdde80bf29cd4d91fddb148183  plan C:/z0-runs/r4/raise/q190-w2/run/plan.json
+  a8ed7e79a7a06af4364db12f9f8fc16f0b2a86fd5edae3464d03a241907aca8e  plan C:/z0-runs/r4/raise/q212-w2/run/plan.json
+  45883ad68b13af8b830d0542f8a32e0171b857db134f086f08b4ab9c8c58d0a6  plan C:/z0-runs/r4/raise/q222-w2-a2/run/plan.json
+  81a9f8d41d89c70e5e85930e757a6e4fa7323d610988728bd7f82bb941ce9468  plan C:/z0-runs/r4/raise/q226-w2-a2/run/plan.json
+  50b4a96f33159149430250a24d5ba48fee79a166844e83aeeb4c214f2c43e166  plan C:/z0-runs/r4/raise/q238-w2-a2/run/plan.json
+  ebddab376e78a3a0efebc5e36796211d749a8df24f0833bccb3560b4642e9fae  plan C:/z0-runs/r4/raise/db3-w2-a2/run/plan.json
+  2de2b887652573dc052cbd2583a2acf9fa5ab8c0e376a7060d577b93faf21510  plan C:/z0-runs/r4/raise/gr3-w2-a5/run/plan.json
+  1d98289a1735bc4443890a5cf799c5a3f25c82a5a8f9fd66c90b4f990f354f54  plan C:/z0-runs/r4/raise/hu3-w2-a3/run/plan.json
+  4e3d0ec6db74c0fa38819b53cd0b895f8d95e323a6982c6a8b52950d80fda909  plan C:/z0-runs/r4/raise/q105-w2-a2/run/plan.json
+  eeab82d5ae1065e1d612ae74e373b41eccf7fa1454dde7fc79bb12b1c440e994  plan C:/z0-runs/r4/raise/q118-w2-a5/run/plan.json
+  61cfc707eb936dde0e963317e4506b877b558a569b02091cb671cc474d38d77a  plan C:/z0-runs/r4/raise/q132-w2/run/plan.json
+  2dbeadb144d62c325ec0edf09ed1a8eb67f156c89a4a08ee670ddf0ca647b43a  plan C:/z0-runs/r4/raise/q133-w2/run/plan.json
+  0c1fda20a4b577b0da6bcd76dc4521b919d5f4c326e1fa618c108cb423a9d41c  plan C:/z0-runs/r4/raise/q135-w2-a2/run/plan.json
+  571c90d9e22d48db5e97b5463f9f01e5ab83c5e16bffb1dc60bc26b2957055b5  plan C:/z0-runs/r4/raise/q156-w2/run/plan.json
+  308093bfe29c824a962d552918ef82d611b8f6a608e379799adab1946bd9a86b  plan C:/z0-runs/r4/raise/q162-w2/run/plan.json
+  1db4fd94b4734861d40eee72781eedae27c8a61a0c3e1521faf43c015dd5ebb3  plan C:/z0-runs/r4/raise/q173-w2/run/plan.json
+  8242ce3e9e3b7e157fbadbbbf8e0fddf32e64f4ffe73f0e00d1d5f25ed859200  plan C:/z0-runs/r4/raise/q187-w2/run/plan.json
+  0da99473219d809c26c8401e50e78f8dc9a491f9d24442ab805963f7f1f0d8f5  plan C:/z0-runs/r4/raise/q188-w2/run/plan.json
+  9c4a4a787e9370ff2a9d8e5fc02830687d15073a98d9d6ac99a4317ff80eea0f  plan C:/z0-runs/r4/raise/q203-w2/run/plan.json
+  a0464d4eb7d09d238ea5035ce4dc30151c094e09b68a93a252a14b2dd4ed13fb  plan C:/z0-runs/r4/merged/raise/q253-w2/plan.json
+  ce4f511dd6082296b6eee676322c634ac5e6fd07aa71dfab811a0b32a91e1819  plan C:/z0-runs/r4/raise/q253-e7-a2/run/plan.json
+  0b3fdc4bf01aaeef9ae6abe22b3758d7ee1ce670c8ef327595702d8b6669a534  plan C:/z0-runs/r4/raise/q254-w2/run/plan.json
+  2fc1e59a5c206d502b4abdb8cee7907e23abb0aa0ebe107de7f173988de0b5c6  plan C:/z0-runs/r4/raise/q255-w2/run/plan.json
+  29abaac26f47e4e1e20c68fcc9d4af9b1d69d99fccf73625921eefb95dffdbdf  plan C:/z0-runs/r4/raise/q256-w2/run/plan.json
+  d318402f348dec9fb1befef231bac41dd115a3b53cabc3c422dc499f7392f4ec  plan C:/z0-runs/r4/raise/q262-w2/run/plan.json
+  50ed06358b7144e760d2319c29c0bb3e17ad2364958dccc2ed35bba268cc790b  prices C:/z0-runs/r4/prices.json
+  41f96ddf53cd0ced760d9496cd495fd244b42f555bae3097230354143b95dd00  grading C:/z0-runs/r4/results/docs/evals/z0-r4/grading.json
+  fef9d154df87541a505078f7e7135b9fd669cc7e69ad4623d406159e33aaf99a  drop-list C:/Users/skf_s/AppData/Local/Temp/claude/4ca792dff2ef35c8/178f467f-8b52-4558-ac59-26b0472a80b6/scratchpad/wt/r4rec2/docs/evals/z0-r4/drop-list-sensitivity-q118-f1.json
+  0aaa43874f7260c3bd7395618a7afbf7d2aaea4f369e99e8015287d0558b66ec  off-pin C:/z0-runs/r4/batch1/q12-w1-a2/off-pin.regraded.json
+  1557b05e29a020fbd1f8381a8bb91b2b48cafccb5f4282bb39f6c436cb04fdc9  off-pin C:/z0-runs/r4/batch1/q14-w1/off-pin.regraded.json
+  d1d57f781970d864e2d6e2e6008fcf72fd443ec21afbb75bac7c3cb9d0a78584  off-pin C:/z0-runs/r4/batch1/q140-w1-a2/off-pin.regraded.json
+  167bae1a050367d5d27c061243145d460e42c8dd3db612b2a89bdc827fb6a932  off-pin C:/z0-runs/r4/batch1/q145-w1-a2/off-pin.regraded.json
+  8e3177db40628a8733c2e703e0822edca31cc6a6f78fa22eaebe87c12de2fdf0  off-pin C:/z0-runs/r4/batch1/q184-w1/off-pin.regraded.json
+  f23f4ce4fce1b2637f9e4250f631b54086b8b4d82330d71f829b68f988c52df3  off-pin C:/z0-runs/r4/batch1/q190-w1/off-pin.regraded.json
+  a8c7561f561a64191fcef81364f7692e7e8d7fc5f8f8074818f1e86a3f6d6239  off-pin C:/z0-runs/r4/batch1/q212-w1/off-pin.regraded.json
+  5a8b3170954d369ea73df74045f9513177bf8b6c6fa355a99fdec2afd11e2ce3  off-pin C:/z0-runs/r4/batch1/q222-w1/off-pin.regraded.json
+  d9dd5d02c0518830d887fabbaef1291ac7d468f65194f1c5bbf138c8f8eaa81a  off-pin C:/z0-runs/r4/batch1/q226-w1/off-pin.regraded.json
+  d1a3fc47b190f6d21ad189f2c42e16e741513978b23929dbc6086826c811e580  off-pin C:/z0-runs/r4/batch1/q238-w1/off-pin.regraded.json
+  93913385e80b6e2945eff6f5c8a089ba509553057563e7f12d0c27734d915631  off-pin C:/z0-runs/r4/batch2/db3-w1/off-pin.regraded.json
+  12ff17c5d024e56e756170f8a759a11c0af4633836d339f98953b26e64069296  off-pin C:/z0-runs/r4/batch2/gr3-w1/off-pin.regraded.json
+  85c75fe41c7fa5d81c6fab617b368d1cdb70da879153a9ce9b5d631ad111c29a  off-pin C:/z0-runs/r4/batch2/hu3-w1/off-pin.regraded.json
+  94d76d07ae1ec7e8669cf90135939756a0993e0360dbd512f68c88785926b4bb  off-pin C:/z0-runs/r4/merged/batch2/q105-w1/off-pin.regraded.json
+  4423dde81e83f9dc9b065c4c04b453fdd630291e0e45df1221e293c3874afe99  off-pin C:/z0-runs/r4/batch2/q105-e2/off-pin.regraded.json
+  1d96de806d3d5495445ddde739b77b6d1ed741ca3ba70cee509c15e43af66891  off-pin C:/z0-runs/r4/batch2/q118-w1/off-pin.regraded.json
+  bcc2e8df1f07b285616da97fbec6401d6cd1e705dda2e47ae7455a3807f264de  off-pin C:/z0-runs/r4/batch2/q132-w1/off-pin.regraded.json
+  6a2f435567b01226d348632dee36c0f4de3e1c7fe46fcc96b6696a73d27fa90a  off-pin C:/z0-runs/r4/batch2/q133-w1/off-pin.regraded.json
+  2e3050b9b2ec362fbe25552534b1cc319a932a50efb1e1323ab1ea7519f2dd7c  off-pin C:/z0-runs/r4/batch2/q135-w1/off-pin.regraded.json
+  e567a332d54288670b0322a880ede3a165d26ada5cff73b1b0fc9ca23a49d05d  off-pin C:/z0-runs/r4/batch2/q156-w1/off-pin.regraded.json
+  c051f7dd2744a36a8bb4d271abf46f2705b6ea640a2a89a38655295ac95df63b  off-pin C:/z0-runs/r4/batch2/q162-w1/off-pin.regraded.json
+  b4b536c676d84daf5c321d67c0db581869a35a3f15a01a1d722caf1b3992f36e  off-pin C:/z0-runs/r4/batch2/q173-w1/off-pin.regraded.json
+  76aaefa5ebb78e5be11967c4fdfba566cf01659deb5727338bb68db5d35fe079  off-pin C:/z0-runs/r4/batch2/q187-w1/off-pin.regraded.json
+  7fdd55228565fe350ac56fa14cc6111d939a4bdb140d3e1e0e0d7ba47d26c722  off-pin C:/z0-runs/r4/batch2/q188-w1/off-pin.regraded.json
+  eb686630151aa0a97315969cf9666a665b15d39878cd471a3ff4995f848e2393  off-pin C:/z0-runs/r4/batch2/q203-w1/off-pin.regraded.json
+  6ce70d6be06183552eb0903cb35cc3b10e4ff3662ef133d2e7a8f39c541fc0b2  off-pin C:/z0-runs/r4/batch2/q253-w1/off-pin.regraded.json
+  7467e9d78bccf6f8e061012952a761c1f96fd0bd54a6dc0a7be819fde0fe1085  off-pin C:/z0-runs/r4/batch2/q254-w1/off-pin.regraded.json
+  f05e2670a2774808e7c38258e219e822168b7582629d3f8e56f263e559d30ac7  off-pin C:/z0-runs/r4/batch2/q255-w1/off-pin.regraded.json
+  46e77c919803f968a6034517a5dc3f10aeb54398024c26ba670e167b8ec20ea9  off-pin C:/z0-runs/r4/batch2/q256-w1/off-pin.regraded.json
+  b9cd428c86047634e0febc236a7931d77f9d043a3b63817de05ba9e4422f0f0d  off-pin C:/z0-runs/r4/batch2/q262-w1/off-pin.regraded.json
+  dc4b5f18f661377f36a79d94dba17dcef967e35d9749fd82c2004985a7434783  off-pin C:/z0-runs/r4/raise/q12-w2-a2/off-pin.regraded.json
+  500e8229f6ac211c6942713ea508340d10703350870250639a19691223c8846a  off-pin C:/z0-runs/r4/raise/q14-w2/off-pin.regraded.json
+  17735e9e6a1cc8a03b78b235022df04c4c3f2a206f2fe9aa23baa7aa19a80234  off-pin C:/z0-runs/r4/raise/q140-w2-a2/off-pin.regraded.json
+  05bfd6960450a40743c97f5f58c673ad786e1a13a87ab8948f69bc991d3f67b1  off-pin C:/z0-runs/r4/raise/q145-w2-a2/off-pin.regraded.json
+  32e0f4a72fff23eca694f80801d95a2bfe20a7717f29e14c017bbcc0762c32bb  off-pin C:/z0-runs/r4/raise/q184-w2-a2/off-pin.regraded.json
+  9723a7d2d94c83941c20fcc3beab671f2c1bcc4c2a8fab42e0eb6ff7b9b75379  off-pin C:/z0-runs/r4/raise/q190-w2/off-pin.regraded.json
+  4b52a1c9248c497bcfb6f73c7b2d41cf9c9c0f727855575b0b2df7d7633f8a15  off-pin C:/z0-runs/r4/raise/q212-w2/off-pin.regraded.json
+  e24e01de98882b5f80eca2c468b81ec8c617f09d04ecc806653abe26d0e34e52  off-pin C:/z0-runs/r4/raise/q222-w2-a2/off-pin.regraded.json
+  edf6f124665a2d67482e57dd48e956b480ed7161c0a7aebf4d37101b89986641  off-pin C:/z0-runs/r4/raise/q226-w2-a2/off-pin.regraded.json
+  557890629384a208d1607edec5ab5e5abfafbe6473df47dfa99418d2f3896017  off-pin C:/z0-runs/r4/raise/q238-w2-a2/off-pin.regraded.json
+  a0dadf669c3949e3ed4c60ecc2ce282b76aaf223ba33c73951db050739828ccf  off-pin C:/z0-runs/r4/raise/db3-w2-a2/off-pin.regraded.json
+  88b609dbddaf78c7b7423e41acfde0c75aa324af1a858353bb92c542d4d3f1a0  off-pin C:/z0-runs/r4/raise/gr3-w2-a5/off-pin.regraded.json
+  d3d52ff3be7a57555167961e8499668d5f537738a0f63aca723c3ccdb7cbe25b  off-pin C:/z0-runs/r4/raise/hu3-w2-a3/off-pin.regraded.json
+  454ec568d8d3c6b992a2dcabf03819cee15786f58bff56df999b9ab1ace64109  off-pin C:/z0-runs/r4/raise/q105-w2-a2/off-pin.regraded.json
+  af41d0f4f71f50b4ee552516155da16f666a65abe6ba9b777ab01624b10e36e0  off-pin C:/z0-runs/r4/raise/q118-w2-a5/off-pin.regraded.json
+  2509cb277fe8267fb12272fd3cb5e7144d70cf44e36cdb2cf1db62f28319db60  off-pin C:/z0-runs/r4/raise/q132-w2/off-pin.regraded.json
+  0637cb54cf501ba39d57aad72a5526beeda486033108aea266457acfb3784481  off-pin C:/z0-runs/r4/raise/q133-w2/off-pin.regraded.json
+  1b962b1151e37e5d8a57ad3078e9c1ae054ea3a4084896ca8bd4e165af117a14  off-pin C:/z0-runs/r4/raise/q135-w2-a2/off-pin.regraded.json
+  a41c630d054f9cb9e2fc6bde577bb8a5d3b524e520fde3ec3ad186ac0c0d228c  off-pin C:/z0-runs/r4/raise/q156-w2/off-pin.regraded.json
+  6137327aa8f4cb6b9423b7ad936993fb1c0f1bca98c7a788351ecf9f128724f6  off-pin C:/z0-runs/r4/raise/q162-w2/off-pin.regraded.json
+  0f28940502f934c389bde860a610a5730fd53c41a6363861b631d7fa6fed93f9  off-pin C:/z0-runs/r4/raise/q173-w2/off-pin.regraded.json
+  1f51c21e6074aa90ff7e62b0b6b864317708d3bd023f29ecf29c7298b2db3c08  off-pin C:/z0-runs/r4/raise/q187-w2/off-pin.regraded.json
+  e3b6eebe0fd81a5fa6b7912cfb7edc2c4d213e18ca8674d589e107de4fd27c91  off-pin C:/z0-runs/r4/raise/q188-w2/off-pin.regraded.json
+  c9b6b315aae7dd1d3411487b9a2711bab84f87dffe098dabee7c2c257875e4d7  off-pin C:/z0-runs/r4/raise/q203-w2/off-pin.regraded.json
+  6c83a7478d6fe0ca80b235ac869664119293f65f84df233f6ca5979a1f3b4d70  off-pin C:/z0-runs/r4/merged/raise/q253-w2/off-pin.regraded.json
+  d318850fc8a058baf64bd4ca298a37b0038c10b98fcbae36a7f7bcc197bb6066  off-pin C:/z0-runs/r4/raise/q253-e7-a2/off-pin.regraded.json
+  d65a57342f29a293069e8de04e4752f61c09fb8b5abee36c615ab9ffc7209461  off-pin C:/z0-runs/r4/raise/q254-w2/off-pin.regraded.json
+  d87e9b23f06849089682bf20e69ae73df022d846a9bac5e83f79ce93efa2376f  off-pin C:/z0-runs/r4/raise/q255-w2/off-pin.regraded.json
+  d979a12c937a1add0c423f279941c82cd9c5779a76764e954315f596a9d48df5  off-pin C:/z0-runs/r4/raise/q256-w2/off-pin.regraded.json
+  4c6e49a219577aeac290903f9b934dd7094fce0ea7607c09240a0d716de8b80d  off-pin C:/z0-runs/r4/raise/q262-w2/off-pin.regraded.json
+  726be027aca6d1bcc5912db58f9b5a438416b540f16725dab69f12f9ff29a794  levels C:/z0-runs/r4/levels/pre-freeze.json
+  b292b14053e038f8c5942f66b81db6a2bf42c7e9c58393603955c657ea43f6a5  levels C:/z0-runs/r4/levels/batch-1.json
+  607cc5df563d86b5030505b076d5f02cb1a50a90a937894857afbdb4ab382fb7  seed-rule C:/z0-runs/r4/seed-rule.json
+  d65171ff91a09c7489aed99f4b3334b57519a394d094396f5dab55cc4fc60b92  read-set C:/z0-runs/r4/read/read-set.txt
+  4fb06651dfd0c1600dc1dc40142df763d65f2066b081ad96dc7cf51fbd0711f2  merge-manifest C:/z0-runs/r4/merged/batch2/q105-w1/merge.json
+  8dc7d81c1ef94ec61954a4831015ca1c45541160113472f255c0f5b0d31d1b1c  merge-manifest C:/z0-runs/r4/merged/raise/q253-w2/merge.json
+  e662b9a3d5368918ad0ebf64efb693aec4e0da91e60ce726b3cc9d327d702096  pins C:/z0-runs/r4/pins-r4.json
+  4031b796415c4b4649c9b5672aae97ced32193b44333c93504b13072b80f14f7  drift-runs C:/z0-runs/scored/r3run/db3-w1/run/runs.jsonl
+  360a609f62c8285bdf720efcecd4b782c94929bf6a1fcbf6051135fba93a00d9  drift-runs C:/z0-runs/scored/r3run/q105-w1/run/runs.jsonl
+  3424ce47a15ab3af8f96e98fe27b0c3d7c93acb478d9652d185297677e6d84d9  drift-runs C:/z0-runs/scored/r3run/q118-w1/run/runs.jsonl
+  432bdfd0858d75c6911ac1ea83e318e6365d5d10714f220b348e993c06fcfeaf  drift-runs C:/z0-runs/scored/r3run/q12-w1/run/runs.jsonl
+  52ca72749938425517ba561d3db6d4e31ac4352355bc1d14ffbbfade46252870  drift-runs C:/z0-runs/scored/r3run/q132-w1/run/runs.jsonl
+  844dc9996288ba54fbce6e0352617f476ae7a3185307cf3454ab8a628772971a  drift-runs C:/z0-runs/scored/r3run/q135-w1/run/runs.jsonl
+  f7894021fc7079568721118bd987d2aff210d7acb29a6a9c09a1ecbf7aea3d4a  drift-runs C:/z0-runs/scored/r3run/q140-w1/run/runs.jsonl
+  a92094e424fbb9948da6e04c1b1c9e404084c4a52968344545883d8454e0f757  drift-runs C:/z0-runs/scored/r3run/q145-w1/run/runs.jsonl
+  6ba040ab53be8dc000facc9996385d8b19f47b2d25b41e96e7fcfa7eef98bbfb  drift-runs C:/z0-runs/scored/r3run/q156-w1/run/runs.jsonl
+  81cb12fc84914b3d3d9df7ef9aa4d1ce17decedf43466838770b0b826f472635  drift-runs C:/z0-runs/scored/r3run/q162-w1/run/runs.jsonl
+  b462dfe25e49c8452a055c6c7c831afea0322c94ce39305391a24a21302aa7e7  drift-runs C:/z0-runs/scored/r3run/q173-w1/run/runs.jsonl
+  e5dad79658a1a2a441f16cb22acd962195950187ce044dce9ad2505309620c78  drift-runs C:/z0-runs/scored/r3run/q184-w1/run/runs.jsonl
+  575444261b28bef8cc6f21c0663d0f45ab9ba0fca95a805381c06cd83d369753  drift-runs C:/z0-runs/scored/r3run/q187-w1/run/runs.jsonl
+  d6bb8ce97ea9e8f27ddee60d4292a57f4887f5029ff791b70a7911db4a138569  drift-runs C:/z0-runs/scored/r3run/q188-w1/run/runs.jsonl
+  008a3097c336c6b3b173f0b467e1ba9761be45f73a6b482506f44fd78de16543  drift-runs C:/z0-runs/scored/r3run/q190-w1/run/runs.jsonl
+  8a1365829795a07a288229ca289265e7ecbd494be6d742049de9caee86666f50  drift-runs C:/z0-runs/scored/r3run/q203-w1/run/runs.jsonl
+  4d4b570ba7dafb2bb85a58f989477e4350d82b55e69f0fcabcc742414a6a797f  drift-runs C:/z0-runs/scored/r3run/q212-w1/run/runs.jsonl
+  15c7ce7979423f54820396e6e27ec59e442f843b5ebf3ac92cb2a5cdaf974ce4  drift-runs C:/z0-runs/scored/r3run/q222-w1/run/runs.jsonl
+  2100fa4bde3dacaa4819e8edd1ad94a0372c5ccfdf16d8154d536ceb1f19e23e  drift-runs C:/z0-runs/scored/r3run/q226-w1/run/runs.jsonl
+  d3ec7df7dcdda600edc1ce0d58b94e7e4911977c975d906a6fdd67d641bc84fb  drift-runs C:/z0-runs/scored/r3run/q238-w1/run/runs.jsonl
+  47a8f456824fabef97bc889fdd2db12e192b1c9028d01ff0d9461b8c9f22f6ca  drift-runs C:/z0-runs/scored/r3run/q253-w1/run/runs.jsonl
+  6e3b5967fa059d89130b7e46d1c108db43f4a52bdec9c39ee5c657932830e863  drift-runs C:/z0-runs/scored/r3run/q254-w1/run/runs.jsonl
+  9453bf4a67e9fa8314c063cf90a5f2260bd66624dfb482ee3732aee7fcb13d64  drift-runs C:/z0-runs/scored/r3run/q255-w1/run/runs.jsonl
+  3ba68b3e7776238e6aa479358c68e367458173baf7dc65d2d3476ce5a426dfa1  drift-runs C:/z0-runs/scored/r3run/q262-w1/run/runs.jsonl
+  4ad655554efd9f766fb414b735d025313705ef1e1bc1a70a4e95a0390cff6fef  drift-runs C:/z0-runs/scored/r3run/gr3-w1b/run/runs.jsonl
+  94a940a7e154637a8548c38005671e3039c23f50622b1c1b107bfacf2771cbce  drift-plan C:/z0-runs/scored/r3run/db3-w1/run/plan.json
+  f78cdf4bfe406f12248649577363db77710316fff7f3f95086773b55ca353559  drift-plan C:/z0-runs/scored/r3run/q105-w1/run/plan.json
+  ad012c9b8ebd4821226f7babef02585357a91ba674ca89ae5a9a8c2dcee56ac5  drift-plan C:/z0-runs/scored/r3run/q118-w1/run/plan.json
+  77360c45d8ecf914a8e35f889c76e1f20de4b08e1d567266d1300558f67e2b8a  drift-plan C:/z0-runs/scored/r3run/q12-w1/run/plan.json
+  5759377fcca8082a2e38fca3f13c0c80b2959781ee6055b272ce037a6b14f995  drift-plan C:/z0-runs/scored/r3run/q132-w1/run/plan.json
+  1c5894a98985bdbfbb16c51145319cb4298f0ac11d69a89134055832c740ea76  drift-plan C:/z0-runs/scored/r3run/q135-w1/run/plan.json
+  8d1292ffdd0d6d7a1a9510b3b5ca22691a56765ab59ae66331915b38f1962667  drift-plan C:/z0-runs/scored/r3run/q140-w1/run/plan.json
+  d6619bb537f38c84fd0c9867bd8e980884dae85ef9dca91b17e60db04ee80415  drift-plan C:/z0-runs/scored/r3run/q145-w1/run/plan.json
+  aa9b55feadb8c9f74490cd9d9fa0a5b9fb835b5645f4112476681dc5b0b7134f  drift-plan C:/z0-runs/scored/r3run/q156-w1/run/plan.json
+  0d6ecd6b273b640efe8e474296ea2c5d695a27a78ad89ea7e944b18f0a45224b  drift-plan C:/z0-runs/scored/r3run/q162-w1/run/plan.json
+  7cd95d4ec18a36e0e80f3d2b45ee61b96ed8c43c2fc9630f62f4e23c3a98182f  drift-plan C:/z0-runs/scored/r3run/q173-w1/run/plan.json
+  ef655b27e7cb07137dba6a51437bcef776a7e968017632477af4a0b12a99803d  drift-plan C:/z0-runs/scored/r3run/q184-w1/run/plan.json
+  81e7b1d3c18273ff058fe1f647a915517cd1b98da8d891bc3a4659e7d326458f  drift-plan C:/z0-runs/scored/r3run/q187-w1/run/plan.json
+  d842616304e0dc65f2ebba6c7fba0cc914d5cc9f2cfaa3311828265bbc75f729  drift-plan C:/z0-runs/scored/r3run/q188-w1/run/plan.json
+  a32f535f81ed944ac0f4324af03697eb0f812aa174e9e682b6125272a3ef8217  drift-plan C:/z0-runs/scored/r3run/q190-w1/run/plan.json
+  2241d1b5863805570494d410cf2ef3ddfa5e6023c2bd8c4b2f9aed07c96e426b  drift-plan C:/z0-runs/scored/r3run/q203-w1/run/plan.json
+  d612e61d168cf2c35d5f845a820eb665a1915fee6466316154dfe5707e14fadc  drift-plan C:/z0-runs/scored/r3run/q212-w1/run/plan.json
+  1e657ebd97cef0491dfa71f12e482f038c7da74918f7d9289c45cf40adce7201  drift-plan C:/z0-runs/scored/r3run/q222-w1/run/plan.json
+  c3fd5307e25c39b5d5032d484d20d2837ce1125e1aa7fd2bd73a064bdc8e104f  drift-plan C:/z0-runs/scored/r3run/q226-w1/run/plan.json
+  4105359dc3ca024e4ce2641ceab442acbb5abad2440a568848df14081ce9a6c6  drift-plan C:/z0-runs/scored/r3run/q238-w1/run/plan.json
+  055cf793a8a962066638276cb0aa7e1a2bcc0479b323ff494148fb4f5f2416a6  drift-plan C:/z0-runs/scored/r3run/q253-w1/run/plan.json
+  73a0f5ffd6dfbe737ae6168600bb9ae76412ea5bc9cd94de0340fd68a879cf1a  drift-plan C:/z0-runs/scored/r3run/q254-w1/run/plan.json
+  d3f33512d5105a82d302953cd20a7e4129f67a889a17994d9875863d0517a77d  drift-plan C:/z0-runs/scored/r3run/q255-w1/run/plan.json
+  c5ad6a1c97536f83c1161db144f6c7f4f7945b24d2706d80974cc5830f14026a  drift-plan C:/z0-runs/scored/r3run/q262-w1/run/plan.json
+  13c38a5c82038bca89573e8229bc25c0a804fe7bb32a55034cf5195398a3c5fa  drift-plan C:/z0-runs/scored/r3run/gr3-w1b/run/plan.json
+  d3c37965855311f262f5e51bd265d5b1e6ddd01f42ff49b716f1fbf688a7fb8d  raw-runs C:\z0-runs\r4\batch1\q12-w1-a2\run\runs.jsonl
+  e00946b3f015fde2de7159efa9ff09e7e0b6451d7a37f4297995f6a40a7bcf65  raw-runs C:\z0-runs\r4\batch1\q14-w1\run\runs.jsonl
+  85c1586e713db223b544d54327e59cc4eb4e398f9ca7bc3beb05e82f8f7d8d76  raw-runs C:\z0-runs\r4\batch1\q140-w1-a2\run\runs.jsonl
+  a023895917827d1ff71929ab6be51544158ca4e79f50a61bfe881745d10b26ea  raw-runs C:\z0-runs\r4\batch1\q145-w1-a2\run\runs.jsonl
+  224bdd4ba66a15dabebb17a2c0bf57440d2b278d8faef2fa65c38348cd9dbed5  raw-runs C:\z0-runs\r4\batch1\q184-w1\run\runs.jsonl
+  e85436d7852329e2a788caf64520a3845fa99a7d267d06e907f8b07c798051db  raw-runs C:\z0-runs\r4\batch1\q190-w1\run\runs.jsonl
+  aceb1b1678fffee8d79174b004c24a7adff9fefbf26c592f3fe8acf68d5a2ce0  raw-runs C:\z0-runs\r4\batch1\q212-w1\run\runs.jsonl
+  bc3fea9c2667cf2251bb83fc6422a94d8b0619160a9f35ebd7a642a9e9895322  raw-runs C:\z0-runs\r4\batch1\q222-w1\run\runs.jsonl
+  91deeace6155b89eee16e672584d4b9346abfaade85d7192580fe76c3cae8f19  raw-runs C:\z0-runs\r4\batch1\q226-w1\run\runs.jsonl
+  96ba25b139ebeb4d472039372c11c6198a407b035dafa9edd5002bc51b83d27b  raw-runs C:\z0-runs\r4\batch1\q238-w1\run\runs.jsonl
+  220094b4f8a0d7bb1cebbfa6aeb7024c360a4681d94dbe84b223de1a28bc8a18  raw-runs C:\z0-runs\r4\batch2\db3-w1\run\runs.jsonl
+  4014a4a2836b1d4b2d056f37f742f790a4df8bb2c73d524c1c0fe8dbbc59ef56  raw-runs C:\z0-runs\r4\batch2\gr3-w1\run\runs.jsonl
+  772549dfb1d56538bd5c871ddd352b26f99c984089871526178dfbd1c53f1626  raw-runs C:\z0-runs\r4\batch2\hu3-w1\run\runs.jsonl
+  38fea0dab482c7d33ee69f3ef53c8ce233ac48ca4d742768bc1c67e157196b1a  raw-runs C:\z0-runs\r4\merged\batch2\q105-w1\runs.jsonl
+  79d117c3da5613c613b292495d9242f5fb64d1e915eda5ae30ceb5d2ab6b0427  raw-runs C:\z0-runs\r4\batch2\q105-e2\run\runs.jsonl
+  85b49558776069626444b17a07e2cea399780ef5f204b457a411747fc4d29137  raw-runs C:\z0-runs\r4\batch2\q118-w1\run\runs.jsonl
+  8d4d59cd679031321ac151334b6497fbeab3734d9c2f0b29911a038b1b3b04f9  raw-runs C:\z0-runs\r4\batch2\q132-w1\run\runs.jsonl
+  0a8d32124f04d30ddb3b97429b52bfc02a2c4e8fe9f55772bdba6ffc0f515dbd  raw-runs C:\z0-runs\r4\batch2\q133-w1\run\runs.jsonl
+  bd77367a17b2e3148a1340129e65155f7d2d001404cc2afc2ad7c69e02cc8a74  raw-runs C:\z0-runs\r4\batch2\q135-w1\run\runs.jsonl
+  26cd4dc57a7cb95a1bc9a3d60c720321606a38d25c4a163025aa7a383f29a0e1  raw-runs C:\z0-runs\r4\batch2\q156-w1\run\runs.jsonl
+  1e1bc6c8c2e286a4a4cd89b3dc94e5d362e404425b1391c01e0f0dc07881d484  raw-runs C:\z0-runs\r4\batch2\q162-w1\run\runs.jsonl
+  88a3e659f2651fe22e33d1effc8297fdaac46738452b34f77c0bcf0c2a0aab47  raw-runs C:\z0-runs\r4\batch2\q173-w1\run\runs.jsonl
+  1ea79369a1e276e9372bbe43df59ceea0fceec411a0fd15532071f1ed51bdb6c  raw-runs C:\z0-runs\r4\batch2\q187-w1\run\runs.jsonl
+  36c07a267f85bba526fbacf7834144e9fe4e8eafe4f35b5a17ce10cc8d6e485b  raw-runs C:\z0-runs\r4\batch2\q188-w1\run\runs.jsonl
+  8fdbde957e366c90e3aad0ff41ad7995c83a5350ff08d7e7f58b53995d69a5a8  raw-runs C:\z0-runs\r4\batch2\q203-w1\run\runs.jsonl
+  6867b02194a20bfed955d2d4ffd74be774d88d7a0e85a0a7abf3a099b4697569  raw-runs C:\z0-runs\r4\batch2\q253-w1\run\runs.jsonl
+  53d321611113f7b354f7777ddff57f5787245a2eb37713e658c77d407b8d4dd4  raw-runs C:\z0-runs\r4\batch2\q254-w1\run\runs.jsonl
+  53ee50e240a4ead0226de652d848476054e5da7ba144440701a8057d2a102fdb  raw-runs C:\z0-runs\r4\batch2\q255-w1\run\runs.jsonl
+  7dd14ca7f6a628980b7e6f33c5d1e76884b297005539b413fb62f96f5c675450  raw-runs C:\z0-runs\r4\batch2\q256-w1\run\runs.jsonl
+  986bf25181add64dd90417769f4794a240c62d27769f8c5ce73cbb0424d19eca  raw-runs C:\z0-runs\r4\batch2\q262-w1\run\runs.jsonl
+  ebbd1d33a395431b825d2ea8ed078659e7f2f2a5f5fedb0b53fce2a03e1c5137  raw-runs C:\z0-runs\r4\raise\q12-w2-a2\run\runs.jsonl
+  1b99aaac8138873fc3a81da40a4738f5c3fffb6107101ea496a013df5fed98d6  raw-runs C:\z0-runs\r4\raise\q14-w2\run\runs.jsonl
+  db566b3ec9d758ea44f83b51592431e15b29c1ea3fd1b437afb670d93fda4085  raw-runs C:\z0-runs\r4\raise\q140-w2-a2\run\runs.jsonl
+  57824e72672e8acfa07621befe0b14138a8f30305dca219ed8702057a46b499e  raw-runs C:\z0-runs\r4\raise\q145-w2-a2\run\runs.jsonl
+  414cb57f38e65a7f26b793f480b7e41fa17d6598254a2ca0a1a560a45257e533  raw-runs C:\z0-runs\r4\raise\q184-w2-a2\run\runs.jsonl
+  e5df5c837cd6a2e4f6d7b9a5d3b0f0400bd067bdc5436c9bac2f53d68c712e9a  raw-runs C:\z0-runs\r4\raise\q190-w2\run\runs.jsonl
+  8070b5e54a06a3fc25def0c8a912c64bb23a96ceb08dc720318ee19e2cc48979  raw-runs C:\z0-runs\r4\raise\q212-w2\run\runs.jsonl
+  45aea5beb75202977af06b57586938bfd86c14b57cfc179ea032f2801a5e1c71  raw-runs C:\z0-runs\r4\raise\q222-w2-a2\run\runs.jsonl
+  b546e91a4bef40e28123ae7620b602f6d59522427fa48ff16ded7350c32b5273  raw-runs C:\z0-runs\r4\raise\q226-w2-a2\run\runs.jsonl
+  b55239344a38b34bd22f49c7722824e0c347c9d5167657b3e24d3abe8f9af4b4  raw-runs C:\z0-runs\r4\raise\q238-w2-a2\run\runs.jsonl
+  2d3a7354375fd561fba15f232e2d8ce44c86cac353765a6aace3bbc60cf5dc04  raw-runs C:\z0-runs\r4\raise\db3-w2-a2\run\runs.jsonl
+  53d5d7995275b40f1bca151446a316d387b4340d644073f61b5934cef3b33f88  raw-runs C:\z0-runs\r4\raise\gr3-w2-a5\run\runs.jsonl
+  11376fa5344d95c247e39a1f62847d9b8f5b4d25e7d7ae928738a82a172e8e26  raw-runs C:\z0-runs\r4\raise\hu3-w2-a3\run\runs.jsonl
+  d67518ae8baa6d18225ac591e304cb7e655a93c441249fcb8f3bd4a010554667  raw-runs C:\z0-runs\r4\raise\q105-w2-a2\run\runs.jsonl
+  2c62f1c727bc22d2ee52cb52d0b87dee0a404456e1816ab639e809683a9060d4  raw-runs C:\z0-runs\r4\raise\q118-w2-a5\run\runs.jsonl
+  72189a99203875c5b9bb28bb49b7ec167b0a0d72af506c99592c26046fe2f6b6  raw-runs C:\z0-runs\r4\raise\q132-w2\run\runs.jsonl
+  6fd40bfda9b2aa6abc1f90131bdb800ad9a383884988ca433772650c262aa95b  raw-runs C:\z0-runs\r4\raise\q133-w2\run\runs.jsonl
+  284ec6ea7e4da8d00c9298177e49eb363b578116002febc4c071e92e7ca2413c  raw-runs C:\z0-runs\r4\raise\q135-w2-a2\run\runs.jsonl
+  49f6897181b1a089a494cb3ff4bd748b64272401d3aa9153d7157261ff458d33  raw-runs C:\z0-runs\r4\raise\q156-w2\run\runs.jsonl
+  5f23b23d61228690a1a4ee632359ef6026634ed42bc42746609cafdf4029a6ac  raw-runs C:\z0-runs\r4\raise\q162-w2\run\runs.jsonl
+  e5bedbfff2a8c1b5fcfa39cb34a951decce3423b1160d0d49ede762bc4155607  raw-runs C:\z0-runs\r4\raise\q173-w2\run\runs.jsonl
+  01a8f9d90fc31d9f26da6adcc39dbffcf0670705fa250d149cad3f46e63023e0  raw-runs C:\z0-runs\r4\raise\q187-w2\run\runs.jsonl
+  dfa80153842c87d14d33785debf8c9efc3b556d744d121ea48be3a5b2bdfc21e  raw-runs C:\z0-runs\r4\raise\q188-w2\run\runs.jsonl
+  08616ef1de2dc20df7de2b80b20f7853921e667e2d21f533c34c2a79c44c9054  raw-runs C:\z0-runs\r4\raise\q203-w2\run\runs.jsonl
+  cd7deecf15dc6f8e061b7959b51ce9684cff48215cc0cd5eaa680dc8c55f3079  raw-runs C:\z0-runs\r4\merged\raise\q253-w2\runs.jsonl
+  c21a39e74417102caebda99b40754bd50552956013afe431b1a7de8d26fd1d81  raw-runs C:\z0-runs\r4\raise\q253-e7-a2\run\runs.jsonl
+  7f21b9130390f272eba5474527ecad525980eea984b4a29620be34fc16fe61ea  raw-runs C:\z0-runs\r4\raise\q254-w2\run\runs.jsonl
+  ae981c2070cffdfa4995c8706adf0f91bc0d584a862580c7c7cbbc28113d4251  raw-runs C:\z0-runs\r4\raise\q255-w2\run\runs.jsonl
+  6f3702c90efd63aa21386dd4772f39168933f57f3c13a83bb02987707dbb2604  raw-runs C:\z0-runs\r4\raise\q256-w2\run\runs.jsonl
+  0668f9386aaa547539c706c4759316c44c0293d9bd3b9078c878fc299b2e7073  raw-runs C:\z0-runs\r4\raise\q262-w2\run\runs.jsonl
+  9bbef1bede9d1957419ca78f47cd9eacb30d81b716e9e81ec38ac660c97bb56d  ledger-runs C:/z0-runs/r4/batch1/q145-w1/run
+  89040d1c5dca6c5d03e82f1770c2de502017ee875a41e593f3bcb25b7997f8fa  source scripts/token-eval/z0-analyze.mjs
+  a5b06d32b21bfccdfa3cf2c73970d94e073267e324dba1860620266578c0fba4  source dist/eval/eval-stats.js
+  cc9a2796339a2c6758830e04b38cd866449a7531be2cf38dbdfae76fc2eba5a8  source dist/eval/repository-t.js
+  be2dd981f396e722a3723e9174c582dd29822cee2f65f95066911d8bdbfd77a6  source scripts/lib/prng.mjs
+  3a28406ad602c3583271e47f71d79baad6c196940108aa56107a7050cdad863a  source scripts/z7-sidechain-lib.mjs
+  b0b8bf307eeac14e14f85f8ec61a3dd6004b522df4e2fd9609947bb6715f0b1d  source scripts/token-eval/arms.mjs
+  38a1bcecad42524a7669514f1f1580dc33e12e6feb88d4158448c20e72df1fa2  source scripts/token-eval/atomic-write.mjs
+  63ffff6afbeba93ed7e6dbe42de5f09f330b7e53976d897f448a5d635e3a47fc  source scripts/token-eval/checker-identity.mjs
+  63d7f5bdd6272db43b838b0032f49f1b407730ccaa71af96d7fa715d914f6837  source scripts/token-eval/exec.mjs
+  3573adabe080379e58be8d69b18fd3de6466b1ba2e0e284e9016a54635c56287  source scripts/token-eval/free-cli.mjs
+  d6fe6bcd8957a7f4bc2ea927eef87b15af214fead1e2e1b12e4ea30767e4ccb5  source scripts/token-eval/homes.mjs
+  9cd1be8b92d675115ceca0f59ab48a482a9c00949385ccde704d547d863f276b  source scripts/token-eval/pins.mjs
+  887464a92f8cc7a8c770490efb6cc85030f3115a4bf7c7e5ca86da9f4699c4a9  source scripts/token-eval/records.mjs
+  8c00cbb0ced129c7556c191dd4ac72da11475f3c3f7426f6b4a671d212999b5a  source scripts/token-eval/z0-analyze-r4.mjs
+  cfb13dc9cd696b8806af9fb28868bad4e3f6dde01e3409996ef535ac9df6dc81  source scripts/token-eval/z0-blind.mjs
+  fe544967cf8649e65230ac07b2c3e66f164a57a05d8f78b7dad9e7bf19391b09  source scripts/token-eval/z0-cost-solved.mjs
+  dd66d9d531276812c24298056b42d936d582129cfb85143c559c0189f20dff50  source scripts/token-eval/z0-filters.mjs
+  e66253ac59479411eef9a6f518b968002fb539ee55ec67f7b9af59685e325208  source scripts/token-eval/z0-gates.mjs
+  add38b73377381153fe9bc9806de5540e5fde7aee197dd9b44f56a0ac9bf0595  source scripts/token-eval/z0-hypotheses.mjs
+  4e4b860ff4d886bb29ca582baa39ead9bd5c66530270f5354bb36362638e8283  source scripts/token-eval/z0-ledger.mjs
+  b897a2898d6b89542127e912b11acf6be08e37b834e0c898056bb185f8b208f6  source scripts/token-eval/z0-merge.mjs
+  74136a179b314890c3668dc9e053b289e976a4c4a75d1aa0c80500f5ad316ebc  source scripts/token-eval/z0-prices.mjs
+  1641d661c3215bc08f0015e694c25fa0122983c0dcdf3441c541e27d0dbf46f5  source scripts/token-eval/z0-read-set.mjs
+  9ef9c44829298ea0397c0f940e0355d7e96d6fc90a50c143bea48b7842856d1a  source scripts/token-eval/z0-records.mjs
+  c7a69c8f80ac14ea856c59da7caec7e98653bfb25deb01a78a4769b6d4fbcddb  source scripts/token-eval/z0-verdict-r4.mjs
+  83bb5f2c0a6b8616fc6a415eb8a0c99427d3cc36f82e41c8ed8dd265a7d8e6ee  source src/eval/eval-stats.ts
+  933711dc3d15c104f4e2d3cfa73e733149850d4e3f32a21177b9ad7cb2ba0b45  source src/eval/repository-t.ts

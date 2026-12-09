@@ -1,0 +1,4 @@
+### Documentation
+
+- **Z0 round 4 result (`docs/evals/2026-12-09-z0-round4-result.md`).** Hippo's lessons cut Sonnet 5.5's first-apply repeat mistakes from 81 to 42 in 100 (T1 -0.388, T3 against sham hippo -0.398, both wins). Sonnet with hippo solves about as many tasks as Opus 5.5 with built-in memory at 0.338 of its cost per solved task, but it repeats more than Opus's 24 in 100, so T2, the Opus bar, does not pass. Every gate passes. The folder `docs/evals/z0-r4/` holds the read output, the grading and drop lists, the two Amendment I reads and the result page.
+- **Z0 round 4 run record (`docs/evals/2026-11-10-z0-round4-prereg.md`, Amendments A to P).** The amendments record the Claude Code version pin, the token moves, the hook hold and width rules, the T1 power question, the fourth and fifth attempts for q118 and gr3, the resume rules, and the G5 checker fix with its new blind reader round.
