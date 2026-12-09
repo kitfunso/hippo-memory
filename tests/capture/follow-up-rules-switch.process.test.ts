@@ -10,7 +10,7 @@ import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const RULE_SENTENCE =
-  "No: Clean build: `./mvnw clean package -DskipTests --batch-mode`, because the project's maintainers require it";
+  "Clean build: `./mvnw clean package -DskipTests --batch-mode`, because the project's maintainers require it";
 
 let dir: string;
 let cwd: string;

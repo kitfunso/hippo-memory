@@ -104,7 +104,7 @@ describe('capture keeps what a person says in reply', () => {
   it('a reply the rule patterns catch is a user rule too', async () => {
     await capture([user(REQUEST), done, user('No: Never commit directly to `main`. Please fix it.')]);
     expect(rows().map((e) => [e.content, e.pinned, e.tags.includes(USER_RULE_TAG)])).toEqual([
-      ['No: Never commit directly to `main`', true, true],
+      ['Never commit directly to `main`', true, true],
     ]);
   });
 

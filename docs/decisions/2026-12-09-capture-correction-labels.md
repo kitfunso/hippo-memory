@@ -1,0 +1,36 @@
+# A reply with a correction label pins; a rule that retires a code span supersedes the old one
+
+Date: 2026-12-09
+Status: accepted; amends `2026-11-04-capture-statements-stay-notes.md`
+Links: `docs/plans/2026-12-09-capture-correction-labels-plan.html`; `changelog.d/fix-capture-r4-corrections.md`; Z0 round 4 miss analysis (local, `Documents/z0-r4-miss-2026-12-09/`)
+
+## Context
+Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason>. Please fix it.` and `Yes, keep doing that: <rule>, because <reason>.`. Since #1165 such a reply with no rule word stays an unpinned note, and a rule that does pin keeps its `No:` label.
+
+## Evidence
+- Replay of the 512 round 4 teach sessions through 3.22.0 capture: 80 lessons pin, and 62 of those 80 keep the label. Routing a labelled reply through the reply gates as a rule pins 398. The run build pinned 440.
+- In the round 4 transcripts the agent read a kept "No: X" as "do not X".
+- Replay of 39 real sessions (the #1165 pick rule: newest, 12 to 400 typed turns, median turn under 220 characters): 0 replies open with the colon label. 3 open with "no," and all 3 are one-off orders, such as "no, do the critique properly like <file>".
+- Of 8 round 4 reversal pairs, 5 say "`X` is no longer the test command". Sonnet with hippo followed the old rule in 12 of 66 tasks, and hippo showed the old rule in 9 of those 12.
+- To repeat: `real-precision.mjs`, `capture-replay.mjs` (with `FIX_DIST`) and `reversal-store.mjs` in that folder.
+
+## Decision
+- A later reply sentence that opens with `No:` or `Yes, keep doing that:` takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. The comma form "no," stays a note.
+- Capture strips the two labels, as it strips `rule:`, for pattern rules and model picks.
+- A stated rule that says "`X` is no longer" supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says "not `X`" stays.
+
+## Alternatives considered
+- Pin every reply that opens with "No" or "no,": the real-session replay shows it brings back one-off orders, which #1165 removed.
+- Strip only at render time: the stored text and its duplicate key keep the label, and new rows still carry it.
+- Also retire on "instead of `X`": no round 4 pair uses it, and it can retire a rule that agrees, such as "Avoid `B`".
+- Model capture (`capture.followUpRules`): needs a key and is off by default.
+
+## Consequences
+- A person can teach a rule with no rule word by opening the reply with the label. Real sessions on one machine never used the label, so the gain shows where people or harnesses write corrections in that form.
+- Rows saved before this change keep their label; `hippo forget` removes them.
+- A retired rule leaves the session rule block with no capture output line; `hippo recall --include-superseded` shows it.
+- The gain in repeat mistakes is not measured. Only a new paid Z0 run measures it.
+
+## Reconsider when
+- A real-session replay shows labelled replies that are one-off orders.
+- Users write reversals in plain words more often than with code spans.
