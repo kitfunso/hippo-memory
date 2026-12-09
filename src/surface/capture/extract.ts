@@ -489,14 +489,10 @@ function followUpItem(sentence: string, category: string): ExtractedItem | null 
 
 const CORRECTION_LABEL = new RegExp(String.raw`^(?:${CORRECTIONS}):\s*`, 'i');
 
-// A label marks a correction, but "No: revert `x.ts`." is a one-off order; a reason or a limit makes it last.
+// A label marks a correction, but "No: only change `x.ts`." is a one-off order; a reason makes it last.
 function statesLabelledRule(sentence: string): boolean {
   const rest = sentence.replace(CORRECTION_LABEL, '');
-  return (
-    rest !== sentence &&
-    rest.split(/\s+/).length >= 4 &&
-    (/\bbecause\b/i.test(rest) || LIMIT_CUE.test(rest))
-  );
+  return rest !== sentence && rest.split(/\s+/).length >= 4 && /\bbecause\b/i.test(rest);
 }
 
 /** What a sentence holds; in a reply a preference that names code or limits a choice is a rule. A

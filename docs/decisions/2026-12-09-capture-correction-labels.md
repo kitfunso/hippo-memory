@@ -9,7 +9,7 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 
 ## Evidence
 - Replay of the 512 round 4 teach sessions through 3.22.0 capture: 80 lessons pin, and 62 of those 80 keep the label. Routing a labelled reply through the reply gates as a rule pins 398. The run build pinned 440.
-- This build pins 390 of 512. A code review showed that the label with the reply gates alone pins one-off orders such as "No: revert `src/net.ts`.", so a labelled sentence also needs a reason or a limit word. One lesson (8 cells) gives its reason in a later sentence and now stays a note.
+- This build pins 390 of 512. A code review showed that the label with the reply gates alone pins one-off orders such as "No: revert `src/net.ts`.", so a labelled sentence also needs a reason ("because"). A limit word as a second way in added 0 of the 390 cells and pinned orders such as "No: only change `fetchJson` in this file.". One lesson (8 cells) gives its reason in a later sentence and now stays a note.
 - Once the label was cut, the log-line check dropped one more lesson (9 cells): "Error wrapping: use `errors.Wrapf`..." matched `^\w*Error`. A real log line has a colon after the error word.
 - In the round 4 transcripts the agent read a kept "No: X" as "do not X".
 - Replay of 39 real sessions (the #1165 pick rule: newest, 12 to 400 typed turns, median turn under 220 characters): 0 replies open with the colon label. 3 open with "no," and all 3 are one-off orders, such as "no, do the critique properly like <file>".
@@ -17,7 +17,7 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 - To repeat: `real-precision.mjs`, `capture-replay.mjs` (with `FIX_DIST`) and `reversal-store.mjs` in that folder.
 
 ## Decision
-- A later reply sentence that opens with `No:` or `Yes, keep doing that:`, has 4 or more words and gives a reason ("because") or a limit word, takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. "No: revert `src/net.ts`." and the comma form "no," stay notes.
+- A later reply sentence that opens with `No:` or `Yes, keep doing that:`, has 4 or more words and gives a reason ("because"), takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. "No: revert `src/net.ts`.", "No: only change `fetchJson` in this file." and the comma form "no," stay notes.
 - Capture strips the two labels, as it strips `rule:`, for pattern rules and model picks.
 - A stated rule that says "`X` is no longer" supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
 - The log-line check needs a colon after an error word (`TypeError:`), so a rule that opens "Error wrapping:" is not read as pasted output.

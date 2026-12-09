@@ -48,7 +48,7 @@ export function isLiveUserRule(
 }
 
 const NEGATION =
-  String.raw`\b(?:not|never|avoid|stop|instead of|rather than|don't|do not)` +
+  String.raw`\b(?:not|never|avoid|stop|instead of|rather than|don['’]t|do not)` +
   String.raw`(?:\s+(?:use|using|run|running|call|calling))?\s+(?:the\s+)?(?:bare\s+)?`;
 
 /** A row that already says `span` is wrong agrees with the new rule, so it stays. */

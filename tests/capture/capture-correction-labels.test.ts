@@ -17,7 +17,10 @@ const REASON = 'the maintainers require it';
 describe('which labelled replies pin', () => {
   it.each([
     ['No: Use `pnpm`, because the lockfile is pnpm. Please fix it.', 'Use `pnpm`, because the lockfile is pnpm'],
-    ['Yes, keep doing that: run `make lint` before you commit.', 'run `make lint` before you commit'],
+    [
+      'Yes, keep doing that: run `make lint` before you commit, because CI runs it.',
+      'run `make lint` before you commit, because CI runs it',
+    ],
     [
       'Yes keep doing that: keep each test file under `tests/unit`, because the runner globs it.',
       'keep each test file under `tests/unit`, because the runner globs it',
@@ -36,6 +39,8 @@ describe('which labelled replies pin', () => {
     ['a short reply', [REQUEST, 'No: wrong file.'], 2],
     ['a one-off order', [REQUEST, 'No: revert `src/net.ts`.'], 2],
     ['a finding', [REQUEST, 'No: the bug is in `parse()`.'], 2],
+    ['an order with a limit word', [REQUEST, 'No: only change `fetchJson` in this file.'], 2],
+    ['a choice between two files', [REQUEST, 'No: edit `src/net.ts`, not `src/http.ts`.'], 2],
     ['a status line', [REQUEST, 'Yes, keep doing that: `pnpm test` passes now.'], 2],
     ['praise', [REQUEST, 'Yes, keep doing that: looks good.'], 2],
     ['a comma reply', [REQUEST, 'no, do the critique properly like the last one.'], 2],
@@ -54,6 +59,7 @@ describe('a rule that says `X` is no longer', () => {
     'Run the tests with `npx vitest run <file>`, not the bare `npm test -- <file>`',
     'Use `npx vitest run <file>` instead of `npm test -- <file>`',
     'Use `npx vitest run <file>`; never use `npm test -- <file>`',
+    'Use `npx vitest run <file>`; don’t use `npm test -- <file>`',
   ];
   const stored = (rule: string): string => `${rule}, because ${REASON}`;
   const done: SessionTurn = { role: 'assistant', text: 'Added the retry and its test.' };
