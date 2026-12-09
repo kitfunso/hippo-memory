@@ -76,8 +76,7 @@ interface SpanRow {
   scope: string | null;
 }
 
-/** Live pinned rows of the tenant and rule project whose text holds `span` in backticks; a substring
- * read, since listTextsHolding matches whole texts only. */
+// A substring read: listTextsHolding matches whole texts only.
 function rowsNamingSpan(
   db: DatabaseSyncLike,
   tenantId: string,
@@ -104,7 +103,6 @@ function rowsNamingSpan(
   }));
 }
 
-/** Supersedes the live user rules of `project` that a just-written rule says are no longer in use. */
 function retireReversedRules(
   db: DatabaseSyncLike,
   rule: MemoryEntry,

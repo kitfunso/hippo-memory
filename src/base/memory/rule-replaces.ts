@@ -21,7 +21,6 @@ export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boo
   );
 }
 
-/** A stored row as ruleRetires reads it. */
 export type RetireCandidate = Pick<
   MemoryEntry,
   'content' | 'pinned' | 'tags' | 'source' | 'originProject' | 'supersededBy' | 'scope'
@@ -29,7 +28,6 @@ export type RetireCandidate = Pick<
 
 const NO_LONGER = /`([^`\n]+)`\s+is no longer\b/gi;
 
-/** The code spans a stated rule says are no longer in use. */
 export function retiredSpans(content: string): string[] {
   return [...new Set([...content.matchAll(NO_LONGER)].map((m) => m[1]))];
 }
@@ -43,7 +41,6 @@ function rejectsSpan(content: string, span: string): boolean {
   return retiredSpans(content).includes(span) || bare.test(content);
 }
 
-/** A live user rule of `project`, as isUserRule reads one, that uses `span`. */
 export function ruleRetires(
   row: RetireCandidate,
   project: readonly string[],
