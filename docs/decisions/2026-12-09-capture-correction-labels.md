@@ -20,7 +20,7 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 - A later reply sentence that opens with `No:` or `Yes, keep doing that:`, has 4 or more words and gives a reason ("because"), takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. "No: revert `src/net.ts`.", "No: only change `fetchJson` in this file." and the comma form "no," stay notes.
 - Capture strips the two labels, as it strips `rule:`, for pattern rules and model picks.
 - A stated rule that says "`X` is no longer" plus a role word (the, a, our, used, needed, required, supported, allowed, valid, in use) supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
-- The log-line check needs a colon after an error word or its code (`TypeError:`, `Error TS2345:`), so a rule that opens "Error wrapping:" is not read as pasted output.
+- The log-line check needs a colon after an error word or its code (`TypeError:`, `Error CS0246:`), so a rule that opens "Error wrapping:" is not read as pasted output.
 
 ## Alternatives considered
 - Pin every reply that opens with "No" or "no,": the real-session replay shows it brings back one-off orders, which #1165 removed.

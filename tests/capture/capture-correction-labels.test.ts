@@ -47,7 +47,7 @@ describe('which labelled replies pin', () => {
     ['a comma reply with a limit', [REQUEST, 'no, not the round 4 run. we ran a benchmark at midnight.'], 2],
     ['a retry', [REQUEST, 'Nope, try again.'], 2],
     ['a pasted Node error', [REQUEST, 'No: Error [ERR_MODULE_NOT_FOUND]: no `x.js`, because the path is wrong.'], 2],
-    ['a pasted compiler error', [REQUEST, 'No: Error TS2345: `x` is not a `Y`, because the types differ.'], 2],
+    ['a pasted compiler error', [REQUEST, 'No: Error CS0246: no type `Foo` found, because a using is missing.'], 2],
   ])('does not pin %s', (_name, texts, userTexts) => {
     expect(extractFromTexts(texts, userTexts, 1).filter(isStatedRule)).toEqual([]);
   });
