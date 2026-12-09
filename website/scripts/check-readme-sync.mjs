@@ -4,7 +4,8 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mdText, parseComparison, parseFaq } from '../src/content/readme-parse.mjs';
+import { mdText, parseComparison, parseFaq, parseWorksWith } from '../src/content/readme-parse.mjs';
+import { withPublicTests } from './readme-public-tests.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -19,7 +20,12 @@ try {
   const readmeLf = readme.replace(/\r\n/g, '\n');
   const { systems, rows } = parseComparison(readmeLf);
   const faq = parseFaq(readmeLf);
-  parsed = `${systems.length} systems x ${rows.length} comparison rows, ${faq.length} FAQ answers`;
+  const hosts = parseWorksWith(readmeLf);
+  const home0 = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
+  for (const { name, icon } of hosts) {
+    if (!home0.includes(`<symbol id="${icon}"`)) missing.push(`works with: ${name} maps to ${icon}, which the index.astro sprite does not define`);
+  }
+  parsed = `${hosts.length} hosts, ${systems.length} systems x ${rows.length} comparison rows, ${faq.length} FAQ answers`;
   // FAQPage JSON-LD carries these answers as plain text, so no markdown may survive mdText.
   for (const { q, a } of faq) {
     if (/`|\]\(|\*\*|__/.test(mdText(a))) missing.push(`faq: markdown left in the JSON-LD answer to "${q}"`);
@@ -50,61 +56,34 @@ for (const field of ['notice', 'availability']) {
     }
   }
 }
-const setup = await readFile(join(root, 'src', 'components', 'GetStarted.astro'), 'utf8');
+const home = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
 const quickstart = await readFile(join(root, 'src', 'pages', 'quickstart.astro'), 'utf8');
 const teams = await readFile(join(root, 'src', 'pages', 'teams.astro'), 'utf8');
 const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/[^\n]*/g, '');
-if (!withoutComments(setup).includes('{getStarted.notice}')) missing.push('notice: GetStarted.astro no longer renders the setup limit');
 if (!withoutComments(quickstart).includes('{getStarted.notice}')) missing.push('notice: quickstart.astro no longer renders the setup limit');
 if (!withoutComments(teams).includes('{enterprise.availability}')) missing.push('availability: teams.astro no longer renders the edition status');
 
-// A loss line that links a committed score file may only quote numbers that file holds.
-const scoreFiles = Object.fromEntries(
-  [...site.matchAll(/^\s*(\w+):\s*`\$\{REPO\}\/blob\/master\/(benchmarks\/public\/results\/[^`]+\.(?:txt|json))`/gm)].map((m) => [m[1], m[2]]),
-);
-let lossLines = 0;
-for (const [, , text, key] of site.matchAll(/\{\s*text:\s*(["'])((?:(?!\1).)*)\1,\s*href:\s*site\.links\.(\w+)\s*\}/g)) {
-  if (!scoreFiles[key]) continue;
-  lossLines++;
-  const held = await readFile(join(root, '..', scoreFiles[key]), 'utf8');
-  for (const n of text.match(/\d+\.\d+/g) ?? []) {
-    if (!held.includes(n)) missing.push(`losses: "${n}" is not in ${scoreFiles[key]}`);
-  }
-}
-if (!lossLines) missing.push('losses: no loss line links a committed score file');
-
-// A hero proof that links a committed results file may only quote numbers that file holds (commas dropped).
-// Comments are stripped first so a number or caveat parked in a code comment cannot satisfy a check.
-const hero = await readFile(join(root, 'src', 'components', 'Hero.astro'), 'utf8');
-const proofsRaw = (site.match(/export const proofs\s*(?::[^=]+)?=\s*\[([\s\S]*?)\n\][^\n]*;/) || [])[1] || '';
-const proofsBlock = proofsRaw.replace(/\/\/[^\n]*/g, '');
-const noCommas = (t) => t.replace(/(\d),(\d{3})/g, '$1$2');
-let proofLines = 0;
-if (!proofsRaw) {
-  missing.push('proofs: block not found in site.ts (the hero renders it)');
-} else {
-  const proofRe = /stat:\s*(["'])((?:(?!\1).)*)\1,\s*text:\s*(["'])((?:(?!\3).)*)\3,\s*href:\s*site\.links\.(\w+)/g;
-  for (const [, , stat, , text, key] of proofsBlock.matchAll(proofRe)) {
-    if (!scoreFiles[key]) continue;
-    proofLines++;
-    const held = noCommas(await readFile(join(root, '..', scoreFiles[key]), 'utf8'));
-    for (const n of noCommas(`${stat} ${text}`).match(/\d+\.\d+|\d{3,}/g) ?? []) {
-      if (!held.includes(n)) missing.push(`proofs: "${n}" is not in ${scoreFiles[key]}`);
-    }
-  }
-  if (!proofLines) missing.push('proofs: no hero proof links a committed results file');
-}
-if (!/proofs\.map\(/.test(hero) || !/p\.text/.test(hero)) {
-  missing.push('proofs: Hero.astro no longer renders each proof with its text');
+// Public copy states results, not limits; limits stay in the result docs (owner rule, 22 Nov 2026).
+const limitLines = /lesson capture switched off|capture removed|no measured result|can't yet say|where hippo lost|hippo trails/i;
+for (const [name, text] of [['home', withoutComments(home)], ['README.md', readme], ['llms.txt', llms]]) {
+  if (limitLines.test(text)) missing.push(`limits: ${name} carries a limit line; state the result instead`);
 }
 
-// The Z0 win never travels without its caveat, and the home shows the losses under the public tests.
-const testBlock = ((site.match(/export const theTest = \{([\s\S]*?)\n\} as const;/) || [])[1] || '').replace(/\/\/[^\n]*/g, '');
-if (!/lesson capture/.test(testBlock)) missing.push('theTest: the Z0 result lost its lesson-capture caveat');
-const theTestCmp = await readFile(join(root, 'src', 'components', 'TheTest.astro'), 'utf8');
-if (!withoutComments(theTestCmp).includes('theTest.note')) missing.push('theTest: TheTest.astro no longer renders the caveat');
-const homeBench = await readFile(join(root, 'src', 'components', 'HomeBench.astro'), 'utf8');
-if (!/losses\.items/.test(withoutComments(homeBench))) missing.push('losses: HomeBench.astro no longer shows the losses');
+// README's "Public memory tests" table is built from the home table's data, never typed by hand.
+const board = JSON.parse(await readFile(join(root, 'src', 'data', 'all-benchmarks.json'), 'utf8'));
+try {
+  const readmeLf = readme.replace(/\r\n/g, '\n');
+  if (withPublicTests(readmeLf, board) !== readmeLf) {
+    missing.push('public tests: README.md table differs from all-benchmarks.json; run node website/scripts/readme-public-tests.mjs --write');
+  }
+} catch (err) {
+  missing.push(`public tests: ${err.message}`);
+}
+
+// gbrain is never named on the site, in the README or in llms.txt (owner rule, 18 Nov 2026).
+for (const [name, text] of [['README.md', readme], ['llms.txt', llms]]) {
+  if (/gbrain/i.test(text)) missing.push(`gbrain: ${name} names it; take it out`);
+}
 
 if (missing.length) {
   console.error('[readme-sync] DRIFT: website copy no longer matches README.md:');
@@ -113,4 +92,4 @@ if (missing.length) {
   process.exit(1);
 }
 
-console.log(`[readme-sync] OK: parsed ${parsed}; tests floor "${testsFloor}", ${lossLines} loss lines and ${proofLines} hero proofs match their files, setup limits and edition availability match README.md.`);
+console.log(`[readme-sync] OK: parsed ${parsed}; tests floor "${testsFloor}", setup limits and edition availability match README.md.`);

@@ -4,12 +4,14 @@ import {
   BadRequestError,
   ConflictError,
   memoryNotFoundText,
-  NotFoundError,
 } from '../../base/errors/api-errors.js';
-import type { ConnectorEvent, StoreHome } from '../../base/ports/store.js';
+import type { ConnectorArchive, ConnectorEvent, StoreHome } from '../../base/ports/store.js';
+import { StoreNotPortedError } from '../../base/util/store-blocked.js';
+import { assertCallerProject, classifyOriginProject } from '../../base/scope/project-identity.js';
 import {
   createSuccessor,
   generateId,
+  withoutCaptureTags,
   type Layer,
   type MemoryEntry,
 } from '../../base/memory/entry.js';
@@ -17,31 +19,48 @@ import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
 import { globalTargetOf } from '../infra.js';
 import { withDetached } from '../detached.js';
+import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import {
+  assertCopyRight,
   assertWriteRight,
-  canReadScope,
   isPersonalScope,
   isQuarantineScope,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
 
-/** Copies a local memory into the global store; the inner writeEntry emits 'remember' there, and
- * we add a 'promote' audit event so intent stays distinct. The copy keeps the entry's tenantId
- * on the global side. */
+/** `globalId` names the copy in the global store; on a shared store nothing is copied and it
+ * equals `sourceId`. */
 export interface PromoteResult {
   ok: true;
   sourceId: string;
   globalId: string;
+  /** Set on a shared store only: the row's origin project, null when it has none. */
+  originProject?: string | null;
 }
-export async function promote(ctx: ContextWith<'folderFiles'>, id: string): Promise<PromoteResult> {
+
+/** The caller's project, which a shared store needs to tell whose row it is. */
+export interface PromoteOptions {
+  readonly project?: { readonly name: string; readonly aliases?: readonly string[] };
+}
+
+/** Copies a local memory into the global store; the inner writeEntry emits 'remember' there, and
+ * we add a 'promote' audit event so intent stays distinct. The copy keeps the entry's tenantId
+ * on the global side. A shared store copies nothing: see promoteInPlace. */
+export async function promote(
+  ctx: ContextWith<never, 'folderFiles'>,
+  id: string,
+  opts: PromoteOptions = {},
+): Promise<PromoteResult> {
+  if (sharedStoreOf(ctx)) return promoteInPlace(ctx, id, opts.project);
+  const files = ctx.store.folderFiles;
+  if (files === undefined) throw new StoreNotPortedError(ctx.store.kind, 'folderFiles');
   // Another tenant's row and a row out of the caller's reach read alike, so the reply says nothing
   // of either.
   const [entry] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  if (!entry || !canReadScope(ctx.actor, entry.scope ?? null)) {
-    throw new NotFoundError(memoryNotFoundText(id));
-  }
+  assertCopyRight(scopeReaderOf(ctx.actor), entry, id, memoryNotFoundText(id));
   // A root's reach sets it for a store kept in a folder, so only a context built without a reach
   // lacks it.
   const target = globalTargetOf(ctx);
@@ -52,12 +71,7 @@ export async function promote(ctx: ContextWith<'folderFiles'>, id: string): Prom
 
   // The 'promote' row commits with the global copy, so no write follows the commit and a busy store
   // fails the whole promote.
-  const globalEntry = globalCopyOf(
-    await ctx.store.folderFiles.home(),
-    entry,
-    sharedStoreOf(ctx),
-    ctx.infra.clock(),
-  );
+  const globalEntry = globalCopyOf(await files.home(), entry);
   await target.store.promotion.writeCopy(globalEntry, {
     actor: ctx.actor.subject,
     sourceId: id,
@@ -71,23 +85,81 @@ export async function promote(ctx: ContextWith<'folderFiles'>, id: string): Prom
 }
 
 /** The copy of a local memory, with a new `g_` id so it cannot collide. A project store's NULL
- * row gets its folder back; a shared store's folder is no caller's project, so NULL stays and
- * the label names no path. */
-function globalCopyOf(
-  local: StoreHome,
-  entry: MemoryEntry,
-  shared: boolean,
-  now: Date,
-): MemoryEntry {
+ * row gets its folder back. */
+function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
   return {
     ...entry,
     id: generateId('g'),
-    source: shared ? `shared::${now.toISOString()}` : `promoted:${local.folder}`,
-    originProject: entry.originProject ?? (shared ? null : local.project.name),
+    source: `promoted:${local.folder}`,
+    originProject: entry.originProject ?? local.project.name,
   };
 }
 
+async function promoteInPlace(
+  ctx: Context,
+  id: string,
+  project: PromoteOptions['project'],
+): Promise<PromoteResult> {
+  if (!ctx.actor.hostAdmin) {
+    if (project === undefined) {
+      throw new BadRequestError("a shared store needs the caller's project");
+    }
+    assertCallerProject(project);
+  }
+  let row = await promotableRow(ctx, id, project);
+  if (ctx.projectWriteGate !== undefined) {
+    await admitOriginWrite(ctx, row.originProject);
+    const now = await promotableRow(ctx, id, project);
+    if ((now.originProject ?? null) !== (row.originProject ?? null)) {
+      throw new ConflictError(
+        `Refusing to promote ${id}: its project changed while the project write gate was asked; retry`,
+      );
+    }
+    row = now;
+  }
+  await ctx.store.appendAuditEvents([
+    {
+      tenantId: ctx.tenantId,
+      actor: ctx.actor.subject,
+      op: 'promote',
+      targetId: id,
+      metadata: { sourceId: id },
+    },
+  ]);
+  return { ok: true, sourceId: id, globalId: id, originProject: row.originProject ?? null };
+}
+
+async function promotableRow(
+  ctx: Context,
+  id: string,
+  project: PromoteOptions['project'],
+): Promise<MemoryEntry> {
+  const [entry] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  const ref =
+    project === undefined
+      ? undefined
+      : { name: project.name, legacyName: project.name, aliases: [...(project.aliases ?? [])] };
+  const admitted =
+    ctx.actor.hostAdmin === true ||
+    (entry !== undefined &&
+      ref !== undefined &&
+      classifyOriginProject(entry.originProject, ref) !== 'cross-project');
+  const row = admitted ? entry : undefined;
+  assertCopyRight(scopeReaderOf(ctx.actor), row, id, memoryNotFoundText(id));
+  assertPromotable(id, row);
+  return row;
+}
+
 function assertPromotable(id: string, entry: MemoryEntry): void {
+  // The copy of a superseded row is born superseded and recall drops it.
+  if (isSuperseded(entry)) {
+    const by = entry.supersededBy;
+    throw new ConflictError(
+      by === ''
+        ? `Refusing to promote ${id}: it is already superseded.`
+        : `Refusing to promote ${id}: it is superseded by ${by}; promote that one instead.`,
+    );
+  }
   // Same quarantine veto as shareMemory; a promoted copy would have no quarantine record to review.
   if (isQuarantineScope(entry.scope)) {
     throw new BadRequestError(
@@ -118,6 +190,8 @@ export interface SupersedeResult {
   ok: true;
   oldId: string;
   newId: string;
+  /** Set when the successor was held for review: the old row is superseded, and the new one waits in the queue. */
+  quarantined?: { reason: string };
 }
 /** What the successor takes instead of the old row's value. Never set from a request body: the
  * CLI fills it from its flags. */
@@ -132,29 +206,61 @@ export async function supersede(
   newContent: string,
   overrides: SupersedeOverrides = {},
 ): Promise<SupersedeResult> {
-  const store = ctx.store;
-  const entryWrites = store.entryWrites;
-  const [old] = await store.entriesByIds([oldId], ctx.tenantId);
-  const successor = createSuccessor(
-    assertSupersedable(ctx, oldId, old ?? null),
+  const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
+  const old = admitted ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
+  const target = assertSupersedable(ctx, oldId, old ?? null);
+  return supersedeScreened(ctx, target, newContent, overrides);
+}
+
+/** The successor runs the same screen as remember: a member's flagged text in a shared scope is held where the
+ * store reviews and holds a supersede (`supersedeHeld`), else tagged. Secret vetting is not done here. */
+async function supersedeScreened(
+  ctx: ContextWith<never, ReviewGroup>,
+  target: MemoryEntry,
+  newContent: string,
+  overrides: SupersedeOverrides,
+): Promise<SupersedeResult> {
+  const reviewer = reviewerOf(ctx);
+  const tags = withoutCaptureTags(overrides.tags ?? target.tags);
+  const verdict = screenWrite(ctx.actor, {
+    // The successor keeps the old row's lead-in, and recall shows it above the new content.
+    text: { content: newContent, leadIn: target.leadIn },
+    tags,
+    scope: target.scope ?? null,
+    untrusted: false,
+    holds: reviewer?.supersedeHeld !== undefined,
+  });
+  const next = createSuccessor(
+    target,
     newContent,
     {
       tenantId: ctx.tenantId,
       baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
       layer: overrides.layer,
-      tags: overrides.tags,
+      tags: markedTags(tags, verdict.marks),
       pinned: overrides.pinned,
     },
     ctx.infra.clock(),
   );
-  await entryWrites.supersede({
+  const successor = { ...next, scope: verdict.scope };
+  const write = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     ...scopeReaderOf(ctx.actor),
-    oldId,
+    oldId: target.id,
     successor,
-  });
-  return { ok: true, oldId, newId: successor.id };
+  };
+  if (reviewer?.supersedeHeld && verdict.quarantine) {
+    await reviewer.supersedeHeld({ ...write, quarantine: verdict.quarantine });
+    return {
+      ok: true,
+      oldId: target.id,
+      newId: successor.id,
+      quarantined: { reason: verdict.quarantine.reason },
+    };
+  }
+  await ctx.store.entryWrites.supersede(write);
+  return { ok: true, oldId: target.id, newId: successor.id };
 }
 
 /** The tenant-scoped row to supersede; another tenant's id, or a row out of reach, reads as not
@@ -197,23 +303,21 @@ export async function rawArchive(
   id: string,
   reason: string,
 ): Promise<ArchiveRawResult> {
+  await admitRowWrite(ctx, id);
   return {
     ok: true,
     archivedAt: await ctx.store.entryWrites.archiveRaw(archiveOf(ctx, id, reason)),
   };
 }
 
-/** rawArchive for a connector's delete: the store logs `event` in the archive's own transaction,
- * so a redelivery finds it logged. */
 export async function rawArchiveForEvent(
   ctx: ContextWith<'connectorWrites'>,
   id: string,
   reason: string,
   event: ConnectorEvent,
+  archive: (a: ConnectorArchive) => Promise<string> = (a) =>
+    ctx.store.connectorWrites.archiveConnectorEntry(a),
 ): Promise<ArchiveRawResult> {
-  const archivedAt = await ctx.store.connectorWrites.archiveConnectorEntry({
-    ...archiveOf(ctx, id, reason),
-    event,
-  });
+  const archivedAt = await archive({ ...archiveOf(ctx, id, reason), event });
   return { ok: true, archivedAt };
 }

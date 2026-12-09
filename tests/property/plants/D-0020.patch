@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/set-aside.ts b/src/store/sqlite/entries/set-aside.ts
+index 0106859ac..63ff0ec4f 100644
+--- a/src/store/sqlite/entries/set-aside.ts
++++ b/src/store/sqlite/entries/set-aside.ts
+@@ -37,7 +37,7 @@ export function setAsideRow(
+       },
+     ]);
+   // Deleting a row an object links to nulls the link, which no restore repairs.
+-  if (row.pinned || memoriesBackingAmong(db, [row.id]).has(row.id)) {
++  if (row.pinned) {
+     setEntryTagsInTx(db, untagged);
+     audit({ why, untagged: true });
+     return { kind: 'untagged', entry: untagged };

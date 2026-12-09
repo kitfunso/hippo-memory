@@ -199,13 +199,6 @@ function listEntitiesByMemoryId(
   return out;
 }
 
-/** Run `fn` in ONE read transaction (a single WAL snapshot) so every `load*` read via `txDb`
- * sees a consistent view even if a rebuild commits concurrently (it clears and reinserts
- * entities, so separate reads could mix old entity ids with new relation ids). */
-function withGraphReadSnapshot<T>(db: DatabaseSyncLike, fn: (txDb: DatabaseSyncLike) => T): T {
-  return withReadSnapshot(db, () => fn(db));
-}
-
 type CanRead = (scope: string | null) => boolean;
 
 interface GraphViewSpec {
@@ -220,9 +213,9 @@ interface GraphSource {
   readonly tenantId: string;
 }
 
-/** The items whose source memory `canRead` admits: a NULL memoryId has no scope to hide, and a
- * missing memory fails closed. */
-function readableOnly<T extends { memoryId: string | null }>(
+/** The items whose source memory `canRead` admits; a row with no memory shows only through its source
+ * object, and a missing memory fails closed. */
+function readableOnly<T extends { memoryId: string | null; sourceObjectId?: number }>(
   db: DatabaseSyncLike,
   tenantId: string,
   items: T[],
@@ -238,7 +231,9 @@ function readableOnly<T extends { memoryId: string | null }>(
     ).all(tenantId, JSON.stringify(slice)) as Array<{ id: string; scope: string | null }>;
     for (const r of rows) if (canRead(r.scope)) readable.add(r.id);
   }
-  return items.filter((i) => i.memoryId === null || readable.has(i.memoryId));
+  return items.filter((i) =>
+    i.memoryId === null ? i.sourceObjectId !== undefined : readable.has(i.memoryId),
+  );
 }
 
 function wholeGraphRows({ db, tenantId }: GraphSource, limit: number): GraphRows {
@@ -308,8 +303,8 @@ function viewRows(
   tenantId: string,
   { entity, limit, reader }: GraphViewQuery,
 ): GraphRows {
-  return withGraphReadSnapshot(db, (snapshot) =>
-    graphViewRows(snapshot, tenantId, {
+  return withReadSnapshot(db, () =>
+    graphViewRows(db, tenantId, {
       entity,
       limit,
       canRead: reader && ((scope) => scope === null || canReadScope(reader, scope)),

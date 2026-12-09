@@ -5,9 +5,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFileAtomic } from '../../src/host/atomic-write.js';
+import { nameWithSuffix, tempNameFor } from '../../src/host/temp-name.js';
+import { errorCode } from '../../src/base/util/log.js';
+import { escapeRegex } from '../../src/base/util/escape.js';
 
 const WINDOWS = process.platform === 'win32';
 const NEW_TEXT = 'new content';
+
+const tempOf = (target: string): RegExp => new RegExp(String.raw`^${escapeRegex(target)}(\.\d+){3}\.tmp$`);
 
 let dir: string;
 let file: string;
@@ -49,6 +54,32 @@ function captureLog(): () => string[] {
   return () => stderr.mock.calls.map((call) => String(call[0]).replace(/ ts=\S+.*$/s, ''));
 }
 
+describe('tempNameFor', () => {
+  it('keeps the folder part of the target as given, so a dot-dot after a symlink is not folded away', () => {
+    const target = `${dir}${path.sep}linked${path.sep}..${path.sep}settings.json`;
+    expect(tempNameFor(target).startsWith(`${target}.`)).toBe(true);
+  });
+
+  it('keeps the name within 255 bytes for a long target and keeps its ending', () => {
+    const target = path.join(dir, `${'a'.repeat(250)}.cursor.json`);
+    const name = path.basename(tempNameFor(target));
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+    expect(name).toMatch(/\.cursor\.json(\.\d+){3}\.tmp$/);
+  });
+
+  it('throws a clear error, instead of looping, for a suffix that leaves no room for the hash', () => {
+    const target = path.join(dir, 'a'.repeat(250));
+    expect(() => nameWithSuffix(target, `.${'x'.repeat(248)}`)).toThrow(/leaves no room/);
+  });
+
+  it('counts the 255-byte bound in bytes, so a name of multibyte characters stays within it', () => {
+    const target = path.join(dir, `${'\u00e9'.repeat(125)}.json`);
+    const name = path.basename(tempNameFor(target));
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+    expect(name).toMatch(/\.json(\.\d+){3}\.tmp$/);
+  });
+});
+
 describe('writeFileAtomic through the rename path', () => {
   it('flushes the whole temp file before the rename, then the folder where the platform can', () => {
     const steps = recordSteps();
@@ -58,7 +89,7 @@ describe('writeFileAtomic through the rename path', () => {
 
     const expected: Step[] = [
       { op: 'flush file', bytes: Buffer.byteLength(NEW_TEXT) },
-      { op: 'rename', from: `${file}.${process.pid}.tmp`, to: file },
+      { op: 'rename', from: expect.stringMatching(tempOf(file)), to: file },
     ];
     if (!WINDOWS) expected.push({ op: 'flush folder' });
     expect(steps).toEqual(expected);
@@ -75,7 +106,7 @@ describe('writeFileAtomic through the rename path', () => {
 
     expect(steps.slice(0, 2)).toEqual([
       { op: 'flush file', bytes: Buffer.byteLength(NEW_TEXT) },
-      { op: 'rename', from: `${created}.${process.pid}.tmp`, to: created },
+      { op: 'rename', from: expect.stringMatching(tempOf(created)), to: created },
     ]);
     expect(fs.readFileSync(created, 'utf8')).toBe(NEW_TEXT);
   });
@@ -127,6 +158,69 @@ describe('writeFileAtomic when the platform refuses the rename', () => {
     expect(logged()).toEqual([
       `[hippo] warn: ${file} could not be replaced by a rename (EXDEV), so it is written in place: not atomic, a crash mid-write can leave it truncated`,
     ]);
+  });
+});
+
+describe('writeFileAtomic when the in-place write fails too', () => {
+  /** Refuses the rename, so the write falls back to in place, then fails that write with `error`. */
+  function failInPlace(error: Error): void {
+    const write = fs.writeFileSync.bind(fs);
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      throw Object.assign(new Error('EXDEV: cross-device link not permitted, rename'), { code: 'EXDEV' });
+    });
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((dest, data, options) => {
+      if (dest === file) throw error;
+      write(dest, data, options);
+    });
+    syncBuiltinESMExports();
+    captureLog();
+  }
+
+  it('throws an error that keeps the code, errno and syscall of the one it wraps', () => {
+    const cause = Object.assign(new Error('EBUSY: resource busy or locked, open'), {
+      code: 'EBUSY',
+      errno: -4082,
+      syscall: 'open',
+    });
+    failInPlace(cause);
+
+    expect(() => writeFileAtomic(file, NEW_TEXT)).toThrow(
+      expect.objectContaining({ code: 'EBUSY', errno: -4082, syscall: 'open', cause }),
+    );
+  });
+
+  it('adds no code when the error it wraps has none, so errorCode still reads no errno', () => {
+    failInPlace(new Error('the disk went away'));
+    let thrown: unknown;
+    try {
+      writeFileAtomic(file, NEW_TEXT);
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(errorCode(thrown)).toBe('');
+  });
+});
+
+describe.skipIf(WINDOWS || process.getuid?.() === 0)('writeFileAtomic over a read-only file', () => {
+  beforeEach(() => {
+    fs.chmodSync(file, 0o444);
+  });
+
+  it('refuses it, as the in-place write did, and leaves it as it was', () => {
+    expect(() => writeFileAtomic(file, NEW_TEXT, { inPlace: false })).toThrow(/EACCES/);
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('old');
+    expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+  });
+
+  it('replaces it by rename when asked, keeps its mode and leaves no temp file', () => {
+    writeFileAtomic(file, NEW_TEXT, { inPlace: false, replaceReadOnly: true });
+
+    expect(fs.readFileSync(file, 'utf8')).toBe(NEW_TEXT);
+    expect((fs.statSync(file).mode & 0o777).toString(8)).toBe('444');
+    expect(fs.readdirSync(dir)).toEqual(['settings.json']);
   });
 });
 

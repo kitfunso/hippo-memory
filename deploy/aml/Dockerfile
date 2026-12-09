@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # AML (agentmemoryleaderboard.ai) evaluation deployment for hippo-memory.
 #
 # Runs hippo's own HTTP server with bearer auth required. The store lives on a
@@ -10,23 +11,29 @@
 # as installed, with no external embedding API, and is reproducible by anyone
 # from this Dockerfile alone.
 
-FROM node:22-slim AS build
+FROM node:22-slim AS manifest
 WORKDIR /app
 COPY package.json package-lock.json ./
-# --ignore-scripts: no dependency install script runs in the build.
-RUN npm ci --ignore-scripts
-COPY . .
-RUN npm run build:all
+RUN node -e "const fs = require('fs'); for (const f of ['package.json', 'package-lock.json']) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.version = '0.0.0'; delete j.scripts; if (j.packages && j.packages['']) j.packages[''].version = '0.0.0'; fs.writeFileSync(f, JSON.stringify(j)); }"
+
+FROM node:22-slim AS build
+WORKDIR /app
+COPY --from=manifest /app/package.json /app/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --ignore-scripts
+COPY tsconfig.json tsconfig.extensions.json ./
+COPY extensions/openclaw-plugin ./extensions/openclaw-plugin
+COPY src ./src
+RUN npx tsc && npx tsc -p tsconfig.extensions.json
 
 FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=build /app/package.json /app/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts
+COPY --from=manifest /app/package.json /app/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --omit=dev --ignore-scripts
+COPY --chmod=755 deploy/aml/entrypoint.sh /entrypoint.sh
+COPY bin ./bin
+COPY package.json package-lock.json ./
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/bin ./bin
-COPY deploy/aml/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
 
 # /data is the Fly volume mount; the hippo store root is /data/.hippo.
 WORKDIR /data

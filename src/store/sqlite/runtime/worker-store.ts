@@ -2,6 +2,7 @@
 // thread, and the server thread's own part of the store refuses to open hippo.db.
 import { existsSync } from 'node:fs';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
+import { requestExpiry } from '../../../base/errors/http-errors.js';
 import { currentRequestId, type RequestLimits } from '../../../base/util/request-scope.js';
 import type {
   HippoStore,
@@ -14,7 +15,8 @@ import type {
 import { createSqliteExecutor, type ExecutorOptions, type SqliteExecutor } from './executor.js';
 import { sqliteStore, sqliteStoreOn } from '../store.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
-import type { StoreRuntime } from '../../../db/store-runtime.js';
+import type { Ledger } from '../../../base/ports/store/ledger.js';
+import { StoreRuntime } from '../../../db/store-runtime.js';
 import { type VectorPack, vectorViewsOf } from './vector-pack.js';
 import {
   type OpPlaces,
@@ -25,6 +27,8 @@ import {
 } from './worker-ops.js';
 import { asHippoDb } from './hippo-db-stores.js';
 import { handlesOf } from './handles.js';
+import type { SqliteStoreOptions } from './grant.js';
+import { realpathOfNearest } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
 interface Sender {
@@ -68,8 +72,12 @@ function send<T>(
     deadlineAt: deadline?.at,
     signal,
   });
-  // The request's own timer then waits for this call's answer, which names what became of a write.
-  return deadline ? deadline.track(call) : call;
+  if (deadline === undefined) return call;
+  return deadline.track(
+    call.catch(<E>(err: E) => {
+      throw requestExpiry(limits, err) ?? err;
+    }),
+  );
 }
 
 function workerCall(sender: Sender, op: string, mode: OpRoute): Function {
@@ -109,6 +117,24 @@ function storedOnWorkers(sender: Sender): VectorReads['stored'] {
   return stored;
 }
 
+function pilotArmOnWorkers(sender: Sender): Ledger['pilotArm'] {
+  const booking = WORKER_OPS.ledger.pilotArm;
+  const pilotArm: Ledger['pilotArm'] = (tenantId, sessionId, rateBp, opts) =>
+    send(
+      sender,
+      'ledger.pilotArm',
+      [tenantId, sessionId, rateBp, opts],
+      opts.write ? booking : 'read',
+    );
+  const rebind: Rebindable[typeof REBIND] = (limits) => pilotArmOnWorkers({ ...sender, limits });
+  Object.defineProperty(pilotArm, REBIND, { value: rebind });
+  return pilotArm;
+}
+
+function withPilotArm<G extends Pick<StoreGroups, 'ledger'>>(sender: Sender, groups: G): G {
+  return { ...groups, ledger: { ...groups.ledger, pilotArm: pilotArmOnWorkers(sender) } };
+}
+
 function vectorGroups(sender: Sender, inProcess: VectorReads): Pick<StoreGroups, 'vectors'> {
   return {
     vectors: {
@@ -121,11 +147,13 @@ function vectorGroups(sender: Sender, inProcess: VectorReads): Pick<StoreGroups,
 // A probe must not create the store, and a worker's first job sets it up, so a root with no
 // hippo.db is ready before any thread starts.
 function probing(hippoRoot: string, served: Readiness): Readiness {
-  return {
-    ping: async () => {
-      if (existsSync(getHippoDbPath(hippoRoot))) await served.ping();
-    },
+  const ping = async (): Promise<void> => {
+    if (existsSync(getHippoDbPath(hippoRoot))) await served.ping();
   };
+  const rebind: Rebindable[typeof REBIND] = (limits) =>
+    probing(hippoRoot, { ping: rebound(served.ping, limits) }).ping;
+  Object.defineProperty(ping, REBIND, { value: rebind });
+  return { ping };
 }
 
 /** The groups with a body of their own below: base sits on the store itself, vectors rebuild a
@@ -155,6 +183,7 @@ function plainGroups(sender: Sender, inProcess: StoreGroups): Pick<StoreGroups, 
  * under. */
 export interface WorkerStoreOptions extends StoreRules {
   readonly runtime?: StoreRuntime | undefined;
+  readonly globalRoot: string;
 }
 
 /** `sqliteStore` with every method the op table places on a worker answered from one; close()
@@ -162,8 +191,8 @@ export interface WorkerStoreOptions extends StoreRules {
  * the store's own, with the server's lock wait; `opts` must hold the rules it was built with. */
 export function workerSqliteStore(
   hippoRoot: string,
-  executor: SqliteExecutor = createSqliteExecutor(hippoRoot),
-  { runtime, ...rules }: WorkerStoreOptions = {},
+  executor: SqliteExecutor,
+  { runtime, ...rules }: WorkerStoreOptions,
 ): HippoStore & StoreGroups {
   // A method the op table missed would run here, on the server thread, where every open of this
   // part refuses.
@@ -173,7 +202,7 @@ export function workerSqliteStore(
     ...inProcess,
     ...onWorkers<WorkerBase>(sender, 'base', WORKER_OPS.base, inProcess),
     ...vectorGroups(sender, inProcess.vectors),
-    ...plainGroups(sender, inProcess),
+    ...withPilotArm(sender, plainGroups(sender, inProcess)),
     readiness: probing(
       hippoRoot,
       onWorkers(sender, 'readiness', WORKER_OPS.readiness, inProcess.readiness),
@@ -193,6 +222,12 @@ function isPlainObject<V>(value: V): value is V & object {
   return value instanceof Object && Object.getPrototypeOf(value) === Object.prototype;
 }
 
+function reboundGroup<V>(value: V, limits: RequestLimits): V {
+  if (!isPlainObject(value)) return rebound(value, limits);
+  // SAFETY: a group keeps its keys, each method rebound to the same signature.
+  return Object.fromEntries(Object.entries(value).map(([k, m]) => [k, rebound(m, limits)])) as V;
+}
+
 /** `store` with each worker call, its groups' too, bound to one request's `limits`; any other
  * member stays as it is, so a store a caller patched keeps its patches. */
 export function storeForRequest<S extends HippoStore>(store: S, limits: RequestLimits): S {
@@ -200,52 +235,98 @@ export function storeForRequest<S extends HippoStore>(store: S, limits: RequestL
   const bound: Partial<S> = { ...store };
   // SAFETY: Object.keys lists the store's own string keys, which are keys of S.
   for (const key of Object.keys(store) as (keyof S)[]) {
-    const value = store[key];
-    const group = isPlainObject(value)
-      ? Object.fromEntries(Object.entries(value).map(([k, m]) => [k, rebound(m, limits)]))
-      : undefined;
-    // SAFETY: a group keeps its keys, each method rebound to the same signature.
-    bound[key] = (group ?? rebound(value, limits)) as S[keyof S];
+    bound[key] = reboundGroup(store[key], limits);
   }
   // SAFETY: every own string key of `store` was copied above; its marks are non-enumerable, so
   // markOffLoop sets the off-loop mark again.
   return markOffLoop(bound as S);
 }
 
-/** The operator's global stores a server opens beside its own, closed with it. */
-interface GlobalStores {
+export function ledgerForRequest(store: HippoStore & StoreGroups, limits: RequestLimits): Ledger {
+  return runsOffLoop(store) ? reboundGroup(store.ledger, limits) : store.ledger;
+}
+
+const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
+
+export interface GlobalStores {
   readonly open: (root: string) => HippoStore & StoreGroups;
   readonly close: () => Promise<void>;
+}
+
+export interface WriterStores extends GlobalStores {
+  readonly setUp: (root: string) => Promise<void>;
+}
+
+interface WorkerPoolStore {
+  readonly store: HippoStore & StoreGroups;
+  readonly executor: SqliteExecutor;
+}
+
+async function setUpOnWorker(dir: string, executorOpts: ExecutorOptions): Promise<void> {
+  const executor = createSqliteExecutor(dir, executorOpts);
+  try {
+    await executor.setUp();
+  } finally {
+    await executor.close();
+  }
+}
+
+function inProcessStores(executorOpts: ExecutorOptions, rules: SqliteStoreOptions): WriterStores {
+  const setUps = new Map<string, Promise<void>>();
+  return {
+    open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
+    setUp(root) {
+      const dir = realpathOfNearest(root);
+      const known = setUps.get(dir);
+      if (known !== undefined) return known;
+      const running = setUpOnWorker(dir, executorOpts);
+      setUps.set(dir, running);
+      running.catch(() => setUps.delete(dir));
+      return running;
+    },
+    close: async () => {
+      await Promise.allSettled(setUps.values());
+    },
+  };
 }
 
 /** On threads of their own when `served` answers from workers; each is built at first use, since
  * the global store can appear while the server runs. Beside any other store, a global one opens
  * on the server thread at the server's wait. */
-export function globalStoresFor(
-  served: HippoStore,
-  executorOpts: ExecutorOptions = {},
-): GlobalStores {
-  const { runtime, strength, lossAversionRatio, fakeNowMs } = executorOpts;
-  const rules = { runtime, strength, lossAversionRatio, fakeNowMs };
-  if (!runsOffLoop(served)) {
-    return {
-      open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
-      close: async () => {},
-    };
-  }
-  const opened = new Map<string, HippoStore & StoreGroups>();
+export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOptions): WriterStores {
+  const { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
+  const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot };
+  if (!runsOffLoop(served)) return inProcessStores(executorOpts, rules);
+  const opened = new Map<string, WorkerPoolStore>();
+  const poolAt = (root: string): WorkerPoolStore => {
+    const dir = realpathOfNearest(root);
+    const known = opened.get(dir);
+    if (known !== undefined) return known;
+    const idleStopMs = executorOpts.idleStopMs ?? VISITED_POOL_IDLE_STOP_MS;
+    const executor = createSqliteExecutor(dir, { ...executorOpts, idleStopMs });
+    const made = { store: workerSqliteStore(dir, executor, rules), executor };
+    opened.set(dir, made);
+    return made;
+  };
   return {
-    open(root) {
-      const known = opened.get(root);
-      if (known !== undefined) return known;
-      const made = workerSqliteStore(root, createSqliteExecutor(root, executorOpts), rules);
-      opened.set(root, made);
-      return made;
-    },
+    open: (root) => poolAt(root).store,
+    setUp: (root) => poolAt(root).executor.setUp(),
     async close() {
       const closing = [...opened.values()];
       opened.clear();
-      await Promise.all(closing.map((store) => store.close()));
+      await Promise.all(closing.map(({ store }) => store.close()));
     },
+  };
+}
+
+export function readerStoresFor(served: HippoStore, executorOpts: ExecutorOptions): GlobalStores {
+  if (runsOffLoop(served)) return globalStoresFor(served, { ...executorOpts, readOnly: true });
+  const runtime = new StoreRuntime({ readOnly: true, sealed: executorOpts.sealed });
+  const { strength, lossAversionRatio, fakeNowMs, globalRoot } = executorOpts;
+  const busyWaitMs = SERVER_DB_WAIT_MS;
+  const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot, busyWaitMs };
+  return {
+    open: (root) => sqliteStore(root, rules),
+    close: async () => runtime.closeNow(),
   };
 }

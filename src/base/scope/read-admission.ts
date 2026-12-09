@@ -1,9 +1,9 @@
 // Which rows an ambient load and a summary drill-down admit, as plain data: a store on a worker
 // thread applies the same rule the caller would, since a function cannot cross a thread.
-import { COMPACTION_MEMORY_TAG, isCapturedNote, type MemoryEntry } from '../memory/entry.js';
+import { COMPACTION_MEMORY_TAG, isRecallOnly, type MemoryEntry } from '../memory/entry.js';
 import { isWorthSurfacing } from '../memory/memory-quality.js';
 import { classifyOriginProject, projectNames, type ProjectRef } from './project-identity.js';
-import { passesScopeFilterForRecall } from './recall-scope.js';
+import { passesScopeFilterForRecall, scopeGranted } from './recall-scope.js';
 import { isSessionDigestRow } from '../session/session-digest-row.js';
 import { detectSecret } from '../util/secret-detect.js';
 import { isSuperseded } from '../memory/liveness.js';
@@ -35,11 +35,13 @@ export interface AmbientAdmission {
  */
 export type AmbientRefusalReason = 'admission' | 'quality';
 
-/** The rows a summary drill-down reads: recall's scope rule, and with `project` set, no row of
- * another project. */
+/** The rows a summary drill-down reads: recall's scope rule plus an exact grant, and with `project`
+ * set, no row of another project. */
 export interface DescendantAdmission {
   /** The reader's personal scope, which the default deny admits. */
   readonly ownScope?: string;
+  /** Restricted scopes the reader holds a grant on; a personal scope never opens by grant. */
+  readonly grants?: readonly string[];
   readonly project?: ProjectRef;
 }
 
@@ -52,16 +54,18 @@ export function ambientSecretAdmit(e: MemoryEntry, currentProject: ProjectRef): 
   return projectNames(currentProject).includes(origin);
 }
 
-/** The ambient envelope contextGet's pools and the two-store search share: handoff digest,
- * secret, scope, origin. */
-export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
-  if (
+export function isHandoffDigest(e: MemoryEntry, a: AmbientAdmission): boolean {
+  return (
     a.handoffSessionId !== undefined &&
     e.sourceSessionId === a.handoffSessionId &&
     isSessionDigestRow(e)
-  ) {
-    return false;
-  }
+  );
+}
+
+/** The ambient envelope contextGet's pools and the two-store search share: handoff digest,
+ * secret, scope, origin. */
+export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
+  if (isHandoffDigest(e, a)) return false;
   if (!ambientSecretAdmit(e, a.currentProject)) return false;
   if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope)) return false;
   if (a.includeCrossProject) return true;
@@ -81,15 +85,16 @@ export function ambientAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
 /** Why an ambient load leaves `e` out, or null when it keeps it. */
 export function ambientRefusal(e: MemoryEntry, a: AmbientAdmission): AmbientRefusalReason | null {
   if (!ambientAdmits(e, a)) return 'admission';
-  return e.pinned || (isWorthSurfacing(e) && !isCapturedNote(e)) ? null : 'quality';
+  return e.pinned || (isWorthSurfacing(e) && !isRecallOnly(e)) ? null : 'quality';
 }
 
 export function descendantAdmits(
   row: Pick<MemoryEntry, 'scope' | 'originProject'>,
   a: DescendantAdmission,
 ): boolean {
+  const scope = row.scope ?? null;
   return (
-    passesScopeFilterForRecall(row.scope ?? null, undefined, a.ownScope) &&
+    (scopeGranted(a.grants, scope) || passesScopeFilterForRecall(scope, undefined, a.ownScope)) &&
     (!a.project || classifyOriginProject(row.originProject, a.project) !== 'cross-project')
   );
 }

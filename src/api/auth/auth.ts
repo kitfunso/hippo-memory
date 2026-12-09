@@ -1,7 +1,6 @@
-// API key management: create, list, revoke, and grant or ungrant restricted scopes.
-
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../base/errors/api-errors.js';
-import { isRestrictedScope } from '../../base/scope/recall-scope.js';
+import { assertGrantableScope } from '../../base/scope/recall-scope.js';
+import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
 import { DEFAULT_KEY_TTL_DAYS, mintApiKey } from '../../base/scope/api-key.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
 import type { KeyMint, SelfKeyMint, RequiredStore } from '../../base/ports/store.js';
@@ -15,6 +14,7 @@ import type {
   ListApiKeysOptions,
   NewApiKey,
 } from '../../base/ports/store/keys.js';
+import { MAX_TTL_DAYS } from '../../base/util/limits.js';
 
 const API_KEY_SUBJECT = 'api_key:';
 
@@ -88,8 +88,7 @@ function newKey<F extends KeyFields>(ctx: Context, fields: F): MintedKeyRow<F> {
 
 export { DEFAULT_KEY_TTL_DAYS };
 
-// The ceiling keeps toISOString in range.
-export const MAX_TTL_DAYS = 3650;
+export { MAX_TTL_DAYS };
 
 /** A 400, not a RangeError, since the caller of the mint chose these. */
 function mintExpiry({ ttlDays, noExpiry }: AuthCreateOptions, now: Date): string | null {
@@ -104,13 +103,17 @@ function mintExpiry({ ttlDays, noExpiry }: AuthCreateOptions, now: Date): string
   return new Date(now.getTime() + days * DAY_MS).toISOString();
 }
 
-function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMint> {
+export function assertKeyMinter(ctx: Context, opts: AuthCreateOptions): void {
   if (ctx.actor.role !== 'admin') {
     throw new ForbiddenError('Only an admin key can create API keys');
   }
   if (ctx.actor.viaAuthResolver && opts.role === 'admin') {
     throw new ForbiddenError('A key minted through the auth resolver can only be a member key');
   }
+}
+
+export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMint> {
+  assertKeyMinter(ctx, opts);
   const role = opts.role ?? 'member';
   const label = opts.label ?? null;
   const expiresAt = mintExpiry(opts, ctx.infra.clock());
@@ -123,7 +126,7 @@ function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan<KeyMin
   };
 }
 
-function createResult({ key }: KeyMint, plaintext: string): AuthCreateResult {
+export function createResult({ key }: KeyMint, plaintext: string): AuthCreateResult {
   return {
     keyId: key.keyId,
     plaintext,
@@ -161,7 +164,7 @@ function assertSelfMintOpts({ ttlDays, perSubject }: AuthCreateSelfOptions): voi
   }
 }
 
-/** Mint a member key for the caller an auth resolver vouched for, whatever its role; the binary
+/** Mint a member key for the editor or admin an auth resolver vouched for (a viewer is refused); the binary
  * floor, the cap's revokes, the mint and its audit rows commit or fail together. */
 export async function authCreateSelf(
   ctx: Context,
@@ -179,6 +182,7 @@ function selfKeyMint(ctx: Context, opts: AuthCreateSelfOptions): KeyMintPlan<Sel
       'Only a caller signed in through the auth resolver can mint its own key',
     );
   }
+  if (!canWrite(ctx.actor.role)) throw new ForbiddenError(VIEWER_REFUSAL);
   assertSelfMintOpts(opts);
   const { subject } = ctx.actor;
   const label = opts.label ?? null;
@@ -270,7 +274,7 @@ function assertMayRevoke(
     actor.viaAuthResolver &&
     (row?.tenantId !== ctx.tenantId || row.ownerSubject !== actor.subject)
   ) {
-    throw new ForbiddenError('A member can revoke only the keys it minted');
+    throw new ForbiddenError('A caller below admin can revoke only the keys it minted');
   }
   // Cross-tenant access denied: same message as missing key, no info leak.
   if (!row || row.tenantId !== ctx.tenantId) {
@@ -278,7 +282,7 @@ function assertMayRevoke(
   }
   if (actor.viaAuthResolver && row.role === 'admin') {
     throw new ForbiddenError(
-      'An auth resolver admin cannot revoke an admin key, which outranks it',
+      'A caller signed in through an auth resolver cannot revoke an admin key',
     );
   }
 }
@@ -367,16 +371,7 @@ async function changeGrant(
   if (ctx.actor.role !== 'admin') {
     throw new ForbiddenError('Only an admin key can change scope grants');
   }
-  if (op === 'auth_grant' && /^personal:/i.test(scope)) {
-    throw new BadRequestError(
-      `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
-    );
-  }
-  if (!isRestrictedScope(scope)) {
-    throw new BadRequestError(
-      `${scope} is not a restricted scope; it is already readable by default`,
-    );
-  }
+  assertGrantableScope(scope, op === 'auth_grant' ? 'grant' : 'ungrant');
   const change = { tenantId: ctx.tenantId, keyId, scope, op, actor: ctx.actor.subject };
   await ctx.store.keyWrites.changeApiKey('scope', change);
 

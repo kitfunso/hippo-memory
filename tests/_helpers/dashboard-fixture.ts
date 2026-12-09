@@ -13,7 +13,7 @@ import { createMemory } from './default-half-life-memory.js';
 import { serveDashboard } from '../../src/surface/server/dashboard-listener.js';
 import { createSnapshotClock, type SnapshotClock } from '../../src/api/dashboard/snapshot-clock.js';
 import type { DashboardReads } from '../../src/base/ports/store/dashboard-reads.js';
-import { sqliteDashboardReads } from '../../src/store/sqlite/reports/dashboard-reads.js';
+import { sqliteDashboardReads } from './env-global-opens.js';
 import { writeEntry } from './root-forms.js';
 import { initTestStore } from './store-template.js';
 import { envTenant } from '../../src/base/util/env.js';
@@ -83,7 +83,7 @@ export function embed(hippoRoot: string, ids: readonly string[]): void {
   }
 }
 
-export interface DashboardView {
+interface DashboardView {
   readonly reads: DashboardReads;
   readonly clock: SnapshotClock;
 }
@@ -96,7 +96,7 @@ export function dashboardOf(hippoRoot: string, now: () => number, cacheClock?: (
 }
 
 /** The access token every fixture dashboard starts with; `call` sends the session cookie it earns. */
-export const DASHBOARD_TOKEN = 'test-dashboard-token';
+const DASHBOARD_TOKEN = 'test-dashboard-token';
 
 /** The `Cookie` header a browser holds after opening the dashboard on `port` with `token`. */
 export function sessionCookie(port: number, token: string = DASHBOARD_TOKEN, issuedAtMs: number = Date.now()): string {
@@ -133,12 +133,12 @@ export interface Reply {
   body: string;
 }
 
-export interface CallOptions {
+interface CallOptions {
   headers?: Record<string, string>;
   body?: string;
 }
 
-export function call(port: number, method: string, path: string, opts: CallOptions = {}): Promise<Reply> {
+function call(port: number, method: string, path: string, opts: CallOptions = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const headers = { cookie: sessionCookie(port), ...opts.headers };
     const req = httpRequest({ host: '127.0.0.1', port, path, method, headers }, (res) => {
@@ -170,10 +170,4 @@ export function postJson(
   headers: Record<string, string> = {},
 ): Promise<Reply> {
   return call(port, 'POST', path, { headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(payload) });
-}
-
-/** Parses a reply body; the caller names the shape it expects from the wire contract. */
-export function parse<T>(reply: Reply): T {
-  // SAFETY: each test asserts the status first and names the dashboard-types shape it reads.
-  return JSON.parse(reply.body) as T;
 }

@@ -1,7 +1,6 @@
 // The SessionEnd hook: reads the payload inline, then hands the slow work to a detached worker
 // before the host exits.
 import * as fs from 'node:fs';
-import { spawn } from 'node:child_process';
 import { defaultSleepLogPath, resolveJsonHookPaths } from '../../hooks-install/json-hooks.js';
 import { copilotTranscriptFor } from '../../capture/copilot-transcript.js';
 import { SESSION_ID_RE } from '../../../base/util/session-id.js';
@@ -12,12 +11,23 @@ import {
   type HookRuntime,
 } from '../../../base/session/capture-contract.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
-import { flushDeliveryRecorder, startDeliveryRecorder } from '../../../api/ledger-db.js';
+import {
+  deliveryRuntimeOf,
+  flushDeliveryRecorder,
+  startDeliveryRecorder,
+} from '../../../api/ledger-db.js';
+import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import type { DeliveryRecorder } from '../../../api/delivery/delivery-recorder.js';
 import { normalizeHookPayload, readStdinBounded, type BoundedStdin } from '../stdin.js';
 import { cliApiContext, cliHookRequest } from '../api-context.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from '../flag-values.js';
-import { hookRuntime, hookStoreRoot, hostSessionId, payloadCwdRoot } from '../hook-runtime.js';
+import {
+  hookRuntime,
+  hookStoreRoot,
+  hostSessionId,
+  payloadCwdRoot,
+  spawnDetachedWorker,
+} from '../hook-runtime.js';
 import { handleSessionEndWorker } from './session-end-worker.js';
 
 /** Copilot's hook command and OpenCode's plugin carry no path, since one quoted into them would
@@ -59,8 +69,15 @@ export async function handleSessionEnd({
       : null;
   const sessionId = input?.sessionId ?? null;
   const transcriptPath = workerTranscriptPath(input, runtime);
+  const evidenceRuntime = deliveryRuntimeOf({ stdinText, runtime });
 
-  const worker: SessionEndWorkerInput = { logFile, transcriptPath, sessionId, turn };
+  const worker: SessionEndWorkerInput = {
+    logFile,
+    transcriptPath,
+    sessionId,
+    turn,
+    runtime: evidenceRuntime,
+  };
   await runSessionEndWorker(worker, { root, tenantId, flags, rec });
 }
 
@@ -88,7 +105,7 @@ async function runSessionEndWorker(
   { root, tenantId, flags, rec }: SessionEndRun,
 ): Promise<void> {
   try {
-    spawnSessionEndWorker(sessionEndWorkerArgs(worker));
+    spawnDetachedWorker('session-end', sessionEndWorkerArgs(worker));
   } catch (err) {
     log.debug(
       `session-end: the worker did not spawn, running inline: ${errorMessage(err)}`,
@@ -151,12 +168,13 @@ function sessionEndInput(
 }
 
 function sessionEndWorkerArgs(o: SessionEndWorkerInput): string[] {
-  const { logFile, transcriptPath, sessionId, turn } = o;
+  const { logFile, transcriptPath, sessionId, turn, runtime } = o;
   const workerArgs: string[] = [process.argv[1], '__session-end-worker'];
   if (logFile) workerArgs.push('--log-file', logFile);
   if (transcriptPath) workerArgs.push('--transcript', transcriptPath);
   if (sessionId) workerArgs.push('--session-id', sessionId);
   if (turn) workerArgs.push('--turn');
+  workerArgs.push('--runtime', runtime);
   return workerArgs;
 }
 
@@ -165,6 +183,7 @@ type SessionEndWorkerInput = {
   transcriptPath: string | null;
   sessionId: string | null;
   turn: boolean;
+  runtime: DeliveryRuntime;
 };
 
 /** The flags the detached worker would parse from its argv, so the inline run sees what the
@@ -177,25 +196,12 @@ function inlineWorkerFlags(flags: CliFlags, w: SessionEndWorkerInput): CliFlags 
   keep('log-file', w.logFile ?? stringFlag(flags, 'log-file'));
   keep('transcript', w.transcriptPath ?? stringFlag(flags, 'transcript'));
   keep('session-id', w.sessionId ?? stringFlag(flags, 'session-id'));
+  keep('runtime', w.runtime);
   if (boolFlag(flags, 'turn')) out['turn'] = true;
   if (boolFlag(flags, 'dry-run')) out['dry-run'] = true;
   if (boolFlag(flags, 'no-learn')) out['no-learn'] = true;
   if (boolFlag(flags, 'no-share')) out['no-share'] = true;
   return out;
-}
-
-function spawnSessionEndWorker(workerArgs: readonly string[]): void {
-  const child = spawn(process.execPath, workerArgs, {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-  });
-  // An async spawn failure arrives as an 'error' event, which with no listener is an uncaught
-  // exception.
-  child.on('error', (err) =>
-    log.warn(`hippo session-end: the worker did not start: ${errorMessage(err)}`, errorFields(err)),
-  );
-  child.unref();
 }
 
 /** The input of a VS Code Stop payload with a session id that can name the lock file; null makes

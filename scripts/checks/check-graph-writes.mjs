@@ -18,8 +18,8 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { readFacts } from '../lib/ts-facts.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 const GRAPH_TABLES = ['entities', 'relations', 'graph_extraction_queue'];
 /** A DATA write to a graph table: `INSERT INTO <table>`, `UPDATE <table>`, or
@@ -83,10 +83,7 @@ export function findGraphWriteViolations(srcDir) {
   return violations;
 }
 
-// CLI main. Guarded so importing this module (e.g. from the test) does NOT run the
-// check or process.exit. pathToFileURL(argv[1]) normalises to a file:// URL that
-// matches import.meta.url cross-platform (Windows path separators / drive casing).
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const srcDir = process.argv[2] ?? 'src';
   const violations = findGraphWriteViolations(srcDir);
   if (violations.length > 0) {

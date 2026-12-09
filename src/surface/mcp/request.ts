@@ -19,6 +19,7 @@ import { globalTargetOf } from '../../api/infra.js';
 import { recordTokens } from '../../api/tokens.js';
 import {
   mcpApiContext,
+  mcpRole,
   type GroupToolHandler,
   type LocalToolHandler,
   type McpCaller,
@@ -31,7 +32,10 @@ import {
   type ToolCall,
   type ToolHandler,
 } from './protocol.js';
-import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API } from './tools.js';
+import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API, WRITE_TOOLS } from './tools.js';
+import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
+import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
+import { readOnlyOf, sharedStoreOf } from '../../api/types.js';
 import { runRecallTool, runAssembleTool, runDrillTool, runContextTool } from './recall-tools.js';
 import { runRememberTool, runOutcomeTool, runLearnTool } from './memory-tools.js';
 import {
@@ -97,14 +101,11 @@ function needing<G extends OptionalGroup>(needs: readonly G[], run: GroupToolHan
   };
 }
 
-/** A tool that runs only under a folder store with a global store in its reach. */
 function localTool(run: LocalToolHandler): ToolRow {
-  const on = (ctx: McpCaller, store: StoreWith<'folderFiles'>): ToolRun | undefined => {
-    const globalTarget = globalTargetOf(ctx);
-    return globalTarget === undefined
+  const on = (ctx: McpCaller, store: StoreWith<'folderFiles'>): ToolRun | undefined =>
+    globalTargetOf(ctx) === undefined && !sharedStoreOf(ctx)
       ? undefined
-      : (args) => run({ ...toolCall(ctx), args, store, globalTarget });
-  };
+      : (args) => run({ ...toolCall(ctx), args, store });
   return {
     bind: (proved) =>
       hasGroup(proved, 'folderFiles') ? (ctx) => on(ctx, ctx.storeFor(proved)) : undefined,
@@ -187,9 +188,18 @@ async function runTool(
 ): Promise<string> {
   ctx.signal?.throwIfAborted();
   const text = await run(args);
-  ctx.signal?.throwIfAborted();
   await recordMcpTokens(toolName, text, ctx);
   return text;
+}
+
+/** Why a write tool is refused before it runs: a viewer first, then a read-only store. */
+function writeRefusal<S extends RequiredStore>(
+  name: string,
+  ctx: McpContext<S>,
+): string | undefined {
+  if (!WRITE_TOOLS.has(name)) return undefined;
+  if (!canWrite(mcpRole(ctx))) return VIEWER_REFUSAL;
+  return readOnlyOf(ctx) ? READ_ONLY_REFUSAL : undefined;
 }
 
 async function callTool<S extends RequiredStore>(
@@ -206,7 +216,7 @@ async function callTool<S extends RequiredStore>(
   // The same refusal a ported tool gives when it reaches hippo.db, so a client handles one shape.
   const run = toolRun(toolName, ctx);
   if (run === undefined) return errorReply(id, INTERNAL_ERROR, STORE_NOT_PORTED_MESSAGE);
-  const refusal = sharedStoreRefusal(toolName, ctx);
+  const refusal = writeRefusal(toolName, ctx) ?? sharedStoreRefusal(toolName, ctx);
   if (refusal !== undefined) {
     return resultReply(id, { content: [{ type: 'text', text: refusal }], isError: true });
   }

@@ -12,7 +12,8 @@ import { isSlackEventEnvelope, isSlackMessageEvent, type SlackEventEnvelope } fr
 import { ingestMessage } from './ingest.js';
 import { handleMessageDeleted } from './deletion.js';
 import { parkInDlq } from '../dlq.js';
-import { errorFields, log } from '../../../base/util/log.js';
+import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
+import { DeliveryHold } from '../delivery-hold.js';
 import { DAY_MS } from '../../../base/util/time.js';
 import { slackDlq, type DlqBucket } from './dlq.js';
 import { resolveTenant, type RouteFallback } from '../tenant-route.js';
@@ -25,7 +26,12 @@ import {
   sendJson,
   type WebhookRequest,
 } from '../../http/http-util.js';
-import { type JsonValue, isJsonObject, tryParseJson } from '../../../base/util/json.js';
+import {
+  type JsonValue,
+  isJsonObject,
+  isJsonString,
+  tryParseJson,
+} from '../../../base/util/json.js';
 import type { ConnectorContext, WebhookPorts } from '../ingest.js';
 
 export function warnSlackPreviousSecretOpen(): void {
@@ -36,16 +42,11 @@ export function warnSlackPreviousSecretOpen(): void {
   );
 }
 
-/** Slack Events API webhook: HMAC over the raw body with SLACK_SIGNING_SECRET, no Bearer (its
- * route row declares webhook-signature); malformed payloads go to slack_dlq, ACK 200. 404 (not
- * 503) when the secret is unset, so a probe cannot tell a gated-off route from a missing one. */
 export async function handleSlackEventsWebhook(
   request: WebhookRequest,
   ports: WebhookPorts,
 ): Promise<void> {
   const { res, opts } = request;
-  // Secret and well-formed headers before the body, so a caller with neither cannot make the server
-  // buffer one.
   const secret = envSlackSigningSecret();
   if (!secret) {
     closeIfBodyUnread(request);
@@ -61,6 +62,7 @@ export async function handleSlackEventsWebhook(
     rawBody: rawBytes.toString('utf8'),
     signature: sigStr,
     slackTimestamp: tsStr,
+    hold: holdFor(ports.store, sigStr),
   });
 }
 
@@ -103,41 +105,30 @@ async function readSignedSlackBody(
 // refuses the second copy, and survives a restart.
 const REPLAY_HOLD_MS = DAY_MS;
 
-/** Routes a verified request once: the signature covers the timestamp and the body, so a repeat
- * is the same request. */
-async function routeUnlessReplayed(d: SignedSlackRequest): Promise<void> {
-  const events = d.store.connectorEvents;
-  const held = await events.claimDelivery({
+const holdFor = (store: WebhookPorts['store'], key: string): DeliveryHold =>
+  new DeliveryHold(store, {
     connector: 'slack',
-    key: d.signature,
+    key,
     nowMs: Date.now(),
     ttlMs: REPLAY_HOLD_MS,
   });
-  if (!held) {
-    sendJson(d.res, 200, { ok: true, status: 'duplicate' });
-    return;
-  }
+
+async function routeUnlessReplayed(d: SignedSlackRequest): Promise<void> {
   try {
     await routeSignedSlackPayload(d);
   } catch (err) {
-    // A request that failed left nothing stored, so Slack's retry must get through.
-    await events.releaseDelivery('slack', d.signature).catch((releaseErr) => {
-      log.warn(
-        'slack webhook: could not free the replay hold of a failed delivery',
-        errorFields(releaseErr),
-      );
-    });
-    throw err;
+    if (!(err instanceof DeliveryHeldError)) throw err;
+    sendJson(d.res, 200, { ok: true, status: 'duplicate' });
   }
 }
 
-/** One signed request and where to answer it; every stage below parks into the DLQ through it. */
 interface SignedSlackRequest extends WebhookPorts {
   hippoRoot: string;
   res: ServerResponse;
   rawBody: string;
   signature: string;
   slackTimestamp: string;
+  hold: DeliveryHold;
 }
 
 async function parkAndAck(
@@ -153,8 +144,8 @@ async function parkAndAck(
     signature: d.signature,
     slackTimestamp: d.slackTimestamp,
   };
-  await parkInDlq(slackDlq, d.store, row);
-  sendJson(d.res, 200, { ok: true, status: 'dlq' });
+  await parkInDlq(slackDlq, d.store, row, d.hold);
+  await d.hold.answer(d.res, 200, { ok: true, status: 'dlq' });
 }
 
 function teamIdInRawBody(rawBody: string): string | null {
@@ -164,12 +155,14 @@ function teamIdInRawBody(rawBody: string): string | null {
   return m ? m[1] : null;
 }
 
-/** Answers Slack's URL-verification handshake; false when the payload is anything else. */
-function answerUrlVerification(res: ServerResponse, body: JsonValue | undefined): boolean {
+async function answerUrlVerification(
+  d: SignedSlackRequest,
+  body: JsonValue | undefined,
+): Promise<boolean> {
   if (isJsonObject(body)) {
     const bodyRecord = body;
     if (bodyRecord.type === 'url_verification') {
-      sendJson(res, 200, {
+      await d.hold.answer(d.res, 200, {
         challenge: String(bodyRecord.challenge ?? ''),
       });
       return true;
@@ -179,14 +172,18 @@ function answerUrlVerification(res: ServerResponse, body: JsonValue | undefined)
 }
 
 async function routeSignedSlackPayload(d: SignedSlackRequest): Promise<void> {
-  const { rawBody, res } = d;
+  const { rawBody } = d;
   const teamIdFromRaw = teamIdInRawBody(rawBody);
   const body = tryParseJson(rawBody);
   if (body === undefined) {
     await parkUnparseable(d, teamIdFromRaw);
     return;
   }
-  if (answerUrlVerification(res, body)) return;
+  if (await answerUrlVerification(d, body)) return;
+  if (!isSlackEventEnvelope(body)) {
+    await parkNotAnEnvelope(d, body);
+    return;
+  }
   const resolvedTenant = await tenantOrPark(d, body);
   if (resolvedTenant === null) return;
   const ctx: ConnectorContext = {
@@ -196,27 +193,29 @@ async function routeSignedSlackPayload(d: SignedSlackRequest): Promise<void> {
     config: d.config,
     infra: d.infra,
   };
-  if (!isSlackEventEnvelope(body)) {
-    await parkAndAck(d, {
-      tenantId: ctx.tenantId,
-      teamId: teamIdFromRaw,
-      error: 'not an event_callback envelope',
-      bucket: 'parse_error',
-    });
-    return;
-  }
   await dispatchSlackEvent(d, ctx, body);
 }
 
-/** The tenant the payload runs as; null once an unroutable envelope is parked. */
-async function tenantOrPark(d: SignedSlackRequest, body: JsonValue): Promise<string | null> {
-  // Fail closed: resolveTenant returns null for an unknown team on a non-empty slack_workspaces;
-  // park it in slack_dlq (bucket='unroutable') and still ACKs 200 so Slack stops retrying; never
-  // call ingest.
-  if (!isSlackEventEnvelope(body)) {
-    // Non-envelope payload: use env tenant for the DLQ row's bookkeeping.
-    return envTenant();
-  }
+async function parkNotAnEnvelope(d: SignedSlackRequest, body: JsonValue): Promise<void> {
+  const teamId =
+    isJsonObject(body) && isJsonString(body.team_id) && body.team_id !== '' ? body.team_id : null;
+  // SHORTCUT: a body naming no team stays in the host tenant; routing it needs a route query with no team id.
+  const tenantId =
+    teamId === null
+      ? envTenant()
+      : await resolveTenant(d.store, { connector: 'slack', teamId }, hostFallback());
+  await parkAndAck(d, {
+    tenantId,
+    teamId,
+    error: 'not an event_callback envelope',
+    bucket: 'parse_error',
+  });
+}
+
+async function tenantOrPark(
+  d: SignedSlackRequest,
+  body: JsonValue & SlackEventEnvelope,
+): Promise<string | null> {
   const resolvedTenant = await resolveTenant(
     d.store,
     { connector: 'slack', teamId: body.team_id },
@@ -224,7 +223,7 @@ async function tenantOrPark(d: SignedSlackRequest, body: JsonValue): Promise<str
   );
   if (resolvedTenant === null) {
     await parkAndAck(d, {
-      tenantId: null, // unroutable - stored as '__unroutable__'
+      tenantId: null,
       teamId: body.team_id,
       error: `unroutable team_id: ${body.team_id}`,
       bucket: 'unroutable',
@@ -258,7 +257,6 @@ async function dispatchSlackEvent(
   ctx: ConnectorContext,
   body: JsonValue & SlackEventEnvelope,
 ): Promise<void> {
-  const { res } = d;
   const inner = body.event;
   if (isSlackMessageEvent(inner)) {
     if (inner.subtype === 'message_deleted' && inner.deleted_ts) {
@@ -267,14 +265,13 @@ async function dispatchSlackEvent(
         channelId: inner.channel,
         deletedTs: inner.deleted_ts,
         eventId: body.event_id,
+        deliveryHold: d.hold,
       });
-      sendJson(res, 200, { ok: true, status: r.status });
+      await d.hold.answer(d.res, 200, { ok: true, status: r.status });
       return;
     }
     const r = await ingestMessage(ctx, {
       teamId: body.team_id,
-      // Channel privacy is not on the inner event, so channel_type is the proxy:
-      // 'group'|'im'|'mpim' private, 'channel' public, unknown private.
       channel: {
         id: inner.channel,
         is_private: inner.channel_type !== 'channel',
@@ -283,8 +280,9 @@ async function dispatchSlackEvent(
       },
       message: inner,
       eventId: body.event_id,
+      deliveryHold: d.hold,
     });
-    sendJson(res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
+    await d.hold.answer(d.res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
     return;
   }
   await parkAndAck(d, {

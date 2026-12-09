@@ -12,9 +12,8 @@ import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
-import { memoryList } from '../../api/memories/memories.js';
-import { cliApiContext, cliInitGlobal, cliSyncOptions } from './api-context.js';
+import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
+import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import {
@@ -24,7 +23,7 @@ import {
 } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
-import { registerWorkspace } from './scheduler.js';
+import { registerWorkspace } from '../../host/workspace-registry.js';
 import {
   type CliFlags,
   numberFlag,
@@ -33,9 +32,11 @@ import {
   boolFlag,
 } from './flag-values.js';
 import { printAgentImport } from './print.js';
+import { installHomeTargetsForInit } from './home-targets.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import {
   installCodexMemoryHooks,
+  printLeftOutHooks,
   setupDailySchedule,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
@@ -43,6 +44,10 @@ import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
+import { installLocalEmbedder } from './embedder-install.js';
+import { loadConfig } from '../../host/config-file.js';
+import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // An unreadable or vanished folder is expected while scanning; any other failure is worth a line.
 const QUIET_SCAN_ERRORS: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR']);
@@ -151,7 +156,7 @@ function installScanHooks(repos: readonly string[]): void {
 }
 
 function initGlobalFirst(): string {
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   if (!isInitialized(globalRoot)) {
     cliInitGlobal();
     console.log(`Initialized global store at ${globalRoot}\n`);
@@ -223,9 +228,12 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
 
   console.log(`Found ${repos.length} repositories:\n`);
 
+  const stores = [cliGlobalRoot(), ...repos.map((repo) => path.join(repo, HIPPO_DIR))];
+  const hadStores = stores.some((store) => isInitialized(store));
+  const embedderAdded = maybeInstallEmbedder(cliGlobalRoot(), flags);
   const globalRoot = initGlobalFirst();
   const seedDays = numberFlag(flags, 'days') ?? SEED_DAYS_SCAN;
-  const machine = currentMachine();
+  const machine = cliMachine();
   const agentImport = emptyReport();
   const learn = !boolFlag(flags, 'no-learn');
   const scan: RepoScan = { tenantId, globalRoot, seedDays, learn, machine, agentImport };
@@ -240,6 +248,12 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
     printAgentImport(agentImport, '');
   }
   console.log(`Global store: ${globalRoot}`);
+  if (embedderAdded && hadStores) {
+    console.log(
+      'Memories stored before this run have no vectors yet: run `hippo embed` in each project ' +
+        'and `hippo embed --global` to add them.',
+    );
+  }
   if (initInstallsIntegrations(flags)) installScanHooks(repos);
   if (!boolFlag(flags, 'no-schedule')) {
     setupDailySchedule(globalRoot);
@@ -248,17 +262,17 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
 }
 
 async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> {
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
+  const embedderAdded = maybeInstallEmbedder(globalRoot, flags);
   if (isInitialized(globalRoot)) {
     console.log('Already initialized global store at', globalRoot);
+    if (embedderAdded) await printEmbedHint(globalRoot, tenantId, 'hippo embed --global');
   } else {
     cliInitGlobal();
     console.log('Initialized global Hippo store at', globalRoot);
   }
   if (!boolFlag(flags, 'no-learn')) {
-    printAgentImport(
-      await importUserMemories(globalRoot, cliSyncOptions(tenantId, currentMachine())),
-    );
+    printAgentImport(await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())));
   }
 }
 
@@ -292,8 +306,10 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
   }
 
   const alreadyExists = isInitialized(hippoRoot);
+  const embedderAdded = maybeInstallEmbedder(hippoRoot, flags);
   if (alreadyExists) {
     console.log('Already initialized at', hippoRoot);
+    if (embedderAdded) await printEmbedHint(hippoRoot, tenantId, 'hippo embed');
   } else {
     await initMemoryStore(cliApiContext(hippoRoot, tenantId));
     console.log('Initialized Hippo at', hippoRoot);
@@ -301,7 +317,7 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
     console.log('   Files: hippo.db stats.json');
   }
 
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   registerWorkspace(globalRoot, path.dirname(hippoRoot));
 
   if (initInstallsIntegrations(flags)) {
@@ -321,7 +337,23 @@ export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext)
 
   // Every run, not only the first: an agent's notes change between inits.
   if (learn) {
-    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, currentMachine())));
+    printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
+  }
+}
+
+/** First in every init path: a killed install leaves no store to skip the first-run seed, and
+ * the memories init writes get vectors as they land. */
+function maybeInstallEmbedder(configRoot: string, flags: CliFlags): boolean {
+  if (boolFlag(flags, 'no-embeddings')) return false;
+  return installLocalEmbedder(loadConfig(configRoot).embeddings);
+}
+
+/** The embedder arrived after this store already held memories, and those have no vectors yet. */
+async function printEmbedHint(root: string, tenantId: string, command: string): Promise<void> {
+  const count = await memoryCountAll(cliApiContext(root, tenantId));
+  if (count > 0) {
+    const stored = plural(count, 'memory', 'memories');
+    console.log(`   Run \`${command}\` to add vectors to the ${stored} stored before now.`);
   }
 }
 
@@ -406,7 +438,7 @@ function refreshShippedBlock({ filePath, text, hook }: ShippedBlockOptions): voi
   const name = path.basename(filePath);
   if (!owner) {
     console.log(
-      `   Left the edited hippo block in ${name} as is; \`hippo hook install ${hook}\` replaces it.`,
+      `   Left the edited hippo block in ${name} as is; \`hippo hook install ${hook} --force\` replaces it.`,
     );
     return;
   }
@@ -420,6 +452,7 @@ function refreshShippedBlock({ filePath, text, hook }: ShippedBlockOptions): voi
 function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
   const result = installJsonHooks(hook);
   warnClaudeSettingsUnusable(result, '   ');
+  printLeftOutHooks(result, '   ');
   if (result.installedSessionEnd) {
     console.log(`   Auto-installed hippo session-end SessionEnd hook in ${hook} settings`);
   }
@@ -447,6 +480,9 @@ function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
     console.log(
       `   Auto-installed hippo capture-error PostToolUseFailure hook in ${hook} settings`,
     );
+  }
+  if (result.installedNoteWritten) {
+    console.log(`   Auto-installed hippo note-written PostToolUse hook in ${hook} settings`);
   }
   if (result.migratedFromStop) {
     console.log(`   Migrated legacy Stop hook → SessionEnd (no longer runs every turn)`);
@@ -479,22 +515,15 @@ function installOpencodeUserPlugin(): void {
   }
 }
 
-/**
- * Claude Code settings hooks, Codex's hooks.json and the OpenCode plugin, under the home directory;
- * idempotent, so re-running init adds newer hooks.
- */
 function installUserLevelHooks(agents: readonly string[], codexHint: boolean): void {
   for (const hook of agents) {
-    // The Codex capture wrapper swaps the codex launcher binary, so init only points at the opt-in.
     if (hook === 'codex' && codexHint && !isCodexWrapperInstalled()) {
       console.log('   Codex detected. To capture Codex sessions: hippo hook install codex');
     }
-    // Checked first so init never creates ~/.codex on a machine without Codex.
     if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
 
-    // For Claude Code, also install SessionEnd+SessionStart entries in settings.json, keeping
-    // `hippo init` in lockstep with `hippo hook install claude-code` and `hippo setup`.
     if (hook === 'claude-code') installClaudeCodeSettingsHooks(hook);
     else if (hook === 'opencode') installOpencodeUserPlugin();
   }
+  installHomeTargetsForInit('   ');
 }

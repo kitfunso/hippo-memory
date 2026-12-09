@@ -14,7 +14,7 @@ Example::
 
     from hippo_memory import HippoSync
 
-    with HippoSync(base_url="http://127.0.0.1:3737") as client:
+    with HippoSync(base_url="http://127.0.0.1:6789") as client:
         mem = client.remember(content="bug fix lesson")
         results = client.recall(q="bug fix")
         ctx = client.get_context(budget=1500)
@@ -88,7 +88,7 @@ class HippoSync:
 
     def __init__(
         self,
-        base_url: str = "http://127.0.0.1:3737",
+        base_url: str = "http://127.0.0.1:6789",
         api_key: str | None = None,
         timeout: float = 30.0,
     ):
@@ -159,9 +159,13 @@ class HippoSync:
         scope: str | None = None,
         owner: str | None = None,
         artifact_ref: str | None = None,
+        lead_in: str | None = None,
         tags: list[str] | None = None,
     ) -> MemoryEnvelope:
-        """POST /v1/memories. Persist a new memory; returns the envelope."""
+        """POST /v1/memories. Persist a new memory; returns the envelope.
+
+        ``lead_in`` is the conversation text just before the memory; recall shows it above the memory.
+        """
         body: dict[str, Any] = {"content": content}
         if kind is not None:
             body["kind"] = kind
@@ -171,6 +175,8 @@ class HippoSync:
             body["owner"] = owner
         if artifact_ref is not None:
             body["artifactRef"] = artifact_ref
+        if lead_in is not None:
+            body["leadIn"] = lead_in
         if tags is not None:
             body["tags"] = tags
         data = self._request("POST", "/v1/memories", json=body)
@@ -250,7 +256,12 @@ class HippoSync:
         return SupersedeResult.model_validate(data)
 
     def promote(self, memory_id: str) -> PromoteResult:
-        """POST /v1/memories/:id/promote. Promote a local memory to the global store."""
+        """POST /v1/memories/:id/promote. Promote a local memory to the global store.
+
+        On a shared server nothing is copied and global_id equals source_id. The SDK sends no
+        project, so a member key gets 400 "a shared store needs the caller's project"; a host
+        admin key works.
+        """
         data = self._request("POST", f"/v1/memories/{memory_id}/promote")
         return PromoteResult.model_validate(data)
 
@@ -401,7 +412,7 @@ class HippoSync:
         since: str | None = None,
         limit: int | None = None,
     ) -> list[AuditEvent]:
-        """GET /v1/audit. Read audit events scoped to the caller's tenant."""
+        """GET /v1/audit. A member or viewer reads the rows it wrote in its tenant, with no id in them; an admin reads the tenant."""
         params: dict[str, Any] = {}
         if op is not None:
             params["op"] = op

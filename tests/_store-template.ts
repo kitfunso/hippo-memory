@@ -4,8 +4,9 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
+import '../src/db/migrations/index.js';
 import { getHippoDbPath } from '../src/db/open.js';
-import { initStore } from '../src/store/sqlite/runtime/handles.js';
+import { initStore } from './_helpers/env-global-opens.js';
 
 export function setup(project: TestProject): void {
   // In the run's temp folder, which the store guard's teardown removes.

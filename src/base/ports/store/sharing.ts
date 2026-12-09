@@ -64,6 +64,7 @@ export interface EntryTextKey {
   id: string;
   tenantId: string;
   content: string;
+  leadIn?: string | null;
   source: string;
 }
 
@@ -81,6 +82,10 @@ export interface RecallSearchEntriesOptions {
   readonly includeSuperseded?: boolean;
   readonly originProjects?: OriginFilter;
   readonly ownScope?: string;
+  /** Restricted scopes the default deny also admits under explicitScopeMode 'exact' with no
+   * requestedScope: exact matches, never a personal scope (scopeGranted). A store that ignores it
+   * admits none of them. */
+  readonly grants?: readonly string[];
 }
 
 // The global write behind `promote`: a promoted copy written into the operator's global store.

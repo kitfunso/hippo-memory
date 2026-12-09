@@ -1,5 +1,4 @@
-// The detached session-end worker (`__session-end-worker`): sleep, capture, digest and the handoff,
-// each step logged.
+import { envCaptureScripted } from '../../../base/util/env.js';
 import {
   readSessionScan,
   recordSessionDigest,
@@ -9,8 +8,10 @@ import type { ProjectRef } from '../../../base/scope/project-identity.js';
 import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
+import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
 import type { SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
+import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
   loadTurnPosition,
   runSessionWorker,
@@ -66,6 +67,24 @@ interface RunSessionEndWorkOptions {
   readonly held: HeldLog;
 }
 
+/** The worker's transcript reads; the root reads HIPPO_CAPTURE_SCRIPTED for them. */
+function transcriptReads(transcriptPath: string | undefined) {
+  const read = { scriptedIsHuman: envCaptureScripted() };
+  return {
+    readScan: (log: LineLog) =>
+      transcriptPath ? readSessionScan(transcriptPath, log, read) : null,
+    workingState: (log: LineLog) =>
+      transcriptPath ? transcriptWorkingState(transcriptPath, log, read) : null,
+  };
+}
+
+const WORKER_RUNTIMES: readonly DeliveryRuntime[] = ['claude-code', 'codex', 'copilot'];
+
+function workerRuntime(flags: CliFlags): DeliveryRuntime {
+  const named = stringFlag(flags, 'runtime');
+  return WORKER_RUNTIMES.find((runtime) => runtime === named) ?? 'unknown';
+}
+
 function runSessionEndWork({
   hippoRoot,
   tenantId,
@@ -86,23 +105,33 @@ function runSessionEndWork({
     held,
     sleep: () => sleepFolderStore(hippoRoot, tenantId, flags, logFile),
     importAgentNotes: () => logSessionEndImport(logFile, tenantId, transcriptPath),
-    readScan: (log) => (transcriptPath ? readSessionScan(transcriptPath, log) : null),
+    ...transcriptReads(transcriptPath),
     cursor: {
       after: (id, file, turns) => turnsAfter(turns, loadTurnPosition(id, file)),
       save: (id, file, turns) => saveTurnPosition(id, file, turns, logLine),
     },
     currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
-    // The run writes to this folder's own store, else to the global one in its reach.
     capture: async (into, turns, originProject, fromStart) => {
       const root = into === ctx ? hippoRoot : ctx.reach?.global?.root;
       if (root === undefined) return false;
-      const ended = { tenantId, flags, transcriptPath, turns, originProject, fromStart, mode };
+      const saveMessages = into === ctx;
+      const ended = {
+        tenantId,
+        flags,
+        transcriptPath,
+        turns,
+        originProject,
+        fromStart,
+        mode,
+        saveMessages,
+      };
       return captureEndedSession(root, ended);
     },
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
-    workingState: (log) => (transcriptPath ? transcriptWorkingState(transcriptPath, log) : null),
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
+    runtime: workerRuntime(flags),
+    sessionEvidence: readTranscriptEvidence,
   });
 }
 
@@ -132,12 +161,23 @@ interface EndedCapture {
   readonly fromStart: boolean;
   /** The run's mode, not the flag: a worker also runs the requests other workers queued. */
   readonly mode: WorkerMode;
+  /** True for the folder's own store: the global one never gets what the person typed. */
+  readonly saveMessages: boolean;
 }
 
 /** True when capture ran to the end, so a turn close may move its cursor past these turns. */
 async function captureEndedSession(
   store: string,
-  { tenantId, flags, transcriptPath, turns, originProject, fromStart, mode }: EndedCapture,
+  {
+    tenantId,
+    flags,
+    transcriptPath,
+    turns,
+    originProject,
+    fromStart,
+    mode,
+    saveMessages,
+  }: EndedCapture,
 ): Promise<boolean> {
   const logFile = stringFlag(flags, 'log-file') ?? null;
   try {
@@ -150,6 +190,8 @@ async function captureEndedSession(
       tenantId,
       originProject,
       sessionTurns: turns,
+      sessionId: stringFlag(flags, 'session-id'),
+      saveMessages,
       fromStart,
     });
     return true;

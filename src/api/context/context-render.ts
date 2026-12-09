@@ -9,6 +9,7 @@ import {
   type StrengthModel,
 } from '../../base/memory/strength.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { shownText } from '../../base/memory/lead-in.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { renderAmbientSummary, type AmbientState } from '../../base/memory/ambient.js';
 import { formatHandoffEvidenceLine, type SessionHandoff } from '../../base/session/handoff.js';
@@ -23,10 +24,10 @@ import type {
 } from '../objects/drill-down.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import {
-  CONNECTOR_SOURCE_TAGS,
   INSTRUCTION_LIKE_TAG,
-  UNTRUSTED_ORIGIN_TAG,
-} from '../instruction-detect.js';
+  isUntrustedSource,
+  printedTags,
+} from '../../domain/trust/instruction-detect.js';
 
 /** The frames around untrusted rows, so the agent reading the block treats them as data whatever
  * the detector said. */
@@ -38,10 +39,11 @@ const UNTRUSTED_CLOSE = '»';
 const FULL_STRENGTH_PCT = 100;
 
 function frameOpen(tags: readonly string[]): string | null {
-  if (tags.includes(UNTRUSTED_ORIGIN_TAG) || tags.some((t) => CONNECTOR_SOURCE_TAGS.includes(t))) {
-    return CONNECTOR_OPEN;
-  }
-  return tags.includes(INSTRUCTION_LIKE_TAG) ? MEMBER_OPEN : null;
+  if (!isUntrustedSource(tags)) return null;
+  // The member flag alone gets the member frame; a connector row flagged too keeps the connector one.
+  return isUntrustedSource(tags.filter((t) => t !== INSTRUCTION_LIKE_TAG))
+    ? CONNECTOR_OPEN
+    : MEMBER_OPEN;
 }
 
 /** Backslash-escapes each » in `text`, and the backslashes before it, so only the frame's own »
@@ -50,9 +52,16 @@ function escapeFrameClose(text: string): string {
   return text.replace(/(\\*)»/g, (_match, slashes: string) => `${slashes}${slashes}\\»`);
 }
 
-function shownContent(e: MemoryEntry): string {
+function shownContent(e: MemoryEntry, tagStr = ''): string {
   const open = frameOpen(e.tags);
-  return open === null ? e.content : `${open}${escapeFrameClose(e.content)}${UNTRUSTED_CLOSE}`;
+  const text = shownText(e);
+  return open === null ? text : `${open}${escapeFrameClose(text + tagStr)}${UNTRUSTED_CLOSE}`;
+}
+
+/** A framed row's tags go inside the frame with its content, since a member writes them too; the
+ * tag text printed after the row is '' then. */
+function tagsOutsideFrame(e: MemoryEntry, tagStr: string): string {
+  return frameOpen(e.tags) === null ? tagStr : '';
 }
 
 export function snapshotText(s: TaskSnapshot): string {
@@ -178,8 +187,9 @@ export function contextLine({
   strengthPct,
 }: ContextLineOptions): string {
   const e = item.entry;
-  const content = shownContent(e);
-  const tagStr = e.tags.length > 0 ? ` [${e.tags.join(', ')}]` : '';
+  const tagText = printedTags(e.tags);
+  const content = shownContent(e, tagText);
+  const tagStr = tagsOutsideFrame(e, tagText);
   const strengthStr = showStrength ? ` (${strengthPct}%)` : '';
   const globalPrefix = item.isGlobal ? '[global] ' : '';
   const label = confidenceLabel(e, now);
@@ -241,8 +251,9 @@ export function crossProjectHeading(entries: number): string {
 
 export function crossProjectLine(item: Pick<ContextResultEntry, 'entry' | 'origin'>): string {
   const originLabel = item.origin === null || item.origin === '' ? 'unknown-origin' : item.origin;
-  const tagStr = item.entry.tags.length > 0 ? ` [${item.entry.tags.join(', ')}]` : '';
-  return `- **[${originLabel}]** ${shownContent(item.entry)}${tagStr}`;
+  const tagText = printedTags(item.entry.tags);
+  const tagStr = tagsOutsideFrame(item.entry, tagText);
+  return `- **[${originLabel}]** ${shownContent(item.entry, tagText)}${tagStr}`;
 }
 
 /** An explicit header lets agents and humans tell borrowed context from project memory; no items
@@ -309,7 +320,7 @@ export function assembleHeading(c: AssembleHeadingCounts): string {
 
 export function assembleLine(it: AssembledContextItem): string {
   const prefix = it.isSummary ? '[summary]' : it.isFreshTail ? '[tail]' : '[older]';
-  return `  ${prefix} ${it.createdAt} ${it.id} - ${it.content}`;
+  return `  ${prefix} ${it.createdAt} ${it.id} - ${shownText(it)}`;
 }
 
 /** The window in full, as the MCP tool returns it; the header counts the whole block. */
@@ -343,7 +354,7 @@ function drillHead(s: DrillDownSummary, shown: number, total: number, truncated:
 }
 
 export function drillLine(c: DrillDownChild): string {
-  return `  [L${c.dagLevel}] ${c.id} - ${c.content}`;
+  return `  [L${c.dagLevel}] ${c.id} - ${shownText(c)}`;
 }
 
 export function drillText(r: DrillDownResult): string {

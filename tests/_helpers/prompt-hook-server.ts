@@ -1,0 +1,61 @@
+import { vi } from 'vitest';
+import { adminActor } from '../../src/api/index.js';
+import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
+import { registerWorkspace } from '../../src/host/workspace-registry.js';
+import type { ServerHandle } from '../../src/server.js';
+import { apiCtx } from './api-ctx.js';
+import { createMemory } from './default-half-life-memory.js';
+import { makeStore, type MakeRootOptions } from './make-root.js';
+import { writeEntry } from './root-forms.js';
+import { newRoot, start } from './store-worker-server.js';
+
+interface PromptHookSeed {
+  readonly config: MakeRootOptions['config'];
+  readonly pin: string;
+  readonly recalled: string;
+}
+
+export async function promptHookServer(label: string, { config, pin, recalled }: PromptHookSeed) {
+  const home = newRoot(`${label}-home`);
+  vi.stubEnv('HIPPO_HOME', home);
+  const proj = makeStore(`${label}-proj`, { config });
+  writeEntry(proj.root, { ...createMemory(pin), pinned: true });
+  writeEntry(proj.root, createMemory(recalled));
+  registerWorkspace(home, proj.base);
+  const homeCtx = apiCtx(home, 'default', adminActor('test'));
+  let hookKey: string;
+  try {
+    hookKey = (await authCreateHookKey(homeCtx, { label: 'prompt-hook' })).plaintext;
+  } finally {
+    await homeCtx.store.close();
+  }
+  const server = await start(home);
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${hookKey}` };
+  const postPrompt = (sessionId: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> =>
+    fetch(`${server.url}/v1/context/prompt`, {
+      method: 'POST',
+      headers: { ...headers, ...extra },
+      body: JSON.stringify({
+        session_id: sessionId,
+        prompt: 'what does the deploy need first',
+        cwd: proj.base,
+        hook_event_name: 'UserPromptSubmit',
+      }),
+      signal,
+    });
+  return { home, root: proj.root, cwd: proj.base, hookKey, headers, server, postPrompt };
+}
+
+export async function hookHealth(server: ServerHandle) {
+  // SAFETY: the loopback /health body carries these counts as numbers; the assertions on them would fail on anything else.
+  return (await (await fetch(`${server.url}/health`)).json()) as {
+    store_jobs_expired: number;
+    store_workers_replaced: number;
+    handler_deadlines: number;
+  };
+}
+
+export function isRecallArgs(args: readonly unknown[]): boolean {
+  const [, request] = args;
+  return request instanceof Object && 'recall' in request && request.recall !== undefined;
+}

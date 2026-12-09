@@ -1,5 +1,5 @@
 // `hippo capture`: extracts memories from piped text, a file or a session transcript.
-import { hippoHomeDir } from '../../../host/agent-homes.js';
+import { envCaptureScripted } from '../../../base/util/env.js';
 import { runCapture, type CaptureOptions } from '../../capture/command.js';
 import { readHookStdin } from '../stdin.js';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../flag-values.js';
 import { captureTarget } from '../hook-runtime.js';
 import { fail } from '../exit.js';
+import { cliGlobalRoot } from '../cli-global.js';
 
 export async function handleCapture({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const { captureSource, captureFile, transcriptPath } = captureSourceFlags(flags);
@@ -23,7 +24,7 @@ export async function handleCapture({ hippoRoot, tenantId, flags }: CommandConte
       : { text: undefined, timedOut: false };
 
   const useGlobal = boolFlag(flags, 'global');
-  await runCapture(captureTarget(useGlobal ? hippoHomeDir() : hippoRoot, 'full'), {
+  await runCapture(captureTarget(useGlobal ? cliGlobalRoot() : hippoRoot, 'full'), {
     source: captureSource,
     filePath: captureFile,
     transcriptPath,
@@ -33,6 +34,7 @@ export async function handleCapture({ hippoRoot, tenantId, flags }: CommandConte
     dryRun: boolFlag(flags, 'dry-run'),
     global: useGlobal,
     tenantId,
+    scriptedIsHuman: envCaptureScripted(),
   });
 }
 

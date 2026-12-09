@@ -9,6 +9,29 @@ export function printAuditPruneUsage(): void {
   console.log('  --json             Output the result as JSON {cutoff, count, dryRun}.');
 }
 
+export function printGitHubBackfillUsage(): void {
+  console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]');
+  console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
+  console.log('  --since  Initial high-water-mark for first run (optional, ISO 8601)');
+  console.log('  --max    Cap items per stream (optional, integer)');
+  console.log('  --lessons  Also write revert and CODEOWNERS lessons from default-branch commits.');
+  console.log(
+    '           Window: --since on every run, else 30 days; the three streams use --since on their first run only.',
+  );
+  console.log('  Auth: GITHUB_TOKEN with repo read scope, or a GitHub App: GITHUB_APP_ID,');
+  console.log(
+    '  GITHUB_APP_PRIVATE_KEY_FILE (the path to its .pem) and GITHUB_APP_INSTALLATION_ID',
+  );
+  console.log('  (optional; else looked up for the repo). A fully set App wins over GITHUB_TOKEN.');
+  console.log(
+    '  Set GITHUB_ENTERPRISE_URL=https://<host> to backfill from GitHub Enterprise Server.',
+  );
+  console.log(
+    '  Also set GITHUB_ENTERPRISE_BARE_REFS_HOST=<host> only if the store took webhooks from that server\n' +
+      '  before you set the URL and never took github.com ones.',
+  );
+}
+
 export function printSlackBackfillUsage(): void {
   console.log('hippo slack backfill --channel <id> [--since ISO]');
   console.log('  --channel  Slack channel id (required, e.g. C0123ABC)');
@@ -23,7 +46,7 @@ export function printSlackWorkspacesUsage(): void {
 }
 
 export const USAGE_HEADER = `
-Hippo - Make your agent's memory work like a brain. Hippo is long-term memory for coding agents.
+Hippo - One memory for every agent you'll ever use.
 
 Usage: hippo <command> [options]
 

@@ -1,11 +1,15 @@
 // Store health, connectors, the summary tree and curation verbs, in `hippo help` order.
 
-import { TAIL_MAX_LINES } from '../support-bundle.js';
-import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../../../api/assemble.js';
-import { DEFAULT_DRILL_DOWN_LIMIT } from '../../../api/objects/drill-down.js';
-import { DEFAULT_REPORT_WINDOW_DAYS } from '../../../api/tokens.js';
 import { DEFAULT_DORMANT_LIST_LIMIT } from '../../../base/ports/store/dormant.js';
-import { DEFAULT_LIST_LIMIT, MAX_AUDIT_LIMIT } from '../../../base/util/limits.js';
+import {
+  DEFAULT_ASSEMBLE_BUDGET,
+  DEFAULT_DRILL_DOWN_LIMIT,
+  DEFAULT_FRESH_TAIL_COUNT,
+  DEFAULT_LIST_LIMIT,
+  DEFAULT_REPORT_WINDOW_DAYS,
+  MAX_AUDIT_LIMIT,
+  TAIL_MAX_LINES,
+} from '../../../base/util/limits.js';
 import { type VerbSpec, verb } from '../verb-row.js';
 
 export const HEALTH_VERBS = {
@@ -52,12 +56,12 @@ export const HEALTH_VERBS = {
   }),
   github: verb(() => import('../github.js'), 'handleGitHub', {
     needs: ['connectorWrites', 'connectorEvents'],
-    flags: { switches: ['force'], values: ['max', 'repo', 'since'] },
+    flags: { switches: ['force', 'lessons'], values: ['max', 'repo', 'since'] },
     usage: [
       `
   github                   GitHub connector subcommands (backfill, dlq)
-    backfill --repo <owner/name> [--since ISO] [--max <N>]
-                           Paginated backfill of issues + comments
+    backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]
+                           Backfill issues + comments; --lessons adds revert and CODEOWNERS lessons
     dlq list               List DLQ entries for the active tenant
     dlq replay <id> [--force]
                            Re-ingest a DLQ entry (--force skips sig check)`,
@@ -135,15 +139,17 @@ export const HEALTH_VERBS = {
     ],
   }),
   outcome: verb(() => import('../curate.js'), 'handleOutcome', {
+    readOnly: 'refuse',
     repairsCodexWrapper: true,
     scoped: true,
-    flags: { switches: ['bad', 'good'], values: ['id'] },
+    flags: { switches: ['bad', 'global', 'good'], lists: ['id'] },
     usage: [
       `
   outcome                  Apply feedback to last recall
     --good                 Memories were helpful
     --bad                  Memories were irrelevant
-    --id <id>              Target a specific memory`,
+    --id <id>              Target a specific memory (repeatable)
+    --global               Apply to the global store ($HIPPO_HOME or ~/.hippo/)`,
     ],
   }),
   conflicts: verb(() => import('../conflicts.js'), 'handleConflicts', {
@@ -157,6 +163,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   resolve: verb(() => import('../conflicts.js'), 'handleResolve', {
+    readOnly: 'refuse',
     needs: ['conflicts'],
     destructive: true,
     flags: { switches: ['forget', 'reject-loser'], values: ['keep', 'reason'] },
@@ -239,15 +246,18 @@ export const HEALTH_VERBS = {
     flags: { switches: ['all', 'global', 'json'] },
     usage: [
       `
-  quarantine [list]       List memories a connector flagged as an instruction attempt, pending review
+  quarantine [list]       List memories pending review (a connector flagged them as an instruction attempt)
     --all                  Include approved and rejected rows too (default: pending only)
     --json                 Output as JSON
     --global               Operate on the global store
     quarantine approve <id> Restore a quarantined memory to its original scope
-    quarantine reject <id>  Keep a quarantined memory hidden for good`,
+    quarantine reject <id>  Keep a quarantined memory hidden for good
+    quarantine edit <id> "<text>"
+                           Approve it with your cleaned text, checked again`,
     ],
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {
+    readOnly: 'skip',
     needs: ['failureLog', 'lessonWrites'],
     flags: { values: ['format', 'runtime'] },
     usage: [

@@ -1,9 +1,15 @@
 // How the result bands are placed: the goal boost, the summary substitution and the fresh tail.
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
+import { leadInField } from '../../base/memory/lead-in.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
 import type { RerankStep } from '../../base/rank/search-types.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
-import { dropHeldCopies, duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
+import {
+  dropHeldCopies,
+  duplicateKey,
+  identityText,
+  storedTextKeys,
+} from '../../base/util/same-text.js';
 import { eligibleSummaryParents } from '../summary-parents.js';
 import { classifyOriginProject } from '../../base/scope/project-identity.js';
 import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
@@ -54,7 +60,7 @@ function boostBase(opts: RecallOptions, plan: RecallPlan, reads: RecallReads): B
 }
 
 export function rankBands(opts: RecallOptions, plan: RecallPlan, reads: RecallReads): RankedBands {
-  const { limit, personalScope } = plan;
+  const { limit, personalScope, grants } = plan;
   const boosted = boostBase(opts, plan, reads);
   let baseScored = boosted.baseScored;
   let substituted = substituteOverflow(opts, {
@@ -62,6 +68,7 @@ export function rankBands(opts: RecallOptions, plan: RecallPlan, reads: RecallRe
     parents: reads.parents,
     limit,
     personalScope,
+    grants,
   });
   let heldDropped = 0;
   if (!opts.filter?.keepHeldCopies) {
@@ -81,6 +88,7 @@ export function rankBands(opts: RecallOptions, plan: RecallPlan, reads: RecallRe
             ? []
             : [...baseSlice, ...substituted.map((s) => s.entry)],
           personalScope,
+          grants,
         })
       : [];
   return {
@@ -104,30 +112,27 @@ function withoutHeldCopies(base: ScoredEntry[], summaries: SummaryDecoration[]) 
   };
 }
 
-// When the overflow holds 2+ children of one level-2 summary, that summary stands in for them,
-// capped at 30% of `limit`. Each one is tenant-scoped and re-checked against the scope filter;
-// drillDown recovers the children.
 interface SubstituteOverflowOptions {
   readonly overflowByParent: Map<string, MemoryEntry[]>;
   readonly parents: MemoryEntry[];
   readonly limit: number;
   readonly personalScope: string | undefined;
+  readonly grants?: readonly string[];
 }
 
 function substituteOverflow(
   opts: RecallOptions,
   options: SubstituteOverflowOptions,
 ): SummaryDecoration[] {
-  const { overflowByParent, parents, limit, personalScope } = options;
+  const { overflowByParent, parents, limit, personalScope, grants } = options;
   const eligibleParents = eligibleSummaryParents(
     parents,
     opts.filter?.scope,
     personalScope,
     opts.filter?.project,
+    grants,
   );
   const maxSub = Math.max(1, Math.ceil(limit * SUMMARY_SUB_FRACTION));
-  // Most overflowed children first; compareEntryIdentity only breaks a tie, which used to fall to
-  // scan order.
   eligibleParents.sort((a, b) => {
     const ac = overflowByParent.get(a.id)?.length ?? 0;
     const bc = overflowByParent.get(b.id)?.length ?? 0;
@@ -168,6 +173,7 @@ function baseItem(
   const item: RecallResultItem = {
     id: r.entry.id,
     content: r.entry.content,
+    ...leadInField(r.entry),
     score: r.score,
     layer: r.entry.layer,
     strength: r.entry.strength,
@@ -202,22 +208,20 @@ function summaryItem(s: SummaryDecoration, opts: RecallOptions): RecallResultIte
   return item;
 }
 
-// The last N raw rows, so "what did I just see" always covers the recent window. A recent row
-// already in the BM25 band is only tagged isFreshTail; new ones are prepended, so every recent row
-// appears exactly once.
 interface FreshTailBandOptions {
   readonly recent: MemoryEntry[];
   readonly baseRanked: RecallResultItem[];
   readonly summaryRanked: RecallResultItem[];
   readonly shownEntries: MemoryEntry[];
   readonly personalScope: string | undefined;
+  readonly grants?: readonly string[];
 }
 
 function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): RecallResultItem[] {
-  const { recent, baseRanked, summaryRanked, shownEntries, personalScope } = options;
+  const { recent, baseRanked, summaryRanked, shownEntries, personalScope, grants } = options;
   const recentScoped = recent.filter(
     (m) =>
-      passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope) &&
+      passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope, grants) &&
       inCallerProject(m, opts),
   );
   const recentIdSet = new Set(recentScoped.map((m) => m.id));
@@ -228,11 +232,13 @@ function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): Reca
   const shownKeys = storedTextKeys(shownEntries);
   const freshRanked: RecallResultItem[] = [];
   for (const m of recentScoped) {
-    if (seenIds.has(m.id) || shownKeys.has(duplicateKey(m.content))) continue;
-    shownKeys.add(duplicateKey(m.content));
+    const key = duplicateKey(identityText(m));
+    if (seenIds.has(m.id) || shownKeys.has(key)) continue;
+    shownKeys.add(key);
     const item: RecallResultItem = {
       id: m.id,
       content: m.content,
+      ...leadInField(m),
       score: FRESH_TAIL_ITEM_SCORE,
       layer: m.layer,
       strength: m.strength,

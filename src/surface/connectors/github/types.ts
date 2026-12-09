@@ -4,7 +4,13 @@
  * X-GitHub-Event header so a misrouted payload cannot satisfy a guard for the wrong event type.
  */
 
-import { type JsonValue, isJsonString, isJsonNumber } from '../../../base/util/json.js';
+import {
+  type JsonValue,
+  isJsonString,
+  isJsonNumber,
+  isJsonObject,
+  isJsonBoolean,
+} from '../../../base/util/json.js';
 
 /**
  * `private` MUST stay optional: scope.ts maps `private: undefined` to private, and a strict boolean
@@ -41,6 +47,7 @@ export interface GitHubIssueEvent extends GitHubWebhookEnvelope {
     title: string;
     body: string | null;
     user: GitHubSender;
+    author_association?: string;
     updated_at?: string;
   };
 }
@@ -52,6 +59,7 @@ export interface GitHubIssueCommentEvent extends GitHubWebhookEnvelope {
     id: number;
     body: string | null;
     user: GitHubSender;
+    author_association?: string;
     updated_at?: string;
   };
 }
@@ -63,6 +71,7 @@ export interface GitHubPullRequestEvent extends GitHubWebhookEnvelope {
     title: string;
     body: string | null;
     user: GitHubSender;
+    author_association?: string;
     updated_at?: string;
   };
 }
@@ -74,8 +83,17 @@ export interface GitHubPullRequestReviewCommentEvent extends GitHubWebhookEnvelo
     id: number;
     body: string | null;
     user: GitHubSender;
+    author_association?: string;
     updated_at?: string;
   };
+}
+
+export interface GitHubPushEvent extends GitHubWebhookEnvelope {
+  ref: string;
+  deleted?: boolean;
+  after?: string;
+  repository: GitHubRepository & { default_branch: string; html_url?: string };
+  commits: JsonValue[];
 }
 
 function isObjectOrArray(x: JsonValue): x is Record<string, JsonValue> {
@@ -87,10 +105,27 @@ function isGitHubSender(x: JsonValue): x is JsonValue & GitHubSender {
   return isJsonString(x.login) && isJsonNumber(x.id);
 }
 
+function isInstallationId(id: JsonValue | undefined): boolean {
+  if (id === undefined || id === null) return true;
+  return isJsonString(id) ? id !== '' : isJsonNumber(id) && Number.isFinite(id);
+}
+
+function hasRoutableInstallation(installation: JsonValue | undefined): boolean {
+  if (installation === undefined || installation === null) return true;
+  return isJsonObject(installation) && isInstallationId(installation.id);
+}
+
+function hasNamedRepository(repository: JsonValue | undefined): boolean {
+  if (repository === undefined) return true;
+  return (
+    isJsonObject(repository) && isJsonString(repository.full_name) && repository.full_name !== ''
+  );
+}
+
 export function isGitHubWebhookEnvelope(x: JsonValue): x is JsonValue & GitHubWebhookEnvelope {
   if (!isObjectOrArray(x)) return false;
-  // Duck-type: an envelope must at least carry an action OR a repository field.
-  return isJsonString(x.action) || isObjectOrArray(x.repository);
+  if (!isJsonString(x.action) && !isObjectOrArray(x.repository)) return false;
+  return hasRoutableInstallation(x.installation) && hasNamedRepository(x.repository);
 }
 
 export function isGitHubIssueEvent(
@@ -151,4 +186,20 @@ export function isGitHubPullRequestReviewCommentEvent(
   if (!isJsonNumber(comment.id)) return false;
   if (!isGitHubSender(comment.user)) return false;
   return true;
+}
+
+export function isGitHubPushEvent(
+  x: JsonValue,
+  evtHeader: string,
+): x is JsonValue & GitHubPushEvent {
+  if (evtHeader !== 'push') return false;
+  if (!isObjectOrArray(x)) return false;
+  if (!isJsonString(x.ref)) return false;
+  if (x.after !== undefined && !isJsonString(x.after)) return false;
+  if (x.deleted !== undefined && !isJsonBoolean(x.deleted)) return false;
+  const repo = x.repository;
+  if (!isObjectOrArray(repo)) return false;
+  if (!isJsonString(repo.full_name) || !isJsonString(repo.default_branch)) return false;
+  if (repo.html_url !== undefined && !isJsonString(repo.html_url)) return false;
+  return Array.isArray(x.commits);
 }

@@ -17,6 +17,8 @@ import {
   writeDeliveryEventOnHandle,
   deliveryPruneSchedule,
   writeDeliveryEventVia,
+  readEmittedBlocks,
+  writeSessionEvidence,
 } from './delivery-ledger.js';
 import type { Ledger, LedgerTurn, PilotArmOptions } from '../../../base/ports/store/ledger.js';
 import type { DeliveryEventInput } from '../../../base/session/delivery.js';
@@ -218,12 +220,7 @@ function pilotArm(
         hashArm(sessionId, rateBp));
 }
 
-/** Each call runs on the request's handle or a short-lived one. A turn takes the opener, since
- * its delivery event is tried again on its own when the open fails; a busy skip tells `session`,
- * so a hook's later writes skip at once. */
 export function sqliteLedger(on: OnHandle, session?: RequestStores): Ledger {
-  // One schedule per store, so a long-lived server prunes the delivery ledger once a minute, not on
-  // every event.
   const wiring: LedgerWiring = { on, session, prune: deliveryPruneSchedule() };
   return {
     recordTurn: (turn) => answered(() => recordTurnVia(wiring, turn)),
@@ -243,6 +240,10 @@ export function sqliteLedger(on: OnHandle, session?: RequestStores): Ledger {
           () => hashArm(sessionId, rateBp),
         ),
       ),
-    ...bound<Pick<Ledger, 'replaceRereads'>>(on, { replaceRereads: recordRereads }),
+    ...bound<Required<Pick<Ledger, 'replaceRereads' | 'emittedBlocks' | 'recordEvidence'>>>(on, {
+      replaceRereads: recordRereads,
+      emittedBlocks: readEmittedBlocks,
+      recordEvidence: (db, events) => writeSessionEvidence(db, events, wiring.prune),
+    }),
   };
 }

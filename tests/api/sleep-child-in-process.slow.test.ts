@@ -10,10 +10,6 @@ import { fire, recordListeners, stubExit, type Listener } from '../_helpers/proc
 import { makeRoot } from '../_helpers/make-root.js';
 import { clusteredVectors, seedVectorRows } from '../_helpers/vector-rows.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 let home: string;
 let exit: MockInstance;
 let sent: Array<SleepReply<SleepResult>>;
@@ -53,6 +49,7 @@ describe('sleep child', () => {
     const job: SleepJob = {
       kind: 'sleep',
       hippoRoot: home,
+      globalRoot: home,
       tenantId: 'default',
       actor: ctx.actor,
       opts: { dryRun: true },
@@ -72,7 +69,7 @@ describe('sleep child', () => {
 
   it('replies not ok with the open error when the store file is not a database, and still exits 0', async () => {
     writeFileSync(join(home, 'hippo.db'), 'not a sqlite database');
-    const job: SleepJob = { kind: 'consolidate', hippoRoot: home };
+    const job: SleepJob = { kind: 'consolidate', hippoRoot: home, globalRoot: home };
     fire(listeners, 'message', job);
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 15_000 });
     const reply = sent[0];
@@ -104,6 +101,7 @@ describe('sleep child', () => {
     const job: SleepMessage = {
       kind: 'sleep',
       hippoRoot: home,
+      globalRoot: home,
       tenantId: 'default',
       actor: ctx.actor,
       opts: { noShare: true },

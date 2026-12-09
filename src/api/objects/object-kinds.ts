@@ -27,6 +27,7 @@ import {
 } from '../../domain/objects/skills.js';
 import type { ContextWith } from '../types.js';
 import { saveSiteOf, taggedFrom, type WriteOrigin } from './objects.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 export type { BriefDigest } from '../../domain/objects/project-briefs.js';
 export type { SaveIncidentOptions } from '../../domain/objects/incidents.js';
@@ -112,7 +113,7 @@ export function briefRefresh(ctx: ContextWith<'objects'>, repo: string): Promise
  * <memory-id>` names. */
 export function decisionIdByMemory(
   ctx: ContextWith<'objects'>,
-  memoryId: string,
+  memoryId: MemoryId,
 ): Promise<number | null> {
   return resolveActiveDecisionIdByMemory(ctx.store.objects, ctx.tenantId, memoryId);
 }

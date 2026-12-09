@@ -2,21 +2,28 @@
 // Hippo CLI entry point: parses argv and dispatches each verb through the table in
 // surface/cli/verbs.ts. `hippo help` prints the verb list from that table, so no list is kept here.
 
-import { envSkipAutoIntegrations, envTenant, validateFlags } from './base/util/env.js';
+import { envReadOnly, envSkipAutoIntegrations, envTenant, validateFlags } from './base/util/env.js';
+import { READ_ONLY_REFUSAL } from './base/errors/read-only.js';
+import { assertTenantId } from './base/scope/tenant-id.js';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { repairCodexWrapperIfInstalled } from './surface/hooks-install/codex-wrapper.js';
-import { getHippoRoot } from './host/project-identity.js';
 import { readPackageVersion } from './host/package-version.js';
-import { printGitHubBackfillUsage } from './surface/cli/github.js';
 import { printError } from './surface/cli/output.js';
 import { errorFields, errorMessage, isLevelEnabled, log } from './base/util/log.js';
-import { isStoreBusy, STORE_BUSY_MESSAGE } from './base/ports/store.js';
-import { type CliFlags, boolFlag, isBooleanFlag, isStringFlag } from './surface/cli/flag-values.js';
+import { hasGroup, isStoreBusy, OPTIONAL_GROUPS, STORE_BUSY_MESSAGE } from './base/ports/store.js';
+import type { InfraPorts } from './base/ports/infra.js';
+import {
+  type CliFlags,
+  boolFlag,
+  isBooleanFlag,
+  isStringFlag,
+  markValuelessFlag,
+} from './surface/cli/flag-values.js';
 import {
   USAGE_HEADER,
   USAGE_EXAMPLES,
   printAuditPruneUsage,
+  printGitHubBackfillUsage,
   printSlackBackfillUsage,
   printSlackWorkspacesUsage,
 } from './surface/cli/usage.js';
@@ -27,7 +34,8 @@ import {
   isKnownFlag,
   undeclaredFlags,
 } from './surface/cli/flags.js';
-import { assertVerbPorted, CLI_STORE, COMMANDS } from './surface/cli/verbs.js';
+import { assertVerbPorted, CLI_STORE, COMMANDS, type ServedGroups } from './surface/cli/verbs.js';
+import type { ConnectorEntryContext } from './surface/cli/connector-source.js';
 import type { VerbSpec } from './surface/cli/verb-row.js';
 import { CliExit, fail } from './surface/cli/exit.js';
 import { runCliCommand } from './surface/cli/cli-runtime.js';
@@ -60,18 +68,20 @@ function pushRepeatableFlag(flags: CliFlags, key: string, value: string): void {
 }
 
 function setGluedFlag(flags: CliFlags, key: string, value: string, kind: FlagKind): void {
-  // Glued form has no following token to swallow, so a switch gets its own branch here instead of
-  // the swallow-avoidance short-circuit in setSeparatedFlag.
   if (kind === 'switch') {
     flags[key] = value;
   } else if (kind === 'list') {
-    if (value !== '') pushRepeatableFlag(flags, key, value);
+    if (value !== '') {
+      pushRepeatableFlag(flags, key, value);
+    } else {
+      markValuelessFlag(flags, key);
+      if (!Array.isArray(flags[key])) flags[key] = true;
+    }
   } else {
     flags[key] = value === '' ? true : value;
   }
 }
 
-/** Returns how many tokens the flag consumed: its own, plus `next` when that is its value. */
 function setSeparatedFlag(
   flags: CliFlags,
   key: string,
@@ -79,12 +89,16 @@ function setSeparatedFlag(
   kind: FlagKind,
 ): number {
   if (kind === 'switch' && (next === 'true' || next === 'false')) {
-    // Kept as a value so main() rejects it, instead of `--pin true` pinning the text "... true".
     flags[key] = next;
     return 2;
   }
   if (!next || next.startsWith('--') || kind === 'switch') {
-    flags[key] = true;
+    if (kind === 'list') {
+      markValuelessFlag(flags, key);
+      if (!Array.isArray(flags[key])) flags[key] = true;
+    } else {
+      flags[key] = true;
+    }
     return 1;
   }
   if (kind === 'list') pushRepeatableFlag(flags, key, next);
@@ -129,18 +143,16 @@ export function parseArgs(argv: string[]) {
 }
 
 export function shouldAutoRepairCodexWrapper(currentCommand: string, flags: CliFlags): boolean {
-  if (envSkipAutoIntegrations()) return false;
+  if (envSkipAutoIntegrations() || envReadOnly()) return false;
   if (!COMMAND_INDEX.get(currentCommand)?.repairsCodexWrapper) return false;
   if (currentCommand === 'init' && boolFlag(flags, 'no-hooks')) return false;
   return true;
 }
 
-// Repair-only: never first-installs, because silently swapping the codex binary on routine commands
-// is a consent violation and reads as binary hijacking to supply-chain scanners.
-function maybeRepairCodexWrapper(currentCommand: string, flags: CliFlags): void {
+async function maybeRepairCodexWrapper(currentCommand: string, flags: CliFlags): Promise<void> {
   if (!shouldAutoRepairCodexWrapper(currentCommand, flags)) return;
   try {
-    repairCodexWrapperIfInstalled();
+    (await import('./surface/hooks-install/codex-wrapper.js')).repairCodexWrapperIfInstalled();
   } catch (err) {
     log.debug(`codex wrapper not repaired: ${errorMessage(err)}`, errorFields(err));
   }
@@ -248,24 +260,12 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
 }
 
-async function main(
+function refuseBadFlags(
   command: string,
   args: string[],
   flags: CliFlags,
-  hippoRoot: string,
-): Promise<void> {
-  if (command === '--version' || command === '-v' || boolFlag(flags, 'version')) printVersion();
-  if (command === '' || command === 'help' || command === '--help' || command === '-h') {
-    printUsage();
-    return;
-  }
-  // Before every other step, so help never opens a store, installs a hook or starts a server.
-  if (Object.hasOwn(flags, 'help')) {
-    printHelp(command, args);
-    return;
-  }
-  const spec = COMMAND_INDEX.get(command);
-  maybeRepairCodexWrapper(command, flags);
+  spec: VerbSpec | undefined,
+): void {
   rejectEmptyScope(flags);
   rejectNonNumericFlags(flags, spec?.flags);
   rejectValuedSwitches(flags, spec?.flags);
@@ -277,15 +277,108 @@ async function main(
     printError(refusal);
     throw new CliExit(2);
   }
+}
+
+// Before the verb reads stdin or opens a store, so a hook leaves no row, mirror file or worker.
+function stopReadOnly(command: string, mode: 'refuse' | 'skip'): void {
+  if (mode === 'skip') {
+    log.warn(`hippo ${command}: skipped under HIPPO_READ_ONLY=1`);
+    return;
+  }
+  fail(READ_ONLY_REFUSAL);
+}
+
+function wantsVersion(command: string, flags: CliFlags): boolean {
+  return command === '--version' || command === '-v' || boolFlag(flags, 'version');
+}
+
+function wantsUsage(command: string): boolean {
+  return command === '' || command === 'help' || command === '--help' || command === '-h';
+}
+
+function answerWithoutStore(command: string, args: string[], flags: CliFlags): boolean {
+  if (wantsVersion(command, flags)) printVersion();
+  if (wantsUsage(command)) {
+    printUsage();
+    return true;
+  }
+  if (Object.hasOwn(flags, 'help')) {
+    printHelp(command, args);
+    return true;
+  }
+  return false;
+}
+
+async function main(command: string, args: string[], flags: CliFlags): Promise<void> {
+  const spec = COMMAND_INDEX.get(command);
+  await maybeRepairCodexWrapper(command, flags);
+  refuseBadFlags(command, args, flags, spec);
   if (!spec) {
     printError(`Unknown command: ${command}`);
     printUsage();
     throw new CliExit(1);
   }
   assertVerbPorted(spec, CLI_STORE);
+  if (spec.readOnly !== undefined && envReadOnly()) {
+    stopReadOnly(command, spec.readOnly);
+    return;
+  }
+  const { getHippoRoot } = await import('./host/project-identity.js');
+  const hippoRoot = getHippoRoot(process.cwd());
   const run = (): void | Promise<void> =>
     spec.run({ hippoRoot, tenantId: envTenant(), args, flags });
   await (spec.scoped ? (await import('./surface/cli/api-context.js')).cliRequest(run) : run());
+}
+
+function servedGroupsOf(store: ConnectorEntryContext['store']): ServedGroups {
+  return { kind: store.kind, groups: OPTIONAL_GROUPS.filter((group) => hasGroup(store, group)) };
+}
+
+async function runConnectorVerb(
+  command: 'slack' | 'github',
+  ctx: ConnectorEntryContext & { readonly infra: InfraPorts },
+  args: string[],
+  flags: CliFlags,
+): Promise<void> {
+  const spec = COMMANDS[command];
+  refuseBadFlags(command, args, flags, spec);
+  assertVerbPorted(spec, servedGroupsOf(ctx.store));
+  const source = (await import('./surface/cli/connector-source.js')).entryConnectorSource(ctx);
+  if (command === 'github') {
+    return (await import('./surface/cli/github.js')).runGitHub(source, args, flags);
+  }
+  return (await import('./surface/cli/slack.js')).runSlack(source, args, flags);
+}
+
+export async function runConnectorCommandIn(
+  ctx: ConnectorEntryContext & { readonly infra: InfraPorts },
+  argv: readonly string[],
+): Promise<number> {
+  const { command, args, flags } = parseArgs(['', '', ...argv]);
+  try {
+    if (wantsVersion(command, flags)) printVersion();
+    if (wantsUsage(command)) {
+      console.log(verbUsage('slack'));
+      console.log(verbUsage('github'));
+      return 0;
+    }
+    assertTenantId('runConnectorCommand', ctx.tenantId);
+    if (ctx.tenantId.trim() !== ctx.tenantId) {
+      throw new Error(
+        'runConnectorCommand: tenantId must not be blank or start or end with spaces',
+      );
+    }
+    if (command !== 'slack' && command !== 'github') {
+      printError(`runConnectorCommand runs only slack and github, not ${command}`);
+      return 1;
+    }
+    if (Object.hasOwn(flags, 'help')) printHelp(command, args);
+    else await runConnectorVerb(command, ctx, args, flags);
+    return 0;
+  } catch (err) {
+    if (err instanceof CliExit) return err.code;
+    throw err;
+  }
 }
 
 /** One warning per on/off variable set to an unknown spelling; the CLI carries on with the safe
@@ -300,7 +393,8 @@ export async function runCli(argv: string[] = process.argv): Promise<void> {
   const { command, args, flags } = parseArgs(argv);
   warnUnknownFlagValues();
   try {
-    await runCliCommand(() => main(command, args, flags, getHippoRoot(process.cwd())));
+    if (answerWithoutStore(command, args, flags)) return;
+    await runCliCommand(() => main(command, args, flags));
   } catch (err) {
     // The verb printed its own message. The process ends as a success does, never by process.exit,
     // which on Windows aborts Node (libuv async.c) while a fetch still has work in flight.

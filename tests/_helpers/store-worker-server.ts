@@ -1,5 +1,6 @@
 // A real server on a real store, on store workers or in process, for the tests that compare the two.
 import { vi } from 'vitest';
+import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,17 +9,16 @@ import { closeHippoDb, getHippoDbPath, openHippoDb, type DatabaseSyncLike } from
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { ServeOptions, ServerHandle } from '../../src/server.js';
 import { serveKeyed } from './keyed-server.js';
-import type { HippoStore, OptionalGroup, StoreGroups } from '../../src/base/ports/store-index.js';
+import type { HippoStore, OptionalGroup } from '../../src/base/ports/store-index.js';
 import {
   type CallOptions,
-  createSqliteExecutor,
   type ExecutorOptions,
   type SqliteExecutor,
 } from '../../src/store/sqlite/runtime/executor.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
-import { sqliteStoreOn } from '../../src/store/sqlite/store.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { createSqliteExecutor, workerSqliteStore } from './env-global-workers.js';
 import { makeRoot } from './make-root.js';
+import { waitFor } from './wait-for.js';
+import { JOB_CLAIM, type Job } from '../../src/store/sqlite/runtime/worker-ops.js';
 
 // SAFETY: node:sqlite's DatabaseSync is the class db.ts wraps as DatabaseSyncLike.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
@@ -31,12 +31,6 @@ const LONG_WAIT_MS = 60_000;
 type Cleanup = () => Promise<void> | void;
 export const cleanups: Cleanup[] = [];
 
-/** A worker store's server-thread part on `root`, whose every open refuses: where a method the op table missed
- * runs. */
-export function serverThreadPart(root: string): HippoStore & StoreGroups {
-  return sqliteStoreOn(handlesOf(root, { workerOnly: true }));
-}
-
 /** For a test file's afterEach: restores mocks and env, then runs the cleanups newest first. */
 export async function undoAll(): Promise<void> {
   vi.restoreAllMocks();
@@ -44,7 +38,7 @@ export async function undoAll(): Promise<void> {
   vi.unstubAllEnvs();
 }
 
-export function removeLater(root: string): string {
+function removeLater(root: string): string {
   cleanups.push(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   return root;
 }
@@ -83,6 +77,46 @@ export function holdWriteLock(root: string) {
   return { release: () => other.exec('COMMIT') };
 }
 
+export function holdWholeFile(root: string) {
+  const other = new DatabaseSync(getHippoDbPath(root));
+  cleanups.push(() => {
+    if (other.isOpen !== false) other.close();
+  });
+  try {
+    other.exec('PRAGMA locking_mode = EXCLUSIVE');
+    other.exec('BEGIN EXCLUSIVE');
+  } catch (err) {
+    other.close();
+    throw err;
+  }
+  return {
+    release: () => {
+      other.exec('COMMIT');
+      other.close();
+    },
+  };
+}
+
+export async function lockStoreFile(root: string, executor: SqliteExecutor) {
+  await executor.call('readiness.ping', [], { mode: 'write', requestId: undefined });
+  executor.terminateWriter();
+  while (executor.liveThreads() > 0) await new Promise((resolve) => setImmediate(resolve));
+  return holdWholeFile(root);
+}
+
+export async function holdWholeFileWhenFree(root: string, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return holdWholeFile(root);
+    } catch (err) {
+      const locked = err instanceof Error && err.message.includes('database is locked');
+      if (!locked || Date.now() >= deadline) throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 /** Runs `use` on a connection of the test's own, closed before it returns. */
 export function onDb<T>(root: string, use: (db: DatabaseSyncLike) => T): T {
   const db = openHippoDb(root);
@@ -93,10 +127,6 @@ export function onDb<T>(root: string, use: (db: DatabaseSyncLike) => T): T {
   }
 }
 
-export function execOn(root: string, sql: string): void {
-  onDb(root, (db) => db.exec(sql));
-}
-
 export function keyFor(
   root: string,
   tenantId: string,
@@ -105,12 +135,12 @@ export function keyFor(
   return onDb(root, (db) => createApiKey(db, { tenantId, label: `executor-${tenantId}`, role: 'admin', ...opts }));
 }
 
-export const jsonHeaders = (token?: string): Record<string, string> =>
+const jsonHeaders = (token?: string): Record<string, string> =>
   token === undefined
     ? { 'content-type': 'application/json' }
     : { 'content-type': 'application/json', authorization: `Bearer ${token}` };
 
-export function postText(server: ServerHandle, path: string, body: string, token?: string): Promise<Response> {
+function postText(server: ServerHandle, path: string, body: string, token?: string): Promise<Response> {
   return fetch(`${server.url}${path}`, { method: 'POST', headers: jsonHeaders(token), body });
 }
 
@@ -121,50 +151,52 @@ export function get(server: ServerHandle, path: string, token?: string): Promise
   return fetch(`${server.url}${path}`, { headers: jsonHeaders(token) });
 }
 
-export function del(server: ServerHandle, path: string, token?: string): Promise<Response> {
-  return fetch(`${server.url}${path}`, { method: 'DELETE', headers: jsonHeaders(token) });
-}
-
-export async function auditFailures(server: ServerHandle): Promise<number> {
-  // SAFETY: the loopback /health body carries the count as a number; the assertions on it would fail on anything else.
-  const body = (await (await get(server, '/health')).json()) as { audit_write_failures: number };
-  return body.audit_write_failures;
-}
-
 /** The real executor, the ops handed to it in order, and a promise that settles once an op has been handed to it a given number of times. */
-export function watched(inner: SqliteExecutor) {
+function watched(inner: SqliteExecutor) {
   const ops: string[] = [];
+  const done: string[] = [];
   const checks: Array<() => void> = [];
+  const notify = (): void => {
+    for (const check of checks) check();
+  };
   const executor: SqliteExecutor = {
     call: <T>(op: string, args: readonly unknown[], opts: CallOptions) => {
       const result = inner.call<T>(op, args, opts);
       ops.push(op);
-      for (const check of checks) check();
+      notify();
+      const record = (): void => {
+        done.push(op);
+        notify();
+      };
+      void result.then(record, record);
       return result;
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };
-  const sent = (op: string, times: number): Promise<void> =>
+  const until = (list: readonly string[], op: string, times: number): Promise<void> =>
     new Promise((resolve) => {
       const check = (): void => {
-        if (ops.filter((name) => name === op).length >= times) resolve();
+        if (list.filter((name) => name === op).length >= times) resolve();
       };
       checks.push(check);
       check();
     });
-  return { executor, ops, sent };
+  const sent = (op: string, times: number): Promise<void> => until(ops, op, times);
+  const settled = (op: string, times: number): Promise<void> => until(done, op, times);
+  return { executor, ops, sent, settled };
 }
 
 /** A worker-backed store whose threads wait on the write lock for as long as the test holds it. */
-export function patientStore(root: string, opts: ExecutorOptions = {}) {
-  const { executor, ops, sent } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
-  return { executor, ops, sent, store: workerSqliteStore(root, executor) };
+export function patientStore(root: string, opts: Omit<ExecutorOptions, 'globalRoot'> = {}) {
+  const { executor, ops, sent, settled } = watched(createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, ...opts }));
+  return { executor, ops, sent, settled, store: workerSqliteStore(root, executor) };
 }
 
 /** What differs between two stores by construction: generated ids, key ids and secrets, clock readings, and what is computed from a clock reading. */
-export function scrub(text: string, keyIds: readonly string[] = []): string {
+function scrub(text: string, keyIds: readonly string[] = []): string {
   const withoutKeys = keyIds.reduce((soFar, keyId, index) => soFar.replaceAll(keyId, `<key ${index}>`), text);
   return withoutKeys
     .replace(/hk_[a-z0-9]{8,}(\.[a-z0-9]+)?/g, '<minted key>')
@@ -175,26 +207,31 @@ export function scrub(text: string, keyIds: readonly string[] = []): string {
     .replace(/"strength":[\d.e-]+/g, '"strength":"<number>"');
 }
 
-const PER_REQUEST_HEADERS = new Set(['date', 'x-request-id', 'content-length']);
-
-export async function seen(label: string, res: Response, keyIds: readonly string[] = []) {
-  const kept = [...res.headers].filter(([name]) => !PER_REQUEST_HEADERS.has(name));
-  // The page cursor encodes a clock reading and a row id.
-  const headers = kept.map(([name, value]) => [name, name === 'x-next-cursor' ? '<cursor>' : value]).sort();
-  return { label, status: res.status, headers, body: scrub(await res.text(), keyIds) };
-}
-
-export function auditRows(root: string, keyIds: readonly string[]): string[] {
-  const rows = onDb(root, (db) =>
-    db.prepare('SELECT tenant_id, actor, op, target_id, metadata_json FROM audit_log ORDER BY id').all(),
-  );
-  return rows.map((row) => scrub(JSON.stringify(row), keyIds));
-}
-
 /** Every markdown mirror and the stats mirror under `root`, as path and text. */
 export function mirrorFiles(root: string): string[] {
   const names = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
     (name) => name.endsWith('.md') || name.endsWith('stats.json'),
   );
   return names.map((name) => scrub(`${name}\n${readFileSync(join(root, name), 'utf8')}`)).sort();
+}
+
+export function jobStarts() {
+  const posted: Job[] = [];
+  const realPostMessage = Worker.prototype.postMessage;
+  const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
+  postSpy.mockImplementation((value: Job | 'stop', transferList) => {
+    const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
+    if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
+    if (value !== 'stop') posted.push(value);
+    realPostMessage.call(target, value, transferList);
+  });
+  const startedNow = (match: (job: Job) => boolean): boolean => {
+    const job = posted.filter(match).at(-1);
+    return job?.startClaim !== undefined && Atomics.load(new Int32Array(job.startClaim), 0) === JOB_CLAIM.started;
+  };
+  return {
+    posted,
+    started: (match: (job: Job) => boolean, what: string) => waitFor(() => startedNow(match), { what }),
+    restore: () => postSpy.mockRestore(),
+  };
 }

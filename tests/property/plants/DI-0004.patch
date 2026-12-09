@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/consolidation/sleep-scans.ts b/src/store/sqlite/consolidation/sleep-scans.ts
+index c78285002..3bd93ce80 100644
+--- a/src/store/sqlite/consolidation/sleep-scans.ts
++++ b/src/store/sqlite/consolidation/sleep-scans.ts
+@@ -100,7 +100,6 @@ type CreatedAndId = { readonly created: string; readonly id: string | null };
+ 
+ function byCreatedThenId(a: CreatedAndId, b: CreatedAndId): number {
+   if (a.created !== b.created) return a.created < b.created ? -1 : 1;
+-  if (a.id === b.id) return 0;
+   if (a.id === null) return -1;
+   if (b.id === null) return 1;
+   return a.id < b.id ? -1 : 1;

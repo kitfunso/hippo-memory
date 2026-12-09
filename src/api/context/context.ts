@@ -3,6 +3,7 @@ import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
 import { markRetrieved } from '../../base/memory/entry.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
 import { rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
+import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { classifyOriginProject, projectNames } from '../../base/scope/project-identity.js';
 import {
@@ -17,7 +18,7 @@ import { selectBySearch } from './context-search.js';
 import type { ContextOptions, ContextResult, ContextResultEntry } from './context-types.js';
 import { strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
-import type { Context, ContextWith } from '../types.js';
+import { readOnlyOf, type Context, type ContextWith } from '../types.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
@@ -28,12 +29,11 @@ import {
   promptRecallRequest,
   openBlockBudget,
 } from './context-plan.js';
-import { ambientAdmission, loadPools, userRuleReserve } from './context-pools.js';
+import { ambientAdmission, earlyGlobalRead, loadPools, userRuleReserve } from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
+import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
-/** Tokens a context block may use when the caller sets no budget; the hook command and the CLI
- * default match it. */
-export const DEFAULT_CONTEXT_BUDGET = 1500;
+export { DEFAULT_CONTEXT_BUDGET };
 
 /** Assembles a budget-bounded, tenant-scoped context bundle and keeps its ids as the client's
  * last shown list. */
@@ -56,10 +56,17 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (budget <= 0) return { entries: [], tokens: 0 };
 
   const plan = planContext(ctx, opts, sourceOf(ctx.store));
+  const recallRequest = promptRecallRequest(opts, plan);
+  const earlyGlobal = earlyGlobalRead(ctx, opts, plan, recallRequest);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
   const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
-  const recallRequest = promptRecallRequest(opts, plan);
-  const pools = await loadPools(ctx, { plan, admission, recallRequest, left: sections.left });
+  const pools = await loadPools(ctx, {
+    plan,
+    admission,
+    recallRequest,
+    left: sections.left,
+    earlyGlobal,
+  });
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
   if (nothingToInject(plan, pools, noSections)) return { entries: [], tokens: 0 };
@@ -76,7 +83,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (items.length === 0 && noSections) {
     // A query that found nothing is the coverage-gap signal, so it still gets a trace; pinned-only
     // stays read-only.
-    if (!plan.pinnedOnly) await traceEmptyContext(ctx, opts, plan);
+    if (!plan.pinnedOnly && !readOnlyOf(ctx)) await traceEmptyContext(ctx, opts, plan);
     return { entries: [], tokens: 0 };
   }
 
@@ -195,11 +202,11 @@ async function traceEmptyContext(
     explainMode: false,
     results: [],
   };
-  // The empty reply is already decided, so a lost trace is logged and the call still answers.
   try {
     await ctx.store.finishRecall({ goalLog: [], audit: [], trace });
   } catch (error) {
     rethrowIfStoreBlocked(error);
+    rethrowIfRequestExpired(error);
     log.error(`recall trace write failed: ${errorMessage(error)}`, errorFields(error));
   }
 }
@@ -236,14 +243,17 @@ async function recordRetrieval(
     })),
   };
   const writes = { goalLog: [], audit: [], trace, strengthen: strengthenOf(ctx, retrievedIds) };
-  // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
-  // recall without one.
-  const store = ctx.store;
-  const traceId = store.lastRecall
-    ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
-    : await store.finishRecall(writes).then(() => null);
-  plan.obs?.traced(traceId);
-  await store.bumpRecallStats(selected.length);
+  // A read-only store keeps its rows; the reply still shows them as this retrieval left them.
+  if (!readOnlyOf(ctx)) {
+    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
+    // recall without one.
+    const store = ctx.store;
+    const traceId = store.lastRecall
+      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
+      : await store.finishRecall(writes).then(() => null);
+    plan.obs?.traced(traceId);
+    await store.bumpRecallStats(selected.length);
+  }
 
   // Replace selectedItems entries with markRetrieved-updated copies so the returned ContextResult
   // reflects post-recall state.

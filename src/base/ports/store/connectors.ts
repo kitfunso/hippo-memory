@@ -1,5 +1,5 @@
 // The connector groups of the store port and the rows they read and write.
-import type { EntryWrite, RawArchive } from './entry-writes.js';
+import type { EntryWrite, RawArchive, SupersedeWrite } from './entry-writes.js';
 import type { MethodEffects } from './effects.js';
 
 /** What a connector delivery reads and writes beside connectorWrites, one method family per
@@ -16,9 +16,11 @@ export interface ConnectorEvents {
    * undoes all and the log row. No reach check. */
   markEventSeen(event: ConnectorEvent, deleted?: ArtifactDeletion): Promise<EventMarked>;
   /** Holds a signed delivery's key from `nowMs` for `ttlMs`; false when a hold on it has not run
-   * out. A hold outlives a restart and covers every process on the store. */
+   * out. A hold outlives a restart and covers every process on the store. Use it for a delivery that
+   * writes nothing, and for one that writes when the store sets no `heldWrites`. */
   claimDelivery(claim: DeliveryClaim): Promise<boolean>;
-  /** Frees a hold whose delivery failed, so the sender's retry gets through. */
+  /** Frees a hold whose delivery failed, so the sender's retry gets through. Core calls it for a
+   * store that sets no `heldWrites`. */
   releaseDelivery(connector: ConnectorEvent['connector'], key: string): Promise<void>;
   /** The tenant the connector's routing rows name for the query, else how many rows a match
    * could have come from. */
@@ -98,6 +100,8 @@ export type ConnectorEventRecord =
 /** The artifact a deletion event names, in the tenant whose rows it may archive. */
 export interface ArtifactLookup {
   readonly artifactRef: string;
+  /** The github.com-form ref a GHES item was stored under before refs carried the host; also matched. */
+  readonly legacyArtifactRef?: string;
   readonly tenantId: string;
 }
 
@@ -165,7 +169,12 @@ export interface GitHubDlqInsert {
   bucket: GitHubDlqBucket;
 }
 
-export type GitHubDlqBucket = 'parse_error' | 'unroutable' | 'signature_failed' | 'unhandled';
+export type GitHubDlqBucket =
+  | 'parse_error'
+  | 'unroutable'
+  | 'signature_failed'
+  | 'unhandled'
+  | 'host_mismatch';
 
 export type DeadLetterConnector = keyof DeadLetterRows;
 
@@ -229,8 +238,8 @@ export interface SlackWorkspace {
   addedAt: string; // ISO timestamp
 }
 
-/** A connector's writes with the rows that must commit with them: the event log row that turns a
- * redelivery into a no-op, and the quarantine record of flagged content. */
+/** Writes with the rows that must commit with them: the event log row that turns a redelivery into a no-op, and
+ * the review record of a held row. */
 export interface ConnectorWrites {
   /** entryWrites.writeEntry plus, in its transaction: with `quarantine`, one pending record and
    * quarantine row; with `event`, one log row. All commit or none. A key logged before resolves
@@ -242,19 +251,30 @@ export interface ConnectorWrites {
    * logged before keeps its row and does not stop the archive. Reach and every rejection are
    * archiveRaw's own. */
   archiveConnectorEntry(archive: ConnectorArchive): Promise<string>;
+  /** entryWrites.supersede with the successor held: in its transaction, one pending record and quarantine row
+   * for the successor, whose entry already carries its quarantine scope. Reach, the old row's checks and every
+   * refusal are supersede's own; a refusal writes no record. Optional: a store without it keeps a flagged
+   * supersede framed, tagged and in its scope, as a store with no review queue does. */
+  supersedeHeld?(write: HeldSupersede): Promise<void>;
 }
 
 /** What each ConnectorWrites method does to the store; every adapter honours it. */
 export const CONNECTOR_WRITES_EFFECTS = {
   writeConnectorEntry: 'write',
   archiveConnectorEntry: 'write',
+  supersedeHeld: 'write',
 } as const satisfies MethodEffects<ConnectorWrites>;
 
-/** An entry a connector brings in. `quarantine` is the review record of flagged content, whose
+/** An entry a connector brings in, or a member's write held for review. `quarantine` is the review record, whose
  * entry already carries its quarantine scope. */
 export interface ConnectorWrite extends EntryWrite {
   readonly event?: ConnectorEvent;
   readonly quarantine?: { readonly originalScope: string | null; readonly reason: string };
+}
+
+/** A member's supersede whose successor waits for review; `quarantine` is its review record. */
+export interface HeldSupersede extends SupersedeWrite {
+  readonly quarantine: NonNullable<ConnectorWrite['quarantine']>;
 }
 
 /** 'duplicate': the event's key was logged before; `memoryId` is the id its log row holds, null
@@ -266,3 +286,30 @@ export type ConnectorWriteOutcome =
 export interface ConnectorArchive extends RawArchive {
   readonly event: ConnectorEvent;
 }
+
+/** The four connector writes with a required `claim`, each with the same answer as its plain twin.
+ * The claim adds one thing: the hold is taken in the write's own transaction. A held key rejects
+ * with DeliveryHeldError and writes nothing; a write that fails leaves no hold; a 'duplicate' still
+ * takes the hold. The plain twin's own refusals come first. */
+export interface HeldWrites {
+  /** ConnectorWrites.writeConnectorEntry. */
+  writeConnectorEntry(write: ConnectorWrite, claim: DeliveryClaim): Promise<ConnectorWriteOutcome>;
+  /** ConnectorWrites.archiveConnectorEntry. */
+  archiveConnectorEntry(archive: ConnectorArchive, claim: DeliveryClaim): Promise<string>;
+  /** ConnectorEvents.markEventSeen. */
+  markEventSeen(
+    event: ConnectorEvent,
+    deleted: ArtifactDeletion | undefined,
+    claim: DeliveryClaim,
+  ): Promise<EventMarked>;
+  /** ConnectorEvents.parkDeadLetter. */
+  parkDeadLetter(letter: ConnectorDeadLetter, claim: DeliveryClaim): Promise<number>;
+}
+
+/** What each HeldWrites method does to the store; every adapter honours it. */
+export const HELD_WRITES_EFFECTS = {
+  writeConnectorEntry: 'write',
+  archiveConnectorEntry: 'write',
+  markEventSeen: 'write',
+  parkDeadLetter: 'write',
+} as const satisfies MethodEffects<HeldWrites>;

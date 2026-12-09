@@ -10,6 +10,8 @@ import { closeHippoDb, getMeta, openHippoDb } from '../../src/db/index.js';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import { embeddingIndexIdentity, embeddingInputText } from '../../src/base/embeddings/index-identity.js';
 import { embedAll, embedMemoryInto, type EmbedTarget } from '../../src/domain/search/embed-memories.js';
+import { warnEmbedFailureOnce } from '../../src/domain/search/embed-failures.js';
+import { errorMessage, log } from '../../src/base/util/log.js';
 import { embedTurns } from '../../src/domain/search/embed-turns.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
@@ -18,6 +20,8 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { loadAllPhysicsState } from '../../src/db/physics-state.js';
 import { OTHER_STORE_MARKER, type PhysicsParticle } from '../../src/entry/store-kit.js';
 import type { StoreWith } from '../../src/base/ports/store.js';
+import { tryEmbedLock } from '../../src/store/sqlite/vectors/embed-lock.js';
+import { upsertVectors } from '../../src/db/vector-store.js';
 
 // The vector groups an add-on store keeps so its embeds go through vectorWrites.
 const VECTOR_GROUPS = ['vectors', 'vectorWrites'] as const;
@@ -28,6 +32,7 @@ import { localIndex } from '../_helpers/cli-stores.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { portOnlySide } from '../_helpers/port-only-store.js';
 import { copyTree } from '../_helpers/copy-tree.js';
@@ -149,7 +154,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 describe('embedAll with a store', () => {
@@ -295,6 +299,18 @@ describe('embedAll with a store', () => {
     }
   });
 
+  it('gives every store on one folder one index key and stores on two folders two keys, however many are open', async () => {
+    const folders = [makeRoot('embed-key-a'), makeRoot('embed-key-b')];
+    const spell = (folder: string, trailing: boolean): string => (trailing ? join(folder, '.') : folder);
+    await forAll(163, 8, arr(both(int(0, 1), pick([false, true])), 3, 5), async (opened) => {
+      const keys = await Promise.all(
+        opened.map(([i, trailing]) => sqliteStore(spell(folders[i]!, trailing)).vectorWrites.indexKey()),
+      );
+      const shared = opened.every(([i], a) => opened.every(([j], b) => (keys[a] === keys[b]) === (i === j)));
+      expect(shared ? 'one key per folder' : 'a folder has two keys').toBe('one key per folder');
+    });
+  });
+
   it('stops with an error, keeping the other index, when another process rebuilds under its own model mid-run', async () => {
     const side = portOnlySide(copyOf(), VECTOR_GROUPS);
     const [first] = seeded;
@@ -362,4 +378,82 @@ describe('embedMemory with a store', () => {
       });
     },
   );
+});
+
+describe('an embed run beside another hippo process on one folder', () => {
+  it('keeps the vector another process saves under the folder lock while this one rebuilds or backfills', async () => {
+    const model = embeddingIndexIdentity('fake-a');
+    await forAll(0x9898, 2, int(1, 30), async (rows) => {
+      const seen: string[] = [];
+      for (const run of ['rebuild', 'backfill'] as const) {
+        const root = makeRoot('embed-beside');
+        const own = Array.from({ length: rows }, (_, i) =>
+          createMemory(`own row ${i} of a ${run}`, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+        );
+        writeEntriesTogether(root, own);
+        if (run === 'rebuild') await embedAll(localIndex(root), undefined, provider('fake-old'));
+        const other = createMemory(`the other process remembered this during a ${run}`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+        });
+        const saveOther = (): boolean => {
+          const lock = tryEmbedLock(root);
+          if (lock === null) return false;
+          const db = openHippoDb(root);
+          try {
+            upsertVectors(db, [[other.id, hashedVector(`fake-a ${other.content}`)]], model);
+          } finally {
+            closeHippoDb(db);
+            lock.release();
+          }
+          return true;
+        };
+        const tries: boolean[] = [];
+        const racing = provider('fake-a', async (texts) => {
+          if (tries.length === 0) {
+            writeEntriesTogether(root, [other]);
+            tries.push(saveOther());
+          }
+          return vectorsFor('fake-a', texts);
+        });
+        await embedAll(localIndex(root), undefined, racing);
+        if (tries[0] === false) saveOther();
+        const kept = await sqliteStore(root).vectors.stored(
+          'vectors',
+          [...own, other].map((e) => e.id),
+        );
+        const ownKept = own.filter((e) => kept.has(e.id)).length;
+        seen.push(`${run}: own ${ownKept} of ${rows}, other ${kept.has(other.id) ? 'kept' : 'lost'}`);
+      }
+      expect(seen).toEqual([
+        `rebuild: own ${rows} of ${rows}, other kept`,
+        `backfill: own ${rows} of ${rows}, other kept`,
+      ]);
+    });
+  });
+});
+
+const EMBED_FAILURES = {
+  refused: () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED' }),
+  timeout: () => Object.assign(new Error('the embeddings request timed out'), { code: 'ETIMEDOUT' }),
+  reply: () => new TypeError('the embeddings reply had no data'),
+  text: () => 'a provider threw a string',
+};
+
+describe('an embed failure warning', () => {
+  it('warns in full once for each kind of failure from each source, however the failures repeat and interleave', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const failure = both(pick(['openai', 'voyage', 'config']), pick(['refused', 'timeout', 'reply', 'text'] as const));
+    await forAll(186, 6, arr(failure, 0, 8), (drawn) => {
+      warn.mockClear();
+      const failures = [['openai', 'refused'] as const, ['openai', 'reply'] as const, ...drawn];
+      const notices = new FailureNotices();
+      for (const [source, kind] of failures) {
+        const err = EMBED_FAILURES[kind]();
+        warnEmbedFailureOnce(notices, source, errorMessage(err), err);
+      }
+      const full = warn.mock.calls.filter(([message]) => message.startsWith('embedding failed (')).length;
+      const kinds = new Set(failures.map(([source, kind]) => `${source}:${kind}`)).size;
+      expect(full === kinds ? 'one warning per kind' : 'a kind went unwarned').toBe('one warning per kind');
+    });
+  });
 });

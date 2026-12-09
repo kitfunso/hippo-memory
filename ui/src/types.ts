@@ -1,5 +1,3 @@
-/** Wire types of the Health view: mirrors src/dashboard-types.ts field for field. */
-
 export type Layer = 'buffer' | 'episodic' | 'semantic' | 'trace';
 export type Band = 'pinned' | 'strong' | 'fading' | 'atRisk';
 export type ProjectKind = 'project' | 'global' | 'unassigned';
@@ -108,6 +106,7 @@ export interface MemoryDetail {
   snapshotId: number;
   id: string;
   content: string;
+  leadIn?: string;
   layer: Layer;
   band: Band;
   tags: string[];
@@ -154,6 +153,29 @@ export interface ResolveResult {
 export interface ForgetResult {
   ok: true;
   id: string;
+}
+
+export type LessonOrigin = 'rule' | 'mistake' | 'written' | 'teammate' | 'auto';
+
+export interface LessonRow extends MemoryRow {
+  origin: LessonOrigin;
+  sourceWords: string | null;
+  projectKey: string;
+  projectName: string;
+  created: string;
+  cameBack: { times: number; sessions: number } | null;
+}
+
+export interface LessonsPage {
+  snapshotId: number;
+  storeEmpty: boolean;
+  days: 7 | 30;
+  origins: LessonOrigin[];
+  counts: Record<LessonOrigin, number>;
+  mistakes: { total: number; linked: number; cameBack: number };
+  rows: LessonRow[];
+  total: number;
+  limit: number;
 }
 
 // W2c board view: mirrors src/base/records/card.ts field for field, same nullability.

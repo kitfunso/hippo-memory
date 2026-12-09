@@ -1,0 +1,3 @@
+### Changed
+
+- **A memory id from a caller is parsed once, at the boundary.** `hippo reject <id>`, `hippo decide --supersedes <id>`, `hippo share <id>`, the `hippo_share` MCP tool and the dashboard memory route turn the id into a `MemoryId` with `parseMemoryIdInput`, which refuses an id of only spaces with a 400 `BadRequestError`. Inside src, a function that takes a `MemoryId` refuses a plain string at type check. The brand stops at the published port: `HippoStore`, `MemoryEntry` and every other exported type keep `string`, and two parse sites sit behind that port (`api/dashboard/detail.ts` and `store/sqlite/review/rejections.ts`), where a stored id fails at the code that parses it.

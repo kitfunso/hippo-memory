@@ -33,6 +33,8 @@ import { CLI_ACTOR } from '../../src/base/scope/actor.js';
 import { saveDecision } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 const { writeEntry, readEntry, objectsAt } = sessionPerTest();
 
@@ -199,7 +201,7 @@ describe('decisions store (first-class object)', () => {
     const d = await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
       decisionText: 'first-class',
     });
-    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', d.memoryId!)).toBe(d.id);
+    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', parseMemoryId(d.memoryId!))).toBe(d.id);
 
     // A legacy decision-tagged memory with NO decisions row
     const legacy = createMemory('legacy decision memory', {
@@ -211,7 +213,7 @@ describe('decisions store (first-class object)', () => {
       tenantId: 'default',
     });
     writeEntry(home, legacy);
-    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', legacy.id)).toBeNull();
+    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', parseMemoryId(legacy.id))).toBeNull();
 
     // A superseded decision's memory no longer resolves (status != active)
     const sup = await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
@@ -221,7 +223,7 @@ describe('decisions store (first-class object)', () => {
       decisionText: 'new',
       supersedesDecisionId: sup.id,
     });
-    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', sup.memoryId!)).toBeNull();
+    expect(await resolveActiveDecisionIdByMemory(objectsAt(home), 'default', parseMemoryId(sup.memoryId!))).toBeNull();
   });
 
   const save = (opts: SaveDecisionOptions, tenantId = 'default') =>
@@ -354,5 +356,91 @@ describe('decisions store (first-class object)', () => {
     await expect(refused).rejects.toThrow(new NotFoundError(`memory not found: ${foreign.id}`));
     expect(counts()).toEqual(before);
     expect(readEntry(home, foreign.id)).toMatchObject({ confidence: 'verified', halfLifeDays: foreign.halfLifeDays });
+  });
+
+  it('a save weakens the replaced and the named memory with it, or refuses whole when the name is not held, for any saves', async () => {
+    let run = 0;
+    const names = ['none', 'held', 'foreign', 'absent'] as const;
+    await forAll(0x1196, 15, arr(both(int(-1, 3), pick(names)), 1, 5), async (steps) => {
+      const tenant = `dec_${run}`;
+      const held = plainMemory(['billing'], tenant);
+      const foreign = plainMemory(['billing'], `other_${run++}`);
+      writeEntry(home, held);
+      writeEntry(home, foreign);
+      const named = { none: undefined, held: held.id, foreign: foreign.id, absent: 'mem_absent' };
+      const active: { id: number; memoryId: string }[] = [];
+      const stale = new Set<string>();
+      for (const [pickIndex, name] of steps) {
+        const replaced = pickIndex < 0 || active.length === 0 ? undefined : active[pickIndex % active.length];
+        const weakensMemoryId = named[name];
+        const before = counts();
+        const outcome = await save(
+          { decisionText: 'use SQLite', supersedesDecisionId: replaced?.id, weakensMemoryId },
+          tenant,
+        ).then(
+          (saved) => ({ answer: 'saved', saved }),
+          (error: Error) => ({ answer: error.name, saved: undefined }),
+        );
+        const refused = name === 'foreign' || name === 'absent';
+        if (!refused && outcome.saved !== undefined) {
+          if (replaced !== undefined) {
+            active.splice(active.indexOf(replaced), 1);
+            stale.add(replaced.memoryId);
+          }
+          if (weakensMemoryId !== undefined) stale.add(weakensMemoryId);
+          active.push({ id: outcome.saved.id, memoryId: outcome.saved.memoryId! });
+        }
+        const wrote = counts().some((count, index) => count !== before[index]);
+        const live = (await loadDecisions(objectsAt(home), tenant, { status: 'active' })).map((d) => d.id);
+        const db = openHippoDb(home);
+        try {
+          const rows = allRows<{ id: string }>(
+            db,
+            `SELECT id FROM memories WHERE confidence = 'stale' AND tenant_id IN (?, ?) ORDER BY id`,
+            tenant,
+            foreign.tenantId,
+          );
+          expect({
+            stale: rows.map((row) => row.id),
+            answer: outcome.answer,
+            wrote,
+            active: live.sort((a, b) => a - b),
+          }).toEqual({
+            stale: [...stale].sort(),
+            answer: refused ? 'NotFoundError' : 'saved',
+            wrote: !refused,
+            active: active.map((d) => d.id).sort((a, b) => a - b),
+          });
+        } finally {
+          closeHippoDb(db);
+        }
+      }
+    });
+  });
+
+  it('a memory named by any number of saves is halved once, from any tier and with or without the tag', async () => {
+    const tiers = ['verified', 'observed', 'inferred', 'stale'] as const;
+    await forAll(
+      0x1178,
+      20,
+      both(both(int(1, 400), pick(tiers)), both(pick([false, true]), int(1, 4))),
+      async (input) => {
+        const [[halfLifeDays, confidence], [tagged, times]] = input;
+        const memory = {
+          ...plainMemory(tagged ? ['billing', 'superseded'] : ['billing']),
+          halfLifeDays,
+          confidence,
+        };
+        writeEntry(home, memory);
+        for (let i = 0; i < times; i++) await save({ decisionText: 'use SQLite', weakensMemoryId: memory.id });
+        const stored = readEntry(home, memory.id)!;
+        const halved = tagged && confidence === 'stale' ? halfLifeDays : Math.max(1, Math.floor(halfLifeDays / 2));
+        expect({ halfLifeDays: stored.halfLifeDays, confidence: stored.confidence, tags: stored.tags }).toEqual({
+          halfLifeDays: halved,
+          confidence: 'stale',
+          tags: ['billing', 'superseded'],
+        });
+      },
+    );
   });
 });

@@ -1,6 +1,7 @@
 // `hippo reject`, `hippo rejections` and `hippo unreject`: the rejected-value list and its changes.
 
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
@@ -46,7 +47,7 @@ export async function handleReject({
   try {
     const result = await api.rejectOnHost(cliApiContext(root, tenantId), {
       reason,
-      memoryId: valueFlag === undefined ? memoryId : undefined,
+      memoryId: valueFlag === undefined && memoryId ? parseMemoryIdInput(memoryId) : undefined,
       value: valueFlag,
     });
     printRejected(result, reason);
@@ -60,6 +61,11 @@ function printRejected(result: Awaited<ReturnType<typeof api.rejectOnHost>>, rea
   const preview = truncateWithEllipsis(result.content, CONTENT_PREVIEW_CHARS);
   console.log(`Rejected [${digestPrefix}...]: "${preview}"`);
   console.log(`  Reason: ${reason}`);
+  if (result.leadInOnly) {
+    console.log(
+      '  The text is refused under this lead-in only. Use --value to refuse it everywhere.',
+    );
+  }
   if (result.removedIds.length > 0) {
     console.log(
       `  Removed ${result.removedIds.length} matching row(s): ${result.removedIds.join(', ')}`,

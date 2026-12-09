@@ -1,5 +1,3 @@
-// PostToolUseFailure for a caller on another machine: the lesson and its log row carry the caller's
-// owner and project, and a retried request id gets the first answer.
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
 import { storeLesson } from './capture-error.js';
@@ -8,7 +6,8 @@ import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { assertRequestId, bindCaller } from './caller-session.js';
-import { FAILURE_TEXT_MAX_CHARS, failureHash } from './failure-reading.js';
+import { failureHash } from '../../base/records/failure-repeats.js';
+import { FAILURE_TEXT_MAX_CHARS } from './failure-reading.js';
 import type {
   CaptureErrorOutcome,
   FailureOutcome,
@@ -99,18 +98,19 @@ export async function captureFailureForCaller(
     req.requestId,
     req.sessionId,
   );
-  // A retry after a lost reply gets the first answer and writes nothing; one whose store failed
-  // tries the store again.
   if (earlier !== null && earlier !== 'store-failed') return { outcome: earlier };
   let logged: FailureOutcome = 'store-failed';
   try {
-    const caller = { actor: key.owner, originProject: req.project.name, origins: key.project };
+    const caller = {
+      actor: ctx.actor.subject,
+      originProject: req.project.name,
+      origins: key.project,
+    };
     const outcome =
       failure.skip === null ? await storeLesson(ctx, failure.text, caller) : failure.skip;
     logged = outcome;
     return { outcome };
   } finally {
-    // The hash is of the text as stored, so a repeat counts against the lesson it repeats.
     await logOutcome(ctx, {
       req: { ...req, text: failure.text },
       key,

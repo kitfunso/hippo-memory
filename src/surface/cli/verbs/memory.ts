@@ -19,10 +19,12 @@ import {
   DEFAULT_GRAPH_HOPS,
   DEFAULT_GRAPH_SEED_COUNT,
 } from '../../../base/rank/recall-defaults.js';
-import { DEFAULT_CONTEXT_BUDGET } from '../../../api/context/context.js';
-import { DEFAULT_MAX_NEIGHBORS } from '../../../domain/graph/recall.js';
-import { JEV_DEFAULT_TOP_K } from '../../../domain/rerankers/hosted.js';
-import { DEFAULT_RERANK_TOP_K } from '../../../domain/search/rerank.js';
+import {
+  DEFAULT_CONTEXT_BUDGET,
+  DEFAULT_MAX_NEIGHBORS,
+  DEFAULT_RERANK_TOP_K,
+  JEV_DEFAULT_TOP_K,
+} from '../../../base/util/limits.js';
 import {
   DEFAULT_BOOTSTRAP_CASES,
   MAX_NEIGHBORS_FLAG,
@@ -39,7 +41,7 @@ export const MEMORY_VERBS = {
     repairsCodexWrapper: true,
     scoped: true,
     flags: {
-      switches: ['global', 'no-hooks', 'no-learn', 'no-schedule'],
+      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule'],
       values: ['scan'],
       numbers: ['days'],
     },
@@ -52,21 +54,25 @@ export const MEMORY_VERBS = {
     --no-hooks             Skip auto-detecting and installing agent hooks
                            (HIPPO_SKIP_AUTO_INTEGRATIONS=1 does the same)
     --no-schedule          Skip auto-creating the machine-level daily runner
+    --no-embeddings        Skip installing the local embedder (@huggingface/transformers)
+                           (HIPPO_SKIP_EMBEDDER_INSTALL=1 does the same)
     --no-learn             Skip seeding memories from git history and importing
                            coding agents' own memories (every init imports those)`,
     ],
   }),
   remember: verb(() => import('../remember.js'), 'handleRemember', {
+    readOnly: 'refuse',
     repairsCodexWrapper: true,
     flags: {
       switches: ['error', 'extract', 'force', 'global', 'inferred', 'observed', 'pin', 'verified'],
-      values: ['artifact-ref', 'kind', 'layer', 'owner', 'scope'],
+      values: ['artifact-ref', 'kind', 'layer', 'lead-in', 'owner', 'scope'],
       lists: ['tag'],
     },
     usage: [
       `
   remember <text>          Store a memory
     --tag <tag>            Add a tag (repeatable)
+    --lead-in <text>       The conversation text that led into the memory
     --error                Tag as error (boosts retention)
     --pin                  Pin memory (never decays)
     --verified             Set confidence: verified (default)
@@ -76,6 +82,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   supersede: verb(() => import('../remember.js'), 'handleSupersede', {
+    readOnly: 'refuse',
     destructive: true,
     flags: { switches: ['pin'], values: ['layer'], lists: ['tag'] },
     usage: [
@@ -96,6 +103,7 @@ export const MEMORY_VERBS = {
         'equal-sources',
         'evc-adaptive',
         'filter-conflicts',
+        'global',
         'graph-stream',
         'include-superseded',
         'json',
@@ -129,6 +137,7 @@ export const MEMORY_VERBS = {
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_RECALL_BUDGET})
     --min-results <n>      Minimum results regardless of budget (default: ${DEFAULT_MIN_RESULTS})
     --json                 Output as JSON
+    --global               Search only the global store ($HIPPO_HOME or ~/.hippo/), never the project's
     --why                  Show match reasons and source annotations
     --include-superseded   Also return memories a newer version replaced
     --as-of <iso-date>     Return the memories that were current on that date
@@ -235,16 +244,17 @@ export const MEMORY_VERBS = {
     ],
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
+    readOnly: 'refuse',
     flags: { switches: ['all', 'dry-run', 'json'], values: ['model'], numbers: ['limit'] },
     usage: [
       `
-  refine                   Rewrite consolidated semantic memories with Claude
+  refine                   Rewrite consolidated semantic memories with a model
     --limit <n>            Cap the number of memories processed this run
     --all                  Ignore \`llm-refined\` tag and re-refine everything
     --dry-run              Call the API but don't write results back
-    --model <id>           Override the default model (claude-sonnet-4-6)
+    --model <id>           Override the Anthropic model (claude-sonnet-4-6); an endpoint uses HIPPO_LLM_MODEL
     --json                 Output summary as JSON
-    (requires ANTHROPIC_API_KEY in env)`,
+    (requires HIPPO_LLM_BASE_URL or ANTHROPIC_API_KEY in env)`,
     ],
   }),
   eval: verb(() => import('../eval.js'), 'handleEval', {
@@ -281,7 +291,7 @@ export const MEMORY_VERBS = {
   context: verb(() => import('../context.js'), 'handleContext', {
     repairsCodexWrapper: true,
     flags: {
-      switches: ['auto', 'cross-project', 'pinned-only'],
+      switches: ['auto', 'cross-project', 'global', 'no-skip-unchanged', 'pinned-only'],
       values: ['budget', 'format', 'framing', 'include-recent', 'runtime', 'scope'],
       numbers: ['limit'],
     },
@@ -291,6 +301,8 @@ export const MEMORY_VERBS = {
     --auto                 Auto-detect task from git state
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_CONTEXT_BUDGET})
     --pinned-only          Only inject pinned memories (used by UserPromptSubmit hook)
+    --no-skip-unchanged    Always resend pinned rules even if unchanged this session
+    --global               Read only the global store ($HIPPO_HOME or ~/.hippo/), never the project's
     --include-recent <n>   With --pinned-only, also inject the last N writes regardless of pinning
     (the hook payload's "prompt" drives prompt recall instead of --include-recent when pinnedInject.promptRecall is on, the default)
     --format <fmt>         Output format: markdown (default), json, additional-context (Claude Code hook JSON),
@@ -299,6 +311,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   sleep: verb(() => import('../sleep.js'), 'handleSleep', {
+    readOnly: 'skip',
     needs: ['graphReads', 'vectors'],
     repairsCodexWrapper: true,
     destructive: true,
@@ -308,8 +321,9 @@ export const MEMORY_VERBS = {
       `
   sleep                    Run consolidation pass (auto-learns + dedup + auto-shares)
                            Runs at Claude Code and OpenCode session end and in the daily job.
-                           With ANTHROPIC_API_KEY set it sends memory text to Anthropic for
-                           fact extraction; {"extraction":{"enabled":false}} turns that off
+                           With HIPPO_LLM_BASE_URL set it sends memory text to that endpoint for fact
+                           extraction, else with ANTHROPIC_API_KEY set to Anthropic;
+                           {"extraction":{"enabled":false}} turns that off
     --dry-run              Preview without writing
     --no-learn             Skip auto git-learn and the agent memory import before consolidation
     --no-share             Skip auto-sharing to global store
@@ -317,6 +331,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   'daily-runner': verb(() => import('../daily-runner.js'), 'handleDailyRunner', {
+    readOnly: 'skip',
     needs: ['reports'],
     flags: {},
     usage: [

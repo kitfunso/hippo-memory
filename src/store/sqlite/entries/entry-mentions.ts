@@ -7,12 +7,8 @@ import { escapeLike } from '../../../base/util/escape.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { oldestFirst } from '../../rules/order.js';
 import { type TenantId } from '../../../base/util/tenant.js';
-import {
-  entriesPage,
-  ENTRY_PAGE_ORDER,
-  type EntryPageRequest,
-  type EntryRows,
-} from '../runtime/keyset.js';
+import { entriesPage, ENTRY_PAGE_ORDER, type EntryRows } from '../runtime/keyset.js';
+import type { PageRequest } from '../../../base/ports/store/reports.js';
 import type { EntryPage } from '../../../base/ports/store/types.js';
 
 // The only code points whose JS toLowerCase yields ASCII, which SQLite's ASCII-only LIKE folding
@@ -58,7 +54,7 @@ export function listEntriesMentioning(
   tokens: readonly string[],
   tag: string,
   tenantId: TenantId,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): EntryPage {
   // A tag needing JSON escapes or case folding past ASCII is not found by a substring of tags_json,
   // so every tagged row stays in.
@@ -86,8 +82,11 @@ export function listEntriesMentioning(
  * cannot answer. */
 function likeMentionFilter(tokens: readonly string[], tag: string, plainTag: boolean): SqlFragment {
   const likes = [...new Set(tokens)].map((t) => `%${escapeLike(t)}%`);
-  const clauses = likes.map(() => `content LIKE ? ESCAPE '\\'`);
-  const params: string[] = [...likes];
+  const clauses = [
+    ...likes.map(() => `content LIKE ? ESCAPE '\\'`),
+    ...likes.map(() => `lead_in LIKE ? ESCAPE '\\'`),
+  ];
+  const params: string[] = [...likes, ...likes];
   if (plainTag) {
     clauses.push(`tags_json LIKE ? ESCAPE '\\'`);
     params.push(`%${escapeLike(tag)}%`);

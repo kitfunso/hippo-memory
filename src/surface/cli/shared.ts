@@ -2,21 +2,22 @@
 // This module must never import cli.ts.
 
 import { isSharedStore } from '../../host/config-file.js';
-import { markChurnStaleInReach, type ChurnStaleResult } from '../../api/sleep/churn.js';
-import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
-import { learn, CLI_LEARN } from '../../api/index.js';
+import type { ChurnStaleResult } from '../../api/sleep/churn.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
 import { fail } from './exit.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 export function requireInit(hippoRoot: string): void {
-  if (!isInitialized(hippoRoot)) {
-    fail(
-      `No hippo store at ${hippoRoot} (searched ${process.cwd()} and its parents up to your home directory). Run ` +
-        `\`hippo init\` first.`,
-    );
+  if (isInitialized(hippoRoot)) return;
+  if (isGlobalStoreRoot(hippoRoot)) {
+    fail(`No global hippo store at ${hippoRoot}. Run \`hippo init --global\` first.`);
   }
+  fail(
+    `No hippo store at ${hippoRoot} (searched ${process.cwd()} and its parents up to your home directory). Run ` +
+      `\`hippo init\` first.`,
+  );
 }
 
 /** The folder a command runs in, as its context's machine names it. */
@@ -34,6 +35,7 @@ export async function runChurnStaleForRepo(
   dryRun: boolean,
 ): Promise<{ root: string; result: ChurnStaleResult }[]> {
   const ctx = cliApiContext(hippoRoot, tenantId);
+  const { markChurnStaleInReach } = await import('../../api/sleep/churn.js');
   return markChurnStaleInReach(ctx, {
     root: hippoRoot,
     repoDir: workingFolder(ctx),
@@ -77,6 +79,7 @@ export async function learnFromRepo({
   ctx = cliApiContext(hippoRoot, tenantId),
 }: LearnFromRepoOptions): Promise<LearnFromRepoResult> {
   const prefix = label ? `[${label}] ` : '';
+  const { learn, CLI_LEARN } = await import('../../api/sleep/learn.js');
   const result = await learn(ctx, {
     repoPath,
     days,
@@ -106,7 +109,7 @@ export async function learnFromRepo({
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
-    return hippoHomeDir();
+    return cliGlobalRoot();
   }
   requireInit(hippoRoot);
   return hippoRoot;

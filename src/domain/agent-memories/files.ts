@@ -1,6 +1,6 @@
-// Text rules shared by the adapters: frontmatter, item times and home-relative paths. The reads are
+// Text rules shared by the adapters: frontmatter and item times. The reads are
 // Machine.files.
-import path from 'node:path';
+import { wallMs } from '../../base/util/deadline.js';
 
 export interface Frontmatter {
   /** The YAML between the fences, or null when the file has none. */
@@ -27,18 +27,9 @@ export function frontmatterField(yaml: string, field: string): string | null {
 export function itemTime(
   dateText: string | null,
   fallbackMs: number,
-  nowMs: number = Date.now(),
+  nowMs: number = wallMs(),
 ): number {
   const parsed = dateText === null ? NaN : Date.parse(dateText);
   const t = Number.isFinite(parsed) ? parsed : fallbackMs;
   return Math.min(t, nowMs);
-}
-
-/** `~/x` against the given home; anything else unchanged. */
-export function expandHome(p: string, home: string): string {
-  return p === '~'
-    ? home
-    : p.startsWith('~/') || p.startsWith('~\\')
-      ? path.join(home, p.slice(2))
-      : p;
 }

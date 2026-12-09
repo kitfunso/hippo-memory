@@ -1,9 +1,6 @@
 // The SQL twins of the model's rules in src/base: strength.ts, keep-rules.ts, recall scope
-// (recall-scope.ts), and the bare text of src/store/rules/copies.ts. Each is held equal to its JS
-// half over seeded rows by a test: strength in tests/core/memory.test.ts and
-// tests/store/rule-sql-parity.test.ts, keep in tests/core/keep-rule.test.ts, scope in
-// tests/db/scope-admit-parity.test.ts and tests/api/personal-read-sites.process.test.ts, bare text
-// in tests/store/rule-sql-parity.test.ts.
+// (recall-scope.ts), and the bare and identity text of src/store/rules/copies.ts. Each is held
+// equal to its JS half; tests/db/scope-admit-parity.test.ts holds the scope twin to it over seeded rows.
 import { DAY_MS } from '../../../base/util/time.js';
 import {
   EMOTIONAL_MULTIPLIERS,
@@ -28,6 +25,14 @@ const UNIX_EPOCH_JULIAN_DAY = 2440587.5;
  * lists them. */
 export const bareTextSql = (column: string): string =>
   SPACE_CODES.reduce((sql, code) => `replace(${sql}, char(${code}), '')`, column);
+
+const foldMark = (column: string): string => `replace(${column}, char(31), ' ')`;
+
+/** `identityText` over `memories` columns, for bareTextSql to strip the spaces: no whitespace fold
+ * here. A NULL or '' lead_in gives the content. */
+export const IDENTITY_TEXT_SQL =
+  `(CASE WHEN COALESCE(lead_in, '') = '' THEN content ` +
+  `ELSE ${foldMark('content')} || char(31) || ${foldMark('lead_in')} END)`;
 
 /** calculateRewardFactor as SQL over `memories` columns; strengthSql and the context-candidate
  * rank both build on it, so the slope has one source. */
@@ -97,16 +102,23 @@ export const AUTO_DELETABLE: SqlFragment = {
   params: KEEP_PAIR_SQL.flatMap((k) => k.params),
 };
 
-/** SQL twin of the no-request arm of passesScopeFilterForRecall; `ownScope` is bound and
- * compared with `=`, so `%` or `_` in an owner match nothing extra. */
-export function scopeAdmitSql(col: '' | 'm.', ownScope?: string | null): SqlFragment {
+export function scopeAdmitSql(
+  col: '' | 'm.',
+  ownScope?: string | null,
+  grants?: readonly string[],
+): SqlFragment {
   const marks = placeholders(RECALL_DEFAULT_DENY_SCOPES.length);
   const admitted = `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%')`;
-  if (ownScope == null) return { sql: `(${admitted})`, params: [...RECALL_DEFAULT_DENY_SCOPES] };
-  // The own arm sits inside the outer parentheses so a caller's `AND ${sql}` cannot split it off.
+  const ownArm = ownScope == null ? '' : ` OR ${col}scope = ?`;
+  const ownParams = ownScope == null ? [] : [ownScope];
+  if (grants === undefined || grants.length === 0) {
+    return { sql: `(${admitted}${ownArm})`, params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams] };
+  }
+  const listed = `${col}scope IN (SELECT value FROM json_each(?))`;
+  const notPersonal = `${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
   return {
-    sql: `(${admitted} OR ${col}scope = ?)`,
-    params: [...RECALL_DEFAULT_DENY_SCOPES, ownScope],
+    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonal}))`,
+    params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
   };
 }
 

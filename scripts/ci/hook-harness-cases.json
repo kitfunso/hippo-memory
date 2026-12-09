@@ -1,0 +1,18 @@
+[
+  {
+    "file": "tests/eval/token-eval-z0-homes.test.ts",
+    "title": "a real A2 init plus import keeps the canaries out"
+  },
+  {
+    "file": "tests/eval/token-eval-z0-homes.test.ts",
+    "title": "A2 on win32: drops repo pieces whatever the case of their names, as NTFS and Git for Windows read them"
+  },
+  {
+    "file": "tests/eval/token-eval-z0-homes.test.ts",
+    "title": "hippo.cmd keeps its fake HOME to itself when called inside a longer cmd script"
+  },
+  {
+    "file": "tests/eval/token-eval-ab-run.test.ts",
+    "title": "hippo init and hooks never touch the operator home"
+  }
+]

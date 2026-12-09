@@ -1,7 +1,10 @@
 // Continuity, transfer, capture and agent-hook verbs, in `hippo help` order.
 
-import { DEFAULT_LEARN_DAYS, SESSION_EVENT_LIMIT } from '../../../base/util/limits.js';
-import { AUTO_SHARE_MIN_SCORE } from '../../../domain/sharing/share.js';
+import {
+  AUTO_SHARE_MIN_SCORE,
+  DEFAULT_LEARN_DAYS,
+  SESSION_EVENT_LIMIT,
+} from '../../../base/util/limits.js';
 import { boolFlag } from '../flag-values.js';
 import { type VerbSpec, verb } from '../verb-row.js';
 
@@ -94,8 +97,6 @@ export const SESSION_VERBS = {
   }),
   card: verb(() => import('../card.js'), 'handleCard', {
     needs: ['cards'],
-    // Every card subcommand's flags together; card.ts then refuses the ones its subcommand does not
-    // read.
     flags: {
       switches: ['json'],
       values: [
@@ -157,6 +158,7 @@ export const SESSION_VERBS = {
     ],
   }),
   forget: verb(() => import('../curate.js'), 'handleForget', {
+    readOnly: 'refuse',
     destructive: true,
     scoped: true,
     flags: { switches: ['archive', 'dry-run'], values: ['reason'] },
@@ -194,6 +196,7 @@ export const SESSION_VERBS = {
     ],
   }),
   learn: verb(() => import('../learn.js'), 'handleLearn', {
+    readOnly: 'refuse',
     needs: ['lessonWrites', 'vectors', 'vectorWrites'],
     scoped: true,
     flags: { switches: ['git'], values: ['repos'], numbers: ['days'] },
@@ -206,6 +209,7 @@ export const SESSION_VERBS = {
     ],
   }),
   promote: verb(() => import('../transfer.js'), 'handlePromote', {
+    readOnly: 'refuse',
     scoped: true,
     flags: {},
     usage: [
@@ -214,6 +218,7 @@ export const SESSION_VERBS = {
     ],
   }),
   share: verb(() => import('../transfer.js'), 'handleShare', {
+    readOnly: 'refuse',
     needs: ['vectors', 'vectorWrites'],
     dryRun: {
       form: '--auto',
@@ -245,6 +250,7 @@ export const SESSION_VERBS = {
     ],
   }),
   import: verb(() => import('../memory-import.js'), 'handleImport', {
+    readOnly: 'refuse',
     flags: {
       switches: ['agents', 'dry-run', 'global'],
       values: ['chatgpt', 'claude', 'cursor', 'file', 'markdown', 'name', 'scope', 'vault'],
@@ -262,7 +268,7 @@ export const SESSION_VERBS = {
                              (Obsidian/Foam/Dendron). Requires --name <vault>.
                              [--scope <scope>]
     --agents               Sync every coding agent's own memories (Claude Code, Codex,
-                             Gemini CLI, Copilot, OpenClaw, Qwen Code) now; with
+                             Gemini CLI, Copilot, OpenClaw, Qwen Code, Hermes Agent) now; with
                              --dry-run, print each tool's folders and what would change.
                              HIPPO_AGENT_MEMORY_TOOLS=<ids> or config agentMemories.tools
                              picks the tools; "none" or [] turns the import off
@@ -280,6 +286,7 @@ export const SESSION_VERBS = {
     ],
   }),
   capture: verb(() => import('../hooks/capture.js'), 'handleCapture', {
+    readOnly: 'skip',
     repairsCodexWrapper: true,
     flags: {
       switches: ['dry-run', 'global', 'last-session', 'stdin'],
@@ -303,14 +310,16 @@ export const SESSION_VERBS = {
     usage: [
       `
   setup                    One-shot: detect installed AI tools and install their hooks:
-                           claude-code gets 8 hooks in $CLAUDE_CONFIG_DIR/settings.json
-                           (~/.claude by default), opencode a plugin, codex 2 hooks in
-                           its hooks.json plus a launcher wrapper, copilot 4 hooks, the
-                           MCP server and an instructions block under $COPILOT_HOME
-                           (~/.copilot by default); other tools get a
-                           hint. Then imports each agent's
+                           claude-code gets 9 hooks in $CLAUDE_CONFIG_DIR/settings.json
+                           (~/.claude by default), opencode a plugin, hermes the memory
+                           provider plugin in its active profile, codex 2 hooks in its
+                           hooks.json plus a launcher wrapper, copilot 4 hooks, the MCP
+                           server and an instructions block under $COPILOT_HOME
+                           (~/.copilot by default); junie, antigravity, grok-build and
+                           muse-code get the "hippo" MCP server in their own config file;
+                           other tools get a hint. Then imports each agent's
                            user-level memories into the global store
-    --all                  Install for every JSON-hook tool, even if not detected
+    --all                  Install for every JSON-hook and MCP-config tool, even if not detected
     --dry-run              Show what would be installed without writing
     --no-schedule          Skip installing or repairing the daily runner
     --no-learn             Skip the agent memory import`,
@@ -329,12 +338,12 @@ export const SESSION_VERBS = {
     flags: {},
     usage: [
       `
-  session-rules            SessionStart hook: send every rule you stated to this project as Claude Code
-                           session context, from the project store and the global one`,
+  session-rules            SessionStart hook: send the newest rules you stated to this project, up to
+                           pinnedInject.sessionRulesBudget tokens, from the project store and the global one`,
     ],
   }),
   'session-end': verb(() => import('../hooks/session-end.js'), 'handleSessionEnd', {
-    // Its sleep step reads --dry-run, but the capture after it writes for real.
+    readOnly: 'skip',
     dryRun: false,
     flags: {
       switches: ['dry-run', 'no-learn', 'no-share', 'turn'],
@@ -360,15 +369,17 @@ export const SESSION_VERBS = {
     () => import('../hooks/session-end-worker.js'),
     'handleSessionEndWorker',
     {
+      readOnly: 'skip',
       needs: ['sessions', 'reports'],
       dryRun: false,
       flags: {
         switches: ['dry-run', 'no-learn', 'no-share', 'turn'],
-        values: ['log-file', 'session-id', 'transcript'],
+        values: ['log-file', 'runtime', 'session-id', 'transcript'],
       },
     },
   ),
   'pre-compact': verb(() => import('../hooks/pre-compact.js'), 'handlePreCompact', {
+    readOnly: 'skip',
     flags: { values: ['format', 'log-file', 'runtime'] },
     usage: [
       `
@@ -388,6 +399,7 @@ export const SESSION_VERBS = {
     ],
   }),
   'post-compact': verb(() => import('../hooks/post-compact.js'), 'handlePostCompact', {
+    readOnly: 'skip',
     flags: { values: ['log-file'] },
     usage: [
       `
@@ -396,6 +408,24 @@ export const SESSION_VERBS = {
     --log-file <p>         Same log path as pre-compact (default: ~/.hippo/logs/pre-compact.log)`,
     ],
   }),
+  'note-written': verb(() => import('../hooks/note-written.js'), 'handleNoteWritten', {
+    readOnly: 'skip',
+    flags: { values: ['log-file'] },
+    usage: [
+      `
+  note-written             PostToolUse hook: when Claude Code writes a memory note, import it in a
+                           detached worker (any other write exits at once)
+    --log-file <p>         Where the worker logs (default: ~/.hippo/logs/note-written.log)`,
+    ],
+  }),
+  '__note-import-worker': verb(
+    () => import('../hooks/note-import-worker.js'),
+    'handleNoteImportWorker',
+    {
+      readOnly: 'skip',
+      flags: { values: ['cwd', 'from', 'log-file', 'transcript'] },
+    },
+  ),
   'codex-run': verb(() => import('../hooks/codex-run.js'), 'handleCodexRun', {
     flags: {},
     usage: [
@@ -407,24 +437,30 @@ export const SESSION_VERBS = {
     () => import('../hooks/codex-session-end-worker.js'),
     'handleCodexSessionEndWorker',
     {
+      readOnly: 'skip',
       flags: { values: ['codex-home', 'history-path', 'log-file', 'start-offset', 'started-at'] },
     },
   ),
   hook: verb(() => import('../hook.js'), 'handleHook', {
-    flags: {},
+    flags: { switches: ['force'] },
     usage: [
       `
   hook <sub> [target]      Manage framework integrations
     hook list              Show available hooks
-    hook install <target>  Install hook (claude-code|codex|copilot|cursor|openclaw|opencode|pi)
-                           claude-code adds 8 hooks to $CLAUDE_CONFIG_DIR/settings.json
-                           (~/.claude by default); opencode installs a plugin; codex
+    hook install <target>  Install hook (claude-code|codex|copilot|cursor|hermes|openclaw|
+                           opencode|pi|junie|antigravity|grok-build|muse-code)
+                           claude-code adds 9 hooks to $CLAUDE_CONFIG_DIR/settings.json
+                           (~/.claude by default); opencode installs a plugin; hermes copies
+                           the memory provider plugin into the active Hermes profile; codex
                            adds 2 hooks to $CODEX_HOME/hooks.json (trust them once in /hooks) and
                            wraps the detected launcher in place; copilot writes
                            hooks/hippo.json, the "hippo" MCP server and an instructions
-                           block under $COPILOT_HOME (~/.copilot by default); all but
-                           claude-code and copilot also patch an existing AGENTS.md
-    hook uninstall <target> Remove hook; for copilot, only what hippo wrote`,
+                           block under $COPILOT_HOME (~/.copilot by default); junie,
+                           antigravity, grok-build and muse-code add the "hippo" MCP server
+                           to their own config file; codex, cursor, openclaw, opencode
+                           and pi also patch an existing AGENTS.md
+    hook install <target> --force  Also replace an edited hippo block and add back hooks you removed
+    hook uninstall <target> Remove hook; for copilot, hermes and the MCP-config tools, only what hippo wrote`,
     ],
   }),
 } satisfies Record<string, VerbSpec>;

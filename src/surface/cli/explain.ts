@@ -2,13 +2,13 @@
 
 import { envActiveScope } from '../../base/util/env.js';
 import { confidenceFacets } from '../../base/memory/strength.js';
+import { leadInField } from '../../base/memory/lead-in.js';
 import {
   DEFAULT_RECALL_BUDGET,
   type ScoreBreakdown,
   type SearchResult,
 } from '../../base/rank/search-types.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import * as api from '../../api/index.js';
 import { recallRowOrigin, scopeHiddenCount } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore, cliStore, type CliStore } from './api-context.js';
@@ -29,6 +29,7 @@ import { requireInit } from './shared.js';
 import { fmt, recallEntryText, recallHeading } from './print.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const EXPLAIN_PREVIEW_CHARS = 48;
 
@@ -74,7 +75,7 @@ async function explainQuery({
   const asJson = boolFlag(flags, 'json');
   const includeSuperseded = boolFlag(flags, 'include-superseded');
   const asOf = parseAsOfFlag(flags);
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   const ctx = cliApiContext(hippoRoot, tenantId);
   const scope = await explainScope(ctx, flags, globalRoot, query);
 
@@ -217,6 +218,7 @@ function printExplainJson({
     tokens: r.tokens,
     tags: r.entry.tags,
     content: r.entry.content,
+    ...leadInField(r.entry),
     breakdown: r.breakdown,
   }));
   console.log(
@@ -246,6 +248,7 @@ function printExplainTable(
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
     const b = r.breakdown;
+    // A preview shows the memory itself: a lead-in first would fill the cut.
     const preview = r.entry.content.replace(/\s+/g, ' ').slice(0, EXPLAIN_PREVIEW_CHARS);
     const ageStr = b ? `${b.ageDays}d` : '?';
     console.log(

@@ -4,35 +4,42 @@
 import { envClaudeCodeSessionId, envHippoSessionId } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { spawn } from 'node:child_process';
 import type { HookRuntime } from '../../base/session/capture-contract.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
 import { sessionPilotArm } from '../../api/pilot-arm.js';
-import { cliDetached, cliFolder, cliInfra, cliLedgerReach, cliSyncOptions } from './api-context.js';
+import {
+  cliDetached,
+  cliFolder,
+  cliInfra,
+  cliLedgerReach,
+  cliSyncOptions,
+  cliMachine,
+} from './api-context.js';
 import { detachedEmbedder } from '../../api/embeddings.js';
 import type { CaptureTarget } from '../capture/command.js';
 import type { WorkerMode } from '../capture/session-worker.js';
-import { anthropicLlmFromEnv } from '../../infra/ports.js';
+import { llmFromEnv } from '../../infra/ports.js';
+import { llmRoute } from '../../infra/llm-route.js';
 import {
   hookPayloadSessionId,
   hookPayloadString,
   isSubagentPayload,
 } from '../../base/util/hook-payload.js';
-import { importAtSessionEnd } from '../../api/agent-memories.js';
 import type { HeldLog } from '../../api/session-end.js';
-import { currentMachine } from '../../infra/machine.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
 import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
-import { sanitizeLogMessage } from '../capture/compact.js';
 import {
   errorMessage,
   log,
   errorFields,
   formatFields,
+  sanitizeLogMessage,
   type LogFields,
 } from '../../base/util/log.js';
 import { type CliFlags, stringFlag } from './flag-values.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /**
  * Detached worker (internal `__session-end-worker`): counts re-reads, runs sleep, then capture; one
@@ -48,7 +55,8 @@ export async function logSessionEndImport(
   transcriptPath: string | undefined,
 ): Promise<void> {
   try {
-    const sync = cliSyncOptions(tenantId, currentMachine());
+    const sync = cliSyncOptions(tenantId, cliMachine());
+    const { importAtSessionEnd } = await import('../../api/agent-memories.js');
     const report = await importAtSessionEnd(process.cwd(), transcriptPath, sync);
     const line = summaryLine(report);
     if (line !== null) appendSessionEndCloseLog(logFile, line);
@@ -83,6 +91,21 @@ export function appendSessionEndCloseLog(
     // A log-write failure must never fail the hook, but a log that never fills is told.
     log.warn(`session-end log not written: ${errorMessage(err)}`, errorFields(err));
   }
+}
+
+/** Starts `workerArgs` as a detached child that outlives the host's teardown; `name` labels a
+ * failed start. */
+export function spawnDetachedWorker(name: string, workerArgs: readonly string[]): void {
+  const child = spawn(process.execPath, workerArgs, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  // With no 'error' listener an async spawn failure is an uncaught exception.
+  child.on('error', (err) =>
+    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err)),
+  );
+  child.unref();
 }
 
 /** Runs `run` with the held lines written on exit too, as sleep may end the process before the
@@ -144,7 +167,7 @@ export async function resetHookInjection(
  * snapshot is looked for in the other store. */
 export function hookStoreRoot(hippoRoot: string): string {
   if (isInitialized(hippoRoot)) return hippoRoot;
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   return isInitialized(globalRoot) ? globalRoot : hippoRoot;
 }
 
@@ -200,16 +223,19 @@ export function captureTarget(root: string, mode: WorkerMode): CaptureTarget {
   const folder = cliFolder(root);
   // A per-reply capture sees only the turns since the last reply, and would pay for a call per reply.
   const askModel = mode === 'full' && folder.config.capture.followUpRules === 'model';
-  const llm = askModel ? anthropicLlmFromEnv() : undefined;
+  const llm = askModel ? llmFromEnv() : undefined;
+  const route = askModel ? llmRoute() : undefined;
   return {
     root,
     store: folder.store,
     config: folder.config,
     embed: detachedEmbedder(folder, cliInfra(), cliDetached()),
     llm,
+    llmModel: route?.kind === 'endpoint' ? route.model : undefined,
     llmMissing:
       askModel && llm === undefined
-        ? 'capture.followUpRules is "model" but ANTHROPIC_API_KEY is not set; follow-up rules skipped'
+        ? 'capture.followUpRules is "model" but no model is set: ANTHROPIC_API_KEY is not set ' +
+          'and neither is HIPPO_LLM_BASE_URL; follow-up rules skipped'
         : undefined,
   };
 }

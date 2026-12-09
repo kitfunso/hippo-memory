@@ -6,7 +6,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { COMPACTION_MEMORY_TAG } from '../../src/base/memory/entry.js';
 import { runCliAs } from './run-cli-as.js';
 import type { InProcessResult } from './run-in-process.js';
-import { removeDir } from './remove-dir.js';
+import { removeDirOfWorker } from './remove-dir.js';
 const FIXTURE = path.resolve(__dirname, '..', 'fixtures', 'compaction', 'post-compact-payloads.jsonl');
 
 export interface Scratch {
@@ -30,7 +30,8 @@ export function scratch(): Scratch {
 }
 
 export function removeScratch(s: Scratch): void {
-  removeDir(s.dir);
+  // A post-compact case leaves a detached import worker that holds the folder until it exits.
+  removeDirOfWorker(s.dir);
 }
 
 export function runHippo(
@@ -40,23 +41,6 @@ export function runHippo(
   input?: string,
 ): Promise<InProcessResult> {
   return runCliAs(args, { cwd, env, input });
-}
-
-export async function initProject(s: Scratch): Promise<void> {
-  expect((await runHippo(['init', '--no-hooks', '--no-schedule', '--no-learn'], s.proj, s.env)).status).toBe(0);
-}
-
-export async function initGlobal(s: Scratch): Promise<void> {
-  expect(
-    (await runCliAs(['init', '--global', '--no-hooks', '--no-schedule', '--no-learn'], { cwd: s.proj, env: s.env }))
-      .status,
-  ).toBe(0);
-}
-
-export interface FixturePayload {
-  session_id: string;
-  compact_summary: string;
-  trigger: string;
 }
 
 /** One of the five real PostCompact payloads, with the machine paths swapped for the scratch project. */
@@ -111,7 +95,7 @@ export function compactionRows(hippoRoot: string): CompactionRow[] {
   return all<CompactionRow>(hippoRoot, `SELECT * FROM compactions ORDER BY started_at, id`);
 }
 
-export interface CompactionMemoryRow {
+interface CompactionMemoryRow {
   content: string;
   source: string;
   source_session_id: string | null;

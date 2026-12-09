@@ -1,0 +1,28 @@
+diff --git a/src/store/sqlite/runtime/open.ts b/src/store/sqlite/runtime/open.ts
+index ce1ac0984..767ff94d6 100644
+--- a/src/store/sqlite/runtime/open.ts
++++ b/src/store/sqlite/runtime/open.ts
+@@ -245,7 +245,11 @@ function readLegacyIndexFile(hippoRoot: string): HippoIndex {
+   if (!fs.existsSync(indexPath)) return empty;
+   // SAFETY: index.json is written by writeIndexMirror as a HippoIndex; readers default every field,
+   // so only the object shape is checked.
+-  return (readLegacyJsonObject(indexPath) as HippoIndex | null) ?? empty;
++  try {
++    return JSON.parse(fs.readFileSync(indexPath, 'utf8')) as HippoIndex;
++  } catch {
++    return empty;
++  }
+ }
+ 
+ function readLegacyStatsFile(hippoRoot: string): LegacyStats {
+@@ -259,5 +263,9 @@ function readLegacyStatsFile(hippoRoot: string): LegacyStats {
+   if (!fs.existsSync(statsPath)) return empty;
+   // SAFETY: callers guard every field read with `?? 0` / `Array.isArray`, so only the object shape
+   // is checked.
+-  return (readLegacyJsonObject(statsPath) as LegacyStats | null) ?? empty;
++  try {
++    return JSON.parse(fs.readFileSync(statsPath, 'utf8')) as LegacyStats;
++  } catch {
++    return empty;
++  }
+ }

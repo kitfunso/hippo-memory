@@ -6,6 +6,10 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { sleepWholeStore } from '../../src/api/index.js';
+import type { Llm } from '../../src/base/ports/llm.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import { arr, forAll, map, pick } from '../_helpers/property.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
@@ -121,34 +125,88 @@ async function refusedOutcome(second: Run): Promise<{ status: number | null; std
   return Promise.race([second.done, waited]);
 }
 
+interface HeldInProcess {
+  readonly done: Promise<'ran' | 'refused'>;
+  readonly entered: Promise<'held'>;
+  readonly release: () => void;
+}
+
+function sleepInProcess(root: string, n: number): HeldInProcess {
+  let release = (): void => {};
+  let enter = (): void => {};
+  const gate = new Promise<void>((resolveGate) => {
+    release = resolveGate;
+  });
+  const entered = new Promise<'held'>((resolveEntered) => {
+    enter = () => resolveEntered('held');
+  });
+  let calls = 0;
+  const llm: Llm = {
+    send: async ({ prompt }) => {
+      enter();
+      await gate;
+      const call = calls++;
+      if (!prompt.includes('extracting factual statements')) return { ok: true, text: `Summary ${n}.${call}` };
+      const source = (prompt.split('Input text:\n')[1] ?? '').trim().replace(/\s+/g, ' ').slice(0, 70);
+      const fact = {
+        content: `Alice recorded in call ${call} of sleep ${n} that ${source}.`,
+        tags: [],
+        valence: 'neutral',
+      };
+      return { ok: true, text: JSON.stringify([fact]) };
+    },
+  };
+  const ctx = apiCtx(root);
+  const done = sleepWholeStore({ ...ctx, infra: { ...ctx.infra, llm } }, { noShare: true }).then((result) =>
+    result.alreadyRunning === undefined ? 'ran' : 'refused',
+  );
+  return { done, entered, release };
+}
+
 describe('one sleep per store', () => {
-  it('refuses a second sleep while the first runs, so each source is extracted once', async () => {
-    const { base, root, markers } = seededStore();
-    const first = await startHeldSleep(base, markers);
-
-    const logFile = join(base, 'second-sleep.log');
-    const outcome = await refusedOutcome(startSleep(base, markers, ['--log-file', logFile]));
-
-    expect(outcome).toMatchObject({ status: 0, stdout: expect.stringMatching(REFUSAL) });
-    expect(first.child.exitCode).toBeNull();
-    const logged = readFileSync(logFile, 'utf8');
-    expect(logged).toMatch(REFUSAL);
-    expect(logged).not.toContain('sleep complete');
-
-    releaseModel(markers);
-    expect((await first.done).status).toBe(0);
-    expect(enteredExtractions(markers)).toBe(TOPICS.length);
-    expect(factsPerSource(root)).toEqual(TOPICS.map(() => 1));
-  }, 30_000);
+  it('runs one sleep at a time on a store, in any order sleeps start and end, so each source is extracted once', async () => {
+    const steps = map(arr(pick(['start', 'end'] as const), 0, 4), (rest) => ['start' as const, ...rest]);
+    await forAll(0x3103, 6, steps, async (order) => {
+      const { root } = seededStore();
+      const sleeps: HeldInProcess[] = [];
+      const live: HeldInProcess[] = [];
+      const starts: string[] = [];
+      const expected: string[] = [];
+      try {
+        for (const step of order) {
+          if (step === 'end') {
+            const oldest = live.shift();
+            oldest?.release();
+            await oldest?.done;
+            continue;
+          }
+          const sleep = sleepInProcess(root, sleeps.length);
+          sleeps.push(sleep);
+          expected.push(live.length > 0 ? 'refused' : 'ran');
+          const outcome = await Promise.race([sleep.done, sleep.entered]);
+          if (outcome === 'held') live.push(sleep);
+          starts.push(outcome === 'held' ? 'ran' : outcome);
+        }
+      } finally {
+        for (const sleep of sleeps) sleep.release();
+        await Promise.all(sleeps.map((sleep) => sleep.done));
+      }
+      expect({ starts, facts: factsPerSource(root) }).toEqual({ starts: expected, facts: TOPICS.map(() => 1) });
+    });
+  });
 
   it('lets a sleep run once the sleep that held the claim was killed', async () => {
     const { base, root, markers } = seededStore();
     const first = await startHeldSleep(base, markers);
 
-    expect(await refusedOutcome(startSleep(base, markers))).toMatchObject({
+    const logFile = join(base, 'second-sleep.log');
+    expect(await refusedOutcome(startSleep(base, markers, ['--log-file', logFile]))).toMatchObject({
       status: 0,
       stdout: expect.stringMatching(REFUSAL),
     });
+    const logged = readFileSync(logFile, 'utf8');
+    expect(logged).toMatch(REFUSAL);
+    expect(logged).not.toContain('sleep complete');
 
     first.child.kill('SIGKILL');
     await first.done;

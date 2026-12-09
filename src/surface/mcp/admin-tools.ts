@@ -1,9 +1,9 @@
 // Store health and admin tool handlers: base rates, status, conflicts, resolve, share and peers.
 
 import { ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import { predictionBaserate } from '../../api/objects/predictions.js';
 import { conflictListOpen, conflictPages, conflictResolve } from '../../api/memories/conflicts.js';
-import { memoryGetTouchable } from '../../api/memories/memories.js';
 import { mcpApiContext, type GroupToolCall, type LocalToolCall } from './protocol.js';
 import { sharePeers, shareToGlobal } from '../../api/sharing.js';
 import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
@@ -28,8 +28,9 @@ export async function runPredictBaserateTool({
   const baserate = await predictionBaserate(api, classTag);
   if (baserate.nClosed === 0) {
     return (
-      `No closed predictions in class "${classTag}" yet. Create one via hippo_predict (or 'hippo predict ...' CLI) ` +
-      `and close it with hippo_predict_close once the actual outcome is known. ` +
+      `No closed predictions in class "${classTag}" yet. Create one with the CLI: hippo predict "<claim>" ` +
+      `--class ${classTag} --estimate N, and close it with hippo predict close <id> --state closed --actual N ` +
+      `once the actual outcome is known. ` +
       `Base rates need closed predictions with numeric actual_value to compute.`
     );
   }
@@ -113,11 +114,9 @@ export async function runShareTool({ args, ctx, store }: LocalToolCall): Promise
   if (!shareId) return 'Required: id (memory ID to share).';
   const force = boolArg(args, 'force');
   const apiCtx = mcpApiContext(ctx);
-  // Checked before the share, whose personal-row refusal would tell another person the id exists.
-  await memoryGetTouchable(apiCtx, shareId);
   // The share reads the id in the caller's tenant only, so tenant A cannot copy tenant B's row to
   // the global store.
-  const shared = await shareToGlobal({ ...apiCtx, store }, shareId, { force });
+  const shared = await shareToGlobal({ ...apiCtx, store }, parseMemoryIdInput(shareId), { force });
   if (shared.kind === 'low-score') return 'Transfer score too low. Use force=true to override.';
   if (shared.kind === 'already-shared') {
     return `Already shared: the global store holds this text as [${shared.existingId}].`;

@@ -3,9 +3,10 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { writeEntriesTogether, loadChildrenOfSummary } from '../_helpers/root-forms.js';
+import { loadChildrenOfSummary } from '../_helpers/root-forms.js';
 
 describe('dirtySummaries children', () => {
   let root: string;
@@ -22,9 +23,11 @@ describe('dirtySummaries children', () => {
     const entries = parents
       .filter((_, i) => i % 3 !== 2) // every third parent stays childless
       .map((p) => createMemory(`child of ${p.id}`, { ...at, dagParentId: p.id }));
-    writeEntriesTogether(root, [...parents, ...entries]);
     const db = openHippoDb(root);
     try {
+      db.exec('BEGIN');
+      for (const entry of [...parents, ...entries]) writeEntryDbOnly(db, entry);
+      db.exec('COMMIT');
       db.prepare('UPDATE memories SET summary_dirty = 1 WHERE dag_level = 2').run();
     } finally {
       closeHippoDb(db);

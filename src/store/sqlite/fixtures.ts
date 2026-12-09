@@ -12,13 +12,19 @@ import * as batches from './entries/delete-and-batch.js';
 import * as entryReads from './entries/entry-reads.js';
 import * as entryWrites from './entries/entry-writes.js';
 import type { WriteEntryOptions } from './entries/entry-writes.js';
-import { onHandle, openStore, storeFilesOf } from './runtime/handles.js';
+import {
+  initStore as initStoreWith,
+  onHandle,
+  openStore,
+  storeFilesOf,
+} from './runtime/handles.js';
+import { hippoHomeDir } from '../../host/agent-homes.js';
 import { readWrite, type StoreFiles } from './runtime/open.js';
+import type { SqliteStoreOptions } from './runtime/grant.js';
 import type { DatabaseSyncLike } from '../../db/index.js';
 import { listRecallEntries } from './recall/search-rows.js';
 import * as vectorIndex from './vectors/vector-index.js';
 
-export { initStore } from './runtime/handles.js';
 export { upsertEntryRow } from './entries/entry-row.js';
 export { writeEntryDbOnly, type WriteEntryOptions } from './entries/entry-writes.js';
 export { buildIndexFromDb, writeIndexMirror } from './folder-files/mirrors.js';
@@ -26,20 +32,24 @@ export { listVectorCandidateEntries } from './recall/search-rows.js';
 export { writeDeliveryEventOnHandle } from './ledger/delivery-ledger.js';
 export { recordTokenUse, tokensBySession } from './ledger/token-ledger.js';
 
+const kitFiles = (hippoRoot: string): StoreFiles =>
+  storeFilesOf(hippoRoot, { globalRoot: hippoHomeDir() });
+
+export function initStore(
+  hippoRoot: string,
+  opts: Omit<SqliteStoreOptions, 'globalRoot'> & { readonly globalRoot?: string | undefined } = {},
+): void {
+  initStoreWith(hippoRoot, { ...opts, globalRoot: opts.globalRoot ?? hippoHomeDir() });
+}
+
 /** Write an entry to SQLite and refresh mirrors. `opts.actor` defaults to 'cli'. */
 export function writeEntry(hippoRoot: string, entry: MemoryEntry, opts?: WriteEntryOptions): void {
-  writeEntryIn(storeFilesOf(hippoRoot), entry, opts);
+  writeEntryIn(kitFiles(hippoRoot), entry, opts);
 }
 
 /** Every tenant's entries, oldest first: an eval reads the whole folder it seeded. */
 export function loadAllEntries(hippoRoot: string): MemoryEntry[] {
-  return loadAllEntriesIn(storeFilesOf(hippoRoot));
-}
-
-/** The row with `id` in any tenant, or null: an eval reads back what it wrote, as loadAllEntries
- * does. */
-export function readEntryInFolder(hippoRoot: string, id: string): MemoryEntry | null {
-  return readEntryIn(storeFilesOf(hippoRoot), id);
+  return loadAllEntriesIn(kitFiles(hippoRoot));
 }
 
 // The forms on `files`: an eval that builds them with a session runs its calls on one handle per
@@ -79,7 +89,7 @@ export function readEntryIn(files: StoreFiles, id: string): MemoryEntry | null {
 
 /** Every stored vector keyed by memory id; `{}` when none. */
 export function loadEmbeddingIndex(hippoRoot: string): Record<string, number[]> {
-  const files = storeFilesOf(hippoRoot);
+  const files = kitFiles(hippoRoot);
   return onHandle(
     hippoRoot,
     (db) => vectorIndex.listAllVectors(db),
@@ -97,7 +107,7 @@ export function listRecallEntriesInFolder(
   return onHandle(
     hippoRoot,
     (db) => listRecallEntries(db, query, options),
-    openOn(storeFilesOf(hippoRoot)),
+    openOn(kitFiles(hippoRoot)),
   );
 }
 
@@ -107,7 +117,7 @@ export function countAmbientInFolder(
   tenantId: string,
   filter: AmbientStoreFilter,
 ): AmbientTallies {
-  const files = storeFilesOf(hippoRoot);
+  const files = kitFiles(hippoRoot);
   return onHandle(
     hippoRoot,
     (db) => ambient.countAmbient(db, files, tenantId, filter),
@@ -125,7 +135,7 @@ export function batchWriteAndDeleteInFolder(
   if (toWrite.length === 0 && toDeleteIds.length === 0 && (opts?.dormant ?? []).length === 0) {
     return [];
   }
-  const files = storeFilesOf(hippoRoot);
+  const files = kitFiles(hippoRoot);
   return onHandle(
     hippoRoot,
     (db) => batches.batchWriteAndDelete(db, { files, toWrite, toDeleteIds, opts }),

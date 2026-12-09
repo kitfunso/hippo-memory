@@ -15,12 +15,10 @@
     ".roo/**",
     ".windsurf/**",
     "dist/**",
-    "docs/brand/**",
     "dist-bench/**",
     "dist-ui/**",
     "ui/dist/**",
-    "tools/oxlint/anti-slop/**",
-    "website/scripts/figure/**"
+    "tools/oxlint/anti-slop/**"
   ],
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
@@ -37,6 +35,7 @@
     "anti-slop/no-reflect-get": "error",
     "anti-slop/no-runtime-typeof": ["error", { "allowInTypeGuards": true }],
     "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-swallowed-error": "error",
     "anti-slop/no-unknown-parameters": "error",
     "anti-slop/no-unknown-returns": "error",
     "anti-slop/no-unknown-type-aliases": "error",
@@ -256,6 +255,24 @@
     {
       "files": ["src/api/**/*.ts", "src/domain/**/*.ts"],
       "rules": { "boundaries/no-adapter-name": "error" }
+    },
+    {
+      "files": ["src/base/**/*.ts", "src/domain/**/*.ts", "src/api/**/*.ts", "src/store/**/*.ts"],
+      "rules": { "boundaries/no-ambient-clock": "error" }
+    },
+    {
+      "files": [
+        "src/base/util/log.ts",
+        "src/base/util/deadline.ts",
+        "src/base/util/request-scope.ts",
+        "src/base/util/write-budget.ts",
+        "src/base/memory/entry.ts"
+      ],
+      "rules": { "boundaries/no-ambient-clock": "off" }
+    },
+    {
+      "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
+      "rules": { "boundaries/no-ambient-clock": "off" }
     },
     {
       "files": ["src/api/**/*.ts"],

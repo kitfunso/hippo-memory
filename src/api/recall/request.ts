@@ -14,8 +14,9 @@ import type { RequiredStore, LastRecall, LastRecallWrites } from '../../base/por
 import { type JsonValue, isJsonString } from '../../base/util/json.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
 import { estimateTokens } from '../../base/util/token-text.js';
+import { leadInField, shownText } from '../../base/memory/lead-in.js';
 import type { ContextOptions } from '../context/context-types.js';
-import type { Context } from '../types.js';
+import { readOnlyOf, type Context } from '../types.js';
 import { rankCtxOf, rankRecall, type RankRecallResult, type RankSource } from './pipeline.js';
 import { BUDGET_RANKED } from './profiles.js';
 import {
@@ -41,6 +42,7 @@ import type {
 } from './types.js';
 import type { AppendAuditOptions } from '../../base/ports/store/types.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
+import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 
 const MAX_RECALL_LIMIT = 1000;
 // recall() owns the shape rule for scorer_window (invalid_scorer_window); this cap bounds remote
@@ -278,6 +280,7 @@ function resultOf(ranking: RankRecallResult, shown: readonly SearchResult[]): Re
   const results = shown.map((r) => ({
     id: r.entry.id,
     content: r.entry.content,
+    ...leadInField(r.entry),
     score: r.score,
     layer: r.entry.layer,
     strength: r.entry.strength,
@@ -285,7 +288,7 @@ function resultOf(ranking: RankRecallResult, shown: readonly SearchResult[]): Re
   return {
     results,
     total: ranking.totalCandidates + ranking.graphAdded,
-    tokens: results.reduce((sum, r) => sum + estimateTokens(r.content), 0),
+    tokens: results.reduce((sum, r) => sum + estimateTokens(shownText(r)), 0),
   };
 }
 
@@ -329,9 +332,9 @@ async function recordShown(
     strengthen: strengthenOf(ctx, ids),
     trace: traceOf(ctx, opts, core, shown.results),
   };
-  const audited = await finishOrReport(() =>
-    finishShown(store, core.lastRecall, writes, ids.length > 0),
-  );
+  const audited =
+    !readOnlyOf(ctx) &&
+    (await finishOrReport(() => finishShown(store, core.lastRecall, writes, ids.length > 0)));
   if (audited && second !== undefined) await finishSecond(ctx, second, recallRow, heldElsewhere);
   // The caller prints whether or not the record was written, so the ring and the ledger still take
   // this list; `written` holds back the count.
@@ -380,13 +383,12 @@ function secondStore(ctx: Context, core: CliCoreRecall): RequiredStore | undefin
   return sources !== undefined && ctx.reach?.isGlobal !== true ? sources.store : undefined;
 }
 
-// The caller has ranked and is about to print, so a failed audit write is logged and counted, never
-// thrown.
 async function finishOrReport(finish: () => Promise<number | null | void>): Promise<boolean> {
   try {
     await finish();
     return true;
   } catch (err) {
+    rethrowIfRequestExpired(err);
     reportAuditWriteFailure('recall', err);
     return false;
   }

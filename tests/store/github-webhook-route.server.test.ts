@@ -1,142 +1,33 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createHmac } from 'node:crypto';
 import { serve, type ServerHandle } from '../../src/server.js';
-import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
+import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { jsonAs } from '../_helpers/http-objects-server.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-const SECRET = 'github-webhook-secret';
-
-/** Query a single row from the hippo SQLite handle. */
-function queryOne<T>(db: DatabaseSyncLike, sql: string): T {
-  // SAFETY: sql is a literal SELECT against known hippo schema columns; the
-  // row shape is declared by the generic type argument at each call site and
-  // checked immediately by the assertions that follow.
-  return db.prepare(sql).get() as T;
-}
-
-function sign(body: string, secret: string = SECRET): string {
-  return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
-}
-
-function postWebhook(port: number, body: string, headers: Record<string, string>): Promise<Response> {
-  return fetch(`http://127.0.0.1:${port}/v1/connectors/github/events`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
-    body,
-  });
-}
-
-function defaultHeaders(body: string, eventName: string, deliveryId: string) {
-  return {
-    'x-hub-signature-256': sign(body),
-    'x-github-event': eventName,
-    'x-github-delivery': deliveryId,
-  };
-}
-
-interface IssueBodyOptions {
-  action?: string;
-  number?: number;
-  installationId?: number | null;
-  repoFullName?: string;
-}
-
-interface GitHubIssueEventPayload {
-  action: string;
-  issue: { number: number; title: string; body: string; user: { login: string; id: number } };
-  repository: { full_name: string; private: boolean; owner: { login: string }; name: string };
-  sender: { login: string; id: number };
-  installation?: { id: number };
-}
-
-function issueBody(opts: IssueBodyOptions = {}): string {
-  const obj: GitHubIssueEventPayload = {
-    action: opts.action ?? 'opened',
-    issue: {
-      number: opts.number ?? 42,
-      title: 'Bug',
-      body: 'broken',
-      user: { login: 'alice', id: 1 },
-    },
-    repository: {
-      full_name: opts.repoFullName ?? 'acme/repo',
-      private: false,
-      owner: { login: 'acme' },
-      name: 'repo',
-    },
-    sender: { login: 'alice', id: 1 },
-  };
-  if (opts.installationId !== null) {
-    obj.installation = { id: opts.installationId ?? 99 };
-  }
-  return JSON.stringify(obj);
-}
-
-function issueCommentBody(action: 'created' | 'edited' | 'deleted' = 'created'): string {
-  return JSON.stringify({
-    action,
-    issue: { number: 42 },
-    comment: {
-      id: 999,
-      body: 'I can repro',
-      user: { login: 'bob', id: 2 },
-    },
-    repository: {
-      full_name: 'acme/repo',
-      private: false,
-      owner: { login: 'acme' },
-      name: 'repo',
-    },
-    sender: { login: 'bob', id: 2 },
-    installation: { id: 99 },
-  });
-}
-
-function pullRequestBody(): string {
-  return JSON.stringify({
-    action: 'opened',
-    pull_request: {
-      number: 7,
-      title: 'Fix',
-      body: 'patches the bug',
-      user: { login: 'carol', id: 3 },
-    },
-    repository: {
-      full_name: 'acme/repo',
-      private: false,
-      owner: { login: 'acme' },
-      name: 'repo',
-    },
-    sender: { login: 'carol', id: 3 },
-    installation: { id: 99 },
-  });
-}
-
-function prReviewCommentBody(action: 'created' | 'deleted' = 'created'): string {
-  return JSON.stringify({
-    action,
-    pull_request: { number: 7 },
-    comment: {
-      id: 12345,
-      body: 'nit',
-      user: { login: 'dave', id: 4 },
-    },
-    repository: {
-      full_name: 'acme/repo',
-      private: false,
-      owner: { login: 'acme' },
-      name: 'repo',
-    },
-    sender: { login: 'dave', id: 4 },
-    installation: { id: 99 },
-  });
-}
+import {
+  SECRET,
+  defaultHeaders,
+  issueBody,
+  issueCommentBody,
+  postWebhook,
+  prReviewCommentBody,
+  pullRequestBody,
+  queryOne,
+  sign,
+} from '../_helpers/github-webhook-route.js';
+import { githubTrustedUserIds } from '../../src/surface/connectors/github/webhook.js';
+import { replayGithubDlqEntry } from '../../src/surface/connectors/github/dlq.js';
+import type { JsonObject } from '../../src/base/util/json.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import {
+  breakWritesAndFreeing,
+  holdCount,
+  mendWritesAndFreeing,
+  plantHold,
+  rowCount,
+} from '../_helpers/delivery-hold-triggers.js';
+import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
@@ -371,6 +262,89 @@ describe('POST /v1/connectors/github/events', () => {
     }
   });
 
+  const issueEventWith = (part: JsonObject): string =>
+    JSON.stringify({
+      action: 'opened',
+      issue: {
+        number: 42,
+        title: 'Bug',
+        body: 'broken',
+        user: { login: 'alice', id: 1 },
+        author_association: 'MEMBER',
+      },
+      repository: { full_name: 'acme/repo', private: false, owner: { login: 'acme' }, name: 'repo' },
+      sender: { login: 'alice', id: 1 },
+      ...part,
+    });
+
+  const githubRefs = (): (string | null)[] =>
+    ['default', 'tenant-a'].flatMap((tenant) =>
+      loadAllEntries(root, tenant)
+        .filter((e) => e.tags.includes('source:github'))
+        .map((e) => e.artifactRef),
+    );
+
+  async function parkedAsNotAnEnvelope(part: JsonObject, deliveryId: string): Promise<number> {
+    const body = issueEventWith(part);
+    const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', deliveryId));
+    expect(res.status).toBe(200);
+    expect(await jsonAs<{ ok: boolean; status: string }>(res)).toEqual({ ok: true, status: 'dlq' });
+    const db = openHippoDb(root);
+    try {
+      const row = queryOne<{ id: number; bucket: string; error: string; retry_count: number }>(
+        db,
+        `SELECT id, bucket, error, retry_count FROM github_dlq ORDER BY id DESC LIMIT 1`,
+      );
+      expect(row).toMatchObject({ bucket: 'parse_error', error: 'not a GitHub webhook envelope', retry_count: 0 });
+      return row.id;
+    } finally {
+      closeHippoDb(db);
+    }
+  }
+
+  async function replayCountsOneFailure(id: number, tenant = 'default'): Promise<void> {
+    const ingested: string[] = [];
+    const ingestHook = async (): Promise<{ memoryId: MemoryId }> => {
+      ingested.push('ran');
+      return { memoryId: parseMemoryId('m1') };
+    };
+
+    const result = await replayGithubDlqEntry(apiCtx(root, tenant), id, { ingestHook });
+
+    expect(result).toMatchObject({ ok: false, status: 'unhandled', retryCount: 1 });
+    expect(ingested).toEqual([]);
+    expect(githubRefs()).toEqual([]);
+  }
+
+  it('13b. an installation id that is an object parks as parse_error on an install that routes the repository, ingests nothing, and a replay counts one failure', async () => {
+    const db = openHippoDb(root);
+    try {
+      db.prepare(`INSERT INTO github_repositories (repo_full_name, tenant_id, added_at) VALUES (?, ?, ?)`).run(
+        'acme/repo',
+        'tenant-a',
+        new Date().toISOString(),
+      );
+    } finally {
+      closeHippoDb(db);
+    }
+
+    const id = await parkedAsNotAnEnvelope({ installation: { id: {} } }, 'd-13b');
+
+    expect(githubRefs()).toEqual([]);
+    await replayCountsOneFailure(id, 'tenant-a');
+  });
+
+  it('13c. a repository name that is not a string parks as parse_error on a store with no routes, stores no github://true/ ref, and a replay counts one failure', async () => {
+    const id = await parkedAsNotAnEnvelope(
+      { repository: { full_name: true, private: false, owner: { login: 'acme' }, name: 'repo' } },
+      'd-13c',
+    );
+
+    expect(githubRefs().filter((ref) => ref?.startsWith('github://true/'))).toEqual([]);
+    expect(githubRefs()).toEqual([]);
+    await replayCountsOneFailure(id);
+  });
+
   it('14. the same signed body resent under a fresh delivery id is refused with 409 and adds no row', async () => {
     const body = issueBody();
     const res1 = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14a'));
@@ -458,6 +432,102 @@ describe('POST /v1/connectors/github/events', () => {
       body: { error: 'duplicate X-GitHub-Delivery' },
     });
     expect(issueRows()).toHaveLength(1);
+  });
+
+  it('14e. a failed write holds nothing, even when the hold could not be freed, so a redelivery lands', async () => {
+    const body = issueBody({ number: 54 });
+    const rows = () =>
+      loadAllEntries(root, 'default').filter(
+        (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/54',
+      );
+    breakWritesAndFreeing(root, 'github_event_log');
+    expect((await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14e-a'))).status).toBe(500);
+    expect(holdCount(root, `github:${sign(body)}`)).toBe(0);
+    expect(rows()).toHaveLength(0);
+
+    mendWritesAndFreeing(root, 'github_event_log');
+    const again = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14e-b'));
+    expect((await jsonAs<{ status: string }>(again)).status).toBe('ingested');
+    expect(rows()).toHaveLength(1);
+    expect(holdCount(root, `github:${sign(body)}`)).toBe(1);
+  });
+
+  it('14f. a ping holds its signature, so the same ping body under a new delivery id is refused with 409', async () => {
+    const body = JSON.stringify({ zen: 'Speak like a human.', hook_id: 1 });
+    expect((await postWebhook(handle.port, body, defaultHeaders(body, 'ping', 'd-14f-a'))).status).toBe(200);
+    const again = await postWebhook(handle.port, body, defaultHeaders(body, 'ping', 'd-14f-b'));
+    expect({ status: again.status, body: await again.json() }).toEqual({
+      status: 409,
+      body: { error: 'duplicate X-GitHub-Delivery' },
+    });
+  });
+
+  it('14g. a body whose hold is taken is refused with 409 and writes no row and no log row', async () => {
+    const body = issueBody({ number: 56 });
+    plantHold(root, `github:${sign(body)}`, Date.now() + 60_000);
+    const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14g'));
+    expect({ status: res.status, body: await res.json() }).toEqual({
+      status: 409,
+      body: { error: 'duplicate X-GitHub-Delivery' },
+    });
+    const rows = loadAllEntries(root, 'default').filter(
+      (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/56',
+    );
+    expect([rows.length, rowCount(root, 'github_event_log')]).toEqual([0, 0]);
+  });
+
+  it('14h. a failed comment deletion holds nothing and keeps the comment, so the redelivery archives it', async () => {
+    const comments = () =>
+      loadAllEntries(root, 'default').filter(
+        (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/42/comment/999',
+      );
+    const created = issueCommentBody('created');
+    expect((await postWebhook(handle.port, created, defaultHeaders(created, 'issue_comment', 'd-14h-a'))).status).toBe(
+      200,
+    );
+
+    const deleted = issueCommentBody('deleted');
+    breakWritesAndFreeing(root, 'github_event_log');
+    expect((await postWebhook(handle.port, deleted, defaultHeaders(deleted, 'issue_comment', 'd-14h-b'))).status).toBe(
+      500,
+    );
+    expect(holdCount(root, `github:${sign(deleted)}`)).toBe(0);
+    expect(comments()).toHaveLength(1);
+
+    mendWritesAndFreeing(root, 'github_event_log');
+    const again = await postWebhook(handle.port, deleted, defaultHeaders(deleted, 'issue_comment', 'd-14h-c'));
+    expect(await again.json()).toEqual({ ok: true, status: 'archived', archivedCount: 1 });
+    expect(comments()).toHaveLength(0);
+    expect(holdCount(root, `github:${sign(deleted)}`)).toBe(1);
+  });
+
+  it('14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once', async () => {
+    const kinds = [
+      { table: 'github_event_log', body: (n: number) => issueBody({ number: 600 + n }) },
+      { table: 'memories', body: (n: number) => issueBody({ number: 600 + n }) },
+      { table: 'github_dlq', body: (n: number) => `not-json-${n}` },
+    ];
+    let next = 0;
+    await forAll(0xd1001, 6, both(pick(kinds), int(1, 3)), async ([kind, failures]) => {
+      const n = next++;
+      const body = kind.body(n);
+      const send = async (delivery: string): Promise<string> => {
+        const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', delivery));
+        const reply = await jsonAs<{ status?: string }>(res);
+        return `${res.status} ${reply.status ?? 'refused'} with ${holdCount(root, `github:${sign(body)}`)} holds`;
+      };
+      const tries: string[] = [];
+      breakWritesAndFreeing(root, kind.table);
+      try {
+        for (let i = 0; i < failures; i++) tries.push(await send(`d-14i-${n}-${i}`));
+      } finally {
+        mendWritesAndFreeing(root, kind.table);
+      }
+      const landed = await send(`d-14i-${n}-again`);
+      expect([...tries, landed.replace(/ (ingested|dlq) /, ' stored ')].join(', ')).toBe(
+        [...Array<string>(failures).fill('500 refused with 0 holds'), '200 stored with 1 holds'].join(', '),
+      );
+    });
   });
 
   it('14c. a bad signature never claims a delivery id, so the signed delivery under that id still lands', async () => {
@@ -560,5 +630,127 @@ describe('POST /v1/connectors/github/events', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('18. an X-GitHub-Enterprise-Host header with GITHUB_ENTERPRISE_URL unset still ingests under github.com keys', async () => {
+    const body = issueBody();
+    const res = await postWebhook(handle.port, body, {
+      ...defaultHeaders(body, 'issues', 'd-18'),
+      'x-github-enterprise-host': 'ghes.example.com',
+    });
+    expect(await jsonAs<{ status: string }>(res)).toMatchObject({ status: 'ingested' });
+
+    const row = loadAllEntries(root, 'default').find((e) => e.tags.includes('source:github') && e.kind === 'raw');
+    expect(row?.artifactRef).toBe('github://acme/repo/issue/42');
+    expect(row?.tags).toContain('repo:acme/repo');
+    const db = openHippoDb(root);
+    try {
+      expect(queryOne<{ n: number }>(db, `SELECT COUNT(*) AS n FROM github_dlq`).n).toBe(0);
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+  it('19. a comment from a listed user id is kept live; once the id leaves the list the same author is held', async () => {
+    const commentBody = (id: number, text: string): string =>
+      JSON.stringify({
+        action: 'created',
+        issue: { number: 42 },
+        comment: {
+          id,
+          body: text,
+          user: { login: 'erin', id: 5 },
+          author_association: 'CONTRIBUTOR',
+        },
+        repository: {
+          full_name: 'acme/repo',
+          html_url: 'https://github.com/acme/repo',
+          private: false,
+          owner: { login: 'acme' },
+          name: 'repo',
+        },
+        sender: { login: 'erin', id: 5 },
+        installation: { id: 99 },
+      });
+    const scopeOf = (commentId: number) =>
+      loadAllEntries(root, 'default').find(
+        (e) => e.artifactRef === `github://acme/repo/issue/42/comment/${String(commentId)}`,
+      )?.scope;
+
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', ' 5 , ,6 ');
+    const first = commentBody(2001, 'I can repro on arm64');
+    expect((await postWebhook(handle.port, first, defaultHeaders(first, 'issue_comment', 'd-18a'))).status).toBe(200);
+    expect(scopeOf(2001)).toBe('github:public:acme/repo');
+
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', '6');
+    const second = commentBody(2002, 'Still repros on arm64');
+    expect((await postWebhook(handle.port, second, defaultHeaders(second, 'issue_comment', 'd-18b'))).status).toBe(200);
+    expect(scopeOf(2002)).toBe('quarantine:private:github:public:acme/repo');
+  });
+});
+
+describe('githubTrustedUserIds', () => {
+  it('reads numeric ids, trims them and drops blank entries; unset is an empty list', () => {
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', ' 5, ,1234567 ');
+    expect([...githubTrustedUserIds()].sort((x, y) => x - y)).toEqual([5, 1234567]);
+
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', undefined);
+    expect(githubTrustedUserIds().size).toBe(0);
+  });
+
+  it('refuses a login, or a login:id pair, and names the command that gets an id', () => {
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', '5,alice');
+    expect(() => githubTrustedUserIds()).toThrow(/entry 2/);
+    expect(() => githubTrustedUserIds()).toThrow(/gh api users\/<login> --jq \.id/);
+
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', 'alice:5');
+    expect(() => githubTrustedUserIds()).toThrow(/GITHUB_TRUSTED_USER_IDS/);
+  });
+
+  it('never prints an entry, such as a token pasted into the wrong variable', () => {
+    const pasted = `ghp_${'x'.repeat(36)}`;
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', `5,${pasted}`);
+
+    expect(pasted).toHaveLength(40);
+    let message = '';
+    try {
+      githubTrustedUserIds();
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+    expect(message).toContain('not numeric GitHub user ids: entry 2;');
+    expect(message).not.toContain(pasted);
+  });
+
+  it('counts entry positions before blank entries are dropped and never prints a hex secret', () => {
+    const secret = '0123456789abcdef0123456789abcdef';
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', `5,,${secret}`);
+
+    let message = '';
+    try {
+      githubTrustedUserIds();
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+    expect(message).toContain('entry 3');
+    expect(message).not.toContain(secret);
+  });
+
+  it('keeps hippo serve from starting on a bad entry', async () => {
+    vi.stubEnv('GITHUB_TRUSTED_USER_IDS', 'alice');
+
+    const started = await serve({
+      hippoRoot: makeRoot('trusted-ids-bad'),
+      host: '127.0.0.1',
+      port: 0,
+    }).then(
+      async (handle) => {
+        await handle.stop();
+        return true;
+      },
+      (err: Error) => err,
+    );
+
+    expect(started).toBeInstanceOf(Error);
+    expect(String(started)).toMatch(/GITHUB_TRUSTED_USER_IDS/);
   });
 });

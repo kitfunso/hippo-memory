@@ -2,9 +2,11 @@
 
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { toWire } from '../../base/memory/memory-wire.js';
+import { shownText } from '../../base/memory/lead-in.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
+import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
 import { pickWrites } from './memory-writes.js';
 import { cliApiContext } from './api-context.js';
@@ -20,21 +22,19 @@ import {
 import { CONTENT_PREVIEW_CHARS, DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
 
-  const globalRoot = hippoHomeDir();
-  if (!isInitialized(globalRoot)) {
+  const ctx = cliApiContext(hippoRoot, tenantId);
+  if (!sharedStoreOf(ctx) && !isInitialized(cliGlobalRoot())) {
     console.log('No global store found. Run `hippo init --global` first.');
     return;
   }
 
-  // v39: other-project rows are skipped by default; secrets always are.
   const includeCrossProject = boolFlag(flags, 'cross-project');
-  const count = await api.syncFromGlobal(cliApiContext(hippoRoot, tenantId), {
-    includeCrossProject,
-  });
+  const count = await api.syncFromGlobal(ctx, { includeCrossProject });
   const skipNote = includeCrossProject
     ? ''
     : ' (other-project rows skipped; use --cross-project to include them)';
@@ -46,7 +46,21 @@ export async function handlePromote({ hippoRoot, tenantId, args }: CommandContex
   if (!id) {
     fail('Please provide a memory ID.');
   }
-  const { globalId, globalStore } = await (await pickWrites(hippoRoot, tenantId)).promote(id);
+  const { globalId, globalStore, originProject } = await (
+    await pickWrites(hippoRoot, tenantId)
+  ).promote(id);
+  if (globalId === id) {
+    const inPlace = `Promoted ${id} in place: `;
+    const line =
+      originProject === null
+        ? `${inPlace}nothing was copied. This row has no project, ` +
+          "so a member's project-scoped context read leaves it out."
+        : originProject === ''
+          ? `${inPlace}nothing was copied. This row is user-global, so every project's context read includes it.`
+          : `${inPlace}this shared store already serves it to its project, so nothing was copied.`;
+    console.log(line);
+    return;
+  }
   console.log(`Promoted ${id} to global store as ${globalId}`);
   if (globalStore !== undefined) console.log(`   Global store: ${globalStore}`);
 }
@@ -64,7 +78,7 @@ export async function handleShare({
     requireInit(hippoRoot);
     const force = boolFlag(flags, 'force');
     const ctx = cliApiContext(hippoRoot, tenantId);
-    const result = await api.shareToGlobal(ctx, shareId, { force });
+    const result = await api.shareToGlobal(ctx, parseMemoryIdInput(shareId), { force });
     if (result.kind === 'shared') {
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);
@@ -156,7 +170,7 @@ export async function handleExport({
           `half_life: ${e.halfLifeDays}d`,
           `strength: ${e.strength.toFixed(2)}`,
         ].join(' | ');
-        return `### ${e.id}\n\n${e.content}\n\n_${meta}_`;
+        return `### ${e.id}\n\n${shownText(e)}\n\n_${meta}_`;
       })
       .join('\n\n---\n\n');
   } else {

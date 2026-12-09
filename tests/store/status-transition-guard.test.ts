@@ -1,7 +1,10 @@
 // The status guard sits in the UPDATE: a row outside a transition's from-set is left alone, and a one-row move on it throws.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, just, map, oneOf, pick, str } from '../_helpers/property.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
+import { CONFLICT_STATUSES } from '../../src/base/ports/store/conflicts.js';
+import { errorMessage } from '../../src/base/util/log.js';
 import { onHandle } from '../_helpers/test-session.js';
 import { withWriteScopeOr, type DatabaseSyncLike, type SqlValue } from '../../src/db/index.js';
 import {
@@ -304,6 +307,67 @@ describe('status transitions', () => {
       const before = rowOf(db, 'conflictStale', resolved);
       expect(many(db, 'conflictStale', [open, resolved, openToo])).toBe(2);
       expect(rowOf(db, 'conflictStale', resolved)).toEqual(before);
+    });
+  });
+
+  it('a snapshot keeps the first close when writers that read it active close it again', async () => {
+    let next = 1;
+    const closes = arr(both(pick(SPECS.snapshotClose.to), int(0, 9)), 2, 5);
+    await forAll(0x3203, 30, closes, (writers) => {
+      onHandle(root, (db) => {
+        const id = next++;
+        SPECS.snapshotClose.seed(db, { id, status: 'active', tenant: TENANT });
+        const stamp = (i: number, minute: number) => `2026-01-0${i + 1}T00:0${minute}:00.000Z`;
+        const moved = writers.map(([to, minute], i) =>
+          moveStatus(db, 'snapshotClose', {
+            ...MOVES.snapshotClose.many([id], to),
+            set: { updated_at: stamp(i, minute) },
+          }),
+        );
+        const [[firstTo, firstMinute]] = writers;
+        expect({ moved, row: rowOf(db, 'snapshotClose', id) }).toMatchObject({
+          moved: writers.map((_, i) => (i === 0 ? 1 : 0)),
+          row: { status: firstTo, updated_at: stamp(0, firstMinute) },
+        });
+      });
+    });
+  });
+
+  it('the store refuses every conflict status outside open | resolved, on insert and on update, and keeps its rows', async () => {
+    const badStatus = map(
+      oneOf([
+        just('Open'),
+        just('RESOLVED'),
+        just('closed'),
+        just(''),
+        just(' open'),
+        str('abcdefghijklmnopqrstuvwxyz_- ', 1, 10),
+      ]),
+      (s) => (CONFLICT_STATUSES.some((allowed) => allowed === s) ? `${s}-bad` : s),
+    );
+    const refusal = 'invalid conflict status: must be open|resolved';
+    const outcome = (write: () => void): string => {
+      try {
+        write();
+        return 'written';
+      } catch (err) {
+        return errorMessage(err);
+      }
+    };
+    let next = 1;
+    await forAll(0x0208, 20, both(badStatus, pick(CONFLICT_STATUSES)), ([status, held]) => {
+      onHandle(root, (db) => {
+        const id = next++;
+        const stray = id + 10_000;
+        SPECS.conflictStale.seed(db, { id, status: held, tenant: TENANT });
+        const before = rowOf(db, 'conflictStale', id);
+        const inserted = outcome(() => SPECS.conflictStale.seed(db, { id: stray, status, tenant: TENANT }));
+        const updated = outcome(() =>
+          db.prepare('UPDATE memory_conflicts SET status = ? WHERE id = ?').run(status, id),
+        );
+        expect(`${inserted} / ${updated}`).toBe(`${refusal} / ${refusal}`);
+        expect([rowOf(db, 'conflictStale', id), rowOf(db, 'conflictStale', stray)]).toEqual([before, undefined]);
+      });
     });
   });
 

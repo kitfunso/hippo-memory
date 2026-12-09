@@ -12,10 +12,11 @@ const OFF_ON_SHARED: ReadonlyMap<string, string> = new Map([
 ]);
 const OPEN_WITHOUT_PROJECT: ReadonlySet<string> = new Set(['hippo_predict_baserate']);
 
-/** The refusal text for this call, or undefined when it may run; the stdio host is the
- * operator's own process and is never gated. */
+const OFF_ON_SHARED_STDIO: ReadonlySet<string> = new Set(['hippo_share', 'hippo_peers']);
+
 export function sharedStoreRefusal(name: string, ctx: McpCaller): string | undefined {
-  if (ctx.stdio === true || !sharedStoreOf(ctx)) return undefined;
+  if (!sharedStoreOf(ctx)) return undefined;
+  if (ctx.stdio === true && !OFF_ON_SHARED_STDIO.has(name)) return undefined;
   const off = OFF_ON_SHARED.get(name);
   if (off !== undefined) return `${name} is off on a shared store: it ${off}`;
   if (OPEN_WITHOUT_PROJECT.has(name) || ctx.project !== undefined) return undefined;

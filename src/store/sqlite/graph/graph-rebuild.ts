@@ -2,7 +2,9 @@
 // transaction a call.
 import { type DatabaseSyncLike, SLEEP_DB_WAIT_MS } from '../../../db/index.js';
 import { clock } from '../../../base/util/write-budget.js';
+import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 import type {
+  DesiredEntity,
   DesiredRelation,
   GraphOp,
   ApplyGraphOpsOptions,
@@ -44,10 +46,14 @@ function insertDesiredRelation(
     fromEntityId,
     toEntityId,
     relType: rel.relType,
-    memoryId: rel.memoryId,
+    memoryId: memoryIdOrNull(rel.memoryId),
     sourceObject: rel.sourceObject,
   });
   return true;
+}
+
+function withMemoryId(entity: DesiredEntity): DesiredEntity & { memoryId: MemoryId | null } {
+  return { ...entity, memoryId: memoryIdOrNull(entity.memoryId) };
 }
 
 /** Applies one op; false when a writer since the diff made it stale, which the next run's diff
@@ -62,7 +68,7 @@ function applyGraphOp(db: DatabaseSyncLike, tenantId: string, op: GraphOp): bool
       return true;
     case 'updateEntity':
       if (!objectInForce(db, tenantId, op.entity.sourceObject)) return false;
-      return updateEntityRow(db, tenantId, op.id, op.entity) !== null;
+      return updateEntityRow(db, tenantId, op.id, withMemoryId(op.entity)) !== null;
     case 'insertEntity':
       // A mirrorless object closed since the load is never enqueued again, so a stale insert would
       // stay for good.
@@ -72,7 +78,7 @@ function applyGraphOp(db: DatabaseSyncLike, tenantId: string, op: GraphOp): bool
       ) {
         return false;
       }
-      insertEntityRow(db, tenantId, op.entity);
+      insertEntityRow(db, tenantId, withMemoryId(op.entity));
       return true;
     case 'insertRelation':
       return insertDesiredRelation(db, tenantId, op.relation);

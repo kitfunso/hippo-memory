@@ -1,6 +1,6 @@
 // Sharing local memories to the global store: transfer scoring, share, peers and auto-share.
 
-import { BadRequestError, NotFoundError } from '../../base/errors/api-errors.js';
+import { BadRequestError, memoryNotFoundText } from '../../base/errors/api-errors.js';
 import * as path from 'node:path';
 import {
   MemoryEntry,
@@ -9,6 +9,7 @@ import {
   ERROR_TAG,
   EXTRACTED_TAG,
   CAPTURED_NOTE_TAG,
+  USER_MESSAGE_TAG,
 } from '../../base/memory/entry.js';
 import { strengthModelFor } from '../../base/memory/eval-switches.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
@@ -16,7 +17,13 @@ import {
   AGENT_MEMORY_SOURCE_PREFIX,
   AGENT_MEMORY_TAGS,
 } from '../../base/memory/agent-memory-tools.js';
-import { isPersonalScope, isQuarantineScope } from '../../base/scope/recall-scope.js';
+import {
+  assertCopyRight,
+  isPersonalScope,
+  isQuarantineScope,
+  scopeReaderOf,
+  type ScopeActor,
+} from '../../base/scope/recall-scope.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import {
   embedMemoryDetached,
@@ -25,7 +32,7 @@ import {
   type EmbedRun,
 } from '../search/embed-memories.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
-import { duplicateKey, heldTextKeys } from '../../base/util/same-text.js';
+import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
 import { chunked } from '../../base/util/chunked.js';
 import { ALL_TENANTS, type TenantId } from '../../base/util/tenant.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
@@ -44,6 +51,7 @@ import type {
 import type { EntryCursor, HeldText } from '../../base/ports/store/types.js';
 import type { Captures, TextsHoldingOptions } from '../../base/ports/store/capture.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
+import { AUTO_SHARE_MIN_SCORE } from '../../base/util/limits.js';
 
 /** Tags that indicate project-specific memories (poor transfer candidates) */
 const PROJECT_SPECIFIC_TAGS = new Set([
@@ -82,6 +90,7 @@ const TRANSFERABLE_TAGS = new Set([
  * inherit them. */
 export const NEVER_AUTO_SHARE_TAGS: ReadonlySet<string> = new Set([
   CAPTURED_NOTE_TAG,
+  USER_MESSAGE_TAG,
   'git-learned',
   'session-digest',
   ...AGENT_MEMORY_TAGS,
@@ -95,15 +104,14 @@ export function neverAutoShareTags(sources: readonly MemoryEntry[]): string[] {
  * detection keeps its own list. */
 export const NO_MERGE_TAGS: ReadonlySet<string> = new Set([
   CAPTURED_NOTE_TAG,
+  USER_MESSAGE_TAG,
   EXTRACTED_TAG,
   'session-digest',
   COMPACTION_MEMORY_TAG,
   ...AGENT_MEMORY_TAGS,
 ]);
 
-/** The transfer score a memory needs before sleep or `hippo share --auto` copies it to the
- * global store. */
-export const AUTO_SHARE_MIN_SCORE = 0.6;
+export { AUTO_SHARE_MIN_SCORE };
 
 /** Below this transfer score a hand-run share copies a row only when forced. */
 const SHARE_MIN_SCORE = 0.3;
@@ -176,11 +184,14 @@ export async function shareMemory(
     skipEmbed?: boolean;
     embed: EmbedRun;
     detached: DetachedWork;
+    actor: ScopeActor & { readonly subject: string };
   },
 ): Promise<ShareOutcome> {
   // Tenant A cannot share tenant B's memory to global: the read finds no row of another tenant.
   const [entry] = await local.store.entriesByIds([id], options.tenantId);
-  if (!entry) throw new NotFoundError(`Memory not found: ${id}`);
+  // Before toGlobalEntry, whose personal-row refusal would tell another person the id exists; a
+  // missing id and an unreachable one answer alike.
+  assertCopyRight(scopeReaderOf(options.actor), entry, id, memoryNotFoundText(id));
 
   // Built first because it throws for a row that may not be shared, ahead of the held-text answer.
   const globalEntry = toGlobalEntry(
@@ -191,30 +202,40 @@ export async function shareMemory(
 
   // The caller's tenant and the default scope filter, not autoShare's whole-store view: a copy
   // carries its row's tenant, so another tenant's twin is no copy of this row and must stay unnamed.
-  const held = await heldGlobalTexts(global.store.captures, [entry.content], options.tenantId);
-  const twin = held.get(duplicateKey(entry.content));
+  const held = await heldGlobalTexts(
+    global.store.captures,
+    [identityText(entry)],
+    options.tenantId,
+  );
+  const twin = held.get(duplicateKey(identityText(entry)));
   if (twin?.id !== undefined) return { kind: 'already-shared', existingId: twin.id };
 
   const lowScore = transferScore(entry) < SHARE_MIN_SCORE && options.force !== true;
   if (lowScore) return { kind: 'low-score' };
 
-  await global.store.entryWrites.writeEntry({ entry: globalEntry, actor: CLI_ACTOR });
+  await global.store.entryWrites.writeEntry({ entry: globalEntry, actor: options.actor.subject });
 
   // Embed here unless the caller opts out: autoShare sets skipEmbed to batch one embedAll(), since
   // embedMemory rewrites the whole index per call.
-  if (!options.skipEmbed) {
-    const target = {
-      groups: { vectors: global.store.vectors, vectorWrites: global.store.vectorWrites },
-      embeddings: global.config.embeddings,
-      embedderFor: global.embedderFor,
-      failureNotices: options.embed.failureNotices,
-      strength: strengthModelFor(options.embed.evalSwitches, global.config.runtime),
-      clock: options.embed.clock,
-    };
-    embedMemoryDetached(target, globalEntry, options.detached);
-  }
+  if (!options.skipEmbed) embedSharedCopy(global, globalEntry, options);
 
   return { kind: 'shared', entry: globalEntry };
+}
+
+function embedSharedCopy(
+  global: ConfiguredFolder<StoreWith<'vectors' | 'vectorWrites'>>,
+  entry: MemoryEntry,
+  options: { readonly embed: EmbedRun; readonly detached: DetachedWork },
+): void {
+  const target = {
+    groups: { vectors: global.store.vectors, vectorWrites: global.store.vectorWrites },
+    embeddings: global.config.embeddings,
+    embedderFor: global.embedderFor,
+    failureNotices: options.embed.failureNotices,
+    strength: strengthModelFor(options.embed.evalSwitches, global.config.runtime),
+    clock: options.embed.clock,
+  };
+  embedMemoryDetached(target, entry, options.detached);
 }
 
 /** The global copy of a local row; throws when the row may not be shared. */
@@ -341,7 +362,7 @@ function isNewAndClean(
   stats: AutoShareStats | undefined,
 ): boolean {
   // Skip if already shared (same text apart from spacing)
-  if (globalKeys.has(duplicateKey(entry.content))) return false;
+  if (globalKeys.has(duplicateKey(identityText(entry)))) return false;
 
   // Secret veto, checked LAST so the stats counter only counts rows it withheld (a row failing the
   // score or dedupe gate was never going to share). shareMemory would throw here; filtering keeps
@@ -403,12 +424,9 @@ async function pageCandidates(
 ): Promise<MemoryEntry[]> {
   const scored = page.filter((entry) => clearsShareRules(entry, minScore, stats));
   if (scored.length === 0) return [];
-  const held = await heldGlobalTexts(
-    to,
-    scored.map((entry) => entry.content),
-    ALL_TENANTS,
-    { everyScope: true },
-  );
+  const held = await heldGlobalTexts(to, scored.map(identityText), ALL_TENANTS, {
+    everyScope: true,
+  });
   return scored.filter((entry) => isNewAndClean(entry, held, stats));
 }
 

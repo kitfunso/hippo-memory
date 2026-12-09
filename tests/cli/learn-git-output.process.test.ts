@@ -90,7 +90,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(cwd);
-  vi.unstubAllEnvs();
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -134,23 +133,6 @@ describe('hippo learn --git (in process)', () => {
       );
       expect(again.stdout).toContain('Git learn complete: 0 new lessons added, 3 duplicates skipped across 1 repos.');
       expect(Object.keys(rowsOf(root))).toHaveLength(4);
-    },
-    GIT_HEAVY_MS,
-  );
-
-  it(
-    'without --repos reads the working directory and writes the same lessons',
-    async () => {
-      const root = seededStore();
-      process.chdir(gitRepo(SUBJECTS));
-
-      const r = await learn(root, { git: true, days: '30' });
-      expect(r.status).toBe(0);
-      expect(r.stdout).toContain('   Invalidated 1 memories referencing "webpack"');
-      expect(r.stdout).toContain('2 new lessons added, 1 duplicates skipped, 1 low-information subject(s) dropped.');
-      expect(r.stdout).toContain('Git learn complete: 2 new lessons added, 1 duplicates skipped.');
-      expect(r.stdout).not.toContain('across');
-      expect(LEARNED.every((content) => rowsOf(root)[content]?.source === 'git-learn')).toBe(true);
     },
     GIT_HEAVY_MS,
   );

@@ -1,4 +1,4 @@
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import * as fs from 'node:fs';
 import nodeFs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -23,7 +23,9 @@ import {
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { compactionFolder } from '../_helpers/cli-stores.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { takeFileLock } from '../../src/host/file-lock.js';
 import { log as hippoLog, type LogFields } from '../../src/base/util/log.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const MINUTE = 60_000;
 const ITEMS = [
@@ -179,6 +181,85 @@ describe('replay of records a killed hook left', () => {
     expect(await replayCompactions(compactionFolder(s.hippoRoot), log)).toBe(0);
     expect(warned).toHaveBeenCalledTimes(3);
     expect(new Set(warned.mock.calls.map(([key]) => key)).size).toBe(1);
+  });
+
+  it('replays every readable stalled record, whatever unreadable ones sit among them, and names each unreadable one', async () => {
+    const warned = vi.spyOn(hippoLog, 'warnThenDebug').mockImplementation(() => undefined);
+    const lessons = [
+      ...ITEMS,
+      'Release tags are cut from the main branch only after the canary passes.',
+      'The nightly backup window runs from two to four in the morning.',
+    ];
+    await forAll(0x5003, 6, arr(both(pick([true, false]), int(11, 60)), 1, 4), async (drawn) => {
+      const at = scratch();
+      try {
+        initTestStore(at.hippoRoot);
+        warned.mockClear();
+        const records = drawn.map(([readable, minutesAgo], i) => ({
+          id: `cmp-${i}`,
+          readable,
+          minutesAgo,
+          item: lessons[i]!,
+        }));
+        for (const { id, readable, minutesAgo, item } of records) {
+          seed(at.hippoRoot, {
+            id,
+            status: 'summarised',
+            startedMinutesAgo: minutesAgo + 5,
+            summarizedMinutesAgo: minutesAgo,
+            items: [item],
+            session: id,
+          });
+          if (!readable) run(at.hippoRoot, `UPDATE compactions SET items_json = '{not json' WHERE id = ?`, id);
+        }
+        const replayed = await replayCompactions(compactionFolder(at.hippoRoot), log);
+        const skipped = warned.mock.calls.flatMap(
+          ([, message]) => /compaction (cmp-\d+) skipped/.exec(String(message))?.slice(1) ?? [],
+        );
+        const readable = records.filter((r) => r.readable);
+        expect({
+          replayed,
+          items: compactionMemories(at.hippoRoot).map((r) => r.content),
+          skipped: [...new Set(skipped)].sort(),
+        }).toEqual({
+          replayed: readable.length,
+          items: readable.map((r) => r.item).sort(),
+          skipped: records.filter((r) => !r.readable).map((r) => r.id),
+        });
+      } finally {
+        removeScratch(at);
+      }
+    });
+  });
+
+  it('warns about damaged item lists under one site key, whatever rows are damaged and how many', async () => {
+    const warned = vi.spyOn(hippoLog, 'warnThenDebug').mockImplementation(() => undefined);
+    await forAll(167, 4, arr(int(11, 60), 1, 4), async (damaged) => {
+      const at = scratch();
+      try {
+        initTestStore(at.hippoRoot);
+        warned.mockClear();
+        const ids = damaged.map((minutesAgo, i) => `bad-${minutesAgo}-${i}`);
+        damaged.forEach((minutesAgo, i) => {
+          const id = ids[i]!;
+          seed(at.hippoRoot, {
+            id,
+            status: 'summarised',
+            startedMinutesAgo: minutesAgo + 5,
+            summarizedMinutesAgo: minutesAgo,
+            items: [ITEMS[0]!],
+            session: id,
+          });
+          run(at.hippoRoot, `UPDATE compactions SET items_json = '{not json' WHERE id = ?`, id);
+        });
+        await replayCompactions(compactionFolder(at.hippoRoot), log);
+        const keys = warned.mock.calls.filter(([, message]) => message.includes('not valid JSON')).map(([key]) => key);
+        const oneKey = new Set(keys).size === 1 && !keys.some((key) => ids.some((id) => key.includes(id)));
+        expect(oneKey ? 'one key for the site' : 'a key per damaged row').toBe('one key for the site');
+      } finally {
+        removeScratch(at);
+      }
+    });
   });
 
   it('answers a request lookup that lands on a record with malformed items with null and a warning, not a throw', () => {
@@ -494,6 +575,26 @@ describe('two replayers working the same store', () => {
     run(s.hippoRoot, `DROP TRIGGER block_compaction_insert`);
     expect(await replayCompactions(compactionFolder(s.hippoRoot), log)).toBe(1);
     expect(spoolFiles(spoolDir())).toEqual([]);
+  });
+
+  it('leaves every spool file to a replayer that holds the lock, however old its lock file is', async () => {
+    const lockPath = (): string => path.join(spoolDir(), 'replay.lock.db');
+    await forAll(149, 6, both(pick([11, 60, 1_440, 43_200]), int(1, 3)), async ([minutesOld, files]) => {
+      const names = Array.from({ length: files }, (_, i) => `held${i}-1.json`);
+      for (const name of names) writeSpool(name, { sessionId: name });
+      const take = takeFileLock(lockPath());
+      try {
+        const old = new Date(Date.now() - minutesOld * MINUTE);
+        fs.utimesSync(lockPath(), old, old);
+        const imported = await replayCompactions(compactionFolder(s.hippoRoot), log);
+        const left = spoolFiles(spoolDir()).filter((name) => names.includes(name));
+        const held = take.kind === 'taken' && imported === 0 && left.length === files;
+        expect(held ? 'left to the holder' : 'took over a live lock').toBe('left to the holder');
+      } finally {
+        if (take.kind === 'taken') take.lock.release();
+        for (const name of spoolFiles(spoolDir())) fs.rmSync(path.join(spoolDir(), name), { force: true });
+      }
+    });
   });
 
   it('records each spool file under the tenant it was spooled for', async () => {

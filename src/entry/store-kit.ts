@@ -1,4 +1,4 @@
-import type { MemoryEntry } from '../base/memory/entry.js';
+import { RECALL_ONLY_TAGS as recallOnlyTags, type MemoryEntry } from '../base/memory/entry.js';
 import { entryAfterOutcome as outcomeAt } from '../base/memory/keep-rules.js';
 import { PRODUCTION_STRENGTH, withLossAversion } from '../base/memory/strength.js';
 import {
@@ -65,9 +65,11 @@ export type {
 // hippo.db's rule helpers), so a store built on it applies hippo.db's rules with the same code.
 
 // An add-on serves from another database by passing serve() its own HippoStore; sqliteStore names
-// hippo.db's, which the composition roots open as their default store.
+// hippo.db's, which the composition roots open as their default store, and initStore sets up a
+// hippo.db folder.
 export {
   publishedDefaultStore as sqliteStore,
+  publishedInitStore as initStore,
   decodeVector,
   EMBEDDING_MODEL_META_KEY,
   encodeVector,
@@ -83,6 +85,7 @@ export {
   requireGroup,
   type RequiredStore,
   type AmbientCandidateRequest,
+  type AudienceKeyMint,
   type CallerItemsSaved,
   type CardCreate,
   type Cards,
@@ -128,30 +131,57 @@ export {
 } from '../base/ports/store-index.js';
 // An add-on store's entry writes apply an outcome, guard tombstones and check reach exactly as
 // hippo.db does.
+/** `entry` after one good or bad outcome, scored at `rules.now` (default: the eval clock), so a
+ * second store with its own clock scores as hippo.db does. */
 export function entryAfterOutcome(
   entry: MemoryEntry,
   good: boolean,
-  rules: { lossAversionRatio?: number } = {},
+  rules: { lossAversionRatio?: number; now?: Date } = {},
 ): MemoryEntry {
   return outcomeAt(
     entry,
     good,
-    evalNow(),
+    rules.now ?? evalNow(),
     withLossAversion(PRODUCTION_STRENGTH, rules.lossAversionRatio),
   );
 }
-export { normalizeValueForRejection, rejectionDigest } from '../base/records/rejection-digest.js';
-// An add-on's rejections find the texts a sleep-merged row holds with hippo.db's rule.
-export { heldTexts } from '../base/util/same-text.js';
+export {
+  normalizeValueForRejection,
+  rejectionDigest,
+  rowDigests,
+  tombstoneDigest,
+} from '../base/records/rejection-digest.js';
+// An add-on's rejections find the texts a sleep-merged row holds with hippo.db's rule, and its row
+// writes keep hippo.db's duplicate hash.
+export { duplicateHash, heldTexts, identityText } from '../base/util/same-text.js';
+// An add-on store stamps (`isoInstant(stamp) ?? stamp`), searches and windows its rows as hippo.db
+// does, so both return the same rows in the same order.
+export { isoInstant, sortableStamp } from '../base/memory/created-stamp.js';
+export { cjkIndexTerms, partitionCjkTerms } from '../base/util/tokenize.js';
+export { interleaveRows } from '../base/util/interleave.js';
+export { splitLikeTerms } from '../store/rules/like-terms.js';
+export {
+  LIKE_WINDOW_ROWS,
+  LIKE_WINDOW_TERMS,
+  SCHEMA_FIT_WINDOW_ROWS,
+} from '../store/rules/windows.js';
+export { auditRowsRead } from '../base/ports/store/audit.js';
+export { RawAppendOnlyError } from '../base/errors/raw-append-only.js';
+export { DeliveryHeldError } from '../base/errors/delivery-held.js';
+/** The tags that keep an unpinned row out of ambient context; a list, so a new tag changes no
+ * public type. */
+export const RECALL_ONLY_TAGS: readonly string[] = Object.freeze([...recallOnlyTags]);
 // An add-on's quality repair keeps the rows hippo.db's does.
 export { PROTECTED_ROWS, repairKeeps, type RepairProtection } from '../base/memory/memory-audit.js';
 export { RejectedValueError } from '../base/errors/api-errors.js';
 export {
   assertWriteRight,
+  canReadScope,
   ownScopeTouches,
   readerMayChange,
   readerReaches,
   targetReader,
+  type ScopeActor,
   type ScopeReader,
   type WrittenRow,
   passesScopeFilterForRecall,
@@ -202,6 +232,35 @@ export type {
   LegacyStats,
 } from '../base/ports/store/reports.js';
 export type { TokenSummary, TokenUse } from '../base/ports/store/ledger.js';
+export {
+  readDeliveryEvidence,
+  type BetterSqliteReadHandle,
+  type LedgerReadHandle,
+} from '../surface/open-store.js';
+export {
+  assembleDeliveryEvidence,
+  type DeliveredId,
+  type DeliveryCandidateRecord,
+  type DeliveryConfirmation,
+  type DeliveryEventRecord,
+  type DeliveryEvidence,
+  type DeliveryEvidenceOptions,
+  type DeliveryGap,
+  type DeliveryToolFailure,
+  type DeliveryTurn,
+  type SessionLink,
+} from '../base/session/delivery-evidence.js';
+export {
+  attributeOutcome,
+  type Application,
+  type Attribution,
+  type AttributionReason,
+  type DroppedReason,
+  type Label,
+  type OutcomeEvidence,
+  type OutcomeSignal,
+  type UnknownReason,
+} from '../base/session/outcome-evidence.js';
 export type { AmbientTallies } from '../base/memory/ambient.js';
 export type { PhysicsParticle } from '../base/rank/physics.js';
 // An add-on ranks its own particles by physics with hippo.db's code, by passing its store and root
@@ -235,6 +294,8 @@ export function tallyAmbientEntries(entries: readonly MemoryEntry[], now?: Date)
 // An add-on's graphReads.graphDelta plans the rebuild's ops from its stored rows by hippo.db's
 // rule.
 export { diffGraph, type StoredGraph } from '../store/rules/graph-delta.js';
+// An add-on's graph reads batch ids as hippo.db's do.
+export { GRAPH_ID_BATCH } from '../base/ports/store/graph.js';
 export { ftsTermParts, rarestFtsQuery } from '../base/rank/prompt-recall.js';
 // store copy --db writes the marker into the other store's folder.
 // An add-on that serves a team store checks the flag before it starts.

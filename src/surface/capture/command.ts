@@ -1,13 +1,20 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createMemory, Layer, USER_RULE_TAG, type MemoryEntry } from '../../base/memory/entry.js';
+import {
+  createMemory,
+  isUserMessage,
+  Layer,
+  USER_MESSAGE_TAG,
+  USER_RULE_TAG,
+  type MemoryEntry,
+} from '../../base/memory/entry.js';
 import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
 import { ruleReplaces } from '../../base/memory/rule-replaces.js';
 import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
 import { teeStdStreams } from '../../host/stream-tee.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
@@ -32,6 +39,7 @@ import type { StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
+import { userMessageItems, userMessageRef } from './user-messages.js';
 
 export interface CaptureOptions {
   source: 'stdin' | 'file' | 'last-session';
@@ -44,6 +52,13 @@ export interface CaptureOptions {
   stdinText?: string;
   stdinTimedOut?: boolean;
   sessionTurns?: readonly SessionTurn[];
+  /** HIPPO_CAPTURE_SCRIPTED: a scripted session's user turns are the person's. */
+  scriptedIsHuman?: boolean;
+  /** The session the turns came from; without it a transcript's file name stands in. */
+  sessionId?: string;
+  /** Save the messages the person typed too. Only a session-end worker sets it, and only for the
+   * folder's own store, so a scanned transcript or the global store never gets them. */
+  saveMessages?: boolean;
   /** False when `sessionTurns` is a later slice of the session (a turn capture), so its first user
    * turn answers the agent. */
   fromStart?: boolean;
@@ -73,6 +88,8 @@ export interface CaptureTarget {
   readonly embed: (entry: MemoryEntry) => void;
   /** Picks the rules in the person's follow-up turns; without it capture reads word patterns only. */
   readonly llm?: Llm;
+  /** The model a customer-endpoint `llm` always calls, named in the usage line; unset for Anthropic's. */
+  readonly llmModel?: string;
   /** Why no `llm` came when the config asked for one; printed inside the capture's log. */
   readonly llmMissing?: string;
 }
@@ -117,7 +134,6 @@ function writeLogBanner(logFile: string): boolean {
   return true;
 }
 
-// Console lines here are the `hippo capture` command's printed result, so they stay off the logger.
 async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): Promise<void> {
   if (options.global) {
     await target.store.folderFiles.ensure();
@@ -126,28 +142,30 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
       `No hippo store at ${target.root} (searched ${process.cwd()} and its parents up to your home directory). ` +
         `Run \`hippo init\` first.`,
     );
-    // Set, not exit, so runCapture's finally restores the tee'd stdio.
     process.exitCode = 1;
     return;
   }
 
   const read = readCaptureTexts(options);
   if (read === null) return;
-  const { texts, userTexts, firstFollowUp, followUps } = read;
+  const { texts, userTexts, firstFollowUp, followUps, turns } = read;
 
   if (texts.every((text) => text.trim().length === 0)) {
     console.log('No text to capture from.');
     return;
   }
 
-  // Scrub the texts and again each item: bold removal can rebuild an address or key the first
-  // pass could not see (AGENTS.md: no secrets in memories).
   const scrub = (text: string): string => maskEmails(redactSecretsStrict(text));
   const scrubbed = texts.map(scrub);
-  const dedup = await captureDedup(target.store.folderFiles, options);
+  const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  const extracted = scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub);
+  const keepsMessages = options.saveMessages === true && target.config.capture.userMessages;
+  const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
+  const extracted = [
+    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
+    ...messages,
+  ];
 
   if (extracted.length === 0) {
     console.log('No actionable items found in the input.');
@@ -163,7 +181,7 @@ const warnLine: LineLog = (line, opts) => log.warn(line, opts?.fields);
 
 /** The rules the model finds in the person's later turns, when the target has one. */
 async function modelRules(
-  { llm, llmMissing }: CaptureTarget,
+  { llm, llmModel, llmMissing }: CaptureTarget,
   { ruleProject = [] }: CaptureDedup,
   followUps: readonly string[],
 ): Promise<readonly FollowUpRule[]> {
@@ -174,7 +192,7 @@ async function modelRules(
   // A rule with no project to belong to would pin into every project.
   if (ruleProject.length === 0) return [];
   const { rules, usage } = await followUpRules(followUps, llm, warnLine);
-  if (usage) console.log(usageLine(usage));
+  if (usage) console.log(usageLine(usage, llmModel));
   return rules;
 }
 
@@ -188,6 +206,7 @@ async function captureFromCli(
   const writeOpts: CaptureWriteOptions = {
     tenantId: options.global ? undefined : options.tenantId,
     originProject: options.originProject,
+    sessionId: options.sessionId ?? transcriptSession(options.transcriptPath),
     lean: false,
     dedup,
     now: evalClock()(),
@@ -196,6 +215,11 @@ async function captureFromCli(
     return captureExtractedItems({ store, config, embed }, writeOpts, extracted, keys, ruleKeys);
   }
   return previewCapture({ store, config }, writeOpts, extracted, keys, ruleKeys);
+}
+
+/** A Claude Code or Codex transcript is named for its session. */
+function transcriptSession(transcriptPath: string | undefined): string | undefined {
+  return transcriptPath ? path.basename(transcriptPath, '.jsonl') : undefined;
 }
 
 /** The items with `scrub` applied to each text, as a path stores them; scrubbing can make two
@@ -207,11 +231,20 @@ export function scrubbedItems(
   return oncePerText(items.map((item) => ({ ...item, content: scrub(item.content) })));
 }
 
+/** A message is the transcript and an item is what capture made of it, so each dedupes in its own
+ * lane: the same text can be both, and a held message never stops a rule. */
+function laneKey(item: { readonly content: string; readonly tags?: readonly string[] }): string {
+  const key = duplicateKey(item.content);
+  return isUserMessage(item) ? `${USER_MESSAGE_TAG}\n${key}` : key;
+}
+
 /** Held keys, each twin's clean text too when a held row has its old text and repair keeps that
- * row: a pinned row, or one whose text is no certain defect. */
-export function heldKeysOf(rows: readonly HeldText[], twins: readonly BoldTwin[]): Set<string> {
+ * row: a pinned row, or one whose text is no certain defect. A held message adds its lane key. */
+export function heldKeysOf(all: readonly HeldText[], twins: readonly BoldTwin[]): Set<string> {
+  const rows = all.filter((row) => !isUserMessage(row));
   const keys = storedTextKeys(rows);
   for (const key of twinKeys(rows, twins)) keys.add(key);
+  for (const row of all) if (isUserMessage(row)) keys.add(laneKey(row));
   return keys;
 }
 
@@ -219,10 +252,11 @@ export function heldKeysOf(rows: readonly HeldText[], twins: readonly BoldTwin[]
  * but one the store's write replaces, which holds the rule's exact text, so a bold twin still
  * stops it. */
 export function ruleHeldKeysOf(
-  rows: readonly HeldText[],
+  all: readonly HeldText[],
   twins: readonly BoldTwin[],
   ruleProject: readonly string[],
 ): Set<string> {
+  const rows = all.filter((row) => !isUserMessage(row));
   const keys = storedTextKeys(rows.filter((row) => !ruleReplaces(row, ruleProject)));
   for (const key of twinKeys(rows, twins)) keys.add(key);
   return keys;
@@ -258,22 +292,19 @@ async function storedKeysInView(
   return { keys: heldKeysOf(rows, twins), ruleKeys: ruleHeldKeysOf(rows, twins, ruleProject) };
 }
 
-/** The rows a capture's dedup reads, as data, so the store's write can read them again in its
- * own transaction, and the project a stated rule is written for. */
 async function captureDedup(
-  folderFiles: StoreGroups['folderFiles'],
+  { root, store }: CaptureTarget,
   options: CaptureOptions,
 ): Promise<CaptureDedup> {
   const tenantId = options.global ? ALL_TENANTS : options.tenantId;
   const origin = options.originProject;
-  // classifyOriginProject in SQL: a project with no id sees every row, any other its own names and
-  // user-global rows.
   if (origin !== undefined && projectId(origin) !== '') {
     const names = projectNames(origin);
     return { tenantId, everyScope: true, project: names, ruleProject: names };
   }
-  const ruleProject = origin === undefined ? await stampedProject(folderFiles) : [];
-  return { tenantId, everyScope: true, ruleProject };
+  const ruleProject = origin === undefined ? await stampedProject(store.folderFiles) : [];
+  const noRuleHome = isGlobalStoreRoot(root) && ruleProject.length === 0;
+  return { tenantId, everyScope: true, ruleProject, noRuleHome };
 }
 
 /** The names of the project the store stamps on a row that names none: none for a shared or a
@@ -303,6 +334,8 @@ interface CaptureTexts {
   readonly userTexts: number;
   readonly firstFollowUp?: number;
   readonly followUps: string[];
+  /** Every turn of the session or slice, for the messages the person typed. */
+  readonly turns: readonly SessionTurn[];
 }
 
 /** The raw texts for the chosen source, one per session turn, the person's turns first; null after printing why a
@@ -312,7 +345,7 @@ function readCaptureTexts(options: CaptureOptions): CaptureTexts | null {
   switch (options.source) {
     case 'stdin': {
       try {
-        return { texts: [fs.readFileSync(0, 'utf8')], userTexts: 0, followUps: [] };
+        return { texts: [fs.readFileSync(0, 'utf8')], userTexts: 0, followUps: [], turns: [] };
       } catch (err) {
         log.warn(`reading stdin failed: ${errorMessage(err)}`, errorFields(err));
         console.error('No input on stdin. Pipe text in or use --file <path>.');
@@ -331,7 +364,12 @@ function readCaptureTexts(options: CaptureOptions): CaptureTexts | null {
         process.exitCode = 1;
         return null;
       }
-      return { texts: [fs.readFileSync(options.filePath, 'utf8')], userTexts: 0, followUps: [] };
+      return {
+        texts: [fs.readFileSync(options.filePath, 'utf8')],
+        userTexts: 0,
+        followUps: [],
+        turns: [],
+      };
     }
     case 'last-session':
       return readSessionTexts(options);
@@ -348,7 +386,9 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
       console.log('No transcript found. Pass --transcript <path> or run from a SessionEnd hook.');
       return null;
     }
-    turns = collectSessionTurns(fs.readFileSync(resolved, 'utf8'));
+    turns = collectSessionTurns(fs.readFileSync(resolved, 'utf8'), undefined, {
+      scriptedIsHuman: options.scriptedIsHuman,
+    });
   }
   const { users, assistants } = sessionTail(turns);
   if (users.length === 0 && assistants.length === 0) {
@@ -363,6 +403,7 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
     userTexts: users.length,
     firstFollowUp: opener,
     followUps: userTurns.slice(opener),
+    turns,
   };
 }
 
@@ -414,7 +455,7 @@ function planCapture(
   const plan: CapturePlan = { entries: [], keys: [], slots: [] };
   const firstSlot = new Map<string, number>();
   for (const item of extracted) {
-    const key = duplicateKey(item.content);
+    const key = laneKey(item);
     let slot = isHeld(item, key) ? -1 : firstSlot.get(key);
     if (slot === undefined) {
       slot = plan.entries.push(build(item)) - 1;
@@ -479,7 +520,7 @@ async function previewCapture(
 ): Promise<CaptureTally> {
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const held = heldCheck(keys, ruleKeys);
-  const fresh = extracted.filter((item) => !held(item, duplicateKey(item.content)));
+  const fresh = extracted.filter((item) => !held(item, laneKey(item)));
   const refused = await rejections.refusedAmong(
     fresh.map((item) => {
       const entry = captureEntry(item, options, config.defaultHalfLifeDays);
@@ -488,7 +529,7 @@ async function previewCapture(
   );
   let next = 0;
   for (const item of extracted) {
-    if (held(item, duplicateKey(item.content))) {
+    if (held(item, laneKey(item))) {
       tally.skipped++;
       console.log(`  [skip] (${item.category}) ${item.content.slice(0, 80)}`);
     } else if (refused[next++] === true) {
@@ -509,20 +550,44 @@ function captureEntry(
   options: CaptureWriteOptions,
   baseHalfLifeDays: number,
 ): MemoryEntry {
-  // kind stays 'distilled': these are curated items, not raw transcript (see MEMORY_ENVELOPE.md).
-  // The write tenant must match the dedup read's, or scoped dedup passes and the row lands in
-  // 'default'. A rule the person stated is pinned, so it injects even when a later prompt shares
-  // none of its words. SHORTCUT: every stated rule pins; cap or age these pins if a store's pins
-  // outgrow the hook budget. The from-user tag marks the same pin as the person's rule for the hooks.
-  const stated = isStatedRule(item);
+  if (isUserMessage(item)) return userMessageEntry(item, options, baseHalfLifeDays);
+  // SHORTCUT: every stated rule with a home project pins; cap or age these pins if pins outgrow the hook budget.
+  const pinned = isStatedRule(item) && options.dedup.noRuleHome !== true;
   const created = createMemory(
     item.content,
     {
       layer: Layer.Episodic,
-      tags: stated ? [...item.tags, USER_RULE_TAG] : item.tags,
+      tags: pinned ? [...item.tags, USER_RULE_TAG] : item.tags,
       source: 'capture',
       confidence: 'observed',
-      pinned: stated,
+      pinned,
+      tenantId: options.tenantId,
+      sourceSessionId: options.sessionId,
+      baseHalfLifeDays,
+    },
+    options.now,
+  );
+  if (options.originProject === undefined) return created;
+  return { ...created, originProject: projectId(options.originProject) };
+}
+
+/** A message the person typed is raw transcript, so it is stored as written (MEMORY_ENVELOPE.md)
+ * with its owner and source. */
+function userMessageEntry(
+  item: ExtractedItem,
+  options: CaptureWriteOptions,
+  baseHalfLifeDays: number,
+): MemoryEntry {
+  const created = createMemory(
+    item.content,
+    {
+      kind: 'raw',
+      layer: Layer.Episodic,
+      tags: [USER_MESSAGE_TAG],
+      source: USER_MESSAGE_TAG,
+      confidence: 'observed',
+      owner: `user:${options.actor ?? 'local'}`,
+      artifactRef: userMessageRef(options.sessionId, item.content),
       tenantId: options.tenantId,
       sourceSessionId: options.sessionId,
       baseHalfLifeDays,

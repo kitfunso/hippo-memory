@@ -1,7 +1,9 @@
 // When a write starts a background sleep and what that sleep runs; api remember and the
 // session-close hook share it.
 
+import { wallMs } from '../../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { logPhaseFailures, type ConsolidationResult } from '../../domain/consolidate/run.js';
 import { runConsolidation } from '../../domain/consolidate/sleep.js';
@@ -46,8 +48,7 @@ export async function autoSleepDue(
 
 /**
  * Starts the root's auto-sleep once enough new memories have landed. Consolidation is host-wide, so
- * only the host tenant's writes start one, one per store at a time. Never rejects: the write it
- * follows has landed.
+ * only the host tenant's writes start one, one per store at a time.
  */
 export async function autoSleepAfterWrite(
   ctx: Pick<Context, 'tenantId' | 'config' | 'callers' | 'infra' | 'detached'>,
@@ -55,13 +56,14 @@ export async function autoSleepAfterWrite(
   const host = ctx.callers?.autoSleep;
   const { tenantId, config } = ctx;
   if (host === undefined || !config.autoSleep.enabled || tenantId !== host.hostTenantId) return;
-  if (host.latch.held || ctx.infra.clock().getTime() < (host.latch.notBefore ?? 0)) return;
+  if (host.latch.held || wallMs() < (host.latch.notBefore ?? 0)) return;
   // Held from the count on, so two writes landing together never both start a sleep.
   host.latch.held = true;
   let due = false;
   try {
     due = (await autoSleepDue(host.newSince, tenantId, config.autoSleep, ctx.infra.clock())).due;
   } catch (err) {
+    rethrowIfRequestExpired(err);
     log.warn(
       `auto-sleep: counting new memories failed, so no sleep started: ${errorMessage(err)}`,
       errorFields(err),
@@ -76,7 +78,7 @@ export async function autoSleepAfterWrite(
     .run()
     .then((outcome) => {
       if (sleepWasRefused(outcome)) {
-        host.latch.notBefore = ctx.infra.clock().getTime() + REFUSED_BACKOFF_MS;
+        host.latch.notBefore = wallMs() + REFUSED_BACKOFF_MS;
       }
     })
     .catch((err) => {

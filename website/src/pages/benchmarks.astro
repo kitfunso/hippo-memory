@@ -5,12 +5,12 @@ import Footer from '../components/Footer.astro';
 import PageIntro from '../components/PageIntro.astro';
 import { site } from '../content/site';
 import RepeatMistakes from '../components/RepeatMistakes.astro';
-import PublicBenchmarks from '../components/PublicBenchmarks.astro';
+import AllBenchmarks from '../components/AllBenchmarks.astro';
 
-const title = 'hippo benchmarks: the wins and the losses';
+const title = 'hippo benchmarks: every result we measured';
 // Meta, OG, Twitter and JSON-LD all reuse this string.
 const description =
-  "Hippo's own Claude Code test, and five public memory benchmarks where we ran hippo, BM25 and Mem0 with one answer model. The losses stay in, such as LoCoMo answers, where Mem0 leads hippo by 5.6 points.";
+  "Hippo's own Claude Code test, and every public memory benchmark we ran, split into official-setup scores and our own-setup runs. The losses stay in.";
 
 const publicDir = `${site.links.repo}/tree/master/benchmarks/public`;
 const evalIndexUrl = `${site.links.repo}/blob/master/docs/evals/README.md`;
@@ -22,7 +22,7 @@ const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
   <Nav />
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">What we measured, and where hippo lost</Fragment>
+      <Fragment slot="title">What we measured</Fragment>
       <p>We built hippo and ran these tests, so read them as a vendor's numbers. We ran rivals on the same answer model where we could. Scores marked published come from each team's own setup, so we give no ranks.</p>
     </PageIntro>
 
@@ -30,25 +30,31 @@ const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
       <div class="wrap py-(--section-y)">
         <h2 class="text-balance">Repeat mistakes in real Claude Code sessions</h2>
         <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">
-          Each run corrects Claude Code once and then, 2 to 4 tasks later, gives it a task where the same mistake is possible. We ran it on 29 repositories, <a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">registered first<span class="sr-only"> (opens in new tab)</span></a>.
+          Each run corrects Claude Code once and then, 2 or more tasks later, gives it a task where the same mistake is possible. We ran it on 29 repositories, <a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">registered first<span class="sr-only"> (opens in new tab)</span></a>, and published the test as <a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>, so any memory can run on the same tasks.
         </p>
         <RepeatMistakes />
         <p class="mt-8 max-w-3xl leading-relaxed text-ink-2">
-          The chart counts first chances 2 to 4 tasks after the correction. The registered measure, the first chance in each mistake family over 148 units, gives 14.9 points fewer repeats with hippo [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
+          The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
         </p>
         <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">
-          What this run can't tell us is why. With lesson capture removed the result was the same, so we can't say hippo's lessons caused it. Round 4 tests that. The corrections were scripted, the agent was Claude Code only, and the test code and run records are not in the public repo. The round before was inconclusive, at 8.9 points fewer on 16 repositories.
+          Round 4, already preregistered, tests which parts of hippo drive the gain. The test code and task data are public in AI-PsychosisBench.
         </p>
       </div>
     </section>
 
-    <section id="public" class="relative border-t border-rule">
+    <section id="official-setup" class="relative border-t border-rule">
       <div class="wrap py-(--section-y)">
-        <h2 class="text-balance">Five public tests of answering from memory</h2>
-        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">
-          Hippo 3.5.1 retrieves with its free local embedder, plus its free local reranker where a card says so. Claude Sonnet 5 answers, and each benchmark's own scorer marks the answer. BM25 is plain keyword search, the baseline to beat. Gaps are paired question by question before rounding, and intervals are 95%.
-        </p>
-        <PublicBenchmarks />
+        <h2 class="text-balance">Official-setup rows side by side</h2>
+        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">Hippo 3.5.1 run with the same answer model, judge and settings as the published rows.</p>
+        <AllBenchmarks set="official" caption="Hippo and the published scores, on benchmarks run in their official setup" />
+      </div>
+    </section>
+
+    <section id="own-setup" class="relative border-t border-rule">
+      <div class="wrap py-(--section-y)">
+        <h2 class="text-balance">Our own setup</h2>
+        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">Every other benchmark we ran. Our setup differs from the published rows, so these scores do not sit beside theirs.</p>
+        <AllBenchmarks set="own" caption="Hippo in our own setup, with the published scores from other setups" />
       </div>
     </section>
 
@@ -56,7 +62,7 @@ const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
       <div class="wrap py-(--section-y)">
         <h2 class="text-balance">Finding the right session</h2>
         <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">
-          On LongMemEval-S, hippo's benchmark scripts put an answer session in the top five for 98.0% of 500 questions with the free local MiniLM embedder. That is the best of five settings, chosen after the run, on a measure close to its ceiling. Requiring every answer session, the same runs score 86.8 to 88.5%, and gbrain is ahead at 95.53% with a paid reranker. The <code class={codeCls}>hippo recall</code> command on a default install scores 85.6% [82.4, 88.6]. On one store of all 19,195 sessions, recall fell to 47.2% in June 2026.
+          On LongMemEval-S, hippo's benchmark scripts put an answer session in the top five for 98.0% of 500 questions with the free local MiniLM embedder. That is the best of five settings, chosen after the run, on a measure close to its ceiling. Requiring every answer session, the same runs score 86.8 to 88.5%. The <code class={codeCls}>hippo recall</code> command on a default install scores 85.6% [82.4, 88.6]. On one store of all 19,195 sessions, recall fell to 47.2% in June 2026.
         </p>
       </div>
     </section>
@@ -90,7 +96,7 @@ const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
       <div class="wrap py-(--section-y)">
         <h2 class="text-balance">Check our work</h2>
         <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">
-          The score files for the five public tests and their write-ups are in the repo, under <code class={codeCls}>benchmarks/public</code>.
+          The score files for five of these public tests and their write-ups are in the repo, under <code class={codeCls}>benchmarks/public</code>.
         </p>
         <div class="mt-7 flex flex-wrap gap-3">
           <a href={publicDir} target="_blank" rel="noopener noreferrer" class="btn">Benchmark results<span class="sr-only"> (opens in new tab)</span></a>

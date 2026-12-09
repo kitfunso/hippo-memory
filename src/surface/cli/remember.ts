@@ -6,7 +6,6 @@ import { ERROR_TAG, Layer, ConfidenceLevel, type MemoryEntry } from '../../base/
 import * as api from '../../api/index.js';
 import { memoryGet } from '../../api/memories/memories.js';
 import { ConflictError, NotFoundError, RejectedValueError } from '../../base/errors/api-errors.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { extractPathTags } from '../../api/memories/remember-local.js';
 import { assertClientScope } from '../../base/scope/recall-scope.js';
 import {
@@ -33,6 +32,7 @@ import {
   stringListFlag,
 } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // `requested` is what the caller typed; `all` adds path and scope tags from this process's cwd and
 // env.
@@ -85,7 +85,10 @@ function parseKindFlag(flags: CliFlags): UserVisibleKind | undefined {
   return kindFlag;
 }
 
-type RememberEnvelope = Pick<RememberRequest, 'kind' | 'owner' | 'artifactRef' | 'scope'>;
+type RememberEnvelope = Pick<
+  RememberRequest,
+  'kind' | 'owner' | 'artifactRef' | 'scope' | 'leadIn'
+>;
 
 function parseRememberEnvelope(flags: CliFlags): RememberEnvelope {
   const kind = parseKindFlag(flags);
@@ -102,6 +105,7 @@ function parseRememberEnvelope(flags: CliFlags): RememberEnvelope {
     kind,
     owner: ownerCheck.value ?? undefined,
     artifactRef: stringFlag(flags, 'artifact-ref'),
+    leadIn: stringFlagOrExit(flags, 'lead-in'),
     scope,
   };
 }
@@ -139,7 +143,7 @@ async function rememberWrites(
 ): Promise<MemoryWrites> {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
-    return localWrites(hippoHomeDir(), tenantId);
+    return localWrites(cliGlobalRoot(), tenantId);
   }
   if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name)) || hasFlag(flags, 'layer')) {
     return localWrites(hippoRoot, tenantId);
@@ -157,7 +161,13 @@ async function printRemembered(outcome: Remembered, useGlobal: boolean): Promise
     console.log(`Weakened (salience: ${weak.reason}, strength ${weak.strength.toFixed(2)})`);
   }
   if (outcome.status === 'relayed') {
-    console.log(`Remembered [${outcome.id}] (via ${outcome.via})`);
+    const held = outcome.quarantined;
+    console.log(
+      held
+        ? `Quarantined [${outcome.id}] (via ${outcome.via}) for admin review (reason: ${held.reason}); ` +
+            `an admin releases it with: hippo quarantine approve ${outcome.id}`
+        : `Remembered [${outcome.id}] (via ${outcome.via})`,
+    );
     console.log(`   Kind: ${outcome.kind} | Tenant: ${outcome.tenantId}`);
   } else {
     printEntry(outcome.entry, useGlobal);
@@ -179,7 +189,7 @@ function printEntry(entry: MemoryEntry, useGlobal: boolean): void {
 
 function printExtraction(extraction: api.FactExtraction): void {
   if (extraction.status === 'no_key') {
-    printError('  (extraction skipped: ANTHROPIC_API_KEY not set)');
+    printError('  (extraction skipped: no model set; set HIPPO_LLM_BASE_URL or ANTHROPIC_API_KEY)');
   }
   if (extraction.status !== 'ran') return;
   for (const failure of extraction.failures) printError(`  (extraction failed: ${failure})`);

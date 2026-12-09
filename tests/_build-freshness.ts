@@ -1,6 +1,7 @@
 // vitest globalSetup for the process and server projects only: they spawn the CLI or import workers from dist, so a build older than src would test old code.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
+import { BUNDLE_INPUTS } from '../scripts/lib/bundle-inputs.mjs';
 
 const REPO = resolve(import.meta.dirname, '..');
 
@@ -39,11 +40,28 @@ export function staleSources(srcDir: string, distDir: string): string[] {
   return stale.sort();
 }
 
+/** Bundle entries, relative to dist/bundle, that are missing or older than a dist file outside it. */
+export function staleBundle(distDir: string, entries: readonly string[]): string[] {
+  let newest = 0;
+  for (const entry of readdirSync(distDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+    if (relative(distDir, entry.parentPath).split(sep)[0] === 'bundle') continue;
+    newest = Math.max(newest, statSync(join(entry.parentPath, entry.name)).mtimeMs);
+  }
+  const built = (e: string): number => statSync(join(distDir, 'bundle', e), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return entries.filter((e) => built(e) < newest);
+}
+
 export function setup(): void {
   const stale = staleSources(join(REPO, 'src'), join(REPO, 'dist'));
-  if (stale.length === 0) return;
-  const more = stale.length > 1 ? ` and ${stale.length - 1} more` : '';
-  throw new Error(
-    `dist is older than src/${stale[0]}${more}. Run \`npm run build\`, or \`npm test\`, which builds first.`,
-  );
+  if (stale.length > 0) {
+    const more = stale.length > 1 ? ` and ${stale.length - 1} more` : '';
+    throw new Error(
+      `dist is older than src/${stale[0]}${more}. Run \`npm run build\`, or \`npm test\`, which builds first.`,
+    );
+  }
+  const entries = Object.keys(BUNDLE_INPUTS).map((name) => `${name}.js`);
+  if (staleBundle(join(REPO, 'dist'), entries).length > 0) {
+    throw new Error('dist/bundle/cli.js is missing or older than dist. Run `npm run build`.');
+  }
 }

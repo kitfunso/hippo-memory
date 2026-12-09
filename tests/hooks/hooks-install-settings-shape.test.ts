@@ -19,7 +19,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   env.cleanup();
 });
 
@@ -35,6 +34,17 @@ function hippoCommandsIn(file: string): string[] {
     String(JSON.parse(m[0])),
   );
   return strings.filter((text) => /^hippo(\.cmd)? /.test(text));
+}
+
+/** The hippo lines the plugin's exec-form hooks run: scripts/hook.mjs starts `hippo` with the args after the script. */
+function pluginHippoLines(file: string): string[] {
+  // SAFETY: the plugin's hooks.json is a checked-in file; claude-code-plugin-hooks.test.ts fails if its shape differs.
+  const { hooks } = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    hooks: Record<string, { hooks: { args?: string[] }[] }[]>;
+  };
+  return Object.values(hooks).flatMap((groups) =>
+    groups.flatMap((g) => g.hooks.map((h) => ['hippo', ...(h.args ?? []).slice(1)].join(' '))),
+  );
 }
 
 /** A hook line as argv: cut at the first shell operator, then split on spaces outside quotes. */
@@ -54,7 +64,7 @@ describe('first-party hook command lines', () => {
       lines.push(...hippoCommandsIn(settings));
     }
     lines.push(
-      ...hippoCommandsIn(
+      ...pluginHippoLines(
         path.resolve(__dirname, '..', '..', 'extensions', 'claude-code-plugin', 'hooks', 'hooks.json'),
       ),
     );
@@ -82,6 +92,7 @@ describe('first-party hook command lines', () => {
       'compact-resume',
       'context',
       'last-sleep',
+      'note-written',
       'post-compact',
       'pre-compact',
       'recall',
@@ -124,24 +135,26 @@ describe('installJsonHooks(claude-code) settings shape', () => {
     const first = installJsonHooks('claude-code');
     expect({ ...first, settingsPath: path.relative(env.home, first.settingsPath).replace(/\\/g, '/') })
       .toMatchInlineSnapshot(`
-      {
-        "installedCaptureError": true,
-        "installedCompactResume": true,
-        "installedPostCompact": true,
-        "installedPreCompact": true,
-        "installedSessionEnd": true,
-        "installedSessionRules": true,
-        "installedSessionStart": true,
-        "installedUserPromptSubmit": false,
-        "invalidJson": false,
-        "migratedFromStop": true,
-        "migratedLegacySessionEnd": true,
-        "migratedPinnedInjectRecent": true,
-        "migratedSplitSessionEnd": true,
-        "settingsPath": ".claude/settings.json",
-        "target": "claude-code",
-      }
-    `);
+        {
+          "installedCaptureError": true,
+          "installedCompactResume": true,
+          "installedNoteWritten": true,
+          "installedPostCompact": true,
+          "installedPreCompact": true,
+          "installedSessionEnd": true,
+          "installedSessionRules": true,
+          "installedSessionStart": true,
+          "installedUserPromptSubmit": false,
+          "invalidJson": false,
+          "leftOut": [],
+          "migratedFromStop": true,
+          "migratedLegacySessionEnd": true,
+          "migratedPinnedInjectRecent": true,
+          "migratedSplitSessionEnd": true,
+          "settingsPath": ".claude/settings.json",
+          "target": "claude-code",
+        }
+      `);
     expect(settingsAsWritten(settings)).toMatchInlineSnapshot(`
       "{
         "theme": "dark",
@@ -238,6 +251,25 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                   "type": "command",
                   "command": "hippo capture-error",
                   "timeout": 10
+                }
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "matcher": "Edit|Write|MultiEdit",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
+                  "timeout": 10,
+                  "if": "Write(//**/projects/*/memory/*.md)"
+                },
+                {
+                  "type": "command",
+                  "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
+                  "timeout": 10,
+                  "if": "Edit(//**/projects/*/memory/*.md)"
                 }
               ]
             }
@@ -347,6 +379,25 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                   "type": "command",
                   "command": "hippo capture-error",
                   "timeout": 10
+                }
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "matcher": "Edit|Write|MultiEdit",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
+                  "timeout": 10,
+                  "if": "Write(//**/projects/*/memory/*.md)"
+                },
+                {
+                  "type": "command",
+                  "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
+                  "timeout": 10,
+                  "if": "Edit(//**/projects/*/memory/*.md)"
                 }
               ]
             }

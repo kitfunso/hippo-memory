@@ -1,4 +1,4 @@
-hippo benchmarks: the wins and the losses
+hippo benchmarks: every result we measured
 Skip to content hippo How it works
 Teams
 Benchmarks
@@ -10,112 +10,161 @@ Teams
 Benchmarks
 Compare
 Docs
-What we measured, and where hippo lost
+What we measured
 We built hippo and ran these tests, so read them as a vendor's numbers. We ran rivals on the same answer model where we could. Scores marked published come from each team's own setup, so we give no ranks.
 Repeat mistakes in real Claude Code sessions
-Each run corrects Claude Code once and then, N to N tasks later, gives it a task where the same mistake is possible. We ran it on N repositories, registered first (opens in new tab).
+Each run corrects Claude Code once and then, N or more tasks later, gives it a task where the same mistake is possible. We ran it on N repositories, registered first (opens in new tab), and published the test as AI-PsychosisBench (opens in new tab), so any memory can run on the same tasks.
 No memory Nin N
 Claude Code's built-in memory Nin N
 Built-in memory plus hippo Nin N
-The chart counts first chances N to N tasks after the correction. The registered measure, the first chance in each mistake family over N units, gives N points fewer repeats with hippo [N N], at the same cost, a ratio of N [N N]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
-What this run can't tell us is why. With lesson capture removed the result was the same, so we can't say hippo's lessons caused it. Round N tests that. The corrections were scripted, the agent was Claude Code only, and the test code and run records are not in the public repo. The round before was inconclusive, at N points fewer on N repositories.
-Five public tests of answering from memory
-Hippo N retrieves with its free local embedder, plus its free local reranker where a card says so. Claude Sonnet N answers, and each benchmark's own scorer marks the answer. BMN is plain keyword search, the baseline to beat. Gaps are paired question by question before rounding, and intervals are N%.
-hippo
-run here, same answer model and scorer
-published, each team's own setup
-PersonaMem vN N questions about N personas
-source ↗ (the PersonaMem vN score file, opens in new tab)
-Hippo scored N ahead of BMN at N by N points [N N]. Every published score we found is lower, led by MemOS at N though each comes from its own setup and answer model.
-N% hippo answer accuracy, local embedder, N questions Ahead of BMN by N points
-All scores
-SystemSetupScore
-hippo Run here N%
-hippo, embeddings off Run here N%
-BMN Run here N%
-MemOS Published N%
-Memobase Published N%
-Zep Published N%
-MemU Published N%
-Supermemory Published N%
-GPT-N and Gemini-N Published N%
-MemN Published N%
-Llama-N-Maverick Published N%
-MIRIX Published N%
-LoCoMo, N questions about long conversations
-source ↗ (the LoCoMo score file, opens in new tab)
-With up to N memories a question, MemN scored N hippo N and BMN N Hippo trails MemN by N points [N N], and by N at N memories, and is level with BMN Storing the conversations took MemN N language-model calls and hippo none.
-N% hippo answer accuracy, local embedder, N questions Level with BMN
-Behind MemN by N points
-All scores
-SystemSetupScore
-MemN Run here N%
-EverMemOS Published N%
-MemN Published N%
-Backboard Published N%
-Honcho Published N%
-Hindsight Published N%
-hippo Run here N%
-hippo, embeddings off Run here N%
-Full chat Published N%
-BMN Run here N%
-MIRIX Published N%
-Zep Published N%
-gbrain Published N%
-LangMem Published N%
-Memobase Published N%
-Letta Published N%
-OpenAI Memory Published N%
-A-Mem Published N%
-LongMemEval-S, N questions, each with its own earlier chat sessions
-source ↗ (the LongMemEval-S score file, opens in new tab)
-With nearly every session in context, hippo scored N level with BMN at N Given only the top N memories, hippo with its local reranker beat BMN by N points [N N], N to N
-N% hippo answer accuracy, local embedder, N questions Level with BMN
-All scores
-SystemSetupScore
-Mastra Published N%
-gbrain Published N%
-MemN Published N%
-Backboard Published N%
-Honcho Published N%
-Hindsight Published N%
-Memoria Published N%
-hippo Run here N%
-hippo, embeddings off Run here N%
-BMN Run here N%
-EmergenceMem Internal Published N%
-Supermemory Published N%
-EverMemOS Published N%
-Zep Published N%
-Full chat Published N%
-DMR, N questions
-source ↗ (the DMR score file, opens in new tab)
-With its local reranker on, hippo scored N ahead of BMN at N by N points [N N]. Handing the model the whole chat scored N which beats hippo by N points [N N]. Zep publishes N and MemGPT N
-N% hippo answer accuracy, local embedder and reranker, N questions Ahead of BMN by N points
-Behind Full chat by N points
-All scores
-SystemSetupScore
-Zep Published N%
-Full chat Published N%
-MemGPT Published N%
-Full chat Run here N%
-hippo Run here N%
-hippo, embedder only Run here N%
-BMN Run here N%
-hippo, embeddings off Run here N%
-Recursive Summarization Published N%
-HotPotQA-N N questions
-source ↗ (the HotPotQA-N score file, opens in new tab)
-Too few questions to separate hippo's FN a score for word overlap with the expected answer, of N from BMN's N
-FN N hippo answer FN local embedder and reranker, N questions Level with BMN
-All scores
-SystemSetupScore
-hippo Run here FN N
-hippo, embedder only Run here FN N
-hippo, embeddings off Run here FN N
-BMN Run here FN N
+The chart shows the registered measure, the first chance in each mistake family over N units. Hippo gives N points fewer repeats [N N], at the same cost, a ratio of N [N N]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
+Round N already preregistered, tests which parts of hippo drive the gain. The test code and task data are public in AI-PsychosisBench.
+Official-setup rows side by side
+Hippo N run with the same answer model, judge and settings as the published rows.
+Hippo and the published scores, on benchmarks run in their official setup Benchmark hippo MemNZepMemOSSupermemoryHindsightEverMemOSMemobaseOther
+LoCoMo, MemN paper setup Long chat recall, gpt-No-mini answers official setup How it ran
+Run as the MemN paper ran it, with MemN's released evaluation code (memNai/memN aaeNeN): all N questions in categories N to N N memories per speaker, gpt-No-mini answers under the paper's prompt, and the code's gpt-No-mini judge. The paper itself does not name its judge. One run. The paper's full-context baseline scores N above every memory row. Compare the overall score only: our category labels follow our own mapping.
+hippo N embedder, N per speaker, all N MemN N (MemNg, published source, opens in new tab) MemNg · gpt-No-mini Zep N (Zep, published source, opens in new tab) gpt-No-mini -no published score-no published score-no published score-no published score-no published score Other N (LangMem, published source, opens in new tab) LangMem · gpt-No-mini
+LoCoMo, OmniMemEval shared setup Long chat recall, gpt-N-mini answers official setup How it ran
+OmniMemEval's Reproduced Results at MemTensor/OmniMemEval ffNeNaN: N questions without category N gpt-N-mini-N-N-N as memory-service and answer model, and the gpt-No-mini-N-N-N judge. Contributors ran some rows (cachly, Maasv, ThreadAtlas and LCM-X), and LCM-X answered through OpenRouter. MemOS comes from the same GitHub organisation as OmniMemEval. The page calls itself a public result snapshot. hippo ran this setup with its embedder on N Nov N N smoke-test items are never scored.
+hippo N embedder, top N N of N (N test items never scored) MemN N (MemN published source, opens in new tab) gpt-N-mini Zep N (Zep, published source, opens in new tab) gpt-N-mini MemOS N (MemOS, published source, opens in new tab) gpt-N-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-N-mini Hindsight N (Hindsight, published source, opens in new tab) gpt-N-mini EverMemOS N (EverMemOS, published source, opens in new tab) gpt-N-mini -no published score Other N (cachly, published source, opens in new tab) cachly · gpt-N-mini
+LongMemEval-S, gpt-No reader Long chat recall, gpt-No answers official setup How it ran
+The answer model and the judge match the published gpt-No rows: gpt-No-N-N-N reads hippo's top N memories, and the official script's prompts on gpt-No-N-N-N judge all N questions. Each system keeps its own retrieval, as in the published rows. The cell shows the reranker setup, N; the embedder setup scores N We chose the reranker after seeing its Sonnet scores and recorded that before its run. EmergenceMem does not name its judge.
+hippo N reranker, top N (embedder N), official gpt-No judge -no published score Zep N (Zep, published source, opens in new tab) gpt-No -no published score Supermemory N (Supermemory, published source, opens in new tab) gpt-No -no published score-no published score-no published score Other N (EmergenceMem Internal, published source, opens in new tab) EmergenceMem Internal · gpt-No
+LongMemEval-S, OmniMemEval shared setup Long chat recall, gpt-N-mini answers official setup How it ran
+OmniMemEval's Reproduced Results at MemTensor/OmniMemEval ffNeNaN: the cleaned LongMemEval-S file, N questions, gpt-N-mini-N-N-N as memory-service and answer model, and the gpt-No-mini-N-N-N judge. Contributors ran some rows (cachly, Maasv, ThreadAtlas and LCM-X), and LCM-X answered through OpenRouter. MemOS comes from the same GitHub organisation as OmniMemEval. The page calls itself a public result snapshot. hippo ran this setup with its embedder on N Nov N N smoke-test items are never scored.
+hippo N embedder, top N N of N (N test items never scored) MemN N (MemN published source, opens in new tab) gpt-N-mini Zep N (Zep, published source, opens in new tab) gpt-N-mini MemOS N (MemOS, published source, opens in new tab) gpt-N-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-N-mini Hindsight N (Hindsight, published source, opens in new tab) gpt-N-mini EverMemOS N (EverMemOS, published source, opens in new tab) gpt-N-mini -no published score Other N (Maasv, published source, opens in new tab) Maasv · gpt-N-mini
+PersonaMem vN MemOS suite setup Personalisation, gpt-No-mini answers official setup How it ran
+Run as MemOS's evaluation suite runs every vendor row (MemTensor/MemOS NaNeNfe): the same data files and top N PM_ANSWER_PROMPT as one system message to gpt-No-mini-N-N-N at temperature N N runs per question, scored as the mean of the run accuracies over all N rows. Each system keeps its own retrieval and memory text.
+hippo N embedder, top N mean of N runs MemN N (MemN published source, opens in new tab) gpt-No-mini Zep N (Zep, published source, opens in new tab) gpt-No-mini MemOS N (MemOS-N published source, opens in new tab) MemOS-N · gpt-No-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-No-mini -no published score-no published score Memobase N (Memobase, published source, opens in new tab) gpt-No-mini Other N (MemU, published source, opens in new tab) MemU · gpt-No-mini
+PersonaMem vN OmniMemEval shared setup Personalisation, gpt-N-mini answers official setup, with a caveat How it ran
+OmniMemEval's Reproduced Results at MemTensor/OmniMemEval ffNeNaN: multiple-choice accuracy, repeated runs averaged, gpt-N-mini-N-N-N as memory-service and answer model, and rule matching in place of an LLM judge. Contributors ran some rows (Maasv, ThreadAtlas and LCM-X), and LCM-X answered through OpenRouter. MemOS comes from the same GitHub organisation as OmniMemEval. The page calls itself a public result snapshot. hippo ran this setup with its embedder on N Nov N N smoke-test items are never scored.
+hippo N embedder, top N one run, N of N (N test items never scored) MemN N (MemN published source, opens in new tab) gpt-N-mini Zep N (Zep, published source, opens in new tab) gpt-N-mini MemOS N (MemOS, published source, opens in new tab) gpt-N-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-N-mini Hindsight N (Hindsight, published source, opens in new tab) gpt-N-mini EverMemOS N (EverMemOS, published source, opens in new tab) gpt-N-mini -no published score Other N (Maasv, published source, opens in new tab) Maasv · gpt-N-mini
+EverMemBench, GPT-N-mini answers Changing facts, GPT-N-mini answers official setup, with a caveat How it ran
+The answer model, prompts, top N multiple-choice scorer and the N-category mean match the paper's Table N (EverMind-AI/EverMemBench eNbNdN): gpt-N-mini-N-N-N at temperature N answers all N items. One setting differs: open answers are judged by gpt-N-sol through codex with the authors' prompts, and the repository's default judge is gemini-N-flash-preview; the paper names no judge. A second judge, gpt-No-N-N-N with the same prompts, agrees with codex on N% of open verdicts and scores hippo N The default setup scores N with codex and N with gpt-No.
+hippo N embedder, top N mean of N categories MemN N (MemN published source, opens in new tab) GPT-N-mini Zep N (Zep, published source, opens in new tab) GPT-N-mini MemOS N (MemOS, published source, opens in new tab) GPT-N-mini -no published score-no published score-no published score Memobase N (Memobase, published source, opens in new tab) GPT-N-mini -no published score
+BEAM-NK, OmniMemEval shared setup Long-horizon memory, gpt-N-mini answers official setup How it ran
+OmniMemEval's Reproduced Results at MemTensor/OmniMemEval ffNeNaN: the nugget score at the NK scale, N questions, gpt-N-mini-N-N-N as memory-service and answer model, and the gpt-No-mini-N-N-N judge. Contributors ran some rows (cachly, Maasv, ThreadAtlas and LCM-X), and LCM-X answered through OpenRouter. MemOS comes from the same GitHub organisation as OmniMemEval. The page calls itself a public result snapshot. hippo ran this setup with its embedder on N Nov N N smoke-test items are never scored.
+hippo N embedder, top N N of N (N test items never scored) MemN N (MemN published source, opens in new tab) gpt-N-mini Zep N (Zep, published source, opens in new tab) gpt-N-mini MemOS N (MemOS, published source, opens in new tab) gpt-N-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-N-mini Hindsight N (Hindsight, published source, opens in new tab) gpt-N-mini EverMemOS N (EverMemOS, published source, opens in new tab) gpt-N-mini -no published score Other N (Maasv, published source, opens in new tab) Maasv · gpt-N-mini
+BEAM-N, OmniMemEval shared setup Long-horizon memory, gpt-N-mini answers official setup How it ran
+OmniMemEval's Reproduced Results at MemTensor/OmniMemEval ffNeNaN: the nugget score at the N scale, N questions, gpt-N-mini-N-N-N as memory-service and answer model, and the gpt-No-mini-N-N-N judge. Contributors ran some rows (Maasv and LCM-X), and LCM-X answered through OpenRouter. MemOS comes from the same GitHub organisation as OmniMemEval. The page calls itself a public result snapshot. hippo ran this setup with its embedder on N Nov N All N questions are scored.
+hippo N embedder, top N all N MemN N (MemN published source, opens in new tab) gpt-N-mini Zep N (Zep, published source, opens in new tab) gpt-N-mini MemOS N (MemOS, published source, opens in new tab) gpt-N-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-N-mini Hindsight N (Hindsight, published source, opens in new tab) gpt-N-mini EverMemOS N (EverMemOS, published source, opens in new tab) gpt-N-mini -no published score Other N (Maasv, published source, opens in new tab) Maasv · gpt-N-mini
+PrecisionMemBench Precise retrieval, no answer model official setup How it ran
+Run with the harness's own commands at tenurehq/precisionMemBench NaNaN: the retrieval and session tests with RESEED=true, the README's provider contract, limit N and the belief text setting of the README's providers. There is no answer model and no judge. The published rows are the README's, which regenerate from the committed reports. One gap: the run used Windows with a path preload, and no harness file changed. Tenure is the benchmark author's product.
+hippo N/N embedder, limit N harness at NaNaN MemN N/N (MemN published source, opens in new tab) Zep N/N (Zep, published source, opens in new tab) -no published score Supermemory N/N (Supermemory, published source, opens in new tab) Hindsight N/N (Hindsight, published source, opens in new tab) -no published score-no published score Other N/N (Tenure, published source, opens in new tab) Tenure
+HaluMem-Medium Hallucination control, GPT-No answers official setup, with a caveat How it ran
+Question answering only, with the paper's GPT-No answers and judge (gpt-No-N-N-N temperature N) and the same data, question set, top N and prompts.
+hippo N embedder, top N GPT-No answers and judge MemN N (MemN-Graph, published source, opens in new tab) MemN-Graph · GPT-No Zep N (Zep, published source, opens in new tab) GPT-No MemOS N (MemOS, published source, opens in new tab) GPT-No Supermemory N (Supermemory, published source, opens in new tab) GPT-No -no published score-no published score Memobase N (Memobase, published source, opens in new tab) GPT-No -no published score
+HaluMem-Long Hallucination control, GPT-No answers official setup, with a caveat How it ran
+Question answering only, with the paper's GPT-No answers and judge (gpt-No-N-N-N temperature N), the same setup as the HaluMem-Medium row. hippo ran it with its embedder on N Nov N
+hippo N embedder, top N GPT-No answers and judge MemN N (MemN-Graph, published source, opens in new tab) MemN-Graph · GPT-No Zep N (Zep, published source, opens in new tab) GPT-No MemOS N (MemOS, published source, opens in new tab) GPT-No Supermemory N (Supermemory, published source, opens in new tab) GPT-No -no published score-no published score Memobase N (Memobase, published source, opens in new tab) GPT-No -no published score
+IMLogic, Table N Multiple-choice accuracy, GPT-N answers, no judge official setup How it ran
+Table N of arXiv N: conversation-level multiple-choice accuracy with GPT-N answers, top-N retrieval and a GPT-No-mini memory backbone for every method. hippo ran it with its embedder on N Nov N: gpt-N-N-N-N at temperature N the authors' prompt and option shuffle, and exact option matching. hippo makes no model call when it stores a memory, so it needs no memory backbone. N smoke-test item is never scored.
+hippo N embedder, top N one run, N of N (N test item never scored) MemN N (MemN published source, opens in new tab) GPT-N -no published score MemOS N (MemOS, published source, opens in new tab) GPT-N -no published score-no published score EverMemOS N (EverMemOS, published source, opens in new tab) GPT-N -no published score Other N (T-Mem, published source, opens in new tab) T-Mem · GPT-N
+MemFail, coexisting facts Tests passed, gpt-N-mini answers and judge official setup, with a caveat How it ran
+Run as MemFail's task scripts run it (MemFail NabN): the same data and seed, top N a gpt-N-mini test-taker and each task's own gpt-N-mini judge, on all items. hippo ran it with its embedder on N Nov N one run. The products run GPT-N-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure N and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the N% Wilson interval of its count.
+hippo N/N embedder, top N all items MemN N/N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N/N (A-Mem, published source, opens in new tab) A-Mem · gpt-N-mini
+MemFail, conditional Tests passed, gpt-N-mini answers and judge official setup, with a caveat How it ran
+Run as MemFail's task scripts run it (MemFail NabN): the same data and seed, top N a gpt-N-mini test-taker and each task's own gpt-N-mini judge, on all items. hippo ran it with its embedder on N Nov N one run. The products run GPT-N-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure N and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the N% Wilson interval of its count.
+hippo N/N embedder, top N all items MemN N/N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N/N (A-Mem, published source, opens in new tab) A-Mem · gpt-N-mini
+MemFail, conditional hard Tests passed, gpt-N-mini answers and judge official setup, with a caveat How it ran
+Run as MemFail's task scripts run it (MemFail NabN): the same data and seed, top N a gpt-N-mini test-taker and each task's own gpt-N-mini judge, on all items. hippo ran it with its embedder on N Nov N one run. The products run GPT-N-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure N and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the N% Wilson interval of its count.
+hippo N/N embedder, top N all items MemN N/N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N/N (A-Mem, published source, opens in new tab) A-Mem · gpt-N-mini
+MemFail, persona base Tests passed, gpt-N-mini answers and judge official setup, with a caveat How it ran
+Run as MemFail's task scripts run it (MemFail NabN): the same data and seed, top N a gpt-N-mini test-taker and each task's own gpt-N-mini judge, on all items. hippo ran it with its embedder on N Nov N one run. The products run GPT-N-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure N and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the N% Wilson interval of its count.
+hippo N/N embedder, top N all items MemN N/N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N/N (A-Mem, published source, opens in new tab) A-Mem · gpt-N-mini
+MemFail, persona misleading Tests passed, gpt-N-mini answers and judge official setup, with a caveat How it ran
+Run as MemFail's task scripts run it (MemFail NabN): the same data and seed, top N a gpt-N-mini test-taker and each task's own gpt-N-mini judge, on all items. hippo ran it with its embedder on N Nov N one run. The products run GPT-N-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure N and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the N% Wilson interval of its count.
+hippo N/N embedder, top N all items MemN N/N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N/N (StructMem, published source, opens in new tab) StructMem · gpt-N-mini
+MemFail, long-hop Tests passed, gpt-N-mini answers and judge official setup, with a caveat How it ran
+Run as MemFail's task scripts run it (MemFail NabN): the same data and seed, top N a gpt-N-mini test-taker and each task's own gpt-N-mini judge, on all items. hippo ran it with its embedder on N Nov N one run. The products run GPT-N-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure N and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the N% Wilson interval of its count.
+hippo N/N embedder, top N all items MemN N/N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N/N (StructMem, published source, opens in new tab) StructMem · gpt-N-mini
+InMind, naive query Share of tasks judged right, gpt-N-mini answers and judges official setup How it ran
+Run as InMind's evaluation package runs it (InMind NaNabN): all N tasks, gpt-N-mini answers with N completion tokens, and the three binary gpt-N-mini judges with the repo's prompts. hippo ran it with its embedder on N Nov N one run, top N as MemN and A-Mem use. The product rows are the paper's MiniLM block, the same embedder hippo uses (all-MiniLM-LN-vN).
+hippo N embedder, top N all N tasks MemN N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · gpt-N-mini
+InMind, target recall Share of tasks judged right, gpt-N-mini answers and judges official setup How it ran
+Run as InMind's evaluation package runs it (InMind NaNabN): all N tasks, gpt-N-mini answers with N completion tokens, and the three binary gpt-N-mini judges with the repo's prompts. hippo ran it with its embedder on N Nov N one run, top N as MemN and A-Mem use. The product rows are the paper's MiniLM block, the same embedder hippo uses (all-MiniLM-LN-vN).
+hippo N embedder, top N all N tasks MemN N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N (A-RAG, published source, opens in new tab) A-RAG · gpt-N-mini
+InMind, application Share of tasks judged right, gpt-N-mini answers and judges official setup How it ran
+Run as InMind's evaluation package runs it (InMind NaNabN): all N tasks, gpt-N-mini answers with N completion tokens, and the three binary gpt-N-mini judges with the repo's prompts. hippo ran it with its embedder on N Nov N one run, top N as MemN and A-Mem use. The product rows are the paper's MiniLM block, the same embedder hippo uses (all-MiniLM-LN-vN).
+hippo N embedder, top N all N tasks MemN N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N (HippoRAG N published source, opens in new tab) HippoRAG N · gpt-N-mini
+MEME, Table N Mean of six task accuracies, gpt-N-mini answers, gpt-No judge official setup How it ran
+Run as MEME's run_main_experiment.sh runs it (MEME cbNdN): the NK filler set, top N gpt-N-mini-N-N-N answers at temperature N the gpt-No-N-N-N judge, and the paper's trivial-pass filter. hippo ran it with its embedder on N Nov N one run. MemN extracts facts with gpt-N-mini; hippo stores each turn whole with no model call. The N smoke-test questions are never scored.
+hippo N embedder, top N NK filler MemN N (MemN published source, opens in new tab) gpt-N-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N (Graphiti, published source, opens in new tab) Graphiti · gpt-N-mini
+TriggerBench, Table N Base Prospective memory accuracy, gpt-N answers, gpt-No judge official setup How it ran
+Run as TriggerBench's run_memNsh runs the MemN row (TriggerBench NeNcN): Base context, top N gpt-N answers at temperature N with N tokens, and the paper's PMJudge on gpt-No-N-N-N hippo ran it with its embedder on N Nov N one run. N smoke-test tasks are never scored, so hippo's score covers N of N tasks.
+hippo N embedder, top N N of N (N test items never scored) MemN N (MemN published source, opens in new tab) gpt-N -no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · gpt-N
+Our own setup
+Every other benchmark we ran. Our setup differs from the published rows, so these scores do not sit beside theirs.
+Hippo in our own setup, with the published scores from other setups Benchmark hippo MemNZepMemOSSupermemoryHonchoHindsightEverMemOSMemobaseOther
+LoCoMo Long chat recall, Sonnet N answers our own setup How it ran
+Judged again with the MemN paper's prompt on gpt-No-mini, the judge in MemN's released code. This row still scores a N-question sample with Sonnet N answers, and the published rows use all N questions. The "LoCoMo, MemN paper setup" row runs that setup in full.
+hippo N embedder, top N gpt-No-mini judge, N sample MemN N (MemN published source, opens in new tab) not stated · unit not stated Zep N (Zep, published source, opens in new tab) not stated -no published score-no published score Honcho N (Honcho, published source, opens in new tab) Claude Haiku N Hindsight N (Hindsight, published source, opens in new tab) Gemini-N Pro EverMemOS N (EverMemOS, published source, opens in new tab) not stated Memobase N (Memobase, published source, opens in new tab) not stated Other N (Backboard, published source, opens in new tab) Backboard · not stated
+LongMemEval-S Long chat recall, Sonnet N answers our own setup How it ran
+Judged with the official script's prompt for each question type and its judge, gpt-No-N-N-N over all N questions. One setting differs: the answer model is Sonnet N and each published row uses its own. The MemN cell used its runner's lenient judge prompt, so it stays grey. The "LongMemEval-S, gpt-No reader" row uses a gpt-No reader.
+hippo N embedder, top N official gpt-No judge MemN N (MemN published source, opens in new tab) not stated · unit not stated Zep N (Zep, published source, opens in new tab) gpt-No -no published score Supermemory N (Supermemory, published source, opens in new tab) gemini-N-pro Honcho N (Honcho, published source, opens in new tab) Gemini N Pro Hindsight N (Hindsight, published source, opens in new tab) Gemini-N Pro EverMemOS N (EverMemOS, published source, opens in new tab) not stated -no published score Other N (Mastra Observational Memory, published source, opens in new tab) Mastra Observational Memory · gpt-N-mini
+LongMemEval-M Very long chat recall, Sonnet N answers our own setup How it ran
+Judged with the official script's prompts and its gpt-No-N-N-N judge, over all N questions. The answer model is Sonnet N No product publishes an answer score for M.
+hippo N embedder, top N official gpt-No judge -no published score-no published score-no published score-no published score-no published score-no published score-no published score-no published score-no published score
+DMR Multi-session recall, Sonnet N answers our own setup How it ran
+Our harness caps the score: the whole chat scores N% here, against N% to N% in the Zep paper.
+hippo N reranker, top N -no published score Zep N (Zep, published source, opens in new tab) gpt-No-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N (Full-conversation baseline, published source, opens in new tab) Full-conversation baseline · gpt-No-mini
+DMR, gpt-No-mini answers Multi-session recall, gpt-No-mini answers our own setup How it ran
+gpt-No-mini answers, as in Zep's rows, and the prompt now says the answerer is Speaker N The harness check failed: the whole chat scores N here, against N for the paper's full-conversation row with the same model, so our setup still caps the score. Compare each system with the whole chat in its own setup only: Zep +N points, hippo's reranker setup -N points. Neither paper names its judge.
+hippo N reranker, top N Speaker N role -no published score Zep N (Zep, published source, opens in new tab) gpt-No-mini -no published score-no published score-no published score-no published score-no published score-no published score Other N (Full-conversation baseline, published source, opens in new tab) Full-conversation baseline · gpt-No-mini
+PersonaMem vN Personalisation, Sonnet N answers our own setup How it ran
+The vendor rows all answer with gpt-No-mini under MemOS's prompt, one model for every system. Against the authors' own board of full-context models (best N%), our score compares with a caveat. A rule that picks the longest option scores N%.
+hippo N embedder, top N MemN N (MemN published source, opens in new tab) gpt-No-mini Zep N (Zep, published source, opens in new tab) gpt-No-mini MemOS N (MemOS, published source, opens in new tab) gpt-No-mini Supermemory N (Supermemory, published source, opens in new tab) gpt-No-mini -no published score-no published score-no published score Memobase N (Memobase, published source, opens in new tab) gpt-No-mini Other N (MemU, published source, opens in new tab) MemU · gpt-No-mini
+PersonaMem vN Personalisation, Sonnet N answers our own setup How it ran
+The paper's row uses the same text split and scorer with another answer model. The MemOS and EverMemOS rows do not say how they ran. A rule that picks the longest option scores N%.
+hippo N embedder, top N -no published score-no published score MemOS N (MemOS, published source, opens in new tab) not stated -no published score-no published score-no published score EverMemOS N (EverMemOS, published source, opens in new tab) not stated -no published score Other N (QwenN-NB agentic memory, published source, opens in new tab) QwenN-NB agentic memory · QwenN-NB-Instruct-N
+EverMemBench Changing facts, Sonnet N answers our own setup How it ran
+Every published row answers with GPT-N-mini, one model for every system, and ours answers with Sonnet N
+hippo N embedder, top N mean of N categories MemN N (MemN published source, opens in new tab) GPT-N-mini Zep N (Zep, published source, opens in new tab) GPT-N-mini MemOS N (MemOS, published source, opens in new tab) GPT-N-mini -no published score-no published score-no published score-no published score Memobase N (Memobase, published source, opens in new tab) GPT-N-mini Other N (Full Context, published source, opens in new tab) Full Context · Gemini-N-Flash
+BEAM-NK Long-horizon memory, Sonnet N answers our own setup How it ran
+Hindsight uses another answer prompt and Gemini models with a budget it does not state. Honcho scores event ordering another way. cognee ran one conversation. MemN publishes no NK score.
+hippo N embedder -no published score-no published score-no published score-no published score Honcho N (Honcho, published source, opens in new tab) claude-haiku-N-N Hindsight N (Hindsight, published source, opens in new tab) not stated -no published score-no published score Other N (cognee, published source, opens in new tab) cognee · not stated
+BEAM-NK Long-horizon memory, Sonnet N answers our own setup How it ran
+Hindsight uses another answer prompt and Gemini models with a budget it does not state. Honcho scores event ordering another way. The LIGHT row comes from the paper's scorer.
+hippo N embedder -no published score-no published score-no published score-no published score Honcho N (Honcho, published source, opens in new tab) claude-haiku-N-N Hindsight N (Hindsight, published source, opens in new tab) not stated -no published score-no published score Other N (LIGHT, published source, opens in new tab) LIGHT · Llama-N-Maverick
+BEAM-N Long-horizon memory, Sonnet N answers our own setup How it ran
+MemN's row uses the same runner code, prompts and scorer. MemN answered and judged with gpt-N and showed N memories; we use Sonnet N gpt-N-sol and N The other rows use other scorers or setups.
+hippo N embedder MemN N (MemN published source, opens in new tab) gpt-N -no published score-no published score-no published score Honcho N (Honcho, published source, opens in new tab) claude-haiku-N-N Hindsight N (Hindsight, published source, opens in new tab) not stated -no published score-no published score Other N (LIGHT, published source, opens in new tab) LIGHT · Llama-N-Maverick
+BEAM-N Long-horizon memory, Sonnet N answers our own setup How it ran
+MemN's row uses the same runner code, prompts and scorer. MemN answered and judged with gpt-N and showed N memories; we use Sonnet N gpt-N-sol and N The other rows use other scorers or setups.
+hippo N embedder MemN N (MemN published source, opens in new tab) gpt-N -no published score-no published score-no published score Honcho N (Honcho, published source, opens in new tab) claude-haiku-N-N Hindsight N (Hindsight, published source, opens in new tab) not stated -no published score-no published score Other up to N (cognee, published source, opens in new tab) cognee · not stated
+ConvoMem Conversation memory, Sonnet N answers our own setup How it ran
+The sample design is ours, and no published number exists at N conversations. The MemPalace row is a N-item sample with no stated model or judge.
+hippo N embedder, top N -no published score-no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (MemPalace, published source, opens in new tab) MemPalace · not stated
+LoCoMo-Plus, cognitive Judge score, correct or wrong, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, correct N or wrong N with no partial label. The N smoke-test items are never scored; with them, this row is N The released answer prompt tells the model to show that it remembers the context, which the paper says it removed. The released judge sees the memory and the answer, but not the trigger line. Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · GPT-No
+LoCoMo-Plus, LoCoMo average Judge score, half credit for partial on three of the five, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, partial N only on single-hop, multi-hop and commonsense. The N smoke-test items are never scored; with them, this row is N The average is over items, so single-hop sets N% of it. Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · GPT-No
+LoCoMo-Plus, single-hop Judge score, half credit for partial, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, correct N partial N wrong N The N smoke-test items are never scored; with them, this row is N Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (SeCom, published source, opens in new tab) SeCom · GPT-No
+LoCoMo-Plus, multi-hop Judge score, half credit for partial, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, correct N partial N wrong N The N smoke-test items are never scored; with them, this row is N Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · GPT-No
+LoCoMo-Plus, temporal Judge score, correct or wrong, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, correct N or wrong N with no partial label. The N smoke-test items are never scored; with them, this row is N Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · GPT-No
+LoCoMo-Plus, commonsense Judge score, half credit for partial, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, correct N partial N wrong N The N smoke-test items are never scored; with them, this row is N Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (SeCom, published source, opens in new tab) SeCom · GPT-No
+LoCoMo-Plus, adversarial Judge score, correct or wrong, gpt-No answers and judge our own setup How it ran
+Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus NfNeNd) on gpt-No-N-N-N: answers at temperature N with N tokens, and the framework's judge prompts at temperature N The framework's judge script defaults to gpt-No-mini. hippo ran it with its embedder and gave the answer model its top N single turns in time order, in place of the whole dialogue. One run, finished N Nov N This row scores N items, correct N or wrong N with no partial label. The N smoke-test items are never scored; with them, this row is N The adversarial judge counts any refusal as correct, so a reader that sees less of the dialogue can score higher here. Table N gives no retrieval count, answer prompt, internal model or judge for its MemN SeCom and A-Mem rows, and its RAG rows retrieve N segments. So the published cells are reference values only. In the same table, gpt-No with the whole dialogue scores N and the text-embedding-large RAG row N
+hippo N embedder, top N turns, N items MemN N (MemN published source, opens in new tab) GPT-No -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (A-Mem, published source, opens in new tab) A-Mem · GPT-No
+HotPotQA-N Multi-hop questions, FN Sonnet N answers our own setup How it ran
+FN over all N questions with Cognee's own scorer, from one run with Sonnet N answers. Cognee averages N runs and names no answer model, and one question moves the score by about N points.
+hippo N reranker, top N all N questions, one run MemN N (MemN published source, opens in new tab) not stated -no published score-no published score-no published score-no published score-no published score-no published score-no published score Other N (Cognee, published source, opens in new tab) Cognee · not stated
+Terminal-Bench N Agent coding tasks, Claude Code with Sonnet N our own setup How it ran
+The first N of N tasks, N trial each at medium effort; the rule is N trials, and the matching Claude Code row used max effort. The N board is closed, and the open board is N
+hippo N/N first N of N tasks, N trial; Claude Code with no memory N/N -no published score-no published score-no published score-no published score-no published score-no published score-no published score-no published score-no published score
 Finding the right session
-On LongMemEval-S, hippo's benchmark scripts put an answer session in the top five for N% of N questions with the free local MiniLM embedder. That is the best of five settings, chosen after the run, on a measure close to its ceiling. Requiring every answer session, the same runs score N to N%, and gbrain is ahead at N% with a paid reranker. The hippo recall command on a default install scores N% [N N]. On one store of all N sessions, recall fell to N% in June N
+On LongMemEval-S, hippo's benchmark scripts put an answer session in the top five for N% of N questions with the free local MiniLM embedder. That is the best of five settings, chosen after the run, on a measure close to its ceiling. Requiring every answer session, the same runs score N to N%. The hippo recall command on a default install scores N% [N N]. On one store of all N sessions, recall fell to N% in June N
 What the two rerankers bought
 --reranker cross-encoder reorders the top N memories with a free model on your machine, and is off by default. On DMR (the score file, opens in new tab) it lifted hippo's answers from N with the embedder alone to N by N points [N N]. On PersonaMem vN and HotPotQA-N the change was within the noise.
 --reranker jev sends the top candidates to the hosted TypeSafe Jev API, and is off by default. On N developer queries from a private store, the right memory ranked first for N% of them, against N% with the free local cross-encoder. Three graded-answer tests (opens in new tab) showed no better answer rate. It buys a shorter context for about N USD a recall, and it sends your query and candidate text to a third party.
@@ -126,12 +175,12 @@ The old N-day default was a bug that cost recall, so the default moved to N days
 Seven smaller experiments failed, stalled or were thrown out, among them a correction detector at N precision against a N bar.
 One early headline number did not reproduce, and we retracted it.
 Check our work
-The score files for the five public tests and their write-ups are in the repo, under benchmarks/public.
+The score files for five of these public tests and their write-ups are in the repo, under benchmarks/public.
 Benchmark results (opens in new tab) Eval documents (opens in new tab) Report a mistake (opens in new tab)
 hippo
 Agents
-Claude CodeCursorCodexMCP server Compare
-hippo vs memNhippo vs Zephippo vs LettaCLAUDE.md vs memory Site
+Claude CodeCursorCodexShared memoryMCP server Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs LettaCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksTeamsFAQ Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

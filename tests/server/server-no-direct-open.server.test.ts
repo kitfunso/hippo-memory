@@ -16,6 +16,7 @@ import { V1_ROWS } from '../_helpers/v1-route-rows.js';
 import { localFileRoutes } from '../_helpers/other-store-server.js';
 import { FOLDER_GROUPS, portOnlyStore } from '../_helpers/port-only-store.js';
 import { seedTwoTenants, type TwoTenantFixture } from '../_helpers/store-conformance.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const SECRETS = { slack: randomBytes(24).toString('hex'), github: randomBytes(24).toString('hex') };
 const AS_OF = '?date=2099-01-01T00:00:00.000Z';
@@ -47,7 +48,13 @@ const githubBody = JSON.stringify({
   installation: { id: 101 },
   repository: { full_name: 'acme/demo', private: false, owner: { login: 'acme' }, name: 'demo' },
   issue: { number: 1 },
-  comment: { id: 9, body: 'I can reproduce this', user: { login: 'bob', id: 2 }, updated_at: '2026-02-28T09:00:00Z' },
+  comment: {
+    id: 9,
+    body: 'I can reproduce this',
+    user: { login: 'bob', id: 2 },
+    author_association: 'MEMBER',
+    updated_at: '2026-02-28T09:00:00Z',
+  },
 });
 
 function slackHeaders() {
@@ -80,16 +87,23 @@ const SENDS = {
   'POST /v1/memories/:id/promote': { path: '/v1/memories/$mem/promote' },
   'POST /v1/outcome': { body: { good: true } },
   'GET /v1/context': { path: '/v1/context?q=deploy&project=p' },
+  'POST /v1/context/prompt': { body: { cwd: 'p', prompt: 'deploy' } },
   'POST /v1/vectors/nearest': {
     body: { vector: [0.1, 0.2, 0.3], spec: { tenantId: 'acme', includeSuperseded: false, origin: 'p' } },
   },
   'POST /v1/sleep': { body: { dry_run: true } },
   'POST /v1/auth/keys': { body: { label: 'probe' } },
   'GET /v1/auth/keys': {},
+  'POST /v1/auth/keys/:keyId/grants': { path: '/v1/auth/keys/$key/grants', body: { scope: 'slack:private:c1' } },
+  'DELETE /v1/auth/keys/:keyId/grants': { path: '/v1/auth/keys/$key/grants?scope=slack%3Aprivate%3Ac1' },
   'DELETE /v1/auth/keys/:keyId': { path: '/v1/auth/keys/$key' },
   'GET /v1/quarantine': {},
   'POST /v1/quarantine/:id/approve': { path: '/v1/quarantine/mem_000000000000/approve' },
   'POST /v1/quarantine/:id/reject': { path: '/v1/quarantine/mem_000000000000/reject' },
+  'POST /v1/quarantine/:id/edit': {
+    path: '/v1/quarantine/mem_000000000000/edit',
+    body: { content: 'deploy the eu cluster on tuesday' },
+  },
   'GET /v1/audit': {},
   'POST /v1/predictions': { body: { claim: 'the cutover takes two days', classTag: 'cutover', estimate: 2 } },
   'GET /v1/predictions': {},
@@ -157,7 +171,7 @@ const TOOL_ARGS = {
   hippo_predict_baserate: { class_tag: 'cutover' },
 } satisfies Record<string, JsonValue>;
 
-// The two routes and two tools that need hippo.db's local files answer 501 by design under any other store.
+// The one route and two tools that need hippo.db's local files answer 501 by design under any other store.
 const LOCAL_FILE_TOOLS = new Set(['hippo_share', 'hippo_peers']);
 // Every group but the folder ones, so a 501 here comes only from a direct open, not from a group the store lacks.
 const FOLDER: ReadonlySet<string> = new Set(FOLDER_GROUPS);
@@ -184,6 +198,8 @@ describe('serve() under a store that is not hippo.db, on a folder that refuses h
     homeBefore = existsSync(join(hippoHomeDir(), 'hippo.db'));
     handle = await serve({ hippoRoot: served, port: 0, store: portOnlyStore(fixture.dir, SERVED_GROUPS) });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS', 'SLACK_SIGNING_SECRET', 'GITHUB_WEBHOOK_SECRET');
 
   afterAll(async () => {
     await handle.stop();

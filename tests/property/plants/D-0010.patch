@@ -1,0 +1,19 @@
+diff --git a/src/store/sqlite/keys/auth.ts b/src/store/sqlite/keys/auth.ts
+index 535098cd6..1e9978c19 100644
+--- a/src/store/sqlite/keys/auth.ts
++++ b/src/store/sqlite/keys/auth.ts
+@@ -74,12 +74,10 @@ export function createApiKey(db: DatabaseSyncLike, opts: CreateApiKeyOptions): C
+     keyHash,
+     tenantId: opts.tenantId,
+     label: opts.label ?? null,
+-    role: opts.role ?? 'member',
++    role: opts.role ?? 'admin',
+     createdAt: handleStamp(db),
+     ownerSubject: opts.ownerSubject ?? null,
+-    expiresAt:
+-      opts.expiresAt ??
+-      new Date(handleNow(db).getTime() + DEFAULT_KEY_TTL_DAYS * DAY_MS).toISOString(),
++    expiresAt: opts.expiresAt ?? null,
+   });
+   return { keyId, plaintext };
+ }

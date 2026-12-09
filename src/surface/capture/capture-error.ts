@@ -5,14 +5,9 @@
 import type { ContextWith } from '../../api/types.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
-import { createMemory, ERROR_TAG } from '../../base/memory/entry.js';
-import {
-  failureHash,
-  failureSignature,
-  lessonFromFailure,
-  payloadString,
-  type FailureReading,
-} from './failure-reading.js';
+import { createMemory, ERROR_TAG, type MemoryEntry } from '../../base/memory/entry.js';
+import { failureHash, failureSignature } from '../../base/records/failure-repeats.js';
+import { lessonFromFailure, payloadString, type FailureReading } from './failure-reading.js';
 import type { JsonValue } from '../../base/util/json.js';
 import type { CaptureErrorOutcome, FailureOutcome } from '../../base/ports/store/rejections.js';
 
@@ -22,6 +17,8 @@ export type FailureTarget = Pick<
   'tenantId' | 'store' | 'config'
 > & {
   readonly infra: Pick<InfraPorts, 'clock'>;
+  /** Embeds a stored lesson off the hook's path; without it the row has no vector. */
+  readonly embed?: (entry: MemoryEntry) => void;
 };
 
 /**
@@ -97,7 +94,7 @@ export interface LessonCaller {
 }
 
 export async function storeLesson(
-  { tenantId, store, config, infra }: FailureTarget,
+  { tenantId, store, config, infra, embed }: FailureTarget,
   text: string,
   caller?: LessonCaller,
 ): Promise<'stored' | 'duplicate'> {
@@ -121,5 +118,6 @@ export async function storeLesson(
       ? { entry, actor: CLI_ACTOR }
       : { entry: { ...entry, originProject: caller.originProject }, actor: caller.actor };
   await store.entryWrites.writeEntry(write);
+  embed?.(write.entry);
   return 'stored';
 }

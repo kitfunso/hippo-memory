@@ -6,18 +6,19 @@ import { detectInstalledTools } from '../hooks-install/detect.js';
 import { ensureCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin, resolveOpencodePluginPath } from '../hooks-install/opencode.js';
 import { copilotPaths, installCopilot, isCopilotCliPresent } from '../hooks-install/copilot.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
-import { cliSyncOptions } from './api-context.js';
+import { cliSyncOptions, cliMachine } from './api-context.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import {
   installCodexMemoryHooks,
+  printLeftOutHooks,
   setupDailySchedule,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
+import { homeTarget } from './home-targets.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 function setupDetectedTools(
   tools: ReturnType<typeof detectInstalledTools>,
@@ -28,9 +29,11 @@ function setupDetectedTools(
   const wrapperTools = tools.filter((t) => t.kind === 'wrapper' && (t.detected || forceAll));
   const skipped = tools.filter((t) => t.kind === 'json-hook' && !t.detected && !forceAll);
   const markdownTools = tools.filter((t) => t.kind === 'markdown-instruction' && t.detected);
+  const mcpConfigTools = tools.filter((t) => t.kind === 'mcp-config');
   const pluginTools = tools.filter((t) => t.kind === 'plugin' && t.detected);
 
-  if (jsonTools.length === 0 && !forceAll) {
+  const mcpConfigDetected = mcpConfigTools.some((tool) => tool.detected);
+  if (jsonTools.length === 0 && !mcpConfigDetected && !forceAll) {
     console.log('No JSON-hook-capable tools detected (checked: claude-code, copilot).');
     console.log('Run with --all to install hooks anyway.');
   }
@@ -39,6 +42,11 @@ function setupDetectedTools(
 
   for (const tool of skipped) {
     console.log(`  ${tool.name.padEnd(14)} not detected at ${tool.configDir} -- skipping`);
+  }
+
+  for (const tool of mcpConfigTools) {
+    if (tool.detected || forceAll) setupMcpConfigTool(tool, dryRun);
+    else console.log(`  ${tool.name.padEnd(14)} not detected at ${tool.configDir} -- skipping`);
   }
 
   for (const tool of wrapperTools) setupWrapperTool(tool, dryRun);
@@ -67,7 +75,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   const dryRun = boolFlag(flags, 'dry-run');
   const forceAll = boolFlag(flags, 'all');
   const tools = detectInstalledTools();
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
 
   console.log('Hippo setup -- configuring SessionEnd + SessionStart hooks');
   console.log('');
@@ -87,7 +95,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
     console.log('');
     const imported = await importUserMemories(
       globalRoot,
-      cliSyncOptions(tenantId, currentMachine(), { dryRun }),
+      cliSyncOptions(tenantId, cliMachine(), { dryRun }),
     );
     printAgentImport(imported, dryRun ? '[dry-run] ' : '');
   }
@@ -109,6 +117,17 @@ function setupCopilot(dryRun: boolean): void {
       `[dry-run] would add the MCP server to ${dir.mcpConfig} and write ${dir.instructions}`,
     );
   }
+}
+
+function setupMcpConfigTool(tool: ToolDetection, dryRun: boolean): void {
+  const target = homeTarget(tool.name);
+  if (target === undefined) throw new Error(`no home target named ${tool.name}`);
+  if (dryRun) {
+    const line = target.dryRunLine?.();
+    if (line !== undefined) console.log(`[dry-run] ${line}`);
+    return;
+  }
+  target.install(`  ${tool.name.padEnd(14)} `, true);
 }
 
 function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
@@ -134,6 +153,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (result.installedCompactResume) bits.push('SessionStart(compact) (compact-resume)');
   if (result.installedPostCompact) bits.push('PostCompact (post-compact)');
   if (result.installedCaptureError) bits.push('PostToolUseFailure (capture-error)');
+  if (result.installedNoteWritten) bits.push('PostToolUse (note-written)');
   if (result.migratedFromStop) bits.push('migrated legacy Stop');
   if (result.migratedSplitSessionEnd) bits.push('migrated split SessionEnd → session-end');
   else if (result.migratedLegacySessionEnd) bits.push('migrated legacy SessionEnd');
@@ -142,6 +162,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   } else {
     console.log(`  ${tool.name.padEnd(14)} ${bits.join(', ')} -> ${result.settingsPath}`);
   }
+  printLeftOutHooks(result, `  ${tool.name.padEnd(14)} `);
 }
 
 function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {
@@ -171,8 +192,18 @@ function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {
 }
 
 function setupPluginTool(tool: ToolDetection, dryRun: boolean): void {
+  if (tool.name === 'hermes') {
+    const target = homeTarget('hermes');
+    if (target === undefined) throw new Error('no home target named hermes');
+    if (dryRun) {
+      const line = target.dryRunLine?.();
+      if (line !== undefined) console.log(`  ${tool.name.padEnd(14)} [dry-run] ${line}`);
+      return;
+    }
+    target.install(`  ${tool.name.padEnd(14)} `, true);
+    return;
+  }
   if (tool.name !== 'opencode') {
-    // Other plugin tools (openclaw) have their own installer; the notes line points the user at it.
     console.log(`  ${tool.name.padEnd(14)} ${tool.notes}`);
     return;
   }

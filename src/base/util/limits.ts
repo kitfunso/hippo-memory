@@ -14,6 +14,8 @@ export const MAX_HOOK_FIELD_LEN = 128;
 // and MCP alike.
 export const MAX_SHORT_FIELD_LEN = 4096;
 
+export const MAX_LEAD_IN_CHARS = 2000;
+
 // A content-like field can be as long as the body that carries it.
 export const MAX_CONTENT_LEN = MAX_BODY_BYTES;
 
@@ -66,3 +68,16 @@ export function resolveListLimit(
     ? requested
     : undefined;
 }
+
+export const DEFAULT_CONTEXT_BUDGET = 1500;
+export const DEFAULT_FRESH_TAIL_COUNT = 10;
+export const DEFAULT_ASSEMBLE_BUDGET = 4000;
+export const DEFAULT_DRILL_DOWN_LIMIT = 50;
+export const DEFAULT_REPORT_WINDOW_DAYS = 30;
+export const AUTO_SHARE_MIN_SCORE = 0.6;
+export const MAX_TTL_DAYS = 3650;
+export const TAIL_MAX_LINES = 200;
+/** Default per-hop fanout cap (bounds blow-up on a future dense graph). */
+export const DEFAULT_MAX_NEIGHBORS = 25;
+export const JEV_DEFAULT_TOP_K = 40;
+export const DEFAULT_RERANK_TOP_K = 50;

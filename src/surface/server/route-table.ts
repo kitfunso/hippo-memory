@@ -18,15 +18,19 @@ import {
 } from '../http/http-util.js';
 import { assertCrossTenantAdmin, buildContextWithAuth, isLocalCaller } from './auth.js';
 import { INT_PARAM, matchPath, noteAccess } from './request.js';
+import { canWrite, VIEWER_REFUSAL, type RoleLevel } from '../../base/scope/role.js';
 import { routeLookup, type RouteLookup } from './route-lookup.js';
 import {
   handleApproveQuarantine,
   handleCreateAuthKey,
+  handleEditQuarantine,
+  handleGrantAuthKeyScope,
   handleListAudit,
   handleListAuthKeys,
   handleListQuarantine,
   handleRejectQuarantine,
   handleRevokeAuthKey,
+  handleUngrantAuthKeyScope,
 } from './routes/admin.js';
 import {
   handleApplyOutcome,
@@ -55,6 +59,7 @@ import {
   handleRecallMemories,
 } from './routes/recall.js';
 import { handleNearestVectors } from './routes/vectors.js';
+import { handleContextPrompt, promptHookCaller } from './routes/context-prompt.js';
 import { parseJsonBody } from './validation.js';
 import type {
   AddonRoute,
@@ -81,86 +86,87 @@ function webhook(
   };
 }
 
-/** The /v1 routes in dispatch order; the first entry whose method and path match handles the
- * request. Each row's `auth` is what the dispatch gate proves before its handler runs, so a
- * handler never checks the caller itself. */
 export const V1_ROUTES: readonly Route[] = [
   {
     method: 'POST',
     path: '/v1/memories',
-    auth: 'caller',
+    auth: 'editor',
     handler: handleCreateMemory,
   },
   {
     method: 'GET',
     path: '/v1/graph',
-    auth: 'caller',
+    auth: 'viewer',
     storeReady: 'graphReads',
     handler: handleGetGraph,
   },
   {
     method: 'GET',
     path: '/v1/memories',
-    auth: 'caller',
+    auth: 'viewer',
     handler: handleRecallMemories,
   },
   {
     method: 'GET',
     pattern: '/v1/sessions/:id/assemble',
-    auth: 'caller',
+    auth: 'viewer',
     storeReady: 'dagReads',
     handler: handleAssembleSession,
   },
   {
     method: 'GET',
     pattern: '/v1/recall/drill/:id',
-    auth: 'caller',
+    auth: 'viewer',
     storeReady: 'dagReads',
     handler: handleDrillRecall,
   },
   {
     method: 'POST',
     pattern: '/v1/memories/:id/archive',
-    auth: 'caller',
+    auth: 'editor',
     handler: handleArchiveMemory,
   },
   {
     method: 'POST',
     pattern: '/v1/memories/:id/supersede',
-    auth: 'caller',
+    auth: 'editor',
     handler: handleSupersedeMemory,
   },
   {
     method: 'POST',
     pattern: '/v1/memories/:id/promote',
-    auth: 'caller',
-    // The copy names its source folder and goes to the operator's global store, which only a folder
-    // store reaches.
-    storeReady: 'folderFiles',
+    auth: 'editor',
     handler: handlePromoteMemory,
   },
   {
     method: 'DELETE',
     pattern: '/v1/memories/:id',
-    auth: 'caller',
+    auth: 'editor',
     handler: handleForgetMemory,
   },
   {
     method: 'POST',
     path: '/v1/outcome',
-    auth: 'caller',
+    auth: 'editor',
     handler: handleApplyOutcome,
   },
   {
     method: 'GET',
     path: '/v1/context',
-    auth: 'caller',
+    auth: 'viewer',
     handler: handleGetContext,
   },
   {
     method: 'POST',
+    path: '/v1/context/prompt',
+    auth: 'prompt-hook-key',
+    hippoDbOnly: 'reads each store folder through read-only workers',
+    handler: handleContextPrompt,
+  },
+  {
+    method: 'POST',
     path: '/v1/vectors/nearest',
-    auth: 'caller',
+    auth: 'viewer',
     storeReady: 'vectors',
     handler: handleNearestVectors,
   },
@@ -168,7 +174,7 @@ export const V1_ROUTES: readonly Route[] = [
     method: 'POST',
     path: '/v1/sleep',
     auth: 'host-admin-local',
-    storeReady: 'consolidation',
+    runsSleep: true,
     handler: handleRunSleep,
   },
   {
@@ -180,14 +186,26 @@ export const V1_ROUTES: readonly Route[] = [
   {
     method: 'GET',
     path: '/v1/auth/keys',
-    auth: 'caller',
+    auth: 'viewer',
     handler: handleListAuthKeys,
   },
   {
     method: 'DELETE',
     pattern: '/v1/auth/keys/:keyId',
-    auth: 'caller',
+    auth: 'viewer',
     handler: handleRevokeAuthKey,
+  },
+  {
+    method: 'POST',
+    pattern: '/v1/auth/keys/:keyId/grants',
+    auth: 'admin',
+    handler: handleGrantAuthKeyScope,
+  },
+  {
+    method: 'DELETE',
+    pattern: '/v1/auth/keys/:keyId/grants',
+    auth: 'admin',
+    handler: handleUngrantAuthKeyScope,
   },
   {
     method: 'GET',
@@ -211,9 +229,16 @@ export const V1_ROUTES: readonly Route[] = [
     handler: handleRejectQuarantine,
   },
   {
+    method: 'POST',
+    pattern: '/v1/quarantine/:id/edit',
+    auth: 'admin',
+    storeReady: 'quarantine',
+    handler: handleEditQuarantine,
+  },
+  {
     method: 'GET',
     path: '/v1/audit',
-    auth: 'admin',
+    auth: 'viewer',
     handler: handleListAudit,
   },
   ...kindRows(PREDICTION_ROUTES),
@@ -275,14 +300,16 @@ function routeMatches(
   return async (r) => run({ ...r, ctx: await passAuthGate(route, r) });
 }
 
-/** The one caller check a gated route passes: sleep refuses a caller off this host before any
- * key work, then one charged auth, then 501 for an unported route, so a bad key is still a 401
- * there, and the row's role last. */
 async function passAuthGate(
   route: Exclude<BoundRoute, { auth: 'webhook-signature' }>,
   { req, opts }: RouteRequest,
 ): Promise<Context> {
   const label = routeLabel(route);
+  if (route.auth === 'prompt-hook-key') {
+    const caller = await promptHookCaller(req, opts, label);
+    if (route.unported) await notPorted();
+    return caller;
+  }
   // Defence in depth, not the boundary: a proxy or a browser page on this host connects from
   // loopback too.
   if (route.auth === 'host-admin-local' && !isLocalCaller(req)) {
@@ -293,11 +320,18 @@ async function passAuthGate(
   }
   const ctx = await buildContextWithAuth(req, opts);
   if (route.unported) await notPorted();
-  if (route.auth === 'admin' && ctx.actor.role !== 'admin') {
-    throw new HttpError(403, `${label} requires admin role`);
-  }
+  if (route.auth === 'editor' || route.auth === 'admin') assertLevel(route.auth, ctx, label);
   if (route.auth === 'host-admin-local') assertCrossTenantAdmin(ctx, label);
   return ctx;
+}
+
+/** Refuses a caller below the route's level: an admin row needs admin, an editor row needs a role
+ * that can write. */
+function assertLevel(level: RoleLevel, ctx: Context, label: string): void {
+  if (level === 'admin' && ctx.actor.role !== 'admin') {
+    throw new HttpError(403, `${label} requires admin role`);
+  }
+  if (level === 'editor' && !canWrite(ctx.actor.role)) throw new HttpError(403, VIEWER_REFUSAL);
 }
 
 /** The route as the access line names it: params by name without their type, so no line carries
@@ -314,12 +348,15 @@ async function notPorted(): Promise<void> {
   throw new HttpError(501, STORE_NOT_PORTED_MESSAGE);
 }
 
-/** A row whose store lacks what it needs is marked at boot, so its gate answers 501 and no
- * request checks a group. */
-function boundRoute(route: Route, store: HippoStore, onHippoDb: boolean): BoundRoute {
+function boundRoute(
+  route: Route,
+  store: HippoStore,
+  onHippoDb: boolean,
+  canSleep: boolean,
+): BoundRoute {
   if (route.auth === 'webhook-signature') return boundWebhook(route, store);
+  if (route.runsSleep === true) return canSleep ? route : { ...route, unported: true };
   if (route.storeReady !== undefined) return boundGroupRoute(route, store);
-  // A hippoDbOnly row needs hippo.db; a row naming no group runs on any store.
   return route.hippoDbOnly === undefined || onHippoDb ? route : { ...route, unported: true };
 }
 
@@ -383,11 +420,13 @@ function endpointOf(route: PathEndpoint<never>): { path: string } | { pattern: s
   return 'path' in route ? { path: route.path } : { pattern: route.pattern };
 }
 
-/** The /v1 lookup for one store: each row's store need is settled here, once, so a request
- * checks no group. */
-export function bindV1Routes(store: HippoStore, onHippoDb: boolean): RouteLookup<BoundRoute> {
+export function bindV1Routes(
+  store: HippoStore,
+  onHippoDb: boolean,
+  canSleep: boolean,
+): RouteLookup<BoundRoute> {
   return routeLookup(
-    V1_ROUTES.map((route) => boundRoute(route, store, onHippoDb)),
+    V1_ROUTES.map((route) => boundRoute(route, store, onHippoDb, canSleep)),
     routeMatches,
   );
 }
@@ -440,6 +479,7 @@ export async function dispatchAddonRoute(
   const ctx = await buildContextWithAuth(req, opts);
   if (!ported) throw new HttpError(501, STORE_NOT_PORTED_MESSAGE);
   noteAccess(req, { tenant: ctx.tenantId });
+  assertLevel(route.level ?? 'editor', ctx, route.path);
   const body = await parseJsonBody(req, ctx);
   sendJson(res, 200, await route.handler({ ctx, body }));
   return true;

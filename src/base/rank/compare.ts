@@ -3,11 +3,13 @@
  * sort-site module (search, physics, api, cli, goals, graph-recall, multihop, rerankers), taking
  * structural param types instead, because even a type-only import back would recreate the search
  * <-> physics ESM cycle this module exists to avoid. */
+import type { MemoryId } from '../memory/memory-id.js';
 
 /** Minimal shape for a deterministic tie-break across fresh ingests into different stores; the metadata keys are
  *  optional so `{ content, id }` callers still fit. */
 export interface EntryIdentity {
   content: string;
+  leadIn?: string | null;
   id: string;
   layer?: string;
   tags?: readonly string[];
@@ -15,7 +17,7 @@ export interface EntryIdentity {
 }
 
 /**
- * Order: content, layer rank (semantic first, keeping the promotion), tag count desc, sorted tags,
+ * Order: content, lead-in, layer rank (semantic first, keeping the promotion), tag count desc, sorted tags,
  * source, id; plain `<`/`>`, never `localeCompare`. `content` is the cross-ingest-stable key; `id`
  * is random per instance, so it is only the terminal key. Metadata keys are computed only on a
  * content tie.
@@ -23,6 +25,7 @@ export interface EntryIdentity {
 export function compareEntryIdentity(a: EntryIdentity, b: EntryIdentity): number {
   return (
     compareStrings(a.content, b.content) ||
+    compareStrings(a.leadIn ?? '', b.leadIn ?? '') ||
     layerRank(a.layer) - layerRank(b.layer) ||
     compareStrings(a.layer ?? '', b.layer ?? '') ||
     compareTags(a.tags, b.tags) ||
@@ -89,7 +92,7 @@ export function compareScoresDesc(a: number, b: number): number {
  * (content), since the baseScore tie order picks the clusterTopK set. A factory, as two fields sort
  * in turn.
  */
-export function comparePhysicsResultsBy<T extends { memoryId: string }>(
+export function comparePhysicsResultsBy<T extends { memoryId: MemoryId }>(
   scoreOf: (r: T) => number,
   tieKeyOf?: (r: T) => string,
 ): (a: T, b: T) => number {

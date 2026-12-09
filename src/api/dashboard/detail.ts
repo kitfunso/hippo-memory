@@ -2,8 +2,10 @@
 // the client holds.
 import { calculateStrength, type StrengthModel } from '../../base/memory/strength.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { leadInField } from '../../base/memory/lead-in.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
 import { memoryFacts } from '../../base/memory/memory-facts.js';
+import { parseMemoryId } from '../../base/memory/memory-id.js';
 import { round1 } from '../../base/util/format.js';
 import type { RequiredStore } from '../../base/ports/store.js';
 import type { MemoryConflict } from '../../base/ports/store/conflicts.js';
@@ -28,7 +30,9 @@ async function openConflictsOf(
   store: Pick<RequiredStore, 'entriesByIds'>,
   { reads, tenantId, entry, at }: OpenConflictsOfOptions,
 ): Promise<MemoryConflictDetail[]> {
-  const conflicts = (await reads.openConflictsOf(tenantId, entry.id)).map((row) => row.conflict);
+  const conflicts = (await reads.openConflictsOf(tenantId, parseMemoryId(entry.id))).map(
+    (row) => row.conflict,
+  );
   const otherId = (c: MemoryConflict): string =>
     c.memoryAId === entry.id ? c.memoryBId : c.memoryAId;
   const others = new Map<string, MemoryEntry>();
@@ -75,6 +79,7 @@ async function buildMemoryDetail(
     snapshotId,
     id: entry.id,
     content: entry.content,
+    ...leadInField(entry),
     layer: LAYERS[f.layer],
     band: BANDS[f.band],
     tags: entry.tags,

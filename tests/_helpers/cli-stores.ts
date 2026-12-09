@@ -6,9 +6,9 @@ import { defaultDiagnostics } from '../../src/surface/open-store.js';
 import type { EmbedTarget } from '../../src/domain/search/embed-memories.js';
 import { detachedEmbedder } from '../../src/api/embeddings.js';
 import { loadConfig } from '../../src/host/config-file.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import type { DoctorStore } from '../../src/surface/cli/doctor.js';
-import type { StoreGroups } from '../../src/base/ports/store.js';
 import { TEST_DETACHED, TEST_RUN } from './test-run.js';
 
 export function captureTarget(root: string): CaptureTarget {
@@ -23,13 +23,7 @@ export function captureTarget(root: string): CaptureTarget {
 }
 
 export function diagnosticsBodies(root: string): DoctorStore {
-  return defaultDiagnostics(root);
-}
-
-/** hippo.db's ledger under `root`, with the folder facts its delivery rows name. */
-export function ledgerAt(root: string): Pick<StoreGroups, 'ledger' | 'folderFiles'> {
-  const { ledger, folderFiles } = cliStore(root);
-  return { ledger, folderFiles };
+  return defaultDiagnostics(root, hippoHomeDir());
 }
 
 /** hippo.db under `root` and the tenant a compaction hook writes as. */

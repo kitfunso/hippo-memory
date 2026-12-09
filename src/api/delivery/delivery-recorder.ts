@@ -5,6 +5,7 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { PromptRecallGate } from '../../base/rank/prompt-recall.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { clock } from '../../base/util/write-budget.js';
 import type { Ledger } from '../../base/ports/store.js';
 import type {
   DeliveryBlockState,
@@ -19,6 +20,8 @@ import type {
 import {
   type RecorderState,
   type Guard,
+  addRecalled,
+  dropUnsent,
   newRecorderState,
   candidateMethods,
   stateMethods,
@@ -100,6 +103,8 @@ export interface DeliveryOutcomeInput {
 
 export interface DeliveryRecorder extends DeliveryObserver {
   readonly ledger: Ledger;
+  recalled(items: readonly DeliverySelected[]): void;
+  unsent(ids: readonly string[]): void;
   delivered(outcome: DeliveryOutcomeInput): void;
   /** The failure log row id a `tool-failure` event links to; null when the log write threw. */
   logged(failureId: number | null): void;
@@ -136,7 +141,7 @@ export type DeliveryFault = 'observe' | 'build' | 'flush';
 /** A recorder for one call; every observer method is guarded, and a throw marks it broken
  * instead of escaping. */
 export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryRecorder {
-  const startedMs = Date.now();
+  const startedMs = clock();
   const ts = init.now.toISOString();
   const fault = init.fault ?? null;
   const payload = readPayload(init);
@@ -147,6 +152,8 @@ export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryReco
     state,
     guard,
   );
+  const recalled: DeliveryRecorder['recalled'] = (items) => guard(() => addRecalled(state, items));
+  const unsent: DeliveryRecorder['unsent'] = (ids) => guard(() => dropUnsent(state, ids));
 
   return {
     ledger: init.ledger,
@@ -157,6 +164,8 @@ export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryReco
     dropMissing,
     gated,
     selected,
+    recalled,
+    unsent,
     takeEvent: recorderTake({ init, payload, state, ts, startedMs }),
   };
 }

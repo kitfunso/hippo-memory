@@ -1,0 +1,21 @@
+diff --git a/src/surface/connectors/github/backfill.ts b/src/surface/connectors/github/backfill.ts
+index c8758c7e6..6f5988eae 100644
+--- a/src/surface/connectors/github/backfill.ts
++++ b/src/surface/connectors/github/backfill.ts
+@@ -150,13 +150,13 @@ async function drainStream(
+     pages++;
+ 
+     for (const item of page.items) {
++      const evt = toIngestEvent(item);
++      if (!evt) continue;
++
+       const updatedAt = itemUpdatedAt(item);
+       if (updatedAt && (!maxUpdatedAt || updatedAt > maxUpdatedAt)) {
+         maxUpdatedAt = updatedAt;
+       }
+-
+-      const evt = toIngestEvent(item);
+-      if (!evt) continue;
+       if (await ingestBackfillItem(ctx, item, evt, updatedAt, options)) ingested++;
+ 
+       if (maxItems && ingested >= maxItems) {

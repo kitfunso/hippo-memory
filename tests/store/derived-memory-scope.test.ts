@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
+import { openHippoDb, closeHippoDb, RequestStores } from '../../src/db/index.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -17,11 +17,14 @@ import { derivationScope, commonDerivationScope } from '../../src/base/scope/rec
 import { placeholders } from '../../src/db/sql.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries, appendSessionEvent } from '../_helpers/root-forms.js';
+import { loadAllEntries, appendSessionEvent, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { saveProjectBrief } from '../../src/entry/testing.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { loadAllEntriesIn } from '../../src/store/sqlite/fixtures.js';
+import { storeFilesOf, sqliteStore as directSqliteStore } from '../_helpers/env-global-opens.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 const { writeEntry, sqliteStore, objectsAt } = sessionPerTest();
 
@@ -375,5 +378,175 @@ describe('assembleBriefFromReceipts excludes restricted receipts', () => {
     expect(markdown).toContain('the public deploy went out on schedule');
     expect(markdown).not.toContain('the private incident channel discussed the outage');
     expect(markdown).not.toContain('another restricted note in mixed case');
+  });
+});
+
+describe('derived memory scope properties', () => {
+  it('consolidate merge and dedupe partition arbitrary restricted scopes from public rows', async () => {
+    const restrictedChoices: readonly string[] = [
+      'slack:private:C1',
+      'jira:private:P9',
+      'Slack:Private:C2',
+      'unknown:legacy',
+      'quarantine:private:unscoped',
+      'quarantine:private:team:eng',
+      'Quarantine:Private:C9',
+      'personal:private:alice',
+      'Personal:Private:bob',
+      'team:private:a%b',
+      'team:private:a_b',
+      'Slack:Private:%_1',
+    ];
+    const openChoices: readonly (string | null)[] = [
+      null,
+      '',
+      '   ',
+      'github:public:org/repo',
+      'team:eng',
+      'team:a%b_c',
+    ];
+    const topicChoices: readonly string[] = ['certificates', 'pipelines', 'rollbacks', 'snapshots'];
+    const gen = both(pick(restrictedChoices), both(pick(openChoices), pick(topicChoices)));
+    const home = makeRoot('derived-scope-prop');
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+    const session = new RequestStores();
+    const files = storeFilesOf(home, { session });
+    try {
+      await forAll(85, 16, gen, async ([restricted, [pubScope, topic]]) => {
+        const base = `rotate the staging ${topic} keys before expiry`;
+        const p1 = createMemory(base, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: restricted,
+        });
+        const p2 = createMemory(`${base} privmark-${topic} notify oncall`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: restricted,
+        });
+        const u1 = createMemory(base, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: pubScope,
+        });
+        const u2 = createMemory(`${base} pubmark-${topic} inform channel`, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Episodic,
+          scope: pubScope,
+        });
+        const dupText = `verify the ${topic} backup digest weekly`;
+        const dupPriv = createMemory(dupText, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Semantic,
+          scope: restricted,
+        });
+        const dupPub = createMemory(dupText, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Semantic,
+          scope: pubScope,
+        });
+        batchWriteAndDeleteInFolder(
+          home,
+          [p1, p2, u1, u2, { ...dupPriv, strength: 0.9 }, { ...dupPub, strength: 0.1 }],
+          loadAllEntriesIn(files).map((e) => e.id),
+        );
+
+        const merged = await consolidate(home, { dryRun: false });
+        const semantics = loadAllEntriesIn(files).filter(
+          (e) => e.layer === Layer.Semantic && e.source === 'consolidation',
+        );
+        const privOut = semantics.find((s) => s.scope === restricted);
+        const pubOut = semantics.find((s) => s.scope === null);
+        const deduped = await deduplicateStore(directSqliteStore(home, { session }));
+        const remainingDups = loadAllEntriesIn(files).filter((e) => e.content === dupText).length;
+        const outcome = {
+          split:
+            merged.merged === 4 &&
+            merged.semanticCreated === 2 &&
+            semantics.length === 2 &&
+            privOut !== undefined &&
+            pubOut !== undefined &&
+            privOut.content.includes(`privmark-${topic}`) &&
+            !privOut.content.includes(`pubmark-${topic}`) &&
+            pubOut.content.includes(`pubmark-${topic}`) &&
+            !pubOut.content.includes(`privmark-${topic}`),
+          dedupe: deduped.removed === 0 && remainingDups === 2 ? 'kept both' : 'lost a copy',
+        };
+        expect(outcome).toEqual({ split: true, dedupe: 'kept both' });
+      });
+    } finally {
+      session.close();
+    }
+  });
+
+  it('consolidate merge and dedupe keep two projects apart, whether the other is named, user-global or unknown', async () => {
+    const home = makeRoot('derived-origin-prop');
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+    const session = new RequestStores();
+    const files = storeFilesOf(home, { session });
+    const episodic = (content: string, originProject: string | null) => ({
+      ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Episodic }),
+      originProject,
+    });
+    const gen = both(pick(['billing', 'search', 'checkout']), pick(['certificates', 'pipelines', 'rollbacks']));
+    try {
+      await forAll(0x7606, 2, gen, async ([named, topic]) => {
+        const others = [`${named}-fork`, '', null];
+        const seen = [];
+        for (const other of others) {
+          const base = `rotate the staging ${topic} keys before expiry`;
+          const dupText = `verify the ${topic} backup digest weekly`;
+          const dup = (originProject: string | null, strength: number) => ({
+            ...createMemory(dupText, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Semantic }),
+            originProject,
+            strength,
+          });
+          batchWriteAndDeleteInFolder(
+            home,
+            [
+              episodic(base, named),
+              episodic(`${base} ownmark-${topic} notify oncall`, named),
+              episodic(base, other),
+              episodic(`${base} othermark-${topic} inform channel`, other),
+              dup(named, 0.9),
+              dup(other, 0.1),
+            ],
+            loadAllEntriesIn(files).map((e) => e.id),
+          );
+
+          const merged = await consolidate(home, { dryRun: false });
+          const made = loadAllEntriesIn(files).filter(
+            (e) => e.layer === Layer.Semantic && e.source === 'consolidation',
+          );
+          const marksOf = (origin: string | null) =>
+            made
+              .filter((e) => e.originProject === origin)
+              .map((e) => ['ownmark', 'othermark'].filter((mark) => e.content.includes(`${mark}-${topic}`)));
+          const deduped = await deduplicateStore(directSqliteStore(home, { session }));
+          seen.push({
+            other,
+            merged: merged.merged,
+            created: merged.semanticCreated,
+            own: marksOf(named),
+            theirs: marksOf(other),
+            dedupeRemoved: deduped.removed,
+            copiesLeft: loadAllEntriesIn(files).filter((e) => e.content === dupText).length,
+          });
+        }
+        expect(seen).toEqual(
+          others.map((other) => ({
+            other,
+            merged: 4,
+            created: 2,
+            own: [['ownmark']],
+            theirs: [['othermark']],
+            dedupeRemoved: 0,
+            copiesLeft: 2,
+          })),
+        );
+      });
+    } finally {
+      session.close();
+    }
   });
 });

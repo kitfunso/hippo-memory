@@ -1,6 +1,3 @@
-// Variables vitest.config.ts blanks for every test so a developer's shell never reaches one: each secret, endpoint or path
-// src/base/util/env.ts reads outside the isolated homes, plus the provider keys read by configured name.
-// scripts/checks/check-test-env.mjs fails a secret-looking read in env.ts that is missing here.
 export const ENV_SCRUBBED_IN_TESTS = Object.freeze([
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
@@ -10,6 +7,10 @@ export const ENV_SCRUBBED_IN_TESTS = Object.freeze([
   'HIPPO_API_KEY',
   'HIPPO_LLM_RERANKER_URL',
   'HIPPO_LLM_RERANKER_KEY',
+  'HIPPO_LLM_BASE_URL',
+  'HIPPO_LLM_API_KEY',
+  'HIPPO_LLM_MODEL',
+  'HIPPO_LLM_ALLOW_HTTP',
   'HIPPO_CLEF_ENDPOINT',
   'HIPPO_CLEF_ENDPOINT_TOKEN',
   'CLOUDFLARE_ACCOUNT_ID',
@@ -22,8 +23,18 @@ export const ENV_SCRUBBED_IN_TESTS = Object.freeze([
   'GITHUB_WEBHOOK_SECRET',
   'GITHUB_WEBHOOK_SECRET_PREVIOUS',
   'GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL',
+  'GITHUB_ENTERPRISE_URL',
+  'GITHUB_ENTERPRISE_BARE_REFS_HOST',
+  'GITHUB_APP_ID',
+  'GITHUB_APP_PRIVATE_KEY_FILE',
+  'GITHUB_APP_INSTALLATION_ID',
+  'GITHUB_TRUSTED_USER_IDS',
+  'GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK',
+  'SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK',
   'HIPPO_MODEL_CACHE',
   'HIPPO_TLS_CERT',
   'HIPPO_TLS_KEY',
   'XDG_DATA_HOME',
+  'HIPPO_V1_RPS',
+  'HIPPO_CALLER_RPS',
 ]);

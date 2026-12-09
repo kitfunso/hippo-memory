@@ -6,8 +6,6 @@ import { runCli } from '../../src/cli.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
 import { initTestStore } from '../_helpers/store-template.js';
-
-import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 sessionPerTest();
@@ -85,7 +83,6 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
 });
 
 const hippo = (...args: string[]): Promise<InProcessResult> => runInProcess(() => runCli(['node', 'hippo', ...args]));
@@ -115,30 +112,5 @@ describe('versioned object CLI verbs', () => {
     await step('close', '3');
     await step(...k.bodyless);
     expect(transcript.join('\n')).toMatchSnapshot();
-  });
-
-  it.each([
-    ['new', 'Broken', '--step', '   '],
-    ['supersede', '1', '--step', '   '],
-  ])('a failing process save (%s) exits 1 and prints the store error alone', async (...args) => {
-    expect((await hippo('process', 'new', 'Release', '--step', 'run the tests')).status).toBe(0);
-    expect(await hippo('process', ...args)).toEqual({
-      stdout: '',
-      stderr: 'step 1 must not be blank\n',
-      status: 1,
-    });
-  });
-});
-
-describe('a store error during the supersede lookup', () => {
-  it('reaches runCli: its Error line and exit code 1, not a save refusal', async () => {
-    expect((await hippo('brief', 'new', 'acme/web', '--summary', 'Storefront')).status).toBe(0);
-    const db = openHippoDb(join(root, '.hippo'));
-    db.exec('DROP TABLE project_briefs');
-    closeHippoDb(db);
-    const r = await hippo('brief', 'supersede', '1', '--summary', 'Storefront and admin');
-    expect(r.stdout).toBe('');
-    expect(r.stderr).toMatch(/^Error: .*project_briefs/);
-    expect(r.status).toBe(1);
   });
 });

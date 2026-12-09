@@ -14,7 +14,8 @@ import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { lessonFromFailure, failureSignature } from '../../src/surface/capture/failure-reading.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
+import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
 import { runDoctor } from '../../src/surface/cli/doctor.js';
@@ -24,10 +25,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 /** A scratch directory and a child environment rooted in it. */
 interface Scratch {
@@ -363,7 +361,7 @@ describe('failed-tool capture', () => {
     });
   });
 
-  it('stores an unverified error memory once, however often it repeats', async () => {
+  it('stores an unverified error memory once, however often it repeats, and embeds it once', async () => {
     const { dir } = scratch();
     try {
       initTestStore(dir);
@@ -372,18 +370,52 @@ describe('failed-tool capture', () => {
         tool_input: { command: 'npm run build' },
         error: 'Exit code 2\nsrc/a.ts(12,3): error TS2304: Cannot find name foo',
       };
-      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
+      const embedded: string[] = [];
+      const target = { ...failureTarget(dir), embed: (entry: { id: string }) => embedded.push(entry.id) };
+      expect(await captureToolFailure(target, payload)).toBe('stored');
       expect(
-        await captureToolFailure(failureTarget(dir), {
+        await captureToolFailure(target, {
           ...payload,
           error: 'Exit code 2\nsrc/a.ts(40,9): error TS2304: Cannot find name foo',
         }),
       ).toBe('duplicate');
       const rows = loadAllEntries(dir, 'default');
       expect(rows).toHaveLength(1);
+      expect(embedded).toEqual([rows[0]!.id]);
       expect(rows[0]!.tags).toEqual(expect.arrayContaining(['error', 'auto-captured']));
       expect(rows[0]!.confidence).toBe('observed');
       expect(failureSignature('line 12 at 0xdeadbeef')).toBe(failureSignature('line 40 at 0x1234567'));
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('hands each lesson it stores to the embedder once, and never a repeat', async () => {
+    const { dir } = scratch();
+    try {
+      initTestStore(dir);
+      const embedded: string[] = [];
+      const target = { ...failureTarget(dir), embed: (entry: { id: string }) => embedded.push(entry.id) };
+      const failures = both(
+        both(pick(['npm run build', 'npm test', 'tsc -p .', 'cargo build']), int(1, 99)),
+        pick([
+          (name: string) => `Error: Cannot find module '${name}'`,
+          (name: string) => `error TS2304: Cannot find name ${name}`,
+          (name: string) => `ModuleNotFoundError: No module named ${name}`,
+        ]),
+      );
+      let next = 0;
+      await forAll(0x2903, 12, failures, async ([[command, code], says]) => {
+        const name = `mod${[...String(next++)].map((digit) => 'abcdefghij'[Number(digit)]).join('')}`;
+        const payload = { tool_name: 'Bash', tool_input: { command }, error: `Exit code ${code}\n${says(name)}` };
+        const before = new Set(loadAllEntries(dir, 'default').map((row) => row.id));
+        const outcomes = [await captureToolFailure(target, payload), await captureToolFailure(target, payload)];
+        const added = loadAllEntries(dir, 'default').filter((row) => !before.has(row.id));
+        expect({ outcomes, embedded: embedded.splice(0) }).toEqual({
+          outcomes: ['stored', 'duplicate'],
+          embedded: added.map((row) => row.id),
+        });
+      });
     } finally {
       removeDir(dir);
     }
@@ -443,6 +475,26 @@ describe('both install routes wire compaction and failed-tool capture', () => {
     expect(settings).toContain('hippo post-compact');
   });
 
+  it('hippo hook install adds the note-written hook once, filtered to memory notes', () => {
+    const userGroup = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo user-post' }] };
+    const settingsPath = path.join(dir, '.claude', 'settings.json');
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, JSON.stringify({ hooks: { PostToolUse: [userGroup] } }));
+
+    expect(installJsonHooks('claude-code').installedNoteWritten).toBe(true);
+    expect(installJsonHooks('claude-code').installedNoteWritten).toBe(false);
+
+    const groups = JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PostToolUse;
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toEqual(userGroup);
+    expect(groups[1].matcher).toBe('Edit|Write|MultiEdit');
+    const command = `hippo note-written --log-file "${path.join(dir, '.hippo', 'logs', 'note-written.log')}"`;
+    expect(groups[1].hooks).toEqual([
+      { type: 'command', command, timeout: 10, if: 'Write(//**/projects/*/memory/*.md)' },
+      { type: 'command', command, timeout: 10, if: 'Edit(//**/projects/*/memory/*.md)' },
+    ]);
+  });
+
   it('re-running hippo init adds hooks a newer hippo introduced even when CLAUDE.md already has the block', async () => {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -460,7 +512,10 @@ describe('both install routes wire compaction and failed-tool capture', () => {
     delete settings.hooks.PreCompact;
     delete settings.hooks.PostToolUseFailure;
     delete settings.hooks.PostCompact;
+    delete settings.hooks.PostToolUse;
     fs.writeFileSync(settingsPath, JSON.stringify(settings));
+    // An install from before those hooks existed left no record, and a recorded hook that is gone counts as removed by the user.
+    fs.rmSync(path.join(dir, '.hippo', 'installed-hooks.json'));
     expect(fs.readFileSync(path.join(proj, 'CLAUDE.md'), 'utf8')).toContain('hippo');
 
     const again = await run(['init', '--no-schedule', '--no-learn'], proj, env);
@@ -469,6 +524,7 @@ describe('both install routes wire compaction and failed-tool capture', () => {
     expect(after).toContain('hippo pre-compact');
     expect(after).toContain('hippo capture-error');
     expect(after).toContain('hippo post-compact');
+    expect(after).toContain('hippo note-written');
   });
 
   it('hippo doctor names the missing hooks', async () => {
@@ -488,6 +544,7 @@ describe('both install routes wire compaction and failed-tool capture', () => {
     expect(check.status).toBe('warn');
     expect(check.detail).toMatch(/compaction snapshot and memories request/);
     expect(check.detail).toMatch(/failed-tool capture/);
+    expect(check.detail).toMatch(/importing memory notes/);
     installJsonHooks('claude-code');
     expect(
       (await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd: dir, home: dir, version: 't' })).checks.find(

@@ -1,20 +1,25 @@
-// Bearer auth for the HTTP server: every request but the public ones sends a key, the CLI on this
-// machine included.
 import { envTenant } from '../../base/util/env.js';
 import type { IncomingMessage } from 'node:http';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
 import { LOCAL_KEY_SUBJECT } from './local-key.js';
-import { API_KEY_PREFIX } from '../../base/scope/api-key.js';
+import { API_KEY_PREFIX, type VerifiedApiKey } from '../../base/scope/api-key.js';
 import { type Actor, type Context, contextReach, ownerOrSubject } from '../../api/index.js';
 import { HttpError } from '../../base/errors/http-errors.js';
+import { roleOrViewer } from '../../base/scope/role.js';
 import { isCrossSite, isHeaderString, LOOPBACK_HOST_HEADER } from '../http/http-util.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
 import { clientKeyOf, clientLimitKey } from './client-ip.js';
+import { askKeyGrants } from './key-grants.js';
+import { askKeyQuota } from './key-quota.js';
+import { noteAccess } from './request.js';
 import { LIMITER_MAX_KEYS } from './rate-limit.js';
 import type { AuthResolver, ResolvedBearer, ResolvedServeOptions } from './types.js';
 import { isJsonString } from '../../base/util/json.js';
 import { MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
+import { deadlineMsOr, withDeadline } from '../../base/util/deadline.js';
+import { assertKeyAudience, type KeyAudience } from './key-audience.js';
+import { withoutHookAudience } from '../../base/scope/api-key.js';
 
 /** Kept under its old name because src/server.ts publishes it. */
 export const isLoopback = isLoopbackAddress;
@@ -99,15 +104,24 @@ type AuthOptions = Pick<
   | 'callerLimiter'
   | 'localKey'
   | 'keyVerifier'
+  | 'keyQuota'
+  | 'keyGrants'
+  | 'keyGrantsTimeoutMs'
 > &
   Partial<Pick<ResolvedServeOptions, 'failedAuthLimiter'>>;
 
 type ContextOptions = AuthOptions &
-  Pick<ResolvedServeOptions, 'configAt' | 'onHippoDb' | 'infra' | 'detached'> &
+  Pick<
+    ResolvedServeOptions,
+    | 'configAt'
+    | 'onHippoDb'
+    | 'infra'
+    | 'detached'
+    | 'projectWriteGate'
+    | 'projectWriteGateTimeoutMs'
+  > &
   Partial<Pick<ResolvedServeOptions, 'callers' | 'signal' | 'ledgerStore'>>;
 
-// Built-in actors are the bare names below or `<name>:<detail>`; a plain prefix would also reject
-// `clinton@corp`.
 const RESERVED_ACTOR_NAMES = [
   'api_key',
   'localhost',
@@ -119,6 +133,13 @@ const RESERVED_ACTOR_NAMES = [
   'post-compact',
   'recall',
   'agent-memories',
+  'dashboard',
+  'batch',
+  'sleep-batch',
+  'conformance',
+  'quality-repair',
+  'builddag',
+  'buildentityprofiles',
 ] as const;
 
 /** Add-ons call this to refuse a subject that would collide with a built-in actor. */
@@ -139,6 +160,17 @@ function hasControlChar(s: string): boolean {
 // refused, never cut short.
 const MAX_RESOLVED_SCOPES = 1024;
 
+// SHORTCUT: one line per process, so a resolver with a typo cannot flood the log; no per-tenant count.
+let roleCoercionWarned = false;
+
+function warnRoleCoerced(): void {
+  if (roleCoercionWarned) return;
+  roleCoercionWarned = true;
+  log.warn(
+    'auth resolver returned no role or one outside viewer, member and admin; read it as viewer',
+  );
+}
+
 /** Core owns the checks so a resolver cannot mint an actor that collides with a built-in one. */
 function sanitiseResolved(r: ResolvedBearer): ResolvedBearer | null {
   // Each field is read once: a getter on plugin code could answer differently the second time.
@@ -155,8 +187,9 @@ function sanitiseResolved(r: ResolvedBearer): ResolvedBearer | null {
   const clean: ResolvedBearer = {
     tenantId: tenant,
     subject,
-    role: role === 'admin' ? 'admin' : 'member',
+    role: roleOrViewer(role),
   };
+  if (clean.role !== role) warnRoleCoerced();
   if (Array.isArray(scopes)) {
     if (scopes.length > MAX_RESOLVED_SCOPES) return null;
     const kept = scopes.filter((s) => isJsonString(s));
@@ -189,23 +222,12 @@ async function askResolver(
   token: string,
   deadlineMs: number,
 ): Promise<ResolvedBearer> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const abort = new AbortController();
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const late = new Error(`no answer within ${deadlineMs} ms`);
-      abort.abort(late);
-      reject(late);
-    }, deadlineMs);
-  });
   let resolved: ResolvedBearer | null;
   try {
-    resolved = await Promise.race([(async () => resolver(token, abort.signal))(), deadline]);
+    resolved = await withDeadline(deadlineMs, (signal) => resolver(token, signal));
   } catch (err) {
     logResolverFailure('threw', err, token);
     throw new HttpError(503, 'auth provider unavailable');
-  } finally {
-    clearTimeout(timer);
   }
   let clean: ResolvedBearer | null = null;
   try {
@@ -222,6 +244,7 @@ async function askResolver(
  * tag. */
 interface BearerIdentity extends ResolvedBearer {
   viaAuthResolver?: true;
+  localKey?: true;
   owner?: string;
 }
 
@@ -238,35 +261,46 @@ function chargeScryptRun(req: IncomingMessage, opts: AuthOptions): void {
   }
 }
 
-/** Shared by buildContextWithAuth and requireAuth so the two cannot drift. */
 async function resolveBearer(
   req: IncomingMessage,
   token: string,
   opts: AuthOptions,
 ): Promise<BearerIdentity> {
-  // First, so the local secret never reaches resolver plugin code.
   if (opts.localKey.matches(token)) {
-    return { tenantId: envTenant(), subject: LOCAL_KEY_SUBJECT, role: 'member', scopes: [] };
+    return {
+      tenantId: envTenant(),
+      subject: LOCAL_KEY_SUBJECT,
+      role: 'member',
+      scopes: [],
+      localKey: true,
+    };
   }
-  // Routing by shape keeps key plaintext out of plugin code and stops a resolver overriding a key's
-  // identity.
   if (opts.authResolver && !token.startsWith(API_KEY_PREFIX)) {
-    const t = opts.authResolverTimeoutMs;
-    const deadlineMs =
-      t !== undefined && Number.isFinite(t) && t > 0 ? t : DEFAULT_RESOLVER_DEADLINE_MS;
+    const deadlineMs = deadlineMsOr(opts.authResolverTimeoutMs, DEFAULT_RESOLVER_DEADLINE_MS);
     let clean: ResolvedBearer;
     try {
       clean = await askResolver(opts.authResolver, token, deadlineMs);
     } catch (err) {
-      // A refused token spends the address's failed-auth budget like a wrong key; an outage (503)
-      // does not.
       if (err instanceof HttpError && err.status === 401) chargeScryptRun(req, opts);
       throw err;
     }
-    // A resolver vouches for a person, never names one.
     return { ...clean, viaAuthResolver: true, owner: clean.subject };
   }
   return resolveApiKey(req, token, opts);
+}
+
+async function keyScopes(key: VerifiedApiKey, opts: AuthOptions): Promise<readonly string[]> {
+  if (opts.keyGrants === undefined || key.role !== 'member' || !key.ownerSubject) {
+    return key.scopes;
+  }
+  const more = withoutHookAudience(
+    await askKeyGrants(
+      opts.keyGrants,
+      { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
+      opts.keyGrantsTimeoutMs,
+    ),
+  );
+  return more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
 }
 
 async function resolveApiKey(
@@ -278,8 +312,6 @@ async function resolveApiKey(
   const key = await opts.keyVerifier.verify(
     token,
     opts.store,
-    // The key's own bucket first, so a flood on one key id ends at its five tries and leaves the
-    // address's budget to the callers who share it.
     opts.keyVerifier.boundFor(address, () => chargeScryptRun(req, opts)),
     () => chargeScryptRun(req, opts),
   );
@@ -288,19 +320,26 @@ async function resolveApiKey(
     tenantId: key.tenantId,
     subject: `api_key:${key.keyId}`,
     role: key.role,
-    scopes: key.scopes,
+    scopes: await keyScopes(key, opts),
   };
   if (key.ownerSubject) id.owner = key.ownerSubject;
   return id;
 }
 
-/** The auth check without a charge: the bearer's identity. */
-async function checkAuth(req: IncomingMessage, opts: AuthOptions): Promise<BearerIdentity> {
+async function checkAuth(
+  req: IncomingMessage,
+  opts: AuthOptions,
+  audience: KeyAudience = 'api',
+): Promise<BearerIdentity> {
   const auth = readAuthHeader(req);
   if (auth.kind === 'malformed') {
     throw new HttpError(401, 'invalid api key');
   }
-  if (auth.kind === 'bearer') return resolveBearer(req, auth.token, opts);
+  if (auth.kind === 'bearer') {
+    const id = await resolveBearer(req, auth.token, opts);
+    assertKeyAudience(id, audience);
+    return id;
+  }
   // Only this machine's own user is told where the key is; a proxied caller or a page learns
   // nothing.
   throw new HttpError(401, isLocalCaller(req) ? KEY_REQUIRED_MESSAGE : 'auth required');
@@ -309,6 +348,7 @@ async function checkAuth(req: IncomingMessage, opts: AuthOptions): Promise<Beare
 function bearerActor(id: BearerIdentity): Actor {
   const actor: Actor = { subject: id.subject, role: id.role, scopes: id.scopes };
   if (id.owner !== undefined) actor.owner = id.owner;
+  if (id.localKey) actor.localKey = true;
   if (id.viaAuthResolver) actor.viaAuthResolver = true;
   // Only the server's own tenant owns the host; any other tenant's admin key is a tenant admin.
   else if (id.role === 'admin' && id.tenantId === envTenant()) actor.hostAdmin = true;
@@ -342,14 +382,23 @@ function warnCallerLimited({
   });
 }
 
-function chargeCaller(tenantId: string, actor: Actor, opts: AuthOptions): void {
+function chargeCaller(
+  req: IncomingMessage,
+  tenantId: string,
+  actor: Actor,
+  opts: AuthOptions,
+): void {
   const limiter = opts.callerLimiter;
-  if (!limiter) return;
-  const person = ownerOrSubject(actor);
-  const key = `${tenantId}\u0000${person}`;
-  if (limiter.check(key)) return;
-  warnCallerLimited({ key, tenantId, person });
-  throw new HttpError(429, 'rate limit exceeded for this caller', limiter.retryAfterSec);
+  if (limiter) {
+    const person = ownerOrSubject(actor);
+    const key = `${tenantId}\u0000${person}`;
+    if (!limiter.check(key)) {
+      warnCallerLimited({ key, tenantId, person });
+      throw new HttpError(429, 'rate limit exceeded for this caller', limiter.retryAfterSec);
+    }
+  }
+  // After the charge, so a request the per-caller bucket refused never spends the key's quota.
+  askKeyQuota(req, tenantId, actor, opts.keyQuota);
 }
 
 /** Builds a per-request Context from the Authorization header and remote address; throws
@@ -358,10 +407,12 @@ function chargeCaller(tenantId: string, actor: Actor, opts: AuthOptions): void {
 export async function buildContextWithAuth(
   req: IncomingMessage,
   opts: ContextOptions,
+  audience?: KeyAudience,
 ): Promise<Context> {
-  const id = await checkAuth(req, opts);
+  const id = await checkAuth(req, opts, audience);
   const ctx = contextFor(id, opts, requestClientKey(req));
-  chargeCaller(id.tenantId, ctx.actor, opts);
+  noteAccess(req, { role: ctx.actor.role });
+  chargeCaller(req, id.tenantId, ctx.actor, opts);
   return ctx;
 }
 
@@ -392,7 +443,7 @@ function contextFor(id: BearerIdentity, opts: ContextOptions, clientKey: string)
   const reach = contextReach(opts.reachOf(team), opts.configAt, infra.embedderFor, ledger);
   const callers = opts.callers;
   const actor = bearerActor(id);
-  const { store, signal, detached } = opts;
+  const { store, signal, detached, projectWriteGate, projectWriteGateTimeoutMs } = opts;
   return {
     tenantId: id.tenantId,
     actor,
@@ -404,6 +455,8 @@ function contextFor(id: BearerIdentity, opts: ContextOptions, clientKey: string)
     infra,
     signal,
     detached,
+    projectWriteGate,
+    projectWriteGateTimeoutMs,
   };
 }
 
@@ -411,7 +464,7 @@ function contextFor(id: BearerIdentity, opts: ContextOptions, clientKey: string)
  * own root): throws HttpError 401 like buildContextWithAuth. */
 export async function requireAuth(req: IncomingMessage, opts: AuthOptions): Promise<void> {
   const id = await checkAuth(req, opts);
-  chargeCaller(id.tenantId, bearerActor(id), opts);
+  chargeCaller(req, id.tenantId, bearerActor(id), opts);
 }
 
 /** Never rejects or charges a caller bucket: an outage (5xx) or a throttle (429) skips one tick;

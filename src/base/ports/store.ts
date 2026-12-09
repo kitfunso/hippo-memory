@@ -72,8 +72,7 @@ interface OptionalGroups
 /** The groups a store may leave unset, each with a fallback or a 501 where it is missing. */
 export type OptionalGroup = keyof OptionalGroups;
 
-/** Each optional group once, for a surface or a test to walk;
- * tests/types/store-kit.types.test.ts proves it whole. */
+/** Each optional group once, for a surface or a test to walk. */
 export const OPTIONAL_GROUPS = [
   'readiness',
   'lastRecall',
@@ -97,6 +96,7 @@ export const OPTIONAL_GROUPS = [
   'agentImport',
   'connectorWrites',
   'connectorEvents',
+  'heldWrites',
   'quarantine',
   'objects',
   'cards',
@@ -122,8 +122,8 @@ interface FallbackGroups {
   readonly lastRecall: LastRecall;
 }
 
-/** A store kept as files in a folder; without these, init, share, sync down and promote answer
- * 501. */
+/** A store kept as files in a folder; without these, init, share, sync down and promote off a
+ * shared store answer 501. */
 export interface FolderGroups {
   readonly folderFiles: FolderFiles;
   /** The rows a folder store shares with the operator's global store. */
@@ -318,10 +318,12 @@ export type {
   ConnectorWriteOutcome,
   ConnectorArchive,
   ConnectorWrites,
+  HeldSupersede,
   ConnectorEventRecord,
   DeliveryClaim,
   ConnectorDeadLetter,
   ConnectorEvents,
+  HeldWrites,
   DeadLetterConnector,
   DeadLetterRows,
 } from './store/connectors.js';
@@ -353,7 +355,14 @@ export type {
   VectorCoverage,
   VectorRow,
 } from './store/vectors.js';
-export type { KeyRevoke, KeyMint, SelfKeyMint, KeyListQuery, KeyWrites } from './store/keys.js';
+export type {
+  AudienceKeyMint,
+  KeyRevoke,
+  KeyMint,
+  SelfKeyMint,
+  KeyListQuery,
+  KeyWrites,
+} from './store/keys.js';
 export type {
   AmbientAdmission,
   AmbientCandidateRequest,
@@ -420,6 +429,3 @@ export type {
 export type { EntryFilter, PageRequest } from './store/reports.js';
 export type { TextsHoldingOptions } from './store/capture.js';
 export type { FolderFiles, StoreHome } from './store/folder-files.js';
-
-// Value exports of the effect tables, kept in a port file of their own.
-export { BASE_EFFECTS, STORE_EFFECTS } from './store/store-effects.js';

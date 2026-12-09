@@ -16,8 +16,10 @@ import {
 } from '../../domain/trust/reject-flow.js';
 import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import { requireHostAdmin, type Context, type ContextWith } from '../types.js';
+import { admitRowWrite } from '../project-write-gate.js';
 import { memoryGet } from './memories.js';
 import { canReadScope, personalScopeOf, scopeReaderOf } from '../../base/scope/recall-scope.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** Delete a memory by id. Write rights are checked inside the delete's write scope: a row out of
  * reach answers as not found, and a reached row the caller may not change answers 403. */
@@ -26,6 +28,7 @@ export interface ForgetResult {
   id: string;
 }
 export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
+  await admitRowWrite(ctx, id);
   const entryWrites = ctx.store.entryWrites;
   await entryWrites.forget({
     tenantId: ctx.tenantId,
@@ -55,7 +58,7 @@ export async function removalTarget(
 
 export interface RejectOptions {
   /** By-id form: reject the CURRENT content of an existing memory. */
-  memoryId?: string;
+  memoryId?: MemoryId;
   /** Pre-emptive form: reject a value not currently stored (or already gone). */
   value?: string;
   /** Required — the tombstone stores no content; reason is its only identity. */
@@ -70,7 +73,8 @@ export interface RejectResult {
 /** Tombstones a value's normalized digest so a matching write is refused everywhere until
  * `unreject`; pass exactly one of `memoryId` or `value`. `memoryId` also removes every live
  * tenant row with that digest (not others' personal rows); `reason` is required. Throws on an
- * unknown id or both/neither. */
+ * unknown id or both/neither. Rejecting a row with a lead-in by id refuses that lead-in only; `value`
+ * rejects the text with any lead-in. */
 export async function reject(
   ctx: ContextWith<'rejections'>,
   opts: RejectOptions,

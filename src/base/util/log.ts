@@ -53,6 +53,14 @@ export function formatFields(fields: LogFields = {}): string {
     .join('');
 }
 
+/** Log-forgery guard: strip control chars (U+0000-U+001F, DEL, U+0080-U+009F; newlines and NEL
+ * above all) so a crafted value cannot inject fake `[hippo]` lines or terminal escapes. The one
+ * shared guard for every log line and printed name that interpolates payload values. */
+export function sanitizeLogMessage(message: string): string {
+  // eslint-disable-next-line no-control-regex
+  return message.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
+}
+
 /** Same `[hippo] ` prefix the existing stderr lines use, so default-level output reads as
  * before. */
 export function formatLogLine(level: LogLevel, message: string, fields: LogFields = {}): string {
@@ -186,6 +194,14 @@ function valuePreview<E>(value: E): string {
     : redacted;
 }
 
+function readFields(read: () => LogFields): LogFields {
+  try {
+    return read();
+  } catch {
+    return { errorClass: 'Unreadable' };
+  }
+}
+
 /** The class name, stack and cause chain of a thrown value, as log fields; a non-Error throw has
  * no stack but a short preview of the value. Both texts repeat the message, so `scrub` runs over
  * them where the message is redacted. */
@@ -193,23 +209,27 @@ export function errorFields<E>(
   err: E,
   scrub: (text: string) => string = (text) => text,
 ): LogFields {
-  if (!(err instanceof Error)) return { errorClass: 'NonError', value: scrub(valuePreview(err)) };
-  const cause = causeChain(err);
-  return {
-    errorClass: err.constructor.name,
-    stack: err.stack === undefined ? undefined : scrub(err.stack),
-    cause: cause === undefined ? undefined : scrub(cause),
-  };
+  return readFields(() => {
+    if (!(err instanceof Error)) return { errorClass: 'NonError', value: scrub(valuePreview(err)) };
+    const cause = causeChain(err);
+    return {
+      errorClass: err.constructor.name,
+      stack: err.stack === undefined ? undefined : scrub(err.stack),
+      cause: cause === undefined ? undefined : scrub(cause),
+    };
+  });
 }
 
 /** The class and errno name of a thrown value without its text, for a line that must not carry
  * caller data. */
 export function errorClassFields<E>(err: E): LogFields {
-  if (!(err instanceof Error)) return { errorClass: 'NonError' };
-  const code = errorCode(err);
-  return code === ''
-    ? { errorClass: err.constructor.name }
-    : { errorClass: err.constructor.name, errno: code };
+  return readFields(() => {
+    if (!(err instanceof Error)) return { errorClass: 'NonError' };
+    const code = errorCode(err);
+    return code === ''
+      ? { errorClass: err.constructor.name }
+      : { errorClass: err.constructor.name, errno: code };
+  });
 }
 
 let requestTrailOn = false;

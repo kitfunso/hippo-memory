@@ -2,7 +2,6 @@
 // repair old tags in one pass.
 
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import * as api from '../../api/index.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { type CliFlags, type CommandContext, boolFlag } from './flag-values.js';
@@ -11,33 +10,30 @@ import { printError } from './output.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
+import { processGit } from '../../infra/git-runner.js';
 
-/** Old per-worktree project names of the repo at cwd, mapped to the repo's main checkout name;
- * empty outside git. */
 function worktreeNames(): Map<string, string> {
-  try {
-    const out = execFileSync('git', ['worktree', 'list', '--porcelain'], {
-      encoding: 'utf8',
-      timeout: GIT_CALL_TIMEOUT_MS,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    });
-    const paths = out
-      .split(/\r?\n/)
-      .filter((l) => l.startsWith('worktree '))
-      .map((l) => path.basename(l.slice('worktree '.length)));
-    return new Map(paths.slice(1).map((name) => [name, paths[0]]));
-  } catch (err) {
-    // Outside a git checkout (git exits 128) or no git on PATH (ENOENT): the list just has no
-    // worktree hints.
-    const expected =
-      errorCode(err) === 'ENOENT' ||
-      (err instanceof Error && 'status' in err && err.status === 128);
+  const run = processGit.run(['worktree', 'list', '--porcelain'], {
+    timeoutMs: GIT_CALL_TIMEOUT_MS,
+    stderr: 'drop',
+  });
+  if (!run.ok) {
+    const expected = errorCode(run.error) === 'ENOENT' || run.status === 128;
     if (!expected) {
-      log.once('projects:git-worktree-list', 'warn', 'git worktree list failed', errorFields(err));
+      log.once(
+        'projects:git-worktree-list',
+        'warn',
+        'git worktree list failed',
+        errorFields(run.error),
+      );
     }
     return new Map();
   }
+  const paths = run.stdout
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith('worktree '))
+    .map((l) => path.basename(l.slice('worktree '.length)));
+  return new Map(paths.slice(1).map((name) => [name, paths[0]]));
 }
 
 function label(origin: string | null): string {

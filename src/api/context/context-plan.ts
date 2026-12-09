@@ -1,5 +1,6 @@
 // Which stores a context call reaches and what it may spend.
 import type { StrengthModel } from '../../base/memory/strength.js';
+import type { EvalSwitches } from '../../base/memory/eval-switches.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { ContextReads, RequiredStore, StoreWith } from '../../base/ports/store.js';
 import type { HippoConfig } from '../../base/config/config.js';
@@ -7,6 +8,7 @@ import type { ProjectRef } from '../../base/scope/project-identity.js';
 import type { DeliveryObserver } from '../delivery/delivery-recorder.js';
 import type { ContextCost, ContextOptions } from './context-types.js';
 import { estimateTokens } from '../../base/util/token-text.js';
+import { shownText } from '../../base/memory/lead-in.js';
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import { log } from '../../base/util/log.js';
 import {
@@ -60,6 +62,8 @@ export interface ContextPlan {
   /** The instant the whole read scores strength at, by the model its Context runs under. */
   now: Date;
   strength: StrengthModel;
+  /** The rank switches the root runs under; absent, production ranking. */
+  switches: EvalSwitches | undefined;
 }
 
 /** The operator's global store, which planContext proved present before it set hasGlobal. */
@@ -125,7 +129,7 @@ function entryPricer(
           category: classifyOriginProject(entry.originProject, currentProject),
           userRule: userRule(entry, isGlobal),
         })
-      : estimateTokens(entry.content);
+      : estimateTokens(shownText(entry));
 }
 
 type StoreReach = ReturnType<typeof storesInReach>;
@@ -174,9 +178,9 @@ export function planContext(ctx: Context, opts: ContextOptions, local: ContextSo
   const currentProject = opts.currentProject;
   const includeCrossProject = readsCrossProject(ctx, opts, reach.sharedStore);
   // Decided before the ambient loads so the pinned-only FTS candidate query can share their
-  // connection.
+  // connection. A blank prompt counts as a prompt with no matches, so its pinned block is the same.
   const promptRecallPending =
-    pinnedOnly && Boolean(opts.prompt?.trim()) && config.pinnedInject.promptRecall === true;
+    pinnedOnly && opts.prompt !== undefined && config.pinnedInject.promptRecall === true;
   const cost = opts.cost;
   const userRule: ContextPlan['isUserRule'] = (entry, isGlobal) =>
     isUserRule(entry, { tenantId: ctx.tenantId, project: currentProject, isGlobal });
@@ -205,6 +209,7 @@ export function planContext(ctx: Context, opts: ContextOptions, local: ContextSo
     obs: opts.deliveryObserver,
     now: ctx.infra.clock(),
     strength: strengthOf(ctx),
+    switches: ctx.infra.evalSwitches,
   };
 }
 

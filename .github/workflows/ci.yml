@@ -91,11 +91,19 @@ jobs:
       # A stub made once under an afterEach unstub is gone after the first test, and a misnamed test gets the wrong timeout.
       - name: Test env stubs and test file names
         run: node scripts/checks/check-test-env.mjs
+      - name: Every proved plant patch applies to this tree
+        run: node scripts/defects/replay.mjs --check-patches
       - run: node scripts/checks/check-roadmap.mjs
+      - run: node scripts/checks/check-repo-size.mjs
       - run: node scripts/checks/check-agent-inventory.mjs
       - run: node website/scripts/check-readme-sync.mjs
+      - run: node scripts/checks/check-readme-npm-window.mjs
+      - name: Legacy dark-observatory hex codes stay in the token sources
+        run: node scripts/checks/check-token-drift.mjs
       - run: npm run build
       # A module move breaks a script's dist/ import here, not only in the one shard or eval that runs the script.
+      - name: Every listed invariant in scope has a catalogue row
+        run: node scripts/invariants/index.mjs --check
       - name: Every dist/ import in scripts, benchmarks, evals and tests resolves
         run: node scripts/checks/check-dist-imports.mjs
       # A block text with no listed hash reads as a user's edit once the text changes again, so init skips its refresh.
@@ -106,12 +114,6 @@ jobs:
       # Tests are type-checked so a wrong-shaped call cannot pass.
       - run: npm run typecheck:tests
       - run: node scripts/checks/check-openclaw-dist.mjs
-      - name: Perf regression gate
-        run: node scripts/checks/check-request-path-timing.mjs
-      # Small N keeps it near 30 s; the 10k-memory ROADMAP gate (benchmarks/a1/p99-recall.ts defaults) stays a manual run.
-      # Gated on the fastest of 5 rounds, so one runner stall does not fail it; docs/ARCHITECTURE.md has the margin's numbers.
-      - name: p99 recall at 1k memories
-        run: node --experimental-strip-types benchmarks/a1/p99-recall.ts --store-size 1000 --warmup 50 --rounds 5 --queries 200 --gate-ms 40
       - name: Install the packed tarball
         run: npm run smoke:pack
       - name: Provenance gate
@@ -129,14 +131,31 @@ jobs:
         if: always()
         run: node scripts/checks/check-expiring-keys-floor.mjs
 
-  # The suite is about 9 minutes of test time summed over three shards, which run in parallel.
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Perf regression gate
+        run: node scripts/checks/check-request-path-timing.mjs
+      # Small N keeps it near 30 s; the 10k-memory ROADMAP gate (benchmarks/a1/p99-recall.ts defaults) stays a manual run.
+      # Gated on the fastest of 5 rounds, so one runner stall does not fail it; docs/ARCHITECTURE.md has the margin's numbers.
+      - name: p99 recall at 1k memories
+        run: node --experimental-strip-types benchmarks/a1/p99-recall.ts --store-size 1000 --warmup 50 --rounds 5 --queries 200 --gate-ms 40
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -147,16 +166,30 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # Floors are zeroed per shard: each sees a third of the suite, and the coverage job applies them to the merge.
       - name: Vitest
-        run: npx vitest run --shard=${{ matrix.shard }}/3 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0
+        run: |
+          started=$SECONDS
+          status=0
+          npx vitest run --shard=${{ matrix.shard }}/8 --coverage --reporter=default --reporter=blob --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 || status=$?
+          mkdir -p .vitest/shard-time
+          echo "{\"shard\":${{ matrix.shard }},\"seconds\":$((SECONDS - started))}" > .vitest/shard-time/shard-${{ matrix.shard }}.json
+          exit $status
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
+          TMPDIR: /dev/shm
       - name: Upload blob report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blob-${{ matrix.shard }}
           path: .vitest/blob/*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload shard time
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-time-${{ matrix.shard }}
+          path: .vitest/shard-time/shard-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -178,8 +211,17 @@ jobs:
           pattern: blob-*
           path: .vitest/blob
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: shard-time-*
+          path: .vitest/shard-time
+          merge-multiple: true
+      - name: Every shard reported
+        run: node scripts/ci/check-shards.mjs 8
       - name: Merged coverage gate
-        run: npx vitest --merge-reports --coverage
+        run: npx vitest --merge-reports --coverage --reporter=default --reporter=./scripts/ci/timings-reporter.mjs
+        env:
+          TIMINGS_SHARDS: '8'
       - name: Upload coverage summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -188,6 +230,18 @@ jobs:
           path: coverage/coverage-summary.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload test timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-timings
+          path: .vitest/timings.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: List the test files the shards share
+        run: npx vitest list --filesOnly --json > .vitest/test-files.json
+      - name: Every test file timed, and the predicted split within 1.15 of the mean
+        run: node scripts/ci/check-timings.mjs 8
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so
   # the full-history checkout it needs for the merge base does not slow the test job.
@@ -203,6 +257,24 @@ jobs:
           node-version: '24'
       - name: Open-core line
         run: node scripts/checks/check-open-core.mjs
+
+  # The MCP Registry's own validator on server.json, so a PR or a release tag learns what the registry's validator would refuse
+  # before npm publishes. It posts server.json to the registry's /v0/validate: no login, no secret, no id-token.
+  server-json:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/mcp-publisher
+      - name: server.json passes mcp-publisher validate
+        # Three tries absorb a short registry outage; a refusal fails all three, so the job still fails.
+        run: |
+          for attempt in 1 2 3; do
+            ./mcp-publisher validate && exit 0
+            echo "::warning::mcp-publisher validate failed, try $attempt of 3"
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          exit 1
 
   # The HTTP server and MCP suites again with serve() on hippo.db's store through the port alone, under a kind that is
   # not 'sqlite', with only the required groups and the optional ones each suite names, so the port holds for the
@@ -270,6 +342,7 @@ jobs:
   # The oldest Node that package.json engines accepts. The floor said 22.5 while
   # hippo needed 22.16 (node:sqlite unflagged, FTS5 bundled), because nothing ran there.
   node-floor:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -290,18 +363,23 @@ jobs:
         run: npx vitest run --shard=${{ matrix.shard }}/3
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
+          TMPDIR: /dev/shm
 
   # Every other job is Linux, where platform branches, path case rules and the temp-inside-home layout never run.
-  # One Windows job set the wall time of the whole run, so the Windows suite splits in two.
+  # One slow job sets the wall time of the whole run, so the Windows and macOS suites split in three.
   suite:
     name: suite (${{ matrix.os }}, ${{ matrix.shard }})
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, shard: 1/2 }
-          - { os: windows-latest, shard: 2/2 }
-          - { os: macos-latest, shard: 1/1 }
+          - { os: windows-latest, shard: 1/3 }
+          - { os: windows-latest, shard: 2/3 }
+          - { os: windows-latest, shard: 3/3 }
+          - { os: macos-latest, shard: 1/3 }
+          - { os: macos-latest, shard: 2/3 }
+          - { os: macos-latest, shard: 3/3 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -319,6 +397,25 @@ jobs:
           # On Windows a store write-and-close cycle costs 69 ms in runner.temp (D:) against 175 ms in the default TEMP (C:).
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
+
+  windows-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Windows owner tests
+        run: node scripts/ci/windows-tests.mjs
+        env:
+          HIPPO_REQUIRE_SYMLINKS: '1'
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
 
   # The dashboard is its own package with its own tests; the root suite never runs them.
   ui:
@@ -353,3 +450,70 @@ jobs:
         run: uv run --locked --extra test pytest tests -q -rs
         env:
           HIPPO_REQUIRE_SERVE: '1'
+
+  hermes-provider:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        hermes-python: ['3.11', '3.14']
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[]' || '[{"os":"windows-latest","hermes-python":"3.14"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Hermes provider tests (Python ${{ matrix.hermes-python }})
+        shell: bash
+        run: |
+          git init -q "$RUNNER_TEMP/hermes"
+          git -C "$RUNNER_TEMP/hermes" fetch -q --depth 1 \
+            https://github.com/NousResearch/hermes-agent f681186ea35e212c575a13d056ef241bfabe6190
+          git -C "$RUNNER_TEMP/hermes" checkout -q FETCH_HEAD
+          uv run --python ${{ matrix.hermes-python }} --no-project --with pytest --with ruamel.yaml==0.18.16 \
+            pytest extensions/hermes-memory-provider/tests -q
+        env:
+          PYTHONPATH: ${{ runner.temp }}/hermes
+          HIPPO_BIN: ${{ github.workspace }}/bin/hippo.js
+
+  ci-ok:
+    if: always()
+    needs: [checks, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    strategy:
+      matrix:
+        event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Pick the gate commit, the base commit only on a PR into exactly master
+        id: gate
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then ref="$GITHUB_SHA"
+          elif [ "$BASE_REF" = master ] && [ -n "$BASE_SHA" ]; then ref="$BASE_SHA"
+          else ref=refs/heads/master; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Check out the gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.gate.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: node scripts/ci/ci-gate.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_EVENT: ${{ matrix.event }}

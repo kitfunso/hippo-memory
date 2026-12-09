@@ -9,13 +9,15 @@ import { envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
+import { isSharedStore } from '../../host/config-file.js';
+import type { ProjectIdentity } from '../../base/scope/project-identity.js';
 import { type ServerInfo, detectServer, removePidfileIfOwned } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
 import * as client from './client.js';
-import { type CliContext, cliApiContext } from './api-context.js';
+import { type CliContext, cliApiContext, cliInfra } from './api-context.js';
 import { fail } from './exit.js';
-import { requireInit } from './shared.js';
+import { requireInit, workingFolder } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** One `hippo remember`, every flag parsed and checked. */
 export interface RememberRequest {
@@ -28,6 +30,8 @@ export interface RememberRequest {
   readonly scope: string | undefined;
   readonly owner: string | undefined;
   readonly artifactRef: string | undefined;
+  /** The conversation text that led into the memory. */
+  readonly leadIn: string | undefined;
   // Only a write on the store honours the fields below, as the server sets its own; the verb writes
   // locally for them.
   readonly pinned: boolean;
@@ -57,10 +61,14 @@ export type Remembered =
       readonly via: string;
       readonly startedWeak?: api.StartedWeak;
       readonly warnings: readonly string[];
+      /** Set when the server held the write for review. */
+      readonly quarantined?: { readonly reason: string };
     };
 
 export interface Promoted {
   readonly globalId: string;
+  /** On a shared store: the row's origin project, null when it has none. */
+  readonly originProject?: string | null;
   /** The global store's folder, when this process wrote the copy. */
   readonly globalStore?: string;
 }
@@ -136,8 +144,11 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async promote(id) {
       const ctx = context();
       try {
-        const { globalId } = await api.promote(ctx, id);
-        return { globalId, globalStore: hippoHomeDir() };
+        const { globalId, originProject } = await api.promote(ctx, id);
+        // An in-place promote on a shared store wrote no copy into the global store.
+        return globalId === id
+          ? { globalId, originProject: originProject ?? null }
+          : { globalId, globalStore: cliGlobalRoot() };
       } catch (err) {
         fail(promoteRefusal(errorMessage(err)));
       }
@@ -152,6 +163,7 @@ async function rememberHere(ctx: CliContext, request: RememberRequest): Promise<
     scope: request.scope,
     owner: request.owner,
     artifactRef: request.artifactRef,
+    leadIn: request.leadIn,
     tags: request.tags,
     fitTags: request.fitTags,
     layer: Layer.Episodic,
@@ -234,22 +246,48 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
       ),
     promote: (id) =>
       send(
-        async () => ({ globalId: (await client.postPromote(server.url, apiKey, id)).globalId }),
-        (err) => fail(promoteRefusal(errorMessage(err))),
+        async (): Promise<Promoted> => {
+          // The server learns a shared folder's project from the caller, as remember sends none.
+          const infra = cliInfra();
+          const project = isSharedStore(hippoRoot)
+            ? callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })))
+            : undefined;
+          return client.postPromote(server.url, apiKey, id, project);
+        },
+        (err) => fail(promoteRefusal(servedReason(err))),
         () => local.promote(id),
       ),
   };
 }
 
+/** The wire shape of a folder's project: legacyName is a folder name, which would pool every
+ * same-named folder, so it never goes. A blank name sends none, and the server says why. */
+function callerProjectOf(
+  identity: ProjectIdentity,
+): { name: string; aliases: string[] } | undefined {
+  if (identity.name === '') return undefined;
+  const aliases = (identity.aliases ?? []).filter((a) => a !== identity.legacyName);
+  return { name: identity.name, aliases };
+}
+
 function relayedRequest(request: RememberRequest): api.RememberOptions {
-  const { content, kind, scope, owner, artifactRef } = request;
-  return { content, kind, scope, owner, artifactRef, tags: [...request.tags] };
+  const { content, kind, scope, owner, artifactRef, leadIn } = request;
+  return { content, kind, scope, owner, artifactRef, leadIn, tags: [...request.tags] };
 }
 
 function relayed(server: ServerInfo, reply: api.RememberResult | api.RememberSkipped): Remembered {
   if ('skipped' in reply) return { status: 'skipped', ...reply.skipped };
-  const { id, kind, tenantId, startedWeak, warnings = [] } = reply;
-  return { status: 'relayed', id, kind, tenantId, via: server.url, warnings, startedWeak };
+  const { id, kind, tenantId, startedWeak, warnings = [], quarantined } = reply;
+  return {
+    status: 'relayed',
+    id,
+    kind,
+    tenantId,
+    via: server.url,
+    warnings,
+    startedWeak,
+    quarantined,
+  };
 }
 
 interface ServedCall<T> {

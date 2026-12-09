@@ -6,9 +6,8 @@ import { REPO, readmeComparison, readmeFaq } from './readme';
 
 export { REPO };
 
-// The sync check keeps these two README-shared lines on the site; they postdate the Sep 28 wording.
 export const enterprise = {
-  availability: 'The commercial edition is planned; its private repository is a scaffold, not a released enterprise product.',
+  availability: 'Free for every developer under the MIT licence. Teams add single sign-on, an admin view and a report that shows what memory saves on your own work.',
 } as const;
 
 export const site = {
@@ -19,12 +18,12 @@ export const site = {
   title: 'hippo: open-source memory for Claude Code, Codex and Cursor',
   // The default meta description and the JSON-LD description; package.json's line ships with npm releases.
   description:
-    'Open-source memory for coding agents. In our own Claude Code test on 29 repositories, adding hippo to built-in memory cut repeat mistakes from 21 in 100 to 11, and the gain held with lesson capture off.',
+    'Open-source memory for coding agents. In our own Claude Code test on 29 repositories, adding hippo to built-in memory cut repeat mistakes from 26 in 100 to 12, at the same cost.',
   tagline: {
     lead: 'Your corrections, remembered by',
     accent: 'Claude Code, Codex and Cursor',
     summary:
-      'Hippo is open-source memory that runs on your machine and gives the rules it captured back to the agent when a new session starts. In our Claude Code test on 29 repositories, adding it to built-in memory cut repeat mistakes from 21 in 100 to 11, at the same cost.',
+      'Hippo is open-source memory that runs on your machine and gives the rules it captured back to the agent when a new session starts. In our Claude Code test on 29 repositories, adding it to built-in memory cut repeat mistakes from 26 in 100 to 12, at the same cost.',
   },
   installCmd: 'npm install -g hippo-memory',
   // A floor stays true as the suite grows; check-readme-sync.mjs holds README and llms.txt to it.
@@ -37,36 +36,13 @@ export const site = {
     license: `${REPO}/blob/master/LICENSE`,
     jevEval: `${REPO}/blob/master/docs/evals/2026-09-19-jev-reranker.md`,
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
-    locomoScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/locomo-h2h-emb.txt`,
+    aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
     storeCalls: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`,
-    // Pilot requests open a GitHub issue until a booking link exists.
-    pilot: `${REPO}/issues/new?title=Pilot%20request&body=Company%2C%20team%20size%2C%20agents%20in%20use%3A`,
     security: `${REPO}/blob/master/SECURITY.md`,
   },
 } as const;
 
-// Three wins, each quoting only numbers its linked file holds (check-readme-sync.mjs); the Z0 caveat sits in theTest.
-export const proofs: ReadonlyArray<{ stat: string; text: string; href: string; hrefLabel: string }> = [
-  {
-    stat: '11 in 100',
-    text: "Repeat mistakes 2 to 4 tasks after a correction, with hippo added to Claude Code's built-in memory. Built-in memory alone gave 21, in our test on 29 repositories.",
-    href: site.links.z0Round3,
-    hrefLabel: 'the Z0 round 3 result',
-  },
-  {
-    stat: '+16.2 points',
-    text: 'Answer accuracy over BM25 keyword search on DMR, a public memory test. Hippo with its optional local embedder and reranker scored 77.6% against 61.4%, with the same answer model.',
-    href: site.links.dmrScore,
-    hrefLabel: 'the DMR score file',
-  },
-  {
-    stat: '0 language-model calls',
-    text: 'To store the LoCoMo test conversations. Mem0 made 5,882 to store the same ones, one for each turn.',
-    href: site.links.storeCalls,
-    hrefLabel: 'the Mem0 store-call log',
-  },
-];
 
 // The hero figure's two captions follow the scene; the still shows Tuesday. Wording follows session.body.
 export const heroScene = {
@@ -76,9 +52,6 @@ export const heroScene = {
     { key: 'tuesday', day: 'Tuesday', text: 'A new session opens with the rule printed in, before your first prompt.' },
   ],
 } as const;
-
-// README.md line 32, "Works with".
-export const worksWith = ['Claude Code', 'Codex', 'Cursor', 'OpenClaw', 'OpenCode', 'Pi', 'any MCP client'] as const;
 
 // Quickstart is the nav's install button, so it is not repeated here.
 export const nav = [
@@ -107,18 +80,12 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 export const repeatMistakes = {
   unit: 'in 100',
   bars: [
-    { name: 'No memory', rate: 83, lead: false },
-    { name: "Claude Code's built-in memory", rate: 21, lead: false },
-    { name: 'Built-in memory plus hippo', rate: 11, lead: true },
+    { name: 'No memory', rate: 84, lead: false },
+    { name: "Claude Code's built-in memory", rate: 26, lead: false },
+    { name: 'Built-in memory plus hippo', rate: 12, lead: true },
   ],
 } as const;
 
-export const theTest = {
-  heading: 'We corrected Claude Code once and counted the repeats',
-  body: 'We built hippo and we ran this test, so weigh it accordingly. In real Claude Code sessions on 29 repositories, each run teaches the agent a rule, as a correction where it had just got the task wrong, and 2 to 4 tasks later gives it a task where the same mistake is possible. The plan and its pass line were registered before the run.',
-  note: "The arm with hippo cost the same, a ratio of 1.006. The gain was the same with lesson capture switched off, so this run cannot say hippo's stored lessons caused it, and round 4 makes that comparison its main one. A memory that always held the taught rule scored 7 in 100, about 4 points better than hippo. The corrections were scripted and the agent was Claude Code only, so we have no measured result for Codex or Cursor.",
-  linkLabel: 'Read the full result',
-} as const;
 
 // The home session story: the terminal lines split at each note into Monday and Tuesday.
 export const session = {
@@ -130,15 +97,7 @@ export const session = {
 export const publicTests = {
   heading: 'On public question-answering tests',
   body: 'These tests ask questions about long conversations, a different job from stopping a repeated mistake, so we show them as supporting evidence. Within each test, every system we ran used the same answer model and the same scorer. Hippo ran with its optional local embedder, and on DMR with its local reranker too.',
-  linkLabel: 'Every result, and where hippo lost',
-} as const;
-
-// The two public-test losses, shown under the home table; /benchmarks/ lists the rest in its own words.
-export const losses = {
-  items: [
-    { text: "On LoCoMo, a public test of questions about long conversations, Mem0 scored 94.9 to hippo's 89.4.", href: site.links.locomoScore },
-    { text: 'Handing the model the whole chat beat hippo by 6.1 points on another public test, 83.6 to 77.6.', href: site.links.dmrScore },
-  ],
+  linkLabel: 'Every result we measured',
 } as const;
 
 // Markdown in each text, rendered with mdInline. Commands are shown as typed.
@@ -178,7 +137,7 @@ export const how = {
 // Sources for each section are in the 12 Nov home deck v3.
 export const problem = {
   heading: 'You have explained this before',
-  intro: 'You already keep a CLAUDE.md, and the agent keeps notes of its own. A new session can still repeat a mistake you corrected last week, and in our test Claude Code with its built-in memory did so 21 times in 100.',
+  intro: 'You already keep a CLAUDE.md, and the agent keeps notes of its own. A new session can still repeat a mistake you corrected last week, and in our test Claude Code with its built-in memory did so 26 times in 100.',
   items: [
     {
       title: 'The same rule, every morning',
@@ -220,26 +179,6 @@ export const different = {
       text: 'Claude Code, Codex and Cursor read the same `.hippo/` store in a project, so what one agent was told is there for the others. Hippo also imports the notes that Claude Code, Codex, Gemini CLI and three other tools keep for themselves, and the import never changes those notes. The memory text it adds to a prompt is paid for as input tokens, and in our test the arm with hippo cost the same as the arm without, a ratio of 1.006.',
     },
   ],
-} as const;
-
-export const teams = {
-  heading: 'For a team that runs more than one agent',
-  intro: 'Your developers use different agents, and each agent keeps its own notes in its own format. Hippo gives the agents on each machine one store, in files your team can read.',
-  items: [
-    {
-      title: 'The same rules for every agent',
-      text: "On a developer's machine, Claude Code, Codex and Cursor read the same `.hippo/` store in the project. Commit the markdown mirrors and the rules your agents work to can be reviewed beside the code. Slack and GitHub connectors bring in what the team has already written down.",
-    },
-    {
-      title: 'What you can run today',
-      text: 'The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. SSO, SCIM, SIEM export, a hosted service and an SLA are on the plan for the commercial edition, and none of it is released.',
-    },
-    {
-      title: 'A pilot measured on your work',
-      text: 'We have no team result to show. The fair test is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. Hippo\'s holdout withholds memories from the hooks, while `hippo recall` and the MCP tools stay open, so a pilot has to account for those. Open a pilot request with your team size and the agents you use.',
-    },
-  ],
-  ctaLabel: 'What teams can run today',
 } as const;
 
 // The README "MCP Server" config block, shown on /cursor/ and /mcp/.

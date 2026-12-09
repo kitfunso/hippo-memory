@@ -1,6 +1,6 @@
 import { evalStoreRules } from '../../infra/eval-switches.js';
-import { adminActor } from '../../api/index.js';
 import {
+  adminActor,
   contextReach,
   type ContextReach,
   type ContextWith,
@@ -11,12 +11,9 @@ import type { SyncOptions } from '../../api/agent-memories.js';
 import type { Machine } from '../../base/util/agent-homes.js';
 import { ledgerReachOf, type LedgerReach } from '../../api/ledger-db.js';
 import { configReader, type ConfigReader } from '../../host/config-file.js';
-import { autoSleepConsolidate, type AutoSleepRunner } from '../../api/sleep/auto-sleep.js';
-import { sleepWasRefused } from '../../api/sleep/one-sleep.js';
+import type { AutoSleepRunner } from '../../api/sleep/auto-sleep.js';
 import { rerankerWithClef } from '../../api/recall/rows.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
-import type { McpContext, McpHost } from '../mcp/protocol.js';
-import { allMcpTools } from '../mcp/request.js';
+import type { McpContext, McpHost, McpTools } from '../mcp/protocol.js';
 import type { ImportFiles } from '../importers/core.js';
 import type { HippoStore, StoreGroups } from '../../base/ports/store-index.js';
 import type { OptionalGroup, StoreWith } from '../../base/ports/store.js';
@@ -33,6 +30,9 @@ import {
   type StoreSession,
 } from '../open-store.js';
 import { cliRuntime } from './cli-runtime.js';
+import { cliGlobalRoot } from './cli-global.js';
+import { hostOnRealPath, hostsByGlobal, type Host } from '../../host/host.js';
+import { currentMachine } from '../../infra/machine.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import {
   envClefSettings,
@@ -49,18 +49,23 @@ import {
   type CallerState,
 } from '../../api/callers.js';
 import { rootInfra } from '../../infra/ports.js';
-import { createHost } from '../../host/host.js';
 import { serverNearestAsk } from './server-nearest.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 import { DetachedSet } from '../../base/util/detached-set.js';
 
+const hostFor = hostsByGlobal();
+
+export function cliHost(): Host {
+  return hostFor(cliGlobalRoot());
+}
+
+export function cliMachine(): Machine {
+  return currentMachine(hostOnRealPath(cliGlobalRoot()));
+}
+
 /** The CLI process's config reader: the stdio MCP server lives as long as its host, so each call
  * parses an unchanged config.json once. */
 export const cliConfig: ConfigReader = configReader(envRuntimeSettings);
-
-/** The CLI process's Host: one command, or one stdio MCP loop, walks each folder and reads each
- * shared flag once. */
-const cliHost = createHost();
 
 /** The CLI process's outside services: one reranker registry for every command and stdio MCP
  * call it runs. */
@@ -83,6 +88,7 @@ function cliStoreOptions(session: StoreSession | undefined): StoreOptions {
     ...evalStoreRules(envLossAversionRatio()),
     runtime: session?.runtime ?? cliRuntime(),
     session,
+    globalRoot: cliGlobalRoot(),
   };
 }
 
@@ -133,7 +139,8 @@ export function cliImportBatch(hippoRoot: string): <T>(run: (files: ImportFiles)
 /** Creates the global store, or finishes one that was partly made: what a first share needs of
  * it. */
 export function cliInitGlobal(): void {
-  defaultImportFiles(hippoHomeDir()).ensure();
+  const globalRoot = cliGlobalRoot();
+  defaultImportFiles(globalRoot, { globalRoot }).ensure();
 }
 
 async function asCommand<T>(session: StoreSession, run: () => T | Promise<T>): Promise<T> {
@@ -203,7 +210,7 @@ function cliReach(
       hippoRoot,
       store,
       openGlobal: (root) => cliStore(root, session),
-      host: cliHost,
+      host: cliHost(),
     }),
     cliConfig,
     embedderFor,
@@ -247,14 +254,19 @@ export function cliSecondStore(root: string): GlobalInReach {
 export function cliLedgerReach(hippoRoot: string): LedgerReach {
   return ledgerReachOf({
     reach: cliReach(hippoRoot, cliStore(hippoRoot), cliInfra().embedderFor),
+    config: cliConfig(hippoRoot),
   });
 }
 
 /** `root`'s auto-sleep on a session of its own: the sleep outlives the frame whose write started
  * it. */
 function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
-  return () =>
-    runStoreRequest(
+  return async () => {
+    const [{ autoSleepConsolidate }, { sleepWasRefused }] = await Promise.all([
+      import('../../api/sleep/auto-sleep.js'),
+      import('../../api/sleep/one-sleep.js'),
+    ]);
+    const outcome = await runStoreRequest(
       (session) =>
         autoSleepConsolidate({
           store: cliStore(root, session),
@@ -264,20 +276,21 @@ function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
         }),
       'cli',
       cliRuntime(),
-    ).then((outcome) => (sleepWasRefused(outcome) ? outcome : undefined));
+    );
+    return sleepWasRefused(outcome) ? outcome : undefined;
+  };
 }
 
-/** Stdio is the operator's own process: host admin, the folder's hippo.db, and an auto-sleep
- * that runs in process. One host per stdio loop, so its callers live as long as the loop, which
- * runs as one command on that command's runtime. */
+function mcpToolsOnce(): () => Promise<McpTools<CliStore>> {
+  let table: Promise<McpTools<CliStore>> | undefined;
+  return () => (table ??= import('../mcp/request.js').then((mod) => mod.allMcpTools()));
+}
+
 export function cliStdioHost(): McpHost<CliStore> {
   const hostTenantId = envTenant();
   const shared = createCallerState();
-  const tools = allMcpTools();
-  // The command's runtime under `hippo mcp`; a host built outside a command keeps its own.
+  const loadTools = mcpToolsOnce();
   const detached = cliRuntime() ?? new DetachedSet();
-  // The rings span the loop; each folder keeps an auto-sleep and its latch, as a write's context
-  // names no folder, and each frame counts on its own store.
   const byRoot = new Map<string, Pick<AutoSleepHost, 'run' | 'latch'>>();
   const callersOn = (root: string, store: StoreWith<'reports'>): CallerState => {
     let sleeps = byRoot.get(root);
@@ -288,10 +301,11 @@ export function cliStdioHost(): McpHost<CliStore> {
     return { ...shared, autoSleep: { ...sleeps, hostTenantId, newSince: newRowsOn(store) } };
   };
   const contextIn =
-    (session: StoreSession, signal: AbortSignal) =>
-    (hippoRoot: string, tenantId: string): McpContext<CliStore> => {
+    (session: StoreSession, signal: AbortSignal, tools: McpTools<CliStore>) =>
+    (hippoRoot: string, tenantId: string, cwd?: string): McpContext<CliStore> => {
       const store = cliStore(hippoRoot, session);
-      const infra = cliInfra();
+      const own = cliInfra();
+      const infra = cwd === undefined ? own : { ...own, machine: { ...own.machine, cwd } };
       return {
         hippoRoot,
         tenantId,
@@ -310,11 +324,15 @@ export function cliStdioHost(): McpHost<CliStore> {
         detached,
       };
     };
-  // Frames interleave, so each takes a session of its own and hands it to every store its context
-  // builds.
   return {
-    runFrame: (signal, run) =>
-      runStoreRequest((session) => run(contextIn(session, signal)), 'cli', cliRuntime()),
+    runFrame: async (signal, run) => {
+      const frameTools = await loadTools();
+      return runStoreRequest(
+        (session) => run(contextIn(session, signal, frameTools)),
+        'cli',
+        cliRuntime(),
+      );
+    },
     settle: (withinMs) => detached.settle(withinMs),
   };
 }

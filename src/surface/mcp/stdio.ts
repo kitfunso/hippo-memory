@@ -1,5 +1,3 @@
-// Stdio transport: newline-delimited JSON-RPC frames in on stdin, replies out on stdout.
-
 import { exitAfterFlush, installCrashHandlers } from '../../base/util/crash-handlers.js';
 import { envRequestDeadlineMs, envTenant } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -21,14 +19,25 @@ import {
 } from './protocol.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { handleMcpRequest } from './request.js';
+import {
+  NO_ROOTS_CHOICE,
+  StdioRoots,
+  isResponseFrame,
+  severalProjectsText,
+  type RootsListRequest,
+} from './stdio-roots.js';
 import type { RequiredStore } from '../../base/ports/store.js';
-import { errorReply, INVALID_REQUEST, PARSE_ERROR, REQUEST_TIMEOUT } from './json-rpc.js';
+import {
+  errorReply,
+  INVALID_REQUEST,
+  PARSE_ERROR,
+  REQUEST_TIMEOUT,
+  resultReply,
+} from './json-rpc.js';
 import { type JsonValue, isJsonNumber, isJsonString, isJsonObject } from '../../base/util/json.js';
 import { randomUUID } from 'node:crypto';
 
-// MCP stdio transport spec: messages are newline-delimited JSON-RPC, no embedded newlines.
-// https://modelcontextprotocol.io/specification/.../basic/transports#stdio
-function send(msg: McpResponse): void {
+function send(msg: McpResponse | RootsListRequest): void {
   process.stdout.write(JSON.stringify(msg) + '\n');
 }
 
@@ -218,16 +227,23 @@ async function createGlobalStoreOnFirstRun<S extends RequiredStore>(
   return root;
 }
 
-/** Runs one frame on the host's stores; only a tool call builds a context, so tools/list never
- * creates a store. */
-function handleFrame<S extends RequiredStore>(
+async function handleFrame<S extends RequiredStore>(
   req: McpRequest,
   host: McpHost<S>,
   signal: AbortSignal,
+  roots: StdioRoots,
 ): Promise<McpResponse | null> {
+  const choice = req.method === 'tools/call' ? await roots.choose() : NO_ROOTS_CHOICE;
+  if (choice.kind === 'many') {
+    const text = severalProjectsText(choice.projects);
+    return resultReply(req.id, { content: [{ type: 'text', text }], isError: true });
+  }
   return host.runFrame(signal, async (contextFor) => {
     if (req.method !== 'tools/call') return handleMcpRequest(req, undefined);
     const tenantId = envTenant();
+    if (choice.kind === 'one') {
+      return handleMcpRequest(req, contextFor(choice.storeDir, tenantId, choice.cwd));
+    }
     const root = findHippoRoot() ?? (await createGlobalStoreOnFirstRun(contextFor, tenantId));
     return handleMcpRequest(req, contextFor(root, tenantId));
   });
@@ -237,6 +253,7 @@ function dispatch<S extends RequiredStore>(
   body: string,
   abort: AbortController,
   host: McpHost<S>,
+  roots: StdioRoots,
 ): void {
   let parsed: JsonValue;
   try {
@@ -246,20 +263,24 @@ function dispatch<S extends RequiredStore>(
     send(errorReply(null, PARSE_ERROR, 'Parse error'));
     return;
   }
+  if (isResponseFrame(parsed)) {
+    roots.noteResponse(parsed);
+    return;
+  }
   if (!isRoutableRequest(parsed)) {
     answerUnroutable(parsed);
     return;
   }
   const req = parsed;
+  roots.noteRequest(req);
   if (req.method.startsWith('notifications/')) {
-    dispatchNotification(req, abort, host);
+    dispatchNotification(req, abort, host, roots);
     return;
   }
-  // A frame with no id is a notification under any method name, and JSON-RPC forbids answering one.
   const timedOut = watchDeadline(req, isJsonString(req.id) || isJsonNumber(req.id), abort);
   track(
     req.method,
-    handleFrame(req, host, abort.signal)
+    handleFrame(req, host, abort.signal, roots)
       .then((resp) => {
         if (!timedOut() && resp) send(resp);
       })
@@ -280,11 +301,12 @@ function dispatchNotification<S extends RequiredStore>(
   req: McpRequest,
   abort: AbortController,
   host: McpHost<S>,
+  roots: StdioRoots,
 ): void {
   const stopWatching = watchDeadline(req, false, abort);
   track(
     req.method,
-    handleFrame(req, host, abort.signal)
+    handleFrame(req, host, abort.signal, roots)
       .then(() => {})
       .catch((err) => {
         log.error(`mcp notification ${req.method} failed: ${errorMessage(err)}`, errorFields(err));
@@ -293,18 +315,13 @@ function dispatchNotification<S extends RequiredStore>(
   );
 }
 
-/** Wires stdin/stdout to the dispatcher; idempotent. Only the entrypoint (cli.ts `hippo mcp`, or
- * this file run directly) should call it, so the HTTP daemon (which imports `handleMcpRequest`)
- * does not steal stdin or exit when its parent closes a pipe. The caller picks the host, so
- * src/surface/mcp names no store adapter and no scope plumbing. */
 export function startStdioLoop<S extends RequiredStore>(host: McpHost<S>): void {
+  const roots = new StdioRoots(send);
   process.stdin.on(
     'data',
     frameReader((body) => {
-      // One id per frame, so the error reply and every line logged for the call name the same
-      // request.
       const abort = new AbortController();
-      runWithRequestId(randomUUID(), () => dispatch(body, abort, host));
+      runWithRequestId(randomUUID(), () => dispatch(body, abort, host, roots));
     }),
   );
 
@@ -316,8 +333,6 @@ export function startStdioLoop<S extends RequiredStore>(host: McpHost<S>): void 
   });
 
   exitOnStreamError();
-  // A crash waits for the calls in flight as stdin's end does, so a client is not left without its
-  // reply.
   installCrashHandlers('mcp', {
     run: () => drainInFlight(host),
     boundMs: STDIN_END_DRAIN_MS + CRASH_DRAIN_SLACK_MS,

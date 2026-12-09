@@ -14,7 +14,8 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { assemble } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { loadSessionRawMemories, writeEntry } from '../_helpers/root-forms.js';
+import { loadSessionRawMemories, writeEntriesTogether, writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
@@ -49,6 +50,37 @@ describe('loadSessionRawMemories row cap', () => {
     }
     expect(loadSessionRawMemories(root, 'sess-x', 'default').length).toBe(12);
   });
+
+  it('assemble loads at most rowCap session rows and says truncated whenever rows were left out', async () => {
+    let run = 0;
+    await forAll(111, 8, both(int(0, 7), int(1, 6)), async ([rows, rowCap]) => {
+      const session = `sess-cap-${run++}`;
+      for (let i = 0; i < rows; i++) {
+        const e = makeRaw(`capped session row ${i}`, session);
+        e.created = `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`;
+        writeEntry(root, e);
+      }
+      const r = await assemble(ctxFor(root), session, { rowCap, budget: 1_000_000, summarizeOlder: false });
+      const flagRight = rows > rowCap ? r.truncated : rows < rowCap ? !r.truncated : true;
+      const capped = r.items.length === Math.min(rows, rowCap) && r.totalRaw === rows && flagRight;
+      expect(capped ? 'capped at rowCap' : 'loaded past rowCap').toBe('capped at rowCap');
+    });
+  });
+
+  it('assemble says truncated exactly when the session holds more rows than rowCap', async () => {
+    let run = 0;
+    await forAll(215, 12, both(int(0, 7), int(1, 7)), async ([rows, rowCap]) => {
+      const session = `sess-flag-${run++}`;
+      for (let i = 0; i < rows; i++) {
+        const e = makeRaw(`flagged session row ${i}`, session);
+        e.created = `2026-03-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`;
+        writeEntry(root, e);
+      }
+      const r = await assemble(ctxFor(root), session, { rowCap, budget: 1_000_000, summarizeOlder: false });
+      const ok = r.truncated === rows > rowCap && r.totalRaw === rows;
+      expect(ok ? 'flag matches the cut' : 'flag differs from the cut').toBe('flag matches the cut');
+    });
+  });
 });
 
 describe('totalRaw is post-scope', () => {
@@ -57,6 +89,58 @@ describe('totalRaw is post-scope', () => {
     root = makeRoot('v161-total');
   });
   afterEach(() => removeDir(root));
+
+  it('totalRaw counts exactly the session rows the caller may see, whatever the row cap and scopes', async () => {
+    const scopes = [null, 'slack:public:CGEN', 'slack:private:CSEC', 'github:private:owner/repo'] as const;
+    const asked = [undefined, 'slack:private:CSEC'] as const;
+    let session = 0;
+    await forAll(
+      109,
+      12,
+      both(arr(pick(scopes), 1, 8), both(int(1, 8), pick(asked))),
+      async ([rowScopes, [rowCap, scope]]) => {
+        const sessionId = `sess-cap-${session++}`;
+        const rows = rowScopes.map((s, i) => {
+          const e = makeRaw(`session row ${i}`, sessionId, { scope: s });
+          e.created = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+          return e;
+        });
+        writeEntriesTogether(root, rows);
+        const visible = rowScopes.filter((s) => (scope ? s === scope : s === null || !s.includes(':private:'))).length;
+        const r = await assemble(ctxFor(root), sessionId, { rowCap, scope, budget: 100_000 });
+        expect(r.totalRaw === visible ? 'visible rows counted' : 'counted rows the caller cannot see').toBe(
+          'visible rows counted',
+        );
+      },
+    );
+  });
+
+  it('assemble keeps the newest rowCap rows the caller may see, whatever hidden rows sit among them', async () => {
+    const scopes = [null, 'slack:public:CGEN', 'slack:private:CSEC', 'github:private:owner/repo'] as const;
+    const asked = [undefined, 'slack:private:CSEC'] as const;
+    let session = 0;
+    await forAll(
+      145,
+      12,
+      both(arr(pick(scopes), 1, 8), both(int(1, 8), pick(asked))),
+      async ([rowScopes, [rowCap, scope]]) => {
+        const sessionId = `sess-keep-${session++}`;
+        const rows = rowScopes.map((s, i) => {
+          const e = makeRaw(`kept row ${i}`, sessionId, { scope: s });
+          e.created = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+          return e;
+        });
+        writeEntriesTogether(root, rows);
+        const seen = rows.filter((e) => (scope ? e.scope === scope : !e.scope || !e.scope.includes(':private:')));
+        const want = seen.slice(-rowCap).map((e) => e.id);
+        const r = await assemble(ctxFor(root), sessionId, { rowCap, scope, budget: 100_000, summarizeOlder: false });
+        const got = r.items.map((it) => it.id);
+        expect(got.join() === want.join() ? 'newest visible rows kept' : 'hidden rows took cap slots').toBe(
+          'newest visible rows kept',
+        );
+      },
+    );
+  });
 
   it('all-private session: totalRaw=0, items=[], no false positive', async () => {
     for (let i = 0; i < 4; i++) {

@@ -1,7 +1,6 @@
 // The per-prompt hook's block and ledger rows, rendered here for `hippo context` and for
 // promptHookContext (a remote hook route's call). promptHookContext copies the CLI's contextGet
-// flags (surface/cli/context.ts) bar `continuity` and `ownHandoffOnly`, both opt-in here. Parity:
-// tests/store/prompt-hook-context.process.test.ts.
+// flags (surface/cli/context.ts) bar `continuity` and `ownHandoffOnly`, both opt-in here.
 import type { Context } from './types.js';
 import type {
   ContextOptions,
@@ -31,11 +30,15 @@ import { isJsonString, type JsonValue } from '../base/util/json.js';
 import {
   bookLedgerTurn,
   bookLedgerTurnPerRow,
+  flushDeliveryRecorder,
   ledgerLastSent,
   ledgerReachOf,
+  startDeliveryRecorder,
   takeDelivery,
   type LedgerReach,
 } from './ledger-db.js';
+import { errorFields, errorMessage, log } from '../base/util/log.js';
+import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import type { PilotArm } from '../base/session/pilot-arm.js';
@@ -46,16 +49,15 @@ import {
 } from '../base/scope/project-identity.js';
 import { shouldSkipUnchanged } from '../base/session/skip-unchanged.js';
 import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
+import type { LastSent } from '../base/session/skip-unchanged.js';
+import type { EarlyRead } from '../base/util/early-read.js';
 import { hookPayloadString, isSubagentPayload } from '../base/util/hook-payload.js';
 import { blockHash, estimateTokens } from '../base/util/token-text.js';
 import { DEFAULT_CONTEXT_BUDGET } from './context/context.js';
 
-/** What one render needs once api.contextGet has answered. */
 export interface ContextView {
   readonly config: HippoConfig;
   readonly tenantId: string;
-  /** The reader's project, with every name capture may have stamped its rows with; a user rule
-   * belongs to this project alone. */
   readonly project: ProjectRef;
   readonly ledgerSessionId: string | undefined;
   readonly payloadSessionId: string | undefined;
@@ -63,18 +65,13 @@ export interface ContextView {
   readonly framing: string;
   readonly rec: DeliveryRecorder | null;
   readonly result: ContextResult;
-  /** Where the ledger rows go; a shared store's reach has no global store, see
-   * promptHookContext. */
   readonly reach: LedgerReach;
-  /** The static block's hash the caller says it printed last. Undefined keeps the ledger-only skip rule; a string or
-   *  null also needs that hash to match, because the ledger counts blocks a caller that prints elsewhere may never have
-   *  shown. */
   readonly printedHash?: string | null;
-  /** The reply's JSON wrapper; absent means Claude Code's UserPromptSubmit. */
   readonly envelope?: HookEnvelope;
-  /** The instant each confidence label is read at, and the model a printed strength scores by. */
   readonly now: Date;
   readonly strength: StrengthModel;
+  readonly skipUnchanged?: boolean;
+  readonly hookLastSent?: EarlyRead<LastSent | null | undefined>;
 }
 
 /** `copilot-session-start` is the Copilot harness's top-level reply, `vscode-session-start` the
@@ -223,29 +220,79 @@ function renderBlocks(view: ContextView): RenderedBlocks {
 }
 
 async function renderAdditionalContext(view: ContextView): Promise<RenderedContext> {
-  const { rec } = view;
   const { userRules, staticItems, recallItems, staticBlock, recallBlock } = renderBlocks(view);
+  const staticCount = userRules.length + staticItems.length;
+  const recallCount = recallItems.length;
+  const sent = await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount });
+  if (!sent.text) return NOTHING_RENDERED;
+  return {
+    stdout: hookReply(view.envelope ?? 'user-prompt-submit', sent.text),
+    staticHash: sent.staticHash,
+  };
+}
+
+const PROJECT_MEMORY_HEADING = '## Project Memory';
+const RECALL_HEADING = '## Prompt-Relevant Memory';
+
+export async function claudeHookText(
+  view: ContextView,
+  recall: ContextResult | undefined,
+): Promise<string> {
+  const pins = renderBlocks(view);
+  const cut = pins.staticBlock.indexOf(PROJECT_MEMORY_HEADING);
+  const staticBlock = cut > 0 ? pins.staticBlock.slice(cut) : pins.staticBlock;
+  const staticCount = (cut > 0 ? 0 : pins.userRules.length) + pins.staticItems.length;
+  if (cut > 0 && pins.userRules.length > 0) view.rec?.unsent(pins.userRules.map((e) => e.id));
+  const recalled = recall && renderBlocks({ ...view, result: recall });
+  const recallCut = recalled ? recalled.recallBlock.indexOf(RECALL_HEADING) : -1;
+  const recallBlock =
+    recalled && recallCut >= 0 ? recalled.recallBlock.slice(recallCut).trim() : '';
+  const recallItems = recallBlock ? (recalled?.recallItems ?? []) : [];
+  if (recallItems.length > 0) view.rec?.recalled(recallItems);
+  const recallCount = recallItems.length;
+  return (await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount })).text;
+}
+
+interface HookBlocks {
+  readonly staticBlock: string;
+  readonly staticCount: number;
+  readonly recallBlock: string;
+  readonly recallCount: number;
+}
+
+interface DeliveredBlocks {
+  readonly text: string;
+  readonly staticHash: string | null;
+}
+
+const NOTHING_DELIVERED: DeliveredBlocks = Object.freeze({ text: '', staticHash: null });
+
+async function deliverBlocks(view: ContextView, blocks: HookBlocks): Promise<DeliveredBlocks> {
+  const { rec } = view;
+  const { staticBlock, staticCount, recallBlock, recallCount } = blocks;
   if (!staticBlock.trim() && !recallBlock.trim()) {
     rec?.delivered({ state: 'empty' });
-    return NOTHING_RENDERED;
+    return NOTHING_DELIVERED;
   }
 
   const surface: TokenSurface = view.pinnedOnly ? 'hook' : 'context';
-  const staticCount = userRules.length + staticItems.length;
   const sendStatic =
     staticBlock.trim().length > 0 &&
     !(await skipUnchangedStatic({ view, surface, staticBlock, recallBlock, staticCount }));
 
   const finalStatic = sendStatic ? staticBlock : '';
   const additionalContext =
-    finalStatic && recallBlock ? `${finalStatic}\n\n${recallBlock}` : finalStatic || recallBlock;
+    finalStatic && recallBlock
+      ? `${finalStatic}
+
+${recallBlock}`
+      : finalStatic || recallBlock;
   const staticReused = !sendStatic && staticBlock.trim().length > 0;
   if (!additionalContext.trim()) {
     rec?.delivered({ state: 'reused', staticHash: blockHash(staticBlock), staticReused });
-    return NOTHING_RENDERED;
+    return NOTHING_DELIVERED;
   }
 
-  const stdout = hookReply(view.envelope ?? 'user-prompt-submit', additionalContext);
   rec?.delivered({
     state: staticReused ? 'reused-recall-sent' : 'sent',
     staticHash: staticBlock.trim() ? blockHash(staticBlock) : null,
@@ -253,15 +300,13 @@ async function renderAdditionalContext(view: ContextView): Promise<RenderedConte
     emittedText: additionalContext,
     staticReused,
   });
-  if (finalStatic || recallBlock) {
-    await recordAdditionalContextRows(
-      view,
-      surface,
-      { text: finalStatic, items: staticCount },
-      { text: recallBlock, items: recallItems.length },
-    );
-  }
-  return { stdout, staticHash: finalStatic ? blockHash(finalStatic) : null };
+  await recordAdditionalContextRows(
+    view,
+    surface,
+    { text: finalStatic, items: staticCount },
+    { text: recallBlock, items: recallCount },
+  );
+  return { text: additionalContext, staticHash: finalStatic ? blockHash(finalStatic) : null };
 }
 
 interface SkipUnchangedStaticOptions {
@@ -272,8 +317,6 @@ interface SkipUnchangedStaticOptions {
   readonly staticCount: number;
 }
 
-/** True, after booking the skip row, when the hook may omit a static block this session already
- * holds. */
 async function skipUnchangedStatic({
   view,
   surface,
@@ -283,38 +326,42 @@ async function skipUnchangedStatic({
 }: SkipUnchangedStaticOptions): Promise<boolean> {
   const { payloadSessionId, rec } = view;
   if (!view.pinnedOnly || payloadSessionId === undefined) return false;
-  // Session start is the only injection Copilot gets, so a resumed session needs the whole block
-  // again.
+  if (view.skipUnchanged === false) return false;
   if (view.envelope === 'copilot-session-start' || view.envelope === 'vscode-session-start') {
     return false;
   }
   const injectCfg = view.config.pinnedInject;
   if (injectCfg.skipUnchanged === false) return false;
-  // Hashed on the static text alone so an unchanged pin set still skips while recall varies.
   const staticHash = blockHash(staticBlock);
-  // Before the ledger read, so a caller that did not print this block books no skip row.
   if (view.printedHash !== undefined && view.printedHash !== staticHash) return false;
-  const last = await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
-  if (!shouldSkipUnchanged(last, staticHash, injectCfg.refreshTurns)) return false;
-  // With no recall block this turn sends nothing more, so its delivery row says the static block
-  // was reused.
+  const early =
+    view.hookLastSent !== undefined && surface === 'hook'
+      ? await view.hookLastSent.take()
+      : undefined;
+  const last =
+    early !== undefined
+      ? early
+      : await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
+  if (!shouldSkipUnchanged(last ?? null, staticHash, injectCfg.refreshTurns)) return false;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
-  await bookLedgerTurn(
-    {
-      uses: [
-        {
-          tenantId: view.tenantId,
-          sessionId: payloadSessionId,
-          surface,
-          event: 'skip',
-          items: staticCount,
-          tokens: estimateTokens(staticBlock),
-          hash: staticHash,
-        },
-      ],
-      delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
-    },
-    view.reach,
+  await bestEffortBooking(() =>
+    bookLedgerTurn(
+      {
+        uses: [
+          {
+            tenantId: view.tenantId,
+            sessionId: payloadSessionId,
+            surface,
+            event: 'skip',
+            items: staticCount,
+            tokens: estimateTokens(staticBlock),
+            hash: staticHash,
+          },
+        ],
+        delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
+      },
+      view.reach,
+    ),
   );
   return true;
 }
@@ -341,15 +388,17 @@ async function recordAdditionalContextRows(
     tokens: estimateTokens(part.text),
     hash: blockHash(part.text),
   });
-  await bookLedgerTurnPerRow(
-    {
-      uses: [
-        ...(staticPart.text ? [row(staticPart, surface)] : []),
-        ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
-      ],
-      delivery: takeDelivery(view.rec),
-    },
-    view.reach,
+  await bestEffortBooking(() =>
+    bookLedgerTurnPerRow(
+      {
+        uses: [
+          ...(staticPart.text ? [row(staticPart, surface)] : []),
+          ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
+        ],
+        delivery: takeDelivery(view.rec),
+      },
+      view.reach,
+    ),
   );
 }
 
@@ -416,46 +465,98 @@ function assertPromptHookRequest(req: PromptHookRequest): void {
  * for this session, read on `ctx`'s store for its project. Omits an unchanged static block only
  * when `printedHash` matches; `arm` is the ledger arm (`hippo` or `holdout`, null at rate 0); a
  * holdout gets empty stdout. `staticHash` is the hash to echo back (null with no static block, a
- * sub-agent or a holdout). Scope detection and delivery-ledger events are CLI-only. Throws
+ * sub-agent or a holdout). Scope detection is CLI-only; the delivery-ledger row is booked as the
+ * CLI hook books its own, never for a sub-agent, and on a shared store only in that store. Throws
  * BadRequestError past the input caps, and on a shared store for a project assertCallerProject
  * refuses, before any arm is booked. */
 export async function buildPromptHookContext(
   ctx: Context,
   req: PromptHookRequest,
   opts: PromptHookOptions = {},
-): Promise<{ arm: PilotArm | null; stdout: string; staticHash: string | null }> {
+): Promise<PromptHookReply> {
   assertPromptHookRequest(req);
-  const { sessionId, payload } = req;
-  const { sharedStore } = opts;
-  if (sharedStore || sharedStoreOf(ctx)) assertCallerProject(req.project);
-  // The test the local hook runs on its stdin, so a sub-agent books no arm and no session rows here
-  // either.
-  const subagent = payload !== undefined && isSubagentPayload(JSON.stringify(payload));
-  const ledgerSessionId = subagent ? undefined : sessionId;
-  const reach = ledgerReachOf(ctx, sharedStore);
+  if (opts.sharedStore || sharedStoreOf(ctx)) assertCallerProject(req.project);
+  const subagent = req.payload !== undefined && isSubagentPayload(JSON.stringify(req.payload));
+  const rec = subagent ? null : await forwardedRecorder(ctx, req, opts.sharedStore);
+  const reply = await promptHookReply(ctx, req, opts, { subagent, rec });
+  await flushForwardedDelivery(rec);
+  return reply;
+}
+
+interface PromptHookReply {
+  arm: PilotArm | null;
+  stdout: string;
+  staticHash: string | null;
+}
+
+async function forwardedRecorder(
+  ctx: Context,
+  { sessionId, payload }: PromptHookRequest,
+  shared: true | undefined,
+): Promise<DeliveryRecorder | null> {
+  const stdinText = JSON.stringify({ ...payload, session_id: sessionId });
+  return startDeliveryRecorder(ctx, {
+    stdinText,
+    runtime: 'claude-code',
+    eventType: 'prompt-submit',
+    envSessionId: sessionId,
+    shared,
+  });
+}
+
+async function flushForwardedDelivery(rec: DeliveryRecorder | null): Promise<void> {
+  await bestEffortBooking(() => flushDeliveryRecorder(rec));
+}
+
+async function bestEffortBooking(book: () => Promise<void>): Promise<void> {
+  try {
+    await book();
+  } catch (error) {
+    rethrowIfRequestExpired(error);
+    log.warn(`delivery ledger write failed: ${errorMessage(error)}`, errorFields(error));
+  }
+}
+
+interface ReplyParts {
+  readonly subagent: boolean;
+  readonly rec: DeliveryRecorder | null;
+}
+
+async function promptHookReply(
+  ctx: Context,
+  req: PromptHookRequest,
+  opts: PromptHookOptions,
+  { subagent, rec }: ReplyParts,
+): Promise<PromptHookReply> {
+  const ledgerSessionId = subagent ? undefined : req.sessionId;
+  const reach = ledgerReachOf(ctx, opts.sharedStore);
   const armOpts = { reach, ownTenantOnly: true };
-  const arm = await sessionPilotArm(ctx.tenantId, sessionId, !subagent, armOpts);
-  if (arm === 'holdout') return { arm, ...NOTHING_RENDERED };
+  const arm = await sessionPilotArm(ctx.tenantId, req.sessionId, !subagent, armOpts);
+  if (arm === 'holdout') {
+    rec?.disabled();
+    return { arm, ...NOTHING_RENDERED };
+  }
   const now = ctx.infra.clock();
-  const result = await assembleContext(ctx, hookContextOptions(req, now, opts));
-  const rendered = hasContextData(result)
-    ? await renderAdditionalContext({
-        config: ctx.config,
-        tenantId: ctx.tenantId,
-        project: req.project,
-        ledgerSessionId,
-        payloadSessionId: ledgerSessionId,
-        pinnedOnly: true,
-        framing: HOOK_FRAMING,
-        rec: null,
-        result,
-        reach,
-        printedHash: req.printedHash ?? null,
-        now,
-        strength: strengthOf(ctx),
-      })
-    : NOTHING_RENDERED;
-  // A sub-agent's output is not the session's, so its caller must not record it as printed.
+  const result = await assembleContext(ctx, hookContextOptions(req, now, opts, rec));
+  if (!hasContextData(result)) {
+    rec?.delivered({ state: 'empty' });
+    return { arm, ...NOTHING_RENDERED };
+  }
+  const rendered = await renderAdditionalContext({
+    config: ctx.config,
+    tenantId: ctx.tenantId,
+    project: req.project,
+    ledgerSessionId,
+    payloadSessionId: ledgerSessionId,
+    pinnedOnly: true,
+    framing: HOOK_FRAMING,
+    rec,
+    result,
+    reach,
+    printedHash: req.printedHash ?? null,
+    now,
+    strength: strengthOf(ctx),
+  });
   return { arm, stdout: rendered.stdout, staticHash: subagent ? null : rendered.staticHash };
 }
 
@@ -463,6 +564,7 @@ function hookContextOptions(
   req: PromptHookRequest,
   now: Date,
   { sharedStore, continuity, ownHandoffOnly }: PromptHookOptions,
+  rec: DeliveryRecorder | null,
 ): ContextOptions {
   const prompt = req.payload?.prompt;
   return {
@@ -477,5 +579,6 @@ function hookContextOptions(
     sharedStore,
     continuity: continuity ?? 'full',
     ownHandoffOnly,
+    deliveryObserver: rec ?? undefined,
   };
 }

@@ -49,7 +49,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   removeDir(root);
 });
 
@@ -84,6 +83,7 @@ const VALUE_LESS: readonly Row[] = [
     () => handleTrace(c(['record'], { task: 't', steps: STEPS, outcome: 'success', source: true })),
   ],
   ['remember', 'scope', () => handleRemember(c(['the deploy runs at noon'], { scope: true }))],
+  ['remember', 'lead-in', () => handleRemember(c(['the deploy runs at noon'], { 'lead-in': true }))],
   ['export', 'format', () => handleExport(c([], { format: true }))],
   ['import', 'file', () => handleImport(c([], { file: true }))],
   ['import', 'chatgpt', () => handleImport(c([], { chatgpt: true }))],
@@ -110,19 +110,6 @@ describe('a text flag with no value', () => {
 });
 
 describe('a text flag with a value', () => {
-  it('snapshot save keeps the task, summary and next step it was given', async () => {
-    const result = await runInProcess(() =>
-      handleSnapshot(c(['save'], { task: 'ship', summary: 'half done', 'next-step': 'merge', source: 'test' })),
-    );
-    expect(result.status).toBe(0);
-    expect(await sessionsOf(root).loadSnapshot('default', {}, null)).toMatchObject({
-      task: 'ship',
-      summary: 'half done',
-      nextStep: 'merge',
-      source: 'test',
-    });
-  });
-
   it('session log and handoff create store the text they were given', async () => {
     const log = await runInProcess(() =>
       handleSession(c(['log'], { id: 's1', content: 'tried the fix', type: 'attempt' })),

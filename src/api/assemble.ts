@@ -1,6 +1,7 @@
 // Session context assembly under a token budget.
 
 import { estimateTokens } from '../base/util/token-text.js';
+import { leadInField, shownText } from '../base/memory/lead-in.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { assertScopeRequestAllowed, personalScopeOf } from '../base/scope/recall-scope.js';
 import { projectNames } from '../base/scope/project-identity.js';
@@ -8,11 +9,12 @@ import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
 import type { Context, ContextWith } from './types.js';
 import type { SessionRawCount, SessionRawKey } from '../base/ports/store/context-reads.js';
+import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../base/util/limits.js';
 
-export const DEFAULT_FRESH_TAIL_COUNT = 10;
+export { DEFAULT_FRESH_TAIL_COUNT };
 const DEFAULT_ROW_CAP = 5000;
 
-export const DEFAULT_ASSEMBLE_BUDGET = 4000;
+export { DEFAULT_ASSEMBLE_BUDGET };
 
 export interface AssembleOptions {
   /** Token budget. Default DEFAULT_ASSEMBLE_BUDGET. */
@@ -41,6 +43,8 @@ export interface AssembleCost {
 export interface AssembledContextItem {
   id: string;
   content: string;
+  /** The conversation text that led into the memory; absent when unset. */
+  leadIn?: string;
   /** ISO timestamp of the source row's `created` field (or `earliest_at` for substituted
    * summaries). */
   createdAt: string;
@@ -106,7 +110,7 @@ export async function assemble(
   const cmpIso = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   olderItems.sort((a, b) => cmpIso(a.createdAt, b.createdAt));
   tailItems.sort((a, b) => cmpIso(a.createdAt, b.createdAt));
-  const itemCost = opts.cost?.item ?? ((it: AssembledContextItem) => estimateTokens(it.content));
+  const itemCost = opts.cost?.item ?? ((it: AssembledContextItem) => estimateTokens(shownText(it)));
   const room = budget - (opts.cost?.fixed(Math.max(budget, totalRaw)) ?? 0);
   const { items, tokens, evicted } = await fitToBudget(
     ctx,
@@ -190,10 +194,11 @@ async function loadScopedKeys(
     origins: opts.project ? projectNames(opts.project) : undefined,
   };
   const scoped = await dag.sessionRawKeys({ ...query, limit: rowCap });
-  const truncated = rowCap > 0 && scoped.length === rowCap;
+  const atCap = rowCap > 0 && scoped.length === rowCap;
   // The scope rule runs in SQL, so a no-scope caller cannot infer private rows by comparing
   // totalRaw to items.length.
-  const totalRaw = truncated ? await dag.sessionRawCount(query) : scoped.length;
+  const totalRaw = atCap ? await dag.sessionRawCount(query) : scoped.length;
+  const truncated = totalRaw > scoped.length;
   return { scoped, totalRaw, truncated, query };
 }
 
@@ -201,6 +206,7 @@ function rawItem(r: MemoryEntry): AssembledContextItem {
   return {
     id: r.id,
     content: r.content,
+    ...leadInField(r),
     createdAt: r.created,
     strength: r.strength,
   };
@@ -210,6 +216,7 @@ function freshTailItem(r: MemoryEntry): AssembledContextItem {
   return {
     id: r.id,
     content: r.content,
+    ...leadInField(r),
     createdAt: r.created,
     isFreshTail: true,
     strength: r.strength,

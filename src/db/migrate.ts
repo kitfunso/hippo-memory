@@ -1,4 +1,5 @@
 import { PACKAGE_VERSION, compareSemver } from '../base/util/version.js';
+import { FINDABLE_TEXT_SQL } from '../base/memory/lead-in.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { importLegacyEmbeddingIndex } from './vector-store.js';
 import type { DatabaseSyncLike } from './sqlite.js';
@@ -24,7 +25,8 @@ import {
   rebuildTrigramIndex,
 } from './fts-index.js';
 import { REQUIRED_SCHEMA_OBJECTS } from './required-objects.js';
-import { CURRENT_SCHEMA_VERSION, MIGRATIONS } from './migrations/index.js';
+import { CURRENT_SCHEMA_VERSION, migrationChain } from './migrations/current.js';
+import type { Migration, MigrationContext } from './migrations/types.js';
 import { placeholders } from './sql.js';
 import { cachedStatement } from './statement-cache.js';
 import { IncompatibleBinaryError } from '../base/errors/store-open.js';
@@ -113,7 +115,7 @@ export interface OpenFacts {
 
 /** The probe's facts when the store is current and whole, so the open can skip every DDL
  * statement; else null. Runs the binary check either way. */
-function currentStoreFacts(db: DatabaseSyncLike): OpenFacts | null {
+export function currentStoreFacts(db: DatabaseSyncLike): OpenFacts | null {
   let probe: SchemaProbe | undefined;
   try {
     probe = db.prepare(SCHEMA_PROBE_SQL).get() as SchemaProbe | undefined;
@@ -176,18 +178,18 @@ export function settledStoreFacts(db: DatabaseSyncLike): OpenFacts | null {
  * already, null after any repair. */
 export function runMigrations(
   db: DatabaseSyncLike,
-  hippoRoot?: string,
+  at?: MigrationContext,
   busyWaitMs?: number,
 ): OpenFacts | null {
   const facts = currentStoreFacts(db);
-  if (!facts) migrateAndHeal(db, hippoRoot, busyWaitMs);
-  if (hippoRoot) importLegacyVectors(db, hippoRoot);
+  if (!facts) migrateAndHeal(db, at, busyWaitMs);
+  if (at?.hippoRoot) importLegacyVectors(db, at.hippoRoot);
   return facts;
 }
 
 function migrateAndHeal(
   db: DatabaseSyncLike,
-  hippoRoot: string | undefined,
+  at: MigrationContext | undefined,
   busyWaitMs: number | undefined,
 ): void {
   ensureMetaTable(db);
@@ -202,9 +204,9 @@ function migrateAndHeal(
   if (currentVersion > 0 && missingHealedTables(db).size > 0) {
     withWriteScope(db, 'heal_tables', () => ensureContinuityTables(db), { busyWaitMs });
   }
-  for (const migration of MIGRATIONS) {
+  for (const migration of migrationChain()) {
     if (migration.version <= currentVersion) continue;
-    currentVersion = applyMigration(db, migration, hippoRoot, busyWaitMs);
+    currentVersion = applyMigration(db, migration, at, busyWaitMs);
   }
   healUserVersion(db, currentVersion, busyWaitMs);
 
@@ -216,8 +218,8 @@ function migrateAndHeal(
 /** Applies one migration under the write lock and returns the version the store is now at. */
 function applyMigration(
   db: DatabaseSyncLike,
-  migration: (typeof MIGRATIONS)[number],
-  hippoRoot: string | undefined,
+  migration: Migration,
+  at: MigrationContext | undefined,
   busyWaitMs: number | undefined,
 ): number {
   return withWriteScope(
@@ -230,7 +232,7 @@ function applyMigration(
       // waited, and re-running one is not idempotent.
       const applied = getSchemaVersion(db);
       if (applied >= migration.version) return applied;
-      migration.up(db, { hippoRoot });
+      migration.up(db, at);
       setSchemaVersion(db, migration.version);
       return migration.version;
     },
@@ -363,7 +365,7 @@ export function repairFtsDrift(db: DatabaseSyncLike): boolean {
   // match nothing.
   db.exec(`
     INSERT INTO memories_fts(id, content, tags)
-    SELECT m.id, m.content, m.tags_json
+    SELECT m.id, ${FINDABLE_TEXT_SQL('m')}, m.tags_json
     FROM memories m
     WHERE m.id NOT IN (SELECT id FROM memories_fts WHERE id IS NOT NULL)
   `);

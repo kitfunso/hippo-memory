@@ -13,6 +13,10 @@ import type { JsonValue } from '../util/json.js';
 
 export type DecayBasis = 'clock' | 'session' | 'adaptive';
 
+// The two pinnedInject keys that are optional in the type, so a config built in code can omit them.
+export const DEFAULT_PROMPT_RECALL_SHARE = 0.25;
+export const DEFAULT_SESSION_RULES_BUDGET = 2000;
+
 export interface HippoConfig {
   defaultHalfLifeDays: number;
   defaultBudget: number;
@@ -90,6 +94,10 @@ export interface HippoConfig {
     promptRecallCandidates: number;
     /** Tags the hook block leaves out: a row carrying any is no pin, recent or recall candidate. Default []. */
     excludeTags?: string[];
+    /** Share of the block budget prompt recall keeps before pins spend it, 0 to 1. Default 0.25. */
+    promptRecallShare?: number;
+    /** Most tokens `hippo session-rules` prints at session start. Default 2000. */
+    sessionRulesBudget?: number;
   };
   /** Memory scope isolation (default true): ambient context (`hippo context`, the hook,
    * /v1/context, MCP hippo_context) excludes OTHER projects' memories; explicit recall is
@@ -163,9 +171,12 @@ export interface HippoConfig {
     maxVectors: number;
   };
   /** Session capture. `followUpRules: 'model'` sends the person's scrubbed turns after the first to
-   * Anthropic (ANTHROPIC_API_KEY), which picks the sentences that state a lasting rule. Default 'off'. */
+   * the model llmFromEnv picks (HIPPO_LLM_BASE_URL, else ANTHROPIC_API_KEY), which picks the
+   * sentences that state a lasting rule. Default 'off'. `userMessages` saves each message the person
+   * types as a raw row. Default true. */
   capture: {
     followUpRules: 'off' | 'model';
+    userMessages: boolean;
   };
   /** What the composition root read from the environment for this command or request;
    * config.json never sets it. */
@@ -194,6 +205,8 @@ export interface RuntimeSettings {
   /** HIPPO_LOSS_AVERSION_RATIO, which scales an error memory's strength; strength scoring
    * applies its floor. */
   readonly lossAversionRatio?: number;
+  /** HIPPO_READ_ONLY=1: the store refuses every write, so a read skips its own bookkeeping. */
+  readonly readOnly?: boolean;
   /** Where the CLEF rerankers send a request; without it they keep the native order. */
   readonly clef?: ClefSettings;
 }
@@ -273,6 +286,8 @@ export const DEFAULT_CONFIG: HippoConfig = {
     promptRecallMaxItems: 5,
     promptRecallCandidates: 100,
     excludeTags: [],
+    promptRecallShare: DEFAULT_PROMPT_RECALL_SHARE,
+    sessionRulesBudget: DEFAULT_SESSION_RULES_BUDGET,
   },
   contextProjectIsolation: true,
   extraction: {
@@ -315,6 +330,7 @@ export const DEFAULT_CONFIG: HippoConfig = {
   },
   capture: {
     followUpRules: 'off',
+    userMessages: true,
   },
 };
 

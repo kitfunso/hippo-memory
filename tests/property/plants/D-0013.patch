@@ -1,0 +1,13 @@
+diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
+index 37b4f11b7..53e57ed42 100644
+--- a/src/base/scope/recall-scope.ts
++++ b/src/base/scope/recall-scope.ts
+@@ -260,7 +260,7 @@ export interface WrittenRow {
+ export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
+   if (!readerReaches(reader, row.scope)) return false;
+   if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
+-  return Boolean(reader.owner) && row.owner === reader.owner;
++  return true;
+ }
+ 
+ /** A row the reader reaches but may not act on is a 403 naming the key that can, since the caller

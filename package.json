@@ -1,7 +1,7 @@
 {
   "name": "hippo-memory",
-  "version": "3.5.1",
-  "description": "Make your agent's memory work like a brain. Hippo is long-term memory for coding agents.",
+  "version": "3.22.0",
+  "description": "One memory for every agent you'll ever use. Hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.",
   "mcpName": "io.github.kitfunso/hippo-memory",
   "type": "module",
   "main": "./dist/index.js",
@@ -32,11 +32,13 @@
     "dist-ui",
     "bin",
     "openclaw.plugin.json",
-    "extensions/openclaw-plugin"
+    "extensions/openclaw-plugin",
+    "extensions/hermes-memory-provider/hippo",
+    "!extensions/hermes-memory-provider/hippo/__pycache__"
   ],
   "scripts": {
     "baseline": "npm run build && npm test",
-    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.benchmarks.json && tsc -p tsconfig.extensions.json",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc -p tsconfig.extensions.json && rolldown -c rolldown.config.mjs && node scripts/checks/check-cli-start.mjs",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "check:dts": "node scripts/checks/check-dts-diff.mjs --check",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs && depcruise src --config .dependency-cruiser-cycles.cjs",
@@ -51,8 +53,11 @@
     "lint": "oxlint",
     "fmt": "oxfmt src tests scripts bin",
     "fmt:check": "oxfmt --check src tests scripts bin",
+    "invariants": "node scripts/invariants/index.mjs",
+    "replay": "node scripts/defects/replay.mjs",
     "sbom": "node scripts/sbom.mjs",
-    "audit:security": "npm audit --audit-level=moderate && npm --prefix ui audit --audit-level=moderate",
+    "size": "node scripts/size/count.mjs",
+    "audit:security": "node scripts/checks/check-audit.mjs",
     "smoke:pack": "node scripts/smoke-pack.mjs",
     "smoke:openclaw-install": "node scripts/smoke-openclaw-install.mjs",
     "build:ui": "cd ui && npm ci && npm run build",
@@ -81,12 +86,11 @@
     "coding-agent",
     "agents",
     "llm",
-    "rag",
     "retrieval",
-    "hybrid-search",
     "embeddings",
     "sqlite",
     "local-first",
+    "open-source",
     "cli",
     "context",
     "recall"
@@ -108,9 +112,11 @@
     "dependency-cruiser": "^18.7.0",
     "oxfmt": "0.75.0",
     "oxlint": "^1.78.0",
+    "rolldown": "1.2.15",
     "typescript": "^5.4.0",
     "vite": "^8.3.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "yaml": "^2.9.1"
   },
   "peerDependenciesMeta": {
     "@xenova/transformers": {

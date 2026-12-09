@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
+import { tempNameFor } from './temp-name.js';
 
 const RENAME_RETRY_MS = 1000;
 const WINDOWS_RENAME_REFUSALS = ['EPERM', 'EACCES', 'EBUSY'];
@@ -111,7 +112,7 @@ function replaceViaTemp(
   old: fs.Stats | undefined,
   opts: WriteOptions,
 ): void {
-  const tmp = `${target}.${process.pid}.tmp`;
+  const tmp = tempNameFor(target);
   try {
     writeFlushed(tmp, data, old, opts);
     renameOnto(tmp, target);
@@ -133,7 +134,13 @@ function writeInPlace(target: string, data: string | Uint8Array): void {
       errorCode(err) === 'EBUSY'
         ? 'is in use by another program, so hippo could not replace it; close that program and run the command again'
         : `could not be replaced (${errorCode(err) || err.message})`;
-    throw new Error(`${target} ${reason}`, { cause: err });
+    const wrapped: NodeJS.ErrnoException = new Error(`${target} ${reason}`, { cause: err });
+    const { code, errno, syscall }: NodeJS.ErrnoException = err;
+    // Callers sort file errors by `code`; a field the cause lacks stays off, as errorCode reads any `code` key.
+    if (code !== undefined) wrapped.code = code;
+    if (errno !== undefined) wrapped.errno = errno;
+    if (syscall !== undefined) wrapped.syscall = syscall;
+    throw wrapped;
   }
 }
 
@@ -146,6 +153,10 @@ export interface AtomicWriteOptions {
   /** False never writes in place: a refused rename throws, for a file other processes read while
    * it is replaced. */
   readonly inPlace?: boolean;
+  /** True replaces a read-only file by rename, for a file hippo made itself, which a restrictive
+   * umask can leave read-only; by default it is refused, as an in-place write would, so a file its
+   * owner protected stays. */
+  readonly replaceReadOnly?: boolean;
 }
 
 type WriteOptions = Required<Pick<AtomicWriteOptions, 'durable' | 'mode'>>;
@@ -165,7 +176,7 @@ export function writeFileAtomic(
   const old = fs.statSync(target, { throwIfNoEntry: false });
   if (old === undefined) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-  } else {
+  } else if (opts.replaceReadOnly !== true) {
     // A rename replaces a read-only file that the in-place write refused, and Windows would retry
     // that refusal for a second.
     fs.accessSync(target, fs.constants.W_OK);
@@ -194,7 +205,7 @@ export function writeFileAtomic(
 /** Restricts a new owner-only temp file while it is still empty, then fills it and renames it over
  * `file`, so the secret never lands under an inherited or old ACL, or in another hard link's inode. */
 export function writeSecretFile(file: string, data: string, restrict: (tmp: string) => void): void {
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = tempNameFor(file);
   fs.rmSync(tmp, { force: true });
   try {
     const fd = fs.openSync(tmp, 'wx', 0o600);

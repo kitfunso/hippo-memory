@@ -1,0 +1,20 @@
+diff --git a/src/store/sqlite/connectors/connector-writes.ts b/src/store/sqlite/connectors/connector-writes.ts
+index ed2c9081e..49cfe3abe 100644
+--- a/src/store/sqlite/connectors/connector-writes.ts
++++ b/src/store/sqlite/connectors/connector-writes.ts
+@@ -37,7 +37,6 @@ function writeWithCompanions(
+   writeInOwnTenant(db, entry, actor, (handle, writtenId) => {
+     const memoryId = parseMemoryId(writtenId);
+     if (claim) holdOrRefuse(handle, claim);
+-    if (event && !logEvent(handle, event, memoryId)) throw new EventAlreadyLogged();
+     if (quarantine) {
+       recordQuarantine(handle, {
+         tenantId: entry.tenantId,
+@@ -47,6 +46,7 @@ function writeWithCompanions(
+         actor,
+       });
+     }
++    if (event && !logEvent(handle, event, memoryId)) throw new EventAlreadyLogged();
+   });
+ }
+ 

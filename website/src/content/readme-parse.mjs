@@ -64,3 +64,32 @@ export function parseFaq(text) {
   if (!items.length || items.some((f) => !f.a)) throw new Error('README.md FAQ has no questions, or a question has no answer');
   return items;
 }
+
+export const HOST_ICON = {
+  'Claude Code': 'i-claude',
+  'Codex': 'i-codex',
+  'Cursor': 'i-cursor',
+  'GitHub Copilot': 'i-copilot',
+  'Gemini CLI': 'i-gemini',
+  'Pi': 'i-pi',
+  'OpenClaw': 'i-openclaw',
+  'OpenCode': 'i-opencode',
+  'Hermes Agent': 'i-host-h',
+  'Junie': 'i-host-j',
+  'Antigravity': 'i-host-a',
+  'Grok Build': 'i-host-g',
+  'Muse Code': 'i-host-m',
+  'Kiro': 'i-host-k',
+  'any MCP client': 'i-mcp',
+};
+
+/** @param {string} text README.md with \n line endings */
+export function parseWorksWith(text) {
+  const m = /^Works with:[ \t]+([^\n]*(?:\n {2,}[^\n]*)*)/m.exec(text);
+  if (!m) throw new Error('README.md has no "Works with:" line');
+  const names = m[1].split(',').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!names.length) throw new Error('README.md "Works with:" line lists no hosts');
+  const unknown = names.filter((n) => !(n in HOST_ICON));
+  if (unknown.length) throw new Error(`README.md "Works with:" names ${unknown.join(', ')} with no icon in HOST_ICON (readme-parse.mjs) and no symbol in the index.astro sprite`);
+  return names.map((name) => ({ name, icon: HOST_ICON[name] }));
+}

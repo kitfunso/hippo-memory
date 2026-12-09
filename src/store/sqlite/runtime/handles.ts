@@ -21,10 +21,11 @@ import { hostClock } from '../../../host/clock.js';
 import { bindHandleClock } from './handle-clock.js';
 import { createHost } from '../../../host/host.js';
 import { grantFor, type HandleOptions, type SqliteStoreOptions } from './grant.js';
+import { globalRootIn } from '../../../host/agent-homes.js';
 
 /** Creates the store, or finishes one partly made; `opts` is what the store that asks opens
  * with. */
-export function initStore(hippoRoot: string, opts: SqliteStoreOptions = {}): void {
+export function initStore(hippoRoot: string, opts: SqliteStoreOptions): void {
   const grant = grantFor(opts);
   reproveStoreSchema({ hippoRoot, runtime: grant.runtime });
   closeHippoDb(openStore(hippoRoot, { grant, busyWaitMs: opts.busyWaitMs }));
@@ -42,14 +43,16 @@ export function openStore(
   // A store worker's reader: its writer ran the steps below before this thread was sent a job, and
   // this connection cannot write them.
   if (session?.setupDoneFor === hippoRoot) return db;
-  const at = { hippoRoot, runtime: grant.runtime };
+  // A read-only store keeps its folder as it is: no mirror folder, due mirror or first-open row.
+  if (grant.runtime?.readOnly === true) return db;
+  const at = { hippoRoot, runtime: grant.runtime, globalRoot: grant.globalRoot };
   try {
     ensureMirrorDirectories(at);
     if (!reused) recoverDueMirrors(at, db, facts?.mirrorsDue);
     // Both steps act only on a store with no memory row. A cached request handle has no probe
     // facts, so it asks once for both; a store emptied on that handle is still set up again.
     if (facts?.hasMemories ?? holdsMemory(db)) return db;
-    const bootstrapped = bootstrapLegacyStore(db, hippoRoot);
+    const bootstrapped = bootstrapLegacyStore(db, hippoRoot, createHost(grant.globalRoot));
     if (bootstrapped) {
       syncMirrorFiles(at, db);
     }
@@ -100,28 +103,37 @@ export async function onHandleAsync<T>(
 
 /** The files of the store under `hippoRoot`, with a Host of their own: a store object keeps its
  * folder's walk. */
-export function storeFilesOf(hippoRoot: string, opts: HandleOptions = {}): StoreFiles {
+export function storeFilesOf(hippoRoot: string, opts: HandleOptions): StoreFiles {
+  globalRootIn('storeFilesOf', opts);
   const strength = withLossAversion(opts.strength ?? PRODUCTION_STRENGTH, opts.lossAversionRatio);
   const grant = grantFor(opts);
   return {
     hippoRoot,
     runtime: grant.runtime,
+    globalRoot: grant.globalRoot,
     opens: { grant, busyWaitMs: opts.busyWaitMs },
     strength,
     clock: hostClock(opts.fakeNowMs ?? null),
-    host: createHost(),
+    host: createHost(grant.globalRoot),
   };
 }
 
 /** The handles of the store under `hippoRoot`, which only the adapter's composition root builds. */
-export function handlesOf(hippoRoot: string, opts: HandleOptions = {}): Handles {
+export function handlesOf(hippoRoot: string, opts: HandleOptions): Handles {
   const files = storeFilesOf(hippoRoot, opts);
   const opener = (open: HandleOpener) => (root: string) => open(root, files.opens);
+  const sealed = files.runtime?.sealed === true ? files.runtime : undefined;
   return {
-    on: (fn, open = readWrite) =>
-      onHandle(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open)),
-    onAsync: (fn, open = readWrite) =>
-      onHandleAsync(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open)),
+    on: (fn, open = readWrite) => {
+      const read = () =>
+        onHandle(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open));
+      return sealed === undefined ? read() : sealed.steadyReadNow(read);
+    },
+    onAsync: (fn, open = readWrite) => {
+      const read = () =>
+        onHandleAsync(hippoRoot, (db) => fn(bindHandleClock(db, files.clock), files), opener(open));
+      return sealed === undefined ? read() : sealed.steadyRead(read);
+    },
     open: () => bindHandleClock(readWrite(hippoRoot, files.opens), files.clock),
     files,
   };

@@ -2,10 +2,10 @@
 // A blind Z0 author (stage 2 plan D3): one claude -p session with a fresh config, no hooks, no MCP and no hippo, logged through the request proxy.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { armEnv } from './arms.mjs';
 import { spawnTree } from './exec.mjs';
 import { startLogProxy, requestBodies } from './proxy.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 // What a blind author must never see; the hippo-repository author uses a narrower set, since hippo's name is its subject (D3).
 // z0 skips the regex class a-z0-9 and a base64 run after "+", which nearly every codebase holds.
@@ -13,7 +13,7 @@ const Z0 = '(?<![a-z0-9+])z0(?![0-9]|-[0-9])';
 export const DEFAULT_FORBID = `(?<![a-z])hippo(?![a-z])|${Z0}|token-eval`;
 // The CLI picks a set by name, so no pattern is ever built from a command-line argument.
 export const FORBID_SETS = Object.freeze({ default: DEFAULT_FORBID, 'hippo-repo': `${Z0}|token-eval` });
-const AUTHOR_UNSET = ['HIPPO_HOME', 'HIPPO_AGENT_MEMORY_TOOLS', 'CODEX_HOME', 'EVAL_SEED'];
+const AUTHOR_UNSET = ['HIPPO_HOME', 'HIPPO_AGENT_MEMORY_TOOLS', 'HIPPO_CAPTURE_SCRIPTED', 'CODEX_HOME', 'EVAL_SEED'];
 const USAGE = `usage: node scripts/token-eval/z0-author.mjs --work DIR --prompt-file FILE --out DIR [--model M] [--claude-bin PATH] [--forbid-set ${Object.keys(FORBID_SETS).join('|')}] [--timeout-min N]`;
 
 /** Each match of `forbid` in `texts` as `{where, match, near}`; one hit discards the author's output, and `near` lets the operator judge it. */
@@ -86,7 +86,7 @@ async function main(argv) {
   process.exitCode = verdict.discarded || verdict.status !== 0 ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2)).catch((err) => {
+if (isMainModule(import.meta.url)) main(process.argv.slice(2)).catch((err) => {
   console.error(err.message);
   process.exitCode = 2;
 });

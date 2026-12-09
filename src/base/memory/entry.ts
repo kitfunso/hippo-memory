@@ -2,6 +2,7 @@
 // schema fit.
 import { DEFAULT_TENANT_ID } from '../util/tenant.js';
 import { BadRequestError } from '../errors/api-errors.js';
+import { MAX_LEAD_IN_CHARS } from '../util/limits.js';
 import { randomUUID } from 'node:crypto';
 import { isJsonString } from '../util/json.js';
 import { tokenizeMin } from '../util/tokenize.js';
@@ -99,6 +100,8 @@ export interface MemoryEntry {
    * (legacy or unnamed write), denied by ambient context. Stamped at write time by
    * stampOriginProject (sqlite/entries/entry-row.ts); undefined only before the first write. */
   originProject?: string | null;
+  /** The conversation text that led into this memory; null, empty or absent means none. */
+  leadIn?: string | null;
 }
 
 /** Named dag_level values; level 0 is a raw leaf. */
@@ -122,15 +125,28 @@ export const USER_RULE_TAG = 'from-user';
 /** Tag and category of a later statement capture keeps with no rule word. */
 export const CAPTURED_NOTE_TAG = 'captured-note';
 
-/** A note can be a one-off order, so only a matching prompt or an explicit recall may bring it back. */
-export function isCapturedNote(entry: { readonly tags: readonly string[] }): boolean {
-  return entry.tags.includes(CAPTURED_NOTE_TAG);
+/** Tag and source of a message the person typed, which session capture saves whole. */
+export const USER_MESSAGE_TAG = 'user-message';
+
+export function isUserMessage(entry: { readonly tags?: readonly string[] }): boolean {
+  return entry.tags?.includes(USER_MESSAGE_TAG) === true;
+}
+
+/** The tags that keep an unpinned row out of ambient context. */
+export const RECALL_ONLY_TAGS = [CAPTURED_NOTE_TAG, USER_MESSAGE_TAG] as const;
+
+/** A note can be a one-off order and a message is chat, so only a matching prompt or an explicit
+ * recall may bring either back. */
+export function isRecallOnly(entry: { readonly tags: readonly string[] }): boolean {
+  return RECALL_ONLY_TAGS.some((tag) => entry.tags.includes(tag));
 }
 
 /** `tags` without the tags only capture may set, for every tag a person types or vouches for: a
  * typed tag must not make a row print as the person's rule, and a corrected note is no longer a note. */
 export function withoutCaptureTags(tags: readonly string[]): string[] {
-  return tags.filter((t) => t !== USER_RULE_TAG && t !== CAPTURED_NOTE_TAG);
+  return tags.filter(
+    (t) => t !== USER_RULE_TAG && t !== CAPTURED_NOTE_TAG && t !== USER_MESSAGE_TAG,
+  );
 }
 
 /** A memory counts as high schema fit strictly above this. */
@@ -197,6 +213,7 @@ export interface CreateMemoryOptions {
   owner?: string | null;
   artifactRef?: string | null;
   tenantId?: string;
+  leadIn?: string | null;
 }
 
 /** A new memory entry created at `now`; hippo's own writers name the half-life base, so the type
@@ -237,6 +254,7 @@ export function createMemory(
     ...newLineage(options, at),
   };
 
+  if (options.leadIn) entry.leadIn = options.leadIn;
   entry.strength = calculateStrength(entry, now, PRODUCTION_STRENGTH);
   return entry;
 }
@@ -292,6 +310,12 @@ function assertValidMemoryInput(content: string, options: Partial<CreateMemoryOp
       `Invalid trace_outcome: ${options.traceOutcome}. Must be 'success', 'failure', 'partial', or null.`,
     );
   }
+
+  if (options.leadIn && options.leadIn.length > MAX_LEAD_IN_CHARS) {
+    throw new BadRequestError(
+      `Lead-in too long (${options.leadIn.length} chars, maximum ${MAX_LEAD_IN_CHARS})`,
+    );
+  }
 }
 
 /** What createSuccessor takes beyond the old row, the new text and the time. */
@@ -304,7 +328,7 @@ export interface SuccessorOptions {
 }
 
 /** The row that replaces `old`, created at `now`: a supersede never changes where a memory
- * belongs or whose it is, so source, scope, owner, session and a stamped origin carry over. */
+ * belongs or whose it is, so source, scope, owner, session, lead-in and a stamped origin carry over. */
 export function createSuccessor(
   old: MemoryEntry,
   content: string,
@@ -321,6 +345,7 @@ export function createSuccessor(
     scope: old.scope,
     owner: old.owner,
     sourceSessionId: old.sourceSessionId,
+    leadIn: old.leadIn,
     baseHalfLifeDays: opts.baseHalfLifeDays,
   };
   const next = createMemory(content, fields, now);

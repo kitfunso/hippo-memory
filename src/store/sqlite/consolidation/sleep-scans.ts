@@ -1,7 +1,7 @@
 // The scans sleep runs over every memory: object-backed rows and duplicate candidates.
 
 import { CURRENT_DISTILLED } from '../../../db/sql-predicates.js';
-import { duplicateHash } from '../../../base/util/same-text.js';
+import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { withReadSnapshot, type DatabaseSyncLike } from '../../../db/index.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -56,7 +56,9 @@ export function listDuplicateCandidates(db: DatabaseSyncLike): DuplicateCandidat
       db,
       `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories WHERE ${CURRENT_DISTILLED} AND duplicate_hash IS NULL`,
     ).all() as MemoryRow[];
-    const unread = new Set(rows.map((row) => duplicateHash(row.content)));
+    const unread = new Set(
+      rows.map((row) => duplicateHash(identityText({ content: row.content, leadIn: row.lead_in }))),
+    );
     for (let after = -1; ;) {
       // SAFETY: the SELECT names one INTEGER column, k.
       const keys = cachedStatement(
@@ -94,8 +96,15 @@ function rowsWithHashes(db: DatabaseSyncLike, hashes: readonly number[]): Memory
   ).all(JSON.stringify(hashes)) as MemoryRow[];
 }
 
-const byCreatedThenId = (a: MemoryRow, b: MemoryRow): number =>
-  a.created === b.created ? (a.id < b.id ? -1 : 1) : a.created < b.created ? -1 : 1;
+type CreatedAndId = { readonly created: string; readonly id: string | null };
+
+function byCreatedThenId(a: CreatedAndId, b: CreatedAndId): number {
+  if (a.created !== b.created) return a.created < b.created ? -1 : 1;
+  if (a.id === b.id) return 0;
+  if (a.id === null) return -1;
+  if (b.id === null) return 1;
+  return a.id < b.id ? -1 : 1;
+}
 
 /** Each (tenant, scope, origin) of a current distilled row, in the order its first row appears
  * by created then id. */

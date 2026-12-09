@@ -32,6 +32,10 @@ const LOCKSTEP_MANIFESTS = [
   'extensions/openclaw-plugin/package.json',
   'extensions/openclaw-plugin/openclaw.plugin.json',
   'server.json',
+  'gemini-extension.json',
+  'extensions/kiro-power/plugin.json',
+  'extensions/cursor-plugin/.cursor-plugin/plugin.json',
+  'extensions/vscode/package.json',
 ];
 
 /**
@@ -59,6 +63,19 @@ for (const path of LOCKSTEP_MANIFESTS) {
     drifts.push({ path, found: '(parse error: ' + e.message + ')', expected: expectedVersion });
     continue;
   }
+  if (path === 'server.json') {
+    // The MCP Registry rejects an npm package entry without its own version.
+    for (const [i, pkg] of (parsed?.packages ?? []).entries()) {
+      const found = manifestVersion(pkg);
+      if (found !== expectedVersion) {
+        drifts.push({
+          path: `server.json packages[${i}]`,
+          found: found ?? '(no version field)',
+          expected: expectedVersion,
+        });
+      }
+    }
+  }
   const version = manifestVersion(parsed);
   if (version === null) {
     drifts.push({ path, found: '(no version field)', expected: expectedVersion });
@@ -85,6 +102,18 @@ if (!existsSync(VERSION_TS)) {
     drifts.push({ path: VERSION_TS, found: '(PACKAGE_VERSION not found)', expected: expectedVersion });
   } else if (m[1] !== expectedVersion) {
     drifts.push({ path: VERSION_TS, found: m[1], expected: expectedVersion });
+  }
+}
+
+const PLUGIN_YAML = 'extensions/hermes-memory-provider/hippo/plugin.yaml';
+if (!existsSync(PLUGIN_YAML)) {
+  drifts.push({ path: PLUGIN_YAML, found: '(missing)', expected: expectedVersion });
+} else {
+  const m = readFileSync(PLUGIN_YAML, 'utf8').match(/^version:[ \t]*["']?([^"'\s]+)/m);
+  if (!m) {
+    drifts.push({ path: PLUGIN_YAML, found: '(no version line)', expected: expectedVersion });
+  } else if (m[1] !== expectedVersion) {
+    drifts.push({ path: PLUGIN_YAML, found: m[1], expected: expectedVersion });
   }
 }
 
@@ -138,5 +167,5 @@ if (drifts.length > 0) {
 }
 
 console.log(
-  `All ${LOCKSTEP_MANIFESTS.length} lockstep manifests + src/base/util/version.ts + the two package-lock.json root fields at version ${expectedVersion}. OK.`,
+  `All ${LOCKSTEP_MANIFESTS.length} lockstep manifests + src/base/util/version.ts + the Hermes plugin.yaml + the two package-lock.json root fields at version ${expectedVersion}. OK.`,
 );

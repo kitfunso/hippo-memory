@@ -1,0 +1,66 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      plants_timeout:
+        description: Minutes before the plants job is stopped; a stop counts as cancelled and opens the issue
+        type: number
+        default: 120
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+
+  token-eval:
+    uses: ./.github/workflows/token-eval.yml
+    permissions:
+      contents: read
+
+  plants:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(format('{0}', inputs.plants_timeout || 120)) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run replay -- --json --proved
+
+  notify:
+    needs: [ci, token-eval, plants]
+    if: always() && (needs.ci.result == 'failure' || needs.ci.result == 'cancelled' || needs.token-eval.result == 'failure' || needs.token-eval.result == 'cancelled' || needs.plants.result == 'failure' || needs.plants.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the nightly failure issue, or add this run to the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly CI failed"
+          number="$(gh issue list --repo "$REPO" --state open --search "$title in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          body="The nightly run failed: $RUN_URL"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "$title" --body "$body"
+          fi

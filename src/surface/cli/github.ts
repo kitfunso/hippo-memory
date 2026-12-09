@@ -1,28 +1,56 @@
 /** `hippo github` subcommands, split out of cli.ts so tests can import them without triggering
  * main(); the verb table in verbs/health.ts dispatches to handleGitHub. */
 
-import { envGitHubToken, envGitHubWebhookSecret } from '../../base/util/env.js';
+import {
+  envGitHubAllowUnknownInstallationFallback,
+  envGitHubWebhookSecret,
+} from '../../base/util/env.js';
 import { adminActor } from '../../api/index.js';
-import { backfillRepo } from '../connectors/github/backfill.js';
-import { realGitHubFetcher } from '../connectors/github/octokit-client.js';
+import { backfillRepo, type BackfillResult } from '../connectors/github/backfill.js';
+import { backfillLessons } from '../connectors/github/lesson-backfill.js';
+import { ingestPushLessons } from '../connectors/github/lessons.js';
+import {
+  noRedirectGitHubFetcher,
+  realGitHubCommitFetcher,
+  realGitHubFetcher,
+  type GitHubTokenSource,
+} from '../connectors/github/octokit-client.js';
 import { listDlq } from '../connectors/dlq.js';
 import { githubDlq, replayGithubDlqEntry, type IngestHook } from '../connectors/github/dlq.js';
-import { ingestEvent, type IngestEvent } from '../connectors/github/ingest.js';
+import { ingestEvent, githubEventRef, type IngestEvent } from '../connectors/github/ingest.js';
+import { NO_TRUSTED_USER_IDS } from '../connectors/github/transform.js';
 import { handleCommentDeleted } from '../connectors/github/deletion.js';
 import { computeDeletionKey } from '../connectors/github/signature.js';
-import { githubPreviousSecret } from '../connectors/github/webhook.js';
+import {
+  githubPreviousSecret,
+  githubSiteFromEnv,
+  githubTrustedUserIds,
+} from '../connectors/github/webhook.js';
+import { isGitHubRepoFullName } from '../connectors/github/ref.js';
+import { printGitHubBackfillUsage } from './usage.js';
+import { payloadFromSite, payloadHost, type GitHubSite } from '../connectors/github/site.js';
 import {
   isGitHubIssueEvent,
   isGitHubIssueCommentEvent,
   isGitHubPullRequestEvent,
   isGitHubPullRequestReviewCommentEvent,
+  isGitHubPushEvent,
+  type GitHubPushEvent,
 } from '../connectors/github/types.js';
 import type { JsonValue } from '../../base/util/json.js';
-import { type CliFlags, type CommandContext, stringFlag } from './flag-values.js';
+import type { ConnectorContext } from '../connectors/ingest.js';
+import { type CliFlags, type CommandContext, boolFlag, stringFlag } from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
-import { cliApiContext, cliStore } from './api-context.js';
+import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
+import {
+  githubAuthFromEnv,
+  GitHubAuthSettingError,
+  type GitHubAuth,
+  type GitHubAuthInput,
+} from './github-auth.js';
 import { CliExit } from './exit.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 /** Map a parsed envelope + eventName header to an IngestEvent; null for unknown event types or
  * shapes failing the type guards. */
@@ -45,16 +73,6 @@ function parsedToIngestEvent(parsed: JsonValue, eventName: string): IngestEvent 
   return null;
 }
 
-// Console lines below are the `hippo github` command's printed result and usage text, so they stay
-// off the logger.
-export function printGitHubBackfillUsage(): void {
-  console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>]');
-  console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
-  console.log('  --since  Initial high-water-mark for first run (optional, ISO 8601)');
-  console.log('  --max    Cap items per stream (optional, integer)');
-  console.log('  Requires GITHUB_TOKEN env var with repo read scope.');
-}
-
 /** `--max` as a whole positive count; undefined (no cap) when absent or not one. */
 function maxPerStreamFlag(flags: CliFlags): number | undefined {
   const maxRaw = stringFlag(flags, 'max');
@@ -63,32 +81,83 @@ function maxPerStreamFlag(flags: CliFlags): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
 }
 
-async function backfillGitHub(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
+/** GITHUB_ENTERPRISE_URL's site; a bad value exits 2 with its reason, as a missing token does. */
+function githubSiteOrExit(): GitHubSite {
+  try {
+    return githubSiteFromEnv();
+  } catch (e) {
+    console.error(errorMessage(e));
+    throw new CliExit(2);
+  }
+}
+
+function githubAuthOrExit(input: GitHubAuthInput): GitHubAuth {
+  try {
+    return githubAuthFromEnv(input);
+  } catch (e) {
+    if (!(e instanceof GitHubAuthSettingError)) throw e;
+    console.error(e.message);
+    throw new CliExit(2);
+  }
+}
+
+interface LessonPassInput {
+  readonly repo: string;
+  readonly source: GitHubTokenSource;
+  readonly sinceIso: string | undefined;
+  readonly site: GitHubSite;
+}
+
+async function runLessonPass(
+  ctx: ConnectorContext,
+  input: LessonPassInput,
+  result: BackfillResult,
+): Promise<void> {
+  try {
+    const lessons = await backfillLessons(ctx, {
+      repoFullName: input.repo,
+      listFetcher: noRedirectGitHubFetcher,
+      commitFetcher: realGitHubCommitFetcher,
+      tokenSource: input.source,
+      sinceIso: input.sinceIso,
+      site: input.site,
+    });
+    console.log(JSON.stringify({ ...result, lessons }, null, 2));
+  } catch (e) {
+    console.log(JSON.stringify({ ...result, lessons: null }, null, 2));
+    throw e;
+  }
+}
+
+async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise<void> {
   const repo = stringFlag(flags, 'repo');
-  if (repo === undefined || !repo.includes('/')) {
+  if (repo === undefined || !isGitHubRepoFullName(repo)) {
     printGitHubBackfillUsage();
     throw new CliExit(2);
   }
-  const token = envGitHubToken();
-  if (!token) {
-    console.error(
-      'GITHUB_TOKEN is not set. Backfill requires a personal access token with repo read scope.',
-    );
-    throw new CliExit(2);
-  }
+  const site = githubSiteOrExit();
+  const { route, source: tokenSource } = githubAuthOrExit({ site, repoFullName: repo });
+  console.error(`GitHub auth: ${route}`);
   const maxPerStream = maxPerStreamFlag(flags);
   const sinceIso = stringFlag(flags, 'since');
+  const trustedUserIds = githubTrustedUserIds();
 
-  const ctx = { ...cliApiContext(hippoRoot, tenantId), actor: adminActor('cli:github-backfill') };
+  const ctx = source.context(adminActor('cli:github-backfill'));
   try {
     const result = await backfillRepo(ctx, {
       repoFullName: repo,
       fetcher: realGitHubFetcher,
-      token,
+      tokenSource,
       maxPerStream,
       sinceIso,
+      site,
+      trustedUserIds,
     });
-    console.log(JSON.stringify(result, null, 2));
+    if (boolFlag(flags, 'lessons')) {
+      await runLessonPass(ctx, { repo, source: tokenSource, sinceIso, site }, result);
+    } else {
+      console.log(JSON.stringify(result, null, 2));
+    }
   } catch (e) {
     console.error('backfill failed:', errorMessage(e));
     log.warn(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
@@ -96,12 +165,8 @@ async function backfillGitHub(hippoRoot: string, tenantId: string, flags: CliFla
   }
 }
 
-export async function listGitHubDlq(
-  hippoRoot: string,
-  tenantId: string,
-  _flags: CliFlags,
-): Promise<void> {
-  const items = await listDlq(githubDlq, cliStore(hippoRoot), { tenantId });
+export async function listGitHubDlq(source: ConnectorSource): Promise<void> {
+  const items = await listDlq(githubDlq, source.store(), { tenantId: source.tenantId });
   if (items.length === 0) {
     console.log('no entries');
     return;
@@ -135,83 +200,101 @@ export function parseParkedPayload(rawPayload: string): JsonValue {
   }
 }
 
-const reingestParkedDelivery: IngestHook = async (innerCtx, args) => {
-  const parsed = parseParkedPayload(args.rawPayload);
-  const event = parsedToIngestEvent(parsed, args.eventName);
-  if (!event) {
-    return { memoryId: null };
-  }
-  // A replayed comment `.deleted` row must route to the deletion handler, NOT to ingestEvent, which
-  // would write the deleted comment as a NEW raw memory instead of archiving the matching ones.
-  if (
-    (event.eventName === 'issue_comment' || event.eventName === 'pull_request_review_comment') &&
-    event.payload.action === 'deleted'
-  ) {
-    const repo = event.payload.repository?.full_name ?? '';
-    const artifactRef =
-      event.eventName === 'issue_comment'
-        ? `github://${repo}/issue/${event.payload.issue.number}/comment/${event.payload.comment.id}`
-        : `github://${repo}/pull/${event.payload.pull_request.number}/review_comment/${event.payload.comment.id}`;
-    const idempotencyKey = computeDeletionKey(
-      artifactRef,
-      event.payload.comment.updated_at ?? null,
-    );
-    const r = await handleCommentDeleted(innerCtx, {
-      artifactRef,
-      idempotencyKey,
+async function replayPush(
+  ctx: ConnectorContext,
+  payload: GitHubPushEvent,
+  deliveryId: string,
+  site: GitHubSite,
+): Promise<{ memoryId: MemoryId | null }> {
+  const { memoryIds } = await ingestPushLessons(ctx, payload, { site, deliveryId });
+  return { memoryId: parseOptionalMemoryId(memoryIds[0] ?? null) };
+}
+
+function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<number>): IngestHook {
+  const { host, ownsBareRefs } = site;
+  return async (innerCtx, args) => {
+    const parsed = parseParkedPayload(args.rawPayload);
+    if (args.eventName === 'push' && isGitHubPushEvent(parsed, 'push')) {
+      return replayPush(innerCtx, parsed, args.deliveryId, site);
+    }
+    const event = parsedToIngestEvent(parsed, args.eventName);
+    if (!event) {
+      return { memoryId: null };
+    }
+    if (
+      (event.eventName === 'issue_comment' || event.eventName === 'pull_request_review_comment') &&
+      event.payload.action === 'deleted'
+    ) {
+      const artifactRef = githubEventRef(event, host);
+      const idempotencyKey = computeDeletionKey(
+        artifactRef,
+        event.payload.comment.updated_at ?? null,
+      );
+      const r = await handleCommentDeleted(innerCtx, {
+        artifactRef,
+        idempotencyKey,
+        deliveryId: args.deliveryId,
+        eventName: event.eventName,
+        ownsBareRefs,
+      });
+      return r.archivedCount > 0 ? { status: 'archived', memoryId: null } : { memoryId: null };
+    }
+    const r = await ingestEvent(innerCtx, {
+      event,
+      rawBody: args.rawPayload,
       deliveryId: args.deliveryId,
-      eventName: event.eventName,
+      host,
+      ownsBareRefs,
+      trustedUserIds: payloadFromSite(host, payloadHost(parsed))
+        ? trustedUserIds
+        : NO_TRUSTED_USER_IDS,
     });
-    // archivedCount maps to memoryId only loosely (the archive can affect multiple rows), so return
-    // null; the replay audit trail is github_dlq.retry_count + retried_at.
-    return { memoryId: r.archivedCount > 0 ? 'archived' : null };
-  }
-  const r = await ingestEvent(innerCtx, {
-    event,
-    rawBody: args.rawPayload,
-    deliveryId: args.deliveryId,
-  });
-  return { memoryId: r.memoryId };
-};
+    return { memoryId: parseOptionalMemoryId(r.memoryId) };
+  };
+}
 
 export async function replayGitHubDlq(
-  hippoRoot: string,
-  tenantId: string,
-  args: string[],
+  source: ConnectorSource,
+  args: readonly string[],
   flags: CliFlags,
 ): Promise<void> {
-  const ctx = { ...cliApiContext(hippoRoot, tenantId), actor: adminActor('cli:github-dlq-replay') };
-  // Without an ingestHook replay only bumps retry_count while printing "replay ok"; the real hook
-  // re-runs ingest.
+  const site = githubSiteOrExit();
+  const trustedUserIds = githubTrustedUserIds();
+  const ctx = source.context(adminActor('cli:github-dlq-replay'));
   await runDlqReplay('github', args[0], flags, (id, force) =>
     replayGithubDlqEntry(ctx, id, {
       force,
       webhookSecret: envGitHubWebhookSecret(),
       previousSecret: githubPreviousSecret(),
-      ingestHook: reingestParkedDelivery,
+      ingestHook: reingestParkedDelivery(site, trustedUserIds),
+      site,
+      allowUnknownInstallationFallback: envGitHubAllowUnknownInstallationFallback(),
     }),
   );
 }
 
-export async function handleGitHub({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
+export async function runGitHub(
+  source: ConnectorSource,
+  args: readonly string[],
+  flags: CliFlags,
+): Promise<void> {
   const sub = args[0];
   if (sub === 'backfill') {
-    await backfillGitHub(hippoRoot, tenantId, flags);
+    await backfillGitHub(source, flags);
     return;
   }
   if (sub === 'dlq' && args[1] === 'list') {
-    await listGitHubDlq(hippoRoot, tenantId, flags);
+    await listGitHubDlq(source);
     return;
   }
   if (sub === 'dlq' && args[1] === 'replay') {
-    await replayGitHubDlq(hippoRoot, tenantId, args.slice(2), flags);
+    await replayGitHubDlq(source, args.slice(2), flags);
     return;
   }
   console.error('Usage: hippo github <backfill|dlq list|dlq replay <id> [--force]> [...]');
   throw new CliExit(1);
+}
+
+export function handleGitHub({ hippoRoot, tenantId, args, flags }: CommandContext): Promise<void> {
+  return runGitHub(cliConnectorSource(hippoRoot, tenantId), args, flags);
 }

@@ -1,11 +1,19 @@
 // Admin routes: API keys, quarantine and the audit log.
-import { DEFAULT_LIST_LIMIT, MAX_AUDIT_LIMIT, MAX_ID_LEN } from '../../../base/util/limits.js';
 import {
-  auditList,
+  DEFAULT_LIST_LIMIT,
+  MAX_AUDIT_LIMIT,
+  MAX_CONTENT_LEN,
+  MAX_ID_LEN,
+} from '../../../base/util/limits.js';
+import {
+  auditPage,
   authCreate,
+  authGrant,
   authListRows,
   authRevoke,
+  authUngrant,
   quarantineApprove,
+  quarantineEdit,
   quarantineList,
   quarantineReject,
 } from '../../../api/index.js';
@@ -18,8 +26,10 @@ import type { AuthedRouteRequest, GroupRequest, RouteParams } from '../types.js'
 import {
   getString,
   isSetMember,
+  parseJsonBody,
   parseJsonObjectText,
   parseLimitParam,
+  requiredString,
   validateIdSegment,
 } from '../validation.js';
 import { isJsonBoolean, isJsonNumber } from '../../../base/util/json.js';
@@ -28,11 +38,11 @@ import type { AuditOp } from '../../../base/records/audit-ops.js';
 
 const VALID_AUDIT_OPS: ReadonlySet<AuditOp> = new Set<AuditOp>(AUDIT_OPS);
 
-// A key mint is a few short fields, so even an authenticated caller gets a small cap and a short
+// A key mint or grant is a few short fields, so even an authenticated caller gets a small cap and a short
 // wait. ServeOptions.mintBodyDeadlineMs overrides the wait for tests only, so a 408 test need not
 // sit through it.
-const MINT_BODY_MAX_BYTES = 4 * 1024;
-const MINT_BODY_DEADLINE_MS = 10_000;
+const KEY_BODY_MAX_BYTES = 4 * 1024;
+const KEY_BODY_DEADLINE_MS = 10_000;
 
 // GET /v1/auth/keys had no limit, so its default page is the cap: a deployment below 1000 keys sees
 // no change.
@@ -44,8 +54,8 @@ export async function handleCreateAuthKey({ req, res, opts }: AuthedRouteRequest
   // The dispatch gate authenticated before the body, so an unknown caller costs no read; this
   // recheck runs the resolver right before the mint.
   const raw = await readBody(req, {
-    maxBytes: MINT_BODY_MAX_BYTES,
-    deadlineMs: opts.mintBodyDeadlineMs ?? MINT_BODY_DEADLINE_MS,
+    maxBytes: KEY_BODY_MAX_BYTES,
+    deadlineMs: opts.mintBodyDeadlineMs ?? KEY_BODY_DEADLINE_MS,
   });
   const ctx = await recheckContextWithAuth(req, opts);
   const body = parseJsonObjectText(raw);
@@ -122,6 +132,36 @@ export async function handleRevokeAuthKey(
   return;
 }
 
+// POST /v1/auth/keys/:keyId/grants {"scope"}: the scope rides in the body, since it holds ':' and
+// so cannot sit in the path. authGrant answers the tenant, role and scope-shape errors.
+export async function handleGrantAuthKeyScope(
+  { req, res, opts }: AuthedRouteRequest,
+  { keyId }: RouteParams,
+): Promise<void> {
+  const raw = await readBody(req, {
+    maxBytes: KEY_BODY_MAX_BYTES,
+    deadlineMs: opts.mintBodyDeadlineMs ?? KEY_BODY_DEADLINE_MS,
+  });
+  const ctx = await recheckContextWithAuth(req, opts);
+  validateIdSegment(keyId, 'key id');
+  const scope = requiredString(parseJsonObjectText(raw), 'scope', { max: MAX_ID_LEN });
+  await authGrant(ctx, keyId, scope);
+  sendJson(res, 200, { keyId, scope, granted: true });
+  return;
+}
+
+// DELETE /v1/auth/keys/:keyId/grants?scope=: removes one grant; the same errors as the grant.
+export async function handleUngrantAuthKeyScope(
+  { res, ctx, query }: AuthedRouteRequest,
+  { keyId }: RouteParams,
+): Promise<void> {
+  validateIdSegment(keyId, 'key id');
+  const scope = requiredString({ scope: query.get('scope') }, 'scope', { max: MAX_ID_LEN });
+  await authUngrant(ctx, keyId, scope);
+  sendJson(res, 200, { keyId, scope, granted: false });
+  return;
+}
+
 // GET /v1/quarantine?status=&limit=&cursor=: quarantine review queue. quarantineList carries no
 // role gate itself, so its row's admin gate is the check.
 export async function handleListQuarantine({
@@ -178,28 +218,31 @@ export async function handleRejectQuarantine(
   return;
 }
 
-// GET /v1/audit?op=&since=&limit=&cursor=: all three filters are validated at the route boundary so
-// an invalid value is a 400 before the DB is hit.
+// POST /v1/quarantine/:id/edit {content}: admin only; the text runs the write screen again.
+export async function handleEditQuarantine(
+  { req, res, ctx }: GroupRequest<'quarantine'>,
+  { id }: RouteParams,
+): Promise<void> {
+  validateIdSegment(id, 'memory id');
+  const content = getString(await parseJsonBody(req, ctx), 'content', MAX_CONTENT_LEN);
+  if (!content) {
+    throw new HttpError(400, 'content is required');
+  }
+  sendJson(res, 200, await quarantineEdit(ctx, id, content));
+  return;
+}
+
 export async function handleListAudit({ res, ctx, query }: AuthedRouteRequest): Promise<void> {
   const op = auditOpParam(query.get('op'));
   const since = auditSinceParam(query.get('since'));
   const limit = auditLimitParam(query.get('limit'));
-  const after = parseCursor(query.get('cursor'), 'string', 'integer');
-  // ?tenant=<t> reads another tenant (e.g. '__host__' for consolidate rows); admin only.
   const tenantOverride = query.get('tenant');
   if (tenantOverride !== null && tenantOverride !== '') validateIdSegment(tenantOverride, 'tenant');
   const crossTenant =
     tenantOverride !== null && tenantOverride !== '' && tenantOverride !== ctx.tenantId;
   if (crossTenant) assertCrossTenantAdmin(ctx, '/v1/audit?tenant= for another tenant');
   const effectiveCtx = crossTenant ? { ...ctx, tenantId: tenantOverride } : ctx;
-  const page = pageOf(
-    await auditList(effectiveCtx, { op, since, limit: limit + 1, after }),
-    limit,
-    (e) => ({
-      key: e.ts,
-      id: e.id,
-    }),
-  );
+  const page = await auditPage(effectiveCtx, { op, since, limit, cursor: query.get('cursor') });
   setNextCursorHeader(res, page.nextCursor);
   sendJson(res, 200, page.items);
   return;

@@ -1,6 +1,8 @@
-// killTree on a process that is already gone, and the warnings its failures raise, with the OS calls stubbed.
 import { ChildProcess } from 'node:child_process';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { log } from '../../src/base/util/log.js';
 import { killTree } from '../../src/host/kill-tree.js';
 
@@ -80,5 +82,38 @@ describe.skipIf(WIN32)('killTree through signals', () => {
     expect(round).toBe(5);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain('after 5 rounds');
+  });
+});
+
+describe.skipIf(WIN32)('killTree starts ps by its full path', () => {
+  let project: string;
+  let home: string;
+  beforeEach(() => {
+    home = process.cwd();
+    project = mkdtempSync(join(tmpdir(), 'hippo-kill-tree-'));
+    writeFileSync(join(project, 'ps'), '#!/bin/sh\necho x > stand-in-ran\n');
+    chmodSync(join(project, 'ps'), 0o755);
+    mkdirSync(join(project, 'empty'));
+    vi.spyOn(process, 'kill').mockImplementation(() => true);
+  });
+  afterEach(() => {
+    process.chdir(home);
+    rmSync(project, { recursive: true, force: true });
+  });
+
+  it('does not run a ps that a PATH entry reaches through the working folder', async () => {
+    vi.stubEnv('PATH', `:.:${process.env.PATH ?? ''}`);
+    process.chdir(project);
+    await killTree(4_000_000);
+    expect(existsSync(join(project, 'stand-in-ran'))).toBe(false);
+  });
+
+  it('warns once that ps is unavailable when no PATH folder holds it', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    vi.stubEnv('PATH', join(project, 'empty'));
+    await killTree(4_000_000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('ps is unavailable');
+    expect(String(warn.mock.calls[0]?.[0])).toContain('ENOENT');
   });
 });

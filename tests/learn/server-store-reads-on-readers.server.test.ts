@@ -3,10 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { detectForwardClaim } from '../../src/domain/learn/forward-claim-detector.js';
 import { SKILL } from '../../src/domain/objects/skills.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { workerSqliteStore } from '../_helpers/env-global-workers.js';
 import { packVectors, vectorViewsOf } from '../../src/store/sqlite/runtime/vector-pack.js';
 import { WORKER_OPS } from '../../src/store/sqlite/runtime/worker-ops.js';
-import { workerSqliteStore } from '../../src/store/sqlite/runtime/worker-store.js';
 import { hashedVector } from '../_helpers/hashed-embedding-server.js';
 import { leftBehind, type MovedReadsSeed, seedMovedReads, VECTOR_IDENTITY } from '../_helpers/moved-reads-seed.js';
 import { FAKE_NOW, freshStore, SESSION, TENANT } from '../_helpers/recall-golden-seed.js';
@@ -29,6 +29,9 @@ import {
   shown,
 } from '../_helpers/local-group-reads.js';
 import { waitFor } from '../_helpers/wait-for.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
+import { vectorCandidatesOutside } from '../../src/domain/search/vector.js';
+import type { MemoryEntry } from '../../src/base/memory/entry.js';
 
 const NOW = new Date(FAKE_NOW);
 const VECTOR_IDS = ['mem_p_plain', 'mem_p_noise', 'mem_x_orphan', 'mem_missing'];
@@ -51,7 +54,6 @@ const GITHUB_CURSOR = {
 /** Ids the extra seed makes, read by the rows below once it has run. */
 const made = { handoffId: 0, cardId: '' };
 
-/** The rows the moved-reads seed lacks, written through the in-process store: connector state, working memory, a claimed card, a failure, a token row, a rejection, a conflict and a dormant memory. */
 async function seedSessionAndAdmin(root: string): Promise<void> {
   const s = sqliteStore(root);
   await s.connectorEvents.markEventSeen(SLACK_EVENT);
@@ -106,6 +108,11 @@ async function seedSessionAndAdmin(root: string): Promise<void> {
     db.prepare(
       "INSERT INTO memory_conflicts (memory_a_id, memory_b_id, reason, score, status, detected_at, updated_at, tenant_id) VALUES ('mem_p_plain', 'mem_p_noise', 'seeded contradiction', 0.9, 'open', ?, ?, ?)",
     ).run(FAKE_NOW, FAKE_NOW, TENANT);
+    db.prepare(
+      `INSERT INTO delivery_events (ts, ledger_version, tenant_id, runtime, event_type, surface, store_hash, write_store,
+         session_id, session_state, block_state, turn_seq, emitted_hash)
+       VALUES (?, 5, ?, 'claude-code', 'prompt-submit', 'hook', 'h', 'local', ?, 'payload', 'sent', 1, 'emitted-seeded')`,
+    ).run(FAKE_NOW, TENANT, SESSION);
     const faded = {
       ...createMemory('the old staging hostname was stg-1', {
         tenantId: TENANT,
@@ -247,10 +254,10 @@ const SESSION_AND_ADMIN_READS: readonly Read[] = [
   read('sharing.sourceTallies', (s) => s.sharing.sourceTallies(TENANT), /count: [1-9]/),
 ];
 
-/** The groups that were the local files: the ledger, the folder and sharing; the index's sessions run on the writer. */
 const FOLDER_GROUP_READS: readonly Read[] = [
   read('folderFiles.home', (s) => s.folderFiles.home(), /folderName: '/),
   read('ledger.lastSent', (s) => s.ledger.lastSent(TENANT, SESSION, 'http_recall'), "hash: 'block-seeded'"),
+  read('ledger.emittedBlocks', (s) => s.ledger.emittedBlocks!(TENANT, SESSION), "emittedHash: 'emitted-seeded'"),
   read(
     'sharing.entriesWithSignals',
     (s) =>
@@ -338,6 +345,17 @@ const READS: readonly Read[] = [
         admit: { currentProject: '', includeCrossProject: true },
       }),
     'mem_p_pinned',
+  ),
+  read(
+    'contextReads.ambientCandidates recall',
+    (s) =>
+      s.contextReads.ambientCandidates(TENANT, {
+        recentNeeded: 3,
+        admit: { currentProject: '', includeCrossProject: true },
+        recall: { terms: ['rollout'], limit: 5 },
+      }),
+    // The id must follow the recall key: the entries list holds mem_p_plain too.
+    /recall: \[ \{[\s\S]*?id: 'mem_p_plain'/,
   ),
   read(
     'contextReads.contextCandidates',
@@ -651,6 +669,53 @@ describe('a read the op table places on a reader thread', () => {
 
     expect(answer).toBe(await run(inProcess, seed));
     expect(answer).toMatch(shows);
+  });
+
+  it('recalls any prompt terms on a reader thread as the in-process store does', async () => {
+    const words = [
+      'rollout',
+      'deploy',
+      'pipeline',
+      'blue',
+      'green',
+      'vault',
+      'friday',
+      'zebra',
+      '连接池',
+      '数据库',
+      'сервер',
+    ];
+    await forAll(0x2803, 12, arr(pick(words), 1, 10), async (terms) => {
+      const recall = (s: Served) =>
+        s.contextReads.ambientCandidates(TENANT, {
+          recentNeeded: 0,
+          admit: { currentProject: '', includeCrossProject: true },
+          recall: { terms, limit: 5 },
+        });
+      expect(shown(await recall(onWorkers))).toBe(shown(await recall(inProcess)));
+    });
+  });
+
+  it("finds the vector arm's nearest admitted rows outside the pool as the in-process store does", async () => {
+    const vectorRows = ['mem_p_plain', 'mem_p_new', 'mem_p_old', 'mem_p_private', 'mem_p_noise'];
+    const words = ['deploy', 'staging', 'cluster', 'lunch', 'rollout', 'eu west'];
+    const gen = both(arr(pick(words), 1, 4), both(both(pick(vectorRows), pick(vectorRows)), pick([false, true])));
+    let found = 0;
+    await forAll(0x5909, 6, gen, async ([terms, [[pooled, refused], includeSuperseded]]) => {
+      const pool = await inProcess.entriesByIds([pooled], TENANT);
+      const spec = {
+        tenantId: TENANT,
+        includeSuperseded,
+        scope: { mode: 'default-deny' as const },
+        admit: (entry: MemoryEntry) => entry.id !== refused,
+      };
+      const arm = async (s: Served) =>
+        (await vectorCandidatesOutside(s.vectors, pool, hashedVector(terms.join(' ')), spec)).map((e) => e.id);
+      const here = await arm(inProcess);
+      found += here.length;
+      expect(await arm(onWorkers)).toEqual(here);
+    });
+    expect(found).toBeGreaterThan(0);
   });
 
   it('answers every one of them while a write waits for the write lock', async () => {

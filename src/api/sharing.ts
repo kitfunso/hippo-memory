@@ -3,12 +3,14 @@
 // tenant scopes each read of its own store.
 
 import type { MemoryEntry } from '../base/memory/entry.js';
+import type { MemoryId } from '../base/memory/memory-id.js';
+import { BadRequestError } from '../base/errors/api-errors.js';
 import { ALL_TENANTS } from '../base/util/tenant.js';
 import { syncGlobalToLocal } from '../domain/sharing/global-sync.js';
 import { autoShare, listPeers, shareMemory, type ShareOutcome } from '../domain/sharing/share.js';
 import { globalTargetOf } from './infra.js';
 import { withDetached } from './detached.js';
-import { requireHostAdmin, type Context, type ContextWith } from './types.js';
+import { requireHostAdmin, sharedStoreOf, type Context, type ContextWith } from './types.js';
 
 export { AUTO_SHARE_MIN_SCORE, transferScore } from '../domain/sharing/share.js';
 
@@ -19,12 +21,16 @@ export interface SharePeer {
   readonly latest: string;
 }
 
-// A root's reach sets it for a store kept in a folder, so only a context built without a reach
-// lacks it.
 function requireGlobalTarget(
   ctx: Context,
   action: string,
 ): NonNullable<ReturnType<typeof globalTargetOf>> {
+  if (sharedStoreOf(ctx)) {
+    throw new BadRequestError(
+      `${action} is off on a shared store: it serves many people and keeps no operator global store, ` +
+        'so nothing is copied to or from one.',
+    );
+  }
   const target = globalTargetOf(ctx);
   if (target === undefined) {
     throw new Error(`${action} needs ctx.reach.globalTarget, the global store`);
@@ -36,11 +42,16 @@ function requireGlobalTarget(
  * and `force` is off, or the caller's global rows already hold its text. */
 export async function shareToGlobal(
   ctx: ContextWith<'folderFiles'>,
-  id: string,
+  id: MemoryId,
   opts: { readonly force: boolean },
 ): Promise<ShareOutcome> {
   const target = requireGlobalTarget(ctx, 'share');
-  const options = { force: opts.force, tenantId: ctx.tenantId, embed: ctx.infra };
+  const options = {
+    force: opts.force,
+    tenantId: ctx.tenantId,
+    embed: ctx.infra,
+    actor: ctx.actor,
+  };
   return withDetached(ctx, (detached) => shareMemory(ctx, target, id, { ...options, detached }));
 }
 

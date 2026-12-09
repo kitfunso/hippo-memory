@@ -3,36 +3,16 @@ import { expect, beforeEach } from 'vitest';
 import * as path from 'node:path';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { writeDeliveryEventOnHandle } from '../../src/store/sqlite/ledger/delivery-ledger.js';
-import type {
-  DeliveryCandidateInput,
-  DeliveryEventInput,
-  DeliveryRejectReason,
-  DeliveryStage,
-} from '../../src/base/session/delivery.js';
+import type { DeliveryCandidateInput, DeliveryEventInput } from '../../src/base/session/delivery.js';
 import { blockHash } from '../../src/base/util/token-text.js';
 import { realpathOrResolve } from '../../src/host/real-path.js';
-import type { JsonValue } from '../../src/base/util/json.js';
 import { seed, verdictOf, writeHostTranscript, type ReadOptions } from './host-transcript.js';
 import { type Project } from './delivery-boundary.js';
 import { makeRoot } from './make-root.js';
 
 export const SCRIPT = path.resolve(__dirname, '..', '..', 'scripts', 'z10-reconstruct.mjs');
-export const STAGES: DeliveryStage[] = ['load', 'eligible', 'gate', 'budget', 'limit', 'final'];
-export const REASONS: DeliveryRejectReason[] = [
-  'budget',
-  'gate-below-threshold',
-  'gate-max-items',
-  'duplicate',
-  'scope',
-  'quality',
-  'limit',
-];
-export const CREATED = '2026-09-01T00:00:00.000Z';
+const CREATED = '2026-09-01T00:00:00.000Z';
 const STATIC = 'aaaaaaaaaaaaaaaa';
-
-export interface Json {
-  [key: string]: JsonValue;
-}
 
 export let dir: string;
 let tick = 0;

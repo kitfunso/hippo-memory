@@ -1,17 +1,43 @@
-# Hippo Memory - Claude Code Plugin
+# Hippo Memory - Agent Plugin for Claude Code, VS Code and Copilot CLI
 
-Make your agent's memory work like a brain. Hippo is long-term memory for coding agents.
+One memory for every agent you'll ever use. Hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.
 
-Memories decay by default, retrieval strengthens them, errors stick longer, and sleep consolidation merges related episodes into one memory.
+The plugin keeps what comes up as you work, such as a rule you stated, a tool call that failed or a fact that changed, and puts it back in front of Claude Code in later sessions. It is the alternative to the hooks `hippo init` installs. Use one, not both.
+
+One folder serves three clients. Claude Code reads `.claude-plugin/plugin.json`, `hooks/hooks.json` and `.mcp.json`. VS Code and the Copilot CLI read `plugin.json`, `mcp.json` and `com.github.copilot/hooks/hooks.json` as an Agent Plugins 1.0 plugin. All three read `.claude-plugin/marketplace.json` at the repository root.
 
 ## Install
 
-### From marketplace (when published)
+### From the marketplace
+
+On Claude Code 2.1.275 or later, one line:
+
+```
+/plugin install hippo-memory --marketplace kitfunso/hippo-memory
+```
+
+On an older Claude Code:
 
 ```
 /plugin marketplace add kitfunso/hippo-memory
 /plugin install hippo-memory
 ```
+
+### In the Copilot CLI and VS Code
+
+```bash
+copilot plugin marketplace add kitfunso/hippo-memory
+copilot plugin install hippo-memory@hippo-memory
+```
+
+In VS Code, type these two lines in the chat box:
+
+```
+/plugin marketplace add kitfunso/hippo-memory
+/plugin install hippo-memory@hippo-memory
+```
+
+The Copilot CLI gets the session-start context, tool-failure capture, the pre-compact snapshot, session-end capture and the MCP server. VS Code gets the session-start context, the pre-compact snapshot, per-reply capture and the MCP server. [integrations/copilot.md](../../integrations/copilot.md) has the managed-settings block for an organisation, the store the MCP server uses, and what happens when `~/.copilot/hooks/hippo.json` is also present.
 
 ### Local install (development)
 
@@ -33,24 +59,26 @@ Install hippo CLI globally:
 npm install -g hippo-memory
 ```
 
-Initialize in your project:
+Initialize in your project. `--no-hooks` leaves the hooks to the plugin:
 
 ```bash
 cd your-project
-hippo init
+hippo init --no-hooks
 ```
 
 ## What It Does
+
+Each hook and the MCP server start `node` on a script in the plugin's `scripts/` folder, which runs the `hippo` it finds on your PATH (never one in the project folder). A hook never fails a session: when hippo is missing or errors, the hook exits 0 and prints nothing. This form needs Claude Code 2.1.139 or later.
 
 The per-prompt hook injects pinned rules and matching memories, so the plugin no longer runs a context call at session start.
 
 ### Pinned rules on every prompt
 
-The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5 --format additional-context`, so pinned memories stay in context through long sessions, with up to 5 memories that share words with the prompt. Set `{"pinnedInject":{"promptRecall":false}}` in `.hippo/config.json` for the five newest writes instead.
+The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5 --format additional-context`, so pinned memories stay in context through long sessions, with up to 5 memories that share words with the prompt. Pins leave a quarter of the budget to those memories (`pinnedInject.promptRecallShare`, default 0.25), so they show even with many pins. Set `{"pinnedInject":{"promptRecall":false}}` in `.hippo/config.json` for the five newest writes instead.
 
 ### Your rules at session start
 
-The `SessionStart` hook runs `hippo session-rules`, which prints the rules you stated to this project as session context and nothing else. It prints nothing when there are none.
+The `SessionStart` hook runs `hippo session-rules`, which prints the rules you stated to this project as session context and nothing else. It sends the newest rules that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. It prints nothing when there are none.
 
 ### Auto-capture errors
 
@@ -64,6 +92,14 @@ The `PreCompact` hook runs `hippo pre-compact` to record the compaction, snapsho
 
 The `SessionEnd` hook runs `hippo session-end`, which starts a detached `hippo sleep` and `hippo capture --last-session` and writes their output to `~/.hippo/logs/last-sleep.log`. The next session start prints that log through `hippo last-sleep` on stderr, so the log stays out of the model's context. To see what was consolidated, start `claude --debug` and read `~/.claude/debug/<session-id>.txt`. When the last sleep failed or a compaction summary was set aside, you see one line on screen that points you to `hippo doctor`.
 
+### MCP tools
+
+The plugin's `.mcp.json` starts `hippo mcp` as the MCP server `hippo-memory`, so Claude can call `hippo_recall`, `hippo_context`, `hippo_remember` and the other hippo tools directly.
+
+### Read-only mode
+
+Start Claude Code with `HIPPO_READ_ONLY=1` to use a store without changing it, for example in the test phase of a benchmark. Recall, context, the prompt hook and the MCP read tools answer as before and write nothing. `hippo_remember`, `hippo_outcome`, `hippo_learn`, `hippo_resolve` and `hippo_share` return `read-only: not saved (HIPPO_READ_ONLY=1)`. The capture, compaction and session-end hooks log one line and do nothing, so no sleep starts.
+
 ### Memory skill
 
 Use `/hippo-memory:memory` to manually invoke the memory skill, or Claude will auto-invoke it based on context.
@@ -73,23 +109,25 @@ Use `/hippo-memory:memory` to manually invoke the memory skill, or Claude will a
 ```
 claude-code-plugin/
   .claude-plugin/
-    plugin.json          # Plugin manifest
+    plugin.json          # Claude Code manifest
+  plugin.json            # Agent Plugins 1.0 manifest (VS Code, Copilot CLI)
   skills/
     memory/
       SKILL.md           # Memory skill (auto-invoked)
   hooks/
-    hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, SessionEnd
+    hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, PostToolUse, SessionEnd
+  com.github.copilot/
+    hooks/
+      hooks.json         # Copilot hooks: sessionStart, postToolUseFailure, preCompact, PreCompact, agentStop, sessionEnd
+  scripts/
+    hook.mjs             # Runs one hippo hook verb, always exits 0
+    mcp.mjs              # Runs hippo mcp on the plugin's stdio
+    spawn-hippo.mjs      # Starts hippo from PATH with no shell parsing
+  .mcp.json              # Starts scripts/mcp.mjs as the hippo-memory MCP server (Claude Code)
+  mcp.json               # The same server, for VS Code and the Copilot CLI
   README.md
 ```
 
-## How It Differs from claude-mem
+## Model calls
 
-| | Hippo | claude-mem |
-|---|---|---|
-| Memory model | Decay + retrieval strengthening | Save everything |
-| API calls | None by default. If `ANTHROPIC_API_KEY` is set, `hippo sleep` sends memory text to Anthropic; `{"extraction":{"enabled":false}}` stops it | Uses Claude API for compression |
-| Cross-tool | Works across Claude Code, Codex, Cursor, OpenClaw | Claude Code only |
-| Token cost | No session-start context call; the per-prompt block, sent again only when it changes | Variable |
-| Outcome feedback | Yes (strengthens/weakens memories) | No |
-| Error priority | 2x half-life for errors | No distinction |
-| Memecoin | No | Yes ($CMEM on Solana) |
+Storing a memory makes no model call. The exception is `hippo sleep`, which sends text to Anthropic when `ANTHROPIC_API_KEY` is set, and `{"extraction":{"enabled":false}}` turns it off.

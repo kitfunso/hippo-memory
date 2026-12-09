@@ -1,8 +1,8 @@
-// Public option and handle types for serve(), plus the /v1 route shape.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Context, EntryContext } from '../../api/index.js';
-import type { ContextWith } from '../../api/types.js';
+import type { Actor, Context, EntryContext, SleepOptions, SleepResult } from '../../api/index.js';
+import type { ContextWith, ProjectWriteGate } from '../../api/types.js';
 import type { JsonValue } from '../../base/util/json.js';
+import type { Role, RoleLevel } from '../../base/scope/role.js';
 import type { RateLimiter } from './rate-limit.js';
 import type { RouteLookup } from './route-lookup.js';
 import type { BoundAddonRoute } from './route-table.js';
@@ -17,6 +17,7 @@ import type { SleepQueue } from './sleep-offload.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 import type { ConnectorStore } from '../connectors/ingest.js';
+import type { PromptHookHost } from './prompt-hook-host.js';
 
 export interface ServerHandle {
   port: number;
@@ -27,19 +28,41 @@ export interface ServerHandle {
   server?: import('node:http').Server;
 }
 
-/** Identity an {@link AuthResolver} vouches for. The core sanitises it before use. */
+/** Identity an {@link AuthResolver} vouches for. The core sanitises it before use. Map an IdP groups
+ * claim with `roleFromGroups`; on `refused`, return null, log the reason and never log the claim. */
 export interface ResolvedBearer {
   tenantId: string;
   subject: string;
-  /** Not 'admin' means 'member'. Admin is tenant-only, yet can mint member API keys (POST
-   * /v1/auth/keys); an add-on revokes them through the exported authRevoke when the IdP
-   * deprovisions the minter. */
-  role: 'admin' | 'member';
+  /** 'admin', 'member' or 'viewer'; any other value, or none, reads as 'viewer'. Admin is
+   * tenant-only, yet can mint member API keys (POST /v1/auth/keys); an add-on revokes them through
+   * the exported authRevoke when the IdP deprovisions the minter. */
+  role: Role;
   scopes?: readonly string[];
 }
 
-/** Sole judge of non-`hk_` bearer tokens: null is a 401; a throw or missed deadline is a 503, so
- * throw only when upstream is down. */
+/** serve()'s OAuth setting: hippo is the protected resource, never the authorization server.
+ * Rules: https unless loopback, path ends in /mcp, no query, fragment or encoded slash, no
+ * offline_access scope; each issuer exactly as its server publishes it, printable ASCII, normal
+ * URL form. */
+export interface OAuthResource {
+  /** The public URL clients use for /mcp, in normal URL form: https, or http on a loopback host. */
+  readonly resource: string;
+  /** Issuers the authResolver accepts, at least one; each as its server publishes it: printable
+   * ASCII, normal URL form. */
+  readonly authorizationServers: readonly string[];
+  /** Scopes a client asks for, sent as scopes_supported and in the challenge's scope. */
+  readonly scopes?: readonly string[];
+}
+
+/** The two `WWW-Authenticate` values a /mcp 401 can carry, built once at boot. */
+export interface OAuthChallenge {
+  readonly withError: string;
+  readonly withoutError: string;
+}
+
+/** Sole judge of non-`hk_` bearer tokens: null is 401, throw/deadline is 503 (throw only when upstream is down).
+ * Return null if `roleFromGroups` refuses (log reason, never claim); with `oauth`, verify signature, issuer
+ * (in `oauth.authorizationServers`), audience (includes `oauth.resource`) and expiry, as core checks none. */
 export type AuthResolver = (
   token: string,
   /** Aborted when the deadline passes, so a slow upstream call can stop. */
@@ -59,6 +82,9 @@ export interface AddonRoute {
   readonly path: string;
   readonly handler: (call: AddonCall) => Promise<JsonValue>;
   readonly storeReady?: StoreGroup;
+  /** The least role let in; unset means 'editor'. Set 'viewer' only on a route that writes nothing,
+   * since the exported write helpers trust this level. */
+  readonly level?: RoleLevel;
 }
 
 export interface RateLimitSpec {
@@ -66,12 +92,53 @@ export interface RateLimitSpec {
   burst: number;
 }
 
+/** What {@link KeyQuota} is asked about one request. */
+export interface KeyQuotaCall {
+  readonly tenantId: string;
+  readonly actor: Readonly<Actor>;
+  readonly method: string;
+  /** The URL path without its query. */
+  readonly path: string;
+  readonly requestId: string | undefined;
+}
+
+/** A 429 with `Retry-After`: a finite retryAfterSec above 0 (rounded up, at most 86400) and a non-empty message. */
+export interface KeyQuotaRefusal {
+  readonly retryAfterSec: number;
+  readonly message: string;
+}
+
+/** Never asked for the local CLI key. A throw or a malformed answer admits it; a promise answer is off-contract. */
+export type KeyQuota = (call: KeyQuotaCall) => KeyQuotaRefusal | null;
+
+/** What {@link KeyGrants} is asked about one request. */
+export interface KeyGrantsCall {
+  readonly tenantId: string;
+  readonly keyId: string;
+  readonly owner: string;
+}
+
+/**
+ * Restricted scopes to add to an owned member API key, asked on every request and every stream
+ * heartbeat; the answer joins the key's stored grants and is never kept. Never asked for an admin
+ * key, a key with no owner, the local key, or a caller an authResolver answered. A throw, a
+ * rejection, a miss of the deadline, an answer that is not an array, more than 1024 entries, an
+ * entry that is not a string or an entry over 256 characters is a 503, `key grants unavailable`,
+ * since a silent miss would hide rows a caller may read. Keep it cache-backed.
+ */
+export type KeyGrants = (
+  call: KeyGrantsCall,
+  signal: AbortSignal,
+) => readonly string[] | Promise<readonly string[]>;
+
 export interface ServeOptions {
   hippoRoot: string;
   /** Runs on every request and SSE heartbeat, so keep it cache-backed; API keys never reach it. */
   authResolver?: AuthResolver;
   /** Deadline for one authResolver call; defaults to 5000 ms. */
   authResolverTimeoutMs?: number;
+  /** OAuth metadata for /mcp, named in a POST /mcp 401 only; boot refuses it without an authResolver. */
+  oauth?: OAuthResource;
   port?: number;
   host?: string;
   /** Stop and exit on SIGINT/SIGTERM, and drain then exit 1 on an uncaught exception or
@@ -88,6 +155,11 @@ export interface ServeOptions {
    * to it; its caller closes it. */
   store?: HippoStore;
   autoSleep?: false;
+  /** How POST /v1/sleep runs on a store that is not hippo.db with its `consolidation` group: run it in
+   * another process and resolve once that process has ended. One runs at a time, and stop() waits for
+   * it. Core sets no deadline on it, so the promise must settle by the host's own deadline. Unset, the route
+   * answers 501 there. */
+  sleep?: (ctx: Context, opts: SleepOptions) => Promise<SleepResult>;
   routes?: readonly AddonRoute[];
   mintBodyDeadlineMs?: number;
   /** Tests only: shortens the wait for a signed webhook's body, which defaults to 10 s. */
@@ -109,6 +181,26 @@ export interface ServeOptions {
     perAddress?: RateLimitSpec | 'off';
     failedAuthPerAddress?: RateLimitSpec;
   };
+  /**
+   * Asked before a write under a caller's project: null lets it run, a string refuses it as 403
+   * with that text. Statuses: 400 for a bad project name (the gate is not asked), 403 for a
+   * refusal, 500 for any other throw or rejection (the gate's text stays in the server log),
+   * 503 for a busy store or past the deadline. The local CLI key (subject localhost:cli, no owner)
+   * reaches the gate too, so a gate that should let it through must allow it. A promote on a shared
+   * store asks with the row's stored origin, never the project in the request body. Add-on routes that
+   * call the exported captureSessionTexts, preCompactForCaller, saveCompactionItemsForCaller,
+   * captureFailureForCaller or sessionEndHandoffForCaller must call admitProjectWrite first: those
+   * never ask the gate.
+   */
+  projectWriteGate?: ProjectWriteGate;
+  /** Deadline for one projectWriteGate call; defaults to 5000 ms. */
+  projectWriteGateTimeoutMs?: number;
+  /** Asked once per request after the per-caller charge; a throw or a malformed answer admits it: quota guards load. */
+  keyQuota?: KeyQuota;
+  /** Adds restricted scopes to an owned member API key on each request; see {@link KeyGrants}. */
+  keyGrants?: KeyGrants;
+  /** Deadline for one keyGrants call; defaults to 5000 ms. */
+  keyGrantsTimeoutMs?: number;
 }
 
 /** Counts this server's /health reports, since it started. */
@@ -135,6 +227,8 @@ export type ResolvedServeOptions = ServeOptions & {
   /** This server's own config reader: each request reads config.json through it. */
   configAt: ConfigReader;
   publicJsonBodies: ReadonlyMap<string, string>;
+  /** The /mcp 401 challenge, frozen at boot from the checked oauth setting. */
+  readonly oauthChallenge?: OAuthChallenge;
   /** The /v1 rows for this store, each row's store need settled at boot. */
   v1Routes: RouteLookup<BoundRoute>;
   /** The MCP tools this store serves, each tool's store need settled at boot. */
@@ -161,6 +255,7 @@ export type ResolvedServeOptions = ServeOptions & {
   detached: DetachedWork;
   sleeps: SleepQueue;
   counts: ServerCounts;
+  promptHook: PromptHookHost;
 };
 
 /** Per-request values the /v1 route handlers read. */
@@ -185,13 +280,12 @@ export interface WebhookRouteRequest extends RouteRequest {
   readonly store: ConnectorStore;
 }
 
-/** What the dispatch gate proves before a handler runs: any caller, an admin, a host admin on
- * loopback, nothing, for a route whose handler checks the sender's signature itself, or the
- * dashboard's session, which only its rows take. */
 export type RouteAuth =
-  | 'caller'
+  | 'viewer'
+  | 'editor'
   | 'admin'
   | 'host-admin-local'
+  | 'prompt-hook-key'
   | 'webhook-signature'
   | 'dashboard-session';
 
@@ -219,33 +313,30 @@ export type BoundRoute = { method: string; unported?: true } & (
   | ({ auth: 'webhook-signature' } & PathEndpoint<RouteRequest>)
 );
 
-/** A route that runs on any store, or with a `hippoDbOnly` reason on hippo.db alone. */
 type AnyStoreRoute = {
   method: string;
   auth: GatedAuth;
   storeReady?: never;
-  hippoDbOnly?: string;
-} & PathEndpoint<AuthedRouteRequest>;
+} & ({ hippoDbOnly?: string; runsSleep?: never } | { hippoDbOnly?: never; runsSleep: true }) &
+  PathEndpoint<AuthedRouteRequest>;
 
-/** A route that needs the optional group `G`: boot hands its handler the store it proved, or
- * marks the row 501. */
 export type GroupRouteOf<G extends OptionalGroup> = {
   method: string;
   auth: GatedAuth;
   storeReady: G;
   hippoDbOnly?: never;
+  runsSleep?: never;
 } & PathEndpoint<GroupRequest<G>>;
 
 /** A route that needs any one optional group. */
 export type GroupRoute = { [G in OptionalGroup]: GroupRouteOf<G> }[OptionalGroup];
 
-/** A connector webhook: boot hands it the connector store it proved, or answers 501 for a store
- * without one. */
 export type WebhookRoute = {
   method: string;
   auth: 'webhook-signature';
   storeReady?: never;
   hippoDbOnly?: never;
+  runsSleep?: never;
 } & PathEndpoint<WebhookRouteRequest>;
 
 /** One /v1 route: an exact path or a matchPath pattern, paired with one method's handler. Under

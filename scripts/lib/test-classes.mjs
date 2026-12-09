@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { isLocalSpec, readFacts } from './ts-facts.mjs';
 
 /** Each builds real git repositories and worktrees per case, too slow for every shard: vitest.eval.config.ts runs them. */
@@ -10,7 +11,9 @@ export const EVAL_TESTS = [
   'ab-run',
   'make-tasks',
   'z0-homes',
-  'z0-turns',
+  'z0-turns-teach-and-apply',
+  'z0-turns-a4-and-session-evidence',
+  'z0-turns-resume-limits-and-planted-files',
   'z0-regrade',
   'z0-regrade-resume',
   'z0-readcheck',
@@ -37,16 +40,6 @@ export const STARTS_A_CHILD = /\bchild_process\b/;
 /** The worker store and the dashboard start their threads inside src, so a test that builds one never names the thread module. */
 export const STARTS_A_SERVER = /\bworker_threads\b|\bserve\(|\bserveDashboard\(|\bworkerSqliteStore\(/;
 
-/**
- * The project a test file's name puts it in.
- * @param {string} file
- * @returns {'process' | 'server' | 'slow' | 'unit'}
- */
-export function projectOfName(file) {
-  const m = /\.(process|server|slow)\.test\.(ts|mjs)$/.exec(file);
-  return m ? /** @type {'process' | 'server' | 'slow'} */ (m[1]) : 'unit';
-}
-
 const OWN_TIMEOUT = /\}, *(\d[\d_]*)\)|\btestTimeout: *(\d[\d_]*)/g;
 
 /**
@@ -71,28 +64,36 @@ function resolveLocal(from, spec) {
   return [base, `${base}.ts`, `${base}/index.ts`].find((p) => existsSync(p) && statSync(p).isFile()) ?? null;
 }
 
-/** The files a source loads at startup (type-only imports are erased) and whether it names child_process itself. */
+/** The relative specifiers of real `import('./x.js')` calls; `typeof import('./x.js')` is a type node, not a call. */
+function lazySpecifiers(sourceFile) {
+  const specs = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [arg] = node.arguments;
+      if (arg && ts.isStringLiteralLike(arg) && isLocalSpec(arg.text)) specs.push(arg.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return specs;
+}
+
 function importsOf(file) {
   const cached = localImports.get(file);
   if (cached) return cached;
-  const live = readFacts(readFileSync(file, 'utf8'), file, ['imports']).imports.filter((i) => !i.typeOnly);
+  const { imports, sourceFile } = readFacts(readFileSync(file, 'utf8'), file, ['imports']);
+  const live = imports.filter((i) => !i.typeOnly);
+  const lazy = lazySpecifiers(sourceFile);
   const facts = {
     child: live.some((i) => CHILD_MODULE.test(i.spec)),
-    deps: live
-      .filter((i) => isLocalSpec(i.spec))
-      .map((i) => resolveLocal(file, i.spec))
+    deps: [...live.filter((i) => isLocalSpec(i.spec)).map((i) => i.spec), ...lazy]
+      .map((spec) => resolveLocal(file, spec))
       .filter(Boolean),
   };
   localImports.set(file, facts);
   return facts;
 }
 
-/**
- * Whether `file` or a module its static imports reach loads child_process. A name match on the test text misses a test
- * that calls an API which spawns git inside src; the import graph sees it.
- * @param {string} file absolute path of a test or source file
- * @returns {boolean}
- */
 export function reachesChildProcess(file) {
   const queue = [file];
   const seen = new Set(queue);

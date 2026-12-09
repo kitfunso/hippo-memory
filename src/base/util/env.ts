@@ -8,7 +8,7 @@ function raw(name: string): string | undefined {
   return process.env[name];
 }
 
-type FlagState = 'on' | 'off' | 'unset' | 'unknown';
+export type FlagState = 'on' | 'off' | 'unset' | 'unknown';
 
 /** Every on/off variable, with the side an unrecognised spelling takes: the safe one, so a typo
  * never opens a door. */
@@ -24,20 +24,26 @@ const FLAGS = {
   HIPPO_AVAILABILITY: false,
   HIPPO_SKIP_AUTO_INTEGRATIONS: false,
   HIPPO_SKIP_SCHEDULE: false,
+  HIPPO_SKIP_EMBEDDER_INSTALL: false,
   HIPPO_MCP_STDIO: false,
   HIPPO_REQUIRE_SERVER: false,
   HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL: false,
   HIPPO_ALLOW_CLEARTEXT: false,
+  HIPPO_LLM_ALLOW_HTTP: false,
+  HIPPO_CAPTURE_SCRIPTED: false,
+  HIPPO_READ_ONLY: true,
   SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK: false,
   GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK: false,
 } as const satisfies Record<string, boolean>;
 
 type FlagName = keyof typeof FLAGS;
 
-/** `1`, `true`, `on` and `0`, `false`, `off` (any case, trimmed) are the spellings; unset and
- * empty are unset. */
 function flagState(name: string): FlagState {
-  const value = raw(name)?.trim().toLowerCase();
+  return flagSpelling(raw(name));
+}
+
+export function flagSpelling(text: string | undefined): FlagState {
+  const value = text?.trim().toLowerCase();
   if (!value) return 'unset';
   if (value === '1' || value === 'true' || value === 'on') return 'on';
   if (value === '0' || value === 'false' || value === 'off') return 'off';
@@ -174,6 +180,7 @@ export function envRuntimeSettings(): RuntimeSettings {
     dagRebuildCap: envDagRebuildCap(),
     activeScope: envActiveScope() ?? undefined,
     lossAversionRatio: envLossAversionRatio(),
+    readOnly: envReadOnly(),
     clef: envClefSettings(),
   };
 }
@@ -198,9 +205,41 @@ export function envXdgDataHome(): string | undefined {
 export function envHomeDir(): string | undefined {
   return raw('HOME') || raw('USERPROFILE');
 }
-export const envPath = text('PATH');
+const envPath = text('PATH');
 /** The extensions win32 tries on a bare command name, in order. */
 export const envPathExt = text('PATHEXT');
+
+/** PATH's folders in order with empty entries dropped. On win32 it reads PATH as cmd.exe does: a
+ * `;` inside quotes stays in its folder and the quotes go, so `"C:\Program Files\x"` is found. */
+export function splitPathList(
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  if (platform !== 'win32') return value.split(':').filter((dir) => dir.length > 0);
+  const dirs: string[] = [];
+  let dir = '';
+  let quoted = false;
+  for (const ch of value) {
+    if (ch === '"') quoted = !quoted;
+    else if (ch === ';' && !quoted) {
+      dirs.push(dir);
+      dir = '';
+    } else dir += ch;
+  }
+  dirs.push(dir);
+  return dirs.filter((entry) => entry.length > 0);
+}
+
+/** The folders of this process's PATH, read by {@link splitPathList}. */
+export function envPathDirs(): string[] {
+  return splitPathList(envPath() ?? '');
+}
+const POSIX_DEFAULT_PATH_DIRS = ['/usr/bin', '/bin'];
+export function envCommandDirs(): string[] {
+  const value = envPath();
+  if (value === undefined && process.platform !== 'win32') return [...POSIX_DEFAULT_PATH_DIRS];
+  return splitPathList(value ?? '');
+}
 /** The Windows folder; its System32 holds the tools hippo starts by full path. */
 export const envSystemRoot = text('SystemRoot');
 export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
@@ -208,13 +247,12 @@ export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 // Session, scope and tenant.
 export const envHippoSessionId = trimmedText('HIPPO_SESSION_ID');
 export const envClaudeCodeSessionId = trimmedText('CLAUDE_CODE_SESSION_ID');
-const hippoScope = trimmedText('HIPPO_SCOPE');
-const gstackSkill = trimmedText('GSTACK_SKILL');
-const openclawSkill = trimmedText('OPENCLAW_SKILL');
-/** The operational scope, trimmed: HIPPO_SCOPE, else GSTACK_SKILL, else OPENCLAW_SKILL; null
- * when none is set. */
 export function envActiveScope(): string | null {
-  return hippoScope() ?? gstackSkill() ?? openclawSkill() ?? null;
+  return activeScopeOf([raw('HIPPO_SCOPE'), raw('GSTACK_SKILL'), raw('OPENCLAW_SKILL')]);
+}
+
+export function activeScopeOf(texts: readonly (string | undefined)[]): string | null {
+  return texts.map((text) => text?.trim()).find((text) => text) ?? null;
 }
 
 /** HIPPO_TENANT trimmed; empty or whitespace-only falls through to the default tenant. */
@@ -225,8 +263,12 @@ export function envTenant(): string {
 // Install and CLI switches.
 export const envSkipAutoIntegrations = bool('HIPPO_SKIP_AUTO_INTEGRATIONS');
 export const envSkipSchedule = bool('HIPPO_SKIP_SCHEDULE');
+export const envSkipEmbedderInstall = bool('HIPPO_SKIP_EMBEDDER_INSTALL');
 export const envMcpStdio = bool('HIPPO_MCP_STDIO');
 export const envRequireServer = bool('HIPPO_REQUIRE_SERVER');
+export const envReadOnly = bool('HIPPO_READ_ONLY');
+/** Set by a test harness that plays the person through a scripted session, so capture reads it. */
+export const envCaptureScripted = bool('HIPPO_CAPTURE_SCRIPTED');
 const envRequireSessionScopedFreshTail = bool('HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL');
 export const envStdinWaitMs = posInt('HIPPO_STDIN_WAIT_MS');
 export function envLogLevel(): string {
@@ -247,7 +289,7 @@ export const envPort = text('HIPPO_PORT');
 export const envHealthProbeMs = posInt('HIPPO_HEALTH_PROBE_MS');
 /** `1` lets a non-loopback bind start without TLS, for TLS that ends at a proxy in front. */
 export const envAllowCleartext = bool('HIPPO_ALLOW_CLEARTEXT');
-export const envV1Rps = text('HIPPO_V1_RPS');
+export const envV1Rps = trimmedText('HIPPO_V1_RPS');
 /** Requests per second each authenticated caller may make; `0` turns the per-caller limit off. */
 export const envCallerRps = trimmedText('HIPPO_CALLER_RPS');
 /** How long a request body may take to arrive; http-util.ts holds the default. */
@@ -258,6 +300,7 @@ export const envSleepTimeoutMs = posInt('HIPPO_SLEEP_TIMEOUT_MS');
 /** How long a /v1 or /mcp request may run before the server answers 504, and a stdio MCP request
  * before its timeout error; 0 for no deadline; base/util/request-scope.ts holds the default. */
 export const envRequestDeadlineMs = nonNegInt('HIPPO_REQUEST_DEADLINE_MS');
+export const envPromptRecallMs = nonNegInt('HIPPO_PROMPT_RECALL_MS');
 /**
  * How many store calls may wait for one worker thread before the next is refused; the adapter's
  * executor.ts holds the default.
@@ -282,8 +325,12 @@ export const envMcpSseHeartbeatMs = posInt('MCP_SSE_HEARTBEAT_MS');
 export const envMcpSseMaxAgeSec = posInt('MCP_SSE_MAX_AGE_SEC');
 
 // LLM and reranker credentials and knobs.
-export const envAnthropicApiKey = text('ANTHROPIC_API_KEY');
+export const envAnthropicApiKey = trimmedText('ANTHROPIC_API_KEY');
 export const envLlmTimeoutMs = posInt('HIPPO_LLM_TIMEOUT_MS');
+export const envLlmBaseUrl = trimmedText('HIPPO_LLM_BASE_URL');
+export const envLlmApiKey = trimmedText('HIPPO_LLM_API_KEY');
+export const envLlmModel = trimmedText('HIPPO_LLM_MODEL');
+export const envLlmAllowHttp = bool('HIPPO_LLM_ALLOW_HTTP');
 export const envTypesafeApiKey = trimmedText('TYPESAFE_API_KEY');
 export const envJevTimeoutMs = posInt('HIPPO_JEV_TIMEOUT_MS');
 export const envJevModel = text('HIPPO_JEV_MODEL');
@@ -315,10 +362,17 @@ export const envSlackSigningSecret = text('SLACK_SIGNING_SECRET');
 export const envSlackSigningSecretPrevious = text('SLACK_SIGNING_SECRET_PREVIOUS');
 export const envSlackSigningSecretPreviousUntil = text('SLACK_SIGNING_SECRET_PREVIOUS_UNTIL');
 export const envSlackAllowUnknownTeamFallback = bool('SLACK_ALLOW_UNKNOWN_TEAM_FALLBACK');
-export const envGitHubToken = text('GITHUB_TOKEN');
+export const envGitHubToken = trimmedText('GITHUB_TOKEN');
 export const envGitHubWebhookSecret = text('GITHUB_WEBHOOK_SECRET');
 export const envGitHubWebhookSecretPrevious = text('GITHUB_WEBHOOK_SECRET_PREVIOUS');
 export const envGitHubWebhookSecretPreviousUntil = text('GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL');
+/** Comma-separated GitHub user ids whose items skip the outside-author hold; connectors/github/webhook.ts parses it. */
+export const envGitHubTrustedUserIds = trimmedText('GITHUB_TRUSTED_USER_IDS');
 export const envGitHubAllowUnknownInstallationFallback = bool(
   'GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK',
 );
+export const envGitHubEnterpriseUrl = trimmedText('GITHUB_ENTERPRISE_URL');
+export const envGitHubEnterpriseBareRefsHost = trimmedText('GITHUB_ENTERPRISE_BARE_REFS_HOST');
+export const envGitHubAppId = trimmedText('GITHUB_APP_ID');
+export const envGitHubAppPrivateKeyFile = trimmedText('GITHUB_APP_PRIVATE_KEY_FILE');
+export const envGitHubAppInstallationId = trimmedText('GITHUB_APP_INSTALLATION_ID');

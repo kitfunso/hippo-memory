@@ -30,6 +30,7 @@ import {
   type RankedRecall,
 } from './recall-block.js';
 import { parseRecallFlags, type ParsedRecallFlags } from './recall-flags.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** Runs `hippo recall`: the flags name the ranking core and this verb's presenter,
  * `retrieveWithCliCore` ranks and records, then the block prints. */
@@ -231,5 +232,6 @@ export async function handleRecall({
   if (!query) {
     fail('Please provide a search query.');
   }
-  await printRecall({ hippoRoot: hookStoreRoot(hippoRoot), tenantId, query, flags, callers });
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(hippoRoot);
+  await printRecall({ hippoRoot: root, tenantId, query, flags, callers });
 }

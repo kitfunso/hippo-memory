@@ -23,13 +23,15 @@ No global installs allowed? Use `npx -y hippo-memory <command>` in place of `hip
 Before you run anything in this step, tell the user what `hippo init` changes:
 
 - `.hippo/` in the project, seeded on the first run with lessons from the last 30 days of git history.
-- A hippo block in each instruction file that already exists, such as `CLAUDE.md` or `AGENTS.md`. It never creates one.
-- When the project uses Claude Code, 8 hook entries in `~/.claude/settings.json`. When it uses OpenCode, a plugin at `~/.config/opencode/plugins/hippo.ts`.
+- A hippo block in each project instruction file that already exists, such as `CLAUDE.md` or `AGENTS.md`. It never creates one.
+- When the project uses Claude Code, 9 hook entries in `~/.claude/settings.json`. When it uses OpenCode, a plugin at `~/.config/opencode/plugins/hippo.ts`.
 - When the project has `AGENTS.md` or `.codex` and Codex is installed, 2 hook entries in Codex's `hooks.json`. Codex runs them only after the user trusts them once in `/hooks`, so tell the user to do that, and never write Codex's trust settings yourself.
+- When the Copilot CLI is installed (`$COPILOT_HOME`, else `~/.copilot`, holds more than a `hooks` folder), whatever the project holds: hippo's `hooks/hippo.json`, a `hippo` server in `mcp-config.json`, and a block in `copilot-instructions.md`, which init creates if missing. When VS Code has a User folder, also the `hippo` server in its `mcp.json` and `prompts/hippo.instructions.md`.
 - A daily 6:15am run, a crontab line on Linux and macOS or a scheduled task on Windows. It learns from each registered project's commits and runs `hippo sleep` there.
 - On the first run, an import of this project's Claude Code auto memory, from its folder under `~/.claude/projects/`.
+- When hippo is a global npm install, the local embedder for recall by meaning: `@huggingface/transformers@4.3.2` in npm's global folder, about 480 MB, with no install scripts run. Its 87 MB model downloads from Hugging Face the first time hippo embeds. This step can take a few minutes, so give `hippo init` a 10-minute timeout. Under npx, init prints how to add it instead.
 
-`--no-hooks` leaves out the instruction-file blocks and hooks, `--no-schedule` the daily run, and `--no-learn` the git history and auto memory import. Codex session capture is opt-in: run `hippo hook install codex`.
+`--no-hooks` leaves out the instruction-file blocks and hooks, `--no-schedule` the daily run, `--no-embeddings` the embedder, and `--no-learn` the git history and auto memory import. Codex session capture is opt-in: run `hippo hook install codex`.
 
 Then, in the root of the project the user works in, run it with any flags the user chose:
 
@@ -37,7 +39,7 @@ Then, in the root of the project the user works in, run it with any flags the us
 hippo init
 ```
 
-Run `hippo init --scan <folder>` only if the user asks to set up many repositories at once, and say first what it changes: every git repo in the folder and up to three levels below gets its own `.hippo/` store, seeded from a year of its git history, and the same user-level hooks and daily run go in. It patches no instruction file.
+Run `hippo init --scan <folder>` only if the user asks to set up many repositories at once, and say first what it changes: every git repo in the folder and up to three levels below gets its own `.hippo/` store, seeded from a year of its git history, and the same user-level hooks and daily run go in. It patches no instruction file in any repository.
 
 For Claude Code, the plugin is an alternative to the hooks `hippo init` installs (use one, not both):
 
@@ -46,15 +48,15 @@ claude plugin marketplace add kitfunso/hippo-memory
 claude plugin install hippo-memory@hippo-memory
 ```
 
-## 4. Connect other MCP clients
+## 4. Connect the client you are running in
 
-Any MCP client can use hippo's MCP server over stdio. Claude Code:
+Do this step in every client except Claude Code with the hooks from step 3: without it, you get none of hippo's tools. Any MCP client can use hippo's MCP server over stdio. Claude Code:
 
 ```bash
 claude mcp add hippo-memory -- hippo mcp
 ```
 
-Other clients take a JSON entry like this in their MCP config file (for example `.cursor/mcp.json` or `claude_desktop_config.json`):
+Other clients take a JSON entry like this in their own MCP config file:
 
 ```json
 {
@@ -63,6 +65,14 @@ Other clients take a JSON entry like this in their MCP config file (for example 
   }
 }
 ```
+
+Put it in the file of the client you are running in, not another client's file:
+
+- Cline CLI: check `CLINE_MCP_SETTINGS_PATH` first and use that file when it is set. Otherwise use `settings/cline_mcp_settings.json` in `CLINE_DATA_DIR`, which defaults to `~/.cline/data`.
+- Cline in an IDE: the MCP Servers panel, Configure tab, then Configure MCP Servers opens the file.
+- Cursor: `.cursor/mcp.json` in the project. Claude Desktop: `claude_desktop_config.json`.
+
+Merge the `hippo-memory` entry into any `mcpServers` already in the file.
 
 The server exposes 13 tools; `hippo_context` at session start and `hippo_remember` for lessons are the two to use first.
 

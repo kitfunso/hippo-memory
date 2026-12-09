@@ -1,0 +1,13 @@
+diff --git a/src/db/busy.ts b/src/db/busy.ts
+index 453b48143..1661c2dc6 100644
+--- a/src/db/busy.ts
++++ b/src/db/busy.ts
+@@ -114,7 +114,7 @@ export function withWriteScope<T>(
+   assertSavepointName(name);
+   const top = db.isTransaction === false;
+   if (top && opts) execWithBusyRetry(db, 'BEGIN IMMEDIATE', opts.busyWaitMs);
+-  else db.exec(top ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${name}`);
++  else db.exec(top ? 'BEGIN' : `SAVEPOINT ${name}`);
+   try {
+     const result = fn();
+     db.exec(top ? 'COMMIT' : `RELEASE SAVEPOINT ${name}`);

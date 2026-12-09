@@ -1,17 +1,21 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ConflictError } from '../base/errors/api-errors.js';
 import { cleanupArchivedMirrors } from './raw-archive-mirror-cleanup.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { DatabaseSync, type DatabaseSyncLike } from './sqlite.js';
 import { DEFAULT_BUSY_WAIT_MS, execWithBusyRetry } from './busy.js';
 import {
   type OpenFacts,
+  currentStoreFacts,
   importLegacyVectors,
   runMigrations,
   settledStoreFacts,
 } from './migrate.js';
 import { autoCheckpointPages } from './wal-checkpointer.js';
-import { storeKey, type StoreRuntime } from './store-runtime.js';
+import { storeKey, type SnapshotCheck, type StoreRuntime } from './store-runtime.js';
+import { StoreBusyError } from '../base/util/store-blocked.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
 import { ensureKeyGitignored } from '../host/key-gitignore.js';
 
@@ -24,6 +28,10 @@ export function getHippoDbPath(hippoRoot: string): string {
 export interface StoreAt {
   readonly hippoRoot: string;
   readonly runtime: StoreRuntime | undefined;
+}
+
+export interface OpenAt extends StoreAt {
+  readonly globalRoot: string;
 }
 
 /** Runs `step` on the store unless it already ran to the end under the store's runtime; a throw
@@ -87,6 +95,25 @@ function sweepArchivedMirrorsIfDue(
 
 const SCHEMA_STEP = 'schema';
 
+// Connections behind the read-only gate, so a read can still make the temp tables it needs.
+const gated = new WeakSet<DatabaseSyncLike>();
+
+/** Whether `db` is behind the write gate, so it refuses every write. */
+export function isReadOnlyHandle(db: DatabaseSyncLike): boolean {
+  return gated.has(db);
+}
+
+/** Runs `fn` with the gate open on `db`: a temp table lives in no store file. */
+export function withTempTables<T>(db: DatabaseSyncLike, fn: () => T): T {
+  if (!gated.has(db)) return fn();
+  db.exec('PRAGMA query_only = OFF');
+  try {
+    return fn();
+  } finally {
+    db.exec('PRAGMA query_only = ON');
+  }
+}
+
 /** Makes the next connection under `runtime` prove this store's schema again; `hippo init` calls
  * it because it is the explicit ask to set a store up. */
 export function reproveStoreSchema({ hippoRoot, runtime }: StoreAt): void {
@@ -96,8 +123,8 @@ export function reproveStoreSchema({ hippoRoot, runtime }: StoreAt): void {
 // Once the runtime has proven a store's schema, a new connection re-reads only the two version
 // stamps and the binary floor: a migration by another process moves a stamp and sends the open down
 // the full path.
-function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): OpenFacts | null {
-  const { hippoRoot, runtime } = at;
+function settleSchema(db: DatabaseSyncLike, at: OpenAt, busyWaitMs: number): OpenFacts | null {
+  const { hippoRoot, runtime, globalRoot } = at;
   if (runtime?.hasRun(storeKey(hippoRoot), SCHEMA_STEP)) {
     const settled = settledStoreFacts(db);
     if (settled) {
@@ -106,9 +133,178 @@ function settleSchema(db: DatabaseSyncLike, at: StoreAt, busyWaitMs: number): Op
       return settled;
     }
   }
-  const facts = runMigrations(db, hippoRoot, busyWaitMs);
+  const facts = runMigrations(db, { hippoRoot, globalRoot }, busyWaitMs);
   oncePerStore(at, SCHEMA_STEP, () => undefined);
   return facts;
+}
+
+/** Refuses every write on `db`; only withTempTables opens it again, and only for a temp table. */
+export function shutWriteGate(db: DatabaseSyncLike): void {
+  db.exec('PRAGMA query_only = ON');
+  gated.add(db);
+}
+
+// Shut after the schema step.
+function closeGate(db: DatabaseSyncLike, facts: OpenFacts | null): OpenedDb {
+  shutWriteGate(db);
+  return { db, facts };
+}
+
+// A read-only open never makes a store, so a missing one reads as an empty one held in memory.
+function emptyReadOnlyStore(busyWaitMs: number): OpenedDb {
+  const db = new DatabaseSync(':memory:');
+  try {
+    return closeGate(db, runMigrations(db, undefined, busyWaitMs));
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+const READER_MMAP = `PRAGMA mmap_size = ${512 * 1024 * 1024}`;
+
+// A store with a WAL opens read-only, whose close folds no frame into hippo.db; null sends a store
+// with no WAL, or one behind the schema, down the read-write path.
+function walReadOnlyStore(hippoRoot: string, busyWaitMs: number): OpenedDb | null {
+  const file = getHippoDbPath(hippoRoot);
+  if (!fs.existsSync(`${file}-wal`)) return null;
+  const db = new DatabaseSync(file, { readOnly: true });
+  let facts: OpenFacts | null;
+  try {
+    db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec(READER_MMAP);
+    facts = currentStoreFacts(db);
+    if (facts !== null) return closeGate(db, facts);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  db.close();
+  return null;
+}
+
+const READ_WRITE_GATE = 'read-only-via-read-write';
+const SEALED_BEHIND =
+  'has a schema older than this hippo, and a read-only request does not migrate it; run any hippo command there once';
+const sealedHandles = new WeakSet<DatabaseSyncLike>();
+
+export function isSealedHandle(db: DatabaseSyncLike): boolean {
+  return sealedHandles.has(db);
+}
+
+interface FileStamp {
+  readonly size: bigint;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+  readonly dev: bigint;
+  readonly ino: bigint;
+}
+
+const HEADER_SQL =
+  'SELECT * FROM pragma_schema_version, pragma_user_version, pragma_page_count, ' +
+  'pragma_freelist_count, pragma_application_id';
+
+function headerOn(db: DatabaseSyncLike): string {
+  return JSON.stringify(db.prepare(HEADER_SQL).get());
+}
+
+function headerOf(file: string): string {
+  const db = new DatabaseSync(immutableFileUri(file), { readOnly: true });
+  try {
+    return headerOn(db);
+  } finally {
+    db.close();
+  }
+}
+
+function stampOf(file: string): FileStamp | undefined {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  if (stat === undefined) return undefined;
+  const { size, mtimeNs, ctimeNs, dev, ino } = stat;
+  return { size, mtimeNs, ctimeNs, dev, ino };
+}
+
+function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
+  return (
+    b !== undefined &&
+    a.size === b.size &&
+    a.mtimeNs === b.mtimeNs &&
+    a.ctimeNs === b.ctimeNs &&
+    a.dev === b.dev &&
+    a.ino === b.ino
+  );
+}
+
+function heldStill(file: string, before: FileStamp): SnapshotCheck {
+  return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
+}
+
+function sameSidePresence(file: string, wal: boolean, shm: boolean): SnapshotCheck {
+  return () => fs.existsSync(`${file}-wal`) === wal && fs.existsSync(`${file}-shm`) === shm;
+}
+
+function sameHeader(file: string, before: FileStamp, header: string): SnapshotCheck {
+  return () => {
+    try {
+      return headerOf(file) === header;
+    } catch (err) {
+      if (sameStamp(before, stampOf(file))) throw err;
+      return false;
+    }
+  };
+}
+
+const UNC_SERVER = /^\\\\(?:\?\\UNC\\)?([^\\?]+)\\/i;
+
+function immutableFileUri(file: string): string {
+  const server = process.platform === 'win32' ? UNC_SERVER.exec(file)?.[1] : undefined;
+  const share = server === undefined ? '' : `//${encodeURIComponent(server)}`;
+  return `file://${share}${pathToFileURL(file).pathname}?immutable=1`;
+}
+
+function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
+  const opened = sealedOpen(hippoRoot, runtime, busyWaitMs);
+  sealedHandles.add(opened.db);
+  return opened;
+}
+
+function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
+  const file = getHippoDbPath(hippoRoot);
+  const before = stampOf(file);
+  if (before === undefined) return emptyReadOnlyStore(busyWaitMs);
+  const live = fs.existsSync(`${file}-wal`);
+  const shm = fs.existsSync(`${file}-shm`);
+  if (live !== shm) {
+    runtime.noteSnapshot(sameSidePresence(file, live, shm));
+    throw new StoreBusyError();
+  }
+  if (!live) runtime.noteSnapshot(heldStill(file, before));
+  const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
+  try {
+    if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
+    db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
+    db.exec('PRAGMA foreign_keys = ON');
+    if (live) db.exec(READER_MMAP);
+    const facts = currentStoreFacts(db);
+    if (facts === null) throw new ConflictError(`${hippoRoot} ${SEALED_BEHIND}`);
+    return closeGate(db, facts);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+// A missing store reads as empty and one mid-WAL without a checkpoint at close. The first open picks
+// for the runtime, since its read-write connection makes the WAL a later open would find.
+function readOnlyStore(at: StoreAt, busyWaitMs: number): OpenedDb | null {
+  const { hippoRoot, runtime } = at;
+  if (runtime?.sealed) return sealedStore(hippoRoot, runtime, busyWaitMs);
+  if (!fs.existsSync(getHippoDbPath(hippoRoot))) return emptyReadOnlyStore(busyWaitMs);
+  if (runtime?.hasRun(storeKey(hippoRoot), READ_WRITE_GATE)) return null;
+  const opened = walReadOnlyStore(hippoRoot, busyWaitMs);
+  if (opened === null) runtime?.markRun(storeKey(hippoRoot), READ_WRITE_GATE);
+  return opened;
 }
 
 /**
@@ -127,8 +323,11 @@ export interface OpenedDb {
  * it is due; the caller owns and closes it. `busyWaitMs` is the default lock wait when unset. An
  * open with no session takes this path; a session's first open on a store does too.
  */
-export function connectWithFacts(at: StoreAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
+export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
   const { hippoRoot } = at;
+  const readOnly = at.runtime?.readOnly === true;
+  const settled = readOnly ? readOnlyStore(at, busyWaitMs) : null;
+  if (settled !== null) return settled;
   createStoreFilesOwnerOnly(at);
   const db = new DatabaseSync(getHippoDbPath(hippoRoot));
   try {
@@ -140,6 +339,10 @@ export function connectWithFacts(at: StoreAt, busyWaitMs: number = DEFAULT_BUSY_
     );
     db.exec('PRAGMA foreign_keys = ON');
     const facts = settleSchema(db, at, busyWaitMs);
+    if (readOnly) {
+      db.exec(READER_MMAP);
+      return closeGate(db, facts);
+    }
     // Orphan mirrors of archived raw rows go here; a filesystem failure must not block the open.
     try {
       sweepArchivedMirrorsIfDue(hippoRoot, db, facts?.archivePending);

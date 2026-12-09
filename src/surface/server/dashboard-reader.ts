@@ -1,10 +1,12 @@
 // The dashboard's reads answered from one thread of their own: each runs a synchronous aggregate
 // over a tenant's rows, so on the server thread it would hold every other request.
-import { fileURLToPath } from 'node:url';
+import * as path from 'node:path';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
 import type { MemoryQuery } from '../../api/dashboard/queries.js';
 import type {
+  LessonsPage,
   MemoryDetail,
   MemoryPage,
   Overview,
@@ -14,21 +16,20 @@ import type {
 import { StoreBusyError } from '../../base/ports/store.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { replyError, type FailureReply } from './failure-reply.js';
+import { PACKAGE_ROOT } from '../../host/package-root.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
-/** What the dashboard routes read; each call is dated by the dashboard's clocks when it is sent. */
 export interface DashboardReader {
   overview(fresh: boolean): Promise<Overview>;
   project(key: string, fresh: boolean): Promise<ProjectDetail | null>;
   memories(key: string, query: MemoryQuery, fresh: boolean): Promise<MemoryPage | null>;
   search(text: string, fresh: boolean): Promise<SearchResult>;
-  memory(id: string, fresh: boolean): Promise<MemoryDetail | null>;
-  /** After a dashboard write: moves the snapshot id when it committed, and answers the detail of
-   * `entry` when given. */
+  lessons(query: LessonQuery, fresh: boolean): Promise<LessonsPage>;
+  memory(id: MemoryId, fresh: boolean): Promise<MemoryDetail | null>;
   written(changed: boolean, entry?: MemoryEntry): Promise<MemoryDetail | null>;
   close(): Promise<void>;
 }
 
-/** One piece of work for the thread. */
 export type ReaderOp =
   | { readonly op: 'overview'; readonly fresh: boolean }
   | { readonly op: 'project'; readonly key: string; readonly fresh: boolean }
@@ -39,7 +40,8 @@ export type ReaderOp =
       readonly fresh: boolean;
     }
   | { readonly op: 'search'; readonly text: string; readonly fresh: boolean }
-  | { readonly op: 'memory'; readonly memoryId: string; readonly fresh: boolean }
+  | { readonly op: 'lessons'; readonly query: LessonQuery; readonly fresh: boolean }
+  | { readonly op: 'memory'; readonly memoryId: MemoryId; readonly fresh: boolean }
   | { readonly op: 'written'; readonly changed: boolean; readonly entry?: MemoryEntry }
   | { readonly op: 'close' };
 
@@ -50,12 +52,12 @@ export type ReaderCall = ReaderOp & {
   readonly wallMs: number;
 };
 
-/** What a call answers: the value of the DashboardReader method that sent it. */
 export type ReaderValue =
   | Overview
   | ProjectDetail
   | MemoryPage
   | SearchResult
+  | LessonsPage
   | MemoryDetail
   | null;
 
@@ -67,6 +69,7 @@ export type ReaderReply =
 export interface ReaderInit {
   readonly hippoRoot: string;
   readonly tenantId: string;
+  readonly globalRoot: string;
 }
 
 export interface ReaderClocks {
@@ -78,8 +81,12 @@ export interface ReaderClocks {
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const THREAD_ENTRY = fileURLToPath(
-  new URL('../../../dist/surface/server/dashboard-reader-thread.js', import.meta.url),
+const THREAD_ENTRY = path.join(
+  PACKAGE_ROOT,
+  'dist',
+  'surface',
+  'server',
+  'dashboard-reader-thread.js',
 );
 
 const READER_GONE = 'the dashboard reader has stopped';
@@ -118,17 +125,12 @@ function settleReplies(worker: Worker, state: ReaderState): Promise<void> {
   });
 }
 
-/** Starts the reader thread for `init`'s tenant; close() lets it close its store and waits for
- * it to exit. */
 export function startDashboardReader(init: ReaderInit, clocks: ReaderClocks): DashboardReader {
-  // An explicit execArgv keeps the parent's loaders out of the thread and silences its repeat of
-  // Node's experimental-module warning.
   const worker = new Worker(THREAD_ENTRY, {
     env: SHARE_ENV,
     execArgv: ['--no-warnings'],
     workerData: init,
   });
-  // The listener keeps the process alive; the thread alone must not.
   worker.unref();
   const state: ReaderState = { pending: new Map() };
   const exited = settleReplies(worker, state);
@@ -137,8 +139,7 @@ export function startDashboardReader(init: ReaderInit, clocks: ReaderClocks): Da
     new Promise<T>((resolve, reject) => {
       if (state.gone !== undefined) return reject(state.gone);
       const id = ++nextId;
-      // SAFETY: the thread answers each op with the value its DashboardReader method names, which
-      // is T below.
+      // SAFETY: the thread answers each op with the value its DashboardReader method names, T here.
       state.pending.set(id, { resolve: (value) => resolve(value as T), reject });
       const sent: ReaderCall = { ...op, id, nowMs: clocks.now(), wallMs: clocks.cacheClock() };
       worker.postMessage(sent);
@@ -148,12 +149,11 @@ export function startDashboardReader(init: ReaderInit, clocks: ReaderClocks): Da
     project: (key, fresh) => call({ op: 'project', key, fresh }),
     memories: (key, query, fresh) => call({ op: 'memories', key, query, fresh }),
     search: (text, fresh) => call({ op: 'search', text, fresh }),
+    lessons: (query, fresh) => call({ op: 'lessons', query, fresh }),
     memory: (memoryId, fresh) => call({ op: 'memory', memoryId, fresh }),
     written: (changed, entry) =>
       call({ op: 'written', changed, ...(entry !== undefined && { entry }) }),
     close: async () => {
-      // The process must not end before the thread has closed its store, as when a failed listen
-      // leaves nothing else.
       worker.ref();
       if (state.gone === undefined) await call<null>({ op: 'close' });
       await exited;

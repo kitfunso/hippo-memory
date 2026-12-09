@@ -3,9 +3,9 @@
 import path from 'node:path';
 import { type ProjectIdentity } from '../../base/scope/project-identity.js';
 import { isStringValue } from '../../base/session/capture-contract.js';
-import { claudeConfigDir } from '../../base/util/agent-homes.js';
+import { claudeConfigDir, expandHome } from '../../base/util/agent-homes.js';
 import type { AgentFiles } from '../../base/util/agent-files.js';
-import { expandHome, frontmatterField, itemTime, splitFrontmatter } from './files.js';
+import { frontmatterField, itemTime, splitFrontmatter } from './files.js';
 import { markdownNotes, readFolderStore, uniqueFolders, type FolderRules } from './folder-store.js';
 import { gitLayout, type GitLayout } from './git.js';
 import type { Adapter, AdapterContext, Container, Listing } from './types.js';
@@ -86,6 +86,32 @@ export function claudeTranscriptListing(ctx: AdapterContext, transcriptPath: str
     containers: readFolders(ctx, [folder], 'project'),
     warnings: [],
   };
+}
+
+/** Whether `file` is a note in Claude Code's auto memory: a `.md` directly in
+ * `<config>/projects/<name>/memory`, the MEMORY.md index left out. A hook runs this on every write,
+ * so it reads nothing but the paths. */
+export function isClaudeMemoryNote(
+  file: string,
+  machine: Pick<AdapterContext, 'home' | 'env' | 'platform' | 'files'>,
+): boolean {
+  const fold = (name: string): string => (machine.platform === 'win32' ? name.toLowerCase() : name);
+  const forms = (p: string): string[] => [path.resolve(p), machine.files.realPath(p)].map(fold);
+  const projects = path.join(claudeConfigDir(machine.home, machine.env), 'projects');
+  return forms(projects).some((root) =>
+    forms(file).some((candidate) => {
+      const rel = path.relative(root, candidate);
+      if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return false;
+      const [, folder, name, ...deeper] = rel.split(path.sep);
+      return (
+        folder === 'memory' &&
+        name !== undefined &&
+        deeper.length === 0 &&
+        markdownNotes(name) &&
+        name !== fold('MEMORY.md')
+      );
+    }),
+  );
 }
 
 /** The project a session folder's notes belong to: the one Claude named the folder for, the
@@ -203,7 +229,11 @@ const NOTES: FolderRules = {
   item(text, mtimeMs) {
     const { yaml, body } = splitFrontmatter(text);
     if (yaml === null) return null;
-    return { text: body.trim(), updatedAt: itemTime(frontmatterField(yaml, 'modified'), mtimeMs) };
+    const updatedAt = itemTime(frontmatterField(yaml, 'modified'), mtimeMs);
+    const title = frontmatterField(yaml, 'name');
+    return title === null
+      ? { text: body.trim(), updatedAt }
+      : { text: body.trim(), updatedAt, title };
   },
 };
 

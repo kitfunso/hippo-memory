@@ -1,10 +1,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {
-  deriveOriginProject,
-  originFromSource,
-  isGlobalStoreRoot,
-} from '../../host/project-identity.js';
+import { originFromSource } from '../../host/project-identity.js';
+import { createHost } from '../../host/host.js';
 import { raiseMinBinary } from '../meta.js';
 import { tableHasColumn } from '../tables.js';
 import type { Migration } from './types.js';
@@ -21,8 +18,8 @@ export const v39: Migration = {
     // <project> (home-dir basename maps to '' user-global); every other row takes this store's
     // origin (`<project>/.hippo` -> '<project>', global store -> ''). Rows stay NULL only when no
     // hippoRoot was provided.
-    const hippoRoot = ctx?.hippoRoot;
-    if (hippoRoot) {
+    if (ctx?.hippoRoot) {
+      const { hippoRoot, globalRoot } = ctx;
       // Provenance-source evidence first (shared:<project>: / promoted:<localRoot>, parsed by the
       // markdown-import stamp's helper), then the store's own location for everything else.
       const homeName = path.basename(os.homedir()).toLowerCase();
@@ -38,12 +35,10 @@ export const v39: Migration = {
         if (origin === null) continue;
         setOrigin.run(origin, row.id);
       }
-      // The global root itself is always user-global (''), whatever surrounds it on disk: a
-      // HIPPO_HOME inside a dotfiles git repo must not stamp the whole corpus with that repo's
-      // name.
-      const storeOrigin = isGlobalStoreRoot(hippoRoot)
+      const host = createHost(globalRoot);
+      const storeOrigin = host.isGlobalRoot(hippoRoot)
         ? ''
-        : deriveOriginProject(path.dirname(hippoRoot));
+        : host.projectIdentityNow(path.dirname(hippoRoot)).name;
       db.prepare(`UPDATE memories SET origin_project = ? WHERE origin_project IS NULL`).run(
         storeOrigin,
       );

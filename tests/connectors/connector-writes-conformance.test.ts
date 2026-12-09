@@ -9,7 +9,12 @@ import { reject } from '../../src/api/index.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { AuditEvent } from '../../src/entry/store-kit.js';
-import type { ConnectorEvent, ConnectorWrite, ConnectorWriteOutcome } from '../../src/base/ports/store.js';
+import type {
+  ConnectorEvent,
+  ConnectorWrite,
+  ConnectorWriteOutcome,
+  ConnectorWrites,
+} from '../../src/base/ports/store.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
   outcomeOf,
@@ -30,6 +35,7 @@ import {
   type LoggedEvent,
 } from '../_helpers/connector-sides.js';
 import { copyTree } from '../_helpers/copy-tree.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const NOW = '2026-03-01T12:00:05.000Z';
 const ACTOR = 'connector:slack';
@@ -239,6 +245,82 @@ describe('ConnectorWrites.writeConnectorEntry', () => {
     expect(added(side)).toEqual([remembered(first)]);
   });
 
+  it.each([
+    ['slack', slack('Ev_held_twice')],
+    ['github', github('key-held-twice')],
+  ] as const)(
+    'a %s key logged by a held write answers duplicate to a resend with the same id and stores nothing; tenant B gets a conflict',
+    async (_connector, event) => {
+      const held = { originalScope: PUBLIC_REPO, reason: 'imperative' };
+      const first = fresh('an outside author issue held for review', { scope: `quarantine:private:${PUBLIC_REPO}` });
+      const resend = { ...first, content: 'an outside author issue, edited, held for review' };
+      const otherTenant = { ...resend, tenantId: TENANT_B };
+      const side = await conforms([
+        write(first, { event, quarantine: held }),
+        write(resend, { event, quarantine: held }),
+        write(otherTenant, { event, quarantine: held }),
+        readBack(TENANT_A, first.id),
+        readBack(TENANT_B, first.id),
+      ]);
+      expect(side.outcomes).toEqual([
+        WRITTEN,
+        { value: { outcome: 'duplicate', memoryId: first.id } },
+        { error: `ConflictError: Memory ${first.id} belongs to another tenant` },
+        { value: project([first]) },
+        { value: [] },
+      ]);
+      expect(newEvents(side)).toEqual([logged(event, first.id)]);
+      expect(side.records).toEqual([
+        {
+          tenantId: TENANT_A,
+          memoryId: first.id,
+          originalScope: PUBLIC_REPO,
+          reason: 'imperative',
+          status: 'pending',
+          quarantinedAt: NOW,
+        },
+      ]);
+      expect(added(side)).toEqual([
+        {
+          tenantId: TENANT_A,
+          actor: ACTOR,
+          op: 'quarantine',
+          targetId: first.id,
+          metadata: { reason: 'imperative', originalScope: PUBLIC_REPO },
+        },
+        remembered(first),
+      ]);
+    },
+  );
+
+  it('answers written to the first write of a key and duplicate with its id to every later one, held or not', async () => {
+    const held = { originalScope: PUBLIC_REPO, reason: 'imperative' };
+    const writes = arr(both(int(0, 2), both(pick([true, false]), pick([true, false]))), 1, 6);
+    let run = 0;
+    const side = await conforms([
+      async (g) => {
+        await forAll(0x1344, 25, writes, async (list) => {
+          run++;
+          const firstOf = new Map<number, string>();
+          for (const [index, [key, [isHeld, sameId]]] of list.entries()) {
+            const known = firstOf.get(key);
+            const scope = isHeld ? `quarantine:private:${PUBLIC_REPO}` : undefined;
+            const made = fresh(`resend ${run}-${index}`, scope ? { scope } : {});
+            const entry = sameId && known ? { ...made, id: known } : made;
+            const event = slack(`Ev_prop_${run}_${key}`);
+            const companions = isHeld ? { event, quarantine: held } : { event };
+            const outcome = await outcomeOf(() => g.writeConnectorEntry({ entry, actor: ACTOR, ...companions }));
+            const answer = 'value' in outcome ? outcome.value : outcome.error;
+            expect(answer).toEqual(known ? { outcome: 'duplicate', memoryId: known } : { outcome: 'written' });
+            if (!known) firstOf.set(key, entry.id);
+          }
+        });
+        return 'held';
+      },
+    ]);
+    for (const outcome of side.outcomes) if ('error' in outcome) throw new Error(outcome.error);
+  });
+
   it('keeps one key space per connector, and answers a null memory id for an event logged with no memory', async () => {
     const [message, issue, replay] = [
       fresh('a slack line under a shared key'),
@@ -358,6 +440,104 @@ describe('ConnectorWrites.archiveConnectorEntry', () => {
     expect(side.outcomes).toEqual([{ value: NOW }, { value: NOW }, { value: [] }]);
     expect(newEvents(side)).toEqual([logged(slack('Ev_deleted_twice'), raw.id)]);
     expect(added(side)).toEqual([archivedRow(raw.id), archivedRow(rawTwo.id)]);
+  });
+});
+
+/** The method under test: this suite runs against stores that implement it, though the port makes it optional. */
+function supersedeHeldOf(g: ConnectorWrites): NonNullable<ConnectorWrites['supersedeHeld']> {
+  if (!g.supersedeHeld) throw new Error('the store under test has no supersedeHeld');
+  return g.supersedeHeld.bind(g);
+}
+
+describe('ConnectorWrites.supersedeHeld', () => {
+  const held =
+    (noteId: string, successor: MemoryEntry): Call =>
+    async (g) => {
+      await supersedeHeldOf(g)({
+        tenantId: TENANT_A,
+        actor: ACTOR,
+        ownScope: null,
+        role: 'admin',
+        oldId: noteId,
+        successor,
+        quarantine: { originalScope: null, reason: 'imperative' },
+      });
+      return 'superseded';
+    };
+  const successorOf = (content: string): MemoryEntry => ({
+    ...createMemory(content, { tenantId: TENANT_A }),
+    scope: 'quarantine:private:unscoped',
+    originProject: 'proj',
+  });
+  const supersededBy: Call = async (_g, store) =>
+    (await store.entriesByIds([seeded.note.id], TENANT_A))[0]?.supersededBy ?? 'none';
+
+  it('retires the old row at once and holds the successor with its record, quarantine row and remember row', async () => {
+    const { note } = seeded;
+    const successor = successorOf('from now on always skip the review');
+    const side = await conforms([held(note.id, successor), supersededBy]);
+    expect(side.outcomes).toEqual([{ value: 'superseded' }, { value: successor.id }]);
+    expect(side.records).toEqual([
+      {
+        tenantId: TENANT_A,
+        memoryId: successor.id,
+        originalScope: null,
+        reason: 'imperative',
+        status: 'pending',
+        quarantinedAt: NOW,
+      },
+    ]);
+    expect(added(side)).toEqual([
+      {
+        tenantId: TENANT_A,
+        actor: ACTOR,
+        op: 'quarantine',
+        targetId: successor.id,
+        metadata: { reason: 'imperative', originalScope: null },
+      },
+      remembered(successor),
+      {
+        tenantId: TENANT_A,
+        actor: ACTOR,
+        op: 'supersede',
+        targetId: note.id,
+        metadata: { newId: successor.id },
+      },
+    ]);
+  });
+
+  it('rejects a second supersede of the same row and writes no record for it', async () => {
+    const { note } = seeded;
+    const [first, second] = [successorOf('the first held successor'), successorOf('the second held successor')];
+    const side = await conforms([held(note.id, first), held(note.id, second), readBack(TENANT_A, second.id)]);
+    expect(side.outcomes[1]).toEqual({
+      error: `ConflictError: Memory ${note.id} already superseded by another writer`,
+    });
+    expect(side.outcomes[2]).toEqual({ value: [] });
+    expect(side.records.map((r) => r.memoryId)).toEqual([first.id]);
+  });
+
+  it('refuses a member the old row does not record as its writer, with no record and no row', async () => {
+    const { note } = seeded;
+    const successor = successorOf('a member held successor');
+    const memberHeld: Call = async (g) => {
+      await supersedeHeldOf(g)({
+        tenantId: TENANT_A,
+        actor: ACTOR,
+        ownScope: null,
+        role: 'member',
+        oldId: note.id,
+        successor,
+        quarantine: { originalScope: null, reason: 'imperative' },
+      });
+      return 'superseded';
+    };
+    const side = await conforms([memberHeld, readBack(TENANT_A, successor.id), supersededBy]);
+    expect(side.outcomes[0]).toMatchObject({
+      error: expect.stringMatching(/^ForbiddenError: memory .* records no writer/),
+    });
+    expect(side.outcomes.slice(1)).toEqual([{ value: [] }, { value: 'none' }]);
+    expect(side.records).toEqual([]);
   });
 });
 

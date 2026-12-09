@@ -1,5 +1,5 @@
 // Design 6's edge rows from the plan's Added list: supersede, restore, collapse, pin, refuse and the dormant lookups.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { forget, reject, dormantRestore, supersede } from '../../src/api/index.js';
@@ -29,9 +29,12 @@ import {
   type World,
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
+import { objectsAt } from '../_helpers/objects-at.js';
+import { saveDecision } from '../../src/entry/testing.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 const A = 'Run the schema check before this service deploys.';
 const B = 'Run the schema check and the smoke test before each deploy.';
@@ -47,7 +50,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const sync = (): Promise<ImportReport> =>
@@ -164,6 +166,83 @@ describe('agent memory sync: the Added list', () => {
     expect(only()).toMatchObject({ id: row.id, pinned: true });
     expect(only().tags).not.toContain(TAG);
     expect(dormantRows(w.local)).toEqual([]);
+  });
+
+  it('a row a decision links to loses its tag and stays live when its note goes, so the link holds', async () => {
+    const file = note(dir, 'deploy.md', A);
+    await sync();
+    const row = only();
+    const decision = await saveDecision(objectsAt(w.local), 30, 'default', { decisionText: 'We deploy on Fridays.' });
+    // No API links an object to a row it did not write, so the link is made the way a merge leaves it.
+    withDb(w.local, (db) => db.prepare('UPDATE decisions SET memory_id = ? WHERE id = ?').run(row.id, decision.id));
+    unlinkSync(file);
+
+    expect(claude(await sync())).toMatchObject({ untagged: 1, setAside: 0 });
+    expect(liveRows(w.local).find((e) => e.id === row.id)?.tags).not.toContain(TAG);
+    expect(dormantRows(w.local)).toEqual([]);
+    const link = withDb(w.local, (db) => db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decision.id));
+    expect(link).toEqual({ memory_id: row.id });
+  });
+
+  it('a row that is pinned or a decision links to loses its tag and stays live when its note goes, any other goes dormant, and each link holds, for any notes', async () => {
+    let run = 0;
+    await forAll(0x1252, 6, arr(both(pick([false, true]), pick([false, true])), 1, 3), async (kinds) => {
+      const tag = `r${run++}`;
+      const texts = kinds.map((_, index) => `${tag} note ${index}: ${A}`);
+      const files = texts.map((text, index) => note(dir, `${tag}-${index}.md`, text));
+      await sync();
+      const imported = new Map(liveRows(w.local).map((e) => [e.content, e]));
+      const ids: string[] = [];
+      const links: { decision: number; memory: string }[] = [];
+      for (const [index, [pinned, backed]] of kinds.entries()) {
+        const row = imported.get(texts[index])!;
+        ids.push(row.id);
+        if (pinned) writeEntry(w.local, { ...row, pinned: true });
+        if (!backed) continue;
+        const decision = await saveDecision(objectsAt(w.local), 30, 'default', {
+          decisionText: `${tag} ship ${index}`,
+        });
+        withDb(w.local, (db) => db.prepare('UPDATE decisions SET memory_id = ? WHERE id = ?').run(row.id, decision.id));
+        links.push({ decision: decision.id, memory: row.id });
+      }
+      files.forEach((file) => unlinkSync(file));
+      await sync();
+      const live = new Map(liveRows(w.local).map((e) => [e.id, e]));
+      const dormant = new Set(dormantRows(w.local).map((d) => d.id));
+      const held = withDb(w.local, (db) =>
+        links.map(({ decision }) => db.prepare('SELECT memory_id FROM decisions WHERE id = ?').get(decision)),
+      );
+      const kept = kinds.map(([pinned, backed]) => pinned || backed);
+      expect({
+        live: ids.map((id) => live.has(id)),
+        dormant: ids.map((id) => dormant.has(id)),
+        tagged: ids.filter((_, index) => kept[index]).map((id) => live.get(id)?.tags.includes(TAG)),
+        links: held,
+      }).toEqual({
+        live: kept,
+        dormant: kept.map((stays) => !stays),
+        tagged: kept.filter(Boolean).map(() => false),
+        links: links.map(({ memory }) => ({ memory_id: memory })),
+      });
+    });
+  });
+
+  it('the parts of a long note that turns unreadable stay', async () => {
+    const long = Array.from({ length: 12 }, (_, i) => `Paragraph ${i}: ${A.repeat(6)}`).join('\n\n');
+    note(dir, 'big.md', long);
+    await sync();
+    const parts = liveRows(w.local)
+      .map((e) => e.id)
+      .sort();
+    expect(parts.length).toBeGreaterThan(1);
+    note(dir, 'big.md', `${long}\u0000`);
+
+    expect(claude(await sync())).toMatchObject({ unread: 1, setAside: 0, replaced: 0, imported: 0 });
+    expect(
+      liveRows(w.local)
+        .map((e) => e.id)
+        .sort(),
+    ).toEqual(parts);
   });
 
   it('an unread item (over 256 KB, or holding a NUL byte) leaves its row alone', async () => {
@@ -335,5 +414,46 @@ describe('agent memory sync: the Added list', () => {
     );
     expect(toolTally(await sync(), 'codex')).toMatchObject({ unchanged: 1, setAside: 1 });
     expect(liveRows(w.global).map((e) => e.source)).toEqual([`${base}#${sha(text).slice(0, 16)}`]);
+  });
+
+  it('hermes memory reset sets unlinked MEMORY.md aside while keeping unreadable USER.md and other profiles live', async () => {
+    const hermesRoot = join(w.dir, 'hermes');
+    const defaultMemDir = join(hermesRoot, 'memories');
+    const workProfile = join(hermesRoot, 'profiles', 'work');
+    const workMemDir = join(workProfile, 'memories');
+    mkdirSync(defaultMemDir, { recursive: true });
+    mkdirSync(workMemDir, { recursive: true });
+
+    const memoryText = 'Always run the schema check before deploying.';
+    const userText = 'Prefers concise commit titles.';
+    const workText = 'Work profile keeps staging on port 9000.';
+    const memoryFile = join(defaultMemDir, 'MEMORY.md');
+    const userFile = join(defaultMemDir, 'USER.md');
+    writeFileSync(memoryFile, memoryText, 'utf8');
+    writeFileSync(userFile, userText, 'utf8');
+    writeFileSync(join(workMemDir, 'MEMORY.md'), workText, 'utf8');
+
+    const syncHermes = (hermesHome: string): Promise<ImportReport> =>
+      importForStore(w.local, {
+        run: TEST_RUN,
+        configAt: loadConfig,
+        tenantId: 'default',
+        stores: sqliteImportStores({}),
+        machine: { ...w.machine, env: { HERMES_HOME: hermesHome } },
+      });
+
+    expect(toolTally(await syncHermes(hermesRoot), 'hermes')).toMatchObject({ imported: 2 });
+    expect(toolTally(await syncHermes(workProfile), 'hermes')).toMatchObject({ imported: 1 });
+    expect(liveTexts(w.global)).toEqual([memoryText, userText, workText].sort());
+
+    unlinkSync(memoryFile);
+    unlinkSync(userFile);
+    mkdirSync(userFile);
+
+    const afterReset = await syncHermes(hermesRoot);
+    expect(toolTally(afterReset, 'hermes')).toMatchObject({ setAside: 1, unreadable: 1, imported: 0, unchanged: 0 });
+    expect(afterReset.warnings).toHaveLength(1);
+    expect(dormantRows(w.global)).toEqual([expect.objectContaining({ content: memoryText, reason: 'source-deleted' })]);
+    expect(liveTexts(w.global)).toEqual([userText, workText].sort());
   });
 });

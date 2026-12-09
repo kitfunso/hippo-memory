@@ -1,14 +1,16 @@
 // hippo setup gives Copilot one hooks file hippo owns, one key in the shared mcp-config.json and an instructions block,
 // plus one key in each VS Code mcp.json and one instructions file; uninstall takes back only those.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as fs from 'node:fs';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copilotHomeDir } from '../../src/surface/hooks-install/rules/shared.js';
 import { processHomes } from '../../src/host/agent-homes.js';
 import { detectInstalledTools } from '../../src/surface/hooks-install/detect.js';
-import { VSCODE_MCP, copilotMcpSnippet } from '../../src/surface/hooks-install/rules/copilot.js';
+import { COPILOT_CLI_MCP, VSCODE_MCP } from '../../src/surface/hooks-install/rules/copilot.js';
+import { mcpServerSnippet } from '../../src/surface/hooks-install/rules/mcp-config.js';
 import { copilotPaths, installCopilot, uninstallCopilot } from '../../src/surface/hooks-install/copilot.js';
 import { HOOKS } from '../../src/surface/hooks-install/rules/hook-blocks.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
@@ -16,7 +18,8 @@ import type { JsonValue } from '../../src/base/util/json.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 
 afterEach(() => {
-  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
 });
 // The committed text installCopilot must write; edit it with the instructions in src/surface/hooks-install/rules/copilot.ts.
 const COPILOT_INSTRUCTIONS = fs
@@ -190,11 +193,13 @@ describe('installCopilot and uninstallCopilot', () => {
     });
   });
 
-  it('reads an mcp-config.json saved with a byte order mark and writes it back without one', () => {
+  it('reads an mcp-config.json saved with a byte order mark and writes it back with the mark', () => {
     writeFile(files.mcp, BOM + JSON.stringify({ mcpServers: { playwright: USER_SERVER } }));
     expect(installCopilot().mcp).toBe('added');
-    expect(read(files.mcp).startsWith(BOM)).toBe(false);
-    expect(readJson(files.mcp)).toEqual({ mcpServers: { playwright: USER_SERVER, hippo: HIPPO_SERVER } });
+    expect(read(files.mcp).startsWith(BOM)).toBe(true);
+    expect(JSON.parse(read(files.mcp).slice(BOM.length))).toEqual({
+      mcpServers: { playwright: USER_SERVER, hippo: HIPPO_SERVER },
+    });
   });
 
   it.each([
@@ -209,7 +214,7 @@ describe('installCopilot and uninstallCopilot', () => {
     expect(read(files.mcp)).toBe(text);
     expect(uninstallCopilot()).toMatchObject({ hooks: true, mcp: 'unreadable', instructions: 'removed' });
     expect(read(files.mcp)).toBe(text);
-    expect(JSON.parse(`{${copilotMcpSnippet()}}`)).toEqual({ hippo: HIPPO_SERVER });
+    expect(JSON.parse(`{${mcpServerSnippet(COPILOT_CLI_MCP)}}`)).toEqual({ hippo: HIPPO_SERVER });
   });
 
   it('reports a filesystem error on mcp-config.json with its own message, not as unreadable JSON, and still installs the rest', () => {
@@ -220,16 +225,71 @@ describe('installCopilot and uninstallCopilot', () => {
     expect(fs.statSync(files.mcp).isDirectory()).toBe(true);
   });
 
+  it('reports an mcp-config.json another program holds open as a failure, and still installs the rest', () => {
+    writeFile(files.mcp, '{}\n');
+    // writeFileAtomic resolves an existing file to its real path before it writes.
+    const target = fs.realpathSync(files.mcp);
+    const busy = (op: string): Error =>
+      Object.assign(new Error(`EBUSY: resource busy or locked, ${op}`), { code: 'EBUSY', syscall: 'open' });
+    const rename = fs.renameSync.bind(fs);
+    const write = fs.writeFileSync.bind(fs);
+    // EXDEV is not retried, so the write falls back to in place and fails with EBUSY.
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (to === target) {
+        throw Object.assign(new Error('EXDEV: cross-device link not permitted, rename'), { code: 'EXDEV' });
+      }
+      rename(from, to);
+    });
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((dest, data, options) => {
+      if (dest === target) throw busy('open');
+      write(dest, data, options);
+    });
+    syncBuiltinESMExports();
+
+    const failed = { failed: expect.stringContaining('is in use by another program') };
+    expect(installCopilot()).toMatchObject({ hooks: true, mcp: failed, instructions: 'written' });
+    expect(read(files.mcp)).toBe('{}\n');
+  });
+
+  it('a Node argument error, which has a code but no syscall, is thrown and not reported as a failure', () => {
+    writeFile(files.mcp, '{}\n');
+    const target = fs.realpathSync(files.mcp);
+    const rename = fs.renameSync.bind(fs);
+    const write = fs.writeFileSync.bind(fs);
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (to === target) {
+        throw Object.assign(new Error('EXDEV: cross-device link not permitted, rename'), { code: 'EXDEV' });
+      }
+      rename(from, to);
+    });
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((dest, data, options) => {
+      if (dest === target) throw Object.assign(new TypeError('bad arg'), { code: 'ERR_INVALID_ARG_TYPE' });
+      write(dest, data, options);
+    });
+    syncBuiltinESMExports();
+
+    expect(() => installCopilot()).toThrow('ERR_INVALID_ARG_TYPE');
+  });
+
   it.each([
     ['another command', { command: 'node', args: ['C:/forks/hippo/mcp.js'], tools: ['*'] }],
     ['other args', { command: 'hippo', args: ['mcp', '--global'], tools: ['*'] }],
-    ['an env of its own', { ...HIPPO_SERVER, env: { HIPPO_HOME: '/srv/hippo' } }],
-    ['a key setup never writes', { ...HIPPO_SERVER, cwd: '/work' }],
   ])('never overwrites or removes a "hippo" MCP key with %s, which hippo did not write', (_label, server) => {
     const text = JSON.stringify({ mcpServers: { hippo: server } });
     writeFile(files.mcp, text);
     expect(installCopilot().mcp).toBe('user-owned');
     expect(uninstallCopilot().mcp).toBe('user-owned');
+    expect(read(files.mcp)).toBe(text);
+  });
+
+  it.each([
+    ['an env of its own', { ...HIPPO_SERVER, env: { HIPPO_HOME: '/srv/hippo' } }],
+    ['a key setup never writes', { ...HIPPO_SERVER, cwd: '/work' }],
+  ])('keeps a "hippo" MCP key with %s that runs hippo mcp, and never changes it', (_label, server) => {
+    const text = JSON.stringify({ mcpServers: { hippo: server } });
+    writeFile(files.mcp, text);
+    expect(installCopilot().mcp).toBe('kept');
+    expect(uninstallCopilot().mcp).toBe('kept');
     expect(read(files.mcp)).toBe(text);
   });
 
@@ -400,7 +460,7 @@ describe('installCopilot and uninstallCopilot', () => {
       expect(installCopilot().vscode[0]).toMatchObject({ mcp: 'unreadable', instructions: 'written' });
       expect(uninstallCopilot().vscode[0]).toMatchObject({ mcp: 'unreadable', instructions: 'removed' });
       expect(read(user.mcp)).toBe(text);
-      expect(JSON.parse(`{${copilotMcpSnippet(VSCODE_MCP)}}`)).toEqual({ hippo: VSCODE_SERVER });
+      expect(JSON.parse(`{${mcpServerSnippet(VSCODE_MCP)}}`)).toEqual({ hippo: VSCODE_SERVER });
     },
   );
 
@@ -414,14 +474,54 @@ describe('installCopilot and uninstallCopilot', () => {
     expect(readJson(user.mcp)).toEqual({ servers: { hippo: VSCODE_SERVER } });
   });
 
-  it('leaves a VS Code "hippo" server carrying an env of its own on install and uninstall', () => {
+  it('keeps a VS Code "hippo" server carrying an env of its own on install and uninstall', () => {
     const user = vscodeUser();
     const text = JSON.stringify({ servers: { hippo: { ...VSCODE_SERVER, env: { HIPPO_HOME: '/srv/hippo' } } } });
     writeFile(user.mcp, text);
-    expect(installCopilot().vscode[0].mcp).toBe('user-owned');
-    expect(uninstallCopilot().vscode[0].mcp).toBe('user-owned');
+    expect(installCopilot().vscode[0].mcp).toBe('kept');
+    expect(uninstallCopilot().vscode[0].mcp).toBe('kept');
     expect(read(user.mcp)).toBe(text);
   });
+
+  it('keeps a VS Code "hippo-memory" server that runs hippo mcp, on install and uninstall, and changes no byte', () => {
+    const user = vscodeUser();
+    const text = JSON.stringify({ servers: { 'hippo-memory': { command: 'hippo', args: ['mcp'] } } });
+    writeFile(user.mcp, text);
+    expect(installCopilot().vscode[0].mcp).toBe('kept');
+    expect(read(user.mcp)).toBe(text);
+    expect(uninstallCopilot().vscode[0].mcp).toBe('kept');
+    expect(read(user.mcp)).toBe(text);
+  });
+
+  it.each([
+    ['another server name', 'my-hippo'],
+    ['the hippo key', 'hippo'],
+  ])(
+    'reports maybeHippo and leaves Copilot CLI and VS Code MCP files untouched when npx mentions hippo-memory under %s',
+    (_label, key) => {
+      const user = vscodeUser();
+      const cliText = JSON.stringify({
+        mcpServers: { [key]: { type: 'local', command: 'npx', args: ['-y', 'hippo-memory', 'mcp'] } },
+      });
+      const vscodeText = JSON.stringify({
+        servers: { [key]: { type: 'stdio', command: 'npx', args: ['-p', 'hippo-memory@3.16.0', 'hippo', 'mcp'] } },
+      });
+      writeFile(files.mcp, cliText);
+      writeFile(user.mcp, vscodeText);
+
+      const installed = installCopilot();
+      expect(installed.mcp).toEqual({ maybeHippo: key, tableKey: 'mcpServers' });
+      expect(installed.vscode[0].mcp).toEqual({ maybeHippo: key, tableKey: 'servers' });
+      expect(read(files.mcp)).toBe(cliText);
+      expect(read(user.mcp)).toBe(vscodeText);
+
+      const removed = uninstallCopilot();
+      expect(removed.mcp).toEqual({ maybeHippo: key, tableKey: 'mcpServers' });
+      expect(removed.vscode[0].mcp).toEqual({ maybeHippo: key, tableKey: 'servers' });
+      expect(read(files.mcp)).toBe(cliText);
+      expect(read(user.mcp)).toBe(vscodeText);
+    },
+  );
 
   it('with only VS Code writes the hooks and the VS Code files but neither Copilot CLI file, on every run', () => {
     fs.rmSync(copilotHome, { recursive: true });
@@ -532,7 +632,7 @@ describe('hippo setup and hippo hook with Copilot', () => {
     const text = '{\n  // mine\n  "mcpServers": {}\n}\n';
     writeFile(path.join(m.copilot, 'mcp-config.json'), text);
     const out = await hippo(m, 'setup', '--no-schedule', '--no-learn');
-    expect(out).toContain(`add this under "mcpServers" by hand: ${copilotMcpSnippet()}`);
+    expect(out).toContain(`add this under "mcpServers" by hand: ${mcpServerSnippet(COPILOT_CLI_MCP)}`);
     expect(read(path.join(m.copilot, 'mcp-config.json'))).toBe(text);
   });
 
@@ -587,7 +687,7 @@ describe('hippo setup and hippo hook with Copilot', () => {
     );
     expect(fs.existsSync(m.copilot)).toBe(false);
     expect(await hippo(m, 'setup', '--no-schedule', '--no-learn')).toContain(
-      `add this under "servers" by hand: ${copilotMcpSnippet(VSCODE_MCP)}`,
+      `add this under "servers" by hand: ${mcpServerSnippet(VSCODE_MCP)}`,
     );
     expect(read(path.join(user, 'mcp.json'))).toBe(text);
   });

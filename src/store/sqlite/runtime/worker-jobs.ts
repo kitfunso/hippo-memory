@@ -4,11 +4,12 @@ import type { MessagePort } from 'node:worker_threads';
 import { auditWriteFailureCount } from '../../../base/records/audit-report.js';
 import { type DatabaseSyncLike, RequestStores } from '../../../db/index.js';
 import { SESSION_OPEN } from '../../../db/request-stores.js';
-import type { OpenedDb } from '../../../db/connect.js';
+import { type OpenedDb, shutWriteGate } from '../../../db/connect.js';
 import { VectorGraphs } from '../../../db/vector-graph-index.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import { postReply } from '../../../base/util/thread-reply.js';
-import { runWithRequestId } from '../../../base/util/request-scope.js';
+import { runWithRequestId, threadClockNow } from '../../../base/util/request-scope.js';
+import { DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { handlesOf, initStore } from './handles.js';
 import { watchCommits } from './commit-watch.js';
 import { StoreRuntime } from '../../../db/store-runtime.js';
@@ -27,17 +28,18 @@ import {
   type WorkerGroup,
   type WorkerInit,
   WORKER_OPS,
+  JOB_CLAIM,
 } from './worker-ops.js';
 
 /** Every method the op table can name, on the thread's store, each run to its end on the
  * thread's one connection; stored vectors answer as a pack, which worker-store.ts turns back
  * into the port's Map. */
 function workerOps(
-  { hippoRoot, rules }: WorkerInit,
+  { hippoRoot, rules, globalRoot }: WorkerInit,
   graphs: VectorGraphs | undefined,
   session: WorkerStores,
 ) {
-  const handles = handlesOf(hippoRoot, { ...rules, session });
+  const handles = handlesOf(hippoRoot, { ...rules, session, globalRoot });
   const store = sqliteStoreOn(handles);
   const vectors = sqliteVectorReads(handles, graphs);
   const stored = async (part: StoredPart, ids: readonly string[]) =>
@@ -69,14 +71,17 @@ class WorkerStores extends RequestStores {
   }
 
   // The one path every open of the scope takes.
-  override [SESSION_OPEN](hippoRoot: string, opts?: { busyWaitMs?: number }): OpenedDb {
+  override [SESSION_OPEN](
+    hippoRoot: string,
+    opts: { busyWaitMs?: number | undefined; globalRoot: string },
+  ): OpenedDb {
     const opened = super[SESSION_OPEN](hippoRoot, opts);
     const { db } = opened;
     if (!this.#prepared.has(db)) {
       this.#prepared.add(db);
       // A reader that could write would let a method wrongly tagged 'read' take the write lock off
       // the writer thread.
-      if (this.#init.mode === 'read') db.exec('PRAGMA query_only = ON');
+      if (this.#init.mode === 'read') shutWriteGate(db);
       const flag = this.#commitFlag;
       if (flag) watchCommits(db, () => Atomics.store(flag, 0, this.jobId));
     }
@@ -133,15 +138,22 @@ interface Thread {
   readonly stores: WorkerStores;
 }
 
-async function answer(ops: Ops, { stores }: Thread, hippoRoot: string, job: Job): Promise<Reply> {
+async function answer(
+  ops: Ops,
+  { runtime, stores }: Thread,
+  { hippoRoot, globalRoot }: WorkerInit,
+  job: Job,
+): Promise<Reply> {
   const failuresBefore = auditWriteFailureCount();
   stores.walPages = job.walPages;
   stores.jobId = job.id;
   try {
     const value = await runWithRequestId(job.requestId, () =>
       job.op === STORE_SETUP_OP
-        ? initStore(hippoRoot, { session: stores })
-        : runOp(ops, job.op, restoreAllTenants(job.args, job.allTenants)),
+        ? initStore(hippoRoot, { session: stores, globalRoot })
+        : runtime.steadyRead<unknown>(() =>
+            runOp(ops, job.op, restoreAllTenants(job.args, job.allTenants)),
+          ),
     );
     return {
       id: job.id,
@@ -191,18 +203,47 @@ function closeThread({ runtime, stores }: Thread, port: MessagePort): void {
   }
 }
 
+const UNRUN = "the store worker got the job after its request's deadline, so it ran nothing";
+
+type Claim = 'run' | 'expired' | 'dropped';
+
+function claim({ startClaim, deadlineAt }: Job): Claim {
+  if (startClaim === undefined) return 'run';
+  const { waiting, started, expired } = JOB_CLAIM;
+  const late = deadlineAt !== undefined && deadlineAt <= threadClockNow();
+  const next = late ? expired : started;
+  if (Atomics.compareExchange(new Int32Array(startClaim), 0, waiting, next) !== waiting) {
+    return 'dropped';
+  }
+  return next === started ? 'run' : 'expired';
+}
+
+function unrun(job: Job): Reply {
+  return {
+    id: job.id,
+    ok: false,
+    error: encodeError(new DeadlineExceededError(UNRUN)),
+    auditFailures: 0,
+  };
+}
+
 /** Answers the thread's jobs until 'stop', which closes the connection so the thread ends with
  * no handle on the store's files. */
 export function serveJobs(port: MessagePort, init: WorkerInit): void {
-  // A thread is its own composition root: its runtime holds its mirror writes and closes its
-  // connection at stop.
-  const runtime = new StoreRuntime();
+  const runtime = new StoreRuntime({
+    readOnly: init.readOnly,
+    sealed: init.sealed,
+  });
   const thread: Thread = { runtime, stores: new WorkerStores(init, runtime) };
   const graphs = init.pinned
-    ? new VectorGraphs(init.hippoRoot, grantFor({ session: thread.stores }), {
-        threshold: init.vectorGraphThreshold,
-        maxVectors: init.vectorGraphMaxVectors,
-      })
+    ? new VectorGraphs(
+        init.hippoRoot,
+        grantFor({ session: thread.stores, globalRoot: init.globalRoot }),
+        {
+          threshold: init.vectorGraphThreshold,
+          maxVectors: init.vectorGraphMaxVectors,
+        },
+      )
     : undefined;
   const ops = workerOps(init, graphs, thread.stores);
   // A thread is sent one job at a time, so only 'stop' can arrive while a vector scan yields, and
@@ -219,9 +260,15 @@ export function serveJobs(port: MessagePort, init: WorkerInit): void {
       stopThread();
       return;
     }
+    const taken = claim(message);
+    if (taken === 'dropped') return;
+    if (taken === 'expired') {
+      post(port, unrun(message), stopThread);
+      return;
+    }
     // Ends in a catch, so `last` never rejects and skips the stop; a reply that cannot be posted
     // ends the thread, so the server rejects every call left.
-    last = answer(ops, thread, init.hippoRoot, message)
+    last = answer(ops, thread, init, message)
       .then((reply) => post(port, reply, stopThread))
       .catch((err) =>
         log.error(`store worker: no reply was posted for job ${message.id}`, errorFields(err)),

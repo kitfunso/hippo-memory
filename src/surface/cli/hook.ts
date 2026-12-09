@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import {
   checkUninstallable,
+  forgetInstalledHooks,
   installJsonHooks,
   resolveJsonHookPaths,
   uninstallJsonHooks,
@@ -14,11 +15,14 @@ import {
   uninstallCodexWrapper,
 } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin, uninstallOpencodePlugin } from '../hooks-install/opencode.js';
-import { installCopilot, uninstallCopilot } from '../hooks-install/copilot.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
 import { printError } from './output.js';
-import { type CommandContext } from './flag-values.js';
-import { installCodexMemoryHooks, warnClaudeSettingsUnusable } from './install-steps.js';
+import { boolFlag, type CommandContext } from './flag-values.js';
+import {
+  installCodexMemoryHooks,
+  printLeftOutHooks,
+  warnClaudeSettingsUnusable,
+} from './install-steps.js';
 import {
   appendHookBlock,
   hookBlock,
@@ -30,13 +34,13 @@ import {
 } from '../hooks-install/instructions.js';
 import { escapeRegex } from '../../base/util/escape.js';
 import { fail } from './exit.js';
-import { printCopilotInstall, printCopilotUninstall } from './copilot-report.js';
+import { HOME_TARGETS, homeTarget } from './home-targets.js';
 
-export function handleHook({ args }: CommandContext): void {
+export function handleHook({ args, flags }: CommandContext): void {
   const subcommand = args[0];
   const target = args[1];
   if (subcommand === 'list') return hookList();
-  if (subcommand === 'install') return hookInstall(target);
+  if (subcommand === 'install') return hookInstall(target, boolFlag(flags, 'force'));
   if (subcommand === 'uninstall') return hookUninstall(target);
 
   fail('Usage: hippo hook <install|uninstall|list> [target]');
@@ -53,34 +57,30 @@ function hookList(): void {
   for (const [name, hook] of Object.entries(HOOKS)) {
     console.log(`  ${name.padEnd(15)} -> ${hook.file} (${hook.description})`);
   }
-  console.log(
-    `  ${'copilot'.padEnd(15)} -> $COPILOT_HOME or ~/.copilot, and each VS Code User folder ` +
-      '(GitHub Copilot: hooks, MCP server and instructions)',
-  );
+  for (const target of HOME_TARGETS) console.log(target.listLine());
   console.log('\nUsage: hippo hook install <name>');
   console.log('       hippo hook uninstall <name>');
 }
 
-function hookInstall(target: string | undefined): void {
-  // Copilot's instructions live in its home folder, not in a project file, so it has no HOOKS
-  // entry.
-  if (target === 'copilot') return printCopilotInstall(installCopilot(), '');
+function hookInstall(target: string | undefined, force: boolean): void {
+  const home = target === undefined ? undefined : homeTarget(target);
+  if (home) return home.install('', true);
   if (!target || !HOOKS[target]) {
     printError(`Unknown hook target: ${target ?? '(none)'}`);
-    fail(`   Available: ${[...Object.keys(HOOKS), 'copilot'].join(', ')}`);
+    const available = [...Object.keys(HOOKS), ...HOME_TARGETS.map((t) => t.name)];
+    fail(`   Available: ${available.join(', ')}`);
   }
   const hook = HOOKS[target];
-  patchAgentFile(hook, target);
+  patchAgentFile(hook, target, force);
 
-  // For Claude Code, also install SessionEnd+SessionStart entries in its settings file.
+  if (force && (target === 'claude-code' || target === 'codex')) forgetInstalledHooks(target);
+
   if (target === 'claude-code') {
     printClaudeHookInstall(installJsonHooks(target));
   } else if (target === 'opencode') {
     installOpencodeHook();
   } else if (target === 'codex') {
     installCodexMemoryHooks('');
-    // The wrapper stays the capture path; the hooks above work without it, so a missing launcher is
-    // not an error.
     if (detectRealCodexPath()) {
       const result = installCodexWrapper();
       console.log(`Installed Codex session-end integration -> ${result.metadataPath}`);
@@ -93,16 +93,22 @@ function hookInstall(target: string | undefined): void {
   }
 }
 
-function patchAgentFile(hook: HookSpec, target: string): void {
+function patchAgentFile(hook: HookSpec, target: string, force: boolean): void {
   const filepath = path.resolve(process.cwd(), hook.file);
 
   const block = hookBlock(hook);
 
   if (fs.existsSync(filepath)) {
     const existing = fs.readFileSync(filepath, 'utf8');
+    const found = hippoBlock(existing);
 
     if (existing.includes(HOOK_MARKERS.start) && othersBlock(target, existing)) {
       console.log(`${hook.file} already has a hippo block, which Cursor reads; left it as is.`);
+    } else if (found && !found.owner && !force) {
+      console.log(
+        `Left the edited hippo block in ${hook.file} as is; ` +
+          `\`hippo hook install ${target} --force\` replaces it.`,
+      );
     } else if (existing.includes(HOOK_MARKERS.start)) {
       const re = new RegExp(
         `${escapeRegex(HOOK_MARKERS.start)}[\\s\\S]*?${escapeRegex(HOOK_MARKERS.end)}`,
@@ -127,6 +133,7 @@ function patchAgentFile(hook: HookSpec, target: string): void {
 
 function printClaudeHookInstall(result: ReturnType<typeof installJsonHooks>): void {
   warnClaudeSettingsUnusable(result, '');
+  printLeftOutHooks(result, '');
   if (result.installedSessionEnd) {
     console.log(`Installed hippo session-end SessionEnd hook in ${result.target} settings`);
   }
@@ -154,6 +161,9 @@ function printClaudeHookInstall(result: ReturnType<typeof installJsonHooks>): vo
     console.log(
       `Installed hippo capture-error PostToolUseFailure hook in ${result.target} settings`,
     );
+  }
+  if (result.installedNoteWritten) {
+    console.log(`Installed hippo note-written PostToolUse hook in ${result.target} settings`);
   }
   if (result.migratedFromStop) {
     console.log(
@@ -191,13 +201,13 @@ function installOpencodeHook(): void {
 }
 
 function hookUninstall(target: string | undefined): void {
-  if (target === 'copilot') return printCopilotUninstall(uninstallCopilot());
+  const home = target === undefined ? undefined : homeTarget(target);
+  if (home) return home.uninstall();
   if (!target || !HOOKS[target]) {
     fail(`Unknown hook target: ${target ?? '(none)'}`);
   }
   unpatchAgentFile(HOOKS[target], target);
 
-  // For Claude Code, also strip its SessionEnd/SessionStart entries.
   if (target === 'claude-code') {
     if (uninstallJsonHooks(target)) {
       console.log(`Removed hippo hooks from ${target} settings`);
@@ -205,8 +215,6 @@ function hookUninstall(target: string | undefined): void {
       warnClaudeSettingsUnusable(checkUninstallable(target), '', 'uninstall');
     }
   } else if (target === 'opencode') {
-    // opencode uses a TS plugin; uninstall removes the plugin file and also runs the legacy-hooks
-    // migration, so remove leaves opencode launchable.
     if (uninstallOpencodePlugin()) {
       console.log(`Removed hippo opencode plugin (and any legacy hooks block from opencode.json)`);
     }

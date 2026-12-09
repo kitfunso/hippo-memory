@@ -1,0 +1,12 @@
+diff --git a/src/api/memories/write-screen.ts b/src/api/memories/write-screen.ts
+index 60933d2a6..0523d594f 100644
+--- a/src/api/memories/write-screen.ts
++++ b/src/api/memories/write-screen.ts
+@@ -59,7 +59,6 @@ export function screenWrite(actor: Actor, input: ScreenInput): ScreenVerdict {
+     input.holds && reason !== null ? { originalScope: input.scope, reason } : undefined;
+   const marks = [
+     ...(input.untrusted ? [UNTRUSTED_ORIGIN_TAG] : []),
+-    ...(!input.untrusted && detection.flagged ? [INSTRUCTION_LIKE_TAG] : []),
+   ];
+   return { scope: quarantine ? quarantineScopeFor(input.scope) : input.scope, marks, quarantine };
+ }

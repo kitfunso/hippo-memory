@@ -1,0 +1,1365 @@
+[
+  {
+    "id": "D-0001",
+    "patch": "tests/property/plants/D-0001.patch",
+    "files": ["src/store/sqlite/sessions/sessions.ts"],
+    "owner": "tests/store/working-memory-buffer.test.ts",
+    "assertion": "keeps the highest importance and the newest of equal importance at any clock tie",
+    "failure": "] to deeply equal [",
+    "build": "none"
+  },
+  {
+    "id": "D-0002",
+    "patch": "tests/property/plants/D-0002.patch",
+    "files": ["src/store/sqlite/entries/entry-row.ts"],
+    "owner": "tests/store/blank-link-stored-as-null.test.ts",
+    "assertion": "is none for an empty link, the text itself for any other, and a memory is live exactly when it is none",
+    "failure": "expected '' to be null",
+    "build": "none"
+  },
+  {
+    "id": "D-0003",
+    "patch": "tests/property/plants/D-0003.patch",
+    "files": ["src/store/sqlite/entries/entry-row.ts"],
+    "owner": "tests/store/entry-writes-cross-tenant.test.ts",
+    "assertion": "is refused and leaves the holder row as it was, for any two tenants",
+    "failure": "expected function to throw an error, but it didn't",
+    "build": "none"
+  },
+  {
+    "id": "D-0004",
+    "patch": "tests/property/plants/D-0004.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/base-conformance.test.ts",
+    "assertion": "returns each tenant row a list of any length names, once, in the by-id order",
+    "failure": "expected [] to deeply equal [",
+    "build": "none"
+  },
+  {
+    "id": "D-0005",
+    "patch": "tests/property/plants/D-0005.patch",
+    "files": ["src/store/sqlite/connectors/connector-writes.ts"],
+    "owner": "tests/connectors/connector-writes-conformance.test.ts",
+    "assertion": "answers written to the first write of a key and duplicate with its id to every later one, held or not",
+    "failure": "to deeply equal { outcome: 'duplicate'",
+    "build": "none"
+  },
+  {
+    "id": "D-0006",
+    "patch": "tests/property/plants/D-0006.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/delete-entry-tenant.test.ts",
+    "assertion": "removes a row exactly when the tenant it acts for holds it, for any rows and tenants",
+    "failure": "to deeply equal null",
+    "build": "none"
+  },
+  {
+    "id": "D-0007",
+    "patch": "tests/property/plants/D-0007.patch",
+    "files": ["src/store/sqlite/connectors/dlq.ts"],
+    "owner": "tests/connectors/github-dlq.test.ts",
+    "assertion": "answers and counts a retry on a parked row for its own tenant only, for any rows and callers",
+    "failure": "] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "D-0008",
+    "patch": "tests/property/plants/D-0008.patch",
+    "files": ["src/store/sqlite/runtime/open.ts"],
+    "owner": "tests/store/store-file-shapes.process.test.ts",
+    "assertion": "open a store that is not built yet, twice, with its one legacy memory and the files left as written",
+    "failure": "Cannot read properties of null",
+    "build": "dist"
+  },
+  {
+    "id": "D-0009",
+    "patch": "tests/property/plants/D-0009.patch",
+    "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
+    "owner": "tests/core/compaction-spool-reimport.test.ts",
+    "assertion": "keep one record per key, and each import of a key answers the first record of that key",
+    "failure": "to deeply equal [ 'cmp_",
+    "build": "none"
+  },
+  {
+    "id": "D-0010",
+    "patch": "tests/property/plants/D-0010.patch",
+    "files": ["src/store/sqlite/keys/auth.ts"],
+    "owner": "tests/store/store-api-key-defaults.test.ts",
+    "assertion": "is a member key unless asked for admin, and expires when asked or after the default days",
+    "failure": "expiresAt: null } to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0011",
+    "patch": "tests/property/plants/D-0011.patch",
+    "files": ["src/store/sqlite/sessions/sessions.ts"],
+    "owner": "tests/store/working-memory-buffer.test.ts",
+    "assertion": "shows each tenant only its own pushes after any pushes and clears in one scope",
+    "failure": "] to deeply equal [",
+    "build": "none"
+  },
+  {
+    "id": "D-0012",
+    "patch": "tests/property/plants/D-0012.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/entry/entry-writes-conformance.test.ts",
+    "assertion": "answers missing on exactly the rows the key may not read, whatever their scope and its grants",
+    "failure": "to deeply equal { answer: 'NotFoundError'",
+    "build": "none"
+  },
+  {
+    "id": "D-0013",
+    "patch": "tests/property/plants/D-0013.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/entry/entry-writes-conformance.test.ts",
+    "assertion": "changes a team row only for the member key that owns it, for any owners",
+    "failure": "to deeply equal { answer: 'ForbiddenError'",
+    "build": "none"
+  },
+  {
+    "id": "D-0014",
+    "patch": "tests/property/plants/D-0014.patch",
+    "files": ["src/store/sqlite/sessions/goals.ts"],
+    "owner": "tests/store/goal-lifecycle.test.ts",
+    "assertion": "change a goal only from the goal's own tenant, for any suspend, resume and complete",
+    "failure": "expected 'suspended' to be 'active'",
+    "build": "none"
+  },
+  {
+    "id": "D-0015",
+    "patch": "tests/property/plants/D-0015.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/graph/graph-forget-cleanup.test.ts",
+    "assertion": "a forget leaves exactly the rows a kept memory or an object backs, and the edges between them",
+    "failure": "to deeply equal { entities: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0016",
+    "patch": "tests/property/plants/D-0016.patch",
+    "files": ["src/store/sqlite/records/object-writes.ts"],
+    "owner": "tests/store/decisions-store.test.ts",
+    "assertion": "a save weakens the replaced and the named memory with it, or refuses whole when the name is not held, for any saves",
+    "failure": "to deeply equal { stale:",
+    "build": "none"
+  },
+  {
+    "id": "D-0017",
+    "patch": "tests/property/plants/D-0017.patch",
+    "files": ["src/base/memory/stale-mark.ts"],
+    "owner": "tests/store/decisions-store.test.ts",
+    "assertion": "a memory named by any number of saves is halved once, from any tier and with or without the tag",
+    "failure": "to deeply equal { halfLifeDays:",
+    "build": "none"
+  },
+  {
+    "id": "D-0018",
+    "patch": "tests/property/plants/D-0018.patch",
+    "files": ["src/base/memory/markdown.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "rebuild with the tier each names, observed for a bare or missing one, and skip the rest",
+    "failure": "to deeply equal { tiers: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0019",
+    "patch": "tests/property/plants/D-0019.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/store/shared-store-origin.test.ts",
+    "assertion": "a reach has a global target exactly when neither its config.json nor the transport marks it shared",
+    "failure": "to deeply equal { globalTarget: false",
+    "build": "none"
+  },
+  {
+    "id": "D-0020",
+    "patch": "tests/property/plants/D-0020.patch",
+    "files": ["src/store/sqlite/entries/set-aside.ts"],
+    "owner": "tests/agent-memories/agent-memories-sync-edges.process.test.ts",
+    "assertion": "a row that is pinned or a decision links to loses its tag and stays live when its note goes, any other goes dormant, and each link holds, for any notes",
+    "failure": "to deeply equal { live: [",
+    "build": "dist"
+  },
+  {
+    "id": "D-0021",
+    "patch": "tests/property/plants/D-0021.patch",
+    "files": ["src/base/memory/rule-replaces.ts"],
+    "owner": "tests/capture/capture-reply-rules-copies.slow.test.ts",
+    "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
+    "failure": "to deeply equal { count: 2",
+    "build": "none"
+  },
+  {
+    "id": "D-0022",
+    "patch": "tests/property/plants/D-0022.patch",
+    "files": ["src/base/memory/rule-replaces.ts"],
+    "owner": "tests/capture/capture-reply-rules-copies.slow.test.ts",
+    "assertion": "a rule replaces a held copy only when it is of its project and not a pinned rule of the person, for any copy",
+    "failure": "to deeply equal { count: 1",
+    "build": "none"
+  },
+  {
+    "id": "D-0023",
+    "patch": "tests/property/plants/D-0023.patch",
+    "files": ["src/surface/capture/extract.ts"],
+    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "assertion": "keeps any reply statement that names code with no rule word as an unpinned note",
+    "failure": "expected [ { pinned: true, rule: true",
+    "build": "none"
+  },
+  {
+    "id": "D-0024",
+    "patch": "tests/property/plants/D-0024.patch",
+    "files": ["src/store/sqlite/capture/captures.ts"],
+    "owner": "tests/capture/capture-reply-rules.test.ts",
+    "assertion": "a rule replaces an unpinned held copy of its project, tagged or not, for any copy",
+    "failure": "to deeply equal { held: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0025",
+    "patch": "tests/property/plants/D-0025.patch",
+    "files": ["src/base/util/yaml.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "rebuilds with each tag read back whole, commas, quotes and scalar lookalikes included",
+    "failure": "to deeply equal { tags: [",
+    "build": "none"
+  },
+  {
+    "id": "D-0026",
+    "patch": "tests/property/plants/D-0026.patch",
+    "files": ["src/api/memories/remember.ts", "src/surface/connectors/github/transform.ts"],
+    "owner": "tests/api/member-instruction-frame.test.ts",
+    "assertion": "is held for review: a member's flagged write, and any GitHub item from an outside author",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0027",
+    "patch": "tests/property/plants/D-0027.patch",
+    "files": ["src/api/memories/promote.ts"],
+    "owner": "tests/api/member-instruction-frame.test.ts",
+    "assertion": "holds a member's supersede whose new text or tag holds an instruction, and retires the old row",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0028",
+    "patch": "tests/property/plants/D-0028.patch",
+    "files": ["src/store/sqlite/runtime/worker-jobs.ts"],
+    "owner": "tests/learn/server-store-reads-on-readers.server.test.ts",
+    "assertion": "recalls any prompt terms on a reader thread as the in-process store does",
+    "failure": "attempt to write a readonly database",
+    "build": "dist"
+  },
+  {
+    "id": "D-0029",
+    "patch": "tests/property/plants/D-0029.patch",
+    "files": ["src/surface/capture/capture-error.ts"],
+    "owner": "tests/capture/auto-capture.test.ts",
+    "assertion": "hands each lesson it stores to the embedder once, and never a repeat",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0030",
+    "patch": "tests/property/plants/D-0030.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "a forget or reject returns once it committed, whichever raw rows find the store busy at the stamp, and the next open stamps them",
+    "failure": "database is locked",
+    "build": "none"
+  },
+  {
+    "id": "D-0031",
+    "patch": "tests/property/plants/D-0031.patch",
+    "files": ["src/store/sqlite/consolidation/consolidation.ts"],
+    "owner": "tests/consolidate/sleep-one-per-store.process.test.ts",
+    "assertion": "runs one sleep at a time on a store, in any order sleeps start and end, so each source is extracted once",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0032",
+    "patch": "tests/property/plants/D-0032.patch",
+    "files": ["src/store/sqlite/runtime/status-transitions.ts"],
+    "owner": "tests/store/status-transition-guard.test.ts",
+    "assertion": "a snapshot keeps the first close when writers that read it active close it again",
+    "failure": "to match object",
+    "build": "none"
+  },
+  {
+    "id": "D-0033",
+    "patch": "tests/property/plants/D-0033.patch",
+    "files": ["src/store/sqlite/sessions/sessions.ts", "src/store/sqlite/runtime/status-transitions.ts"],
+    "owner": "tests/store/sessions-conformance.test.ts",
+    "assertion": "rejects any close status outside SNAPSHOT_CLOSE_STATUSES and leaves the active snapshot active",
+    "failure": "invalid task_snapshots status",
+    "build": "none"
+  },
+  {
+    "id": "D-0034",
+    "patch": "tests/property/plants/D-0034.patch",
+    "files": ["src/domain/consolidate/dag.ts", "src/domain/consolidate/llm-passes.ts"],
+    "owner": "tests/api/consolidate-batch-extract.test.ts",
+    "assertion": "goes back to the model only when its hold ends: a summary after three failed rebuilds, a source after an empty extraction",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0035",
+    "patch": "tests/property/plants/D-0035.patch",
+    "files": ["src/store/sqlite/audit/audit-maintenance.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "sets aside each unpinned cut row once on a store an older gate or no gate marked",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0036",
+    "patch": "tests/property/plants/D-0036.patch",
+    "files": ["src/base/util/tokenize.ts"],
+    "owner": "tests/search/cjk-text-recall.test.ts",
+    "assertion": "one word of a memory in any script finds that memory and no English one",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0037",
+    "patch": "tests/property/plants/D-0037.patch",
+    "files": ["src/db/store-runtime.ts"],
+    "owner": "tests/util/detached-set.test.ts",
+    "assertion": "a call with no keeper and a command runtime each resolve only after all the work they detached",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0038",
+    "patch": "tests/property/plants/D-0038.patch",
+    "files": ["src/base/util/thread-reply.ts"],
+    "owner": "tests/util/thread-reply.test.ts",
+    "assertion": "answers the caller once or ends the thread once, whichever posts fail",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0039",
+    "patch": "tests/property/plants/D-0039.patch",
+    "files": ["src/store/sqlite/entries/index-and-stats.ts"],
+    "owner": "tests/server/server-write-busy-after-commit.server.test.ts",
+    "assertion": "lands every stats increment once, whichever of them a busy store refused first",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0042",
+    "patch": "tests/property/plants/D-0042.patch",
+    "files": ["src/store/sqlite/graph/graph-reads.ts"],
+    "owner": "tests/store/graph-reads-conformance.test.ts",
+    "assertion": "keeps the newest limit neighbor relations regardless of how many batches ids span or where each sits",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0043",
+    "patch": "tests/property/plants/D-0043.patch",
+    "files": ["src/store/sqlite/folder-files/folder-files.ts"],
+    "owner": "tests/core/project-identity.test.ts",
+    "assertion": "names its folder's project as a fresh walk does once it exists, whatever the walk before it found",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0044",
+    "patch": "tests/property/plants/D-0044.patch",
+    "files": ["src/store/sqlite/connectors/replay.ts"],
+    "owner": "tests/connectors/delivery-hold-durable.process.test.ts",
+    "assertion": "answers each claim and release across server restarts as one hold per key that lasts its TTL",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0045",
+    "patch": "tests/property/plants/D-0045.patch",
+    "files": ["src/api/memories/remember.ts"],
+    "owner": "tests/db/remember-private-scope-grant.server.test.ts",
+    "assertion": "stores a write in a scope exactly when the same key could read that scope",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0046",
+    "patch": "tests/property/plants/D-0046.patch",
+    "files": ["src/api/memories/remember.ts"],
+    "owner": "tests/db/remember-owner-caller.server.test.ts",
+    "assertion": "refuses a member naming any owner other than its own and writes nothing",
+    "failure": "to be 403",
+    "build": "dist"
+  },
+  {
+    "id": "D-0047",
+    "patch": "tests/property/plants/D-0047.patch",
+    "files": ["src/surface/connectors/slack/webhook.ts"],
+    "owner": "tests/connectors/slack-webhook-replay.server.test.ts",
+    "assertion": "acts on the first copy of each signed request and answers every later copy as a duplicate",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0048",
+    "patch": "tests/property/plants/D-0048.patch",
+    "files": ["src/api/memories/write-screen.ts"],
+    "owner": "tests/api/member-instruction-frame.test.ts",
+    "assertion": "keeps, tags and frames a flagged member or viewer write in its own scope on a store with no review queue",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0050",
+    "patch": "tests/property/plants/D-0050.patch",
+    "files": ["src/store/sqlite/capture/compaction-hooks.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "replays every readable stalled record, whatever unreadable ones sit among them, and names each unreadable one",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0051",
+    "patch": "tests/property/plants/D-0051.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/db/db-fts-flag-on-busy.test.ts",
+    "assertion": "prints a warning that names the reason for any failure, and marks search unavailable only for a missing module",
+    "failure": "expected 'wrong flag' to be 'warned with the reason'",
+    "build": "none"
+  },
+  {
+    "id": "D-0052",
+    "patch": "tests/property/plants/D-0052.patch",
+    "files": ["src/store/sqlite/review/conflicts.ts"],
+    "owner": "tests/store/resolve-conflict.test.ts",
+    "assertion": "resolves cleanly when a side holds arbitrary corrupt or non-array conflicts_with_json",
+    "failure": "expected 'threw TypeError",
+    "build": "none"
+  },
+  {
+    "id": "D-0053",
+    "patch": "tests/property/plants/D-0053.patch",
+    "files": ["src/domain/search/embed-index-target.ts"],
+    "owner": "tests/util/embed-inline-reindex-boundary.test.ts",
+    "assertion": "embeds every row inline up to the cap, and past it asks the model for nothing",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0054",
+    "patch": "tests/property/plants/D-0054.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "leaves the mirror whole, old or new, when a write of it dies part way through",
+    "failure": "to be",
+    "build": "none"
+  },
+  {
+    "id": "D-0055",
+    "patch": "tests/property/plants/D-0055.patch",
+    "files": ["src/db/busy.ts"],
+    "owner": "tests/db/trial-and-busy-scope.process.test.ts",
+    "assertion": "gives up once its clock passes the wait it names, or DEFAULT_BUSY_WAIT_MS, the busy_timeout an open sets, when it names none",
+    "failure": "to be",
+    "build": "dist"
+  },
+  {
+    "id": "D-0056",
+    "patch": "tests/property/plants/D-0056.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a rewrite that dies part way never leaves the file shorter than its last whole write",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0057",
+    "patch": "tests/property/plants/D-0057.patch",
+    "files": ["src/base/memory/markdown.ts"],
+    "owner": "tests/core/markdown-mirror-rebuild.test.ts",
+    "assertion": "keeps any validity start, successor, source and DAG link each file names",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0058",
+    "patch": "tests/property/plants/D-0058.patch",
+    "files": ["src/surface/server/api-key.ts"],
+    "owner": "tests/api/api-domain.test.ts",
+    "assertion": "a revoked key stops verifying on the very next check, and every other key keeps verifying",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0059",
+    "patch": "tests/property/plants/D-0059.patch",
+    "files": ["src/domain/search/vector.ts"],
+    "owner": "tests/learn/server-store-reads-on-readers.server.test.ts",
+    "assertion": "finds the vector arm's nearest admitted rows outside the pool as the in-process store does",
+    "failure": "could not be cloned",
+    "build": "dist"
+  },
+  {
+    "id": "D-0060",
+    "patch": "tests/property/plants/D-0060.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a rewrite that dies part way never leaves the file shorter than its last whole write",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0061",
+    "patch": "tests/property/plants/D-0061.patch",
+    "files": ["src/base/rank/compare.ts"],
+    "owner": "tests/core/property-ranking.test.ts",
+    "assertion": "any arrival order of the same candidates ranks them the same, ties included",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0062",
+    "patch": "tests/property/plants/D-0062.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/api-domain.test.ts",
+    "assertion": "a recorded recall that fails at its search or at its write leaves no audit row",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0063",
+    "patch": "tests/property/plants/D-0063.patch",
+    "files": ["src/db/vector-store.ts"],
+    "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+    "assertion": "round-trips arbitrary SQLite memory_vectors BLOBs decoded from unaligned Buffer views",
+    "failure": "start offset of Float32Array",
+    "build": "none"
+  },
+  {
+    "id": "D-0065",
+    "patch": "tests/property/plants/D-0065.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/batch-fts-set-delete.test.ts",
+    "assertion": "holds the write lock for about holdMs at a time and lets a write land between holds",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0066",
+    "patch": "tests/property/plants/D-0066.patch",
+    "files": ["src/base/memory/memory-audit.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "sets a derived bundle aside only when every part has a certain defect and every parent is automatic",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0067",
+    "patch": "tests/property/plants/D-0067.patch",
+    "files": ["src/base/memory/dormant-revival.ts"],
+    "owner": "tests/store/quality-repair-once.test.ts",
+    "assertion": "a memory restored after it was set aside comes back verified, so the next repair leaves it alone",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0068",
+    "patch": "tests/property/plants/D-0068.patch",
+    "files": ["src/base/memory/memory-quality.ts"],
+    "owner": "tests/store/context-global-read-order.test.ts",
+    "assertion": "holds a row hippo wrote to the automatic check and a person's row to the older, looser floor",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0069",
+    "patch": "tests/property/plants/D-0069.patch",
+    "files": ["src/db/busy.ts"],
+    "owner": "tests/db/trial-and-busy-scope.process.test.ts",
+    "assertion": "waits its turn behind another process holding the write lock, however many reads come before its write",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0070",
+    "patch": "tests/property/plants/D-0070.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/db/batch-fts-set-delete.test.ts",
+    "assertion": "moves each dormant memory once when its copies push the queue past the SQL variable limit",
+    "failure": "too many SQL variables",
+    "build": "none"
+  },
+  {
+    "id": "D-0072",
+    "patch": "tests/property/plants/D-0072.patch",
+    "files": ["src/api/context/context.ts"],
+    "owner": "tests/store/context-query-candidate-window.test.ts",
+    "assertion": "counts every row the read may show, however few rows the query matched or the budget chose",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0073",
+    "patch": "tests/property/plants/D-0073.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/server/server-write-busy-after-commit.server.test.ts",
+    "assertion": "a forget or archive the store committed returns ok when the store turns busy right after the commit",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0074",
+    "patch": "tests/property/plants/D-0074.patch",
+    "files": ["src/host/private-dir.ts"],
+    "owner": "tests/db/store-files-owner-only.test.ts",
+    "assertion": "makes every folder and its database file owner-only, however deep its missing parents go",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0075",
+    "patch": "tests/property/plants/D-0075.patch",
+    "files": ["src/domain/agent-memories/legacy.ts"],
+    "owner": "tests/agent-memories/agent-memories-sync.process.test.ts",
+    "assertion": "a legacy row holding any emails in clear is adopted by its masked note, and the note never imports again",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0076",
+    "patch": "tests/property/plants/D-0076.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/store/derived-memory-scope.test.ts",
+    "assertion": "consolidate merge and dedupe keep two projects apart, whether the other is named, user-global or unknown",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0077",
+    "patch": "tests/property/plants/D-0077.patch",
+    "files": ["src/db/vector-store.ts"],
+    "owner": "tests/embeddings/embedding-vectors-sqlite-import.test.ts",
+    "assertion": "keeps a broken file aside whole, marks the index for a rebuild and keeps every stored vector",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0078",
+    "patch": "tests/property/plants/D-0078.patch",
+    "files": ["src/api/context/context-search.ts"],
+    "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
+    "assertion": "context, API and MCP recall audit any query by its hash and length, never its words",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0079",
+    "patch": "tests/property/plants/D-0079.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "keeps a junk, faded or duplicate memory that backs any kind of object across sleepWholeStore and automatic delete",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0080",
+    "patch": "tests/property/plants/D-0080.patch",
+    "files": ["src/base/memory/entry.ts"],
+    "owner": "tests/core/supersede-provenance.test.ts",
+    "assertion": "preserves provenance across arbitrary superseded entries",
+    "failure": "expected { provenance: false, fields: true } to deeply equal { provenance: true, fields: true }",
+    "build": "none"
+  },
+  {
+    "id": "D-0081",
+    "patch": "tests/property/plants/D-0081.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-keeps-both-versions.test.ts",
+    "assertion": "holds the old and the new value through merges, dedupes and fading, whichever version is longer",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0082",
+    "patch": "tests/property/plants/D-0082.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-cli.test.ts",
+    "assertion": "imports each changed value as its own memory and skips only the same text apart from spacing",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0083",
+    "patch": "tests/property/plants/D-0083.patch",
+    "files": ["src/store/sqlite/records/object-writes.ts"],
+    "owner": "tests/store/writers-configured-half-life.process.test.ts",
+    "assertion": "starts every typed object memory on the configured default half-life, as an ordinary memory",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0084",
+    "patch": "tests/property/plants/D-0084.patch",
+    "files": ["src/domain/sharing/share.ts"],
+    "owner": "tests/store/shared-store-origin.test.ts",
+    "assertion": "share, auto-share and promote copy no quarantined row to the global store, whatever scope held it",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0085",
+    "patch": "tests/property/plants/D-0085.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/store/derived-memory-scope.test.ts",
+    "assertion": "consolidate merge and dedupe partition arbitrary restricted scopes from public rows",
+    "failure": "expected { split: false, dedupe: 'lost a copy' } to deeply equal { split: true, dedupe: 'kept both' }",
+    "build": "none"
+  },
+  {
+    "id": "D-0086",
+    "patch": "tests/property/plants/D-0086.patch",
+    "files": ["src/base/scope/recall-scope.ts"],
+    "owner": "tests/db/scope-admit-parity.test.ts",
+    "assertion": "agrees with scopeAdmitSql and default-denies arbitrary mixed-case private scopes",
+    "failure": "expected { parity: false, admit: false } to deeply equal { parity: true, admit: true }",
+    "build": "none"
+  },
+  {
+    "id": "D-0087",
+    "patch": "tests/property/plants/D-0087.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/recall-named-scope.test.ts",
+    "assertion": "returns its rows only to a key that may read the scope, and refuses every other key with a 403",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0088",
+    "patch": "tests/property/plants/D-0088.patch",
+    "files": ["src/api/recall/recall.ts"],
+    "owner": "tests/api/recall-strengthen-live-row.test.ts",
+    "assertion": "moves only the retrieval stats of the live row, so a change that lands while it ranks survives",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0089",
+    "patch": "tests/property/plants/D-0089.patch",
+    "files": ["src/api/recall/compose.ts", "src/api/recall/recall.ts"],
+    "owner": "tests/core/recall-superseded-window.test.ts",
+    "assertion": "returns only the current version of a fact in every mode and at any limit, however many versions it replaced",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0090",
+    "patch": "tests/property/plants/D-0090.patch",
+    "files": ["src/store/sqlite/recall/search-rows.ts"],
+    "owner": "tests/core/recall-superseded-window.test.ts",
+    "assertion": "arbitrary superseded counts never crowd current rows out of the candidate window",
+    "failure": "expected 'current rows crowded out' to be 'current rows kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0091",
+    "patch": "tests/property/plants/D-0091.patch",
+    "files": ["src/surface/cli/sleep.ts"],
+    "owner": "tests/cli/sleep-dry-run-writes-nothing.test.ts",
+    "assertion": "a dry run of the project or the global store learns no agent note and writes no memory",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0092",
+    "patch": "tests/property/plants/D-0092.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "sleep builds no merge, fact, summary or rebuild from a superseded row, whatever it says",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0093",
+    "patch": "tests/property/plants/D-0093.patch",
+    "files": ["src/base/memory/keep-rules.ts", "src/store/sqlite/runtime/rule-sql.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "arbitrary decayed raw rows stay through every later sleep on both decay paths",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0094",
+    "patch": "tests/property/plants/D-0094.patch",
+    "files": ["src/base/memory/keep-rules.ts", "src/store/sqlite/runtime/rule-sql.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "keeps arbitrary pinned junk and duplicate rows across sleepWholeStore and automatic delete",
+    "failure": "expected 'pinned row deleted' to be 'pinned rows kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0095",
+    "patch": "tests/property/plants/D-0095.patch",
+    "files": ["src/store/sqlite/entries/delete-and-batch.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "every change another writer makes while sleep awaits the LLM survives the flush",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0096",
+    "patch": "tests/property/plants/D-0096.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "a dry run previews exactly the decay, dedup and audit deletes the real sleep then makes",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0097",
+    "patch": "tests/property/plants/D-0097.patch",
+    "files": ["src/api/memories/remember.ts"],
+    "owner": "tests/store/writers-configured-half-life.process.test.ts",
+    "assertion": "api.remember starts new memories on arbitrary configured half-lives",
+    "failure": "expected 'returned another half-life' to be 'configured half-life'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0098",
+    "patch": "tests/property/plants/D-0098.patch",
+    "files": ["src/store/sqlite/vectors/embedding-index.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "keeps the vector another process saves under the folder lock while this one rebuilds or backfills",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0099",
+    "patch": "tests/property/plants/D-0099.patch",
+    "files": ["src/db/held-writes.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "is reported as done and kept, whichever writer saved it and whichever layer blocks its mirror",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "D-0110",
+    "patch": "tests/property/plants/D-0110.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/dag-raw-load-newest-and-session-scope.server.test.ts",
+    "assertion": "assemble rowCap keeps the newest N rows chronologically for any total and cap",
+    "failure": "expected 'kept other rows' to be 'newest rows kept'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0123",
+    "patch": "tests/property/plants/D-0123.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/api/api-tenant-deny.test.ts",
+    "assertion": "denies cross-tenant rawArchive and forget across arbitrary distinct tenants without side effects",
+    "failure": "expected 'changed or wrong error' to be 'not found, no change'",
+    "build": "none"
+  },
+  {
+    "id": "D-0126",
+    "patch": "tests/property/plants/D-0126.patch",
+    "files": ["src/db/migrations/v15.ts"],
+    "owner": "tests/db/memory-envelope-kind-guards.test.ts",
+    "assertion": "triggers reject NULL and invalid kinds on INSERT and UPDATE without mutating state",
+    "failure": "expected 'accepted or wrong error' to be 'invalid kind, no change'",
+    "build": "none"
+  },
+  {
+    "id": "D-0136",
+    "patch": "tests/property/plants/D-0136.patch",
+    "files": ["src/store/sqlite/recall/candidates.ts"],
+    "owner": "tests/store/liveness-agreement.test.ts",
+    "assertion": "all readers and isLiveMemory agree on blank, linked, and null superseded_by rows",
+    "failure": "expected [ 'context' ] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0004",
+    "patch": "tests/property/plants/DI-0004.patch",
+    "files": ["src/store/sqlite/consolidation/sleep-scans.ts"],
+    "owner": "tests/invariants/sort-total-order.test.ts",
+    "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
+    "failure": "] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0005",
+    "patch": "tests/property/plants/DI-0005.patch",
+    "files": [".github/workflows/token-eval-hooks-windows.yml"],
+    "owner": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
+    "assertion": "starts on every change: no paths or paths-ignore filter under pull_request or push",
+    "failure": "token-eval-hooks-windows.yml pull_request: expected [ 'paths-ignore' ] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0006",
+    "patch": "tests/property/plants/DI-0006.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "a dry run counts a faded row with a live twin once, as the real sleep does",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-0007",
+    "patch": "tests/property/plants/DI-0007.patch",
+    "files": ["src/api/assemble.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble says truncated exactly when the session holds more rows than rowCap",
+    "failure": "flag differs from the cut",
+    "build": "none"
+  },
+  {
+    "id": "D-0100",
+    "patch": "tests/property/plants/D-0100.patch",
+    "files": ["src/store/sqlite/reports/reports.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "a stats or status read leaves every file in the store folder as it found it",
+    "failure": "expected 'a read wrote a file' to be 'files as found'",
+    "build": "none"
+  },
+  {
+    "id": "D-0101",
+    "patch": "tests/property/plants/D-0101.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/db/db-binary-guard.test.ts",
+    "assertion": "applies no migration after another binary raises the minimum past it, and opens when the raise is not newer",
+    "failure": "expected 'migrated past the raise' to be 'stopped at the raise'",
+    "build": "none"
+  },
+  {
+    "id": "D-0102",
+    "patch": "tests/property/plants/D-0102.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/db/db-fts-flag-on-busy.test.ts",
+    "assertion": "prints a warning that names the reason for any failure, and marks search unavailable only for a missing module",
+    "failure": "expected 'no warning names the reason' to be 'warned with the reason'",
+    "build": "none"
+  },
+  {
+    "id": "D-0103",
+    "patch": "tests/property/plants/D-0103.patch",
+    "files": ["src/db/connect.ts"],
+    "owner": "tests/db/db-cold-store-concurrency.process.test.ts",
+    "assertion": "waits out any lock another connection holds on a store that does not exist yet and reaches the current schema",
+    "failure": "expected 'failed on the held lock' to be 'opened at the current schema'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0104",
+    "patch": "tests/property/plants/D-0104.patch",
+    "files": ["src/store/sqlite/entries/index-and-stats.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "each counter ends at its start plus every increment, ours and those another writer lands between our statements",
+    "failure": "expected 'an increment was lost' to be 'every increment kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0105",
+    "patch": "tests/property/plants/D-0105.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/db/db-open-write-free.test.ts",
+    "assertion": "opens any current store, whatever rows it holds, with no write and with its busy wait set before journal_mode",
+    "failure": "expected 'wrote on open' to be 'write-free, busy wait first'",
+    "build": "none"
+  },
+  {
+    "id": "D-0106",
+    "patch": "tests/property/plants/D-0106.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/db/db-continuity-tables-self-heal.test.ts",
+    "assertion": "restores any set of lost continuity tables to the shape a fresh store has",
+    "failure": "expected 'a lost table stayed lost or misshapen' to be 'healed to the fresh shape'",
+    "build": "none"
+  },
+  {
+    "id": "D-0107",
+    "patch": "tests/property/plants/D-0107.patch",
+    "files": ["src/base/rank/compare.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "ranks the same data the same whatever ids and arrival order each fresh ingest gives it",
+    "failure": "expected 'rankings differ' to be 'same ranking'",
+    "build": "none"
+  },
+  {
+    "id": "D-0108",
+    "patch": "tests/property/plants/D-0108.patch",
+    "files": ["src/store/sqlite/recall/search-rows.ts"],
+    "owner": "tests/cli/cli-recall-scope-deny.test.ts",
+    "assertion": "private rows never crowd admitted rows out of the candidate window, whatever their count, rank or scope",
+    "failure": "expected 'admitted rows crowded out' to be 'admitted rows kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0109",
+    "patch": "tests/property/plants/D-0109.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "totalRaw counts exactly the session rows the caller may see, whatever the row cap and scopes",
+    "failure": "expected 'counted rows the caller cannot see' to be 'visible rows counted'",
+    "build": "none"
+  },
+  {
+    "id": "D-0111",
+    "patch": "tests/property/plants/D-0111.patch",
+    "files": ["src/api/assemble.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble loads at most rowCap session rows and says truncated whenever rows were left out",
+    "failure": "expected 'loaded past rowCap' to be 'capped at rowCap'",
+    "build": "none"
+  },
+  {
+    "id": "D-0112",
+    "patch": "tests/property/plants/D-0112.patch",
+    "files": ["src/db/migrate.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "refuses every open of a store stamped for a newer binary and opens one stamped for this binary or older",
+    "failure": "expected 'opened a store for a newer binary' to be 'refused'",
+    "build": "none"
+  },
+  {
+    "id": "D-0113",
+    "patch": "tests/property/plants/D-0113.patch",
+    "files": ["src/store/sqlite/connectors/events.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "archives every row of an edit history or none, so a retry after a failed archive still archives them all",
+    "failure": "expected 'a partial archive left rows behind' to be 'all or none, then all'",
+    "build": "none"
+  },
+  {
+    "id": "D-0114",
+    "patch": "tests/property/plants/D-0114.patch",
+    "files": ["src/surface/connectors/github/ingest.ts"],
+    "owner": "tests/store/github-backfill.test.ts",
+    "assertion": "a revision delivered by backfill and by webhook, in any order and any number of times, is stored once",
+    "failure": "expected 'not stored once' to be 'stored once'",
+    "build": "none"
+  },
+  {
+    "id": "D-0115",
+    "patch": "tests/property/plants/D-0115.patch",
+    "files": ["src/surface/cli/github.ts"],
+    "owner": "tests/store/github-cli.test.ts",
+    "assertion": "dlq replay stores the memory each parked delivery describes and counts the retry, whatever its event and item",
+    "failure": "expected 'replay stored nothing' to be 'replayed into the store'",
+    "build": "none"
+  },
+  {
+    "id": "D-0116",
+    "patch": "tests/property/plants/D-0116.patch",
+    "files": ["src/surface/connectors/github/backfill.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "a run the cap stops leaves issues_hwm where it was, and a run that reads every page sets it to the newest item",
+    "failure": "expected 'hwm moved on a capped run' to be 'hwm follows the drain'",
+    "build": "none"
+  },
+  {
+    "id": "D-0117",
+    "patch": "tests/property/plants/D-0117.patch",
+    "files": ["src/surface/connectors/github/backfill.ts"],
+    "owner": "tests/store/github-rollback-guard-and-deletion-atomicity.test.ts",
+    "assertion": "issues_hwm after a full run is the newest updated_at of every item the stream returned, pull requests included",
+    "failure": "expected 'hwm stopped short of a skipped item' to be 'hwm past every item'",
+    "build": "none"
+  },
+  {
+    "id": "D-0118",
+    "patch": "tests/property/plants/D-0118.patch",
+    "files": ["src/api/memories/promote.ts"],
+    "owner": "tests/api/api-tenant-isolation.process.test.ts",
+    "assertion": "promote copies a memory to the global store only when the caller is in its tenant, whatever tenants ask",
+    "failure": "expected 'crossed tenants' to be 'own tenant only'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0119",
+    "patch": "tests/property/plants/D-0119.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/api/api-tenant-isolation.process.test.ts",
+    "assertion": "of any number of writers that all read a row before any supersedes it, one wins and its successor is the only live one",
+    "failure": "expected 'a successor outside the chain' to be 'one successor, in the chain'",
+    "build": "dist"
+  },
+  {
+    "id": "D-0120",
+    "patch": "tests/property/plants/D-0120.patch",
+    "files": ["src/api/recall/last-recalled.ts"],
+    "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
+    "assertion": "an outcome with no ids lands only on the memories its own client was last shown, whatever other clients recalled",
+    "failure": "expected 'an outcome hit another client' to be 'each outcome hit its own recall'",
+    "build": "none"
+  },
+  {
+    "id": "D-0121",
+    "patch": "tests/property/plants/D-0121.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "removes the mirror of every row it archives and keeps the mirror of every row it leaves",
+    "failure": "expected 'an archived row left its mirror' to be 'only kept rows keep a mirror'",
+    "build": "none"
+  },
+  {
+    "id": "D-0122",
+    "patch": "tests/property/plants/D-0122.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "writes each archive_raw audit row under the tenant of the row it archived, whatever HIPPO_TENANT holds",
+    "failure": "expected 'audited under the shell tenant' to be 'each row its own tenant'",
+    "build": "none"
+  },
+  {
+    "id": "D-0124",
+    "patch": "tests/property/plants/D-0124.patch",
+    "files": ["src/store/sqlite/audit/audit.ts"],
+    "owner": "tests/store/base-conformance.test.ts",
+    "assertion": "stores each bigint in audit metadata as its decimal text, in a write of one row or many",
+    "failure": "expected 'a bigint broke the audit write' to be 'stored with bigints as text'",
+    "build": "none"
+  },
+  {
+    "id": "D-0125",
+    "patch": "tests/property/plants/D-0125.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "leaves no full-text row for a row it archives, one or many, and keeps the rows it leaves",
+    "failure": "expected 'archived text still searchable' to be 'archived text unsearchable'",
+    "build": "none"
+  },
+  {
+    "id": "D-0127",
+    "patch": "tests/property/plants/D-0127.patch",
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
+    "owner": "tests/db/raw-archive.test.ts",
+    "assertion": "archives every row or none when a hook inside the archive throws, whichever row it throws on",
+    "failure": "expected 'a failed archive left part of it' to be 'all or none'",
+    "build": "none"
+  },
+  {
+    "id": "D-0129",
+    "patch": "tests/property/plants/D-0129.patch",
+    "files": ["src/store/sqlite/recall/search-rows.ts"],
+    "owner": "tests/store/base-conformance.test.ts",
+    "assertion": "a short search term with an underscore matches only the rows that hold it as written",
+    "failure": "expected 'a wildcard matched' to be 'only literal matches'",
+    "build": "none"
+  },
+  {
+    "id": "D-0131",
+    "patch": "tests/property/plants/D-0131.patch",
+    "files": ["src/store/sqlite/runtime/open.ts"],
+    "owner": "tests/store/store.test.ts",
+    "assertion": "imports every legacy mirror or none, so a retry after a failed import still imports them all",
+    "failure": "expected 'a failed import lost rows' to be 'every mirror imported'",
+    "build": "none"
+  },
+  {
+    "id": "D-0145",
+    "patch": "tests/property/plants/D-0145.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble keeps the newest rowCap rows the caller may see, whatever hidden rows sit among them",
+    "failure": "expected 'hidden rows took cap slots' to be 'newest visible rows kept'",
+    "build": "none"
+  },
+  {
+    "id": "D-0149",
+    "patch": "tests/property/plants/D-0149.patch",
+    "files": ["src/infra/compaction-spool.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "leaves every spool file to a replayer that holds the lock, however old its lock file is",
+    "failure": "took over a live lock",
+    "build": "dist"
+  },
+  {
+    "id": "D-0155",
+    "patch": "tests/property/plants/D-0155.patch",
+    "files": ["src/store/sqlite/connectors/github.ts"],
+    "owner": "tests/db/github-tenant-routing.test.ts",
+    "assertion": "routes a repository event with no installation id to the one tenant that registered it, and to none when two or more did",
+    "failure": "a shared repository was routed",
+    "build": "none"
+  },
+  {
+    "id": "D-0159",
+    "patch": "tests/property/plants/D-0159.patch",
+    "files": ["src/entry/store-kit.ts"],
+    "owner": "tests/entry/entry-writes-conformance.test.ts",
+    "assertion": "scores an outcome as the store kit scores it for an add-on store, under any loss-aversion ratio",
+    "failure": "scored by another rule",
+    "build": "none"
+  },
+  {
+    "id": "D-0160",
+    "patch": "tests/property/plants/D-0160.patch",
+    "files": ["src/store/sqlite/recall/search-rows.ts"],
+    "owner": "tests/store/fts-search-fallback.test.ts",
+    "assertion": "finds rows by LIKE and warns at least once in every hundred failed searches, however many run",
+    "failure": "went quiet",
+    "build": "none"
+  },
+  {
+    "id": "D-0163",
+    "patch": "tests/property/plants/D-0163.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "gives every store on one folder one index key and stores on two folders two keys, however many are open",
+    "failure": "a folder has two keys",
+    "build": "none"
+  },
+  {
+    "id": "D-0167",
+    "patch": "tests/property/plants/D-0167.patch",
+    "files": ["src/store/sqlite/capture/compactions-record.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "warns about damaged item lists under one site key, whatever rows are damaged and how many",
+    "failure": "a key per damaged row",
+    "build": "dist"
+  },
+  {
+    "id": "D-0168",
+    "patch": "tests/property/plants/D-0168.patch",
+    "files": ["src/store/sqlite/capture/compactions-record.ts"],
+    "owner": "tests/core/compaction-replay.test.ts",
+    "assertion": "replays every readable stalled record, whatever unreadable ones sit among them, and names each unreadable one",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "D-0176",
+    "patch": "tests/property/plants/D-0176.patch",
+    "files": ["src/db/held-writes.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "warns about a session mirror it could not refresh with the error class and stack, on a read or a clear",
+    "failure": "warned without the error",
+    "build": "none"
+  },
+  {
+    "id": "D-0179",
+    "patch": "tests/property/plants/D-0179.patch",
+    "files": ["src/store/sqlite/runtime/executor.ts"],
+    "owner": "tests/server/store-queue-abandon.server.test.ts",
+    "assertion": "never runs a queued write whose request was abandoned, and runs every other one in order",
+    "failure": "an abandoned call ran",
+    "build": "dist"
+  },
+  {
+    "id": "D-0183",
+    "patch": "tests/property/plants/D-0183.patch",
+    "files": ["src/store/sqlite/folder-files/mirrors.ts"],
+    "owner": "tests/store/mirror-best-effort.test.ts",
+    "assertion": "logs the first failed purge of a deleted memory mirror at debug with its error, before the retry",
+    "failure": "first failure unlogged",
+    "build": "none"
+  },
+  {
+    "id": "D-0184",
+    "patch": "tests/property/plants/D-0184.patch",
+    "files": ["src/store/sqlite/runtime/executor.ts"],
+    "owner": "tests/server/store-thread-terminate.server.test.ts",
+    "assertion": "warns with the error class and stack each time a stopped writer thread fails to terminate",
+    "failure": "went silent",
+    "build": "dist"
+  },
+  {
+    "id": "D-0186",
+    "patch": "tests/property/plants/D-0186.patch",
+    "files": ["src/domain/search/embed-failures.ts"],
+    "owner": "tests/core/embed-writes-through-store.test.ts",
+    "assertion": "warns in full once for each kind of failure from each source, however the failures repeat and interleave",
+    "failure": "a kind went unwarned",
+    "build": "none"
+  },
+  {
+    "id": "D-0189",
+    "patch": "tests/property/plants/D-0189.patch",
+    "files": ["src/infra/embedding-provider.ts"],
+    "owner": "tests/embeddings/embedding-provider.test.ts",
+    "assertion": "ends at once when its signal aborts, however many batches it has and however long the API holds the reply",
+    "failure": "outlived its budget",
+    "build": "none"
+  },
+  {
+    "id": "D-0192",
+    "patch": "tests/property/plants/D-0192.patch",
+    "files": ["src/store/sqlite/ledger/delivery-ledger.ts"],
+    "owner": "tests/store/fail-soft-write-logs.test.ts",
+    "assertion": "logs a delivery event it could not write through the logger with its error, and answers null",
+    "failure": "left the logger",
+    "build": "none"
+  },
+  {
+    "id": "D-0194",
+    "patch": "tests/property/plants/D-0194.patch",
+    "files": ["src/store/sqlite/recall/recall-trace.ts"],
+    "owner": "tests/store/fail-soft-write-logs.test.ts",
+    "assertion": "logs a recall trace it could not write with the error class and stack, and answers null, for any trace",
+    "failure": "logged without the error",
+    "build": "none"
+  },
+  {
+    "id": "D-0195",
+    "patch": "tests/property/plants/D-0195.patch",
+    "files": ["src/infra/embedding-provider.ts"],
+    "owner": "tests/embeddings/embedding-provider.test.ts",
+    "assertion": "refuses a reply past its size cap and takes one under it, for any number of inputs",
+    "failure": "expected 'took/took'",
+    "build": "none"
+  },
+  {
+    "id": "D-0200",
+    "patch": "tests/property/plants/D-0200.patch",
+    "files": ["src/store/sqlite/store.ts"],
+    "owner": "tests/store/readiness-ping.test.ts",
+    "assertion": "answers on a folder with no store without making one, and reads the store once a write has made it",
+    "failure": "a ping made a store",
+    "build": "none"
+  },
+  {
+    "id": "D-0204",
+    "patch": "tests/property/plants/D-0204.patch",
+    "files": ["src/surface/hooks-install/rules/hook-handlers.ts"],
+    "owner": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+    "assertion": "removes hippo's handlers and keeps every user handler in its own group, however the two share groups",
+    "failure": "took a user handler",
+    "build": "none"
+  },
+  {
+    "id": "D-0207",
+    "patch": "tests/property/plants/D-0207.patch",
+    "files": [
+      "src/infra/compaction-spool.ts",
+      "src/surface/cli/dashboard-banner.ts",
+      "src/surface/cli/hook-runtime.ts"
+    ],
+    "owner": "tests/store/private-store-folders.test.ts",
+    "assertion": "makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode",
+    "failure": "expected '1 wide-mode warnings' to be '0 wide-mode warnings'",
+    "build": "none"
+  },
+  {
+    "id": "D-0208",
+    "patch": "tests/property/plants/D-0208.patch",
+    "files": ["src/db/migrations/v62.ts"],
+    "owner": "tests/store/status-transition-guard.test.ts",
+    "assertion": "the store refuses every conflict status outside open | resolved, on insert and on update, and keeps its rows",
+    "failure": "expected 'written / written'",
+    "build": "none"
+  },
+  {
+    "id": "DI-0001",
+    "patch": "tests/property/plants/DI-0001.patch",
+    "files": ["src/surface/connectors/delivery-hold.ts"],
+    "owner": "tests/store/github-webhook-route.server.test.ts",
+    "assertion": "14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once",
+    "failure": "500 refused with 1 holds",
+    "build": "dist"
+  }
+]

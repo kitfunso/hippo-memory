@@ -1,19 +1,21 @@
 // Token-use and failure reports.
 
 import { rethrowIfStoreBlocked } from '../base/util/store-blocked.js';
+import { rethrowIfRequestExpired } from '../base/errors/http-errors.js';
 import type { TokenSummary, TokenSurface } from '../base/ports/store/ledger.js';
 import type { FailureSummary } from '../base/ports/store/rejections.js';
 import { errorMessage, log, errorFields } from '../base/util/log.js';
-import type { Context, ContextWith } from './types.js';
+import { readOnlyOf, type Context, type ContextWith } from './types.js';
 import { DAY_MS } from '../base/util/time.js';
+import { DEFAULT_REPORT_WINDOW_DAYS } from '../base/util/limits.js';
 
-/** Records memory text handed to an agent in the token ledger. Best-effort: never throws, since
- * a ledger failure must not fail the recall or context call. */
+/** Records memory text handed to an agent in the token ledger. */
 export async function recordTokens(
   ctx: Context,
   surface: TokenSurface,
   use: { items: number; tokens: number; sessionId?: string | null },
 ): Promise<void> {
+  if (readOnlyOf(ctx)) return;
   try {
     await ctx.store.recordTokens({
       tenantId: ctx.tenantId,
@@ -25,6 +27,7 @@ export async function recordTokens(
     });
   } catch (err) {
     rethrowIfStoreBlocked(err);
+    rethrowIfRequestExpired(err);
     log.warnThenDebug(
       'api-token-ledger',
       `token ledger write failed; the reply is unaffected: ${errorMessage(err)}`,
@@ -33,8 +36,7 @@ export async function recordTokens(
   }
 }
 
-/** Days a token or failure report covers when the caller names none. */
-export const DEFAULT_REPORT_WINDOW_DAYS = 30;
+export { DEFAULT_REPORT_WINDOW_DAYS };
 
 /** Token ledger totals for the tenant over the last `days` days (default 30): tokens sent,
  * skipped as unchanged and re-read, per surface, with session counts and mean tokens per

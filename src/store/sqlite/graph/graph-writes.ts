@@ -27,6 +27,8 @@ import type {
   Relation,
 } from '../../../base/ports/store/graph.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import type { SqlFragment } from '../../../db/sql.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 /** source_object_type -> its object table, for the object-path validation 4-way branch.
  *  SQLite cannot parametrize a table name, so the SQL trigger mirrors this explicitly. */
@@ -48,25 +50,21 @@ const SOURCE_OBJECT_TABLE: SourceObjectTableMap = {
  * (`memoryId` null): same-tenant, active|superseded, yields 'distilled'. All-null is rejected. */
 interface ResolvedGraphSource {
   sourceKind: SourceKind;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
 }
 export interface ResolveConsolidatedSourceOptions {
   readonly tenantId: string;
-  readonly memoryId: string | null;
+  readonly memoryId: MemoryId | null;
   readonly sourceObject: SourceObjectRef | null;
   readonly label: string;
 }
 
 export function resolveConsolidatedSource(
   db: DatabaseSyncLike,
-  { tenantId, memoryId, sourceObject, label }: ResolveConsolidatedSourceOptions,
+  source: ResolveConsolidatedSourceOptions,
 ): ResolvedGraphSource {
-  const { memKind, effectiveMemoryId } = checkSourceMemory(db, {
-    tenantId,
-    memoryId,
-    sourceObject,
-    label,
-  });
+  const { tenantId, sourceObject, label } = source;
+  const { memKind, effectiveMemoryId } = checkSourceMemory(db, source);
   assertSourceObjectUsable(db, tenantId, sourceObject, label);
 
   // source_kind is the memory's kind when a memory is present, else 'distilled' for an object-only
@@ -78,22 +76,15 @@ export function resolveConsolidatedSource(
 
 interface CheckedSourceMemory {
   memKind: SourceKind | null;
-  effectiveMemoryId: string | null;
-}
-
-interface CheckSourceMemoryOptions {
-  readonly tenantId: string;
-  readonly memoryId: string | null;
-  readonly sourceObject: SourceObjectRef | null;
-  readonly label: string;
+  effectiveMemoryId: MemoryId | null;
 }
 
 function checkSourceMemory(
   db: DatabaseSyncLike,
-  { tenantId, memoryId, sourceObject, label }: CheckSourceMemoryOptions,
+  { tenantId, memoryId, sourceObject, label }: ResolveConsolidatedSourceOptions,
 ): CheckedSourceMemory {
   let memKind: SourceKind | null = null;
-  let effectiveMemoryId: string | null = memoryId;
+  let effectiveMemoryId: MemoryId | null = memoryId;
   if (memoryId != null) {
     const row = cachedStatement(db, `SELECT kind, tenant_id FROM memories WHERE id = ?`).get(
       memoryId,
@@ -405,6 +396,19 @@ export function deleteEntityRow(db: DatabaseSyncLike, tenantId: string, id: numb
 
 export function deleteRelationRow(db: DatabaseSyncLike, tenantId: string, id: number): void {
   cachedStatement(db, `DELETE FROM relations WHERE id = ? AND tenant_id = ?`).run(id, tenantId);
+}
+
+/** Deletes the graph rows that only the memories `memories` selects back, before those memories go: the
+ * FK's SET NULL would leave each with no provenance, and readableOnly would show it to every reader. */
+export function deleteMemoryOnlyGraphRows(db: DatabaseSyncLike, memories: SqlFragment): void {
+  cachedStatement(
+    db,
+    `DELETE FROM relations WHERE source_object_id IS NULL AND memory_id IN (${memories.sql})`,
+  ).run(...memories.params);
+  cachedStatement(
+    db,
+    `DELETE FROM entities WHERE source_object_id IS NULL AND memory_id IN (${memories.sql})`,
+  ).run(...memories.params);
 }
 
 /** Runs one tenant's graph writes in `fn` on `db` under one BEGIN IMMEDIATE, so two rebuilds

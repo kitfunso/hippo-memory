@@ -7,6 +7,7 @@ import {
   NotFoundError,
 } from '../../../base/errors/api-errors.js';
 import { RawAppendOnlyError } from '../../../base/errors/raw-append-only.js';
+import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import {
   IncompatibleBinaryError,
   OtherStoreFolderError,
@@ -38,8 +39,6 @@ export interface WireError {
   readonly cause: WireError | undefined;
 }
 
-// Every class the server maps by, at or below the store layer. Abstract ApiError is absent: only
-// its four subclasses are thrown.
 const CLASSES = [
   Error,
   TypeError,
@@ -58,6 +57,7 @@ const CLASSES = [
   RejectedValueError,
   ScopeForbiddenError,
   RawAppendOnlyError,
+  DeliveryHeldError,
   SqliteBlockedError,
   StoreNotPortedError,
   OtherStoreFolderError,

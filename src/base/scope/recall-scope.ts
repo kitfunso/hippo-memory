@@ -1,12 +1,6 @@
-/**
- * Recall-side scope predicates, in a leaf module so search-both.ts can apply the same default-deny
- * rule to searchBothHybrid's candidate loads without an import cycle. src/api/index.ts imports
- * these and re-exports them for back-compat (`api.isPrivateScope`, tests importing
- * `passesScopeFilterForRecall`).
- */
-
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
 import { MAX_ID_LEN } from '../util/limits.js';
+import type { Role } from './role.js';
 
 /**
  * Literal scopes excluded from recall by default-deny when the caller passes no `scope`; read by
@@ -69,19 +63,20 @@ export function quarantineScopeFor(original: string | null): string {
 /** Recall scope filter: 'default-deny' (exclude RECALL_DEFAULT_DENY_SCOPES), 'exact' (scope =
  * value), 'default-deny-or-exact' (both; CLI `--scope`); a store's reads apply it as data. */
 export type RecallScopeFilter =
-  | { mode: 'default-deny'; ownScope?: string }
+  | { mode: 'default-deny'; ownScope?: string; grants?: readonly string[] }
   | { mode: 'exact'; value: string }
   | { mode: 'default-deny-or-exact'; value: string; ownScope?: string };
 
-/** None requested is default-deny; 'exact' narrows to the request; 'additive' adds it to the
- * default set, unless it is personal, which only `ownScope` opens. */
 export function recallScopeFilter(
   requestedScope: string | undefined,
   mode: 'exact' | 'additive',
   ownScope?: string,
+  grants?: readonly string[],
 ): RecallScopeFilter {
   if (!requestedScope || (mode === 'additive' && isPersonalScope(requestedScope))) {
-    return { mode: 'default-deny', ownScope };
+    return mode === 'exact' && grants !== undefined && grants.length > 0
+      ? { mode: 'default-deny', ownScope, grants }
+      : { mode: 'default-deny', ownScope };
   }
   return mode === 'additive'
     ? { mode: 'default-deny-or-exact', value: requestedScope, ownScope }
@@ -110,17 +105,23 @@ export function ownScopeTouches(ownScope: string | null, scope: string | null): 
 
 /** JS half of the recall default-deny rule (SQL half: `listSearchRows`). A non-empty `requested`
  * needs an exact match; otherwise `<source>:private:*` and `RECALL_DEFAULT_DENY_SCOPES` buckets are
- * denied, while null, public scopes and the caller's `ownScope` pass.
+ * denied, while null, public scopes, the caller's `ownScope` and each scope in `grants`
+ * (scopeGranted) pass.
  */
 export function passesScopeFilterForRecall(
   scope: string | null,
   requested: string | undefined,
   ownScope?: string | null,
+  grants?: readonly string[],
 ): boolean {
   if (requested !== undefined && requested !== '') {
     return scope === requested;
   }
-  return !isRestrictedScope(scope) || (ownScope != null && scope === ownScope);
+  return (
+    !isRestrictedScope(scope) ||
+    (ownScope != null && scope === ownScope) ||
+    scopeGranted(grants, scope)
+  );
 }
 
 /**
@@ -169,10 +170,35 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
   );
 }
 
+/**
+ * Throws BadRequestError for a scope no key can be granted or ungranted: a scope over 256
+ * characters, a personal scope and a padded one on `'grant'` only (an ungrant takes the text as
+ * stored, so an older grant can still be removed), and any scope that is not restricted on both.
+ * The check `POST /v1/auth/keys/:id/grants` runs, for an add-on that grants scopes of its own.
+ */
+export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): void {
+  if (op === 'grant' && scope.length > MAX_ID_LEN) {
+    throw new BadRequestError(`scope exceeds ${MAX_ID_LEN}-character cap`);
+  }
+  if (op === 'grant' && /^personal:/i.test(scope)) {
+    throw new BadRequestError(
+      `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
+    );
+  }
+  if (op === 'grant' && scope !== scope.trim()) {
+    throw new BadRequestError('scope must not start or end with a space');
+  }
+  if (!isRestrictedScope(scope)) {
+    throw new BadRequestError(
+      `${scope} is not a restricted scope; it is already readable by default`,
+    );
+  }
+}
+
 /** The identity a scope check runs against: a role, any scope grants, and the person who owns
  * the key. */
 export interface ScopeActor {
-  role: 'admin' | 'member';
+  role: Role;
   scopes?: readonly string[];
   owner?: string;
 }
@@ -181,15 +207,36 @@ export interface ScopeActor {
  * restricted-scope grants and the person behind its key, who may change the team rows they own. */
 export interface ScopeReader {
   readonly ownScope: string | null;
-  readonly role: 'admin' | 'member';
+  readonly role: ReaderRole;
   readonly grants?: readonly string[];
   readonly owner?: string;
 }
 
+/** The roles a store port tells apart: a viewer reads what a member reads. */
+export type ReaderRole = 'admin' | 'member';
+
+/** The actor a store port takes, with the viewer already folded into member. */
+export type StoreActor = ScopeActor & { readonly role: ReaderRole };
+
+function readerRoleOf(actor: ScopeActor): ReaderRole {
+  // Every by-id write sits behind an editor-level gate, so only admin reads wider.
+  return actor.role === 'admin' ? 'admin' : 'member';
+}
+
+export function storeActorOf(actor: ScopeActor): StoreActor {
+  return { ...actor, role: readerRoleOf(actor) };
+}
+
 export function scopeReaderOf(actor: ScopeActor): ScopeReader {
-  const reader: ScopeReader = { ownScope: personalScopeOf(actor), role: actor.role };
+  const role = readerRoleOf(actor);
+  const reader: ScopeReader = { ownScope: personalScopeOf(actor), role };
   const withGrants = actor.scopes === undefined ? reader : { ...reader, grants: actor.scopes };
   return actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+}
+
+/** A member's read grant on a scope: exact, and never on a personal scope. */
+export function scopeGranted(grants: readonly string[] | undefined, scope: string | null): boolean {
+  return scope !== null && !isPersonalScope(scope) && (grants ?? []).includes(scope);
 }
 
 /** Personal rows answer to their owner alone: role and grants never open one. Else admin reads
@@ -197,7 +244,7 @@ export function scopeReaderOf(actor: ScopeActor): ScopeReader {
 export function readerReaches(reader: ScopeReader, scope: string | null): boolean {
   if (isPersonalScope(scope)) return scope === reader.ownScope;
   if (reader.role === 'admin' || !isRestrictedScope(scope)) return true;
-  return scope !== null && (reader.grants ?? []).includes(scope);
+  return scopeGranted(reader.grants, scope);
 }
 
 /** Where a row sits and who it records as its writer: the owner remember stamped, which a member
@@ -216,24 +263,45 @@ export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
   return Boolean(reader.owner) && row.owner === reader.owner;
 }
 
-/** Absent or out of reach throws NotFoundError(`missing`), as for a missing id. A reached row
- * the reader may not change throws a 403 naming the key that can: the caller already sees the
- * row, so saying so leaks nothing. */
+/** A row the reader reaches but may not act on is a 403 naming the key that can, since the caller
+ * already sees the row; absent and out of reach share one 404 so neither leaks. */
+function assertRowRight(
+  reader: ScopeReader,
+  row: WrittenRow | undefined,
+  id: string,
+  missing: string,
+  verb: 'change' | 'copy',
+): asserts row is WrittenRow {
+  if (!row || !readerReaches(reader, row.scope)) throw new NotFoundError(missing);
+  const openRowCopy = verb === 'copy' && !isRestrictedScope(row.scope);
+  if (openRowCopy || readerMayChange(reader, row)) return;
+  const fix =
+    row.owner === null
+      ? `records no writer: ${verb} it with an admin key`
+      : `was written by someone else: ${verb} it with the key that wrote it or an admin key`;
+  throw new ForbiddenError(`memory ${id} ${fix}`);
+}
+
+/** The right to forget, archive, supersede or pin a row; see assertRowRight. */
 export function assertWriteRight(
   reader: ScopeReader,
   row: WrittenRow | undefined,
   id: string,
   missing: string,
 ): asserts row is WrittenRow {
-  if (!row || !readerReaches(reader, row.scope)) throw new NotFoundError(missing);
-  if (readerMayChange(reader, row)) return;
-  const fix =
-    row.owner === null ? 'records no writer: change it with an admin key' : WRITTEN_BY_ANOTHER;
-  throw new ForbiddenError(`memory ${id} ${fix}`);
+  assertRowRight(reader, row, id, missing, 'change');
 }
 
-const WRITTEN_BY_ANOTHER =
-  'was written by someone else: change it with the key that wrote it or an admin key';
+/** Promote and share keep a restricted row's scope on the global copy, so a read grant is not
+ * enough to copy one: only an admin or the member who owns the row. */
+export function assertCopyRight(
+  reader: ScopeReader,
+  row: WrittenRow | undefined,
+  id: string,
+  missing: string,
+): asserts row is WrittenRow {
+  assertRowRight(reader, row, id, missing, 'copy');
+}
 
 /** A by-id write's target as a reader: with no role it reads as a member key, so it fails closed
  * on restricted rows. */
@@ -253,6 +321,14 @@ export function assertScopeRequestAllowed(actor: ScopeActor, requested: string |
   if (requested === undefined || requested === '') return;
   if (canReadScope(actor, requested)) return;
   throw new ScopeForbiddenError(requested);
+}
+
+export function recallGrantsOf(actor: ScopeActor): readonly string[] | undefined {
+  if (actor.role === 'admin') return undefined;
+  const grants = [...new Set(actor.scopes ?? [])].filter(
+    (scope) => isRestrictedScope(scope) && !isPersonalScope(scope),
+  );
+  return grants.length > 0 ? grants : undefined;
 }
 
 /** Scope a derived row keeps from one source: the restricted scope itself, else null. */

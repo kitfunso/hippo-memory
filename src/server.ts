@@ -10,7 +10,12 @@ import {
   type AuthRevokeResult,
   type EntryContext as Context,
 } from './api/index.js';
+import {
+  authCreateHookKey as authCreateHookKeyIn,
+  type AuthCreateHookKeyOptions,
+} from './api/auth/hook-key.js';
 import { withEntryInfra } from './surface/entry-infra.js';
+import type { ConnectorEntryContext as ConnectorCommandContext } from './surface/cli/connector-source.js';
 import {
   BadRequestError,
   ConflictError,
@@ -21,6 +26,15 @@ import {
 /** Mints a key stamped by the caller's clock, else the host's. */
 export function authCreate(ctx: Context, opts: AuthCreateOptions): Promise<AuthCreateResult> {
   return authCreateIn(withEntryInfra(ctx), opts);
+}
+
+/** Mints a member key that opens only POST /v1/context/prompt, for an admin caller, stamped by the
+ * caller's clock, else the host's. */
+export function authCreateHookKey(
+  ctx: Context,
+  opts: AuthCreateHookKeyOptions,
+): Promise<AuthCreateResult> {
+  return authCreateHookKeyIn(withEntryInfra(ctx), opts);
 }
 
 /** Mints the signed-in caller's own key, stamped by the caller's clock, else the host's. */
@@ -36,7 +50,38 @@ export function authRevoke(ctx: Context, keyId: string): Promise<AuthRevokeResul
   return authRevokeIn(withEntryInfra(ctx), keyId);
 }
 
+/** Runs one `slack` or `github` CLI verb on ctx's store, with the CLI's flags and help, and
+ * resolves to the exit code the CLI sets. `argv` omits the program name, as
+ * `['github', 'dlq', 'replay', '12', '--force']`. Only the argv shape and the exit codes 0, 1, 2
+ * and 3 are a semver promise: output goes to the process console and its text may change between
+ * releases. A store without the connector groups rejects with StoreNotPortedError. ctx takes no
+ * actor: each verb acts as its own CLI admin actor, so audit rows read the same on every store.
+ * These are operator calls: `ctx.tenantId` does not bound them, because a replay lands in the
+ * tenant today's routes name and `workspaces add`, `list` and `remove` read and change the
+ * store-wide team map, so a host must gate them as admin. A write starts auto-sleep only when
+ * `ctx.callers` carries an auto-sleep host. The runner never opens hippo.db, so it writes to ctx's
+ * store whatever HIPPO_READ_ONLY says; a host that wants no writes hands in a read-only store or
+ * does not call the write verbs. The verbs read their secrets and switches from the host's
+ * process.env (GITHUB_WEBHOOK_SECRET, GITHUB_WEBHOOK_SECRET_PREVIOUS, GITHUB_TOKEN,
+ * SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET, SLACK_TEAM_ID, GITHUB_ENTERPRISE_URL,
+ * GITHUB_ENTERPRISE_BARE_REFS_HOST, GITHUB_TRUSTED_USER_IDS and the two unknown-route fallback
+ * switches), so a host without GITHUB_WEBHOOK_SECRET skips the replay signature re-check. The
+ * standalone `--version`, `-v`, `--help`, `-h`, `help` and an empty argv print the version or both
+ * verbs' usage and resolve to 0, as in the CLI. Any other command prints a message and resolves to
+ * 1. */
+export async function runConnectorCommand(
+  ctx: ConnectorCommandContext,
+  argv: readonly string[],
+): Promise<number> {
+  return (await import('./cli.js')).runConnectorCommandIn(withEntryInfra(ctx), argv);
+}
+
+export type { ConnectorCommandContext };
+
 export { serve } from './surface/server/boot.js';
+// A worker process embeds the store's memories: folderIndex builds the target embedAll takes.
+export { embedAll } from './domain/search/embed-memories.js';
+export { folderIndex } from './surface/folder-index.js';
 export { promptHookContext } from './surface/server/prompt-hook-context.js';
 
 // Add-on packages mint and revoke keys through these without importing the whole api surface.
@@ -45,6 +90,7 @@ export {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  type AuthCreateHookKeyOptions,
   type AuthCreateSelfOptions,
   type AuthCreateSelfResult,
   type AuthRevokeResult,
@@ -58,11 +104,27 @@ export type {
   AddonCall,
   AddonRoute,
   AuthResolver,
+  KeyGrants,
+  KeyGrantsCall,
+  KeyQuota,
+  KeyQuotaCall,
+  KeyQuotaRefusal,
+  OAuthResource,
   RateLimitSpec,
   ResolvedBearer,
   ServeOptions,
   ServerHandle,
 } from './surface/server/types.js';
+export {
+  GROUPS_CLAIM_TOO_LONG,
+  NO_MAPPED_GROUP,
+  roleFromGroups,
+  VIEWER_REFUSAL,
+} from './base/scope/role.js';
+export type { Role, RoleFromGroups, RoleGroups, RoleLevel } from './base/scope/role.js';
+export { admitProjectWrite } from './api/project-write-gate.js';
+export { assertGrantableScope } from './base/scope/recall-scope.js';
+export type { ProjectWriteCall, ProjectWriteGate } from './api/types.js';
 // ServeOptions takes a HippoStore; the rest of the store contract is on hippo-memory/store-kit.
 export type { HippoStore } from './base/ports/store-index.js';
 // What a caller sets as Context.detached to keep the embeds a call hands off.

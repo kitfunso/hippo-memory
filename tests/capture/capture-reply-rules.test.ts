@@ -1,6 +1,6 @@
 // A person's reply is their rule only with a rule or preference word; other replies stay unpinned notes.
 // Real SQLite stores in tmp dirs, no mocks.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
@@ -19,6 +19,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { shareRoot } from '../_helpers/share-root.js';
+import { both, forAll, pick, str } from '../_helpers/property.js';
 
 const REQUEST = 'Add a retry with backoff to fetchJson in src/net.ts.';
 const REPLY =
@@ -51,10 +52,6 @@ describe('capture keeps what a person says in reply', () => {
     vi.stubEnv('HIPPO_HOME', global);
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('keeps a reply with no rule word as a note, and leaves the request and a thanks out', async () => {
     await capture([user(REQUEST), done, user(REPLY), done, user(SHORT)]);
     expect(rows().map((e) => [e.content, e.pinned, e.tags.includes(USER_RULE_TAG)])).toEqual([
@@ -62,11 +59,32 @@ describe('capture keeps what a person says in reply', () => {
     ]);
   });
 
+  it('keeps any reply statement that names code with no rule word as an unpinned note', async () => {
+    let run = 0;
+    const verbs = ['Run', 'Check', 'Rename', 'Move', 'Rebuild'];
+    const tails = ['in the CI job', 'before the release', 'after the merge', 'on the staging box'];
+    await forAll(0x1165, 12, both(both(pick(verbs), str('abcxyz', 3, 6)), pick(tails)), async (input) => {
+      const [[verb, name], tail] = input;
+      const token = `${name}${run++}`;
+      await capture([user(REQUEST), done, user(`${verb} \`${token}\` ${tail}.`)]);
+      const kept = rows().filter((e) => e.content.includes(token));
+      expect(
+        kept.map((e) => ({
+          pinned: e.pinned,
+          rule: e.tags.includes(USER_RULE_TAG),
+          note: e.tags.includes(CAPTURED_NOTE_TAG),
+        })),
+      ).toEqual([{ pinned: false, rule: false, note: true }]);
+    });
+  });
+
   it.each([
     "Don't worry about it.",
     'stop, delete everything related to this project.',
     'continue dude, submit if you need. do not hold back.',
     'check https://example.com/page for me.',
+    'make sure there are no mistakes in the draft.',
+    'we must aim high on this, the plan sounds good, go.',
   ])('never pins the one-off reply %s', async (reply) => {
     await capture([user(REQUEST), done, user(reply)]);
     expect(rows().filter((e) => e.pinned || e.tags.includes(USER_RULE_TAG))).toEqual([]);
@@ -475,6 +493,30 @@ describe('capture keeps what a person says in reply', () => {
     await capture([done, user(PREF)], false);
     expect(live()).toEqual([['Use `pnpm` instead of `npm`', true, true]]);
     expect(await preview()).toEqual([expect.stringContaining('[skip]')]);
+  });
+
+  it('a rule replaces an unpinned held copy of its project, tagged or not, for any copy', async () => {
+    let run = 0;
+    const copies = [false, true].flatMap((tagged) => ['pnpm', 'yarn', 'bun'].map((tool) => [tagged, tool] as const));
+    for (const [tagged, tool] of copies) {
+      const rule = `Use \`${tool}${run++}\` instead of \`npm\``;
+      writeEntry(root, {
+        ...createMemory(rule, {
+          source: 'capture',
+          confidence: 'observed',
+          pinned: false,
+          tags: tagged ? [USER_RULE_TAG] : [],
+        }),
+        originProject: 'project',
+      });
+      await capture([done, user(`${rule}.`)], false);
+      const held = rows()
+        .filter((e) => e.content === rule)
+        .map((e) => `${e.originProject} ${e.pinned} ${e.tags.includes(USER_RULE_TAG)} ${e.supersededBy === null}`);
+      expect({ held: held.sort() }, `${tool}, tagged ${tagged}`).toEqual({
+        held: [`project false ${tagged} false`, 'project true true true'].sort(),
+      });
+    }
   });
 
   it('a rule repeated in a later turn capture stays one row', async () => {

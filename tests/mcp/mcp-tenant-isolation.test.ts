@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
-import { remember as apiRemember } from '../../src/api/index.js';
+import { contextGet, remember as apiRemember, retrieve } from '../../src/api/index.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { mcpContext, type McpCallerFields } from '../_helpers/mcp-context.js';
 import { createCallerState, type CallerState } from '../../src/api/callers.js';
@@ -12,6 +12,7 @@ import { testReach } from '../_helpers/api-ctx.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { testInfra } from '../_helpers/infra.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 const { sqliteStore, apiCtx } = sessionPerTest();
 
@@ -47,10 +48,6 @@ describe('mcp tenant + client-key isolation', () => {
     home = makeRoot('mcp-tenant');
     globalHome = makeRoot('mcp-tenant-global');
     vi.stubEnv('HIPPO_HOME', globalHome);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   // ---- Test 1: last-shown list keyed by clientKey --------------------------
@@ -132,6 +129,62 @@ describe('mcp tenant + client-key isolation', () => {
     // applied yet on its key).
     const aOutcome = await callTool(4, 'hippo_outcome', { good: true }, ctxA);
     expect(extractText(aOutcome)).toMatch(/Applied positive outcome to 1 memories/);
+  });
+
+  it('an outcome with no ids lands only on the memories its own client was last shown, whatever other clients recalled', async () => {
+    let run = 0;
+    await forAll(120, 5, both(arr(pick([true, false]), 2, 3), int(0, 2)), async ([recalls, turn]) => {
+      const n = run++;
+      const clients = recalls.map((recalled, i) => ({
+        recalled,
+        key: `http:token${n}-${i}:10.0.0.${i}`,
+        word: `zq${n}x${i}`,
+      }));
+      const ids: string[] = [];
+      for (const c of clients) {
+        ids.push(
+          (
+            await apiRemember(apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' }), {
+              content: `client canary ${c.word}`,
+            })
+          ).id,
+        );
+      }
+      const as = (key: string) => ({
+        hippoRoot: home,
+        tenantId: 'alpha',
+        actor: 'mcp',
+        role: 'admin' as const,
+        hostAdmin: true as const,
+        clientKey: key,
+        store: sqliteStore(home),
+        config: loadConfig(home),
+        infra: testInfra(),
+        callers,
+      });
+      const counts = async (field: 'retrievalCount' | 'outcomePositive') => {
+        const rows = new Map((await sqliteStore(home).entriesByIds(ids, 'alpha')).map((e) => [e.id, e[field]]));
+        return ids.map((id) => rows.get(id) ?? 0);
+      };
+      const raised = (before: number[], after: number[]) => ids.filter((_, j) => after[j]! > before[j]!).join(',');
+      const order = clients.map((_, i) => (i + turn) % clients.length);
+      const shown = clients.map(() => '');
+      for (const i of order) {
+        if (!clients[i]!.recalled) continue;
+        const before = await counts('retrievalCount');
+        await callTool(1, 'hippo_recall', { query: clients[i]!.word, budget: 1500 }, as(clients[i]!.key));
+        shown[i] = raised(before, await counts('retrievalCount'));
+      }
+      let crossed = false;
+      for (const i of [...order].reverse()) {
+        const before = await counts('outcomePositive');
+        await callTool(2, 'hippo_outcome', { good: true }, as(clients[i]!.key));
+        if (raised(before, await counts('outcomePositive')) !== shown[i]) crossed = true;
+      }
+      expect(crossed ? 'an outcome hit another client' : 'each outcome hit its own recall').toBe(
+        'each outcome hit its own recall',
+      );
+    });
   });
 
   // ---- Test 2: MCP recall produces audit_log with actor='mcp' ---------------
@@ -512,6 +565,7 @@ describe('mcp tenant + client-key isolation', () => {
       mcpContext({
         hippoRoot: home,
         tenantId: 'alpha',
+        role: 'member',
         clientKey: 'http:no-actor:addr',
         store,
         config: loadConfig(home),
@@ -529,5 +583,61 @@ describe('mcp tenant + client-key isolation', () => {
     } finally {
       closeHippoDb(db);
     }
+  });
+});
+
+describe('recall audit rows', () => {
+  it('context, API and MCP recall audit any query by its hash and length, never its words', async () => {
+    const home = makeRoot('audit-query');
+    vi.stubEnv('HIPPO_HOME', makeRoot('audit-query-global', { init: false }));
+    const admin = () => apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' });
+    const mcp = {
+      hippoRoot: home,
+      tenantId: 'alpha',
+      actor: 'mcp',
+      role: 'admin' as const,
+      hostAdmin: true as const,
+      clientKey: 'http:audit:addr',
+      store: sqliteStore(home),
+      config: loadConfig(home),
+      infra: testInfra(),
+      callers: createCallerState(),
+    };
+    const recallRows = () => {
+      const db = openHippoDb(home);
+      try {
+        return listAuditEvents(db, { tenantId: 'alpha', op: 'recall' });
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    const hashOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+    const surfaces = ['context', 'recall', 'mcp'] as const;
+    let turn = 0;
+    await forAll(0x7808, 3, arr(pick(['quokka', 'marmot', 'pangolin', 'axolotl', 'okapi']), 1, 3), async (words) => {
+      const seen = [];
+      const expected = [];
+      for (const surface of surfaces) {
+        const marker = `${surface}marker${turn++}`;
+        const query = `${words.join(' ')} ${marker}`;
+        await apiRemember(admin(), { content: `${query} sits in the archive drawer` });
+        const before = recallRows().length;
+        if (surface === 'context') await contextGet(admin(), { q: query, currentProject: '' });
+        if (surface === 'recall') await retrieve(admin(), { query });
+        if (surface === 'mcp') await callTool(1, 'hippo_recall', { query, budget: 1500 }, mcp);
+        const all = recallRows();
+        const rows = all.slice(0, all.length - before);
+        seen.push({
+          surface,
+          rows: rows.map((row) => ({
+            leaked: [...words, marker].filter((word) => JSON.stringify(row.metadata).includes(word)),
+            hash: row.metadata.query_hash,
+            length: row.metadata.query_length,
+          })),
+        });
+        expected.push({ surface, rows: [{ leaked: [], hash: hashOf(query), length: query.length }] });
+      }
+      expect(seen).toEqual(expected);
+    });
   });
 });

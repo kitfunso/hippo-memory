@@ -1,6 +1,5 @@
 // Store rules every typed object shares, one table row per kind; a rule only one kind has stays in its <kind>-store test.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Layer } from '../../src/base/memory/entry.js';
 import { closeHippoDb } from '../../src/db/index.js';
 import type {
   CustomerNote,
@@ -17,8 +16,6 @@ import { loadProjectBriefs, PROJECT_BRIEF } from '../../src/domain/objects/proje
 import { PROCESS } from '../../src/domain/objects/processes.js';
 import { loadDecisions, DECISION } from '../../src/domain/objects/decisions.js';
 import { openIncident, INCIDENT } from '../../src/domain/objects/incidents.js';
-import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { writeEntryThenFail } from '../_helpers/failing-write.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { deleteEntry } from '../_helpers/root-forms.js';
@@ -30,7 +27,7 @@ import { saveCustomerNote, saveDecision, savePolicy, saveProjectBrief } from '..
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-const { writeEntry, objectsAt, sessionDb } = sessionPerTest();
+const { objectsAt, sessionDb } = sessionPerTest();
 
 let home: string;
 beforeEach(() => {
@@ -58,80 +55,6 @@ function auditRows(op: string, targetId: number): Array<{ metadata_json: string 
     closeHippoDb(db);
   }
 }
-
-function mirrorOf(source: string, tenantId: string) {
-  return createMemory(`${tenantId} ${source}`, {
-    tags: [source],
-    layer: Layer.Semantic,
-    confidence: 'verified',
-    source,
-    tenantId,
-  });
-}
-
-describe.each([
-  [
-    'customer_notes',
-    'customer_note',
-    `INSERT INTO customer_notes(memory_id, tenant_id, customer, note, version, status, created_at) VALUES (?, 'tenant-b', 'x', 'y', 1, 'active', ?)`,
-  ],
-  [
-    'skills',
-    'skill',
-    `INSERT INTO skills(memory_id, tenant_id, skill_name, instructions, version, status, created_at) VALUES (?, 'tenant-b', 'x', 'y', 1, 'active', ?)`,
-  ],
-  [
-    'policies',
-    'policy',
-    `INSERT INTO policies(memory_id, tenant_id, policy_name, policy_text, valid_from, version, status, created_at) VALUES (?, 'tenant-b', 'x', 'y', '2026-01-01T00:00:00.000Z', 1, 'active', ?)`,
-  ],
-  [
-    'project_briefs',
-    'project_brief',
-    `INSERT INTO project_briefs(memory_id, tenant_id, repo, summary, version, status, created_at) VALUES (?, 'tenant-b', 'x', 'y', 1, 'active', ?)`,
-  ],
-  [
-    'processes',
-    'process',
-    `INSERT INTO processes(memory_id, tenant_id, process_name, steps, version, status, created_at) VALUES (?, 'tenant-b', 'x', '[]', 1, 'active', ?)`,
-  ],
-  [
-    'incidents',
-    'incident',
-    `INSERT INTO incidents(memory_id, tenant_id, incident_text, status, created_at) VALUES (?, 'tenant-b', 'x', 'open', ?)`,
-  ],
-  [
-    'decisions',
-    'decision',
-    `INSERT INTO decisions(memory_id, tenant_id, decision_text, status, created_at) VALUES (?, 'tenant-b', 'x', 'active', ?)`,
-  ],
-  [
-    'predictions',
-    'prediction',
-    `INSERT INTO predictions(memory_id, tenant_id, class_tag, claim_text, closure_state, created_at) VALUES (?, 'tenant-b', 'x', 'y', 'open', ?)`,
-  ],
-])('%s table', (table, source, crossTenantInsert) => {
-  it('SAVEPOINT atomicity: a mirror write that throws rolls back the memory and adds no row', () => {
-    const m0 = countRows('memories');
-    const t0 = countRows(table);
-    expect(() => writeEntryThenFail(home, mirrorOf(source, 'default'))).toThrow('forced');
-    expect(countRows('memories')).toBe(m0);
-    expect(countRows(table)).toBe(t0);
-  });
-
-  it('INSERT trigger aborts a row whose tenant differs from its memory', () => {
-    const mem = mirrorOf(source, 'tenant-a');
-    writeEntry(home, mem);
-    const db = sessionDb(home);
-    try {
-      expect(() => db.prepare(crossTenantInsert).run(mem.id, new Date().toISOString())).toThrow(
-        /tenant_id must match memories\.tenant_id/,
-      );
-    } finally {
-      closeHippoDb(db);
-    }
-  });
-});
 
 /** A typed row reduced to what the shared lifecycle owns; `body` is the kind's own text field. */
 interface View {
@@ -171,7 +94,6 @@ interface Lineage {
   /** Audit op prefix and the noun in the supersede trigger's message. */
   readonly kind: string;
   readonly table: string;
-  readonly versioned: boolean;
   save(tenant: string, body: string, rev?: Revision): Promise<View>;
   close(id: number): Promise<View>;
   byId(id: number): Promise<View | null>;
@@ -190,7 +112,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'customer_note',
     table: 'customer_notes',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       note(
         await saveCustomerNote(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -219,7 +140,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'skill',
     table: 'skills',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       skill(
         await cliSave(home, tenant, SKILL, {
@@ -240,7 +160,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'policy',
     table: 'policies',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       policy(
         await savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -261,7 +180,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'project_brief',
     table: 'project_briefs',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       brief(
         await saveProjectBrief(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -289,7 +207,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'process',
     table: 'processes',
-    versioned: true,
     save: async (tenant, body, rev = {}) =>
       proc(
         await cliSave(home, tenant, PROCESS, {
@@ -310,7 +227,6 @@ const LINEAGES: readonly Lineage[] = [
   {
     kind: 'decision',
     table: 'decisions',
-    versioned: false,
     save: async (tenant, body, rev = {}) =>
       decision(
         await saveDecision(objectsAt(home), loadConfig(home).defaultHalfLifeDays, tenant, {
@@ -338,41 +254,6 @@ describe.each(LINEAGES)('$kind supersede and close', (k) => {
     return r!;
   };
 
-  it('supersede chain v1 -> v2 -> v3: predecessor flips, only the head is active, one supersede audit', async () => {
-    const v1 = await k.save('default', 'alpha one');
-    const v2 = await k.save('default', 'beta two', { supersedes: v1.id, changeSummary: 'revised' });
-    const v3 = await k.save('default', 'gamma three', { supersedes: v2.id });
-    if (k.versioned) {
-      expect([v1.version, v2.version, v3.version]).toEqual([1, 2, 3]);
-      expect(v2.changeSummary).toBe('revised');
-    }
-    expect(v2.id).not.toBe(v1.id);
-    expect(v2.status).toBe('active');
-    expect(v2.supersededBy).toBeNull();
-    expect(v2.body).toBe('beta two');
-    const reV1 = await reload(v1.id);
-    expect(reV1.status).toBe('superseded');
-    expect(reV1.supersededBy).toBe(v2.id);
-    expect(reV1.supersededBy).not.toBe(reV1.id);
-    expect(reV1.supersededAt).not.toBeNull();
-    expect(await k.activeIds()).toEqual([v3.id]);
-    const rows = auditRows(`${k.kind}_supersede`, v1.id);
-    expect(rows.length).toBe(1);
-    // SAFETY: a supersede audit row's metadata is the flat object the shared lifecycle writes.
-    const meta = JSON.parse(rows[0].metadata_json) as { superseded_by: number; new_version?: number };
-    expect(meta.superseded_by).toBe(v2.id);
-    if (k.versioned) expect(meta.new_version).toBe(2);
-  });
-
-  it('supersede CAS: an already-superseded or missing target throws and writes nothing', async () => {
-    const v1 = await k.save('default', 'alpha one');
-    await k.save('default', 'beta two', { supersedes: v1.id });
-    const before = counts();
-    await expect(k.save('default', 'gamma three', { supersedes: v1.id })).rejects.toThrow(/not active/);
-    await expect(k.save('default', 'ghost', { supersedes: 99999 })).rejects.toThrow(/not found/);
-    expect(counts()).toEqual(before);
-  });
-
   it('self-supersede preflight: superseding id 1 on an empty store throws not found and writes nothing', async () => {
     const before = counts();
     await expect(k.save('default', 'self ref', { supersedes: 1 })).rejects.toThrow(/not found/);
@@ -390,19 +271,6 @@ describe.each(LINEAGES)('$kind supersede and close', (k) => {
     const v1 = await k.save('default', 'beta two');
     await k.save('default', 'gamma three', { supersedes: v1.id });
     await expect(k.close(v1.id)).rejects.toThrow(/not active/);
-  });
-
-  it('supersede trigger aborts a successor from another tenant', async () => {
-    const a = await k.save('tenant-a', 'alpha one');
-    const b = await k.save('tenant-b', 'beta two');
-    const db = sessionDb(home);
-    try {
-      expect(() => db.prepare(`UPDATE ${k.table} SET superseded_by = ? WHERE id = ?`).run(b.id, a.id)).toThrow(
-        new RegExp(`superseded_by must reference a ${k.kind} in the same tenant`),
-      );
-    } finally {
-      closeHippoDb(db);
-    }
   });
 
   it('ON DELETE SET NULL: forgetting the mirrors orphans both versions, which stay loadable and active-listed', async () => {

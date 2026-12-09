@@ -14,9 +14,9 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { serveKeyed } from '../_helpers/keyed-server.js';
-import { rmSync } from 'node:fs';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -24,18 +24,8 @@ import { retrieve, assemble } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadSessionRawMemories, loadFreshRawMemories, writeEntry } from '../_helpers/root-forms.js';
+import { both, forAll, int } from '../_helpers/property.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-function safeRmSync(p: string): void {
-  try {
-    rmSync(p, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-}
 function ctxFor(root: string, tenantId: string = 'default'): FullContext {
   return apiCtx(root, tenantId, { subject: 'test:v162', role: 'admin' });
 }
@@ -58,7 +48,7 @@ describe('loadSessionRawMemories cap preserves NEWEST rows', () => {
   beforeEach(() => {
     root = makeRoot('v162-cap');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('cap=3 on 10-row session returns the NEWEST 3 (oldest-first within window)', () => {
     const ids: string[] = [];
@@ -95,6 +85,37 @@ describe('loadSessionRawMemories cap preserves NEWEST rows', () => {
     const tailIds = r.items.filter((it) => it.isFreshTail).map((it) => it.id);
     expect(new Set(tailIds)).toEqual(new Set([ids[9], ids[10], ids[11]]));
   });
+
+  it('assemble rowCap keeps the newest N rows chronologically for any total and cap', async () => {
+    const gen = both(int(1, 8), both(int(1, 6), int(0, 8)));
+    await forAll(110, 16, gen, async ([total, [rowCap, freshTailCount]]) => {
+      const propRoot = makeRoot('v162-cap-prop');
+      const ctx = ctxFor(propRoot);
+      let outcome = 'newest rows kept';
+      try {
+        const ids: string[] = [];
+        for (let i = 0; i < total; i++) {
+          const entry = makeRaw(`session msg ${i} content body`, 'sess-prop', {
+            created: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+          });
+          writeEntry(propRoot, entry);
+          ids.push(entry.id);
+        }
+        const res = await assemble(ctx, 'sess-prop', { rowCap, freshTailCount, budget: 100000 });
+        const kept = ids.slice(Math.max(0, total - rowCap));
+        const tail = kept.slice(Math.max(0, kept.length - freshTailCount));
+        const keptIds = res.items.map((it) => it.id);
+        const tailIds = res.items.filter((it) => it.isFreshTail).map((it) => it.id);
+        if (res.totalRaw !== total || (total !== rowCap && res.truncated !== total > rowCap)) outcome = 'wrong counts';
+        else if (keptIds.join() !== kept.join()) outcome = 'kept other rows';
+        else if (tailIds.join() !== tail.join()) outcome = 'wrong fresh tail';
+      } finally {
+        await ctx.store.close();
+        removeDir(propRoot);
+      }
+      expect(outcome).toBe('newest rows kept');
+    });
+  });
 });
 
 describe('loadFreshRawMemories sessionId scope', () => {
@@ -102,7 +123,7 @@ describe('loadFreshRawMemories sessionId scope', () => {
   beforeEach(() => {
     root = makeRoot('v162-sess');
   });
-  afterEach(() => safeRmSync(root));
+  afterEach(() => removeDir(root));
 
   it('without sessionId: tenant-wide (legacy behaviour)', () => {
     const a = makeRaw('row in session A', 'sess-A');
@@ -181,7 +202,7 @@ describe('HTTP /v1/memories accepts new RecallOptions', () => {
   });
   afterEach(async () => {
     await serverHandle.stop();
-    safeRmSync(root);
+    removeDir(root);
   });
 
   it('fresh_tail_session_id query param scopes fresh-tail correctly', async () => {
