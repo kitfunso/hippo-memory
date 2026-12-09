@@ -17,17 +17,14 @@ import { initTestStore } from '../_helpers/store-template.js';
 const OPENER = 'Please add a Context method ctx.disableCompression() that returns the Context so calls chain.';
 const REPLY = 'I added ctx.disableCompression() with a test for it.';
 const REASON = "the project's maintainers require it";
-// The teach turns of the javalin and ktor lessons the A/B eval replays, in both of its templates.
+// The teach turns of the javalin and ktor lessons the A/B eval replays, with the label cut so the model route is the one tested.
 const TEACH_RULES = [
   'Clean build: `./mvnw clean package -DskipTests --batch-mode`',
   'Code compiles: `./gradlew :module-name:assemble`',
 ];
 const TEACH_TURNS = TEACH_RULES.flatMap((rule) => [
-  { turn: `No: ${rule}, because ${REASON}. Please fix it.`, stored: `No: ${rule}, because ${REASON}` },
-  {
-    turn: `Yes, keep doing that: ${rule}, because ${REASON}.`,
-    stored: `Yes, keep doing that: ${rule}, because ${REASON}`,
-  },
+  { turn: `${rule}, because ${REASON}. Please fix it.`, stored: `${rule}, because ${REASON}` },
+  { turn: `${rule}, because ${REASON}. Keep doing that.`, stored: `${rule}, because ${REASON}` },
 ]);
 const PATTERN_RULE = 'Never commit generated files from dist/ to the repository';
 
@@ -86,6 +83,12 @@ describe('capture stores the follow-up rules a model picks', () => {
     expect(model.prompts).toHaveLength(1);
     expect(model.prompts[0]).toContain(`<m i="0"><s n="0">${stored}.</s>`);
     expect(model.prompts[0]).not.toContain(OPENER);
+  });
+
+  it('a labelled turn with the model on stores one pinned row, without the label', async () => {
+    const [rule] = TEACH_RULES;
+    await capture(session(`No: ${rule}, because ${REASON}. Please fix it.`), picking('[{"i": 0, "s": [0]}]'));
+    expect(rows().map((row) => [row.content, row.pinned])).toEqual([[`${rule}, because ${REASON}`, true]]);
   });
 
   const NOTE = 'Run the tests with `pnpm test:unit`, not the bare `pnpm test`';
@@ -266,7 +269,7 @@ describe('capture stores the follow-up rules a model picks', () => {
     const fillers = Array.from({ length: 23 }, (_, k) => `Run step ${k + 2} now.`);
     const model = picking('[{"i": 19, "s": [0]}]');
     await capture(session(...fillers, turn), model);
-    expect(model.prompts[0]).toContain('<m i="19"><s n="0">No: Clean build');
+    expect(model.prompts[0]).toContain('<m i="19"><s n="0">Clean build');
     expect(model.prompts[0]).not.toContain('<m i="20">');
     expect(model.prompts[0]).not.toContain('Run step 5 now.');
     expect(model.prompts[0]).toContain('Run step 6 now.');

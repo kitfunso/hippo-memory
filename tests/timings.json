@@ -21,6 +21,7 @@
   "tests/api/user-rule-render.test.ts": 2189,
   "tests/api/user-rules-get.test.ts": 956,
   "tests/capture/auto-capture.test.ts": 2094,
+  "tests/capture/capture-correction-labels.test.ts": 1193,
   "tests/capture/capture-follow-up-rules.test.ts": 1931,
   "tests/capture/capture-reply-rules-copies.slow.test.ts": 1969,
   "tests/capture/capture-reply-rules.test.ts": 3319,

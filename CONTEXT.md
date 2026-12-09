@@ -49,7 +49,8 @@ _Avoid_: invalidated (the commit-message path, which halves half-life), outdated
 A memory replaced by a newer one that states the changed fact: `superseded_by` names the
 replacement. Context never injects it; recall and explain skip it unless asked
 (`--include-superseded`, `--as-of`).
-Only an explicit supersede sets it today (`hippo supersede`, `POST /v1/memories/:id/supersede`).
+An explicit supersede sets it (`hippo supersede`, `POST /v1/memories/:id/supersede`). Capture also sets it
+when a stated rule replaces a copy of its own text, or says a code span in backticks "is no longer" the one in use (a lost role, not a fixed fault).
 ROADMAP Z6's "retired" means superseded or invalidated, never deleted.
 Any `superseded_by` value marks it, even an empty one. A write stores an empty link as none, and store
 schema v63 cleared the old ones; a blank planted by raw SQL still reads as superseded until a write rewrites it.
@@ -380,8 +381,8 @@ session's own snapshot and handoff print whole, as do JSON, MCP and shared store
 _Avoid_: stub, teaser, short handoff
 
 **User rule**:
-A pinned memory that capture saved from a rule the person stated, carrying the `user-rule` tag. It
-prints under `## Rules from the user` as the person's own words, with no strength or date, and
+A pinned memory that capture saved from a rule the person stated, carrying the `from-user` tag. It
+prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength or date, and
 `hippo session-rules` sends the newest of them that fit `pinnedInject.sessionRulesBudget`.
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 

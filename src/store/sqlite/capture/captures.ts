@@ -9,7 +9,13 @@ import {
   identityText,
   storedTextKeys,
 } from '../../../base/util/same-text.js';
-import { ruleReplaces } from '../../../base/memory/rule-replaces.js';
+import {
+  retiredSpans,
+  ruleReplaces,
+  ruleRetires,
+  type RetireCandidate,
+} from '../../../base/memory/rule-replaces.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import { supersedeInTx, writeEntryMirrors } from '../entries/entry-writes.js';
 import { stampOriginProject } from '../entries/entry-row.js';
@@ -23,7 +29,8 @@ import type {
   Captures,
 } from '../../../base/ports/store/capture.js';
 import { listTextsHolding } from '../recall/candidates.js';
-import { EVERY_SCOPE } from '../runtime/rule-sql.js';
+import { EVERY_SCOPE, originInSql } from '../runtime/rule-sql.js';
+import { parseJsonArray } from '../runtime/rows.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, skipEmpty, type Bodies } from '../runtime/bound.js';
 
@@ -54,6 +61,62 @@ function copiesTheRuleReplaces(
   return rows.flatMap(({ id, ...row }) =>
     id !== undefined && ruleReplaces(row, project) && heldTextKeys(row).includes(key) ? [id] : [],
   );
+}
+
+// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
+interface SpanRow {
+  id: string;
+  content: string;
+  pinned: number;
+  tags_json: string;
+  source: string;
+  origin_project: string | null;
+  superseded_by: string | null;
+  confidence: string;
+  scope: string | null;
+}
+
+// A substring read: listTextsHolding matches whole texts only.
+function rowsNamingSpan(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  project: readonly string[],
+  span: string,
+  newId: string,
+): RetireCandidate[] {
+  const rows = cachedStatement(
+    db,
+    'SELECT id, content, pinned, tags_json, source, origin_project, superseded_by, confidence, scope ' +
+      `FROM memories WHERE tenant_id = ? AND pinned = 1 AND id != ? AND ${originInSql(project)} ` +
+      'AND instr(content, ?) > 0',
+  ).all(tenantId, newId, ...project, `\`${span}\``) as SpanRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    content: row.content,
+    pinned: row.pinned === 1,
+    tags: parseJsonArray(row.tags_json),
+    source: row.source,
+    originProject: row.origin_project,
+    supersededBy: row.superseded_by,
+    confidence: row.confidence,
+    scope: row.scope,
+  }));
+}
+
+function retireReversedRules(
+  db: DatabaseSyncLike,
+  rule: MemoryEntry,
+  project: readonly string[],
+  actor: string,
+): void {
+  if (project.length === 0) return;
+  for (const span of retiredSpans(rule.content)) {
+    for (const row of rowsNamingSpan(db, rule.tenantId, project, span, rule.id)) {
+      if (ruleRetires(row, project, span)) {
+        supersedeInTx(db, { tenantId: rule.tenantId, id: row.id, newId: rule.id, actor });
+      }
+    }
+  }
 }
 
 /** One outcome per entry, in order, in one transaction that reads the caller's dedup again
@@ -97,6 +160,7 @@ function writeCapturedEntries(
         for (const id of copiesTheRuleReplaces(rows, stamped, project)) {
           supersedeInTx(db, { tenantId: stamped.tenantId, id, newId: stamped.id, actor });
         }
+        retireReversedRules(db, stamped, project, actor);
       }
       written.push(stamped);
       return 'captured';

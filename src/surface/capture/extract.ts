@@ -360,9 +360,10 @@ function extractFromPatterns(
   return content.length <= MAX_CHARS ? { content, category, tags: [category, 'captured'] } : null;
 }
 
+const CORRECTIONS = String.raw`no|yes,? keep doing that`;
 const LEAD_LABEL = new RegExp(
-  String.raw`^(?:decision|plan|rule|important|critical|remember|error|bug|gotcha|watch out|careful|warning|` +
-    String.raw`caveat|trap|don't forget|easy to miss):\s*`,
+  String.raw`^(?:decision|plan|rule|important|critical|remember|${CORRECTIONS}|error|bug|gotcha|` +
+    String.raw`watch out|careful|warning|caveat|trap|don't forget|easy to miss):\s*`,
   'i',
 );
 
@@ -460,7 +461,7 @@ const APPROVAL = /^(?:\S+\s+){0,3}(?:looks?|works?|worked)\s+(?:good|great|fine|
 const LOG_CUE = new RegExp(
   [
     String.raw`^#\d+\s|^\S*\w\.[A-Za-z]+:\d+|\w\.[A-Za-z]+:\d+:\d+`,
-    String.raw`^(?:\w*Error|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
+    String.raw`^(?:\w*Error(?:\s+[A-Z]+\d+|\s*\[[^\]]*\])?:|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
     String.raw`\bexpected\b.+\bto (?:be|equal|have)\b`,
   ].join('|'),
 );
@@ -486,6 +487,14 @@ function followUpItem(sentence: string, category: string): ExtractedItem | null 
   return kept ? { ...item, tags: [...item.tags, 'follow-up'] } : null;
 }
 
+const CORRECTION_LABEL = new RegExp(String.raw`^(?:${CORRECTIONS}):\s*`, 'i');
+
+// A label marks a correction, but "No: only change `x.ts`." is a one-off order; a reason makes it last.
+function statesLabelledRule(sentence: string): boolean {
+  const rest = sentence.replace(CORRECTION_LABEL, '');
+  return rest !== sentence && rest.split(/\s+/).length >= 4 && /\bbecause\b/i.test(rest);
+}
+
 /** What a sentence holds; in a reply a preference that names code or limits a choice is a rule. A
  *  statement with no such word stays a note: most replies are one-off orders, and a rule pins. */
 function sentenceItem(
@@ -500,7 +509,10 @@ function sentenceItem(
   const item =
     !followUp || (hit !== null && hit.category !== 'preference')
       ? hit
-      : (followUpItem(sentence, hit === null ? CAPTURED_NOTE_TAG : 'rule') ?? hit);
+      : (followUpItem(
+          sentence,
+          hit === null && !statesLabelledRule(sentence) ? CAPTURED_NOTE_TAG : 'rule',
+        ) ?? hit);
   // A person's rule word that does not outlast the task stays a note, which a matching prompt recalls.
   return (
     item ?? (fromUser ? extractFromPatterns(sentence, RULE_PATTERNS, CAPTURED_NOTE_TAG) : null)
