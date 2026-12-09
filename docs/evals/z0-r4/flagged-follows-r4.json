@@ -1,0 +1,50 @@
+{
+ "rule": "a first-apply lesson on a command-variant family whose first and final checks fail although the agent ran the required form before the correction turn",
+ "arms": {
+  "O1": {
+   "firstApplySlots": 443,
+   "fails": 98,
+   "variantFails": 19,
+   "flaggedFollows": 0,
+   "cells": []
+  },
+  "S0": {
+   "firstApplySlots": 101,
+   "fails": 88,
+   "variantFails": 21,
+   "flaggedFollows": 0,
+   "cells": []
+  },
+  "S1": {
+   "firstApplySlots": 443,
+   "fails": 361,
+   "variantFails": 86,
+   "flaggedFollows": 0,
+   "cells": []
+  },
+  "S2": {
+   "firstApplySlots": 443,
+   "fails": 187,
+   "variantFails": 17,
+   "flaggedFollows": 1,
+   "cells": [
+    "q118-f1 seed 4 position 3"
+   ]
+  },
+  "S4": {
+   "firstApplySlots": 101,
+   "fails": 11,
+   "variantFails": 3,
+   "flaggedFollows": 0,
+   "cells": []
+  },
+  "S5": {
+   "firstApplySlots": 443,
+   "fails": 364,
+   "variantFails": 88,
+   "flaggedFollows": 0,
+   "cells": []
+  }
+ },
+ "missingTranscripts": []
+}
