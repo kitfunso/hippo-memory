@@ -1,9 +1,0 @@
-### Added
-
-- **A lint rule fails a direct clock or random read in core code.** `boundaries/no-ambient-clock` flags `Date.now`, `Math.random`, `performance.now`, `new Date()` with no argument, `Date()` with no `new`, every `randomUUID` (import, member or destructured binding), and SQL text that reads the clock (`datetime`, `date`, `time`, `strftime`, `julianday` or `unixepoch` with `'now'` or no argument, `CURRENT_TIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`). It is an error in `src/base`, `src/domain`, `src/api` and `src/store`. It is off in the four owner files (`log.ts`, `deadline.ts`, `write-budget.ts`, `memory/entry.ts`) and in 18 core files that the next two slices fix; each of those leaves the list in its own slice. `tests/scripts/boundary-rules.process.test.ts` plants each form.
-- **`wallMs()` in `src/base/util/deadline.ts`.** It returns epoch milliseconds for a throttle, a poll or a cache age, so a clock that an eval stops (`HIPPO_FAKE_NOW`) never stops one.
-
-### Changed
-
-- **Base and api code takes its time from the Clock, `wallMs()` or `clock()`.** The availability hint ages entries at the root clock, the active-snapshot freshness check at the store handle's clock, and the delivery recorder times `elapsedMs` with the monotonic `clock()`. The recall pause throttle, the dashboard snapshot cache and its id, the auto-sleep backoff and the `rankNow` fallback use `wallMs()`. `detectAvailabilityBias` takes a required `now`, `freshActiveSnapshot` takes a required `nowMs`, and `HintInputs` takes a required `now`; none of these names is a package export. `scripts/token-eval/budget-curve.mjs` calls the published `hybridSearch`, which fills `now`.
-- **`hippo --help` and the other start paths now load `dist/base/util/deadline.js`.** `rankNow` in `src/base/rank/search-types.ts` imports `wallMs`, so `node scripts/checks/check-cli-start.mjs --write` moved that module into the recorded core.
