@@ -19,14 +19,14 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 ## Decision
 - A later reply sentence that opens with `No:` or `Yes, keep doing that:`, has 4 or more words and gives a reason ("because"), takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. "No: revert `src/net.ts`.", "No: only change `fetchJson` in this file." and the comma form "no," stay notes.
 - Capture strips the two labels, as it strips `rule:`, for pattern rules and model picks.
-- A stated rule that says "`X` is no longer" plus a role word (the, a, our, used, needed, required, supported, allowed, valid, in use) supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
+- A stated rule that says "`X` is no longer" plus a role word (the, our, used, needed, required, supported, allowed, valid, in use), with no fault noun such as problem or bottleneck in the next three words after "the" or "our", supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
 - The log-line check needs a colon after an error word or its code (`TypeError:`, `Error CS0246:`), so a rule that opens "Error wrapping:" is not read as pasted output.
 
 ## Alternatives considered
 - Pin every reply that opens with "No" or "no,": the real-session replay shows it brings back one-off orders, which #1165 removed.
 - The label with the reply gates and no reason check (398 cells): it pins one-off orders and status lines.
 - Strip only at render time: the stored text and its duplicate key keep the label, and new rows still carry it.
-- Retire on any "`X` is no longer": the ship review showed "`npm test` is no longer flaky" would retire a rule that still holds.
+- Retire on any "`X` is no longer": the ship review showed "`npm test` is no longer flaky" would retire a rule that still holds. The ship-readiness review showed the same for "is no longer a problem" and "the problem", so "a" left the role words and a fault noun blocks "the".
 - Also retire on "instead of `X`": no round 4 pair uses it, and it can retire a rule that agrees, such as "Avoid `B`".
 - Model capture (`capture.followUpRules`): needs a key and is off by default.
 

@@ -57,7 +57,12 @@ describe('a rule that says `X` is no longer', () => {
   const OLD_RULE = 'Run the tests with `npm test -- <file>`, not the bare `vitest`';
   const NEW_RULE = 'Run the tests with `npx vitest run <file>`; `npm test -- <file>` is no longer the test command';
   const KEEP_RULE = 'Run `npm test` before every push';
-  const FIXED_RULE = '`npm test -- <file>` is no longer flaky after the retry fix';
+  const FAULT_RULES = [
+    '`npm test -- <file>` is no longer flaky after the retry fix',
+    '`npm test -- <file>` is no longer a problem after the retry fix',
+    '`npm test -- <file>` is no longer the problem after the retry fix',
+    '`npm test -- <file>` is no longer the main bottleneck in CI',
+  ];
   const AGREE_RULES = [
     'Run the tests with `npx vitest run <file>`, not the bare `npm test -- <file>`',
     'Use `npx vitest run <file>` instead of `npm test -- <file>`',
@@ -125,10 +130,10 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
   });
 
-  it('retires nothing when the rule says only that a fault is gone', async () => {
+  it.each(FAULT_RULES)('retires nothing when the rule says only that a fault is gone: %s', async (rule) => {
     await captureIn('proj-a', teach(OLD_RULE));
-    await captureIn('proj-a', teach(FIXED_RULE));
-    expect(liveRules('proj-a')).toEqual([stored(FIXED_RULE), stored(OLD_RULE)].sort());
+    await captureIn('proj-a', teach(rule));
+    expect(liveRules('proj-a')).toEqual([stored(rule), stored(OLD_RULE)].sort());
   });
 
   it('retires an old rule taught earlier in the same session', async () => {

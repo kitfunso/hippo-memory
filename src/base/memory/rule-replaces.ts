@@ -26,9 +26,13 @@ export type RetireCandidate = Pick<
   'content' | 'pinned' | 'tags' | 'source' | 'originProject' | 'supersededBy' | 'scope'
 > & { id: string; confidence: string };
 
-// "Is no longer flaky" says a fault is gone; only a lost role reverses a rule.
-const NO_LONGER =
-  /`([^`\n]+)`\s+is no longer\s+(?:the|an?|our|used|needed|required|supported|allowed|valid|in use)\b/gi;
+// "Is no longer flaky" or "the problem" says a fault is gone; only a lost role reverses a rule.
+const FAULT = /(?:\s+\w+){0,2}\s+(?:problem|issue|bug|cause|bottleneck|blocker|culprit|failure|error)s?\b/.source;
+const NO_LONGER = new RegExp(
+  String.raw`\`([^\`\n]+)\`\s+is no longer\s+` +
+    String.raw`(?:(?:the|our)\b(?!${FAULT})|used|needed|required|supported|allowed|valid|in use)\b`,
+  'gi',
+);
 
 export function retiredSpans(content: string): string[] {
   return [...new Set([...content.matchAll(NO_LONGER)].map((m) => m[1]))];

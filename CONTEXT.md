@@ -50,7 +50,7 @@ A memory replaced by a newer one that states the changed fact: `superseded_by` n
 replacement. Context never injects it; recall and explain skip it unless asked
 (`--include-superseded`, `--as-of`).
 An explicit supersede sets it (`hippo supersede`, `POST /v1/memories/:id/supersede`). Capture also sets it
-when a stated rule replaces a copy of its own text, or says a code span in backticks "is no longer" in use.
+when a stated rule replaces a copy of its own text, or says a code span in backticks "is no longer" the one in use (a lost role, not a fixed fault).
 ROADMAP Z6's "retired" means superseded or invalidated, never deleted.
 Any `superseded_by` value marks it, even an empty one. A write stores an empty link as none, and store
 schema v63 cleared the old ones; a blank planted by raw SQL still reads as superseded until a write rewrites it.
