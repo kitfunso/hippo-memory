@@ -7,7 +7,8 @@ import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extrac
 import type { SessionTurn } from '../../src/surface/capture/transcript.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const REQUEST = 'Add a retry with backoff to fetchJson in src/net.ts.';
@@ -17,7 +18,14 @@ describe('which labelled replies pin', () => {
   it.each([
     ['No: Use `pnpm`, because the lockfile is pnpm. Please fix it.', 'Use `pnpm`, because the lockfile is pnpm'],
     ['Yes, keep doing that: run `make lint` before you commit.', 'run `make lint` before you commit'],
-    ['Yes keep doing that: keep each test file under `tests/unit`.', 'keep each test file under `tests/unit`'],
+    [
+      'Yes keep doing that: keep each test file under `tests/unit`, because the runner globs it.',
+      'keep each test file under `tests/unit`, because the runner globs it',
+    ],
+    [
+      'No: Error wrapping: use `errors.Wrapf(err, msg)`, because the logs need the cause.',
+      'Error wrapping: use `errors.Wrapf(err, msg)`, because the logs need the cause',
+    ],
   ])('pins the labelled reply %s', (reply, rule) => {
     const items = extractFromTexts([REQUEST, reply], 2, 1);
     expect(items.filter(isStatedRule).map((item) => item.content)).toEqual([rule]);
@@ -26,6 +34,9 @@ describe('which labelled replies pin', () => {
   it.each([
     ['agent text', [REQUEST, 'No: the build failed on `main`.'], 1],
     ['a short reply', [REQUEST, 'No: wrong file.'], 2],
+    ['a one-off order', [REQUEST, 'No: revert `src/net.ts`.'], 2],
+    ['a finding', [REQUEST, 'No: the bug is in `parse()`.'], 2],
+    ['a status line', [REQUEST, 'Yes, keep doing that: `pnpm test` passes now.'], 2],
     ['praise', [REQUEST, 'Yes, keep doing that: looks good.'], 2],
     ['a comma reply', [REQUEST, 'no, do the critique properly like the last one.'], 2],
     ['a comma reply with a limit', [REQUEST, 'no, not the round 4 run. we ran a benchmark at midnight.'], 2],
@@ -39,7 +50,11 @@ describe('a rule that says `X` is no longer', () => {
   const OLD_RULE = 'Run the tests with `npm test -- <file>`, not the bare `vitest`';
   const NEW_RULE = 'Run the tests with `npx vitest run <file>`; `npm test -- <file>` is no longer the test command';
   const KEEP_RULE = 'Run `npm test` before every push';
-  const AGREE_RULE = 'Run the tests with `npx vitest run <file>`, not the bare `npm test -- <file>`';
+  const AGREE_RULES = [
+    'Run the tests with `npx vitest run <file>`, not the bare `npm test -- <file>`',
+    'Use `npx vitest run <file>` instead of `npm test -- <file>`',
+    'Use `npx vitest run <file>`; never use `npm test -- <file>`',
+  ];
   const stored = (rule: string): string => `${rule}, because ${REASON}`;
   const done: SessionTurn = { role: 'assistant', text: 'Added the retry and its test.' };
   const user = (text: string): SessionTurn => ({ role: 'user', text });
@@ -78,14 +93,27 @@ describe('a rule that says `X` is no longer', () => {
   it('retires the old rule of the same project and tenant, and keeps the rest', async () => {
     await captureIn('proj-a', teach(OLD_RULE));
     await captureIn('proj-a', teach(KEEP_RULE));
-    await captureIn('proj-a', teach(AGREE_RULE));
+    for (const rule of AGREE_RULES) await captureIn('proj-a', teach(rule));
     await captureIn('proj-b', teach(OLD_RULE));
     await captureIn('proj-a', teach(OLD_RULE), 'other');
+    writeEntry(root, {
+      ...createMemory(`Pinned by hand: ${OLD_RULE}`, { source: 'capture', confidence: 'observed', pinned: true }),
+      originProject: 'proj-a',
+    });
     expect(liveRules('proj-a')).toContain(stored(OLD_RULE));
     await captureIn('proj-a', teach(NEW_RULE));
-    expect(liveRules('proj-a')).toEqual([stored(AGREE_RULE), stored(KEEP_RULE), stored(NEW_RULE)].sort());
+    expect(liveRules('proj-a')).toEqual(
+      [...AGREE_RULES.map(stored), stored(KEEP_RULE), stored(NEW_RULE), `Pinned by hand: ${OLD_RULE}`].sort(),
+    );
     expect(liveRules('proj-b')).toEqual([stored(OLD_RULE)]);
     expect(liveRules('proj-a', 'other')).toEqual([stored(OLD_RULE)]);
+  });
+
+  it('retires nothing when the reversing rule is a duplicate and is not written', async () => {
+    await captureIn('proj-a', teach(NEW_RULE));
+    await captureIn('proj-a', teach(OLD_RULE));
+    await captureIn('proj-a', teach(NEW_RULE));
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
   });
 
   it('retires an old rule taught earlier in the same session', async () => {

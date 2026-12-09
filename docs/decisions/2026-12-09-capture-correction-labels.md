@@ -9,18 +9,22 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 
 ## Evidence
 - Replay of the 512 round 4 teach sessions through 3.22.0 capture: 80 lessons pin, and 62 of those 80 keep the label. Routing a labelled reply through the reply gates as a rule pins 398. The run build pinned 440.
+- This build pins 390 of 512. A code review showed that the label with the reply gates alone pins one-off orders such as "No: revert `src/net.ts`.", so a labelled sentence also needs a reason or a limit word. One lesson (8 cells) gives its reason in a later sentence and now stays a note.
+- Once the label was cut, the log-line check dropped one more lesson (9 cells): "Error wrapping: use `errors.Wrapf`..." matched `^\w*Error`. A real log line has a colon after the error word.
 - In the round 4 transcripts the agent read a kept "No: X" as "do not X".
 - Replay of 39 real sessions (the #1165 pick rule: newest, 12 to 400 typed turns, median turn under 220 characters): 0 replies open with the colon label. 3 open with "no," and all 3 are one-off orders, such as "no, do the critique properly like <file>".
 - Of 8 round 4 reversal pairs, 5 say "`X` is no longer the test command". Sonnet with hippo followed the old rule in 12 of 66 tasks, and hippo showed the old rule in 9 of those 12.
 - To repeat: `real-precision.mjs`, `capture-replay.mjs` (with `FIX_DIST`) and `reversal-store.mjs` in that folder.
 
 ## Decision
-- A later reply sentence that opens with `No:` or `Yes, keep doing that:` takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. The comma form "no," stays a note.
+- A later reply sentence that opens with `No:` or `Yes, keep doing that:`, has 4 or more words and gives a reason ("because") or a limit word, takes the reply gates (2 words with code, or 4 with a limit word; no praise, no log line) and pins as a user rule. "No: revert `src/net.ts`." and the comma form "no," stay notes.
 - Capture strips the two labels, as it strips `rule:`, for pattern rules and model picks.
-- A stated rule that says "`X` is no longer" supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says "not `X`" stays.
+- A stated rule that says "`X` is no longer" supersedes each live user rule of the same tenant and project that names `X` in backticks, in the same write. A rule that already says not to use `X` (not, never, avoid, stop, instead of, rather than, don't) stays.
+- The log-line check needs a colon after an error word (`TypeError:`), so a rule that opens "Error wrapping:" is not read as pasted output.
 
 ## Alternatives considered
 - Pin every reply that opens with "No" or "no,": the real-session replay shows it brings back one-off orders, which #1165 removed.
+- The label with the reply gates and no reason check (398 cells): it pins one-off orders and status lines.
 - Strip only at render time: the stored text and its duplicate key keep the label, and new rows still carry it.
 - Also retire on "instead of `X`": no round 4 pair uses it, and it can retire a rule that agrees, such as "Avoid `B`".
 - Model capture (`capture.followUpRules`): needs a key and is off by default.
@@ -34,3 +38,4 @@ Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason
 ## Reconsider when
 - A real-session replay shows labelled replies that are one-off orders.
 - Users write reversals in plain words more often than with code spans.
+- Labelled corrections often give their reason in a later sentence.

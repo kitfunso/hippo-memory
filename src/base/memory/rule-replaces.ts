@@ -32,13 +32,29 @@ export function retiredSpans(content: string): string[] {
   return [...new Set([...content.matchAll(NO_LONGER)].map((m) => m[1]))];
 }
 
+export function isLiveUserRule(
+  row: Pick<MemoryEntry, 'pinned' | 'tags' | 'source' | 'supersededBy' | 'scope'> & {
+    confidence: string;
+  },
+): boolean {
+  return (
+    row.pinned === true &&
+    row.source === 'capture' &&
+    row.confidence === 'observed' &&
+    row.tags.includes(USER_RULE_TAG) &&
+    !isSuperseded(row) &&
+    row.scope === null
+  );
+}
+
+const NEGATION =
+  String.raw`\b(?:not|never|avoid|stop|instead of|rather than|don't|do not)` +
+  String.raw`(?:\s+(?:use|using|run|running|call|calling))?\s+(?:the\s+)?(?:bare\s+)?`;
+
 /** A row that already says `span` is wrong agrees with the new rule, so it stays. */
 function rejectsSpan(content: string, span: string): boolean {
-  const bare = new RegExp(
-    String.raw`\bnot (?:the )?(?:bare )?` + '`' + escapeRegex(span) + '`',
-    'i',
-  );
-  return retiredSpans(content).includes(span) || bare.test(content);
+  const negated = new RegExp(NEGATION + '`' + escapeRegex(span) + '`', 'i');
+  return retiredSpans(content).includes(span) || negated.test(content);
 }
 
 export function ruleRetires(
@@ -47,13 +63,8 @@ export function ruleRetires(
   span: string,
 ): boolean {
   return (
-    row.pinned === true &&
-    row.tags.includes(USER_RULE_TAG) &&
-    row.source === 'capture' &&
-    row.confidence === 'observed' &&
-    row.scope === null &&
+    isLiveUserRule(row) &&
     project.includes(row.originProject ?? '') &&
-    !isSuperseded(row) &&
     row.content.includes('`' + span + '`') &&
     !rejectsSpan(row.content, span)
   );
