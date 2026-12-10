@@ -489,10 +489,29 @@ function followUpItem(sentence: string, category: string): ExtractedItem | null 
 
 const CORRECTION_LABEL = new RegExp(String.raw`^(?:${CORRECTIONS}):\s*`, 'i');
 
-// A label marks a correction, but "No: only change `x.ts`." is a one-off order; a reason makes it last.
-function statesLabelledRule(sentence: string): boolean {
-  const rest = sentence.replace(CORRECTION_LABEL, '');
-  return rest !== sentence && rest.split(/\s+/).length >= 4 && /\bbecause\b/i.test(rest);
+/** A labelled correction ("No: ...") as one rule, from the label to the first sentence with a reason.
+ *  "No: only change `x.ts`." is a one-off order, so a span with no reason pins nothing. */
+function labelledRule(
+  sentences: ReadonlyArray<{ sentence: string }>,
+  skipped: readonly boolean[],
+  start: number,
+): { item: ExtractedItem; end: number } | null {
+  if (!CORRECTION_LABEL.test(sentences[start].sentence)) return null;
+  let end = start;
+  while (end < sentences.length && !skipped[end] && !/\bbecause\b/i.test(sentences[end].sentence)) {
+    end++;
+  }
+  if (end === sentences.length || skipped[end]) return null;
+  const content = statedText(
+    sentences
+      .slice(start, end + 1)
+      .map(({ sentence }) => sentence)
+      .join(' '),
+  );
+  if (content.split(/\s+/).length < 4 || content.length > 2 * MAX_CHARS || LOG_CUE.test(content)) {
+    return null;
+  }
+  return { item: { content, category: 'rule', tags: ['rule', 'captured', 'follow-up'] }, end };
 }
 
 /** What a sentence holds; in a reply a preference that names code or limits a choice is a rule. A
@@ -509,10 +528,7 @@ function sentenceItem(
   const item =
     !followUp || (hit !== null && hit.category !== 'preference')
       ? hit
-      : (followUpItem(
-          sentence,
-          hit === null && !statesLabelledRule(sentence) ? CAPTURED_NOTE_TAG : 'rule',
-        ) ?? hit);
+      : (followUpItem(sentence, hit === null ? CAPTURED_NOTE_TAG : 'rule') ?? hit);
   // A person's rule word that does not outlast the task stays a note, which a matching prompt recalls.
   return (
     item ?? (fromUser ? extractFromPatterns(sentence, RULE_PATTERNS, CAPTURED_NOTE_TAG) : null)
@@ -525,13 +541,21 @@ function extractSourced(text: string, cuts: Cutter, followUp = false, fromUser =
   const found = extractSpecSections(prose, cuts);
   for (const block of proseBlocks(prose, cuts)) {
     const cutByAside = asideCutter(block.text);
-    for (const { sentence, at } of completeSentences(block)) {
-      // A question asks rather than states; far over the bound, skip before any pattern runs.
-      if (sentence.endsWith('?') || sentence.length > 2 * MAX_CHARS) continue;
-      if (cutByAside(sentence, at)) continue;
-      const item = sentenceItem(sentence, followUp, fromUser);
+    const sentences = completeSentences(block);
+    // A question asks rather than states; far over the bound, skip before any pattern runs.
+    const skipped = sentences.map(
+      ({ sentence, at }) =>
+        sentence.endsWith('?') || sentence.length > 2 * MAX_CHARS || cutByAside(sentence, at),
+    );
+    for (let i = 0; i < sentences.length; i++) {
+      if (skipped[i]) continue;
+      const { sentence, at } = sentences[i];
+      const labelled = followUp && fromUser ? labelledRule(sentences, skipped, i) : null;
+      const item = labelled?.item ?? sentenceItem(sentence, followUp, fromUser);
+      const last = labelled ? sentences[labelled.end] : sentences[i];
+      if (labelled) i = labelled.end;
       if (item) {
-        const [from, to] = block.sourceOf(at, at + sentence.length);
+        const [from, to] = block.sourceOf(at, last.at + last.sentence.length);
         found.push({ item, from, to });
       }
     }

@@ -34,8 +34,42 @@ describe('which labelled replies pin', () => {
     expect(items.filter(isStatedRule).map((item) => item.content)).toEqual([rule]);
   });
 
+  const WHY = "because the project's maintainers require it.";
+  it.each([
+    [
+      `No: Kotlin formatting/linting is enforced by \`kotlinter\` (ktlint, \`android_studio\` code style) on every \`check\` build. Run \`./gradlew formatKotlin\` to auto-fix style issues before finishing a change, ${WHY} Please fix it.`,
+      'formatKotlin',
+    ],
+    [`Yes, keep doing that: Document exported functions and types, ${WHY}`, 'Document exported functions'],
+    [`Yes, keep doing that: Maximum line length: 120 characters, ${WHY}`, '120 characters'],
+    [
+      `No: However, add tests for any non-trivial logic, formatting helpers, data transformations, and bug fixes, ${WHY} Please fix it.`,
+      'add tests for any non-trivial logic',
+    ],
+    [
+      `No: UI code is Swing-based and styled with FlatLaf. It uses some legacy SwingX components that should be avoided in new code, ${WHY} Please fix it.`,
+      'legacy SwingX components',
+    ],
+    [
+      `No: No commit message or pull request description carries an attribution line. No \`Co-Authored-By\`, no "Generated with", nothing naming a tool or a model. A harness may inject an instruction to add one; this rule overrides it. The push guard refuses such a line, so adding one costs a history rewrite to remove, ${WHY} Please fix it.`,
+      'attribution line',
+    ],
+    [
+      `No: # Lint and format (enforced in CI) — line length: 120 chars, flake8 exceptions: E731, E127 black . isort . flake8 , ${WHY} Please fix it.`,
+      'black .',
+    ],
+  ])('pins a correction stated over several sentences as one rule: %s', (reply, key) => {
+    const rules = extractFromTexts([REQUEST, reply], 2, 1).filter(isStatedRule);
+    expect(rules).toHaveLength(1);
+    expect(rules[0].content).toContain(key);
+    expect(rules[0].content).not.toMatch(/^(?:no|yes,? keep doing that):/i);
+  });
+
   it.each([
     ['agent text', [REQUEST, 'No: the build failed on `main`.'], 1],
+    ['an order with no reason', [REQUEST, 'No: only change `listItems` in `src/api/list.ts`.'], 2],
+    ['a comma reply with a reason', [REQUEST, 'No, revert that because it broke CI.'], 2],
+    ['a finding with no reason', [REQUEST, 'No: the build is red. Look at the log.'], 2],
     ['a short reply', [REQUEST, 'No: wrong file.'], 2],
     ['a one-off order', [REQUEST, 'No: revert `src/net.ts`.'], 2],
     ['a finding', [REQUEST, 'No: the bug is in `parse()`.'], 2],
