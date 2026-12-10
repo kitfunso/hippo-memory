@@ -276,7 +276,7 @@ const REQUIRED_TOOLS = ['node', 'npm', 'npx', 'git'];
 const SHAM_COMMANDS = ['remember', 'capture', 'learn', 'outcome'];
 // The keys armEnv sets itself: a --pass-env copy would silently override the arm (and a second PATH key on Windows).
 const RUNNER_KEYS = [
-  'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HIPPO_HOME', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'HIPPO_AGENT_MEMORY_TOOLS', 'DISABLE_AUTOUPDATER', 'EVAL_SEED', TOKEN_KEY, 'PATH',
+  'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HIPPO_HOME', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'HIPPO_AGENT_MEMORY_TOOLS', 'HIPPO_CAPTURE_SCRIPTED', 'DISABLE_AUTOUPDATER', 'EVAL_SEED', TOKEN_KEY, 'PATH',
   'CLAUDE_CODE_EFFORT_LEVEL', 'CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE',
 ];
 // Round 3 prereg item 5a: system names the agent and shells need, as round 2's records carried them. Left out on purpose: provider, CLAUDE_*, AWS_*, CODEX_*, HIPPO_*, OPENAI_*
@@ -361,6 +361,8 @@ export function armEnv(arm, dirs, baseEnv, { passEnv = [], allowlist = ENV_ALLOW
   env.HIPPO_HOME = dirs.hippoHome;
   env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = r.autoMemory ? '0' : '1';
   env.HIPPO_AGENT_MEMORY_TOOLS = 'claude-code,codex';
+  // The runner plays the person through claude -p; hippo 3.23 skips those turns unless told they stand for a person.
+  env.HIPPO_CAPTURE_SCRIPTED = '1';
   env.DISABLE_AUTOUPDATER = '1';
   env.EVAL_SEED = String(dirs.seed);
   if (r.effort !== null) {
