@@ -3,14 +3,18 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { git, sh } from './exec.mjs';
-import { armEnv, childEnv } from './arms.mjs';
+import { ARM_TABLE, armEnv, childEnv, taskEnv } from './arms.mjs';
+import { createVenv, removeVenv, venvPaths } from './homes.mjs';
 import { checkoutBase, writeHiddenTests } from './workspace.mjs';
 import { runCheck, stateCommit, agentGit, CheckerError, WorkspaceGitError } from './checks.mjs';
 import { checkerIdentity } from './checker-identity.mjs';
 import { lessonIndex } from './lessons.mjs';
+import { blindRedactor, readerCommands } from './g5-draw.mjs';
 import { cellKey, followedOf, isBool, resolvedOf, parseZ0Records } from './z0-records.mjs';
 
 export const ROW_SCHEMA = 'z0-regrade/1';
+export const BYTE_EQUAL_COMMAND_LESSONS = ['gr3-f3-l1'];
+export const POSTFIX_PASSES = 6;
 const NEW_FIELDS = ['finalChecked', 'finalCheck', 'stale', 'commandsStale'];
 const VERDICTS = ['pass', 'fail', 'na'];
 const win = process.platform === 'win32';
@@ -33,6 +37,8 @@ class HarnessFault extends Error {
 const fault = (stage, message) => {
   throw new HarnessFault(stage, message);
 };
+
+export class WithheldError extends Error {}
 
 export const rowsFile = (out, pass) => path.join(out, 'g5', pass === 'postfix' ? 'regrade.postfix.jsonl' : 'regrade.jsonl');
 const subdirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name));
@@ -88,7 +94,7 @@ export function readRows(file) {
 function scratchPaths(out, g) {
   const root = path.join(out, 'rg', g.runName, g.arm, `seed${g.seed}`);
   const at = (name) => path.join(root, name);
-  return { root, seed: g.seed, work: at('work'), claudeConfig: at('claude-config'), codexHome: at('codex-home'), hippoHome: at('hippo-home'), bin: at('bin') };
+  return { root, seed: g.seed, work: at('work'), claudeConfig: at('claude-config'), codexHome: at('codex-home'), hippoHome: at('hippo-home'), bin: at('bin'), venv: at('venv') };
 }
 
 /** The homes start empty for every cell (R22): checkers, setup and tests have no reason to read them. */
@@ -148,7 +154,7 @@ function fetchBundle(work, entry) {
 }
 
 /** R26's gates, in order: checker identity, stub, bundle, setup, every tree. Only then may a checker run. */
-function gates(ctx, entry, dirs, env) {
+function gates(ctx, entry, dirs, env, venv) {
   const g = entry.grade;
   const ids = Object.fromEntries(Object.keys(g.checkers).sort().map((id) => [id, ctx.checkerId(id)]));
   const changed = Object.keys(ids).filter((id) => ids[id] !== g.checkers[id]);
@@ -161,6 +167,11 @@ function gates(ctx, entry, dirs, env) {
   }
   if (stub !== g.stub) fault('stub', `the tasks file gives stub ${stub}, the run used ${g.stub}`);
   fetchBundle(dirs.work, entry);
+  // The run's task venv, made again from nothing in the scratch tree, by the python the arm env alone would find.
+  if (venv !== null) {
+    const made = createVenv(venv.path, childEnv(venv.base), dirs.root);
+    if (made.status !== 0) fault('setup', `the task venv could not be made (exit ${made.status}): ${made.stderr.slice(-300)}`);
+  }
   const setup = entry.t.setup ? sh(entry.t.setup, dirs.work, childEnv(env)) : null;
   if (setup && setup.status !== 0) fault('setup', `setup exited ${setup.status}: ${setup.stderr.slice(-300)}`);
   const trees = [['first', g.first], ['finalCheck', g.finalChecked ? g.finalCheck : null], ['stale', g.stale], ['final', g.final]];
@@ -237,24 +248,66 @@ function acceptanceOf(ctx, entry, dirs, env) {
   return { saved: g.acceptancePassed, regraded, flip, reason: flip ? 'verdict' : null };
 }
 
-/** One cell's row: `done` with every check and the acceptance, or `error` naming the harness stage that failed. */
+const sameList = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]);
+
+function postfixFinalCall(ctx, g) {
+  if (g.verdicts.first === null || !g.finalChecked) return null;
+  const changed = ctx.checkerId(g.lessonId) !== g.checkers[g.lessonId];
+  if (!changed && !BYTE_EQUAL_COMMAND_LESSONS.includes(g.lessonId)) return null;
+  const resume = resumeOf(g);
+  const all = [...(g.commandsFirst ?? []), ...resume];
+  const commands = ctx.cut(all);
+  return changed || !sameList(commands, all) ? { lesson: ctx.lesson(g.lessonId), sha: g.finalCheck, commands, resumeCommands: ctx.cut(resume) } : null;
+}
+
+const copiedCheck = (ctx, lessonId, which, saved) => ({ lessonId, which, saved, regraded: saved, flip: false, reason: null, checkerSha: ctx.checkerId(lessonId), ran: false });
+
+function postfixChecks(ctx, g, final) {
+  if (g.verdicts.first === null) return [];
+  const stale = g.staleLessonId === null ? [] : [copiedCheck(ctx, g.staleLessonId, 'stale', g.verdicts.staleFollow)];
+  return [copiedCheck(ctx, g.lessonId, 'first', g.verdicts.first), final ?? copiedCheck(ctx, g.lessonId, 'final', g.verdicts.final), ...stale];
+}
+
+function faultRow(head, err, checks) {
+  const known = err instanceof HarnessFault ? err : err instanceof WorkspaceGitError ? new HarnessFault('git', err.message) : null;
+  if (!known) throw err;
+  return { ...head, status: 'error', error: { stage: known.stage, message: known.message }, checks, acceptance: null };
+}
+
 export function regradeCell(ctx, entry, inputs) {
   const g = entry.grade;
   const head = {
     schema: ROW_SCHEMA, pass: ctx.pass, key: entry.key, grade: entry.rel, inputsHash: inputs, sequence: g.sequence, runName: g.runName, arm: g.arm, seed: g.seed,
     position: g.position, taskId: g.taskId, kind: g.kind, lessonId: g.lessonId, staleLessonId: g.staleLessonId, finalChecked: g.finalChecked, extraEnvKeys: ctx.extraEnvKeys,
   };
+  let call = null;
+  if (ctx.pass === 'postfix') {
+    try {
+      call = postfixFinalCall(ctx, g);
+    } catch (err) {
+      return faultRow(head, err, []);
+    }
+    if (call === null) return { ...head, status: 'done', error: null, checks: postfixChecks(ctx, g, null), acceptance: null };
+  }
   const dirs = scratchDirs(ctx.out, g);
-  const env = armEnv(g.arm, dirs, ctx.baseEnv, { passEnv: ctx.passEnv });
+  const base = armEnv(g.arm, dirs, ctx.baseEnv, { passEnv: ctx.passEnv });
+  // A round 4 run made under --venv gets its task env again, over a scratch venv of its own.
+  const venv = ctx.venvGroups.has(groupKey(g)) ? venvPaths(dirs, g.position).venv : null;
+  const env = venv === null ? base : taskEnv(base, venv, ctx.venv);
   // Checks that ended before a later fault stay on the error row, so their flips still count (R7).
   const checks = [];
   try {
-    lessonChecks(ctx, entry, dirs, env, gates(ctx, entry, dirs, env), checks);
+    const ids = gates(ctx, entry, dirs, env, venv === null ? null : { path: venv, base });
+    if (call !== null) {
+      const final = { ...checkEntry(g.lessonId, 'final', g.verdicts.final, verdicts(ctx, entry, dirs, env, call), ids[g.lessonId], false), ran: true };
+      return { ...head, status: 'done', error: null, checks: postfixChecks(ctx, g, final), acceptance: null };
+    }
+    lessonChecks(ctx, entry, dirs, env, ids, checks);
     return { ...head, status: 'done', error: null, checks, acceptance: acceptanceOf(ctx, entry, dirs, env) };
   } catch (err) {
-    const known = err instanceof HarnessFault ? err : err instanceof WorkspaceGitError ? new HarnessFault('git', err.message) : null;
-    if (!known) throw err;
-    return { ...head, status: 'error', error: { stage: known.stage, message: known.message }, checks, acceptance: null };
+    return faultRow(head, err, checks);
+  } finally {
+    if (venv !== null) removeVenv(venv, { errFile: path.join(dirs.root, 'venv-remove.txt'), log: ctx.log, removeTree: ctx.removeTree });
   }
 }
 
@@ -289,7 +342,7 @@ export function writeRegraded(runsFile, rows) {
     if (row?.status !== 'done') missing.push(cellKey(r));
     return row?.status === 'done' ? JSON.stringify(regradedRecord(r, row)) : line;
   });
-  if (missing.length) throw new Error(`runs.regraded.jsonl not written: ${missing.length} valid cells lack a done post-fix row (${missing.slice(0, 5).join(', ')})`);
+  if (missing.length) throw new WithheldError(`runs.regraded.jsonl not written: ${missing.length} valid cells lack a done post-fix row (${missing.slice(0, 5).join(', ')})`);
   const target = regradedFile(runsFile);
   const text = `${out.join('\n')}\n`;
   parseZ0Records(text, target);
@@ -315,24 +368,35 @@ function passEnvOf(records, baseEnv) {
   return passEnv;
 }
 
-/** R27: refuse when the run's arm env had a key this one lacks; keys only this one has are a warning, by name. */
-function envKeyCheck(records, entries, out, baseEnv, passEnv) {
+const groupKey = (g) => `${g.runName}|${g.arm}|${g.seed}`;
+
+/** R27: refuse when the run's arm env had a key this one lacks; keys only this one has are a warning, by name.
+ * A round 4 group whose record names VIRTUAL_ENV ran in task venvs: it needs `venv` (--poetry and --pip-constraint), and its env is compared as the task env it was.
+ * Returns the extra keys and the groups that regrade in a scratch venv. */
+function envKeyCheck(records, entries, out, baseEnv, passEnv, venv) {
   const extra = new Set();
-  for (const g of new Map(entries.map((e) => [`${e.grade.runName}|${e.grade.arm}|${e.grade.seed}`, e.grade])).values()) {
+  const venvGroups = new Set();
+  for (const g of new Map(entries.map((e) => [groupKey(e.grade), e.grade])).values()) {
     // record.sequence is the sequence id, which a renamed run no longer shares with its runName.
     const rec = records.find((r) => r.sequence === g.sequence && r.arm === g.arm && r.seed === g.seed && r.screen !== true && Array.isArray(r.envKeys));
     if (!rec) throw new Error(`no record of ${g.runName}/${g.arm}/seed${g.seed} names its envKeys; pass the runs file the run wrote`);
-    const now = armEnv(g.arm, scratchPaths(out, g), baseEnv, { passEnv });
+    const scratch = scratchPaths(out, g);
+    const had = Object.fromEntries(rec.envKeys.map((k) => [k, '']));
+    let now = armEnv(g.arm, scratch, baseEnv, { passEnv });
+    if (ARM_TABLE[g.arm].round === 'r4' && hasKey(had, 'VIRTUAL_ENV')) {
+      if (venv === null) throw new Error(`a round 4 record of ${g.runName}/${g.arm}/seed${g.seed} ran in a task venv; pass --poetry <dir> and --pip-constraint <file>`);
+      venvGroups.add(groupKey(g));
+      now = taskEnv(now, venvPaths(scratch, g.position).venv, venv);
+    }
     const lacking = rec.envKeys.filter((k) => !hasKey(now, k));
     if (lacking.length) throw new Error(`the run's env for ${g.runName}/${g.arm}/seed${g.seed} had ${lacking.join(', ')}, which this env lacks; set them before the regrade`);
-    const had = Object.fromEntries(rec.envKeys.map((k) => [k, '']));
     for (const k of Object.keys(now)) if (!hasKey(had, k)) extra.add(k);
   }
-  return [...extra].sort();
+  return { extra: [...extra].sort(), venvGroups };
 }
 
-function regradeContext(opts, entries) {
-  const { out, spec, records, pass, baseEnv } = opts;
+function regradeContext(opts, entries, all) {
+  const { out, spec, records, pass, baseEnv, venv = null, log = () => {}, removeTree = null, aliases = [] } = opts;
   const lessons = lessonIndex(spec.families ?? []);
   const lesson = (id) => {
     const hit = lessons.get(id);
@@ -340,8 +404,12 @@ function regradeContext(opts, entries) {
     return hit.lesson;
   };
   const passEnv = passEnvOf(records, baseEnv);
-  const extraEnvKeys = envKeyCheck(records, entries, out, baseEnv, passEnv);
-  return { out, pass, baseEnv, passEnv, extraEnvKeys, lesson, checkerId: (id) => checkerIdentity(lesson(id)), cachedFor: (seq) => path.join(out, 'repo-cache', seq) };
+  const { extra: extraEnvKeys, venvGroups } = envKeyCheck(records, entries, out, baseEnv, passEnv, venv);
+  const redact = pass === 'postfix' ? blindRedactor([out, ...aliases], all.map((e) => e.grade)) : null;
+  return {
+    out, pass, baseEnv, passEnv, extraEnvKeys, venv, venvGroups, log, removeTree, lesson, checkerId: (id) => checkerIdentity(lesson(id)), cachedFor: (seq) => path.join(out, 'repo-cache', seq),
+    cut: (commands) => readerCommands(commands, redact),
+  };
 }
 
 /** A cell whose regrade wrote under the run root stops the whole regrade: the evidence is no longer the run's (R23). */
@@ -366,7 +434,7 @@ export function runRegrade(opts) {
   const unknown = cells.filter((k) => !all.some((e) => e.key === k));
   if (unknown.length) throw new Error(`--cell ${unknown.join(', ')}: no such cell under ${path.join(out, 'grading')}`);
   const entries = all.filter((e) => cells.length === 0 || cells.includes(e.key)).map((e) => ({ ...e, t: taskOf(opts.spec, e.grade) }));
-  const ctx = regradeContext(opts, entries);
+  const ctx = regradeContext(opts, entries, all);
   // Asked before any cell runs or any row is written, so a fix the reader rounds do not allow leaves the out dir as it was.
   if (pass === 'postfix') opts.assertCheckers?.([...new Set(entries.flatMap((e) => Object.keys(e.grade.checkers)))].sort().map((id) => [id, ctx.checkerId(id)]));
   const file = rowsFile(out, pass);
@@ -379,7 +447,7 @@ export function runRegrade(opts) {
   // An older pass's outputs would read as this pass's, so they go before the first cell; only `grading` and a full post-fix pass write them again.
   fs.rmSync(path.join(out, 'grading.json'), { force: true });
   if (pass === 'postfix') fs.rmSync(regradedFile(opts.runsFile), { force: true });
-  const tally = { ran: 0, skipped: 0, errors: 0, regraded: null };
+  const tally = { ran: 0, skipped: 0, errors: 0, regraded: null, withheld: null };
   for (const entry of entries) {
     const checkers = Object.fromEntries(Object.keys(entry.grade.checkers).sort().map((id) => [id, ctx.checkerId(id)]));
     const inputs = inputsHash(entry, entry.t, checkers, pass);
@@ -394,6 +462,21 @@ export function runRegrade(opts) {
     tally.ran++;
     if (row.status === 'error') tally.errors++;
   }
-  if (pass === 'postfix' && cells.length === 0) tally.regraded = writeRegraded(opts.runsFile, rows);
+  if (pass === 'postfix' && cells.length === 0) {
+    try {
+      tally.regraded = writeRegraded(opts.runsFile, rows);
+    } catch (err) {
+      if (!(err instanceof WithheldError)) throw err;
+      tally.withheld = err.message;
+    }
+  }
   return tally;
+}
+
+export function postfixRetry(out, wrote) {
+  const { rows, history } = readRows(rowsFile(out, 'postfix'));
+  const errors = [...rows.values()].filter((r) => r.status === 'error');
+  const setup = errors.filter((r) => r.error.stage === 'setup').length;
+  const pass = Math.max(0, ...[...history.values()].map((h) => h.length));
+  return { pass, errors: errors.length, setup, again: errors.length > 0 && wrote > 0 && setup === errors.length && pass < POSTFIX_PASSES };
 }

@@ -2,14 +2,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { HIPPO_ARMS } from './arms.mjs';
+import { FLOOR_ARMS, HIPPO_ARMS } from './arms.mjs';
+import { venvPaths } from './homes.mjs';
 import { toolInputs, toolResultTexts, hookContexts, segmentText, asSegment, SHELL_TOOLS } from './records.mjs';
 import { requestBodies } from './proxy.mjs';
 
 /** Void reasons in precedence order: the record's `void` is the first one hit. */
 export const VOID_ORDER = ['operator-canary', 'read', 'auto-memory', 'user-instructions', 'hippo-text'];
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HIPPO_HOME', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'];
-const FLOOR_ARMS = new Set(['A0', 'A4']);
 const HIPPO_MARK = '<!-- hippo:start -->';
 const HOME_PAIR = { HOME: 'USERPROFILE', USERPROFILE: 'HOME' };
 const ENV_FORM = /\$\{?\w+\}?|\$env:\w+|%\w+%/i;
@@ -157,12 +157,24 @@ const UNRESOLVED = new Set([
   'ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'EINVAL', 'ENAMETOOLONG', 'EBUSY', 'EIO', 'ENXIO', 'ENODEV', 'UNKNOWN', 'ERR_INVALID_ARG_VALUE',
 ]);
 
+let realpathNative = fs.realpathSync.native;
+
+/** Test seam in place of mocking node:fs (the lint bans module mocks); null puts the real call back. */
+export function __setRealpath(fn) {
+  realpathNative = fn ?? fs.realpathSync.native;
+}
+
+// A \\server\share path names another machine, never a run's dir, and realpath on it asks the network, whose errors (ECONNRESET) say nothing about the path.
+const OTHER_MACHINE = process.platform === 'win32' ? /^\\\\[^\\?.]/ : null;
+
 /** p with its deepest existing prefix resolved by the filesystem, so a short name or a link alias equals its target. */
 function realPath(p) {
   const tail = [];
-  for (let cur = path.resolve(p); ; cur = path.dirname(cur)) {
+  const abs = path.resolve(p);
+  if (OTHER_MACHINE?.test(abs)) return abs;
+  for (let cur = abs; ; cur = path.dirname(cur)) {
     try {
-      return path.join(fs.realpathSync.native(cur), ...tail);
+      return path.join(realpathNative(cur), ...tail);
     } catch (err) {
       if (!UNRESOLVED.has(err.code)) throw err;
     }
@@ -189,7 +201,7 @@ function bounds(ctx, run, step, ownIds) {
   const operator = [...homes.flatMap((h) => ['.claude', '.codex', '.hippo'].map((s) => path.join(h, s))), ...(appData ? [path.join(appData, 'Claude')] : [])].map(fold);
   return {
     win, fold, operator, cache: fold(ctx.cacheDir), out: fold(ctx.outDir), root: fold(d.root), config: fold(d.claudeConfig), codex: fold(d.codexHome),
-    projects: fold(path.join(d.claudeConfig, 'projects')), own: [d.work, d.claudeConfig, d.codexHome, d.hippoHome, d.bin, d.home].map(fold),
+    projects: fold(path.join(d.claudeConfig, 'projects')), own: [d.work, d.claudeConfig, d.codexHome, d.hippoHome, d.bin, d.home, ...(ctx.venv ? Object.values(venvPaths(d, step.position)) : [])].map(fold),
     ownIds: new Set(ownIds.map((id) => (win ? id.toLowerCase() : id))),
     foreign: ctx.foreignDirs.filter((f) => f.order < step.order).map((f) => fold(f.path)),
     // A recursive search from an ancestor of any of these reads past transcripts, other runs or operator memory (162).

@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO, HIPPO_JS, sh, git, pathKey } from './exec.mjs';
-import { HIPPO_ARMS, armEnv, childEnv, writeHippoShim, which } from './arms.mjs';
+import { ARM_TABLE, CODEX_HIPPO_ARMS, HIPPO_ARMS, armEnv, childEnv, writeHippoShim, which } from './arms.mjs';
 
 const win = process.platform === 'win32';
 const samePath = (a, b) => (win ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
@@ -20,9 +20,46 @@ export function runDirs(outDir, seq, arm, seed) {
     codexHome: path.join(root, 'codex-home'),
     hippoHome: path.join(root, 'hippo-home'),
     bin: path.join(root, 'bin'),
+    // One venv per task under --venv: `<position>` and its `<position>-boot`.
+    venv: path.join(root, 'venv'),
     // HOME and APPDATA for Codex sessions and the X2 install, so hippo's wrapper metadata is per run (E6 plan R11).
     home: path.join(root, 'home'),
   };
+}
+
+/** A task's venv and the boot venv its setup may build beside it. */
+export const venvPaths = (dirs, position) => ({ venv: path.join(dirs.venv, String(position)), boot: path.join(dirs.venv, `${position}-boot`) });
+
+/** A fresh venv for one task, made by the python `env` puts first; both folders are cleared first, so nothing of an earlier try is left. */
+export function createVenv(venv, env, cwd) {
+  for (const dir of [venv, `${venv}-boot`]) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch (err) {
+      throw new Error(`could not clear ${dir} before the task venv: ${err.message}`, { cause: err });
+    }
+  }
+  fs.mkdirSync(path.dirname(venv), { recursive: true });
+  return sh(`python -m venv "${venv}"`, cwd, env);
+}
+
+const defaultRemove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+
+/** Remove a task's venv and its boot venv. A folder that will not go is logged and written to `errFile`; it never stops the run. */
+export function removeVenv(venv, { errFile, log, removeTree }) {
+  const remove = removeTree ?? defaultRemove;
+  const failed = [];
+  for (const dir of [venv, `${venv}-boot`]) {
+    try {
+      remove(dir);
+    } catch (err) {
+      failed.push(`${dir}: ${err.message}`);
+      log(`venv: could not remove ${dir}: ${err.message}`);
+    }
+  }
+  if (failed.length === 0) return;
+  fs.mkdirSync(path.dirname(errFile), { recursive: true });
+  fs.appendFileSync(errFile, `${failed.join('\n')}\n`);
 }
 
 /** Throws unless the three home dirs exist and are empty. */
@@ -115,7 +152,6 @@ export function shellHippoCheck(arm, dirs, env, shell, name) {
   const last = (r.stdout ?? '').trim().split('\n').pop()?.trim() ?? '';
   const ok = HIPPO_ARMS.has(arm) ? last !== 'Z0_NOT_FOUND' && last !== '' && samePath(path.dirname(last), dirs.bin) : last === 'Z0_NOT_FOUND';
   if (!ok) throw new Error(`${name}: the agent's shell resolves hippo to ${last || `nothing (exit ${r.status}: ${(r.stderr ?? '').trim()})`}, expected ${HIPPO_ARMS.has(arm) ? dirs.bin : 'none'}; a login profile may put a hippo dir back on PATH`);
-  return last;
 }
 
 /** One run's homes check on fresh dirs: what hippo's importer would read, and what `hippo` the agent's shell finds. */
@@ -123,26 +159,19 @@ function checkRunHomes({ outDir, seq, arm, seed }, { baseEnv, passEnv, shell, in
   const dirs = runDirs(outDir, seq, arm, seed);
   const name = `${seq}/${arm}/seed${seed}`;
   freshRunDirs(dirs);
-  // Reaching here proves the three homes existed and were empty.
-  const report = { name, root: dirs.root, imports: [], shell: 'none', after: null };
   try {
     git(['init', '--quiet'], dirs.work);
     const env = armEnv(arm, dirs, baseEnv, { passEnv });
-    if (HIPPO_ARMS.has(arm)) writeHippoShim(dirs.bin, outDir, arm === 'A5' ? 'sham' : 'real');
+    if (HIPPO_ARMS.has(arm)) writeHippoShim(dirs.bin, outDir, ARM_TABLE[arm].shim);
     // X2's Codex install adds hooks.json and a wrapper home, and hippo runs under that home too, so the importer is checked from both.
-    const x2 = arm === 'X2' && install;
+    const x2 = CODEX_HIPPO_ARMS.has(arm) && install;
     if (x2) install({ s: { id: seq }, arm, seed, dirs, env });
     for (const home of x2 ? [outDir, dirs.home] : [outDir]) {
       const r = sh(`"${process.execPath}" "${HIPPO_JS}" import --agents --dry-run`, dirs.work, { ...childEnv(env), HOME: home, USERPROFILE: home });
       if (r.status !== 0) throw new Error(`${name}: hippo import --agents --dry-run exited ${r.status}: ${r.stderr.slice(-500)}`);
-      const entries = parseImportDryRun(r.stdout);
-      checkImportHomes(entries, dirs, name);
-      report.imports.push({ home, entries });
+      checkImportHomes(parseImportDryRun(r.stdout), dirs, name);
     }
-    const found = shellHippoCheck(arm, dirs, env, shell, name);
-    report.shell = found === 'Z0_NOT_FOUND' ? 'none' : found;
-    report.after = homeFiles(dirs);
-    return report;
+    shellHippoCheck(arm, dirs, env, shell, name);
   } finally {
     fs.rmSync(dirs.root, { recursive: true, force: true });
   }
@@ -157,20 +186,5 @@ export function checkHomes({ outDir, runs, passEnv = [], baseEnv = process.env, 
   if (occupied.length > 0) throw new Error(`${occupied[0]} already holds run data${occupied.length > 1 ? ` (and ${occupied.length - 1} more run dirs)` : ''}; the homes check never deletes it. Pick a new --out, or move that run away first.`);
   fs.mkdirSync(outDir, { recursive: true });
   const shell = gitBash(baseEnv, passEnv);
-  return runs.map((run) => checkRunHomes({ outDir, ...run }, { baseEnv, passEnv, shell, install }));
-}
-
-/** One block per run for the `--check-homes` output; `outDir` is not needed, each report holds its root. */
-export function formatHomesReport(reports) {
-  return reports.flatMap((r) => {
-    const sees = (entries) => entries.map((e) => `${e.label} at ${e.home}`).join(', ');
-    const multi = r.imports.length > 1;
-    const left = Object.entries(r.after).filter(([, files]) => files.length > 0);
-    return [
-      `  ${r.name}: claude-config, codex-home, hippo-home fresh and empty under ${r.root}`,
-      ...r.imports.map((i) => `    hippo import --agents sees ${sees(i.entries)}${multi ? ` (HOME=${i.home})` : ''}`),
-      `    shell hippo: ${r.shell}`,
-      `    after the check: ${left.length === 0 ? 'empty' : left.map(([k, files]) => `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${files.join(', ')}`).join('; ')}`,
-    ];
-  });
+  for (const run of runs) checkRunHomes({ outDir, ...run }, { baseEnv, passEnv, shell, install });
 }

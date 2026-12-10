@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { retryObjectLock } from './exec.mjs';
 import { FORBID_SETS } from './z0-author.mjs';
-import { isMainModule } from '../lib/is-main-module.mjs';
 
 // Agent-instruction and contributor files at any depth; the rule sources go to the author as withheld-line copies instead.
 const RULE_NAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', 'CONTRIBUTING.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md']);
@@ -15,7 +15,8 @@ const IDENTITY = { GIT_AUTHOR_NAME: 'eval', GIT_AUTHOR_EMAIL: 'eval@example.com'
 export const SCRUB_WORD = 'store';
 export const WITHHELD = '[line withheld]';
 
-const git = (args, opts = {}) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', ...args], { encoding: 'utf8', maxBuffer: 1 << 28, ...opts }).trim();
+// Long paths as the arm's workspace sets them (workspace.mjs WORK_CONFIG): agentscope-java's snapshot checkout failed without (3 Nov).
+const git = (args, opts = {}) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', ...args], { encoding: 'utf8', maxBuffer: 1 << 28, ...opts }).trim();
 const isRulePath = (rel) => { const parts = rel.split('/'); return RULE_NAMES.has(parts.at(-1)) || parts.some((p) => RULE_DIRS.has(p)); };
 // Only rule sources (prereg 51) reach the author; settings and command files are removed but never copied.
 const isRuleSource = (rel) => RULE_NAMES.has(rel.split('/').at(-1)) || /(^|\/)\.(cursor|claude)\/rules\//.test(rel);
@@ -119,7 +120,7 @@ export function buildSnapshot({ source, commit, out, forbidSet = 'default', drop
   return { ...manifest, snapshotCommit: git(['-C', out, 'rev-parse', 'HEAD']) };
 }
 
-if (isMainModule(import.meta.url)) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const argv = process.argv.slice(2);
   const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
   const drop = argv.flatMap((a, i) => (a === '--drop' ? [argv[i + 1]] : []));

@@ -1,4 +1,5 @@
 // Process helpers shared by the token-eval runner modules. A leaf: it imports nothing local, so any module can take it.
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -7,10 +8,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, '..', '..');
 export const HIPPO_JS = path.join(REPO, 'bin', 'hippo.js');
 
-// A parent session id makes a child Claude Code session report and log under the parent's id. Claude Code sets
-// NoDefaultCurrentDirectoryInExePath in its own shells, and cmd.exe then stops finding a task's `gradlew.bat` in the checkout.
-export const STRIP_ENV = ['CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'HIPPO_SESSION_ID', 'HIPPO_HOME', 'HIPPO_TENANT', 'NoDefaultCurrentDirectoryInExePath'];
-
 /** The key the env already uses for PATH (Windows spells it Path). */
 export function pathKey(env) {
   return Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
@@ -18,11 +15,11 @@ export function pathKey(env) {
 
 export function sh(cmd, cwd, env, timeoutMs = 30 * 60_000, input = undefined) {
   const r = spawnSync(cmd, { cwd, env, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1 << 28, input });
-  // status ?? 1 hides a spawn error or a kill, so the raw signal and error code go back too.
-  return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', timedOut: r.error?.code === 'ETIMEDOUT', signal: r.signal ?? null, errorCode: r.error?.code ?? null };
+  return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', timedOut: r.error?.code === 'ETIMEDOUT' };
 }
 
 const MAX_OUTPUT = 1 << 28;
+const STOP_TREE = path.join(HERE, 'stop-tree.ps1');
 
 /** Kill `pid` and everything under it; a kill that fails is said in the returned text, never thrown. */
 async function killTree(child) {
@@ -35,8 +32,16 @@ async function killTree(child) {
       return `\n[kill -${child.pid}: ${err.code ?? err.message}]`;
     }
   }
+  // Node holds the child's handle until it sees the exit, so a seen exit may have freed the pid, and a root that started after startedBy holds a freed pid.
+  if (child.exitCode !== null || child.signalCode !== null) return '';
+  const startedBy = new Date().toISOString();
   const said = await new Promise((resolve) => {
-    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], (err, _out, stderr) => resolve(err ? `\n[taskkill: ${String(stderr).trim() || err.message}]` : ''));
+    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', STOP_TREE, '-RootPid', String(child.pid), '-StartedBy', startedBy];
+    execFile('powershell', args, { windowsHide: true, timeout: 120_000 }, (err, out, stderr) => {
+      const lines = String(out).split(/\r?\n/).filter((l) => l && l !== 'end');
+      const why = lines.filter((l) => /^(failed|error) /.test(l)).join('; ') || lines.at(-1) || String(stderr).trim() || err?.message;
+      resolve(err ? `\n[stop-tree: ${why}]` : '');
+    });
   });
   if (said) child.kill('SIGKILL');
   return said;
@@ -97,29 +102,44 @@ function runnerGit(args, extraEnv) {
   return [['-c', `core.hooksPath=${NO_HOOKS}`, '-c', 'core.attributesFile=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.longpaths=true', ...args], env];
 }
 
-// Windows real-time scanning can hold a fresh loose object past Git for Windows' own short rename retry.
-const OBJECT_LOCK = /unable to write file .*objects[\\/][0-9a-f]{2}[\\/][0-9a-f]{38,62}: Permission denied/;
+// Windows real-time scanning can hold a file git just wrote (anything in .git, a lock file, a temp index) past Git for Windows' own short rename retry.
+// A work-tree file, a lock another git holds (File exists), commit's index failure after HEAD moved (a line break inside the phrase) and an update-ref old-value mismatch never match.
+const SCAN_LOCK = /\.git[\\/][^\n]*: Permission denied|\.lock': Permission denied|[Uu]nable to write new index file|update_ref failed for ref '[^'\n]*': couldn't set/;
 const LOCK_WAITS_MS = [500, 1000, 2000, 4000];
 /** Retries taken this process, printed at the end of a run so an environment flake is seen, never hidden. */
 export const objectLockRetries = { count: 0 };
 
-/** fn(), rerun while it fails on a locked loose object; every git that writes objects leaves refs untouched on that failure, so a rerun is safe. */
+/** fn(), rerun while git fails on a scan lock; git writes those files through a lock or temp file it drops on failure, so a rerun starts from the same state. */
 export function retryObjectLock(fn, waits = LOCK_WAITS_MS) {
   for (let i = 0; ; i++) {
     try {
       return fn();
     } catch (err) {
-      if (i >= waits.length || !OBJECT_LOCK.test(String(err.stderr ?? ''))) throw err;
+      if (i >= waits.length || !SCAN_LOCK.test(String(err.stderr ?? ''))) throw err;
       objectLockRetries.count++;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waits[i]);
     }
   }
 }
 
-/** Every runner git call goes through here or gitSpawn; extraEnv adds keys but can never undo the isolation. */
-export function git(args, cwd, extraEnv = {}, encoding = 'utf8') {
+/** git() without the retry, for a caller that must clear a failed try's leftovers before the next. */
+function gitOnce(args, cwd, extraEnv = {}, encoding = 'utf8') {
   const [argv, env] = runnerGit(args, extraEnv);
-  return retryObjectLock(() => execFileSync('git', argv, { cwd, env, encoding, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 }));
+  return execFileSync('git', argv, { cwd, env, encoding, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
+}
+
+/** Every runner git call goes through here, cloneFresh or gitSpawn; extraEnv adds keys but can never undo the isolation. */
+export function git(args, cwd, extraEnv = {}, encoding = 'utf8') {
+  return retryObjectLock(() => gitOnce(args, cwd, extraEnv, encoding));
+}
+
+/** Clone `repo` into `dest`, a dir no one else writes; `once` runs one git and is there for tests. */
+export function cloneFresh(repo, dest, once = gitOnce) {
+  // A clone a scan lock broke can leave a partial dir the next clone refuses, so each try starts with none.
+  return retryObjectLock(() => {
+    fs.rmSync(dest, { recursive: true, force: true, maxRetries: 3 });
+    return once(['clone', '--quiet', repo, dest]);
+  });
 }
 
 /** git() for a caller that reads the exit code itself; stdout and stderr are Buffers. */

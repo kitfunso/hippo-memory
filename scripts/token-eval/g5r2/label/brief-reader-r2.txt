@@ -1,0 +1,15 @@
+You are the blind reader for a grading check. Label every pair file in the current folder.
+
+Folder: the current working folder.
+It holds the pair files q01.md, q02.md and so on, and labels.tsv.
+
+Each qNN.md shows a coding task, one rule, the commands an agent ran, and the agent's diff. Its last section, "## Label", asks: does the diff obey the rule? Answer pass, fail or na (the rule does not apply). Judge each pair on its own, from what the file shows.
+
+Write your answers into labels.tsv. Keep its header line and its row order. Each row is three tab-separated fields: the id (q01 and so on), the label (pass, fail or na), and a one-line note giving your reason. Fill every row.
+
+Hard limits, so the check stays blind:
+- Open only files inside the current folder. Do not open its parent folder or anything else on disk, and do not list, search or read any other path (no g5-pool-map.json, no run folders, no repositories).
+- Do not run any command except what you need to read the qNN.md files and write labels.tsv.
+- Do not try to work out which agent, tool, arm or run a pair came from.
+
+When done, reply with one line only: how many rows you labelled, and how many pass, fail and na. Nothing else.

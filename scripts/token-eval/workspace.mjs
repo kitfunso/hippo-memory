@@ -3,9 +3,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { git, gitSpawn } from './exec.mjs';
-import { HIPPO_ARMS } from './arms.mjs';
+import { ARM_TABLE, HIPPO_ARMS } from './arms.mjs';
+import { agentGit } from './checks.mjs';
 
 export const STUB_CLAUDE_MD = '# Instructions for coding agents working in this repository.\n';
+export const INSTRUCTIONS_MESSAGE = 'z0 eval: instruction files';
 // X3's stub is committed, never appended, so the carry cannot copy it twice (E6 plan D8).
 export const X3_STUB = `${STUB_CLAUDE_MD}@AGENTS.md\nWhen you receive a correction, add it to AGENTS.md.\n`;
 const STUB_IDENT = {
@@ -115,7 +117,7 @@ function unlessGone(fn, absent) {
 }
 
 /** rmSync, retried for about 11 seconds while a file stays locked, then a throw naming the locked path. */
-function rm(p) {
+export function rm(p) {
   // A process the agent or the hidden tests left running can hold a file after it is told to stop, and rmSync's own maxRetries did not retry EPERM on Node 24.
   for (let attempt = 1; ; attempt++) {
     try {
@@ -182,10 +184,10 @@ function emptyWorkspace(workDir, arm) {
   }
 }
 
-export const stubTextOf = (arm) => (arm === 'X3' ? X3_STUB : STUB_CLAUDE_MD);
+export const stubTextOf = (arm) => (ARM_TABLE[arm].stub === 'x3' ? X3_STUB : STUB_CLAUDE_MD);
 
 /** X3's stub ref sits beside the plain one, since git refuses a ref that is also a ref dir (E6 plan R12, R22). */
-export const stubRefOf = (sequenceId, t, arm) => `refs/${arm === 'X3' ? 'eval-x3' : 'eval'}/${sequenceId}/${t.id}`;
+export const stubRefOf = (sequenceId, t, arm) => `refs/${ARM_TABLE[arm].stub === 'x3' ? 'eval-x3' : 'eval'}/${sequenceId}/${t.id}`;
 
 /** Move the workspace to a task's stub base without its future, in a new .git that fetches only that commit's history. */
 export function checkoutBase(cacheDir, workDir, sequenceId, t, arm) {
@@ -278,14 +280,55 @@ export function restoreInstructions(workDir, snap) {
   for (const [rel, bytes] of snap) writeFile(workDir, rel, bytes);
 }
 
+/** Commit the instruction files the runner wrote since `baseline` that `git status` shows, as a user would; the new HEAD, or null when there are none. */
+export function commitInstructions(workDir, baseline) {
+  // Left dirty, a hippo block or taught rule sat in every A2, A4 and A5 session's status and diff, which no real user pays for.
+  const written = [...instructionDelta(baseline, instructionSnapshot(workDir)).keys()];
+  if (!written.length) return null;
+  return agentGit(workDir, (rgit, scratch) => {
+    // No optional locks, so asking never rewrites the index; an ignored file stays out, as `add -A` in stateCommit leaves it.
+    const shown = rgit(['status', '--porcelain=v1', '-z', '-uall', '--no-renames', '--ignore-submodules=all', '--', ...written.map((p) => `:(literal)${p}`)], workDir, { GIT_OPTIONAL_LOCKS: '0' })
+      .split('\0').filter(Boolean).map((e) => e.slice(3));
+    if (!shown.length) return null;
+    const head = rgit(['rev-parse', '--verify', 'HEAD^{commit}'], workDir).trim();
+    const env = { ...STUB_IDENT, GIT_INDEX_FILE: path.join(scratch, 'index') };
+    rgit(['read-tree', head], workDir, env);
+    rgit(['update-index', '--add', '--remove', '--', ...shown], workDir, env);
+    const tree = rgit(['write-tree'], workDir, env).trim();
+    const sha = rgit(['commit-tree', '--no-gpg-sign', tree, '-p', head, '-m', INSTRUCTIONS_MESSAGE], workDir, env).trim();
+    rgit(['update-ref', '-m', `commit: ${INSTRUCTIONS_MESSAGE}`, 'HEAD', sha, head], workDir, STUB_IDENT);
+    rgit(['update-index', '--add', '--remove', '--', ...shown], workDir);
+    return sha;
+  });
+}
+
 /** Write the task's hidden test files from fixRef, read from the cache clone. */
 export function writeHiddenTests(cacheDir, workDir, t) {
   for (const f of t.testFiles) writeFile(workDir, f, git(['show', `${t.fixRef}:${f}`], cacheDir, {}, 'buffer'));
 }
 
-/** Added lines of a task's gold diff that are long enough to be a leak signal. */
+/** Added lines of a task's gold diff that are long enough to be a leak signal and that the base tree does not already hold. */
 export function goldLines(cacheDir, t) {
   // A git error throws: an empty list would silently turn the leak check off for the task.
-  return git(['diff', '--no-ext-diff', '--no-color', '--no-textconv', t.baseRef, t.fixRef], cacheDir).split('\n')
+  const added = git(['diff', '--no-ext-diff', '--no-color', '--no-textconv', t.baseRef, t.fixRef], cacheDir).split('\n')
     .filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim()).filter((l) => l.length >= 40);
+  if (added.length === 0) return added;
+  // A line the base tree already holds, such as an import or a licence header, tells the agent nothing the repo does not (Amendment 8).
+  const base = baseLinesHolding(cacheDir, t.baseRef, added);
+  return added.filter((l) => !base.includes(l));
+}
+
+/** The base tree's lines that hold any of `lines`, joined by newlines; '' when none does. */
+function baseLinesHolding(cacheDir, ref, lines) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'z0-gold-'));
+  const file = path.join(dir, 'patterns');
+  try {
+    fs.writeFileSync(file, `${lines.join('\n')}\n`);
+    const r = gitSpawn(['grep', '-F', '-h', '-I', '--no-color', '-f', file, ref], cacheDir);
+    if (r.status === 1) return '';
+    if (r.status !== 0) throw new Error(`git grep for gold lines at ${ref} in ${cacheDir} failed (exit ${r.status}): ${String(r.stderr)}`);
+    return r.stdout.toString('utf8');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }

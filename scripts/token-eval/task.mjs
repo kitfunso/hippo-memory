@@ -2,9 +2,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { sh } from './exec.mjs';
-import { HIPPO_ARMS, CARRY_ARMS, childEnv } from './arms.mjs';
-import { homeFiles, ancestorInstructionFiles } from './homes.mjs';
-import { checkoutBase, instructionSnapshot, instructionDelta, applyInstructions, restoreInstructions, writeHiddenTests, goldLines } from './workspace.mjs';
+import { ARM_TABLE, CAPTURE_ARMS, CARRY_ARMS, CODEX_HIPPO_ARMS, DESIGNS, HIPPO_ARMS, childEnv, claudeModelOf, taskEnv } from './arms.mjs';
+import { homeFiles, ancestorInstructionFiles, venvPaths, createVenv, removeVenv } from './homes.mjs';
+import { writeFileAtomic } from './atomic-write.mjs';
+import { linesOf, parseOrNull } from './free-cli.mjs';
+import { checkoutBase, instructionSnapshot, instructionDelta, applyInstructions, restoreInstructions, commitInstructions, writeHiddenTests, goldLines } from './workspace.mjs';
 import {
   findTranscript, sessionFiles, listTranscripts, transcriptUsage, assistantTurns, assistantIds, usageFromResult, invalidRecord, validRecord,
 } from './records.mjs';
@@ -16,12 +18,11 @@ import { saveGrading, surfaceText } from './grading.mjs';
 import { teachMessage, withTaught, memoryText, wordOverlap } from './lessons.mjs';
 import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected } from './surfaces.mjs';
 import { deliveryHits, sessionVoid, byPrecedence, foldPath, under } from './readcheck.mjs';
-import { followedOf } from './z0-records.mjs';
+import { SCHEMA, followedOf } from './z0-records.mjs';
 import { CODEX_DRIVER, driverOf, codexSession, codexPricing, codexVoid, codexFields, shownAtStartCodex, writeX4Block, sweepCell, wrapperWait } from './codex-task.mjs';
 import { installHippoCodex } from './codex-install.mjs';
+import { checkpointRun, crashPoint, dumpState } from './run-state.mjs';
 
-// The arms whose teach cells record what hippo captured (prereg 182).
-const CAPTURE_ARMS = new Set(['A2', 'X2']);
 const NO_CARRY = { carryMerges: 0, carryUnionMerges: 0, carryDeleteKept: 0 };
 const NOT_STAGED = { carryMerges: null, carryUnionMerges: null, carryDeleteKept: null, homesAtStart: null };
 const ZERO_USAGE = { inputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
@@ -57,8 +58,8 @@ function newSessionIds(run, before) {
 function baseFields(ctx, run, step) {
   const { t, role } = step;
   const base = {
-    schema: 'z0-record/1', set: role.set, tool: step.driver.tool, repo: run.s.repo, taskId: t.id, cluster: run.s.cluster, sequence: run.s.id,
-    position: step.position, order: step.order, arm: run.arm, seed: run.seed, model: step.driver === CODEX_DRIVER ? ctx.codexModel : ctx.model, claudeVersion: ctx.claudeVersion, ...ctx.hippoBuild,
+    schema: SCHEMA, set: role.set, tool: step.driver.tool, repo: run.s.repo, taskId: t.id, cluster: run.s.cluster, sequence: run.s.id,
+    position: step.position, order: step.order, arm: run.arm, seed: run.seed, model: step.driver === CODEX_DRIVER ? ctx.codexModel : claudeModelOf(ctx.design, run.arm, ctx.model), claudeVersion: ctx.claudeVersion, ...ctx.hippoBuild,
     startedAt: new Date().toISOString(), baseCommit: null, kind: role.kind, familyId: role.familyId, lessonSource: role.lessonSource,
     applyIndex: role.applyIndex, afterReversal: role.afterReversal, tasksSinceTeach: role.tasksSinceTeach,
   };
@@ -78,33 +79,79 @@ function ancestorFiles(ctx, run, name) {
 
 const ancestorHits = (ctx, run, t) => ancestorFiles(ctx, run, `${t.id}.ancestor.txt`).length > 0;
 
+/** The task venv's own interpreter by full path: a bare `python` searches the work tree first, and -P keeps the work tree off sys.path, so a repo file cannot stand in for the venv. */
+const venvPython = (venv) => `"${path.join(venv, 'Scripts', 'python.exe')}" -P`;
+
+/** The task venv's installed packages, lowercased and sorted, comma-joined; empty when pip cannot list them (logged). */
+function pipList(ctx, run, t, venv) {
+  const r = sh(`${venvPython(venv)} -m pip list --format=freeze --disable-pip-version-check`, run.dirs.work, childEnv(run.env));
+  if (r.status !== 0) ctx.log(`${cellName(run, t)}: pip list failed in the task venv (exit ${r.status}): ${r.stderr.slice(-300)}`);
+  return r.status === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).map((l) => l.split(/==| @ /)[0].trim().toLowerCase()).sort().join(',') : '';
+}
+
+/** `<task>.venv.txt`, one `key=value` line each: the venv's prefix, its packages after setup, the setup time, and whether each name in the task's venvImports imports. */
+function writeVenvFile(ctx, run, t, setupMs, venv) {
+  const env = childEnv(run.env);
+  const python = venvPython(venv);
+  const prefix = sh(`${python} -c "import sys; print(sys.prefix)"`, run.dirs.work, env).stdout.trim();
+  const imports = (t.venvImports ?? []).map((name) => `import_${name}=${sh(`${python} -c "import ${name}"`, run.dirs.work, env).status === 0 ? 'ok' : 'fail'}`);
+  const lines = [`prefix=${prefix}`, `packages=${pipList(ctx, run, t, venv)}`, `setup_ms=${setupMs}`, ...imports];
+  writeFileAtomic(path.join(run.rawDir, `${t.id}.venv.txt`), `${lines.join('\n')}\n`);
+}
+
 /** Every runner write before the session, then CHECK_PRE_COMMIT over all of it and the surface snapshot; `failed` when setup failed. */
 function stageTask(ctx, run, step) {
   const { t } = step;
   const work = run.dirs.work;
-  const prepare = () => ({ commit: checkoutBase(run.cached, work, run.s.id, t, run.arm), setup: t.setup ? sh(t.setup, work, childEnv(run.env)) : null });
+  const venv = ctx.venv ? venvPaths(run.dirs, step.position).venv : null;
+  const once = () => {
+    const started = performance.now();
+    // The launch PATH's python makes the venv, so a task's own PATH never picks the interpreter; a venv that cannot be made fails the setup.
+    const made = venv ? createVenv(venv, childEnv(run.launchEnv), run.dirs.root) : null;
+    if (made && made.status !== 0) return { commit: null, setup: made, ms: 0 };
+    const commit = checkoutBase(run.cached, work, run.s.id, t, run.arm);
+    const setup = t.setup ? sh(t.setup, work, childEnv(run.env)) : null;
+    return { commit, setup, ms: Math.round(performance.now() - started) };
+  };
+  // A tool's own race can fail a setup that is fine (pnpm 12.3.4 on Windows, os error 183), so a failed one runs once more from a fresh checkout.
+  const prepare = () => {
+    let done = once();
+    if (done.setup && done.setup.status !== 0) {
+      writeLog(run, `${t.id}.setup-try1.txt`, `${done.setup.stdout}\n${done.setup.stderr}`);
+      done = once();
+    }
+    if (venv && (!done.setup || done.setup.status === 0)) writeVenvFile(ctx, run, t, done.ms, venv);
+    return done;
+  };
   const { commit, setup } = prepare();
-  if (setup && setup.status !== 0) return { commit, setup, failed: true };
+  if (setup && setup.status !== 0) {
+    if (ctx.expectPre?.order === step.order) throw new Error(`${cellName(run, t)}: setup failed on the resumed replay (exit ${setup.status}), though the stopped run passed it; no record is written`);
+    return { commit, setup, failed: true };
+  }
   // Setup's own writes are part of the baseline, so they are never counted as the agent's and never carried.
   const baseline = instructionSnapshot(work);
-  if (run.arm === 'A4' && run.taught.length) fs.appendFileSync(path.join(work, 'CLAUDE.md'), memoryText(run.taught));
+  if (ARM_TABLE[run.arm].taught === 'claude-md' && run.taught.length) fs.appendFileSync(path.join(work, 'CLAUDE.md'), memoryText(run.taught));
   // Init waits for the first step whose setup passed, so a skipped first task cannot leave A2/A5 without hippo.
   if (HIPPO_ARMS.has(run.arm) && !run.initDone) {
     hippoInit(run, ctx.fakeHome);
     // X2 only: hippo's Codex hooks and wrapper go onto the run's own launcher, once (E6 plan D7).
-    if (run.arm === 'X2') installHippoCodex(ctx, run);
+    if (CODEX_HIPPO_ARMS.has(run.arm)) installHippoCodex(ctx, run);
     run.initDone = true;
   }
   const carry = CARRY_ARMS.has(run.arm) ? applyInstructions(work, run.changes, baseline, path.join(ctx.outDir, 'tmp')) : NO_CARRY;
+  if (ctx.expectPre?.order === step.order) ctx.expectPre.check(ctx, run, step);
+  // Pre sits on the commit of the runner's writes, as on the stub before, so a checker's `pre..HEAD` is still the agent's commits alone.
+  const head = commitInstructions(work, baseline) ?? commit;
   const stage = { commit, prepare, baseline, carry, homesAtStart: run.sessionRan ? null : homeFiles(run.dirs), preSession: instructionSnapshot(work) };
   // A Codex session points filesOf at its rollouts once it ends.
   stage.adapter = step.driver.adapter;
   stage.filesOf = (ids) => transcriptsOf(run, ids);
-  stage.pre = stateCommit(work, commit);
+  stage.pre = stateCommit(work, head);
   holdPre(work, stage.pre);
   stage.step = step;
   stage.restores = [];
   stage.snap = snapshotSurfaces(ctx, run, 'pre-session', step);
+  crashPoint(ctx, 'pre-session');
   // A retry restores every surface to this snapshot, so the delivery verdict holds for the rerun too.
   stage.delivery = deliveryHits(run, stage.snap, stage.preSession);
   stage.transcriptsBefore = new Set(listTranscripts(projectsOf(run)));
@@ -118,7 +165,7 @@ function resetTask(ctx, run, t, stage) {
   if (again && again.status !== 0) throw new Error(`${cellName(run, t)}: setup failed on the usage-limit rerun (exit ${again.status})`);
   stage.restores.push(restoreSurfaces(ctx, run, stage.snap, 'retry-restore', stage.step));
   restoreInstructions(work, stage.preSession);
-  stage.pre = stateCommit(work, stage.commit);
+  stage.pre = stateCommit(work, commitInstructions(work, stage.baseline) ?? stage.commit);
   holdPre(work, stage.pre);
   // The cut-off attempt's transcript stays (prereg 113), so it must never be taken for the rerun's.
   stage.transcriptsBefore = new Set(listTranscripts(projectsOf(run)));
@@ -198,7 +245,7 @@ async function lessonTurns(ctx, run, step, stage, sessionIds) {
     stage.restores.push(restoreSurfaces(ctx, run, preResume, 'resume-restore', step));
     return resumeAncestors();
   };
-  const resume = await resumeSession(ctx, run, t, sessionIds[0], teachMessage(lesson, form), afterReset).catch((err) => guarded(run, t, stage, () => { throw err; }));
+  const resume = await resumeSession(ctx, run, t, sessionIds[0], teachMessage(lesson, form), afterReset, step.position).catch((err) => guarded(run, t, stage, () => { throw err; }));
   if (!resume) return noResume;
   // The reset put the transcripts back, so no resume ran; only its retries and wait are kept.
   if (resume.stopped) return { ...noResume, resumeAncestorHits, cutOffResume: resume };
@@ -285,6 +332,27 @@ function resumeAwareVoid(ctx, run, step, stage, sessionIds, resume) {
   return { void: hits[0]?.reason ?? null, voidHits: hits };
 }
 
+/** The `hook_cancelled` attachments in the session's transcripts, counted per hook event; one that names no event counts under `unknown`. */
+function hookCancelsOf(stage, sessionIds) {
+  const counts = new Map();
+  // A forked resume repeats the history it forked from, so an entry already seen in one file is not counted again in another.
+  const seen = new Set();
+  for (const file of stage.filesOf(sessionIds)) {
+    for (const line of linesOf(fs.readFileSync(file, 'utf8'))) {
+      const entry = parseOrNull(line);
+      const a = entry?.attachment;
+      if (a?.type !== 'hook_cancelled') continue;
+      if (entry.uuid) {
+        if (seen.has(entry.uuid)) continue;
+        seen.add(entry.uuid);
+      }
+      const event = String(a.hookEvent || a.hookName || 'unknown');
+      counts.set(event, (counts.get(event) ?? 0) + 1);
+    }
+  }
+  return Object.fromEntries(counts);
+}
+
 /** The record for a cell whose session ran. */
 function sessionRecord(ctx, run, step, parts) {
   const { session, turns, sessionIds, acceptancePassed, wallMs, stage } = parts;
@@ -302,6 +370,9 @@ function sessionRecord(ctx, run, step, parts) {
     ...stage.carry, homesAtStart: stage.homesAtStart, envKeys: Object.keys(run.env).sort(), passEnv: ctx.passEnv,
     surfaceRestored: stage.restores.every(Boolean), injectedRows: stage.injected,
   };
+  // Only a --venv run says whether its resume was cut off, and only round 4 counts the cancels its hooks lost.
+  if (ctx.venv) shared.venvResumed = ((resume ?? turns?.cutOffResume)?.limitRetries ?? 0) > 0;
+  if (ctx.design === DESIGNS.r4) shared.hookCancels = hookCancelsOf(stage, sessionIds);
   if (codex) Object.assign(shared, codexFields(ctx, run, session));
   const reason = invalidReason(session, turns, found, stage);
   if (reason) return invalidRecord(parts.base, reason, shared);
@@ -361,14 +432,15 @@ async function runTurns(ctx, run, step, stage, base) {
   // Before the end hooks and the hidden tests, so the final tree is the agent's alone.
   if (!stage.fault) stage.finalPost = guarded(run, t, stage, () => stateCommit(work, stage.pre));
   await settle(ctx, run, t.id, 'end');
-  if (step.driver === CODEX_DRIVER && run.arm === 'X2') session.wrapper = await wrapperWait(ctx, run, t.id, session.threadId, session.priorLog);
+  if (step.driver === CODEX_DRIVER && CODEX_HIPPO_ARMS.has(run.arm)) session.wrapper = await wrapperWait(ctx, run, t.id, session.threadId, session.priorLog);
   snapshotSurfaces(ctx, run, 'end', step);
+  crashPoint(ctx, 'end');
   if (HIPPO_ARMS.has(run.arm)) stage.injected = hippoEnd(ctx, run, step, stage, sessionIds);
   guarded(run, t, stage, () => noteWorktrees(ctx, run, step));
   // Reading 8: A4 and X4 hold a lesson only once its teach resume delivered it; X4's block goes in before the delta, so it carries (plan D9).
   if (step.role.kind === 'teach' && turns?.delivered) {
     run.taught = withTaught(run.taught, turns.lesson);
-    if (run.arm === 'X4') base.x4Block = writeX4Block(work, run.taught);
+    if (ARM_TABLE[run.arm].taught === 'x4-block') base.x4Block = writeX4Block(work, run.taught);
   }
   if (CARRY_ARMS.has(run.arm)) run.changes = instructionDelta(stage.baseline, instructionSnapshot(work));
   writeHiddenTests(run.cached, work, t);
@@ -441,9 +513,9 @@ function hippoEnd(ctx, run, step, stage, sessionIds) {
 }
 
 /** Every step in order; a step's run is keyed by its dir name, arm and seed, and a screen step may preset what A4 was taught. */
-export async function runSteps(ctx, steps) {
-  const runs = new Map();
+export async function runSteps(ctx, steps, { runs = new Map(), from = 0 } = {}) {
   for (const [order, step] of steps.entries()) {
+    if (order < from) continue;
     // Every session is synchronous; yielding once a step keeps the host's event loop (signals, a test worker's RPC) alive.
     await new Promise((resolve) => setImmediate(resolve));
     const { seed, arm, sequence: s } = step;
@@ -452,12 +524,50 @@ export async function runSteps(ctx, steps) {
     if (!runs.has(key)) runs.set(key, { ...startRun(ctx, s, arm, seed, name), taught: step.taught ?? [] });
     await runTask(ctx, runs.get(key), { ...step, order, driver: driverOf(step.role) });
     ctx.progress.last = `step ${order}: ${name} ${step.taskId} ${arm} seed${seed}`;
+    dumpState(ctx, runs, order);
+    checkpointRun(ctx, runs.get(key), order);
+    crashPoint(ctx, 'after-step');
   }
   return ctx.records;
 }
 
+/** One step under --venv gets its own venv and env, and loses both however it ends; without --venv it is the step itself. */
+export async function runTask(ctx, run, step) {
+  if (!ctx.venv) return runCell(ctx, run, step);
+  run.env = taskEnv(run.launchEnv, venvPaths(run.dirs, step.position).venv, ctx.venv);
+  try {
+    return await runCell(ctx, run, step);
+  } finally {
+    crashPoint(ctx, 'before-venv-cleanup');
+    endVenv(ctx, run, step);
+  }
+}
+
+/** The task venv's last package list, then both venv folders removed, and the run's env back to the launch env. */
+function endListed(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  if (/^packages_end=.*\n/m.test(text)) return true;
+  const whole = text.lastIndexOf('\n') + 1;
+  if (whole < text.length) fs.truncateSync(file, Buffer.byteLength(text.slice(0, whole)));
+  return false;
+}
+
+export function endVenv(ctx, run, step, { again = false } = {}) {
+  const { t } = step;
+  const { venv } = venvPaths(run.dirs, step.position);
+  const file = path.join(run.rawDir, `${t.id}.venv.txt`);
+  try {
+    // After the hidden test, so a package the test installed shows here and not in `packages`.
+    if (fs.existsSync(file) && fs.existsSync(venv) && !(again && endListed(file))) fs.appendFileSync(file, `packages_end=${pipList(ctx, run, t, venv)}\n`);
+  } catch (err) {
+    ctx.log(`${cellName(run, t)}: could not write packages_end to ${file}: ${err.message}`);
+  }
+  removeVenv(venv, { errFile: path.join(run.rawDir, `${t.id}.venv-remove.txt`), log: ctx.log, removeTree: ctx.removeTree });
+  run.env = run.launchEnv;
+}
+
 /** One step: prepare the checkout, skip the session if the step is void before it starts, else run, check, resume and record it. */
-async function runTask(ctx, run, step) {
+async function runCell(ctx, run, step) {
   const { t } = step;
   const base = baseFields(ctx, run, step);
   const meta = { envKeys: Object.keys(run.env).sort(), passEnv: ctx.passEnv };
@@ -502,7 +612,9 @@ async function runTask(ctx, run, step) {
       stage.chainPre = chainAtStart(ctx, run, step, stage);
       stage.surfaceText = surfaceText({ root: run.dirs.root, surfaces: stage.snap.surfaces, stores: stage.stores });
     }
-    writeRecord(ctx, await runTurns(ctx, run, step, stage, base));
+    const record = await runTurns(ctx, run, step, stage, base);
+    crashPoint(ctx, 'before-record');
+    writeRecord(ctx, record);
   } catch (err) {
     failing = true;
     throw err;
