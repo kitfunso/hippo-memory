@@ -14,7 +14,7 @@ import { treeHash } from './pins.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
 const DEFAULT_ENTRY = 'scripts/token-eval/z0-analyze.mjs';
-const STAT_SOURCES = ['src/eval/eval-stats.ts', 'src/eval/repository-t.ts'];
+const STAT_SOURCES = ['src/domain/eval/eval-stats.ts', 'src/domain/eval/repository-t.ts'];
 export const SEALED = 'hypotheses sealed until unblinded';
 const ARM_WORD = new RegExp(`\\b(${ALL_ARMS.join('|')})\\b`, 'g');
 

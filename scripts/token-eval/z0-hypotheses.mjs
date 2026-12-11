@@ -238,18 +238,24 @@ function overlapCorrelation(s, opts, coding) {
   return Number.isNaN(e.estimate) ? NA : e;
 }
 
+const armBoot = (us, stat, opts) => (us.length === 0 ? NA : twoLevelBootstrap(blocks(us), stat, { ...opts, nullValue: 0 }));
+
+/** An arm's stale-follow rate: of its applies after a reversal, the share that still followed the replaced lesson. */
+export function staleFollowRate(s, arm, opts) {
+  const stale = s.filter((r) => r.arm === arm && r.afterReversal === true)
+    .flatMap((r) => r.lessons.filter((l) => l.staleFollow !== null).map((l) => ({ repo: r.repo, family: familyOf(r), stale: l.staleFollow ? 1 : 0 })));
+  return armBoot(stale, (us) => mean(us.map((u) => u.stale)), opts);
+}
+
 function perArm(s, arms, prices, opts) {
   return Object.fromEntries(arms.map((arm) => {
     const mine = s.filter((r) => r.arm === arm);
     const units = mine.map((r) => ({ repo: r.repo, family: familyOf(r), resolved: r.resolved ? 1 : 0, cost: costOf(r, prices, opts) }));
-    const stale = mine.filter((r) => r.afterReversal === true)
-      .flatMap((r) => r.lessons.filter((l) => l.staleFollow !== null).map((l) => ({ repo: r.repo, family: familyOf(r), stale: l.staleFollow ? 1 : 0 })));
-    const boot = (us, stat) => (us.length === 0 ? NA : twoLevelBootstrap(blocks(us), stat, { ...opts, nullValue: 0 }));
     return [arm, {
       tasks: mine.length,
-      resolveRate: boot(units, (us) => mean(us.map((u) => u.resolved))),
-      costPerResolved: units.some((u) => Number.isNaN(u.cost)) ? NA : boot(units, (us) => sum(us.map((u) => u.cost)) / sum(us.map((u) => u.resolved))),
-      staleFollow: boot(stale, (us) => mean(us.map((u) => u.stale))),
+      resolveRate: armBoot(units, (us) => mean(us.map((u) => u.resolved)), opts),
+      costPerResolved: units.some((u) => Number.isNaN(u.cost)) ? NA : armBoot(units, (us) => sum(us.map((u) => u.cost)) / sum(us.map((u) => u.resolved)), opts),
+      staleFollow: staleFollowRate(s, arm, opts),
     }];
   }));
 }
@@ -442,14 +448,16 @@ function ratioInterval(t) {
 }
 
 /** The O1 drift (prereg 71): the round 3 arm and the round 4 one on the tasks both ran, raw records (no grading or drop list) less the positions the off-pin files void.
- * A round 3 record takes its partner's position, so `pairTasks` pairs them. No shared task reports `shared: 0`. */
+ * A round 3 record takes its partner's position, so `pairTasks` pairs them. No shared task reports `shared: 0`. Both sides are priced at the arm's own model row. */
 export function driftR4(records, planCells, drift, prices, opts) {
   const { design } = opts;
-  const { arm, against } = design.drift;
+  const { arm } = design.drift;
+  // Round 5's S1 drifts against round 4's S1; the old side takes its round 3 twin's code, so `pairTasks` can tell the two apart.
+  const against = design.drift.against === arm ? ARM_TABLE[arm].twin : design.drift.against;
   const caps = [design.maxSeed, opts.maxSeed].filter((m) => m !== null && m !== undefined);
   const voids = (opts.voids ?? []).filter((v) => caps.every((m) => v.seed <= m));
   const mine = filteredInput(records, planCells, { design, maxSeed: opts.maxSeed, voids }, { dropAbandoned: true }).filtered.scored.filter((r) => r.arm === arm);
-  const theirs = filteredInput(drift.records, drift.planCells, { design: designByName(design.drift.design) }, { dropAbandoned: true }).filtered.scored.filter((r) => r.arm === against);
+  const theirs = filteredInput(drift.records, drift.planCells, { design: designByName(design.drift.design) }, { dropAbandoned: true }).filtered.scored.filter((r) => r.arm === design.drift.against).map((r) => ({ ...r, arm: against }));
   const position = new Map(mine.map((r) => [joinKey(r), r.position]));
   const joined = theirs.filter((r) => position.has(joinKey(r))).map((r) => ({ ...r, position: position.get(joinKey(r)) }));
   const keys = new Set(joined.map(joinKey));
@@ -458,7 +466,7 @@ export function driftR4(records, planCells, drift, prices, opts) {
   if (shared === 0) return { arm, shared };
   const resolve = fixedRepositoryT(partBValues(pool, [arm, against], RN), 0);
   const repeats = byCoding((c) => fixedRepositoryT(repeatMistakeUnits(pool, arm, against, c, firstApplyR).units, 0));
-  const cost = ratioInterval(costSolvedT(costCells(pool, [arm, against], prices, RN, { design, rowModel: OPUS_MODEL })));
+  const cost = ratioInterval(costSolvedT(costCells(pool, [arm, against], prices, RN, { design, rowModel: ARM_TABLE[arm].model })));
   return { arm, shared, resolve, repeats, cost, worse: resolve.high < 0 || CODINGS.some((c) => repeats[c].low > 0) };
 }
 

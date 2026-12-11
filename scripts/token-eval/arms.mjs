@@ -183,7 +183,7 @@ export const DESIGNS = deepFreeze({
     maxSeed: 3,
     wholePlanDesign: 'r4',
   },
-  // Its tests wait on the round 5 prereg; the seed rule is off, so S1 and S2 run their table's 3 seeds.
+  // Its tests are in z0-analyze-r5.mjs, since B1 pools four arms; the seed rule is off, so S1 and S2 run their table's 3 seeds.
   r5: {
     arms: [S1, S2, S3, S6, S7, S8, S9, O6, O7, O8, O9],
     noMemory: S6,
@@ -195,7 +195,7 @@ export const DESIGNS = deepFreeze({
     seedRule: [],
     g2: { claudeCode: { taught: S6, control: S1, needs: [S1, S2, S3] }, codex: null },
     screen: null,
-    drift: null,
+    drift: { arm: S1, against: S1, design: 'r4' },
     prices: 'model',
     dropFamilies: [],
     maxSeed: null,

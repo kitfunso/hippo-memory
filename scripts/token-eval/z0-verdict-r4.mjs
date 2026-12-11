@@ -18,7 +18,7 @@ export const T_NULLS = Object.freeze({
 // T1 is read at 0.05 alone; the closed test reads every other test at both thresholds.
 export const THRESHOLDS = Object.freeze({ T1: ['0.05'], T3: ['0.025', '0.05'], T2a: ['0.025', '0.05'], T2b: ['0.025', '0.05'], T2c: ['0.025', '0.05'] });
 
-const onSide = (estimate, nullValue, side) => {
+export const onSide = (estimate, nullValue, side) => {
   if (side !== 'below' && side !== 'above') throw new Error(`side ${side} is not below or above`);
   return side === 'below' ? estimate < nullValue : estimate > nullValue;
 };

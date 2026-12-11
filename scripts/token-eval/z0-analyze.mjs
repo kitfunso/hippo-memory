@@ -6,8 +6,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DESIGNS, designByName, designName, isRound4Design, pairOf } from './arms.mjs';
+import { DESIGNS, designByName, designName, isRound4Design, isRound5Design, pairOf } from './arms.mjs';
 import { linesOf, parseOrNull } from './free-cli.mjs';
+import { roundFive } from './z0-analyze-r5.mjs';
 import { batchKeysOf, checkAsOf, checkSeedRule, effortOf, expandReadSet, headlineR4, levelsOf, pinsEffort, scoreR4, seedWindows } from './z0-analyze-r4.mjs';
 import { SEALED, blindView, inputHashes, loadOrCreateKey, sha256, unblindRefusal } from './z0-blind.mjs';
 import { filteredInput, readVoids } from './z0-filters.mjs';
@@ -26,11 +27,12 @@ export const SEED = 1;
 export const ABANDONED = 'abandoned';
 export const NOT_ANALYSED = 'not analysed: the run is abandoned (prereg 114)';
 const USAGE = 'usage: z0-analyze.mjs --runs FILE [--runs FILE ...] --plan FILE [--plan FILE ...] --prices FILE [--grading FILE] [--drop-list FILE] [--off-pin FILE ...] [--merge-manifest FILE ...] [--key FILE] [--unblind] [--seed N --iterations N] [--out FILE]'
-  + ' [--design r3|r4]; round 4 only: [--read-set FILE] --levels FILE --levels FILE --seed-rule FILE --pins FILE --drift-runs FILE ... --drift-plan FILE ... [--ledger-runs DIR ...] (with --unblind)';
+  + ' [--design r3|r4|r5]; round 4 only: [--read-set FILE] --levels FILE --levels FILE --seed-rule FILE --pins FILE --drift-runs FILE ... --drift-plan FILE ... [--ledger-runs DIR ...] (with --unblind)'
+  + '; round 5: [--read-set FILE] --drift-runs FILE ... --drift-plan FILE ...';
 const SINGLE = new Map([['--prices', 'prices'], ['--grading', 'grading'], ['--drop-list', 'dropList'], ['--key', 'key'], ['--out', 'out'], ['--seed', 'seed'], ['--iterations', 'iterations'],
   ['--design', 'design'], ['--read-set', 'readSet'], ['--seed-rule', 'seedRule'], ['--pins', 'pins']]);
 const REPEATED = new Map([['--runs', 'runs'], ['--plan', 'plan'], ['--off-pin', 'offPin'], ['--merge-manifest', 'mergeManifest'], ['--levels', 'levels'], ['--drift-runs', 'driftRuns'], ['--drift-plan', 'driftPlan'], ['--ledger-runs', 'ledgerRuns']]);
-// The flags only a round 4 read takes, in the order a round 3 read is refused them.
+// The flags only a round 4 read takes, in the order a round 3 read is refused them; a round 5 read takes the last three of them too.
 const ROUND_4_ONLY = [['--read-set', 'readSet'], ['--levels', 'levels'], ['--seed-rule', 'seedRule'], ['--pins', 'pins'], ['--drift-runs', 'driftRuns'], ['--drift-plan', 'driftPlan'], ['--ledger-runs', 'ledgerRuns']];
 const LEVELS_STOP = 'each test keeps the lower of its two levels (prereg Level check); pass the pre-freeze and the batch 1 levels files';
 
@@ -87,7 +89,10 @@ function roundFour({ filtered, kept, planCells }, opts, stat) {
   };
 }
 
-const hypothesesOf = (read, opts, stat) => (isRound4Design(stat.design) ? roundFour(read, opts, stat) : computeHypotheses(read.filtered, opts.prices, stat));
+function hypothesesOf(read, opts, stat) {
+  if (isRound5Design(stat.design)) return roundFive(read, { ...opts, raw: rawOf(read.kept, opts.rawTwins) }, stat);
+  return isRound4Design(stat.design) ? roundFour(read, opts, stat) : computeHypotheses(read.filtered, opts.prices, stat);
+}
 
 /** Validation, filters and gates; the hypothesis and reported blocks only when unblinding is allowed and every gate passes.
  * An abandoned run is never analysed (114): no gates, no hypotheses, and its codes stay closed. */
@@ -107,7 +112,7 @@ export function analyzeZ0(records, opts) {
   return {
     status: gates.pass ? 'valid' : 'invalid', unchecked, filtered, unplanned, gates, refusal,
     hypotheses: open ? hypothesesOf({ filtered, kept, planCells }, opts, stat) : null,
-    reported: open ? computeReported(kept, filtered, opts.prices, stat) : null,
+    reported: open && !isRound5Design(design) ? computeReported(kept, filtered, opts.prices, stat) : null,
   };
 }
 
@@ -121,6 +126,18 @@ function checkRoundFour(args) {
   }
   if (args.unblind && args.ledgerRuns.length === 0) throw new Error('a round 4 read needs --ledger-runs');
   if (!args.unblind && args.ledgerRuns.length > 0) throw new Error('--ledger-runs needs --unblind; spend by arm opens the arm codes');
+}
+
+const ROUND_5_TAKES = ['readSet', 'driftRuns', 'driftPlan'];
+const given = (v) => (Array.isArray(v) ? v.length > 0 : v !== null);
+
+/** A round 5 read: no levels, seed rule or pins, since its seeds are fixed, and no ledger, since it prints no spend line. */
+function checkRoundFive(args) {
+  if (args.prices === null) throw new Error(USAGE);
+  if (args.readSet === null && (args.runs.length === 0 || args.plan.length === 0)) throw new Error('a round 5 read needs --runs and --plan, or --read-set');
+  const refused = ROUND_4_ONLY.find(([, key]) => !ROUND_5_TAKES.includes(key) && given(args[key]));
+  if (refused !== undefined) throw new Error(`${refused[0]} is round 4 only`);
+  for (const [flag, key] of [['--drift-runs', 'driftRuns'], ['--drift-plan', 'driftPlan']]) if (args[key].length === 0) throw new Error(`a round 5 read needs ${flag}`);
 }
 
 export function parseArgs(argv) {
@@ -147,9 +164,9 @@ export function parseArgs(argv) {
     args[k] = Number(args[k]);
     if (!Number.isInteger(args[k]) || args[k] < 1) throw new Error(`--${k} must be a positive integer`);
   }
-  if (args.design !== null && !['r3', 'r4'].includes(args.design)) throw new Error(`--design takes r3 or r4, got ${args.design}`);
-  if (args.design === 'r4') {
-    checkRoundFour(args);
+  if (args.design !== null && !['r3', 'r4', 'r5'].includes(args.design)) throw new Error(`--design takes r3, r4 or r5, got ${args.design}`);
+  if (args.design === 'r4' || args.design === 'r5') {
+    (args.design === 'r4' ? checkRoundFour : checkRoundFive)(args);
     return args;
   }
   const refused = ROUND_4_ONLY.find(([, key]) => (Array.isArray(args[key]) ? args[key].length > 0 : args[key] !== null));
@@ -500,6 +517,37 @@ function hypothesisLinesR4(h, rep, design) {
   ];
 }
 
+const shareText = (x) => `${x.arm} ${x.held} of ${x.n} (${Number.isFinite(x.share) ? pct(x.share) : 'n/a'})`;
+const levelText = (v) => `${f3(v.estimate)} [${f3(v.low)}, ${f3(v.high)}] at ${Number(v.level.toPrecision(3))} t(${Number.isFinite(v.df) ? Number(v.df.toFixed(1)) : 'n/a'}), ${v.units} units`;
+const primaryText = (name, t) => `${name} ${t.verdict}, adjusted p ${CODINGS.map((c) => f3(t.codings[c].adjustedP)).join('/')}: ${CODINGS.map((c) => `${c} ${levelText(t.codings[c])}`).join('; ')}`;
+const secondaryText = (e) => (isString(e) ? e : CODINGS.map((c) => `${c} ${f3(e[c].estimate)} [${f3(e[c].low)}, ${f3(e[c].high)}] (${e[c].units} units)`).join('; '));
+
+function r5DriftLines(d) {
+  if (d.shared === 0) return [`  ${d.arm} drift: no shared tasks`];
+  return [`  ${d.arm} drift, round 5's ${d.arm} minus round 4's on ${d.shared} shared tasks (raw records, no regrade, off-pin voids dropped): resolve ${est(d.resolve)}; first-apply repeats violation ${est(d.repeats.violation)}, excluded ${est(d.repeats.excluded)}; cost per solved task ${ratioText(d.cost)}; no verdict${noChange(d.cost)}`];
+}
+
+/** The round 5 block: its own gates, the three primaries with their sentences, the sensitivity read, the secondaries (each no verdict), the drift and the publish list. */
+function hypothesisLinesR5(h) {
+  const { gates: g, hookVoided: hv } = h;
+  const gateLine = (x) => `${x.name} gate ${x.pass ? 'pass' : 'FAIL'}: ${x.arms.map(shareText).join(', ')} of first applies (95% each)`;
+  const lines = [gateLine(g.store), gateLine(g.delivery), `hook voids: ${hv.positions} positions (${pct(hv.share)}), at most 5% (G4)`];
+  lines.push(`primary family: ${Object.keys(h.primaries).join(', ')} (Holm, 0.05 over 3; each interval at its Holm level)`);
+  for (const [name, t] of Object.entries(h.primaries)) {
+    lines.push(primaryText(name, t));
+    if (t.sentence !== null) lines.push(`  ${t.sentence}`);
+    if (t.verdict.startsWith(NO_VERDICT)) lines.push('  the estimate above has no verdict');
+  }
+  lines.push(`sensitivity, without the ${h.sensitivity.dropped} first applies that called a subagent or compacted, no verdict:`);
+  for (const [name, t] of Object.entries(h.sensitivity.primaries)) lines.push(`  ${primaryText(name, t)}`);
+  lines.push('secondary, no verdict:');
+  for (const [name, e] of Object.entries(h.secondaries)) lines.push(`  ${name}: ${secondaryText(e)}`);
+  lines.push(`  stale follows after a reversal: ${Object.entries(h.stale).map(([a, e]) => `${a} ${est(e)}`).join('; ')}`);
+  const linesOfArm = (x) => (isString(x) ? x : `mean ${f3(x.mean)}, largest ${x.max}, ${x.n} tasks`);
+  lines.push(`  CLAUDE.md lines at the start of set N tasks: ${Object.entries(h.claudeMdLines).map(([a, x]) => `${a} ${linesOfArm(x)}`).join('; ')}`);
+  return [...lines, ...r5DriftLines(h.drift), ...publishLines(h.publish)];
+}
+
 export function renderText(r, design = DESIGNS.r3) {
   const lines = [`Z0 analysis, ${r.mode}${r.ofRecord ? '' : ` (not of record: ${r.iterations} resamples, seed ${r.seed})`}`, `status: ${r.status}`];
   if (r.designNotRun.length > 0) lines.push(`design not fully run: ${r.designNotRun.join(', ')} not planned`);
@@ -525,6 +573,7 @@ export function renderText(r, design = DESIGNS.r3) {
   if (r.g5Drops) lines.push(`G5 round 2 drops: ${r.g5Drops.lessons} lessons and ${r.g5Drops.tasks} tasks left every arm and seed`);
   if (r.gates !== null) lines.push(r.invalid.length === 0 ? 'valid: every gate passes' : `invalid: ${r.invalid.join(', ')}`);
   if (isString(r.hypotheses)) lines.push(r.hypotheses);
+  else if (isRound5Design(design)) lines.push(...hypothesisLinesR5(r.hypotheses));
   else {
     const reported = reportedLines(r.reported, design);
     lines.push(...(isRound4Design(design) ? hypothesisLinesR4(r.hypotheses, r.reported, design) : hypothesisLines(r.hypotheses)), ...reported);
