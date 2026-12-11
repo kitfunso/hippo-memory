@@ -204,8 +204,9 @@ async function hookTurnText(
   if (!isJsonString(cwd) || cwd.trim() === '') {
     throw new HttpError(400, 'the hook payload names no cwd');
   }
-  const { storeDir, globalRoot } = opts.promptHook;
-  const target = hookTarget(cwd, storeDir, globalRoot, headers.readOnly || sealedServer(opts));
+  const { storeDir, globalRoot, realPath } = opts.promptHook;
+  const sealed = headers.readOnly || sealedServer(opts);
+  const target = hookTarget(cwd, storeDir, globalRoot, sealed, realPath);
   if (target === null) return '';
   const scope: HookScope = { caller: ctx, opts, target, headers };
   const contextFor = hookContexts(scope);

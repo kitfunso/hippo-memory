@@ -30,3 +30,17 @@ export function realpathOfNearest(p: string): string {
   }
   return path.join(realpathOrResolve(at), ...missing);
 }
+
+export type RealPath = (p: string) => string;
+
+export function realPathsOnce(): RealPath {
+  const known = new Map<string, string>();
+  return (p) => {
+    const kept = known.get(p);
+    if (kept !== undefined) return kept;
+    const real = realpathOfNearest(p);
+    known.set(p, real);
+    known.set(real, real);
+    return real;
+  };
+}
