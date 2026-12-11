@@ -101,7 +101,7 @@ G1 to G5 carry over from round 4, with these changes:
 | Wording | `memoryText(taught)` is unchanged; `memoryText(taught, 'correction')` opens each line with "No: ". |
 | Plain memory | A unit test: `No: X, because Y. Please fix it.` becomes `- X, because Y` in the root `CLAUDE.md`. The checked diff (`stage.finalPost`) holds no `CLAUDE.md` line. |
 | Hook cells | A unit test: the hook prints `## Rules from the user` and one bullet per rule. G1 does not void a hook arm for the hook text, and still voids it for hippo's mark. |
-| Smoke | Item 3 of Order passes. |
+| Smoke | Item 3 of Order passes. Result, 11 Dec (`C:/z0-runs/r5/smoke-root/smoke/w2`, q256, seed 1, positions 0 to 6, 14 sessions): no session void under G1, S8 included; at the first apply, S3's `CLAUDE.md` held the rule (`memoryHeld` true) and S8's request carried it (`ruleSent` true). Attempt 1 (`smoke/w1`) cut at 6 tasks and stopped before the first apply, so it tests neither gate. |
 | Size | Item 4 prints each primary's smallest detectable effect. If B1's is above 15 points, the founder gets the figure and the choice: run or drop B1 from the primaries. Result, 11 Dec (`docs/evals/z0-r5/size.stdout`, 2,000 sims, both codings, level 0.05/3): A2 17.5 points, A1 19.5, B1 10.0; at the upper-bound spreads 20.0, 24.0 and 13.0. B1 is under 15, so it stays a primary. The run used 53 families (q145-f2 in) and treats S6 to S9 as independent copies of round 4's S4. |
 | Budget | Item 5 passes. |
 | Freeze | One tag; the pins check passes. |
