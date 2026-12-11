@@ -1,3 +1,0 @@
-### Fixed
-
-- **A `No:` or `Yes, keep doing that:` correction now pins as a rule when its reason comes in a later sentence.** Before, the label and the "because" had to sit in one sentence, so "No: Run the tests with `pnpm test:unit`. CI runs it, because the old script skips the slow suite." stayed an unpinned note. Capture now reads the span from the label to the first sentence with a reason as one rule, with the label stripped. A span with no reason still pins nothing, so a one-off order such as "No: only change `fetchJson` in this file." stays a note. In the Z0 part 2 A/B test, on the 13 lessons this change targets, first-apply repeat mistakes fell from 54% to 11%.
