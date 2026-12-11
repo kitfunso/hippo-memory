@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { enableCompileCache } from 'node:module';
+
+enableCompileCache();
 // node:sqlite warns once per process, and an agent reads the lines on each hippo call.
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) =>

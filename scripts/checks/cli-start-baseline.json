@@ -890,6 +890,17 @@
       "dist/bundle/open-store.js",
       "dist/bundle/project-identity.js",
       "dist/bundle/rolldown-runtime.js"
+    ],
+    "builtins": [
+      "node:async_hooks",
+      "node:child_process",
+      "node:crypto",
+      "node:os",
+      "node:path",
+      "node:sqlite",
+      "node:timers/promises",
+      "node:url",
+      "node:worker_threads"
     ]
   }
 }
