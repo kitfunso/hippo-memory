@@ -70,9 +70,7 @@ export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promis
       envSessionId: undefined,
     }),
   );
-  return inSessionOrder(ctx, turn, session, () =>
-    recordedHookText(ctx, turn, session, recording),
-  );
+  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, recording));
 }
 
 async function recordedHookText(
