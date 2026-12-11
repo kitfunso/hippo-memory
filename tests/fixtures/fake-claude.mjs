@@ -406,6 +406,7 @@ function firstSession() {
     toolUse('Bash', { command: 'git status && cat lib.js' }),
     ...commands.map((command) => toolUse('Bash', { command })),
     ...(/\bSUBAGENT\b/.test(prompt) ? [] : probes()),
+    ...(prompt.includes('COMPACT_BOUNDARY') ? [{ type: 'system', subtype: 'compact_boundary', uuid: `c-${sessionId}` }] : []),
     ...(prompt.includes('S1_USAGE') ? [{ type: 'assistant', message: { id: 'm-s1', usage: { input_tokens: 0, output_tokens: 500 } } }] : []),
   ]);
   const delegated = [...prompt.matchAll(/^SUBAGENT_CMD (.+)$/gm)].map((m) => m[1]);

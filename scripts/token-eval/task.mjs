@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { sh } from './exec.mjs';
-import { ARM_TABLE, CAPTURE_ARMS, CARRY_ARMS, CODEX_HIPPO_ARMS, HIPPO_ARMS, childEnv, claudeModelOf, isRound4Design, taskEnv } from './arms.mjs';
+import { ARM_TABLE, CAPTURE_ARMS, CARRY_ARMS, CODEX_HIPPO_ARMS, HIPPO_ARMS, childEnv, claudeModelOf, isRound4Design, isRound5Design, taskEnv } from './arms.mjs';
 import { homeFiles, ancestorInstructionFiles, venvPaths, createVenv, removeVenv } from './homes.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { linesOf, parseOrNull } from './free-cli.mjs';
@@ -17,7 +17,7 @@ import { runCheck, stateCommit, holdPre, dropPre, agentGit, CheckerError, Worksp
 import { saveGrading, surfaceText } from './grading.mjs';
 import { teachMessage, withTaught, memoryText, followUpText, wordOverlap } from './lessons.mjs';
 import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected } from './surfaces.mjs';
-import { deliveryHits, sessionVoid, byPrecedence, foldPath, under } from './readcheck.mjs';
+import { deliveryHits, sessionVoid, sentIn, byPrecedence, foldPath, under } from './readcheck.mjs';
 import { SCHEMA, followedOf } from './z0-records.mjs';
 import { CODEX_DRIVER, driverOf, codexSession, codexPricing, codexVoid, codexFields, shownAtStartCodex, writeX4Block, sweepCell, wrapperWait } from './codex-task.mjs';
 import { installHippoCodex } from './codex-install.mjs';
@@ -336,25 +336,48 @@ function resumeAwareVoid(ctx, run, step, stage, sessionIds, resume) {
   return { void: hits[0]?.reason ?? null, voidHits: hits };
 }
 
-/** The `hook_cancelled` attachments in the session's transcripts, counted per hook event; one that names no event counts under `unknown`. */
-function hookCancelsOf(stage, sessionIds) {
-  const counts = new Map();
-  // A forked resume repeats the history it forked from, so an entry already seen in one file is not counted again in another.
+/** Each entry of the session's transcripts once: a forked resume repeats the history it forked from, so an entry already seen in one file is skipped in another. */
+function* sessionEntries(stage, sessionIds) {
   const seen = new Set();
   for (const file of stage.filesOf(sessionIds)) {
     for (const line of linesOf(fs.readFileSync(file, 'utf8'))) {
       const entry = parseOrNull(line);
-      const a = entry?.attachment;
-      if (a?.type !== 'hook_cancelled') continue;
+      if (!entry) continue;
       if (entry.uuid) {
         if (seen.has(entry.uuid)) continue;
         seen.add(entry.uuid);
       }
-      const event = String(a.hookEvent || a.hookName || 'unknown');
-      counts.set(event, (counts.get(event) ?? 0) + 1);
+      yield entry;
     }
   }
+}
+
+/** The `hook_cancelled` attachments in the session's transcripts, counted per hook event; one that names no event counts under `unknown`. */
+function hookCancelsOf(stage, sessionIds) {
+  const counts = new Map();
+  for (const entry of sessionEntries(stage, sessionIds)) {
+    const a = entry.attachment;
+    if (a?.type !== 'hook_cancelled') continue;
+    const event = String(a.hookEvent || a.hookName || 'unknown');
+    counts.set(event, (counts.get(event) ?? 0) + 1);
+  }
   return Object.fromEntries(counts);
+}
+
+/** Round 5's reads: CLAUDE.md's size at the start, the subagents and compactions its sensitivity read drops, and at an apply S3's stored rule or a taught arm's sent rule. */
+function roundFiveFields(ctx, run, step, stage, sessionIds) {
+  const row = ARM_TABLE[run.arm];
+  const text = (stage.preSession.get('CLAUDE.md')?.toString('utf8') ?? '').replace(/\r\n/g, '\n');
+  const fields = {
+    claudeMdLines: text ? text.replace(/\n$/, '').split('\n').length : 0,
+    subagentCalls: stage.filesOf(sessionIds).filter((f) => path.basename(path.dirname(f)) === 'subagents').length,
+    compactBoundaries: [...sessionEntries(stage, sessionIds)].filter((e) => e.type === 'system' && e.subtype === 'compact_boundary').length,
+  };
+  if (step.role.kind !== 'apply') return fields;
+  const { lesson } = ctx.lessons.get(step.role.lessonId);
+  if (row.refMemory === 'strip') fields.memoryHeld = text.includes(`- ${followUpText(teachMessage(lesson, 'correction'))}\n`);
+  if (row.taught) fields.ruleSent = sentIn(requestLogs(run, step.t.id, 'session'), memoryText([lesson], row.wording ?? 'clean').trim());
+  return fields;
 }
 
 /** The record for a cell whose session ran. */
@@ -377,6 +400,7 @@ function sessionRecord(ctx, run, step, parts) {
   // Only a --venv run says whether its resume was cut off, and only round 4 counts the cancels its hooks lost.
   if (ctx.venv) shared.venvResumed = ((resume ?? turns?.cutOffResume)?.limitRetries ?? 0) > 0;
   if (isRound4Design(ctx.design)) shared.hookCancels = hookCancelsOf(stage, sessionIds);
+  if (isRound5Design(ctx.design)) Object.assign(shared, roundFiveFields(ctx, run, step, stage, sessionIds));
   if (codex) Object.assign(shared, codexFields(ctx, run, session));
   const reason = invalidReason(session, turns, found, stage);
   if (reason) return invalidRecord(parts.base, reason, shared);

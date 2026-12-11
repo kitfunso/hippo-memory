@@ -312,6 +312,12 @@ function ownObjects(text) {
 const AUTO_MEMORY_TEXT = "(user's auto-memory, persists across conversations)";
 const HOOK_TEXT = 'hook additional context';
 
+/** Whether a request log sent `line`; a body is the raw JSON text, so the line can sit there escaped inside a string. */
+export function sentIn(logs, line) {
+  const escaped = JSON.stringify(line).slice(1, -1);
+  return logs.some((log) => requestBodies(log).some((body) => body.includes(line) || body.includes(escaped)));
+}
+
 /** Hits from the proxy's request logs, which hold what the model received (smoke report point 1). */
 function requestHits(ctx, run, logs, fileName) {
   const hits = [];

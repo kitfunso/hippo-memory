@@ -343,6 +343,7 @@ const PIP_CONSTRAINT = 'PIP_CONSTRAINT';
 const R4_ALLOWLIST = Object.freeze([...ENV_ALLOWLIST, PIP_CONSTRAINT]);
 /** The names a design's sessions may start from: a round 4 or later design adds the task env's pip pin, so round 3's list and G1 do not move. */
 export const isRound4Design = (design) => design.arms.some((a) => ARM_TABLE[a].round !== 'r3');
+export const isRound5Design = (design) => design.arms.some((a) => ARM_TABLE[a].round === 'r5');
 export const allowlistOf = (design) => (isRound4Design(design) ? R4_ALLOWLIST : ENV_ALLOWLIST);
 /** The names a round 4 task env sets itself, per task, from its venv and the pip pin; a launcher's copy of either never reaches a session. */
 export const TASK_KEYS = Object.freeze(['VIRTUAL_ENV', 'PIP_CONSTRAINT']);

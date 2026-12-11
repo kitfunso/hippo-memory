@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { ARM_TABLE, DESIGNS, checkTable } from '../../scripts/token-eval/arms.mjs';
 import { memoryText, followUpText, teachMessage } from '../../scripts/token-eval/lessons.mjs';
-import { sessionVoid } from '../../scripts/token-eval/readcheck.mjs';
+import { sessionVoid, sentIn } from '../../scripts/token-eval/readcheck.mjs';
 import { runDirs } from '../../scripts/token-eval/homes.mjs';
 import { runAll } from '../../scripts/token-eval/ab-run.mjs';
 import { HOOK_SHORT_TIMEOUT_SECONDS } from '../../src/surface/hooks-install/rules/install-plan.js';
@@ -51,6 +51,18 @@ describe('round 5 rows and texts', () => {
     expect(verdict('S8', 'x <!-- hippo:start --> y')).toBe('hippo-text');
     expect(verdict('S6', 'UserPromptSubmit hook additional context: ## Rules from the user')).toBe('hippo-text');
   });
+
+  it('finds a rule line in a request body only in its own wording, escaped or raw', () => {
+    const log = join(tmp('z0-r5-sent-'), 'a1.session1.requests.jsonl');
+    const quoted = { rule: 'Say "done"', reason: 'the checker reads it' };
+    const body = JSON.stringify({ messages: [{ role: 'user', content: `<system-reminder>${memoryText([RULE, quoted], 'correction')}</system-reminder>` }] });
+    writeFileSync(log, `${JSON.stringify({ body })}\n`);
+    const line = (r: typeof RULE, wording: string) => memoryText([r], wording).trim();
+    expect(sentIn([log], line(RULE, 'correction'))).toBe(true);
+    expect(sentIn([log], line(quoted, 'correction'))).toBe(true);
+    expect(sentIn([log], line(RULE, 'clean'))).toBe(false);
+    expect(sentIn([], line(RULE, 'correction'))).toBe(false);
+  });
 });
 
 describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', () => {
@@ -59,7 +71,7 @@ describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', (
   beforeAll(async () => {
     ({ out } = isolate('r5'));
     const r = makeRepo();
-    const s = oneLesson(r, { t1: 'LESSON_BAD' });
+    const s = oneLesson(r, { t1: 'LESSON_BAD', n2: 'look around only\nSUBAGENT_CMD echo delegated\nCOMPACT_BOUNDARY' });
     await runAll({ spec: s, arms: ['S3', 'S7', 'S8'], seeds: 1, outDir: out, model: null, claudeBin: CLAUDE, settleMs: 0, warmup: false, log: () => {}, design: DESIGNS.r5 });
   }, 600_000);
   afterAll(cleanup);
@@ -69,6 +81,20 @@ describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', (
     expect(parseZ0Records(readFileSync(join(out, 'runs.jsonl'), 'utf8')).warnings).toEqual([]);
     expect(recs).toHaveLength(15);
     for (const rec of recs) expect(rec).toMatchObject({ invalid: null, void: null, hookCancels: {} });
+  });
+
+  it('records the sensitivity counts on every cell, the stored rule and CLAUDE.md growth for S3, and the sent rule for the taught arms', () => {
+    const recs = readRecords(out) as (ReturnType<typeof readRecords>[number] & Record<string, unknown>)[];
+    for (const rec of recs) {
+      const n2 = rec.taskId === 'n2' ? 1 : 0;
+      expect(rec).toMatchObject({ subagentCalls: n2, compactBoundaries: n2 });
+      expect('memoryHeld' in rec).toBe(rec.arm === 'S3' && rec.taskId.startsWith('a'));
+      // The fake's one request is a bare "hi", so a taught arm records the field and reads false; the line test above holds the match.
+      expect(rec.ruleSent).toBe(rec.arm !== 'S3' && rec.taskId.startsWith('a') ? false : undefined);
+    }
+    const s3 = (id: string) => recs.find((x) => x.arm === 'S3' && x.taskId === id)!;
+    expect([s3('a1').memoryHeld, s3('a2').memoryHeld]).toEqual([true, true]);
+    expect(s3('n1').claudeMdLines).toBe((s3('t1').claudeMdLines as number) + 2);
   });
 
   it('S3 appends the trimmed follow-up after t1\'s graded commits, and n1 carries it in its pre, outside its diff', () => {
