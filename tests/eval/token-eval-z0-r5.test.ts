@@ -26,6 +26,7 @@ describe('the request-log proxy', () => {
     const upstream = http.createServer(() => {});
     upstream.on('connection', (s) => { held.add(s); s.on('close', () => held.delete(s)); });
     await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
+    // SAFETY: a TCP listen on 127.0.0.1 gives an AddressInfo, never a pipe name.
     const { port } = upstream.address() as AddressInfo;
     const proxy = await startLogProxy(join(mkdtempSync(join(tmpdir(), 'proxy-')), 'log.jsonl'), { upstream: `http://127.0.0.1:${port}` });
     http.request(`${proxy.url}/v1/messages`, { method: 'POST' }).on('error', () => {}).end('{}');
