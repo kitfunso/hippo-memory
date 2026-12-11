@@ -1,7 +1,23 @@
+import path from 'node:path';
 import { defineConfig } from 'rolldown';
-import { BUNDLE_INPUTS } from './scripts/lib/bundle-inputs.mjs';
+import { BUNDLE_INPUTS, HOOK_PATH } from './scripts/lib/bundle-inputs.mjs';
 
 const CHAIN_ONLY = /[/\\]db[/\\]migrations[/\\](v\d[^/\\]*|index)\.js$/;
+
+let hookModules;
+function staticClosure(ctx) {
+  const seen = new Set();
+  const stack = HOOK_PATH.map((file) => path.resolve(file));
+  while (stack.length > 0) {
+    const id = stack.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+  }
+  return seen;
+}
+
+const onHookPath = (id, ctx) => (hookModules ??= staticClosure(ctx)).has(path.resolve(id));
 
 export default defineConfig({
   input: BUNDLE_INPUTS,
@@ -11,7 +27,12 @@ export default defineConfig({
     dir: 'dist/bundle',
     format: 'esm',
     chunkFileNames: '[name].js',
-    codeSplitting: { groups: [{ name: 'core', test: (id) => !CHAIN_ONLY.test(id) }] },
+    codeSplitting: {
+      groups: [
+        { name: (id, ctx) => (!CHAIN_ONLY.test(id) && onHookPath(id, ctx) ? 'core' : null), priority: 2 },
+        { name: (id) => (CHAIN_ONLY.test(id) ? null : 'rest'), priority: 1 },
+      ],
+    },
     strictExecutionOrder: true,
   },
 });
