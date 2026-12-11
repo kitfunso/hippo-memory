@@ -1,11 +1,16 @@
 // Z0 round 5: the wording and reference-memory rows, the taught hook route, S3's follow-up memory and the prompt-hook void split.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { ARM_TABLE, DESIGNS, checkTable } from '../../scripts/token-eval/arms.mjs';
 import { memoryText, followUpText, teachMessage } from '../../scripts/token-eval/lessons.mjs';
 import { sessionVoid, sentIn } from '../../scripts/token-eval/readcheck.mjs';
+import { startLogProxy } from '../../scripts/token-eval/proxy.mjs';
 import { runDirs } from '../../scripts/token-eval/homes.mjs';
 import { cutAtLastFirstApply, cutLines, runAll } from '../../scripts/token-eval/ab-run.mjs';
 import { HOOK_SHORT_TIMEOUT_SECONDS } from '../../src/surface/hooks-install/rules/install-plan.js';
@@ -14,6 +19,22 @@ import { parseZ0Records } from '../../scripts/token-eval/z0-records.mjs';
 import { CLAUDE, cleanup, tmp, isolate, makeRepo, oneLesson, readPlan, readRecords, runRoot } from '../fixtures/z0-harness.js';
 
 const RULE = { rule: 'Write the lesson file', reason: 'the f1-l1 checker reads it' };
+
+describe('the request-log proxy', () => {
+  it('drops a forwarded request when the proxy closes, so a stuck upstream cannot hold the run open', async () => {
+    const held = new Set<Socket>();
+    const upstream = http.createServer(() => {});
+    upstream.on('connection', (s) => { held.add(s); s.on('close', () => held.delete(s)); });
+    await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
+    const { port } = upstream.address() as AddressInfo;
+    const proxy = await startLogProxy(join(mkdtempSync(join(tmpdir(), 'proxy-')), 'log.jsonl'), { upstream: `http://127.0.0.1:${port}` });
+    http.request(`${proxy.url}/v1/messages`, { method: 'POST' }).on('error', () => {}).end('{}');
+    await vi.waitFor(() => expect(held.size).toBe(1));
+    await proxy.close();
+    await vi.waitFor(() => expect(held.size).toBe(0));
+    upstream.close();
+  });
+});
 
 describe('round 5 rows and texts', () => {
   it('keeps the clean memory text byte for byte and opens each correction line with No:', () => {
