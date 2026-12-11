@@ -1,8 +1,8 @@
 # Z0 round 5: hippo against a plain CLAUDE.md memory, and the rule label and channel. Pre-registration (draft)
 
-Status: draft, 10 Dec 2026. Not frozen. No session runs before the freeze. The founder approved the plan defaults on 10 Dec ("go with your picks"); the outside review (`aipb-paper/plans/z0-r5-review.md`, outside the repo, 12 findings) changed four of them, recorded under Decisions.
+Status: draft, 10 Dec 2026. Not frozen. No session runs before the freeze. The founder approved the plan defaults on 10 Dec ("go with your picks"); the outside review (`aipb-paper/plans/z0-r5-review.md`, 12 findings) changed four of them, recorded under Decisions.
 Base: `2026-11-10-z0-round4-prereg.md` with all its amendments. Everything not changed below carries over.
-Plan: `aipb-paper/plans/z0-r5-plan.html` (outside the repo). Round 4 result: `2026-12-09-z0-round4-result.md`.
+Plan: `aipb-paper/plans/z0-r5-plan.html`. Round 4 result: `2026-12-09-z0-round4-result.md`.
 
 ## In short
 
@@ -39,7 +39,7 @@ All Sonnet arms run `SONNET_MODEL` at medium effort, as round 4.
 
 ## Tests
 
-Three primaries, Holm at 0.05 over the three. Each interval is printed at its own Holm level. A lower repeat rate is better.
+Three primaries, Holm at 0.05 over the three. Holm runs once for each coding, and a win needs both codings. A test whose gate fails stays in the Holm family with no verdict, which can only make the other tests harder to win. Each interval is printed at its own Holm level. A lower repeat rate is better.
 
 1. **A2, S2 against S3.** Cell value S2 minus S3. Primary. Sign: hippo lowers repeats.
 2. **A1, S3 against S1.** Cell value S3 minus S1. Primary. Sign: the plain memory lowers repeats.
@@ -56,8 +56,9 @@ Secondary, with intervals and no verdict:
 ## Result sentences
 
 - **A2.** Win: "hippo cut first-apply repeats by <d> points more than a plain memory that saved each correction." Interval holds 0: "no difference shown between hippo and the plain memory". Interval wholly above 0: "the plain memory had <d> fewer first-apply repeats than hippo". The doc says "hippo matches the plain memory" only when the high bound is below +0.15, the margin of round 4's T2 (c).
-- **A1.** Win: "saving each correction into `CLAUDE.md` cut repeats by <d> points against built-in memory".
-- **B1.** Win: "the 'No:' label raised first-apply repeats by <d> points with the rule text held fixed". Interval holds 0: "no label effect shown".
+- **A1.** Win: "saving each correction into `CLAUDE.md` cut repeats by <d> points against built-in memory". Interval holds 0: "no difference shown between the plain memory and built-in memory". Interval wholly above 0: "the plain memory had <d> more first-apply repeats than built-in memory".
+- **B1.** Win: "the 'No:' label raised first-apply repeats by <d> points with the rule text held fixed". Interval holds 0: "no label effect shown". Interval wholly below 0: "the 'No:' label lowered first-apply repeats by <d> points".
+- If Holm stops before a test whose interval clears 0 at the nominal level, the doc says "no verdict under Holm" and gives the estimate.
 - A test whose gate fails (next section) gets no verdict. The doc gives its estimate, marked as such.
 
 ## Gates
@@ -68,15 +69,16 @@ G1 to G5 carry over from round 4, with these changes:
 - **G2.** S6 against S1, in place of S4 against S0 (round 5 has no S0). It must win, as round 4's G2 did.
 - **Plain-memory store gate.** At each first apply in S3, the lesson's trimmed rule must be in the root `CLAUDE.md` at the start of that task. The share must be at least 95%. Below that, A1 and A2 get no verdict.
 - **Delivery gate.** In S6 to S9, the rule text must be in the request body at the first apply. The proxy log shows this. The share must be at least 95% in each arm. Below that, B1 gets no verdict.
-- **Hook timeouts.** `hookCancels` is recorded for round 5. A position where a prompt hook timed out is dropped in every arm, as round 4 Amendment B. Hook voids must stay under 5% of positions.
-- **Request bodies.** For one session per channel, the result appendix prints the rendered request body from the proxy log.
+- **Hook timeouts.** `hookCancels` is recorded for round 5. A position where a prompt hook timed out is dropped in every arm, as round 4 Amendment B. Hook voids must be at most 5% of positions.
+- **Request bodies.** For one session per channel, the result appendix prints the rendered request body from the proxy log. The read step pulls these from the proxy log; no tool before the freeze builds them.
 - **Subagents and compaction.** Each cell records subagent calls and `compact_boundary` events. A sensitivity read leaves those cells out.
 
 ## Inputs
 
-- **Repositories and families.** Round 4's 29 repositories and 52 families, with round 4's drops, including the G5 round 2 list (3 lessons, 7 tasks).
-- **The cut.** Each (sequence, seed) stops after its last first apply. The dry run checks that every reversal lesson's first apply sits before the cut, so the stale-follow read keeps its data.
-- **The tree.** Branch `exp/r5`: the hippo release under test plus the round 5 harness. If 3.24.0 ships before the freeze, `exp/r5` moves onto it, and S2 runs that build. Freeze tag `z0-r5-freeze-1`.
+- **Repositories and families.** Round 4's 29 repositories and 52 families, with round 4's drops: the 4 `flippedLessons` and 7 `droppedTasks` in `docs/evals/z0-r4/grading.json`, which include the G5 round 2 list. The flipped lesson `q145-f2-l1` removes family q145-f2, so 53 families run and 52 are read.
+- **The cut.** Each (sequence, seed) stops after its last first apply, where a first apply is the first apply of each taught lesson, not of each family (`ab-run.mjs`, `cutAtLastFirstApply`). A family cut would drop all 30 reversal first applies. The dry run (`docs/evals/z0-r5/dry-run.stdout`) keeps all 30, so the stale-follow read keeps its data.
+- **Spend.** The approved figure is $5,000, as round 4 (founder, 13 Nov). The sessions use subscription tokens, so the figure is a measurement, not a cash stop. The projection is $1,981, or $2,476 with the 1.25 margin (`docs/evals/z0-r5/budget.stdout`). The width cap is 3. If spend runs short, Opus seed 2 goes first, then Opus seed 1.
+- **The tree.** Branch `exp/r5`: the hippo release under test plus the round 5 harness. hippo 3.23.1 (change 5 from part 2) ships 11 Dec. `exp/r5` moves onto it before the freeze, and S2 runs that build. Freeze tag `z0-r5-freeze-1`.
 - **Claude Code.** The pinned version and the pins file carry over. A new pin needs an amendment before the pilot.
 
 ## Order
@@ -100,7 +102,7 @@ G1 to G5 carry over from round 4, with these changes:
 | Plain memory | A unit test: `No: X, because Y. Please fix it.` becomes `- X, because Y` in the root `CLAUDE.md`. The checked diff (`stage.finalPost`) holds no `CLAUDE.md` line. |
 | Hook cells | A unit test: the hook prints `## Rules from the user` and one bullet per rule. G1 does not void a hook arm for the hook text, and still voids it for hippo's mark. |
 | Smoke | Item 3 of Order passes. |
-| Size | Item 4 prints each primary's smallest detectable effect. If B1's is above 15 points, the founder gets the figure and the choice: run or drop B1 from the primaries. |
+| Size | Item 4 prints each primary's smallest detectable effect. If B1's is above 15 points, the founder gets the figure and the choice: run or drop B1 from the primaries. Result, 11 Dec (`docs/evals/z0-r5/size.stdout`, 2,000 sims, both codings, level 0.05/3): A2 17.5 points, A1 19.5, B1 10.0; at the upper-bound spreads 20.0, 24.0 and 13.0. B1 is under 15, so it stays a primary. The run used 53 families (q145-f2 in) and treats S6 to S9 as independent copies of round 4's S4. |
 | Budget | Item 5 passes. |
 | Freeze | One tag; the pins check passes. |
 
@@ -110,7 +112,7 @@ A1, A2 and B1 with their verdicts or "no verdict"; every secondary contrast; eac
 
 ## Limits, stated now
 
-- **The same families as round 4.** hippo 3.23's capture fixes came from round 4 failure reads, and any 3.24 fixes come from part 2. Both used these families. So S2 is tuned on the test families and S3 is not. The result makes no round 4 to round 5 improvement claim for hippo.
+- **The same families as round 4.** hippo 3.23's capture fixes came from round 4 failure reads, and the 3.23.1 fix came from part 2. Both used these families. So S2 is tuned on the test families and S3 is not. The result makes no round 4 to round 5 improvement claim for hippo.
 - **One plain memory.** S3 is one simple design. It stands for "save every correction", not for the best possible plain memory.
 - **One vendor.** Every arm runs a Claude model in Claude Code.
 - **Channel is a bundle.** The file and the hook differ in wrapper text, in reach to subagents and in survival through compaction.
