@@ -63,29 +63,33 @@ export interface ClaudeHookTurn {
 
 export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promise<string> {
   const session = hookContextSession(turn.stdinText, undefined);
-  const rec = await startDeliveryRecorder(ctx, {
-    stdinText: turn.stdinText,
-    runtime: 'claude-code',
-    envSessionId: undefined,
-  });
-  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, rec));
+  const recording = earlyRead(
+    startDeliveryRecorder(ctx, {
+      stdinText: turn.stdinText,
+      runtime: 'claude-code',
+      envSessionId: undefined,
+    }),
+  );
+  return inSessionOrder(ctx, turn, session, () =>
+    recordedHookText(ctx, turn, session, recording),
+  );
 }
 
 async function recordedHookText(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-  rec: DeliveryRecorder | null,
+  recording: EarlyRead<DeliveryRecorder | null>,
 ): Promise<string> {
-  const text = await hookText(ctx, turn, session, rec);
-  await flushDeliveryRecorder(rec);
+  const text = await hookText(ctx, turn, session, recording);
+  await flushDeliveryRecorder(await recording.take());
   return text;
 }
 
 async function isHoldout(
   ctx: Context,
   session: ContextSession,
-  rec: DeliveryRecorder | null,
+  recording: EarlyRead<DeliveryRecorder | null>,
   reach: LedgerReach,
 ): Promise<boolean> {
   const write = session.payloadSessionId !== undefined;
@@ -94,7 +98,7 @@ async function isHoldout(
     ownTenantOnly: true,
   });
   if (arm !== 'holdout') return false;
-  rec?.disabled();
+  (await recording.take())?.disabled();
   return true;
 }
 
@@ -102,27 +106,29 @@ async function hookText(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-  rec: DeliveryRecorder | null,
+  recording: EarlyRead<DeliveryRecorder | null>,
 ): Promise<string> {
   const reach = ledgerReachOf(ctx);
-  if (await isHoldout(ctx, session, rec, reach)) return '';
+  if (await isHoldout(ctx, session, recording, reach)) return '';
   const now = ctx.infra.clock();
   const sharedTaskState: SharedTaskState = { ctx };
   const options = (prompt: string | undefined): ContextOptions => ({
     ...hookOptions(turn, session, now, prompt),
     sharedTaskState,
   });
-  const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
   const hookLastSent = earlyLastSent(ctx, turn, session);
   const stopRecall = new AbortController();
-  const pinsPromise = assembleContext(ctx, pinsOpts).catch(<E>(err: E) => {
+  const stopOnError = <E>(err: E): never => {
     stopRecall.abort(err);
     throw err;
-  });
-  const recallPromise = recallsOn(ctx, turn, session)
-    ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
+  };
+  const recallRead = recallsOn(ctx, turn, session)
+    ? earlyRead(recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal))
     : undefined;
-  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
+  const rec = await recording.take().catch(stopOnError);
+  const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
+  const pinsPromise = assembleContext(ctx, pinsOpts).catch(stopOnError);
+  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallRead?.take());
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
