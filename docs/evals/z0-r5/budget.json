@@ -11,42 +11,42 @@
         "cells": 58,
         "sequences": 29,
         "whole": 1.4507197379310333,
-        "cut": 1.0466483189655171,
+        "cut": 1.2531251396551712,
         "total": 84.14174479999993
       },
       "S1": {
         "cells": 261,
         "sequences": 29,
         "whole": 1.4481719114942502,
-        "cut": 1.0766219827586192,
+        "cut": 1.2439585383141765,
         "total": 377.9728688999993
       },
       "S2": {
         "cells": 261,
         "sequences": 29,
         "whole": 1.387721936398465,
-        "cut": 1.0505889551724112,
+        "cut": 1.2113056084291154,
         "total": 362.19542539999935
       },
       "S4": {
         "cells": 58,
         "sequences": 29,
         "whole": 1.2639614620689665,
-        "cut": 0.9503250103448267,
+        "cut": 1.1134771965517234,
         "total": 73.30976480000005
       },
       "S5": {
         "cells": 261,
         "sequences": 29,
         "whole": 1.4321918042145592,
-        "cut": 1.0719836084291174,
+        "cut": 1.2285945068965505,
         "total": 373.80206089999996
       },
       "O1": {
         "cells": 261,
         "sequences": 29,
         "whole": 4.102240392337175,
-        "cut": 3.2031566160919622,
+        "cut": 3.628836401532573,
         "total": 1070.6847424000027
       }
     },
@@ -55,35 +55,35 @@
         "cells": 85,
         "sequences": 29,
         "whole": 4.228711640000012,
-        "cut": 3.318544600000006,
+        "cut": 3.8445434823529467,
         "total": 359.440489400001
       },
       "A2": {
         "cells": 85,
         "sequences": 29,
         "whole": 4.226603350588244,
-        "cut": 3.283465534117648,
+        "cut": 3.823193475294121,
         "total": 359.26128480000074
       },
       "A4": {
         "cells": 57,
         "sequences": 29,
         "whole": 4.051258024561404,
-        "cut": 3.175210543859647,
+        "cut": 3.675345610526315,
         "total": 230.92170740000003
       },
       "A5": {
         "cells": 85,
         "sequences": 29,
         "whole": 4.087619004705879,
-        "cut": 3.197912767058825,
+        "cut": 3.69175744470588,
         "total": 347.44761539999973
       },
       "A0": {
         "cells": 57,
         "sequences": 29,
         "whole": 5.0671504526315765,
-        "cut": 3.753760122807022,
+        "cut": 4.49124369122807,
         "total": 288.82757579999986
       }
     }
@@ -97,77 +97,77 @@
       "S1": {
         "pricedAt": "S1",
         "seeds": 3,
-        "usd": 118.79777788430103
+        "usd": 137.2622076258123
       },
       "S2": {
         "pricedAt": "S2",
         "seeds": 3,
-        "usd": 115.92521362463589
+        "usd": 133.6591830044705
       },
       "S3": {
         "pricedAt": "S1",
         "seeds": 3,
-        "usd": 118.79777788430103
+        "usd": 137.2622076258123
       },
       "S6": {
         "pricedAt": "S4",
         "seeds": 3,
-        "usd": 104.86178185547269
+        "usd": 122.86449542507899
       },
       "S7": {
         "pricedAt": "S4",
         "seeds": 3,
-        "usd": 104.86178185547269
+        "usd": 122.86449542507899
       },
       "S8": {
         "pricedAt": "S4",
         "seeds": 3,
-        "usd": 104.86178185547269
+        "usd": 122.86449542507899
       },
       "S9": {
         "pricedAt": "S4",
         "seeds": 3,
-        "usd": 104.86178185547269
+        "usd": 122.86449542507899
       },
       "O6": {
         "pricedAt": "A4",
         "seeds": 2,
-        "usd": 233.57499225420625
+        "usd": 270.36595232097517
       },
       "O7": {
         "pricedAt": "A4",
         "seeds": 2,
-        "usd": 233.57499225420625
+        "usd": 270.36595232097517
       },
       "O8": {
         "pricedAt": "A4",
         "seeds": 2,
-        "usd": 233.57499225420625
+        "usd": 270.36595232097517
       },
       "O9": {
         "pricedAt": "A4",
         "seeds": 2,
-        "usd": 233.57499225420625
+        "usd": 270.36595232097517
       }
     },
     "groups": {
-      "Run A": 353.5207693932379,
-      "Sonnet B cells": 419.44712742189074,
-      "Opus cells": 934.299969016825
+      "Run A": 408.183598256095,
+      "Sonnet B cells": 491.45798170031594,
+      "Opus cells": 1081.4638092839007
     },
-    "total": 1707.2678658319537
+    "total": 1981.1053892403115
   },
   "lines": [
-    "round 5 spend projection: 29 sequences, each (sequence, seed) cut after its last first apply",
-    "cut spend a cell, round 4 records: S1 $1.077 (whole $1.448, 261 cells); S2 $1.051 (whole $1.388, 261 cells); S4 $0.950 (whole $1.264, 58 cells)",
-    "cut spend a cell, round 3 records (Opus): A4 $3.175 (whole $4.051, 57 cells)",
+    "round 5 spend projection: 29 sequences, each (sequence, seed) cut after its last first apply of a taught lesson, reversals included",
+    "cut spend a cell, round 4 records: S1 $1.244 (whole $1.448, 261 cells); S2 $1.211 (whole $1.388, 261 cells); S4 $1.113 (whole $1.264, 58 cells)",
+    "cut spend a cell, round 3 records (Opus): A4 $3.675 (whole $4.051, 57 cells)",
     "overhead: round 4's ledger grew $2970.52 over batch-1, batch-2, seeds against $2342.11 in its records, x1.268 (retries, warm-ups, swept sessions); 45 records had no costUsd",
-    "Run A (S1 at S1, S2 at S2, S3 at S1; 3 seeds): $353.53",
-    "Sonnet B cells (S6 at S4, S7 at S4, S8 at S4, S9 at S4; 3 seeds): $419.45",
-    "Opus cells (O6 at A4, O7 at A4, O8 at A4, O9 at A4; 2 seeds): $934.30",
-    "total: $1707.27; with the admit margin 1.25: $2134.09. The prereg names no round 5 approved figure, so the founder sets it",
+    "Run A (S1 at S1, S2 at S2, S3 at S1; 3 seeds): $408.19",
+    "Sonnet B cells (S6 at S4, S7 at S4, S8 at S4, S9 at S4; 3 seeds): $491.46",
+    "Opus cells (O6 at A4, O7 at A4, O8 at A4, O9 at A4; 2 seeds): $1081.47",
+    "total: $1981.11; with the admit margin 1.25: $2476.39. The prereg names no round 5 approved figure, so the founder sets it",
     "scale check: round 3 A1 $4.229 a cell against round 4 O1 $4.102, the same memory on Opus, so round 3's Opus dollars read on round 4's scale",
-    "launch-width cap: 3, round 4's default; about $79.97 in flight at that width, a unit being one sequence's Sonnet arms at 3 seeds. Round 4 ran 6 under Amendment G at 39% CPU; its two box stops (Amendment J) came at 407 MB free. Go past 3 only with free memory checked",
+    "launch-width cap: 3, round 4's default; about $93.07 in flight at that width, a unit being one sequence's Sonnet arms at 3 seeds. Round 4 ran 6 under Amendment G at 39% CPU; its two box stops (Amendment J) came at 407 MB free. Go past 3 only with free memory checked",
     "cut order if the figure is short: O6 to O9 seed 2, then O6 to O9 seed 1. Run A and the Sonnet B cells hold the three primaries and are not cut"
   ]
 }

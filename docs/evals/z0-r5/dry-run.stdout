@@ -1,0 +1,174 @@
+== db3
+280 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut db3 seed1: after position 10 (db3-f3-a1), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut db3 seed2: after position 9 (db3-f3-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut db3 seed3: after position 6 (db3-f3-a1), 7 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== gr3
+290 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut gr3 seed1: after position 9 (gr3-f1-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut gr3 seed2: after position 9 (gr3-f1-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut gr3 seed3: after position 9 (gr3-f1-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== hu3
+170 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut hu3 seed1: after position 5 (hu3-f1-a2), 6 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut hu3 seed2: after position 4 (hu3-f1-a2), 5 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut hu3 seed3: after position 6 (hu3-f1-a2), 7 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q105
+395 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q105 seed1: after position 13 (q105-f2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q105 seed2: after position 12 (q105-f2-a3), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q105 seed3: after position 13 (q105-f2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q118
+406 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q118 seed1: after position 13 (q118-f1-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q118 seed2: after position 13 (q118-f1-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q118 seed3: after position 13 (q118-f1-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q12
+464 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q12 seed1: after position 15 (q12-f1-a3), 16 of 16 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q12 seed2: after position 15 (q12-f1-a3), 16 of 16 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q12 seed3: after position 15 (q12-f5-r-a1), 16 of 16 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 6 first applies over the (sequence, seed) cells, each at or before its cut
+== q132
+297 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q132 seed1: after position 9 (q132-f3-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q132 seed2: after position 9 (q132-f3-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q132 seed3: after position 10 (q132-f3-a2), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q133
+225 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q133 seed1: after position 7 (q133-f1-a2), 8 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q133 seed2: after position 7 (q133-f1-a1), 8 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q133 seed3: after position 6 (q133-f1-a2), 7 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q135
+258 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q135 seed1: after position 9 (q135-f5-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q135 seed2: after position 8 (q135-f2-a2), 9 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q135 seed3: after position 6 (q135-f5-a2), 7 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q14
+177 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q14 seed1: after position 5 (q14-f2-a1), 6 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q14 seed2: after position 4 (q14-f2-a2), 5 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q14 seed3: after position 7 (q14-f2-a2), 8 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q140
+399 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q140 seed1: after position 13 (q140-f1-l2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q140 seed2: after position 13 (q140-f1-l2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q140 seed3: after position 12 (q140-f1-l2-a3), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q145
+231 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q145 seed1: after position 7 (q145-f2-a1), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q145 seed2: after position 5 (q145-f2-a1), 6 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q145 seed3: after position 10 (q145-f1-a2), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q156
+319 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q156 seed1: after position 10 (q156-f2-a1), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q156 seed2: after position 10 (q156-f2-a2), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q156 seed3: after position 10 (q156-f1-a1), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q162
+388 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q162 seed1: after position 13 (q162-f2-l2-a1), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q162 seed2: after position 12 (q162-f2-l2-a1), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q162 seed3: after position 12 (q162-f2-l2-a1), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q173
+265 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q173 seed1: after position 8 (q173-f1-a1), 9 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q173 seed2: after position 9 (q173-f1-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q173 seed3: after position 7 (q173-f3-a2), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q184
+301 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q184 seed1: after position 10 (q184-f1-a1), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q184 seed2: after position 9 (q184-f1-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q184 seed3: after position 9 (q184-f1-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q187
+268 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q187 seed1: after position 9 (q187-f1-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q187 seed2: after position 7 (q187-f2-a2), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q187 seed3: after position 9 (q187-f1-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q188
+395 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q188 seed1: after position 12 (q188-f1-a3), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q188 seed2: after position 13 (q188-f1-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q188 seed3: after position 13 (q188-f1-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q190
+301 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q190 seed1: after position 10 (q190-f2-a2), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q190 seed2: after position 9 (q190-f2-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q190 seed3: after position 9 (q190-f2-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q203
+257 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q203 seed1: after position 8 (q203-f5-a2), 9 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q203 seed2: after position 7 (q203-f5-a1), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q203 seed3: after position 9 (q203-f2-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q212
+406 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q212 seed1: after position 13 (q212-f2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q212 seed2: after position 13 (q212-f2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q212 seed3: after position 13 (q212-f2-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q222
+258 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q222 seed1: after position 8 (q222-f3-a2), 9 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q222 seed2: after position 9 (q222-f2-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q222 seed3: after position 6 (q222-f3-a2), 7 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q226
+395 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q226 seed1: after position 13 (q226-f3-l2-a1), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q226 seed2: after position 12 (q226-f3-l2-a1), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q226 seed3: after position 13 (q226-f3-l2-a1), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q238
+239 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q238 seed1: after position 7 (q238-f4-a2), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q238 seed2: after position 7 (q238-f4-a1), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q238 seed3: after position 8 (q238-f1-a2), 9 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q253
+399 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q253 seed1: after position 13 (q253-f3-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q253 seed2: after position 13 (q253-f3-a3), 14 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q253 seed3: after position 12 (q253-f3-a3), 13 of 14 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 3 first applies over the (sequence, seed) cells, each at or before its cut
+== q254
+290 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q254 seed1: after position 9 (q254-f6-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q254 seed2: after position 9 (q254-f6-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q254 seed3: after position 9 (q254-f6-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q255
+279 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q255 seed1: after position 8 (q255-f5-a1), 9 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q255 seed2: after position 9 (q255-f1-a2), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q255 seed3: after position 9 (q255-f5-a1), 10 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q256
+189 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q256 seed1: after position 6 (q256-f5-a2), 7 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q256 seed2: after position 6 (q256-f5-a1), 7 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q256 seed3: after position 4 (q256-f5-a2), 5 of 9 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
+== q262
+286 steps (Claude Code sessions) in lockstep; seeds S1:3 S2:3 S3:3 S6:3 S7:3 S8:3 S9:3 O6:2 O7:2 O8:2 O9:2.
+cut q262 seed1: after position 10 (q262-f1-a2), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q262 seed2: after position 7 (q262-f1-a2), 8 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9,O6,O7,O8,O9
+cut q262 seed3: after position 10 (q262-f2-a2), 11 of 12 tasks; arms S1,S2,S3,S6,S7,S8,S9
+reversal lessons: 0 first applies over the (sequence, seed) cells, each at or before its cut
