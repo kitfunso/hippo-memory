@@ -1,15 +1,12 @@
 diff --git a/src/surface/capture/extract.ts b/src/surface/capture/extract.ts
-index a0fc675ae..6709f70a2 100644
+index d8795b6b4..102b4f080 100644
 --- a/src/surface/capture/extract.ts
 +++ b/src/surface/capture/extract.ts
-@@ -509,10 +509,7 @@ function sentenceItem(
+@@ -528,7 +528,7 @@ function sentenceItem(
    const item =
      !followUp || (hit !== null && hit.category !== 'preference')
        ? hit
--      : (followUpItem(
--          sentence,
--          hit === null && !statesLabelledRule(sentence) ? CAPTURED_NOTE_TAG : 'rule',
--        ) ?? hit);
+-      : (followUpItem(sentence, hit === null ? CAPTURED_NOTE_TAG : 'rule') ?? hit);
 +      : (followUpItem(sentence, 'rule') ?? hit);
    // A person's rule word that does not outlast the task stays a note, which a matching prompt recalls.
    return (
