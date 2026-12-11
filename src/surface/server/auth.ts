@@ -410,7 +410,7 @@ export async function buildContextWithAuth(
   audience?: KeyAudience,
 ): Promise<Context> {
   const id = await checkAuth(req, opts, audience);
-  const ctx = contextFor(id, opts, requestClientKey(req));
+  const ctx = contextFor(id, opts, requestClientKey(req), audience);
   noteAccess(req, { role: ctx.actor.role });
   chargeCaller(req, id.tenantId, ctx.actor, opts);
   return ctx;
@@ -425,7 +425,12 @@ export async function recheckContextWithAuth(
   return contextFor(await checkAuth(req, opts), opts, requestClientKey(req));
 }
 
-function contextFor(id: BearerIdentity, opts: ContextOptions, clientKey: string): Context {
+function contextFor(
+  id: BearerIdentity,
+  opts: ContextOptions,
+  clientKey: string,
+  audience: KeyAudience = 'api',
+): Context {
   // A store other than hippo.db is a team's central server, so its folder's config.json must not
   // decide shared-ness.
   const team = !opts.onHippoDb;
@@ -440,15 +445,18 @@ function contextFor(id: BearerIdentity, opts: ContextOptions, clientKey: string)
   };
   // Per request, never cached at serve: the global store can be created while the server runs.
   const infra = opts.infra();
-  const reach = contextReach(opts.reachOf(team), opts.configAt, infra.embedderFor, ledger);
   const callers = opts.callers;
   const actor = bearerActor(id);
   const { store, signal, detached, projectWriteGate, projectWriteGateTimeoutMs } = opts;
+  const reach =
+    audience === 'prompt-hook'
+      ? undefined
+      : contextReach(opts.reachOf(team), opts.configAt, infra.embedderFor, ledger);
   return {
     tenantId: id.tenantId,
     actor,
     store,
-    reach,
+    ...(reach && { reach }),
     config,
     callers,
     clientKey,
