@@ -103,7 +103,8 @@ async function hookRow(scratch) {
     throw new Error('check-cli-start: the hook row printed nothing, so it never reached the render path');
   }
   const bundled = (url) => url.startsWith(BUNDLE_PREFIX);
-  return { bundle: namesOf(urls, bundled), dist: namesOf(urls, (url) => inDist(url) && !bundled(url)) };
+  const builtins = [...new Set(urls.filter((url) => url.startsWith('node:')))].sort();
+  return { bundle: namesOf(urls, bundled), dist: namesOf(urls, (url) => inDist(url) && !bundled(url)), builtins };
 }
 
 async function inPool(items, size, work) {
@@ -168,7 +169,7 @@ export function recordBaseline({ flags, verbs, hook }) {
     core,
     beyondCore: [...new Set(outside.flatMap(([, names]) => names))].sort(),
     verbs: inSortedOrder(Object.fromEntries(outside.map(([verb, names]) => [verb, names.length]))),
-    hook: { bundle: [...hook.bundle].sort() },
+    hook: { bundle: [...hook.bundle].sort(), builtins: [...hook.builtins].sort() },
   };
 }
 
@@ -184,7 +185,8 @@ export function parseBaseline(text) {
     Object.values(baseline.flags).every(Array.isArray) &&
     isRecord(baseline.verbs) &&
     Object.values(baseline.verbs).every(Number.isInteger) &&
-    Array.isArray(baseline.hook?.bundle);
+    Array.isArray(baseline.hook?.bundle) &&
+    Array.isArray(baseline.hook.builtins);
   if (!isBaseline) throw new Error(`${BASELINE_LABEL} is not a start-path baseline. ${WRITE_HINT}`);
   return baseline;
 }
@@ -220,12 +222,17 @@ export function measureStartPath({ flags, verbs, hook }, baseline) {
   const unloadedCore = baseline.core.filter((name) => !loadedAnywhere.has(name));
   const recordedBundle = new Set(baseline.hook.bundle);
   const added = hook.bundle.filter((name) => !recordedBundle.has(name));
+  const recordedBuiltins = new Set(baseline.hook.builtins);
+  const addedBuiltins = hook.builtins.filter((name) => !recordedBuiltins.has(name));
   const hookMeasure = {
     loaded: hook.bundle,
     recorded: recordedBundle.size,
     added,
     dist: hook.dist,
-    over: added.length > 0 || hook.dist.length > 0,
+    builtins: hook.builtins,
+    recordedBuiltins: recordedBuiltins.size,
+    addedBuiltins,
+    over: added.length > 0 || hook.dist.length > 0 || addedBuiltins.length > 0,
   };
   return { flags: flagRows, verbs: verbRows, fresh, unloadedCore, hook: hookMeasure };
 }
@@ -249,13 +256,19 @@ export function reportStartPath({ flags, verbs, fresh, unloadedCore, hook }) {
       lines.push(...listed(extra.filter((name) => !freshNames.has(name))));
     }
   }
-  lines.push(`${status(hook.over)} hippo hook loads ${hook.loaded.length} bundle files (recorded ${hook.recorded})`);
+  const bundleOver = hook.added.length > 0 || hook.dist.length > 0;
+  lines.push(`${status(bundleOver)} hippo hook loads ${hook.loaded.length} bundle files (recorded ${hook.recorded})`);
   lines.push(...listed(hook.added), ...listed(hook.dist.map((name) => `${name} (dist file outside the bundle)`)));
+  lines.push(
+    `${status(hook.addedBuiltins.length > 0)} hippo hook loads ${hook.builtins.length} node builtins (recorded ${hook.recordedBuiltins})`,
+  );
+  lines.push(...listed(hook.addedBuiltins));
   const failed = flags.some((row) => row.over) || verbs.some((row) => row.over) || hook.over || fresh.length > 0;
   const below = [
     ...flags.map((row) => [row.loaded.length, row.recorded]),
     ...verbs.map((row) => [row.extra.length, row.ceiling]),
     [hook.loaded.length, hook.recorded],
+    [hook.builtins.length, hook.recordedBuiltins],
   ];
   const belowCount = below.filter(([count, ceiling]) => count < ceiling).length;
   if (belowCount > 0 || unloadedCore.length > 0) {
@@ -286,7 +299,7 @@ function readBaseline() {
 
 function writeBaseline(baseline) {
   writeFileSync(BASELINE_FILE, serializeBaseline(baseline));
-  const counts = `${baseline.core.length} core modules, ${Object.keys(baseline.verbs).length} verbs, ${baseline.hook.bundle.length} hook bundle files`;
+  const counts = `${baseline.core.length} core modules, ${Object.keys(baseline.verbs).length} verbs, ${baseline.hook.bundle.length} hook bundle files, ${baseline.hook.builtins.length} hook builtins`;
   console.log(`check-cli-start: wrote ${counts} and ${Object.keys(baseline.flags).length} flags to ${BASELINE_LABEL}`);
   return baseline;
 }
