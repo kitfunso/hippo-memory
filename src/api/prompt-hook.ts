@@ -276,9 +276,11 @@ async function deliverBlocks(view: ContextView, blocks: HookBlocks): Promise<Del
   }
 
   const surface: TokenSurface = view.pinnedOnly ? 'hook' : 'context';
-  const sendStatic =
-    staticBlock.trim().length > 0 &&
-    !(await skipUnchangedStatic({ view, surface, staticBlock, recallBlock, staticCount }));
+  const skip =
+    staticBlock.trim().length > 0
+      ? await skipUnchangedStatic({ view, surface, staticBlock, recallBlock, staticCount })
+      : undefined;
+  const sendStatic = staticBlock.trim().length > 0 && skip === undefined;
 
   const finalStatic = sendStatic ? staticBlock : '';
   const additionalContext =
@@ -290,6 +292,11 @@ ${recallBlock}`
   const staticReused = !sendStatic && staticBlock.trim().length > 0;
   if (!additionalContext.trim()) {
     rec?.delivered({ state: 'reused', staticHash: blockHash(staticBlock), staticReused });
+    if (skip !== undefined) {
+      await bestEffortBooking(() =>
+        bookLedgerTurn({ uses: [skip], delivery: takeDelivery(rec) }, view.reach),
+      );
+    }
     return NOTHING_DELIVERED;
   }
 
@@ -305,6 +312,7 @@ ${recallBlock}`
     surface,
     { text: finalStatic, items: staticCount },
     { text: recallBlock, items: recallCount },
+    skip,
   );
   return { text: additionalContext, staticHash: finalStatic ? blockHash(finalStatic) : null };
 }
@@ -323,17 +331,17 @@ async function skipUnchangedStatic({
   staticBlock,
   recallBlock,
   staticCount,
-}: SkipUnchangedStaticOptions): Promise<boolean> {
+}: SkipUnchangedStaticOptions): Promise<TokenUse | undefined> {
   const { payloadSessionId, rec } = view;
-  if (!view.pinnedOnly || payloadSessionId === undefined) return false;
-  if (view.skipUnchanged === false) return false;
+  if (!view.pinnedOnly || payloadSessionId === undefined) return undefined;
+  if (view.skipUnchanged === false) return undefined;
   if (view.envelope === 'copilot-session-start' || view.envelope === 'vscode-session-start') {
-    return false;
+    return undefined;
   }
   const injectCfg = view.config.pinnedInject;
-  if (injectCfg.skipUnchanged === false) return false;
+  if (injectCfg.skipUnchanged === false) return undefined;
   const staticHash = blockHash(staticBlock);
-  if (view.printedHash !== undefined && view.printedHash !== staticHash) return false;
+  if (view.printedHash !== undefined && view.printedHash !== staticHash) return undefined;
   const early =
     view.hookLastSent !== undefined && surface === 'hook'
       ? await view.hookLastSent.take()
@@ -342,28 +350,17 @@ async function skipUnchangedStatic({
     early !== undefined
       ? early
       : await ledgerLastSent(view.tenantId, payloadSessionId, surface, view.reach);
-  if (!shouldSkipUnchanged(last ?? null, staticHash, injectCfg.refreshTurns)) return false;
+  if (!shouldSkipUnchanged(last ?? null, staticHash, injectCfg.refreshTurns)) return undefined;
   if (!recallBlock.trim()) rec?.delivered({ state: 'reused', staticHash, staticReused: true });
-  await bestEffortBooking(() =>
-    bookLedgerTurn(
-      {
-        uses: [
-          {
-            tenantId: view.tenantId,
-            sessionId: payloadSessionId,
-            surface,
-            event: 'skip',
-            items: staticCount,
-            tokens: estimateTokens(staticBlock),
-            hash: staticHash,
-          },
-        ],
-        delivery: recallBlock.trim() ? undefined : takeDelivery(rec),
-      },
-      view.reach,
-    ),
-  );
-  return true;
+  return {
+    tenantId: view.tenantId,
+    sessionId: payloadSessionId,
+    surface,
+    event: 'skip',
+    items: staticCount,
+    tokens: estimateTokens(staticBlock),
+    hash: staticHash,
+  };
 }
 
 interface InjectedBlock {
@@ -371,13 +368,14 @@ interface InjectedBlock {
   readonly items: number;
 }
 
-/** One connection for both rows; a failed row is logged and the other still lands, because a
+/** One connection for every row; a failed row is logged and the others still land, because a
  * ledger failure must not break the hook. */
 async function recordAdditionalContextRows(
   view: ContextView,
   surface: TokenSurface,
   staticPart: InjectedBlock,
   recallPart: InjectedBlock,
+  skip: TokenUse | undefined,
 ): Promise<void> {
   const row = (part: InjectedBlock, on: TokenSurface): TokenUse => ({
     tenantId: view.tenantId,
@@ -392,6 +390,7 @@ async function recordAdditionalContextRows(
     bookLedgerTurnPerRow(
       {
         uses: [
+          ...(skip ? [skip] : []),
           ...(staticPart.text ? [row(staticPart, surface)] : []),
           ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),
         ],
