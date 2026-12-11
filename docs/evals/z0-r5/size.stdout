@@ -1,0 +1,9 @@
+round 5 size: 29 repositories, 53 families, 3 seeds, 2000 sims, level 0.0167 (Holm-worst of 3), a win needs both codings
+smallest effect at 0.8 power on a 0.5 points grid, at round 4's point spreads, then at their one-sided 0.8 upper bounds
+A2 (round 4 stand-in S2 - S1): 17.5 points, power 0.819 +/- 0.009; at 17.0 points 0.790 +/- 0.009
+  at upper-bound spreads: 20.0 points, power 0.821 +/- 0.009; at 19.5 points 0.795 +/- 0.009
+A1 (round 4 stand-in S4 - S1): 19.5 points, power 0.806 +/- 0.009; at 19.0 points 0.776 +/- 0.009
+  at upper-bound spreads: 24.0 points, power 0.807 +/- 0.009; at 23.5 points 0.786 +/- 0.009
+B1 (round 4 stand-in S4): 10.0 points, power 0.821 +/- 0.009; at 9.5 points 0.776 +/- 0.009
+  at upper-bound spreads: 13.0 points, power 0.814 +/- 0.009; at 12.5 points 0.778 +/- 0.009
+B1 treats S6 to S9 as independent copies of S4: shared parts cancel in the real contrast (this figure is high there), while arms above S4's rate add spread (low there)

@@ -1,0 +1,11 @@
+round 5 spend projection: 29 sequences, each (sequence, seed) cut after its last first apply
+cut spend a cell, round 4 records: S1 $1.077 (whole $1.448, 261 cells); S2 $1.051 (whole $1.388, 261 cells); S4 $0.950 (whole $1.264, 58 cells)
+cut spend a cell, round 3 records (Opus): A4 $3.175 (whole $4.051, 57 cells)
+overhead: round 4's ledger grew $2970.52 over batch-1, batch-2, seeds against $2342.11 in its records, x1.268 (retries, warm-ups, swept sessions); 45 records had no costUsd
+Run A (S1 at S1, S2 at S2, S3 at S1; 3 seeds): $353.53
+Sonnet B cells (S6 at S4, S7 at S4, S8 at S4, S9 at S4; 3 seeds): $419.45
+Opus cells (O6 at A4, O7 at A4, O8 at A4, O9 at A4; 2 seeds): $934.30
+total: $1707.27; with the admit margin 1.25: $2134.09. The prereg names no round 5 approved figure, so the founder sets it
+scale check: round 3 A1 $4.229 a cell against round 4 O1 $4.102, the same memory on Opus, so round 3's Opus dollars read on round 4's scale
+launch-width cap: 3, round 4's default; about $79.97 in flight at that width, a unit being one sequence's Sonnet arms at 3 seeds. Round 4 ran 6 under Amendment G at 39% CPU; its two box stops (Amendment J) came at 407 MB free. Go past 3 only with free memory checked
+cut order if the figure is short: O6 to O9 seed 2, then O6 to O9 seed 1. Run A and the Sonnet B cells hold the three primaries and are not cut
