@@ -139,17 +139,18 @@ describe('the round 5 size run and budget', () => {
     }
   });
 
-  it('cuts each (sequence, seed) after its last first apply, scales by the ledger, and prices each round 5 arm at its stand-in', () => {
-    const rec = (arm: string, position: number, costUsd: number, applyIndex: number | null = null) => ({ arm, sequence: 'q1', seed: 1, position, costUsd, kind: applyIndex === null ? 'no-lesson' : 'apply', applyIndex });
-    const r4 = cutSpend(['S1', 'S2', 'S4', 'O1'].flatMap((a) => [rec(a, 0, 1), rec(a, 1, 2, 1), rec(a, 2, 4, 2), rec(a, 3, 8)]));
-    expect(r4.perArm.S1).toMatchObject({ cells: 1, cut: 3, whole: 15 });
-    const r3 = cutSpend([rec('A4', 0, 10, 1), rec('A4', 1, 5)]);
+  it('cuts each (sequence, seed) after its last lesson first apply, scales by the ledger, and prices each round 5 arm at its stand-in', () => {
+    const rec = (arm: string, position: number, costUsd: number, lessonId: string | null = null) => ({ arm, sequence: 'q1', seed: 1, position, costUsd, kind: lessonId === null ? 'no-lesson' : 'apply', lessons: lessonId === null ? [] : [{ lessonId }] });
+    // l1's second apply at 3 is past the cut; l2's first apply at 2 sets it.
+    const r4 = cutSpend(['S1', 'S2', 'S4', 'O1'].flatMap((a) => [rec(a, 0, 1), rec(a, 1, 2, 'l1'), rec(a, 2, 4, 'l2'), rec(a, 3, 8, 'l1'), rec(a, 4, 16)]));
+    expect(r4.perArm.S1).toMatchObject({ cells: 1, cut: 7, whole: 31 });
+    const r3 = cutSpend([rec('A4', 0, 10, 'l1'), rec('A4', 1, 5)]);
     const report = ['batch-1 attempt 1: projected $1.00, ledger grew $2.50', 'batch-2 attempt 1: projected $1.00, ledger grew $3.00', 'seeds attempt 1: projected $1.00, ledger grew $4.50'];
     expect(ledgerGrowth(report.join('\n'))).toBe(10);
     expect(() => ledgerGrowth('batch-1 attempt 1: projected $1.00, ledger grew $2.50')).toThrow(/batch-2, seeds/);
     const { arms, groups } = projectR5({ r4, r3, overhead: 2, sequences: 29 });
-    expect(arms.S3).toMatchObject({ pricedAt: 'S1', seeds: 3, usd: 3 * 29 * 3 * 2 });
+    expect(arms.S3).toMatchObject({ pricedAt: 'S1', seeds: 3, usd: 7 * 29 * 3 * 2 });
     expect(arms.O6).toMatchObject({ pricedAt: 'A4', seeds: 2, usd: 10 * 29 * 2 * 2 });
-    expect(groups['Sonnet B cells']).toBe(4 * 3 * 29 * 3 * 2);
+    expect(groups['Sonnet B cells']).toBe(4 * 7 * 29 * 3 * 2);
   });
 });

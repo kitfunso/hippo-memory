@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARMS, ARM_SEEDS, ARM_TABLE, CODEX_HIPPO_ARMS, DESIGNS, EFFORTS, TOKEN_KEY, armSet, joinCodes } from './arms.mjs';
+import { ARMS, ARM_SEEDS, ARM_TABLE, CODEX_HIPPO_ARMS, DESIGNS, EFFORTS, TOKEN_KEY, armSet, isRound5Design, joinCodes } from './arms.mjs';
 import { assertNoAncestorInstructions, checkHomes } from './homes.mjs';
 import { validateFamilies, drawOrder, taskRoles } from './lessons.mjs';
 import { openContext, cacheTaskRepos } from './runs.mjs';
@@ -106,6 +106,42 @@ export function planRuns(spec, arms, seedsFor = (arm) => ARM_SEEDS[arm], firstSe
 export const planFor = (spec, arms, seeds, waveTwo, onlySeed = null, maxPosition = Infinity) => (onlySeed ? planRuns(spec, arms, () => onlySeed, onlySeed, maxPosition)
   : (waveTwo ? planRuns(spec, arms, (arm) => waveTwo[arm], WAVE_2_FIRST_SEED, maxPosition) : planRuns(spec, arms, seedCap(seeds), 1, maxPosition)));
 
+const cellOf = (st) => `${st.sequence.id}|${st.seed}`;
+
+/** Round 5's cut (prereg Inputs): each (sequence, seed) stops after its last first apply of a taught lesson, reversal lessons included;
+ * one with no apply keeps every task. A reversal lesson's first apply missing from the cut plan throws, as the stale-follow read needs it. */
+export function cutAtLastFirstApply(steps) {
+  const firsts = new Map();
+  for (const st of steps) {
+    const key = `${cellOf(st)}|${st.role.lessonId}`;
+    if (st.role.kind === 'apply' && st.position < (firsts.get(key)?.position ?? Infinity)) firsts.set(key, st);
+  }
+  const cut = new Map();
+  for (const st of firsts.values()) cut.set(cellOf(st), Math.max(cut.get(cellOf(st)) ?? -1, st.position));
+  const kept = steps.filter((st) => st.position <= (cut.get(cellOf(st)) ?? Infinity));
+  const late = [...firsts.values()].filter((st) => st.role.afterReversal === true && !kept.includes(st));
+  if (late.length > 0) throw new Error(`the round 5 cut drops a reversal lesson's first apply, which the stale-follow read needs: ${late.map((st) => `${st.sequence.id} seed${st.seed} ${st.taskId}`).join(', ')}`);
+  return kept;
+}
+
+/** The plan a design runs: `planFor`'s, cut under round 5. */
+export const designPlan = (design, ...plan) => (isRound5Design(design) ? cutAtLastFirstApply(planFor(...plan)) : planFor(...plan));
+
+/** Round 5's dry-run lines: per (sequence, seed) the cut and the arms on that seed in `arms` order, then the reversal lessons' first applies it keeps. */
+export function cutLines(steps, arms) {
+  const cells = new Map();
+  for (const st of steps) {
+    const c = cells.get(cellOf(st)) ?? { st, arms: new Set() };
+    if (st.position > c.st.position) c.st = st;
+    cells.set(cellOf(st), { ...c, arms: c.arms.add(st.arm) });
+  }
+  const reversals = new Set(steps.filter((st) => st.role.afterReversal === true).map((st) => `${cellOf(st)}|${st.role.lessonId}`));
+  return [
+    ...[...cells.values()].map((c) => `cut ${c.st.sequence.id} seed${c.st.seed}: after position ${c.st.position} (${c.st.taskId}), ${c.st.position + 1} of ${c.st.sequence.tasks.length} tasks; arms ${arms.filter((a) => c.arms.has(a)).join(',')}`),
+    `reversal lessons: ${reversals.size} first applies over the (sequence, seed) cells, each at or before its cut`,
+  ];
+}
+
 const SEED_RULE_SCHEMAS = new Map([[DESIGNS.r3, 'z0-seed-rule/1'], [DESIGNS.r4, 'z0-seed-rule/2']]);
 
 function checkCount(file, arm, n) {
@@ -198,7 +234,7 @@ export async function runAll(opts) {
   const ctx = await openContext(opts);
   let records;
   try {
-    const steps = planFor(spec, arms, seeds, waveTwo, onlySeed, maxPosition);
+    const steps = designPlan(ctx.design, spec, arms, seeds, waveTwo, onlySeed, maxPosition);
     writePlan(outDir, steps);
     records = await runSteps(ctx, steps);
   } catch (err) {
@@ -411,6 +447,7 @@ function dryRun(args, steps) {
   writePlan(args.out, steps);
   for (const [i, r] of steps.entries()) console.log(`  ${i} seed${r.seed} pos${r.position} ${r.arm} ${r.sequence.id}/${r.taskId}`);
   for (const line of orderReport(steps)) console.log(line);
+  if (isRound5Design(args.design)) for (const line of cutLines(steps, args.arms)) console.log(line);
 }
 
 /** The fake agent's upstream: a stub on 127.0.0.1 that answers 200 and logs to <out>/stub.jsonl, so a fake run reaches no real API. */
@@ -477,7 +514,7 @@ async function main() {
     console.log('wave 2 has no sessions');
     return;
   }
-  const steps = args.screen ? planScreen(spec) : planFor(spec, arms, seeds, waveTwo, args.onlySeed, args.maxPosition);
+  const steps = args.screen ? planScreen(spec) : designPlan(args.design, spec, arms, seeds, waveTwo, args.onlySeed, args.maxPosition);
   const records = path.join(out, args.screen ? 'screen.jsonl' : 'runs.jsonl');
   // A run appends to its records file and both modes rewrite plan.json, so an earlier run's records would end up unplanned.
   const rewrite = args.screen ? '' : ' and rewrite plan.json';

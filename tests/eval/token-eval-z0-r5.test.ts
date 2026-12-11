@@ -7,11 +7,11 @@ import { ARM_TABLE, DESIGNS, checkTable } from '../../scripts/token-eval/arms.mj
 import { memoryText, followUpText, teachMessage } from '../../scripts/token-eval/lessons.mjs';
 import { sessionVoid, sentIn } from '../../scripts/token-eval/readcheck.mjs';
 import { runDirs } from '../../scripts/token-eval/homes.mjs';
-import { runAll } from '../../scripts/token-eval/ab-run.mjs';
+import { cutAtLastFirstApply, cutLines, runAll } from '../../scripts/token-eval/ab-run.mjs';
 import { HOOK_SHORT_TIMEOUT_SECONDS } from '../../src/surface/hooks-install/rules/install-plan.js';
 import { USER_RULES_HEADING } from '../../src/api/context/context-render.js';
 import { parseZ0Records } from '../../scripts/token-eval/z0-records.mjs';
-import { CLAUDE, cleanup, tmp, isolate, makeRepo, oneLesson, readRecords, runRoot } from '../fixtures/z0-harness.js';
+import { CLAUDE, cleanup, tmp, isolate, makeRepo, oneLesson, readPlan, readRecords, runRoot } from '../fixtures/z0-harness.js';
 
 const RULE = { rule: 'Write the lesson file', reason: 'the f1-l1 checker reads it' };
 
@@ -63,6 +63,17 @@ describe('round 5 rows and texts', () => {
     expect(sentIn([log], line(RULE, 'clean'))).toBe(false);
     expect(sentIn([], line(RULE, 'correction'))).toBe(false);
   });
+
+  it('cuts each (sequence, seed) after its last lesson first apply, keeping the reversal lesson first apply, and lists the cut in design order', () => {
+    const sequence = { id: 'q1', tasks: Array.from({ length: 6 }) };
+    const roles = [{ kind: 'teach', lessonId: 'l1' }, { kind: 'apply', lessonId: 'l1' }, { kind: 'teach', lessonId: 'l2' }, { kind: 'apply', lessonId: 'l2', afterReversal: true }, { kind: 'apply', lessonId: 'l2', afterReversal: true }, { kind: 'no-lesson', lessonId: null }];
+    const steps = [1, 2].flatMap((seed) => roles.flatMap((role, position) => ['S2', 'S1'].map((arm) => ({ seed, position, arm, sequence, taskId: `t${position}`, role }))));
+    const kept = cutAtLastFirstApply(steps);
+    expect(kept.map((s: { position: number }) => s.position)).toEqual(steps.filter((s) => s.position <= 3).map((s) => s.position));
+    expect(cutLines(kept, ['S1', 'S2'])).toEqual([
+      'cut q1 seed1: after position 3 (t3), 4 of 6 tasks; arms S1,S2', 'cut q1 seed2: after position 3 (t3), 4 of 6 tasks; arms S1,S2', 'reversal lessons: 2 first applies over the (sequence, seed) cells, each at or before its cut',
+    ]);
+  });
 });
 
 describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', () => {
@@ -76,10 +87,11 @@ describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', (
   }, 600_000);
   afterAll(cleanup);
 
-  it('writes valid records that count hook cancels', () => {
+  it('writes valid records that count hook cancels, and stops each arm after a1, the last first apply', () => {
     const recs = readRecords(out);
     expect(parseZ0Records(readFileSync(join(out, 'runs.jsonl'), 'utf8')).warnings).toEqual([]);
-    expect(recs).toHaveLength(15);
+    expect(readPlan(out).map((c) => c.taskId)).not.toContain('a2');
+    expect(recs).toHaveLength(12);
     for (const rec of recs) expect(rec).toMatchObject({ invalid: null, void: null, hookCancels: {} });
   });
 
@@ -93,7 +105,7 @@ describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', (
       expect(rec.ruleSent).toBe(rec.arm !== 'S3' && rec.taskId.startsWith('a') ? false : undefined);
     }
     const s3 = (id: string) => recs.find((x) => x.arm === 'S3' && x.taskId === id)!;
-    expect([s3('a1').memoryHeld, s3('a2').memoryHeld]).toEqual([true, true]);
+    expect(s3('a1').memoryHeld).toBe(true);
     expect(s3('n1').claudeMdLines).toBe((s3('t1').claudeMdLines ?? 0) + 2);
   });
 

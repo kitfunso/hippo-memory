@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Z0 round 5 budget (docs/evals/2026-12-10-z0-round5-prereg.md, Order item 5): the spend projection from round 4's recorded spend per arm,
- * cut at each (sequence, seed)'s last first apply, with a launch-width cap and the cut order. */
+ * cut at each (sequence, seed)'s last first apply of a taught lesson (the runner's cut), with a launch-width cap and the cut order. */
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -28,11 +28,20 @@ export function runsFiles(file) {
   });
 }
 
-/** Per arm, the mean recorded spend of a (sequence, seed) up to its last first apply, and over the whole cell; the cut position is shared by every arm, as the order is. */
+/** Per arm, the mean recorded spend of a (sequence, seed) up to the first apply of its last-applied lesson, as `cutAtLastFirstApply` cuts, and over the whole cell.
+ * The cut position is shared by every arm, as the order is. */
 export function cutSpend(records) {
-  const cut = new Map();
   const at = (r) => `${r.sequence}|${r.seed}`;
-  for (const r of records) if (r.kind === 'apply' && r.applyIndex === 1) cut.set(at(r), Math.max(cut.get(at(r)) ?? -1, r.position));
+  const firsts = new Map();
+  for (const r of records) {
+    if (r.kind !== 'apply') continue;
+    for (const { lessonId } of r.lessons) {
+      const key = `${at(r)}|${lessonId}`;
+      if (r.position < (firsts.get(key)?.position ?? Infinity)) firsts.set(key, { cell: at(r), position: r.position });
+    }
+  }
+  const cut = new Map();
+  for (const { cell, position } of firsts.values()) cut.set(cell, Math.max(cut.get(cell) ?? -1, position));
   const arms = new Map();
   let unpriced = 0;
   for (const r of records) {
@@ -88,7 +97,7 @@ export function budgetLines({ r4, r3, growth, overhead, sequences, projection })
   // A unit runs every arm of one sequence in turn, as in round 4; the Opus cells run last, so a Sonnet unit is the one in flight.
   const unit = (projection.groups['Run A'] + projection.groups['Sonnet B cells']) / sequences;
   return [
-    `round 5 spend projection: ${sequences} sequences, each (sequence, seed) cut after its last first apply`,
+    `round 5 spend projection: ${sequences} sequences, each (sequence, seed) cut after its last first apply of a taught lesson, reversals included`,
     `cut spend a cell, round 4 records: ${['S1', 'S2', 'S4'].map((a) => basis(a, r4.perArm[a])).join('; ')}`,
     `cut spend a cell, round 3 records (Opus): ${basis('A4', r3.perArm.A4)}`,
     `overhead: round 4's ledger grew $${money(growth)} over ${RUN_STEPS.join(', ')} against $${money(recorded)} in its records, x${overhead.toFixed(3)} (retries, warm-ups, swept sessions); ${r4.unpriced} records had no costUsd`,
