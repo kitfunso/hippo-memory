@@ -113,6 +113,7 @@ export interface InjectedRows { rows: number; importedRows: number; chars: numbe
 export type RunRecord = Z0Record & {
   voidHits?: VoidHit[]; resumeVoidHits?: VoidHit[]; resumeAncestorHits?: string[]; turnsSource?: string; leakHits?: LeakHit[]; leakFrom?: { arm: string; position: number; taskId: string };
   chain?: { capturedAny: boolean | null }; injectedRows?: InjectedRows;
+  subagentCalls?: number; compactBoundaries?: number; claudeMdLines?: number; memoryHeld?: boolean; ruleSent?: boolean;
 };
 export const readRecords = (out: string): RunRecord[] => jsonl<RunRecord>(join(out, 'runs.jsonl'));
 export const readPlan = (out: string): Z0PlanCell[] => JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8'));

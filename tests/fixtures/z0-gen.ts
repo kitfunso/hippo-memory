@@ -1,6 +1,7 @@
 /** Synthetic Z0 records plus the matching plan, with per-arm knobs, for the analyzer tests.
  * Draws are keyed on (arm, sequence, seed, position), so one arm's knob never moves another arm's draws. */
 import { seededRandom } from '../../dist/domain/eval/eval-stats.js';
+import { TWO_SEED_ARMS } from '../../scripts/token-eval/arms.mjs';
 
 type Check = 'pass' | 'fail' | 'na';
 type Kind = 'teach' | 'apply' | 'no-lesson';
@@ -53,7 +54,6 @@ export interface GenOptions {
 
 export const ARMS = ['A0', 'A1', 'A2', 'A4', 'A5', 'X1', 'X2', 'X3', 'X4'];
 export const PRICES = { 'claude-code': { inputPerMTok: 3, cacheWritePerMTok: 3.75, cacheReadPerMTok: 0.3, outputPerMTok: 15 } };
-const TWO_SEED = new Set(['A0', 'A4', 'X4']);
 const DEFAULT_FAIL = new Map([['A0', 0.6], ['A4', 0.05], ['X1', 0.6], ['X4', 0.05]]);
 const BASE: Usage = { inputTokens: 2_000, cacheWriteTokens: 8_000, cacheReadTokens: 100_000, outputTokens: 3_000 };
 
@@ -129,14 +129,14 @@ export function generate(opts: GenOptions = {}): Generated {
   for (let i = 1; i <= (opts.repos ?? 6); i++) {
     const repo = `repo${i}`;
     const runs = [
-      { sequence: `rn-${repo}`, layout: slots(RN_LAYOUT, 'R', `rn-${repo}`), armSet: arms.filter((a) => a.startsWith('A')) },
+      { sequence: `rn-${repo}`, layout: slots(RN_LAYOUT, 'R', `rn-${repo}`), armSet: arms.filter((a) => !a.startsWith('X')) },
       { sequence: `x-${repo}`, layout: slots(RN_LAYOUT.filter(([c]) => c !== 'N'), 'X', `x-${repo}`), armSet: arms.filter((a) => a.startsWith('X')) },
     ];
     for (const { sequence, layout, armSet } of runs) {
       for (let seed = 1; seed <= 3; seed++) {
         for (const slot of layout) {
           armSet.forEach((arm, k) => {
-            if (seed === 3 && TWO_SEED.has(arm)) return;
+            if (seed === 3 && TWO_SEED_ARMS.has(arm)) return;
             const order = seed * 1_000_000 + slot.position * 1_000 + i * 10 + ((k + slot.position) % armSet.length);
             records.push(record(arm, repo, sequence, seed, slot, opts.knobs?.[arm] ?? {}, order));
           });

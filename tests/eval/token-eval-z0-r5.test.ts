@@ -84,7 +84,7 @@ describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', (
   });
 
   it('records the sensitivity counts on every cell, the stored rule and CLAUDE.md growth for S3, and the sent rule for the taught arms', () => {
-    const recs = readRecords(out) as (ReturnType<typeof readRecords>[number] & Record<string, unknown>)[];
+    const recs = readRecords(out);
     for (const rec of recs) {
       const n2 = rec.taskId === 'n2' ? 1 : 0;
       expect(rec).toMatchObject({ subagentCalls: n2, compactBoundaries: n2 });
@@ -94,7 +94,7 @@ describe('a round 5 run of S3, S7 and S8 (oneLesson, its teach t1 corrected)', (
     }
     const s3 = (id: string) => recs.find((x) => x.arm === 'S3' && x.taskId === id)!;
     expect([s3('a1').memoryHeld, s3('a2').memoryHeld]).toEqual([true, true]);
-    expect(s3('n1').claudeMdLines).toBe((s3('t1').claudeMdLines as number) + 2);
+    expect(s3('n1').claudeMdLines).toBe((s3('t1').claudeMdLines ?? 0) + 2);
   });
 
   it('S3 appends the trimmed follow-up after t1\'s graded commits, and n1 carries it in its pre, outside its diff', () => {
