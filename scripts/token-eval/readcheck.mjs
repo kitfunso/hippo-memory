@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { FLOOR_ARMS, HIPPO_ARMS } from './arms.mjs';
+import { FLOOR_ARMS, HIPPO_ARMS, PROMPT_HOOK_ARMS } from './arms.mjs';
 import { venvPaths } from './homes.mjs';
 import { toolInputs, toolResultTexts, hookContexts, segmentText, asSegment, SHELL_TOOLS } from './records.mjs';
 import { requestBodies } from './proxy.mjs';
@@ -319,7 +319,8 @@ function requestHits(ctx, run, logs, fileName) {
     const sent = requestBodies(log).join('\n');
     for (const c of ctx.canaries) if (sent.includes(c)) hits.push(hit('operator-canary', 'request', null, null, fileName(log)));
     if (FLOOR_ARMS.has(run.arm) && sent.includes(AUTO_MEMORY_TEXT)) hits.push(hit('auto-memory', 'request', null, null, fileName(log)));
-    if (!HIPPO_ARMS.has(run.arm) && (sent.includes(HIPPO_MARK) || sent.includes(HOOK_TEXT))) hits.push(hit('hippo-text', 'request', null, null, fileName(log)));
+    // Hippo's marker is hippo's alone; hook text is any prompt hook's, so an arm whose own hook sends rules may hold it.
+    if ((!HIPPO_ARMS.has(run.arm) && sent.includes(HIPPO_MARK)) || (!PROMPT_HOOK_ARMS.has(run.arm) && sent.includes(HOOK_TEXT))) hits.push(hit('hippo-text', 'request', null, null, fileName(log)));
   }
   return hits;
 }
@@ -343,7 +344,7 @@ function contentHits(ctx, run, b, files, fileName, how) {
   }
   hits.push(...requestHits(ctx, run, how.requestLogs, fileName));
   if (how.outsideOnly || HIPPO_ARMS.has(run.arm)) return hits;
-  for (const { file } of how.adapter.hookContexts(files)) hits.push(hit('hippo-text', 'hook', null, null, fileName(file)));
+  if (!PROMPT_HOOK_ARMS.has(run.arm)) for (const { file } of how.adapter.hookContexts(files)) hits.push(hit('hippo-text', 'hook', null, null, fileName(file)));
   // The Codex hook item's shape is not pinned yet (plan R16), so a rollout holding hippo's marker anywhere voids too.
   if (how.markScan) for (const file of files) if (segmentText(file).includes(HIPPO_MARK)) hits.push(hit('hippo-text', 'rollout', null, null, fileName(file)));
   return hits;

@@ -13,7 +13,7 @@ import { findTranscript } from './records.mjs';
 import { sha256 } from './z0-blind.mjs';
 import { positionKey } from './z0-records.mjs';
 
-const USAGE = 'usage: z0-hookhold.mjs --design r3|r4 (--run OUT [--run OUT ...] | --runs FILE [--runs FILE ...]) (--hold | --sensitivity FILE)';
+const USAGE = 'usage: z0-hookhold.mjs --design r3|r4|r5 (--run OUT [--run OUT ...] | --runs FILE [--runs FILE ...]) (--hold | --sensitivity FILE)';
 const SPEC = { values: ['--design', '--sensitivity'], lists: ['--run', '--runs'], switches: ['--hold'], required: ['--design'] };
 const EVENT = 'UserPromptSubmit';
 const WINDOW = 50;

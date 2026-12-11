@@ -277,10 +277,19 @@ export function withTaught(taught, lesson) {
   return [...taught.filter((l) => l.id !== lesson.id && l.id !== lesson.supersedes), lesson];
 }
 
-/** The text A4 appends to the root CLAUDE.md: nothing before the first lesson. */
-export function memoryText(taught) {
+/** The text A4 appends to the root CLAUDE.md: nothing before the first lesson. The 'correction' wording opens each rule with the teach message's label. */
+export function memoryText(taught, wording = 'clean') {
   if (!taught.length) return '';
-  return `\n${taught.map((l) => `- ${l.rule}, because ${l.reason}.\n`).join('')}`;
+  const label = wording === 'correction' ? 'No: ' : '';
+  return `\n${taught.map((l) => `- ${label}${l.rule}, because ${l.reason}.\n`).join('')}`;
+}
+
+// hippo's statedText lead labels (src/surface/capture/extract.ts:363-376), copied since the harness reads no TypeScript source.
+const LEAD_LABEL = /^(?:decision|plan|rule|important|critical|remember|no|yes,? keep doing that|error|bug|gotcha|watch out|careful|warning|caveat|trap|don't forget|easy to miss):\s*/i;
+
+/** A follow-up message as S3 stores it: the rule text hippo's capture keeps, without the closing "Please fix it." */
+export function followUpText(message) {
+  return message.replace(/\s*Please fix it\.$/, '').replace(LEAD_LABEL, '').replace(/[.!?\s]+$/, '').trim();
 }
 
 const STOP = new Set(['the', 'and', 'for', 'are', 'but', 'its', 'you', 'all', 'any', 'can', 'has', 'had', 'her', 'was', 'one', 'our', 'out', 'use', 'with', 'that', 'this', 'from', 'they', 'have', 'into', 'only', 'when', 'then', 'than', 'them']);

@@ -9,7 +9,7 @@ import { isUsageLimit, lastJson, sessionFiles, findTranscript, listTranscripts }
 import { sleep } from './runs.mjs';
 import { agentGit } from './checks.mjs';
 import { instructionSnapshot, restoreInstructions } from './workspace.mjs';
-import { DESIGNS, TOKEN_KEY, claudeModelOf } from './arms.mjs';
+import { TOKEN_KEY, claudeModelOf, isRound4Design } from './arms.mjs';
 import { appendJsonLine, writeFileAtomic } from './atomic-write.mjs';
 import { execFileSync } from 'node:child_process';
 import { crashPoint } from './run-state.mjs';
@@ -97,7 +97,7 @@ export async function untilNotLimited(ctx, run, t, {
     const logFile = logKind ? requestLogFile(run, t.id, logKind, attempt) : null;
     const tokenEnv = ctx.token && env[TOKEN_KEY] ? { ...env, [TOKEN_KEY]: ctx.token } : env;
     const line = command();
-    if (logFile && ctx.design === DESIGNS.r4) appendJsonLine(path.join(run.rawDir, 'attempts.jsonl'), { taskId: t.id, kind: logKind, attempt, sessionId: attemptId(), logFile, sizesBefore });
+    if (logFile && isRound4Design(ctx.design)) appendJsonLine(path.join(run.rawDir, 'attempts.jsonl'), { taskId: t.id, kind: logKind, attempt, sessionId: attemptId(), logFile, sizesBefore });
     const cc = await withRequestLog(ctx, logFile, tokenEnv, (e) => spawnTree(line, run.dirs.work, e, ctx.sessionTimeoutMs, input));
     crashPoint(ctx, 'session');
     const result = lastJson(cc.stdout);
@@ -155,7 +155,7 @@ export async function resumeSession(ctx, run, t, sessionId, message, afterReset 
     const snap = workSnapshot(run, sessionId, dir);
     let cuts = 0;
     const reset = () => {
-      if (ctx.design === DESIGNS.r4) keepCutOff(ctx, run, { position, taskId: t.id, attempt: ++cuts, sessionId, sizesBefore: sizes, filesBefore: before.filesBefore });
+      if (isRound4Design(ctx.design)) keepCutOff(ctx, run, { position, taskId: t.id, attempt: ++cuts, sessionId, sizesBefore: sizes, filesBefore: before.filesBefore });
       restoreWork(run, snap, sessionId);
       return afterReset();
     };

@@ -109,7 +109,7 @@ export function harmSeeds(filtered, prices, opts) {
   return null;
 }
 
-/** A design that names a T1 is a round 4 design (`r4` or `r4-on-r3`); `isRealR4` (arms.mjs's `isRound4Design`) is true for the real `r4` alone.
+/** A design that names a T1 is a round 4 design (`r4` or `r4-on-r3`); `isRealR4` (arms.mjs's `isRound4Design`) is true for the real `r4` and for `r5`, which names no T1.
  * @param {any} design */
 export const namesT1 = (design) => hasPair(design, 'T1');
 

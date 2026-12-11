@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { REPO, git } from './exec.mjs';
-import { ARM_TABLE, DESIGNS, claudeModelOf } from './arms.mjs';
+import { ARM_TABLE, claudeModelOf, isRound4Design } from './arms.mjs';
 import { claudeVersionToken } from '../z7-sidechain-lib.mjs';
 
 /** sha256 over every file under dir: relative path, size and bytes, in path order. */
@@ -74,7 +74,7 @@ export function pinMismatches(pins, actual) {
 export function claudePinned(ctx) {
   const { hippoCommit, hippoDistHash } = ctx.hippoBuild;
   const claudeVersion = claudeVersionToken(ctx.claudeVersion);
-  if (ctx.design !== DESIGNS.r4) return { claudeVersion, model: ctx.model, hippoCommit, hippoDistHash };
+  if (!isRound4Design(ctx.design)) return { claudeVersion, model: ctx.model, hippoCommit, hippoDistHash };
   const models = Object.fromEntries(ctx.arms.map((arm) => [ARM_TABLE[arm].pinKey, claudeModelOf(ctx.design, arm, ctx.model)]));
   return { claudeVersion, effort: ctx.effort, hippoCommit, hippoDistHash, ...models };
 }

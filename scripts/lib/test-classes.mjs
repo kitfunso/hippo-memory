@@ -17,6 +17,7 @@ export const EVAL_TESTS = [
   'z0-regrade',
   'z0-regrade-resume',
   'z0-readcheck',
+  'z0-r5',
   'z0-chain',
   'z0-surfaces',
   'z0-timeout',

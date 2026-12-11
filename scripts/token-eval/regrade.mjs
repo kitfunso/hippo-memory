@@ -383,7 +383,7 @@ function envKeyCheck(records, entries, out, baseEnv, passEnv, venv) {
     const scratch = scratchPaths(out, g);
     const had = Object.fromEntries(rec.envKeys.map((k) => [k, '']));
     let now = armEnv(g.arm, scratch, baseEnv, { passEnv });
-    if (ARM_TABLE[g.arm].round === 'r4' && hasKey(had, 'VIRTUAL_ENV')) {
+    if (ARM_TABLE[g.arm].round !== 'r3' && hasKey(had, 'VIRTUAL_ENV')) {
       if (venv === null) throw new Error(`a round 4 record of ${g.runName}/${g.arm}/seed${g.seed} ran in a task venv; pass --poetry <dir> and --pip-constraint <file>`);
       venvGroups.add(groupKey(g));
       now = taskEnv(now, venvPaths(scratch, g.position).venv, venv);

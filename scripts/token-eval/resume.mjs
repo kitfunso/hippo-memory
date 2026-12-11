@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { ARM_TABLE, CARRY_ARMS, DESIGNS, HIPPO_ARMS, TOKEN_KEY, armSet, startupTools, taskEnv, writeHippoShim } from './arms.mjs';
+import { ARM_TABLE, CARRY_ARMS, HIPPO_ARMS, TOKEN_KEY, armSet, isRound4Design, startupTools, taskEnv, writeHippoShim } from './arms.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { REPO, sh } from './exec.mjs';
 import { ancestorInstructionFiles, checkHomes, runDirs, venvPaths } from './homes.mjs';
@@ -428,11 +428,14 @@ const planOf = (p, out) => ({
 
 function checkFlags(opts, check) {
   if (opts.captureDir && !fs.statSync(opts.captureDir, { throwIfNoEntry: false })?.isDirectory()) refuse(`--capture-dir ${opts.captureDir} is not a folder`, 'capture-dir');
-  if (opts.design !== DESIGNS.r4) refuse('--resume is for round 4 runs (--design r4)', 'design');
+  if (!isRound4Design(opts.design)) refuse('--resume is for round 4 and 5 runs (--design r4 or r5)', 'design');
   const xArms = opts.arms.filter((a) => armSet(a) === 'X');
   if (xArms.length) refuse(`--resume does not rebuild Codex runs (${xArms.join(', ')})`, 'codex-arms');
   const taughtArms = opts.arms.filter((a) => ARM_TABLE[a].taught !== null);
   if (taughtArms.length) refuse(`arms ${taughtArms.join(', ')} read their taught lessons, which the resume cannot rebuild exactly`, 'taught-arms');
+  // S3 writes its memory after the commit its bundle keeps as final, and no resume test covers rebuilding that carry yet.
+  const refArms = opts.arms.filter((a) => ARM_TABLE[a].refMemory !== null);
+  if (refArms.length) refuse(`arms ${refArms.join(', ')} append follow-ups after the final check, which the resume cannot rebuild exactly`, 'ref-memory-arms');
   if (process.env.CLAUDE_CONFIG_DIR) refuse('CLAUDE_CONFIG_DIR is set in this shell, so hippo\'s hook installer would write there while the resume builds the settings it expects', 'claude-config-dir');
   check('arms', { arms: opts.arms });
 }

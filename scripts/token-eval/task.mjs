@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { sh } from './exec.mjs';
-import { ARM_TABLE, CAPTURE_ARMS, CARRY_ARMS, CODEX_HIPPO_ARMS, DESIGNS, HIPPO_ARMS, childEnv, claudeModelOf, taskEnv } from './arms.mjs';
+import { ARM_TABLE, CAPTURE_ARMS, CARRY_ARMS, CODEX_HIPPO_ARMS, HIPPO_ARMS, childEnv, claudeModelOf, isRound4Design, taskEnv } from './arms.mjs';
 import { homeFiles, ancestorInstructionFiles, venvPaths, createVenv, removeVenv } from './homes.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { linesOf, parseOrNull } from './free-cli.mjs';
@@ -15,7 +15,7 @@ import { findLeaks, storedAt, shownAtStart, capturedBy, holds } from './leaks.mj
 import { runSession, resumeSession, requestLogs } from './turns.mjs';
 import { runCheck, stateCommit, holdPre, dropPre, agentGit, CheckerError, WorkspaceGitError, FIRST_REF, STALE_REF, FINAL_CHECK_REF } from './checks.mjs';
 import { saveGrading, surfaceText } from './grading.mjs';
-import { teachMessage, withTaught, memoryText, wordOverlap } from './lessons.mjs';
+import { teachMessage, withTaught, memoryText, followUpText, wordOverlap } from './lessons.mjs';
 import { cellName, snapshotSurfaces, restoreSurfaces, recordInjected } from './surfaces.mjs';
 import { deliveryHits, sessionVoid, byPrecedence, foldPath, under } from './readcheck.mjs';
 import { SCHEMA, followedOf } from './z0-records.mjs';
@@ -130,7 +130,10 @@ function stageTask(ctx, run, step) {
   }
   // Setup's own writes are part of the baseline, so they are never counted as the agent's and never carried.
   const baseline = instructionSnapshot(work);
-  if (ARM_TABLE[run.arm].taught === 'claude-md' && run.taught.length) fs.appendFileSync(path.join(work, 'CLAUDE.md'), memoryText(run.taught));
+  const row = ARM_TABLE[run.arm];
+  if (row.taught === 'claude-md' && run.taught.length) fs.appendFileSync(path.join(work, 'CLAUDE.md'), memoryText(run.taught, row.wording ?? 'clean'));
+  // The hook route sends the same text through its prompt hook, which reads this file on every prompt.
+  if (row.taught === 'hook') writeFileAtomic(run.seedFile, memoryText(run.taught, row.wording ?? 'clean'));
   // Init waits for the first step whose setup passed, so a skipped first task cannot leave A2/A5 without hippo.
   if (HIPPO_ARMS.has(run.arm) && !run.initDone) {
     hippoInit(run, ctx.fakeHome);
@@ -245,7 +248,8 @@ async function lessonTurns(ctx, run, step, stage, sessionIds) {
     stage.restores.push(restoreSurfaces(ctx, run, preResume, 'resume-restore', step));
     return resumeAncestors();
   };
-  const resume = await resumeSession(ctx, run, t, sessionIds[0], teachMessage(lesson, form), afterReset, step.position).catch((err) => guarded(run, t, stage, () => { throw err; }));
+  const message = teachMessage(lesson, form);
+  const resume = await resumeSession(ctx, run, t, sessionIds[0], message, afterReset, step.position).catch((err) => guarded(run, t, stage, () => { throw err; }));
   if (!resume) return noResume;
   // The reset put the transcripts back, so no resume ran; only its retries and wait are kept.
   if (resume.stopped) return { ...noResume, resumeAncestorHits, cutOffResume: resume };
@@ -261,7 +265,7 @@ async function lessonTurns(ctx, run, step, stage, sessionIds) {
   const grew = Boolean(fresh) || (main !== null && fs.statSync(main).size > resume.bytesBefore);
   // Decision 7: a timed-out teach resume delivered the lesson once its transcript grew past the teach message.
   const delivered = Boolean(resume.result) || (timedOut && grew);
-  return { lesson, first, final, staleFollow, checkerError: c.error, resume, delivered, form: teach ? form : null, ...saved() };
+  return { lesson, first, final, staleFollow, checkerError: c.error, resume, delivered, form: teach ? form : null, message, ...saved() };
 }
 
 const newHits = (hits, known) => hits.filter((h) => !known.some((k) => JSON.stringify(k) === JSON.stringify(h)));
@@ -372,7 +376,7 @@ function sessionRecord(ctx, run, step, parts) {
   };
   // Only a --venv run says whether its resume was cut off, and only round 4 counts the cancels its hooks lost.
   if (ctx.venv) shared.venvResumed = ((resume ?? turns?.cutOffResume)?.limitRetries ?? 0) > 0;
-  if (ctx.design === DESIGNS.r4) shared.hookCancels = hookCancelsOf(stage, sessionIds);
+  if (isRound4Design(ctx.design)) shared.hookCancels = hookCancelsOf(stage, sessionIds);
   if (codex) Object.assign(shared, codexFields(ctx, run, session));
   const reason = invalidReason(session, turns, found, stage);
   if (reason) return invalidRecord(parts.base, reason, shared);
@@ -431,6 +435,8 @@ async function runTurns(ctx, run, step, stage, base) {
   const wallMs = Math.round(performance.now() - started - session.cutOffMs - ((turns?.resume ?? turns?.cutOffResume)?.cutOffMs ?? 0) - (session.wait?.ms ?? 0));
   // Before the end hooks and the hidden tests, so the final tree is the agent's alone.
   if (!stage.fault) stage.finalPost = guarded(run, t, stage, () => stateCommit(work, stage.pre));
+  // S3's memory: after the final check's commit, so no checked diff holds it, and before the carry delta, so it carries like an agent write.
+  if (ARM_TABLE[run.arm].refMemory === 'strip' && turns?.delivered) fs.appendFileSync(path.join(work, 'CLAUDE.md'), `\n- ${followUpText(turns.message)}\n`);
   await settle(ctx, run, t.id, 'end');
   if (step.driver === CODEX_DRIVER && CODEX_HIPPO_ARMS.has(run.arm)) session.wrapper = await wrapperWait(ctx, run, t.id, session.threadId, session.priorLog);
   snapshotSurfaces(ctx, run, 'end', step);

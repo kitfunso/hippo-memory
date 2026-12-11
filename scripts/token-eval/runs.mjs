@@ -1,8 +1,9 @@
 // One (sequence, arm, seed) run: its dirs, env, settings and hippo store, plus the shared context and record writer.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HIPPO_JS, sh, cloneFresh } from './exec.mjs';
-import { ARM_TABLE, DESIGNS, HIPPO_ARMS, allowlistOf, armSettings, armEnv, armSet, childEnv, claudeModelOf, warmupEnv, writeHippoShim, startupTools } from './arms.mjs';
+import { ARM_TABLE, DESIGNS, HIPPO_ARMS, allowlistOf, isRound4Design, armSettings, armEnv, armSet, childEnv, claudeModelOf, warmupEnv, writeHippoShim, startupTools } from './arms.mjs';
 import { runDirs, freshRunDirs } from './homes.mjs';
 import { stubBaseCommit, assertNoInstructionLinks, STUB_CLAUDE_MD, X3_STUB } from './workspace.mjs';
 import { codexContext, writeCodexHome } from './codex.mjs';
@@ -17,11 +18,11 @@ let hippoLib = null;
 export async function loadHippo() {
   if (hippoLib) return hippoLib;
   try {
-    const [{ installJsonHooks }, { openHippoDb, closeHippoDb }, { tokensBySession }, { loadAllEntries }, { isInitialized }] = await Promise.all([
+    const [{ installJsonHooks }, { openHippoDb, closeHippoDb }, { tokensBySession }, { loadAllEntries }, { isInitialized }, { HOOK_SHORT_TIMEOUT_SECONDS }] = await Promise.all([
       import('../../dist/surface/hooks-install/json-hooks.js'), import('../../dist/db/index.js'), import('../../dist/store/sqlite/ledger/token-ledger.js'), import('../../dist/store/sqlite/fixtures.js'),
-      import('../../dist/host/project-identity.js'),
+      import('../../dist/host/project-identity.js'), import('../../dist/surface/hooks-install/rules/install-plan.js'),
     ]);
-    hippoLib = { installJsonHooks, openHippoDb, closeHippoDb, tokensBySession, loadAllEntries, isInitialized };
+    hippoLib = { installJsonHooks, openHippoDb, closeHippoDb, tokensBySession, loadAllEntries, isInitialized, promptHookTimeout: HOOK_SHORT_TIMEOUT_SECONDS };
   } catch (err) {
     throw new Error(`run npm run build first (ab-run needs dist/): ${err.message}`);
   }
@@ -95,7 +96,7 @@ export function cacheTaskRepos(spec, cacheDir, { screen = false } = {}) {
 function warmupCalls(ctx, effort, tag = '') {
   const base = path.join(ctx.outDir, `warmup${tag}`);
   const dirsAt = (warmDir) => ({ ...runDirs(warmDir, '', '', 0), claudeConfig: path.join(warmDir, 'claude-config') });
-  if (ctx.design !== DESIGNS.r4) {
+  if (!isRound4Design(ctx.design)) {
     const env = armEnv(DESIGNS.r3.noMemory, dirsAt(base), process.env, { passEnv: ctx.passEnv });
     return [{ model: null, warmDir: base, env, args: ctx.model ? ['--model', ctx.model] : [] }];
   }
@@ -149,7 +150,7 @@ export async function openContext(opts) {
   cacheTaskRepos(spec, ctx.cacheDir, { screen: opts.screen === true });
   const calls = warmupCalls(ctx, opts.effort, opts.warmupTag ?? '');
   // The effort every spawn and the pins use: round 4's --effort, else its table's, read back from the env the call gets.
-  if (ctx.design === DESIGNS.r4) ctx.effort = calls[0].env.CLAUDE_CODE_EFFORT_LEVEL;
+  if (isRound4Design(ctx.design)) ctx.effort = calls[0].env.CLAUDE_CODE_EFFORT_LEVEL;
   ctx.claudeVersion = sh(`${claude} --version`, outDir, calls[0].env).stdout.trim() || null;
   refuseOffPins(opts.pins, claudePinned(ctx), ctx);
   if (warmup) warmUp(ctx, claude, calls, opts.warmupTag ?? '');
@@ -165,19 +166,31 @@ export function startRun(ctx, s, arm, seed, name = s.id) {
   const run = runShape(ctx, s, arm, seed, name);
   if (HIPPO_ARMS.has(arm)) writeHippoShim(dirs.bin, ctx.fakeHome, ARM_TABLE[arm].shim, ctx.hippoJs);
   fs.mkdirSync(path.dirname(run.settingsFile), { recursive: true });
-  fs.writeFileSync(run.settingsFile, settingsText(ctx, arm));
+  fs.writeFileSync(run.settingsFile, settingsText(ctx, arm, ctx.hookHome, run.seedFile));
   if (armSet(arm) === 'X') writeCodexHome(ctx, run);
   return run;
 }
 
-export const settingsText = (ctx, arm, hookHome = ctx.hookHome) => JSON.stringify(armSettings(arm, HIPPO_ARMS.has(arm) ? hippoHookSettings(hookHome) : null), null, 2);
+const TAUGHT_HOOK = fileURLToPath(new URL('./taught-hook.mjs', import.meta.url));
+const slashes = (p) => p.split(path.sep).join('/');
+/** A taught 'hook' arm's one UserPromptSubmit entry, in the group shape and timeout hippo's installer gives its own prompt hook. */
+const taughtHookSettings = (seedFile) => ({
+  hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: [process.execPath, TAUGHT_HOOK, seedFile].map((p) => `"${slashes(p)}"`).join(' '), timeout: hippoLib.promptHookTimeout }] }] },
+});
+
+export const settingsText = (ctx, arm, hookHome = ctx.hookHome, seedFile = null) => {
+  const hooks = HIPPO_ARMS.has(arm) ? hippoHookSettings(hookHome) : (ARM_TABLE[arm].taught === 'hook' ? taughtHookSettings(seedFile) : null);
+  return JSON.stringify(armSettings(arm, hooks), null, 2);
+};
 
 export function runShape(ctx, s, arm, seed, name = s.id) {
   const dirs = runDirs(ctx.outDir, name, arm, seed);
   const env = armEnv(arm, dirs, process.env, { passEnv: ctx.passEnv, effort: ctx.effort, allowlist: allowlistOf(ctx.design) });
   const settingsFile = path.join(ctx.outDir, 'settings', `${name}-${arm}-seed${seed}.json`);
+  // A taught 'hook' arm's rules, outside work/ and claude-config/ so no diff or memory surface holds them.
+  const seedFile = path.join(ctx.outDir, 'taught', `${name}-${arm}-seed${seed}.md`);
   return {
-    s, arm, seed, dirs, env, launchEnv: env, settingsFile, cached: path.join(ctx.cacheDir, s.id), seenErrors: new Set(), changes: new Map(), taught: [], teachSeen: new Set(), captured: new Map(),
+    s, arm, seed, dirs, env, launchEnv: env, settingsFile, seedFile, cached: path.join(ctx.cacheDir, s.id), seenErrors: new Set(), changes: new Map(), taught: [], teachSeen: new Set(), captured: new Map(),
     rawDir: path.join(ctx.outDir, 'raw', name, arm, `seed${seed}`), runName: name,
   };
 }

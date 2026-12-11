@@ -239,7 +239,7 @@ function orderReport(steps) {
   return lines;
 }
 
-const USAGE = 'Usage: node scripts/token-eval/ab-run.mjs --tasks tasks.json --out DIR [--design r3|r4] [--model MODEL, round 3 only] [--arms ' + ARMS.join(',') + ' (round 4: ' + DESIGNS.r4.arms.join(',') + ')] [--seeds N | --seed-rule FILE [--max-seed N]] [--pass-env NAME]... [--max-budget-usd N] [--session-timeout-min N] [--canaries FILE] [--pins FILE] [--screen] [--dry-run | --check-homes]\n  round 4 only: [--effort low|medium|high] [--max-position N] [--venv --poetry DIR --pip-constraint FILE] (a real run needs --pins and --effort); for tests: --fake-agent KNOBS_FILE\n  resume a stopped round 4 run (Amendments M and N), with the stopped launch\'s own flags: --resume EVIDENCE_FILE --backup-dir DIR [--checkpoint-dir DIR] [--resume-of STOPPED_CHECKOUT] [--capture-dir DIR] [--dry-run]\n  set X: --codex-model M [--codex-bin PATH] [--codex-auth auth.json] [--codex-hook-trust none|flag|file:PATH] [--codex-memory-wait none|poll:STABLE_MS:TIMEOUT_MS] [--codex-memories on|off] [--codex-wrapper-wait-ms N]';
+const USAGE = 'Usage: node scripts/token-eval/ab-run.mjs --tasks tasks.json --out DIR [--design r3|r4|r5] [--model MODEL, round 3 only] [--arms ' + ARMS.join(',') + ' (round 4: ' + DESIGNS.r4.arms.join(',') + '; round 5: ' + DESIGNS.r5.arms.join(',') + ')] [--seeds N | --seed-rule FILE [--max-seed N]] [--pass-env NAME]... [--max-budget-usd N] [--session-timeout-min N] [--canaries FILE] [--pins FILE] [--screen] [--dry-run | --check-homes]\n  round 4 only: [--effort low|medium|high] [--max-position N] [--venv --poetry DIR --pip-constraint FILE] (a real run needs --pins and --effort); for tests: --fake-agent KNOBS_FILE\n  resume a stopped round 4 run (Amendments M and N), with the stopped launch\'s own flags: --resume EVIDENCE_FILE --backup-dir DIR [--checkpoint-dir DIR] [--resume-of STOPPED_CHECKOUT] [--capture-dir DIR] [--dry-run]\n  set X: --codex-model M [--codex-bin PATH] [--codex-auth auth.json] [--codex-hook-trust none|flag|file:PATH] [--codex-memory-wait none|poll:STABLE_MS:TIMEOUT_MS] [--codex-memories on|off] [--codex-wrapper-wait-ms N]';
 const CODEX_FLAGS = { codexBin: '--codex-bin', codexModel: '--codex-model', codexAuth: '--codex-auth', codexHookTrust: '--codex-hook-trust', codexMemoryWait: '--codex-memory-wait', codexMemories: '--codex-memories', codexWrapperWaitMs: '--codex-wrapper-wait-ms' };
 
 /** The arms a run uses: the named ones, else every arm the tasks file has a sequence for; a screen's are always A0 and A4 (prereg 68), so an X arm named with it is refused.
@@ -258,7 +258,7 @@ export function chooseArms(spec, named, screen, design = DESIGNS.r3) {
 }
 
 // The designs a run can take; r4-on-r3 only reads round 3's data.
-const RUN_DESIGNS = ['r3', 'r4'];
+const RUN_DESIGNS = ['r3', 'r4', 'r5'];
 const effortList = `${EFFORTS.slice(0, -1).join(', ')} or ${EFFORTS.at(-1)}`;
 
 /** The design, and the flags that belong to one design: round 4 takes the arm table's models and a real run needs --pins and --effort; round 3 refuses --effort and --max-position. */
@@ -328,6 +328,7 @@ function seedOptions(argv, flag, given, chosen, design, screen) {
   const ruleFile = flag('--seed-rule', null);
   if (argv.includes('--seed-rule') && ruleFile === null) throw new Error('--seed-rule needs the seed rule\'s output file');
   if (ruleFile !== null && (argv.includes('--seeds') || screen)) throw new Error('--seed-rule sets the seeds itself, so it cannot be combined with --seeds or --screen');
+  if (ruleFile !== null && design.seedRule.length === 0) throw new Error('--seed-rule: this design runs no seed rule, so every arm runs its arm table count');
   const maxSeedArg = given('--max-seed');
   if (maxSeedArg !== null && !/^[1-9]\d*$/.test(maxSeedArg)) throw new Error(`--max-seed must be a positive integer, got ${maxSeedArg}`);
   if (maxSeedArg !== null && ruleFile === null) throw new Error('--max-seed caps a seed rule\'s counts; pass --seed-rule');

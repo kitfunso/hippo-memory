@@ -22,11 +22,12 @@ function deepFreeze(x) {
 
 const oneOf = (...values) => ({ text: values.map(String).join(', '), test: (v) => values.includes(v) });
 const nullOr = (...values) => ({ text: `null, ${values.join(', ')}`, test: (v) => v === null || values.includes(v) });
-// The fields a round 4 row may change from its round 3 twin; every other field is copied.
+// The fields a round 4 row may change from its round 3 twin; every other field is copied. A round 5 row may also change how it is seeded and taught.
 const OWN_FIELDS = ['round', 'twin', 'model', 'pinKey', 'effort', 'group'];
+const R5_OWN_FIELDS = [...OWN_FIELDS, 'seeds', 'seedRule', 'taught', 'wording', 'refMemory'];
 export const EFFORTS = Object.freeze(['low', 'medium', 'high']);
 const ROW_FIELDS = {
-  round: oneOf('r3', 'r4'),
+  round: oneOf('r3', 'r4', 'r5'),
   twin: { text: 'null or an arm code', test: (v) => v === null || isString(v) },
   tool: oneOf('claude-code', 'codex'),
   model: { text: 'a model id', test: (v) => isString(v) && v.length > 0 },
@@ -40,24 +41,27 @@ const ROW_FIELDS = {
   capture: { text: 'a boolean', test: isBool },
   seedRule: { text: 'a boolean', test: isBool },
   shim: nullOr('real', 'sham'),
-  taught: nullOr('claude-md', 'x4-block'),
+  taught: nullOr('claude-md', 'x4-block', 'hook'),
   stub: nullOr('x3'),
+  wording: nullOr('clean', 'correction'),
+  refMemory: nullOr('strip'),
 };
 const ROW_NAMES = Object.keys(ROW_FIELDS);
 // The arm-literal scanner reads a code as one of these letters and a digit, so a code of another shape would escape it.
 const ARM_CODE = /^[AXOS][0-9]$/;
 
-/** Stops, naming the row and field, on a missing, extra or out-of-domain field, or a round 4 row that differs from its twin outside its own fields. */
+/** Stops, naming the row and field, on a missing, extra or out-of-domain field, or a round 4 or 5 row that differs from its twin outside its own fields. */
 export function checkTable(table) {
   for (const [code, r] of Object.entries(table)) {
     if (!ARM_CODE.test(code)) throw new Error(`ARM_TABLE ${code}: an arm code is A, X, O or S and one digit`);
     for (const f of ROW_NAMES) if (!own(r, f)) throw new Error(`ARM_TABLE ${code}: field ${f} is missing`);
     for (const f of Object.keys(r)) if (!own(ROW_FIELDS, f)) throw new Error(`ARM_TABLE ${code}: field ${f} is not a table field`);
     for (const f of ROW_NAMES) if (!ROW_FIELDS[f].test(r[f])) throw new Error(`ARM_TABLE ${code}.${f}: ${JSON.stringify(r[f])} is outside ${ROW_FIELDS[f].text}`);
-    if ((r.round === 'r3') !== (r.twin === null)) throw new Error(`ARM_TABLE ${code}.twin: a round 3 row has no twin and a round 4 row names one`);
+    if ((r.round === 'r3') !== (r.twin === null)) throw new Error(`ARM_TABLE ${code}.twin: a round 3 row has no twin and a later row names one`);
     if (r.twin === null) continue;
     if (!own(table, r.twin) || table[r.twin].round !== 'r3') throw new Error(`ARM_TABLE ${code}.twin: ${r.twin} is not a round 3 row`);
-    for (const f of ROW_NAMES.filter((n) => !OWN_FIELDS.includes(n))) {
+    const mayChange = r.round === 'r5' ? R5_OWN_FIELDS : OWN_FIELDS;
+    for (const f of ROW_NAMES.filter((n) => !mayChange.includes(n))) {
       if (r[f] !== table[r.twin][f]) throw new Error(`ARM_TABLE ${code}.${f}: ${JSON.stringify(r[f])} but its twin ${r.twin} holds ${JSON.stringify(table[r.twin][f])}`);
     }
   }
@@ -65,7 +69,7 @@ export function checkTable(table) {
 
 const row = (fields) => ({
   round: 'r3', twin: null, tool: 'claude-code', model: OPUS_MODEL, pinKey: 'model', effort: null, set: 'RN', seeds: 3, group: 'A',
-  autoMemory: true, carry: false, capture: false, seedRule: false, shim: null, taught: null, stub: null, ...fields,
+  autoMemory: true, carry: false, capture: false, seedRule: false, shim: null, taught: null, stub: null, wording: null, refMemory: null, ...fields,
 });
 const codexRow = (fields) => row({ tool: 'codex', model: CODEX_MODEL, pinKey: 'codexModel', set: 'X', group: 'X', carry: true, ...fields });
 // arm-table:start
@@ -89,17 +93,32 @@ const R4_ROWS = {
   S0: twinOf('A0', { model: SONNET_MODEL, pinKey: 'modelSonnet', group: 'S' }),
   S4: twinOf('A4', { model: SONNET_MODEL, pinKey: 'modelSonnet', group: 'S' }),
 };
+const sonnet5 = (twin, fields) => twinOf(twin, { round: 'r5', model: SONNET_MODEL, pinKey: 'modelSonnet', group: 'S', ...fields });
+const opus5 = (twin, fields) => twinOf(twin, { round: 'r5', model: OPUS_MODEL, pinKey: 'modelOpus', group: 'O', ...fields });
+const R5_ROWS = {
+  S3: sonnet5('A1', { refMemory: 'strip', seedRule: false }),
+  S6: sonnet5('A4', { seeds: 3, wording: 'clean' }),
+  S7: sonnet5('A4', { seeds: 3, wording: 'correction' }),
+  S8: sonnet5('A4', { seeds: 3, taught: 'hook', wording: 'clean' }),
+  S9: sonnet5('A4', { seeds: 3, taught: 'hook', wording: 'correction' }),
+  O6: opus5('A4', { wording: 'clean' }),
+  O7: opus5('A4', { wording: 'correction' }),
+  O8: opus5('A4', { taught: 'hook', wording: 'clean' }),
+  O9: opus5('A4', { taught: 'hook', wording: 'correction' }),
+};
 // arm-table:end
-export const ARM_TABLE = deepFreeze({ ...R3_ROWS, ...R4_ROWS });
+export const ARM_TABLE = deepFreeze({ ...R3_ROWS, ...R4_ROWS, ...R5_ROWS });
 checkTable(ARM_TABLE);
 
 export const ALL_ARMS = Object.freeze(Object.keys(ARM_TABLE));
 const armsWhere = (test) => new Set(ALL_ARMS.filter((a) => test(ARM_TABLE[a])));
-// The sets span both rounds; a list that code iterates, prints or pairs comes from a design.
+// The sets span every round; a list that code iterates, prints or pairs comes from a design.
 export const NO_AUTO_MEMORY = armsWhere((r) => !r.autoMemory);
 export const RESTORED_ARMS = armsWhere((r) => !r.autoMemory);
 export const FLOOR_ARMS = armsWhere((r) => !r.autoMemory);
 export const HIPPO_ARMS = armsWhere((r) => r.shim !== null);
+// A hook adds context to each prompt in these arms, so the hook's wrapper text is no void there.
+export const PROMPT_HOOK_ARMS = armsWhere((r) => r.shim !== null || r.taught === 'hook');
 export const CODEX_HIPPO_ARMS = armsWhere((r) => r.tool === 'codex' && r.shim === 'real');
 export const CARRY_ARMS = armsWhere((r) => r.carry);
 export const CAPTURE_ARMS = armsWhere((r) => r.capture);
@@ -111,7 +130,7 @@ export const roundArms = (round, field) => ALL_ARMS.filter((a) => ARM_TABLE[a].r
 export const joinCodes = (codes) => (codes.length < 2 ? codes.join('') : `${codes.slice(0, -1).join(', ')} and ${codes.at(-1)}`);
 
 const CODES = Object.freeze(Object.fromEntries(ALL_ARMS.map((a) => [a, a])));
-const { A0, A1, A2, A4, A5, X1, X2, X3, X4, O1, S0, S1, S2, S4, S5 } = CODES;
+const { A0, A1, A2, A4, A5, X1, X2, X3, X4, O1, S0, S1, S2, S4, S5, S3, S6, S7, S8, S9, O6, O7, O8, O9 } = CODES;
 
 // A design names arms by these bare constants, so a misspelled code is an undeclared name at load.
 export const DESIGNS = deepFreeze({
@@ -163,6 +182,23 @@ export const DESIGNS = deepFreeze({
     dropFamilies: ['hu3-f2', 'q133-f2', 'q14-f3', 'q256-f1'],
     maxSeed: 3,
     wholePlanDesign: 'r4',
+  },
+  // Its tests wait on the round 5 prereg; the seed rule is off, so S1 and S2 run their table's 3 seeds.
+  r5: {
+    arms: [S1, S2, S3, S6, S7, S8, S9, O6, O7, O8, O9],
+    noMemory: S6,
+    sets: ['R', 'N'],
+    hookHold: [S2, S8, S9, O8, O9],
+    tests: {},
+    pairs: {},
+    reported: [],
+    seedRule: [],
+    g2: { claudeCode: { taught: S6, control: S1, needs: [S1, S2, S3] }, codex: null },
+    screen: null,
+    drift: null,
+    prices: 'model',
+    dropFamilies: [],
+    maxSeed: null,
   },
 });
 
@@ -305,8 +341,8 @@ export const SECRET_SHAPED = /TOKEN|SECRET|PASSW|API_KEY|_KEY$|DSN|CREDENTIAL|AC
 export const envAllowSet = (list = ENV_ALLOWLIST) => new Set(list.map((name) => name.toUpperCase()));
 const PIP_CONSTRAINT = 'PIP_CONSTRAINT';
 const R4_ALLOWLIST = Object.freeze([...ENV_ALLOWLIST, PIP_CONSTRAINT]);
-/** The names a design's sessions may start from: a round 4 design adds the task env's pip pin, so round 3's list and G1 do not move. */
-export const isRound4Design = (design) => design.arms.some((a) => ARM_TABLE[a].round === 'r4');
+/** The names a design's sessions may start from: a round 4 or later design adds the task env's pip pin, so round 3's list and G1 do not move. */
+export const isRound4Design = (design) => design.arms.some((a) => ARM_TABLE[a].round !== 'r3');
 export const allowlistOf = (design) => (isRound4Design(design) ? R4_ALLOWLIST : ENV_ALLOWLIST);
 /** The names a round 4 task env sets itself, per task, from its venv and the pip pin; a launcher's copy of either never reaches a session. */
 export const TASK_KEYS = Object.freeze(['VIRTUAL_ENV', 'PIP_CONSTRAINT']);
@@ -317,11 +353,13 @@ const rowOf = (arm) => {
 };
 
 /** The model a Claude Code session runs: round 4's arm table names it (prereg item 5), round 3 takes the --model flag. */
-export const claudeModelOf = (design, arm, flagModel) => (design === DESIGNS.r4 ? rowOf(arm).model : flagModel);
+export const claudeModelOf = (design, arm, flagModel) => (isRound4Design(design) ? rowOf(arm).model : flagModel);
 
 /** The `--settings` file for an arm; `hippoSettings` is what hippo's installer writes for Claude Code. */
 export function armSettings(arm, hippoSettings) {
   const r = rowOf(arm);
+  // A taught 'hook' arm's settings come in `hippoSettings`: its one prompt hook, in hippo's shape.
+  if (r.taught === 'hook') return { autoMemoryEnabled: r.autoMemory, ...hippoSettings };
   if (!r.autoMemory) return { autoMemoryEnabled: false };
   if (r.shim === 'real') return hippoSettings;
   if (r.shim === 'sham') {
@@ -346,7 +384,7 @@ export function armEnv(arm, dirs, baseEnv, { passEnv = [], allowlist = ENV_ALLOW
   const r = rowOf(arm);
   const reserved = passEnv.find((name) => RUNNER_KEYS.includes(name.toUpperCase()));
   if (reserved !== undefined) throw new Error(`--pass-env ${reserved}: the runner sets ${reserved.toUpperCase()} itself per arm, so it cannot be passed through`);
-  const r4 = r.round === 'r4';
+  const r4 = r.round !== 'r3';
   const tasked = r4 ? passEnv.find((name) => TASK_KEYS.includes(name.toUpperCase())) : undefined;
   if (tasked !== undefined) throw new Error(`--pass-env ${tasked}: the runner sets ${tasked.toUpperCase()} itself per task, so it cannot be passed through`);
   if (effort !== undefined && r.effort === null) throw new Error(`arm ${arm} runs with no effort setting, so effort ${effort} cannot replace it`);
