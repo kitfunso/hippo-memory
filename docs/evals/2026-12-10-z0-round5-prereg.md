@@ -129,3 +129,7 @@ A1, A2 and B1 with their verdicts or "no verdict"; every secondary contrast; eac
 ## Amendments
 
 None yet.
+
+## Pre-freeze events
+
+- **11 Dec 11:09Z, accidental launch.** A test of the launch driver ran the real runner on the real root by mistake: a fake `powershell` on PATH was written as `C:/...`, and Git Bash splits PATH on the colon. Three Sonnet units (q12, q118, q212) ran for about 2 minutes on token 2. Four sessions finished ($0.285), and up to three more were stopped. The folders are kept aside in `C:/z0-runs/r5/accident-lane-test` and are never read for any test. No result of these sessions was looked at. The scored root was left empty (`C:/z0-runs/r5/root/batch1`, 0 entries at 11:30Z). Record: `C:/Users/skf_s/Documents/z0-r5/BUILD.md`.
