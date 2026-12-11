@@ -1,8 +1,11 @@
 // Z0 round 5's read on a synthetic corpus: every arm reaches the report with a value on each line, each primary is coded as the prereg says, and a failed gate withholds only its own tests.
+// Also the size run's search on both sides and the budget's cut, overhead and pricing.
 import { describe, it, expect } from 'vitest';
 import { DESIGNS, OPUS_MODEL, SONNET_MODEL } from '../../scripts/token-eval/arms.mjs';
 import { analyzeZ0, buildReport, parseArgs, renderText } from '../../scripts/token-eval/z0-analyze.mjs';
 import { GRADING, generate, type Z0Record } from '../fixtures/z0-gen.js';
+import { smallestEffect } from '../../scripts/token-eval/z0-size-r5.mjs';
+import { cutSpend, ledgerGrowth, projectR5 } from '../../scripts/token-eval/z0-budget-r5.mjs';
 
 const R5 = DESIGNS.r5;
 const PRICES = {
@@ -40,6 +43,16 @@ function read(edit?: (r: R5Record) => void) {
   return { analysis, text: renderText(buildReport(analysis, { warnings: [], grading: GRADING }, { iterations: 200, seed: 1 }, null, []), R5) };
 }
 
+/** The round 5 block of a read; a read without one fails here. */
+function r5Block(analysis: ReturnType<typeof analyzeZ0>) {
+  const h = analysis.hypotheses;
+  if (h === null || !('primaries' in h)) throw new Error('not a round 5 read');
+  return h;
+}
+type Secondary = ReturnType<typeof r5Block>['secondaries'][string];
+/** A secondary that ran, in place of the "not run" text. */
+const ran = (v: Secondary): v is Exclude<Secondary, string> => typeof v === 'object';
+
 /** Flags the first first-apply record of each of S2's first three repos, so the sensitivity read drops three. */
 const flagThree = () => {
   const seen = new Set<string>();
@@ -72,19 +85,22 @@ describe('the round 5 read', () => {
   });
 
   it('codes each primary as the prereg does, each interval at its Holm level', () => {
-    const p = analysis.hypotheses.primaries;
+    const h = r5Block(analysis);
+    const p = h.primaries;
     const est = (name: string) => p[name].codings.violation.estimate;
     expect(est('A2')).toBeLessThan(-0.15);
     expect(est('A1')).toBeLessThan(-0.3);
     expect(est('B1')).toBeGreaterThan(0.15);
-    expect(Math.abs(analysis.hypotheses.secondaries['channel, (S8 + S9) / 2 - (S6 + S7) / 2'].violation.estimate - 0.1)).toBeLessThan(0.1);
-    expect(analysis.hypotheses.drift.repeats.violation.estimate).toBeGreaterThan(0.2);
+    const channel = h.secondaries['channel, (S8 + S9) / 2 - (S6 + S7) / 2'];
+    if (!ran(channel)) throw new Error('the channel secondary did not run');
+    expect(Math.abs(channel.violation.estimate - 0.1)).toBeLessThan(0.1);
+    expect(h.drift.repeats?.violation.estimate).toBeGreaterThan(0.2);
     expect(['A2', 'A1', 'B1'].map((n) => p[n].codings.violation.level).sort()).toEqual([0.05 / 3, 0.025, 0.05].sort());
     expect(line('A2 win')).not.toBe('');
     expect(text).toContain('  hippo cut first-apply repeats by ');
     expect(text).toContain('  saving each correction into `CLAUDE.md` cut repeats by ');
     expect(text).toContain("  the 'No:' label raised first-apply repeats by ");
-    expect(analysis.hypotheses.sensitivity.primaries.A2.codings.violation.units).toBe(p.A2.codings.violation.units - 3);
+    expect(h.sensitivity.primaries.A2.codings.violation.units).toBe(p.A2.codings.violation.units - 3);
   });
 
   it('withholds only the verdicts a failed gate names, and stops on a run without the round 5 fields', () => {
@@ -92,7 +108,7 @@ describe('the round 5 read', () => {
     const store = read((r) => {
       if (r.arm === 'S3' && firstApply(r) && n++ % 10 === 0) r.memoryHeld = false;
     });
-    const verdicts = (a: typeof analysis) => Object.fromEntries(Object.entries(a.hypotheses.primaries).map(([k, v]: [string, any]) => [k, v.verdict]));
+    const verdicts = (a: typeof analysis) => Object.fromEntries(Object.entries(r5Block(a).primaries).map(([k, v]) => [k, v.verdict]));
     expect(verdicts(store.analysis)).toEqual({ A2: 'no verdict (the store gate failed)', A1: 'no verdict (the store gate failed)', B1: 'win' });
     expect(store.text).toContain('store gate FAIL');
     expect(store.text).toContain('  the estimate above has no verdict');
@@ -108,5 +124,32 @@ describe('the round 5 read', () => {
     expect(parseArgs([...base, '--drift-runs', 'd.jsonl', '--drift-plan', 'd.json']).design).toBe('r5');
     expect(() => parseArgs(base)).toThrow(/needs --drift-runs/);
     expect(() => parseArgs([...base, '--drift-runs', 'd', '--drift-plan', 'd', '--levels', 'l.json'])).toThrow(/--levels is round 4 only/);
+  });
+});
+
+describe('the round 5 size run and budget', () => {
+  it('finds the smallest effect on either side, with power at it of 0.8 or more and under 0.8 a step below', () => {
+    const cal = { violation: { scale: 1, loss: 0, family: 0.01, sequence: 0.005, noise: 0.04 }, excluded: { scale: 1, loss: 0, family: 0.01, sequence: 0.005, noise: 0.04 } };
+    const layout = Array.from({ length: 10 }, (_, i) => ({ repo: `r${i}`, k: 2 }));
+    for (const side of ['below', 'above']) {
+      const r = smallestEffect(cal, layout, side, 200, side);
+      expect(r.effect).toBeGreaterThan(0);
+      expect(r.power).toBeGreaterThanOrEqual(0.8);
+      expect(r.below?.power).toBeLessThan(0.8);
+    }
+  });
+
+  it('cuts each (sequence, seed) after its last first apply, scales by the ledger, and prices each round 5 arm at its stand-in', () => {
+    const rec = (arm: string, position: number, costUsd: number, applyIndex: number | null = null) => ({ arm, sequence: 'q1', seed: 1, position, costUsd, kind: applyIndex === null ? 'no-lesson' : 'apply', applyIndex });
+    const r4 = cutSpend(['S1', 'S2', 'S4', 'O1'].flatMap((a) => [rec(a, 0, 1), rec(a, 1, 2, 1), rec(a, 2, 4, 2), rec(a, 3, 8)]));
+    expect(r4.perArm.S1).toMatchObject({ cells: 1, cut: 3, whole: 15 });
+    const r3 = cutSpend([rec('A4', 0, 10, 1), rec('A4', 1, 5)]);
+    const report = ['batch-1 attempt 1: projected $1.00, ledger grew $2.50', 'batch-2 attempt 1: projected $1.00, ledger grew $3.00', 'seeds attempt 1: projected $1.00, ledger grew $4.50'];
+    expect(ledgerGrowth(report.join('\n'))).toBe(10);
+    expect(() => ledgerGrowth('batch-1 attempt 1: projected $1.00, ledger grew $2.50')).toThrow(/batch-2, seeds/);
+    const { arms, groups } = projectR5({ r4, r3, overhead: 2, sequences: 29 });
+    expect(arms.S3).toMatchObject({ pricedAt: 'S1', seeds: 3, usd: 3 * 29 * 3 * 2 });
+    expect(arms.O6).toMatchObject({ pricedAt: 'A4', seeds: 2, usd: 10 * 29 * 2 * 2 });
+    expect(groups['Sonnet B cells']).toBe(4 * 3 * 29 * 3 * 2);
   });
 });

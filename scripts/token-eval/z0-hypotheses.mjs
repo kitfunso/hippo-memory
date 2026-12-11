@@ -308,8 +308,8 @@ export const SINCE_TEACH = [
   ['10+', (r) => r.tasksSinceTeach >= 10],
 ];
 
-/** One arm's own repeat-mistake rate, unpaired and over all its seeds; a unit is a (repo, family, seed) mean, as in H1. */
-export function armRate(s, arm, coding, keep, opts) {
+/** One arm's own repeat-mistake units, unpaired and over all its seeds: a unit is a (repo, family, seed) mean, as in H1. */
+export function armUnits(s, arm, coding, keep) {
   const groups = new Map();
   for (const r of s) {
     const f = r.arm === arm && r.kind === 'apply' && keep(r) ? shareFail(r, coding) : null;
@@ -319,7 +319,12 @@ export function armRate(s, arm, coding, keep, opts) {
     g.fails.push(f);
     groups.set(key, g);
   }
-  const units = [...groups.values()].map((g) => ({ repo: g.repo, family: g.family, seed: g.seed, value: mean(g.fails) }));
+  return [...groups.values()].map((g) => ({ repo: g.repo, family: g.family, seed: g.seed, value: mean(g.fails) }));
+}
+
+/** One arm's own repeat-mistake rate over `armUnits`. */
+export function armRate(s, arm, coding, keep, opts) {
+  const units = armUnits(s, arm, coding, keep);
   return units.length === 0 ? NA : { ...repeatT(units, opts), units: units.length };
 }
 
