@@ -2,6 +2,8 @@ import nodeFs, { type Mode } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withBackup } from '../../src/db/backup.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 import { spool } from '../../src/infra/compaction-spool.js';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { runSessionWorker } from '../../src/surface/capture/session-worker.js';
@@ -9,7 +11,6 @@ import { printDashboardBanner } from '../../src/surface/cli/dashboard-banner.js'
 import { appendSessionEndCloseLog } from '../../src/surface/cli/hook-runtime.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
 import { makeStore } from '../_helpers/make-root.js';
-import { arr, forAll, pick } from '../_helpers/property.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 afterEach(() => {
@@ -40,6 +41,14 @@ const WRITERS = {
       tenantId: 'default',
     }),
   sessionQueue: () => runSessionWorker('s1', 'turn', async () => undefined),
+  backup: (root: string) => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      withBackup(db, root, 'check', () => undefined);
+    } finally {
+      db.close();
+    }
+  },
 } satisfies Record<string, (root: string) => void | Promise<void>>;
 
 describe('store folders a writer makes before the first open', () => {
@@ -59,17 +68,23 @@ describe('store folders a writer makes before the first open', () => {
       return realMkdir(dir, options);
     });
     syncBuiltinESMExports();
-    await forAll(0x0207, 8, arr(pick(Object.values(WRITERS)), 1, 4), async (writers) => {
+    const failures: string[] = [];
+    for (const [name, write] of Object.entries(WRITERS)) {
       const { base, root } = makeStore('private-folders', { init: false });
       vi.stubEnv('HOME', base);
       vi.stubEnv('USERPROFILE', base);
       const from = asked.length;
-      for (const write of writers) await write(root);
+      await write(root);
       const loose = asked.slice(from).filter(({ dir, mode }) => dir.startsWith(root) && mode !== 0o700);
       const before = lines.length;
       initTestStore(root);
       const wide = lines.slice(before).filter((line) => line.includes('wider than'));
-      expect(`${wide.length} mode warnings, ${loose.length} wide folders`).toBe('0 mode warnings, 0 wide folders');
-    });
+      if (wide.length > 0 || loose.length > 0) {
+        failures.push(`${name}: ${wide.length} mode warnings, ${loose.length} wide folders`);
+      }
+    }
+    expect(failures.length === 0 ? '0 mode warnings, 0 wide folders' : failures.join('; ')).toBe(
+      '0 mode warnings, 0 wide folders',
+    );
   });
 });

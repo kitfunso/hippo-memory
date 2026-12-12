@@ -176,6 +176,7 @@ describe('contextGet with a query labels each result local or global', () => {
     const padded = (label: string): MemoryEntry =>
       createMemory(`${label} about the deploy step ${'filler '.repeat(60)}`);
     const synced = padded('synced quokka note');
+    let copied = false;
     try {
       const globalOnly = padded('unsynced wombat note');
       fill(small, 0, 'none', () => '');
@@ -189,6 +190,7 @@ describe('contextGet with a query labels each result local or global', () => {
       const localDb = openHippoDb(local);
       try {
         writeEntryDbOnly(localDb, synced);
+        copied = true;
       } finally {
         closeHippoDb(localDb);
       }
@@ -205,8 +207,11 @@ describe('contextGet with a query labels each result local or global', () => {
       expect(labels.get(synced.id)).toBe(false);
       expect(labels.get(globalOnly.id)).toBe(true);
     } finally {
-      await forget(ctxNow(), synced.id);
-      removeDir(small);
+      try {
+        if (copied) await forget(ctxNow(), synced.id);
+      } finally {
+        removeDir(small);
+      }
     }
   });
 });
