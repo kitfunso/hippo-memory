@@ -359,6 +359,12 @@ describe('a rule that says `X` is no longer', () => {
     expect(live).toContain(stored(NEW_RULE));
   });
 
+  it('keeps a labelled rule the person says again after its reversal in one session', async () => {
+    const again = user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}.`), done, again]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
   it('keeps the later of two reversals in the same session', async () => {
     const toPnpm = 'Run the tests with `pnpm test`; `npm test` is no longer the test command';
     const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';
