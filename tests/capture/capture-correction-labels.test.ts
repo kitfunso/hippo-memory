@@ -428,6 +428,13 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 
+  it('retires a labelled rule that a later message only pastes inside log output', async () => {
+    const log = `Here is the log:\n2026-12-12 10:00:01 ERROR test run failed.\n    ${OLD_RULE}, because ${REASON}.`;
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(OLD_RULE), done, reverse, done, user(log)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
   it('retires a two-sentence model rule whose sentences come back only in different messages', async () => {
     const minute = `Keep each run under a minute, because ${REASON}.`;
     await captureWithPicks(
