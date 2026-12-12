@@ -6,7 +6,9 @@ import { contextGet, remember as apiRemember, retrieve } from '../../src/api/ind
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { mcpContext, type McpCallerFields } from '../_helpers/mcp-context.js';
 import { createCallerState, type CallerState } from '../../src/api/callers.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { runInProcess } from '../_helpers/run-in-process.js';
+import { runCli } from '../../src/cli.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
 import { testReach } from '../_helpers/api-ctx.js';
 import { loadConfig } from '../../src/host/config-file.js';
@@ -587,9 +589,19 @@ describe('mcp tenant + client-key isolation', () => {
 });
 
 describe('recall audit rows', () => {
-  it('context, API and MCP recall audit any query by its hash and length, never its words', async () => {
-    const home = makeRoot('audit-query');
+  it('context, API, CLI and MCP recall audit any query by its hash and length, never its words', async () => {
+    const { base, root: home } = makeStore('audit-query');
     vi.stubEnv('HIPPO_HOME', makeRoot('audit-query-global', { init: false }));
+    vi.stubEnv('HIPPO_TENANT', 'alpha');
+    const cliRecall = async (query: string): Promise<void> => {
+      const saved = process.cwd();
+      process.chdir(base);
+      try {
+        expect((await runInProcess(() => runCli(['node', 'hippo', 'recall', query]))).status).toBe(0);
+      } finally {
+        process.chdir(saved);
+      }
+    };
     const admin = () => apiCtx(home, 'alpha', { subject: 'cli', role: 'admin' });
     const mcp = {
       hippoRoot: home,
@@ -612,7 +624,7 @@ describe('recall audit rows', () => {
       }
     };
     const hashOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
-    const surfaces = ['context', 'recall', 'mcp'] as const;
+    const surfaces = ['context', 'recall', 'cli', 'mcp'] as const;
     let turn = 0;
     await forAll(0x7808, 3, arr(pick(['quokka', 'marmot', 'pangolin', 'axolotl', 'okapi']), 1, 3), async (words) => {
       const seen = [];
@@ -624,6 +636,7 @@ describe('recall audit rows', () => {
         const before = recallRows().length;
         if (surface === 'context') await contextGet(admin(), { q: query, currentProject: '' });
         if (surface === 'recall') await retrieve(admin(), { query });
+        if (surface === 'cli') await cliRecall(query);
         if (surface === 'mcp') await callTool(1, 'hippo_recall', { query, budget: 1500 }, mcp);
         const all = recallRows();
         const rows = all.slice(0, all.length - before);

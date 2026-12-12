@@ -1,14 +1,20 @@
+import nodeFs, { type Mode } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spool } from '../../src/infra/compaction-spool.js';
+import { runCapture } from '../../src/surface/capture/command.js';
+import { runSessionWorker } from '../../src/surface/capture/session-worker.js';
 import { printDashboardBanner } from '../../src/surface/cli/dashboard-banner.js';
 import { appendSessionEndCloseLog } from '../../src/surface/cli/hook-runtime.js';
+import { captureTarget } from '../_helpers/cli-stores.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { arr, forAll, pick } from '../_helpers/property.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  syncBuiltinESMExports();
   vi.unstubAllEnvs();
 });
 
@@ -24,7 +30,17 @@ const WRITERS = {
   dashboardUrl: (root: string) =>
     printDashboardBanner({ hippoRoot: root, port: 4321, ticket: 'ticket', staticRoot: null, platform: 'linux' }),
   sessionEndLog: (root: string) => appendSessionEndCloseLog(join(root, 'logs', 'session-end.log'), 'closed'),
-} satisfies Record<string, (root: string) => void>;
+  captureLog: (root: string) =>
+    runCapture(captureTarget(root), {
+      source: 'stdin',
+      stdinText: '',
+      logFile: join(root, 'logs', 'session-end.log'),
+      dryRun: true,
+      global: false,
+      tenantId: 'default',
+    }),
+  sessionQueue: () => runSessionWorker('s1', 'turn', async () => undefined),
+} satisfies Record<string, (root: string) => void | Promise<void>>;
 
 describe('store folders a writer makes before the first open', () => {
   it('makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode', async () => {
@@ -36,13 +52,24 @@ describe('store folders a writer makes before the first open', () => {
       lines.push(String(chunk));
       return true;
     });
-    await forAll(0x0207, 8, arr(pick(Object.values(WRITERS)), 1, 4), (writers) => {
-      const { root } = makeStore('private-folders', { init: false });
-      for (const write of writers) write(root);
+    const realMkdir = nodeFs.mkdirSync;
+    const asked: { dir: string; mode: Mode | null | undefined }[] = [];
+    vi.spyOn(nodeFs, 'mkdirSync').mockImplementation((dir, options) => {
+      asked.push({ dir: String(dir), mode: options instanceof Object ? options.mode : options });
+      return realMkdir(dir, options);
+    });
+    syncBuiltinESMExports();
+    await forAll(0x0207, 8, arr(pick(Object.values(WRITERS)), 1, 4), async (writers) => {
+      const { base, root } = makeStore('private-folders', { init: false });
+      vi.stubEnv('HOME', base);
+      vi.stubEnv('USERPROFILE', base);
+      const from = asked.length;
+      for (const write of writers) await write(root);
+      const loose = asked.slice(from).filter(({ dir, mode }) => dir.startsWith(root) && mode !== 0o700);
       const before = lines.length;
       initTestStore(root);
       const wide = lines.slice(before).filter((line) => line.includes('wider than'));
-      expect(`${wide.length} wide-mode warnings`).toBe('0 wide-mode warnings');
+      expect(`${wide.length} mode warnings, ${loose.length} wide folders`).toBe('0 mode warnings, 0 wide folders');
     });
   });
 });

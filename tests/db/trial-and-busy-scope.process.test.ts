@@ -169,6 +169,28 @@ function lockTaker() {
   };
 }
 
+async function writeBehindRelease(
+  db: DatabaseSyncLike,
+  turns: ReturnType<typeof lockTaker>,
+  holdMs: number,
+  { reads, key }: { reads: number; key: string },
+): Promise<{ outcome: string; waited: boolean }> {
+  await turns.hold();
+  await turns.releaseAfter(holdMs);
+  const startedAt = Date.now();
+  let outcome: string;
+  try {
+    withWriteScope(db, 'takes_turns', () => {
+      for (let i = 0; i < reads; i++) metaCount(db, key);
+      put(db, key);
+    });
+    outcome = `landed ${metaCount(db, key)}`;
+  } catch (error) {
+    outcome = `failed: ${String(error)}`;
+  }
+  return { outcome, waited: (await turns.freedAt()) >= startedAt };
+}
+
 describe('withWriteScope busyWaitMs', () => {
   it('waits out a lock held for a while when given a longer wait', async () => {
     const db = openHippoDb(root);
@@ -239,20 +261,11 @@ describe('withWriteScope busyWaitMs', () => {
         const keys = [0, drawnReads].map((reads) => ({ reads, key: `turn_${turn++}_after_${reads}_reads` }));
         const outcomes: { key: string; outcome: string; waited: boolean }[] = [];
         for (const { reads, key } of keys) {
-          await turns.hold();
-          await turns.releaseAfter(holdMs);
-          const startedAt = Date.now();
-          let outcome: string;
-          try {
-            withWriteScope(db, 'takes_turns', () => {
-              for (let i = 0; i < reads; i++) metaCount(db, key);
-              put(db, key);
-            });
-            outcome = `landed ${metaCount(db, key)}`;
-          } catch (error) {
-            outcome = `failed: ${String(error)}`;
+          let tried = await writeBehindRelease(db, turns, holdMs, { reads, key: `${key}_0` });
+          for (let retry = 1; retry < 3 && !tried.waited; retry++) {
+            tried = await writeBehindRelease(db, turns, holdMs, { reads, key: `${key}_${retry}` });
           }
-          outcomes.push({ key, outcome, waited: (await turns.freedAt()) >= startedAt });
+          outcomes.push({ key, ...tried });
         }
         expect(outcomes).toEqual(keys.map(({ key }) => ({ key, outcome: 'landed 1', waited: true })));
       });

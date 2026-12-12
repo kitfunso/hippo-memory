@@ -168,6 +168,7 @@
   "tests/property/replay-verdicts.process.test.ts": 6739,
   "tests/rerankers/cross-encoder.slow.test.ts": 187,
   "tests/scripts/check-gates-wired.test.ts": 283,
+  "tests/scripts/ci-job-graph.test.ts": 200,
   "tests/scripts/eval-workflows-run-on-every-change.test.ts": 317,
   "tests/scripts/http-prompt-hook-pairs.process.test.ts": 22318,
   "tests/scripts/lint-ratchet-swallowed-error.process.test.ts": 1248,

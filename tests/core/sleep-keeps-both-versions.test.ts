@@ -23,7 +23,7 @@ describe('sleep keeps both versions of a fact', () => {
       pick(['staging api', 'billing worker', 'search index']),
       pick(['public', 'partner', 'internal']),
     );
-    const values = both(pick([100, 3000, 4400]), pick([250, 5173, 7700]));
+    const values = both(pick([100, 250, 440]), pick([3000, 5173, 7700]));
     await forAll(0x8181, 2, both(subjects, values), async ([[service, audience], [oldValue, newValue]]) => {
       const root = makeRoot('keep-both');
       const start = Date.now();
