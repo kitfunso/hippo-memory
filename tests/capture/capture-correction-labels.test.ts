@@ -1,7 +1,9 @@
 // A reply labelled "No:" or "Yes, keep doing that:" pins as a user rule without its label, and a rule that says
 // `X` is no longer retires the same project's older rules that use `X`. Real SQLite stores in tmp dirs, no mocks.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { deserializeEntry } from '../../src/base/memory/markdown.js';
 import { runCapture } from '../../src/surface/capture/command.js';
 import type { Llm } from '../../src/base/ports/llm.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
@@ -144,6 +146,14 @@ describe('a rule that says `X` is no longer', () => {
   };
   const liveRules = (project: string, tenantId = 'default'): string[] =>
     loadAllEntries(root, tenantId)
+      .filter((e) => e.originProject === project && e.pinned && e.supersededBy === null)
+      .map((e) => e.content)
+      .sort();
+
+  const mirroredRules = (project: string): string[] =>
+    readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /mem_[^/\\]*\.md$/.test(file))
+      .map((file) => deserializeEntry(readFileSync(join(root, file), 'utf8'), new Date()))
       .filter((e) => e.originProject === project && e.pinned && e.supersededBy === null)
       .map((e) => e.content)
       .sort();
@@ -404,6 +414,27 @@ describe('a rule that says `X` is no longer', () => {
     const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(rule), done, reverse, done, ...teach(rule).slice(2)]);
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
+  });
+
+  it('retires a labelled rule that a later error report repeats', async () => {
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [
+      ...teach(OLD_RULE),
+      done,
+      reverse,
+      done,
+      user(`Error: ${OLD_RULE}, because ${REASON}.`),
+    ]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('mirrors each rule a capture retires as retired, in its own batch or an earlier one', async () => {
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(OLD_RULE), done, reverse]);
+    await captureIn('proj-b', teach(OLD_RULE));
+    await captureIn('proj-b', [user(REQUEST), done, reverse]);
+    expect(mirroredRules('proj-a')).toEqual([stored(NEW_RULE)]);
+    expect(mirroredRules('proj-b')).toEqual([stored(NEW_RULE)]);
   });
 
   it('keeps a labelled rule said again after its reversal beside a file reference', async () => {

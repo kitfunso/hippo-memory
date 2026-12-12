@@ -19,6 +19,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import { supersedeInTx, writeEntryMirrors } from '../entries/entry-writes.js';
 import { stampOriginProject } from '../entries/entry-row.js';
+import { readEntry } from '../entries/entry-reads.js';
 import { gatedWrite } from './gated-write.js';
 import { updateStatsOn } from '../entries/index-and-stats.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
@@ -146,26 +147,46 @@ function settleRules(
   rows: readonly HeldText[],
   rules: readonly WrittenRule[],
   actor: string,
-): void {
+): Retired[] {
   const batch = new Map(rules.map((rule, i) => [rule.entry.id, i]));
   const rank = saidRanks(rules);
+  const retired: Retired[] = [];
+  const retire = (tenantId: Retired['tenantId'], id: string, newId: string): void => {
+    if (supersedeInTx(db, { tenantId, id, newId, actor })) retired.push({ tenantId, id });
+  };
   rules.forEach((rule, i) => {
     const { entry, project } = rule;
     const { tenantId, id: newId } = entry;
-    for (const id of copiesTheRuleReplaces(rows, entry, project)) {
-      supersedeInTx(db, { tenantId, id, newId, actor });
-    }
+    for (const id of copiesTheRuleReplaces(rows, entry, project)) retire(tenantId, id, newId);
     if (project.length === 0) return;
     for (const span of retiredSpans(entry.content)) {
       for (const row of rowsNamingSpan(db, tenantId, project, span, newId)) {
         const j = batch.get(row.id);
         if (j !== undefined && rank[j] > rank[i]) continue;
-        if (ruleRetires(row, project, span)) {
-          supersedeInTx(db, { tenantId, id: row.id, newId, actor });
-        }
+        if (ruleRetires(row, project, span)) retire(tenantId, row.id, newId);
       }
     }
   });
+  return retired;
+}
+
+interface Retired {
+  readonly tenantId: MemoryEntry['tenantId'];
+  readonly id: string;
+}
+
+/** A message gets no markdown mirror: the transcript is its source, and a mirror is a file a team
+ * may commit. A row this capture retired is read back, so a store rebuilt from mirrors keeps it retired. */
+function mirrorCaptured(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  written: readonly MemoryEntry[],
+  retired: readonly Retired[],
+): void {
+  const back = retired.map(({ tenantId, id }) => readEntry(db, id, tenantId));
+  for (const entry of [...written, ...back]) {
+    if (entry && !isUserMessage(entry)) writeEntryMirrors(files.hippoRoot, entry);
+  }
 }
 
 /** One outcome per entry, in order, in one transaction that reads the caller's dedup again
@@ -179,6 +200,7 @@ function writeCapturedEntries(
 ): CapturedOutcome[] {
   const written: MemoryEntry[] = [];
   const rules: WrittenRule[] = [];
+  let retired: Retired[] = [];
   const actor = opts.actor ?? CLI_ACTOR;
   const outcomes = withWriteScope(db, 'capture_write', () => {
     // A message is the transcript and an item is what capture made of it, so each lane dedupes
@@ -210,12 +232,10 @@ function writeCapturedEntries(
       written.push(stamped);
       return 'captured';
     });
-    settleRules(db, rows, rules, actor);
+    retired = settleRules(db, rows, rules, actor);
     return each;
   });
-  // A message gets no markdown mirror: the transcript is its source, and a mirror is a file a team
-  // may commit.
-  for (const entry of written) if (!isUserMessage(entry)) writeEntryMirrors(files.hippoRoot, entry);
+  mirrorCaptured(db, files, written, retired);
   if (!opts.lean && written.length > 0) updateStatsOn(db, files, { remembered: written.length });
   return outcomes;
 }
