@@ -129,6 +129,7 @@ interface HeldInProcess {
   readonly done: Promise<'ran' | 'refused'>;
   readonly entered: Promise<'held'>;
   readonly release: () => void;
+  readonly extractions: () => number;
 }
 
 function sleepInProcess(root: string, n: number): HeldInProcess {
@@ -141,12 +142,14 @@ function sleepInProcess(root: string, n: number): HeldInProcess {
     enter = () => resolveEntered('held');
   });
   let calls = 0;
+  let extractions = 0;
   const llm: Llm = {
     send: async ({ prompt }) => {
       enter();
       await gate;
       const call = calls++;
       if (!prompt.includes('extracting factual statements')) return { ok: true, text: `Summary ${n}.${call}` };
+      extractions++;
       const source = (prompt.split('Input text:\n')[1] ?? '').trim().replace(/\s+/g, ' ').slice(0, 70);
       const fact = {
         content: `Alice recorded in call ${call} of sleep ${n} that ${source}.`,
@@ -160,7 +163,7 @@ function sleepInProcess(root: string, n: number): HeldInProcess {
   const done = sleepWholeStore({ ...ctx, infra: { ...ctx.infra, llm } }, { noShare: true }).then((result) =>
     result.alreadyRunning === undefined ? 'ran' : 'refused',
   );
-  return { done, entered, release };
+  return { done, entered, release, extractions: () => extractions };
 }
 
 describe('one sleep per store', () => {
@@ -191,7 +194,12 @@ describe('one sleep per store', () => {
         for (const sleep of sleeps) sleep.release();
         await Promise.all(sleeps.map((sleep) => sleep.done));
       }
-      expect({ starts, facts: factsPerSource(root) }).toEqual({ starts: expected, facts: TOPICS.map(() => 1) });
+      const extracted = sleeps.reduce((sum, sleep) => sum + sleep.extractions(), 0);
+      expect({ starts, facts: factsPerSource(root), extracted }).toEqual({
+        starts: expected,
+        facts: TOPICS.map(() => 1),
+        extracted: TOPICS.length,
+      });
     });
   });
 

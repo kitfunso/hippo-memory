@@ -27,7 +27,7 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { cleanups, holdWriteLock, keyFor, onDb, start, undoAll } from '../_helpers/store-worker-server.js';
-import { heldPosts, heldTimeouts } from '../_helpers/store-call-holds.js';
+import { heldPosts, heldTimeouts, holdClock } from '../_helpers/store-call-holds.js';
 import { isRecallArgs } from '../_helpers/prompt-hook-server.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { ageSchema, churnWal, storeFileHashes } from '../_helpers/store-file-fixtures.js';
@@ -221,7 +221,7 @@ async function warmThenHoldClock(w: World, cwd: string): Promise<void> {
     await new Promise((settle) => setTimeout(settle, WARM_GAP_MS));
   }
   expect(statuses.at(-1), `warm-up statuses ${statuses.join(', ')}`).toBe(204);
-  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+  holdClock();
 }
 
 describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
@@ -231,6 +231,7 @@ describe.skipIf(needsHippoDb('db'))('POST /v1/context/prompt', () => {
     await warmThenHoldClock(w, cwd);
     expect(await contextOf(await turn(w, payload(cwd)))).toContain(GLOBAL_PIN);
     await waitFor(() => ledgerRows(w.home, 's-1').length > 0, { what: 'the first turn in the ledger' });
+    holdClock();
     const again = await turn(w, payload(cwd));
     expect({ status: again.status, body: await again.text() }).toEqual({ status: 204, body: '' });
     expect(again.headers.get('cache-control')).toBe('no-store');

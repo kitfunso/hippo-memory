@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { sleepWholeStore } from '../../src/api/index.js';
 import type { DatabaseSyncLike } from '../../src/db/index.js';
-import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { closeHippoDb, openHippoDb, setMeta } from '../../src/db/index.js';
+import { mergeFtsIndex } from '../../src/db/fts-index.js';
+import { WRITE_BUDGET } from '../../src/base/util/write-budget.js';
 import { FILTERS, prompts, store } from '../_helpers/fts-phrase-fixture.js';
 import { byLength, recallAgainstToday, seedRows, type SeededRow } from '../_helpers/fts-recall.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -78,6 +80,16 @@ describe('FTS top rows', () => {
       });
     }
   });
+
+  it('spend one phrase work budget across the 1.5 x and 3 x limit reads of a search', () => {
+    const tied = Array.from({ length: 4000 }, (_, i) => ({ content: `kappa tied ${i}` }));
+    onStore(tied, (db) => {
+      recallAgainstToday(db, ['kappa'], 4, undefined, 'other');
+      const run = recallAgainstToday(db, ['kappa'], 4);
+      expect(run.ids).toEqual(run.expected);
+      expect(run.docSizeReads).toBe(1);
+    });
+  });
 });
 
 describe('sleep', () => {
@@ -97,5 +109,16 @@ describe('sleep', () => {
     expect(segments()).toBe(1);
     const run = recallAgainstToday(db, ['kappa'], 2);
     expect(run.ids).toEqual(run.expected);
+  });
+
+  it('leaves the search index alone on a store that runs without FTS5', async () => {
+    const db = openHippoDb(makeRoot('fts-merge-without-fts'));
+    try {
+      setMeta(db, 'fts5_available', '0');
+      db.exec('DROP TABLE memories_fts');
+      expect(await mergeFtsIndex(db, WRITE_BUDGET)).toBe(0);
+    } finally {
+      closeHippoDb(db);
+    }
   });
 });

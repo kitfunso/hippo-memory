@@ -392,35 +392,41 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         created: longAgo(),
         lastRetrieved: longAgo(),
       });
-      const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, dormant: { enabled: false } }));
-      const rows = [
-        twin(facts[0]),
-        ...facts.slice(1, 2 + extraTwins).flatMap((text) => [twin(text), createMemory7(text)]),
-        createMemory7(facts[4]),
-        { ...createMemory(facts[4]), strength: 0.5 },
-        twin(facts[4]),
-        { ...createMemory7(facts[5]), retrievalCount: 2 },
-        { ...createMemory(facts[5]), strength: 0.5 },
-      ];
-      for (const e of rows) writeEntry(root, e);
       const tally = (r: Awaited<ReturnType<typeof sleepWholeStore>>) => ({
         decay: r.removed,
+        dormant: r.dormant ?? 0,
         dedup: r.deduped?.removed ?? 0,
         audit: r.audit?.errorsRemoved ?? 0,
       });
+      for (const dormant of [false, true]) {
+        const off = dormant ? {} : { dormant: { enabled: false } };
+        const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, ...off }));
+        const rows = [
+          twin(facts[0]),
+          ...facts.slice(1, 2 + extraTwins).flatMap((text) => [twin(text), createMemory7(text)]),
+          createMemory7(facts[4]),
+          { ...createMemory(facts[4]), strength: 0.5 },
+          twin(facts[4]),
+          { ...createMemory7(facts[5]), retrievalCount: 2 },
+          { ...createMemory(facts[5]), strength: 0.5 },
+        ];
+        for (const e of rows) writeEntry(root, e);
 
-      const dry = tally(await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true }));
-      const afterDry = loadEveryTenantEntries(root).length;
-      const slept = await sleepWholeStore(ctxFor(root), { noShare: true });
-      const afterReal = loadEveryTenantEntries(root).length;
+        const dry = tally(await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true }));
+        const afterDry = loadEveryTenantEntries(root).length;
+        const slept = await sleepWholeStore(ctxFor(root), { noShare: true });
+        const afterReal = loadEveryTenantEntries(root).length;
 
-      const preview = { decay: extraTwins + 3, dedup: 2, audit: 0 };
-      expect({ dry, afterDry, real: tally(slept), afterReal }).toEqual({
-        dry: preview,
-        afterDry: rows.length,
-        real: preview,
-        afterReal: rows.length - extraTwins - 5 + slept.newSemantic,
-      });
+        const faded = extraTwins + 3;
+        const preview = { decay: dormant ? 0 : faded, dormant: dormant ? faded : 0, dedup: 2, audit: 0 };
+        expect({ dormant, dry, afterDry, real: tally(slept), afterReal }).toEqual({
+          dormant,
+          dry: preview,
+          afterDry: rows.length,
+          real: preview,
+          afterReal: rows.length - extraTwins - 5 + slept.newSemantic,
+        });
+      }
     });
   });
 
