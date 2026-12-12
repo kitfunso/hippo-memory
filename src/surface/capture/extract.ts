@@ -576,7 +576,8 @@ export function extractFromTexts(
 ): ExtractedItem[] {
   const items = texts.flatMap((text, i) =>
     extractSourced(text, boldPairs, i >= firstFollowUp && i < userTexts, i < userTexts).map(
-      ({ item }) => (i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item),
+      ({ item }) =>
+        i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item,
     ),
   );
   return oncePerText(items, (item) => assessAutomaticMemory(item.content).accepted);

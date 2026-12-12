@@ -136,7 +136,9 @@ function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]):
       // It prints as the person's order, so text shaped like an injected instruction never becomes one.
       if (content === null || detectInstruction(content).flagged) return [];
       const turnsFromEnd = turns.length - 1 - i;
-      return [{ content, category: 'rule', tags: ['follow-up'], fromUser: true, sentences, turnsFromEnd }];
+      return [
+        { content, category: 'rule', tags: ['follow-up'], fromUser: true, sentences, turnsFromEnd },
+      ];
     });
 }
 

@@ -178,15 +178,24 @@ describe('a rule that says `X` is no longer', () => {
 
   it('retires an old rule the model picks, though capture writes it after the reversal', async () => {
     const llm: Llm = { send: async () => ({ ok: true, text: '[{"i": 0, "s": [0]}]' }) };
-    const turns = [user(REQUEST), done, user(`${OLD_RULE}, because ${REASON}.`), done, user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`)];
-    await runCapture({ ...captureTarget(root), llm }, {
-      tenantId: 'default',
-      source: 'last-session',
-      sessionTurns: turns,
-      dryRun: false,
-      global: false,
-      originProject: { name: 'proj-a', legacyName: 'proj-a' },
-    });
+    const turns = [
+      user(REQUEST),
+      done,
+      user(`${OLD_RULE}, because ${REASON}.`),
+      done,
+      user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+    ];
+    await runCapture(
+      { ...captureTarget(root), llm },
+      {
+        tenantId: 'default',
+        source: 'last-session',
+        sessionTurns: turns,
+        dryRun: false,
+        global: false,
+        originProject: { name: 'proj-a', legacyName: 'proj-a' },
+      },
+    );
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 
