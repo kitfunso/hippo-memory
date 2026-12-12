@@ -169,6 +169,39 @@ function lockTaker() {
   };
 }
 
+async function writeBehindRelease(
+  db: DatabaseSyncLike,
+  turns: ReturnType<typeof lockTaker>,
+  holdMs: number,
+  { reads, key }: { reads: number; key: string },
+): Promise<{ outcome: string; waited: boolean }> {
+  await turns.hold();
+  await turns.releaseAfter(holdMs);
+  const startedAt = Date.now();
+  let outcome: string;
+  try {
+    withWriteScope(db, 'takes_turns', () => {
+      for (let i = 0; i < reads; i++) metaCount(db, key);
+      put(db, key);
+    });
+    outcome = `landed ${metaCount(db, key)}`;
+  } catch (error) {
+    outcome = `failed: ${String(error)}`;
+  }
+  return { outcome, waited: (await turns.freedAt()) >= startedAt };
+}
+
+type Tried = { outcome: string; waited: boolean };
+const ATTEMPTS = 3;
+
+async function settleUncontended(attempt: (n: number) => Promise<Tried>, key: string): Promise<Tried> {
+  for (let n = 0; n < ATTEMPTS; n++) {
+    const tried = await attempt(n);
+    if (tried.waited || !tried.outcome.startsWith('landed')) return tried;
+  }
+  throw new Error(`setup: ${key} started after the lock was released in all ${ATTEMPTS} attempts`);
+}
+
 describe('withWriteScope busyWaitMs', () => {
   it('waits out a lock held for a while when given a longer wait', async () => {
     const db = openHippoDb(root);
@@ -239,26 +272,37 @@ describe('withWriteScope busyWaitMs', () => {
         const keys = [0, drawnReads].map((reads) => ({ reads, key: `turn_${turn++}_after_${reads}_reads` }));
         const outcomes: { key: string; outcome: string; waited: boolean }[] = [];
         for (const { reads, key } of keys) {
-          await turns.hold();
-          await turns.releaseAfter(holdMs);
-          const startedAt = Date.now();
-          let outcome: string;
-          try {
-            withWriteScope(db, 'takes_turns', () => {
-              for (let i = 0; i < reads; i++) metaCount(db, key);
-              put(db, key);
-            });
-            outcome = `landed ${metaCount(db, key)}`;
-          } catch (error) {
-            outcome = `failed: ${String(error)}`;
-          }
-          outcomes.push({ key, outcome, waited: (await turns.freedAt()) >= startedAt });
+          const tried = await settleUncontended(
+            (n) => writeBehindRelease(db, turns, holdMs, { reads, key: `${key}_${n}` }),
+            key,
+          );
+          outcomes.push({ key, ...tried });
         }
         expect(outcomes).toEqual(keys.map(({ key }) => ({ key, outcome: 'landed 1', waited: true })));
       });
     } finally {
       closeHippoDb(db);
     }
+  });
+
+  it('retries only a write that landed after the release, and reports any failed write at once', async () => {
+    const calls: number[] = [];
+    const missed = (n: number): Promise<Tried> => {
+      calls.push(n);
+      return Promise.resolve({ outcome: 'landed 1', waited: false });
+    };
+    await expect(settleUncontended(missed, 'k')).rejects.toThrow(/^setup: k started after the lock was released/);
+    expect(calls).toEqual([0, 1, 2]);
+    calls.length = 0;
+    const failed = (n: number): Promise<Tried> => {
+      calls.push(n);
+      return Promise.resolve({ outcome: 'failed: database is locked', waited: false });
+    };
+    await expect(settleUncontended(failed, 'k')).resolves.toEqual({
+      outcome: 'failed: database is locked',
+      waited: false,
+    });
+    expect(calls).toEqual([0]);
   });
 
   it('throws busy when the wait is 1 ms', async () => {

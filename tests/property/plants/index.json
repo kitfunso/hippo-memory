@@ -650,9 +650,9 @@
   {
     "id": "D-0078",
     "patch": "tests/property/plants/D-0078.patch",
-    "files": ["src/api/context/context-search.ts"],
+    "files": ["src/api/context/context-search.ts", "src/api/recall/request.ts"],
     "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
-    "assertion": "context, API and MCP recall audit any query by its hash and length, never its words",
+    "assertion": "context, API, CLI and MCP recall audit any query by its hash and length, never its words",
     "failure": "to deeply equal",
     "build": "none"
   },
@@ -776,7 +776,7 @@
   {
     "id": "D-0092",
     "patch": "tests/property/plants/D-0092.patch",
-    "files": ["src/domain/consolidate/merge.ts"],
+    "files": ["src/domain/consolidate/merge.ts", "src/store/sqlite/consolidation/consolidation-summaries.ts"],
     "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
     "assertion": "sleep builds no merge, fact, summary or rebuild from a superseded row, whatever it says",
     "failure": "to deeply equal",
@@ -788,7 +788,7 @@
     "files": ["src/base/memory/keep-rules.ts", "src/store/sqlite/runtime/rule-sql.ts"],
     "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
     "assertion": "arbitrary decayed raw rows stay through every later sleep on both decay paths",
-    "failure": "to deeply equal",
+    "failure": "raw is append-only",
     "build": "none"
   },
   {
@@ -1337,11 +1337,16 @@
     "files": [
       "src/infra/compaction-spool.ts",
       "src/surface/cli/dashboard-banner.ts",
-      "src/surface/cli/hook-runtime.ts"
+      "src/surface/cli/hook-runtime.ts",
+      "src/surface/capture/session-worker.ts",
+      "src/surface/capture/command.ts",
+      "src/db/backup.ts",
+      "src/surface/capture/compact.ts",
+      "src/surface/cli/sleep.ts"
     ],
     "owner": "tests/store/private-store-folders.test.ts",
     "assertion": "makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode",
-    "failure": "expected '1 wide-mode warnings' to be '0 wide-mode warnings'",
+    "failure": "to be '0 mode warnings, 0 wide folders'",
     "build": "none"
   },
   {

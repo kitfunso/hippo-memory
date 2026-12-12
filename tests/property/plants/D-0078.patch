@@ -11,3 +11,16 @@ index e643d2afb..9811e79b8 100644
    };
    if (plan.hasLocal) await plan.local.store.appendAuditEvents([row]);
    if (plan.hasGlobal && !plan.primaryIsGlobal) {
+diff --git a/src/api/recall/request.ts b/src/api/recall/request.ts
+index 5f1ff4b84..c9b97e7da 100644
+--- a/src/api/recall/request.ts
++++ b/src/api/recall/request.ts
+@@ -317,7 +317,7 @@ async function recordShown(
+     callerOf(ctx),
+     'recall',
+     undefined,
+-    recallAuditMetadata(opts.query, ids.length),
++    { query: opts.query, results: ids.length },
+   );
+   const second = secondStore(ctx, core);
+   const heldElsewhere = second !== undefined ? await idsNotHeld(store, ids, ctx.tenantId) : [];
