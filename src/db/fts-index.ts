@@ -1,5 +1,6 @@
 import type { WriteBudget } from '../base/util/write-budget.js';
 import { withWriteScope } from './busy.js';
+import { isFtsAvailable } from './meta.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { tableExists } from './tables.js';
 
@@ -80,7 +81,7 @@ function mergeStep(db: DatabaseSyncLike, pages: number): boolean {
 }
 
 export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): Promise<number> {
-  if (segmentCount(db) <= 1) return 0;
+  if (!isFtsAvailable(db) || segmentCount(db) <= 1) return 0;
   let pages = -MERGE_PAGES;
   let writes = 0;
   let committedAt = 0;

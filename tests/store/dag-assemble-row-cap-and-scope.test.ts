@@ -81,6 +81,28 @@ describe('loadSessionRawMemories row cap', () => {
       expect(ok ? 'flag matches the cut' : 'flag differs from the cut').toBe('flag matches the cut');
     });
   });
+
+  it('assemble says truncated when a row of the window goes private before the session is counted', async () => {
+    const rows = [1, 2].map((day) => {
+      const e = makeRaw(`raced session row ${day}`, 'sess-race', { created: `2026-04-0${day}T00:00:00.000Z` });
+      writeEntry(root, e);
+      return e;
+    });
+    const ctx = ctxFor(root);
+    const dag = ctx.store.dagReads;
+    const sessionRawKeys: typeof dag.sessionRawKeys = async (query) => {
+      const keys = await dag.sessionRawKeys(query);
+      writeEntry(root, { ...rows[1]!, scope: 'slack:private:CSEC' });
+      return keys;
+    };
+    const raced = { ...ctx, store: { ...ctx.store, dagReads: { ...dag, sessionRawKeys } } };
+    const r = await assemble(raced, 'sess-race', { rowCap: 1, budget: 1_000_000, summarizeOlder: false });
+    expect({ items: r.items.length, totalRaw: r.totalRaw, truncated: r.truncated }).toEqual({
+      items: 0,
+      totalRaw: 1,
+      truncated: true,
+    });
+  });
 });
 
 describe('totalRaw is post-scope', () => {

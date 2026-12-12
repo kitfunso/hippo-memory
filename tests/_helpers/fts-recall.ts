@@ -67,6 +67,7 @@ export interface FtsRecall {
   readonly triedTop: boolean;
   readonly topRuns: number;
   readonly topRowsRead: number;
+  readonly docSizeReads: number;
 }
 
 export function recallAgainstToday(
@@ -89,6 +90,7 @@ export function recallAgainstToday(
     triedTop: countMatching(statements, TOP_ROWS_SQL) > 0,
     topRuns: countMatching(statements, TOP_ROWS_SQL),
     topRowsRead: peakRowsRead(reads, TOP_ROWS_SQL),
+    docSizeReads: countMatching(statements, 'JOIN memories_fts_docsize'),
   };
 }
 
