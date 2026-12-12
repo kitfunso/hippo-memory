@@ -43,16 +43,21 @@ def test_the_real_manager_shows_no_hippo_tool_in_a_gateway_chat(fake, env, start
 
 
 GATE_CASES = [
-    ("cli", "flush", [], NONE),
-    ("cli", "curator", [], only("recall")),
-    ("cron", "cron", ["cron"], only("prefetch", "recall")),
-    ("telegram", None, ["Telegram"], ALL),
+    ("cli", "flush", [], {}, NONE),
+    ("cli", "curator", [], {}, only("recall")),
+    ("cron", "cron", ["cron"], {}, only("prefetch", "recall")),
+    ("telegram", None, ["Telegram"], {}, ALL),
+    ("cli", None, [], {"HERMES_SESSION_SOURCE": "kanban"}, NONE),
+    ("cli", None, [], {"HERMES_SESSION_SOURCE": "tool"}, NONE),
 ]
 
 
-@pytest.mark.parametrize(("platform", "context", "opt_in", "expected"), GATE_CASES)
-def test_the_gate_for_each_platform_and_context(platform, context, opt_in, expected, env, start):
+@pytest.mark.parametrize(("platform", "context", "opt_in", "source_env", "expected"), GATE_CASES)
+def test_the_gate_for_each_platform_and_context(platform, context, opt_in, source_env, expected, env, start,
+                                                monkeypatch):
     write_config(env.hermes_home, f"memory:\n  hippo:\n    platforms: {json.dumps(opt_in)}\n")
+    for key, value in source_env.items():
+        monkeypatch.setenv(key, value)
     provider = start(platform=platform, **({"agent_context": context} if context else {}))
     assert {op: provider.allowed(op) for op in hippo.OPS} == expected
     shown = {hippo.TOOL_OPS[name] for name in names(provider.get_tool_schemas())}
@@ -96,15 +101,25 @@ def test_gateway_session_policy_gates_global_memory(policy_source, platform, opt
         session_policy._ACTIVE_POLICY.reset(token)
 
 
-def test_a_remote_gateway_cli_session_requires_opt_in(env, start):
+@pytest.mark.parametrize("source", ["cli", "tui"])
+def test_gateway_cli_and_tui_require_local_ownership_proof(source, env, start):
     from gateway import session_policy
 
-    remote = SimpleNamespace(source="cli", client_env_json="{}", client_env_remote=True)
-    token = session_policy._ACTIVE_POLICY.set(remote)
+    remote_flag = SimpleNamespace(source=source, client_env_json="{}", client_env_remote=True)
+    token = session_policy._ACTIVE_POLICY.set(remote_flag)
     try:
-        provider = start(platform="cli")
+        provider = start(platform=source)
         assert {op: provider.allowed(op) for op in hippo.OPS} == NONE
-        write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: [cli]\n")
+        write_config(env.hermes_home, f"memory:\n  hippo:\n    platforms: [{source}]\n")
+        assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
+    finally:
+        session_policy._ACTIVE_POLICY.reset(token)
+
+    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: []\n")
+    local_proven = SimpleNamespace(source=source, client_env_json="{}", client_env_remote=False)
+    token = session_policy._ACTIVE_POLICY.set(local_proven)
+    try:
+        provider = start(platform=source)
         assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
     finally:
         session_policy._ACTIVE_POLICY.reset(token)
