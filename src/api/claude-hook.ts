@@ -63,13 +63,17 @@ export interface ClaudeHookTurn {
 
 export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promise<string> {
   const session = hookContextSession(turn.stdinText, undefined);
-  const recording = earlyRead(
-    startDeliveryRecorder(ctx, {
-      stdinText: turn.stdinText,
-      runtime: 'claude-code',
-      envSessionId: undefined,
-    }),
-  );
+  let started: EarlyRead<DeliveryRecorder | null> | undefined;
+  const recording: EarlyRead<DeliveryRecorder | null> = {
+    take: () =>
+      (started ??= earlyRead(
+        startDeliveryRecorder(ctx, {
+          stdinText: turn.stdinText,
+          runtime: 'claude-code',
+          envSessionId: undefined,
+        }),
+      )).take(),
+  };
   return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, recording));
 }
 
