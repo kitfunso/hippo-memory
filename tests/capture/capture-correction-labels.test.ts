@@ -268,6 +268,12 @@ describe('a rule that says `X` is no longer', () => {
   });
 
   const LOG = 'Write the logs to `logs/app.log`';
+  it('retires an old rule its reversal follows in one turn, though a quote repeats it', async () => {
+    const quoted = `No: ${OLD_RULE}, because ${REASON}. ${NEW_RULE}, because ${REASON}.\n\n> ${OLD_RULE}, because ${REASON}.`;
+    await captureWithPicks([user(REQUEST), done, user(quoted)], '[{"i": 0, "s": [1]}]');
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
   it('retires an old rule its reversal follows in one turn, though a later message quotes it', async () => {
     const both = `No: ${OLD_RULE}, because ${REASON}. ${NEW_RULE}, because ${REASON}.`;
     const quote = user(`> ${OLD_RULE}, because ${REASON}.`);
