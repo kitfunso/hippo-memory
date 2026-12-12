@@ -3,7 +3,6 @@ import { dirname } from 'node:path';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import type { Context } from '../../src/api/types.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
-import { SERVER_DB_WAIT_MS } from '../../src/db/index.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { ledgerForRequest } from '../../src/store/sqlite/runtime/worker-store.js';
@@ -12,8 +11,8 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { hookHealth, promptHookServer } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { heldPosts, jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
-import { stalledLedgerRead } from '../_helpers/hook-route-orders.js';
+import { jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
+import { stalledLedgerRead, unstartedReadAtDeadline } from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
   cleanups,
@@ -92,7 +91,6 @@ const RECALL_PIN = 'the pin a worker deadline keeps';
 const RECALLED = 'the deploy needs a signed release tag first';
 const RECALL_FAILED = 'prompt recall failed';
 const RECALL_BUDGET_MS = 20_000;
-const SERVER_HELD_READ_DEADLINE_MS = SERVER_DB_WAIT_MS - 50;
 const WORKER_STOPPED_LEDGER_READ = "read worker stopped 'ledger.lastSent' because its caller aborted it";
 const RECALL_ON = { pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 } };
 
@@ -144,25 +142,21 @@ async function promptRoute(label: string) {
 describe('claudeHookTurn recall and shared task-state read on workers', () => {
   it('answers 504 deadline_exceeded on POST /v1/context/prompt when a shorter request deadline expires', async () => {
     vi.stubEnv('HIPPO_LOG', 'warn');
-    const { server, postPrompt, release } = await promptRoute('hook-route-b2');
+    const route = await promptRoute('hook-route-b2');
+    const { server, postPrompt, release } = route;
 
     const stderr = captureStderr();
     const countsBefore = await hookHealth(server);
-    // A read thread that boots inside the deadline would start the read; held, it stays unstarted on any host.
-    const unstarted = heldPosts((job) => job.op === 'base.continuity');
-    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(SERVER_HELD_READ_DEADLINE_MS));
     try {
-      const res = await postPrompt('s-route-b2', { 'x-claude-hippo-dedupe': 'off' });
-      expect(res.status).toBe(504);
-      expect(await res.json()).toEqual({
+      const { status, requestId, body, held } = await unstartedReadAtDeadline(route, 's-route-b2', 'base.continuity');
+      expect(status).toBe(504);
+      expect(body).toEqual({
         error: expect.stringContaining('the store did not answer the read'),
         code: 'deadline_exceeded',
-        requestId: res.headers.get('x-request-id'),
+        requestId,
       });
-      expect(unstarted.held.map(({ job }) => job.op)).toEqual(['base.continuity']);
+      expect(held).toEqual(['base.continuity']);
     } finally {
-      vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
-      unstarted.release();
       release();
     }
     const lateOps = (): string[] =>

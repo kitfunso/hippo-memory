@@ -1,5 +1,5 @@
 diff --git a/src/db/vector-store.ts b/src/db/vector-store.ts
-index 70a4192e0..071be66ad 100644
+index 70a4192e0..72f1a3414 100644
 --- a/src/db/vector-store.ts
 +++ b/src/db/vector-store.ts
 @@ -255,7 +255,7 @@ function moveAside(fp: string, aside: string): boolean {
@@ -11,3 +11,17 @@ index 70a4192e0..071be66ad 100644
    const index = new Map<string, number[]>();
    for (const [id, value] of Object.entries(parsed)) {
      if (Array.isArray(value) && value.every(Number.isFinite)) index.set(id, value);
+@@ -299,9 +299,10 @@ export function importLegacyEmbeddingIndex(db: DatabaseSyncLike, hippoRoot: stri
+         | { value?: string }
+         | undefined
+     )?.value ?? '';
+-  const written = withWriteScope(db, 'import_legacy_vectors', () =>
+-    upsertVectors(db, index, model),
+-  );
++  const written = withWriteScope(db, 'import_legacy_vectors', () => {
++    db.exec('DELETE FROM memory_vectors');
++    return upsertVectors(db, index, model);
++  });
+   const backup = `${fp}.imported-${stamp()}`;
+   if (moveAside(fp, backup)) {
+     log.info(

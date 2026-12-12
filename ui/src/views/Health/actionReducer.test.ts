@@ -3,6 +3,7 @@ import {
   type ActionEvent,
   type ControllerState,
   type Job,
+  type RowOverlay,
   INITIAL_STATE,
   reduce,
 } from "./actionState";
@@ -63,5 +64,15 @@ describe("drawerBound and released: held rows follow the open drawer", () => {
     const start = heldResolve();
     const both = reduce(start, forget("m1"), 0).state;
     expect(rows(reduce(both, { type: "released", id: "m1", snapshotId: 2 }, 0).state)).toEqual(["3 m1 forget pending"]);
+  });
+});
+
+describe("types: states the lanes cannot hold", () => {
+  it("rejects a wrong action in the forget lane and a stored resolved flag at compile time", () => {
+    // @ts-expect-error
+    const wrongInForget: RowOverlay = { forget: { phase: "pending", action: { kind: "wrong" } } };
+    // @ts-expect-error
+    const stored: RowOverlay = { resolved: true };
+    expect([wrongInForget, stored]).toHaveLength(2);
   });
 });

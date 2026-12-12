@@ -1,13 +1,13 @@
 diff --git a/src/api/assemble.ts b/src/api/assemble.ts
-index dba9f639c..e2051af63 100644
+index a29f1129c..4cc4c8c89 100644
 --- a/src/api/assemble.ts
 +++ b/src/api/assemble.ts
 @@ -193,7 +193,7 @@ async function loadScopedKeys(
      ownScope: own,
      origins: opts.project ? projectNames(opts.project) : undefined,
    };
--  const scoped = await dag.sessionRawKeys({ ...query, limit: rowCap });
-+  const scoped = await dag.sessionRawKeys({ ...query, limit: 0 });
-   const atCap = rowCap > 0 && scoped.length === rowCap;
+-  const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });
++  const keys = await dag.sessionRawKeys({ ...query, limit: 0 });
+   const truncated = rowCap > 0 && keys.length > rowCap;
+   const scoped = truncated ? keys.slice(1) : keys;
    // The scope rule runs in SQL, so a no-scope caller cannot infer private rows by comparing
-   // totalRaw to items.length.

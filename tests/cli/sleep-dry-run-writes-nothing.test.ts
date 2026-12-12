@@ -31,6 +31,7 @@ describe('hippo sleep --dry-run', () => {
       const env = {
         ...process.env,
         HIPPO_HOME: w.global,
+        HIPPO_TENANT: 'default',
         HOME: w.home,
         USERPROFILE: w.home,
         APPDATA: join(w.home, 'AppData', 'Roaming'),

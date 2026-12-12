@@ -174,7 +174,7 @@ function counterexampleOf(messages) {
   const text = (messages ?? []).join('\n');
   const found = /smallest failing input: ([\s\S]*?)(?:\n(?=\S)|$)/.exec(text);
   const line = (found ? found[1] : (text.split('\n')[0] ?? '')).replace(/\s+/g, ' ').trim();
-  return line.length > 100 ? `${line.slice(0, 97)}...` : line;
+  return line.length > 300 ? `${line.slice(0, 297)}...` : line;
 }
 
 function readReport(file) {
