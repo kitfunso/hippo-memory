@@ -300,8 +300,8 @@ describe('a rule that says `X` is no longer', () => {
     const [npm, pnpm, yarn] = ['`npm test`', '`pnpm test`', '`yarn test`'];
     const swap = (from: string, to: string): string =>
       `Run the tests with ${to}; ${from} is no longer the test command, because ${REASON}.`;
-    const turn = `${swap(pnpm, yarn)} No: ${swap(yarn, npm)} No: ${swap(npm, pnpm)} Ask ops@example.com.`;
-    await captureWithPicks([user(REQUEST), done, user(turn)], '[{"i": 0, "s": [0]}]');
+    const turn = `${swap(pnpm, npm)} Thanks. Then again. ${swap(yarn, pnpm)} No: ${swap(npm, yarn)}`;
+    await captureWithPicks([user(REQUEST), done, user(turn)], '[{"i": 0, "s": [1, 3]}, {"i": 0, "s": [0]}]');
     expect(liveRules('proj-a')).toHaveLength(1);
   });
 
