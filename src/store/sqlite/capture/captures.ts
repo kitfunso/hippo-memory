@@ -27,7 +27,6 @@ import type {
   CaptureWriteOptions,
   CapturedOutcome,
   Captures,
-  SaidAt,
 } from '../../../base/ports/store/capture.js';
 import { listTextsHolding } from '../recall/candidates.js';
 import { EVERY_SCOPE, originInSql } from '../runtime/rule-sql.js';
@@ -104,21 +103,28 @@ function rowsNamingSpan(
   }));
 }
 
-/** A stated rule this batch wrote, its project names, and where the person said it. */
+/** A stated rule this batch wrote, its project names, and the person's turns after it. */
 interface WrittenRule {
   readonly entry: MemoryEntry;
   readonly project: readonly string[];
-  readonly said: SaidAt | undefined;
+  readonly turnsFromEnd: number | undefined;
 }
 
-/** Whether the person said `old` before `rule`, by turn and then by place in the turn; with no
- * place, a reversal wins over a plain rule of its turn, and batch order decides the rest. */
-function saidBefore(old: WrittenRule, rule: WrittenRule, writtenBefore: boolean): boolean {
-  const [o, r] = [old.said, rule.said];
-  if (o?.turnsFromEnd === undefined || r?.turnsFromEnd === undefined) return writtenBefore;
-  if (o.turnsFromEnd !== r.turnsFromEnd) return o.turnsFromEnd > r.turnsFromEnd;
-  if (o.at !== undefined && r.at !== undefined && o.at !== r.at) return o.at < r.at;
-  return retiredSpans(old.entry.content).length === 0 || writtenBefore;
+/** Each rule's rank in one order of saying: by turn alone, since the two extractors read a turn
+ * differently, then a turn's reversals after its plain rules, then batch order; batch order alone
+ * when a turn is unknown. One order, so no two rules of a batch retire each other. */
+function saidRanks(rules: readonly WrittenRule[]): number[] {
+  const order = rules.map((_, i) => i);
+  if (rules.every((rule) => rule.turnsFromEnd !== undefined)) {
+    const turn = (i: number): number => rules[i].turnsFromEnd ?? 0;
+    const reverses = (i: number): number => Math.sign(retiredSpans(rules[i].entry.content).length);
+    order.sort((a, b) => turn(b) - turn(a) || reverses(a) - reverses(b) || a - b);
+  }
+  const rank: number[] = [];
+  order.forEach((i, at) => {
+    rank[i] = at;
+  });
+  return rank;
 }
 
 /** After every write, in batch order: each rule supersedes the held copies of its text it
@@ -131,6 +137,7 @@ function settleRules(
   actor: string,
 ): void {
   const batch = new Map(rules.map((rule, i) => [rule.entry.id, i]));
+  const rank = saidRanks(rules);
   rules.forEach((rule, i) => {
     const { entry, project } = rule;
     const { tenantId, id: newId } = entry;
@@ -141,7 +148,7 @@ function settleRules(
     for (const span of retiredSpans(entry.content)) {
       for (const row of rowsNamingSpan(db, tenantId, project, span, newId)) {
         const j = batch.get(row.id);
-        if (j !== undefined && !saidBefore(rules[j], rule, j < i)) continue;
+        if (j !== undefined && rank[j] > rank[i]) continue;
         if (ruleRetires(row, project, span)) {
           supersedeInTx(db, { tenantId, id: row.id, newId, actor });
         }
@@ -188,7 +195,7 @@ function writeCapturedEntries(
       const outcome = gatedWrite(db, files, stamped, { actor: opts.actor, worthCheck });
       if (outcome === 'skipped:rejected') return 'rejected';
       if (outcome !== 'written') return 'skipped';
-      if (project) rules.push({ entry: stamped, project, said: opts.said?.[i] });
+      if (project) rules.push({ entry: stamped, project, turnsFromEnd: opts.turnsFromEnd?.[i] });
       written.push(stamped);
       return 'captured';
     });

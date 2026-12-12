@@ -200,8 +200,9 @@ export function usageLine(usage: LlmUsage, endpointModel?: string): string {
 }
 
 /** The pattern items but each one that is a whole sentence of a rule, then the rules; both read
- * after `scrub`, so the comparison sees what is stored. A rule takes the last turn of a pattern
- * item it drops, so a rule said again after its reversal stays live. */
+ * after `scrub`, so the comparison sees what is stored. A one-sentence rule is the same text as a
+ * pattern item it drops, so it takes that item's last turn and stays live when said again after
+ * its reversal; a longer rule keeps its own turn. */
 export function withFollowUpRules(
   items: readonly ExtractedItem[],
   rules: readonly FollowUpRule[],
@@ -216,12 +217,11 @@ export function withFollowUpRules(
     lastTurn.set(key, Math.min(turnsFromEnd, lastTurn.get(key) ?? turnsFromEnd));
   }
   const dated = rules.map((rule) => {
-    const turns = [
-      rule.turnsFromEnd,
-      ...rule.sentences.map((s) => lastTurn.get(keyOf(statedText(s)))),
-    ];
-    const known = turns.filter((t) => t !== undefined);
-    return known.length === 0 ? rule : { ...rule, turnsFromEnd: Math.min(...known) };
+    const last =
+      rule.sentences.length === 1 ? lastTurn.get(keyOf(statedText(rule.sentences[0]))) : undefined;
+    const later =
+      last !== undefined && (rule.turnsFromEnd === undefined || last < rule.turnsFromEnd);
+    return later ? { ...rule, turnsFromEnd: last } : rule;
   });
   return [...items.filter((item) => !held.has(keyOf(item.content))), ...dated];
 }

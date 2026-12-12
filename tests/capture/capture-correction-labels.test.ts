@@ -267,14 +267,42 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
   });
 
-  it('keeps the later of two reversals in one turn when the model picks the first', async () => {
-    const toPnpm = 'Run the tests with `pnpm test`; `npm test` is no longer the test command';
-    const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';
+  const LOG = 'Write the logs to `logs/app.log`';
+  it('retires an old rule its reversal follows in one turn, though a quote repeats it', async () => {
+    const quoted = `No: ${OLD_RULE}, because ${REASON}. ${NEW_RULE}, because ${REASON}.\n\n> ${OLD_RULE}, because ${REASON}.`;
+    await captureWithPicks([user(REQUEST), done, user(quoted)], '[{"i": 0, "s": [1]}]');
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires a two-sentence model rule when only one of its sentences is said again', async () => {
     await captureWithPicks(
-      [user(REQUEST), done, user(`${toPnpm}, because ${REASON}. No: ${toNpm}, because ${REASON}.`)],
-      '[{"i": 0, "s": [0]}]',
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}. ${LOG}, because ${REASON}.`),
+        ...teach(NEW_RULE).slice(1),
+        done,
+        user(`No: ${LOG}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 0, "s": [0, 1]}]',
     );
-    expect(liveRules('proj-a')).toEqual([stored(toNpm)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires a labelled rule when the model picks its reversal from the same turn with other sentences', async () => {
+    const turn = `${LOG}, because ${REASON}. No: ${OLD_RULE}, because ${REASON}. ${NEW_RULE}, because ${REASON}.`;
+    await captureWithPicks([user(REQUEST), done, user(turn)], '[{"i": 0, "s": [0, 2]}]');
+    expect(liveRules('proj-a')).not.toContain(stored(OLD_RULE));
+    expect(liveRules('proj-a')).toHaveLength(1);
+  });
+
+  it('leaves one of three reversals in one turn live', async () => {
+    const [npm, pnpm, yarn] = ['`npm test`', '`pnpm test`', '`yarn test`'];
+    const swap = (from: string, to: string): string =>
+      `Run the tests with ${to}; ${from} is no longer the test command, because ${REASON}.`;
+    const turn = `${swap(pnpm, yarn)} No: ${swap(yarn, npm)} No: ${swap(npm, pnpm)} Ask ops@example.com.`;
+    await captureWithPicks([user(REQUEST), done, user(turn)], '[{"i": 0, "s": [0]}]');
+    expect(liveRules('proj-a')).toHaveLength(1);
   });
 
   it('keeps the later of two reversals in the same session', async () => {
@@ -284,7 +312,7 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(toNpm)]);
   });
 
-  it('leaves live the rules a sentence-by-sentence reading leaves, over 40 generated sessions', async () => {
+  it('leaves live the rules a turn-by-turn reading leaves, over 40 generated sessions', async () => {
     const random = seeded(7);
     for (let n = 0; n < 40; n++) {
       const { texts, picks, live } = generatedSession(random);
@@ -319,17 +347,20 @@ interface GeneratedTurn {
   readonly labelled: string | null;
 }
 
-/** Follow-up turns of plain sentences the model may pick, each maybe ending in a labelled one. */
+/** Follow-up turns of plain sentences the model may pick, each maybe ending in a labelled one; a
+ * turn holds one reversal at most, since capture orders rules by turn alone. */
 function generatedSession(random: () => number): GeneratedSession {
   const commands = ['`npm test`', '`pnpm test`', '`yarn test`'];
   const pick = (n: number): number => Math.floor(random() * n);
-  const sentence = (): string => {
-    const from = pick(3);
-    if (random() < 0.5) return `Run the tests with ${commands[from]}`;
-    const to = commands[(from + 1 + pick(2)) % 3];
-    return `Run the tests with ${to}; ${commands[from]} is no longer the test command`;
-  };
   const turns: GeneratedTurn[] = Array.from({ length: 2 + pick(3) }, () => {
+    let reversed = false;
+    const sentence = (): string => {
+      const from = pick(3);
+      if (reversed || random() < 0.5) return `Run the tests with ${commands[from]}`;
+      reversed = true;
+      const to = commands[(from + 1 + pick(2)) % 3];
+      return `Run the tests with ${to}; ${commands[from]} is no longer the test command`;
+    };
     const plain = Array.from({ length: 1 + pick(2) }, sentence);
     const labelled = random() < 0.5 ? sentence() : null;
     return { plain, labelled, chosen: random() < 0.6 ? pick(plain.length) : -1 };
@@ -344,8 +375,9 @@ function generatedSession(random: () => number): GeneratedSession {
   return { texts, picks, live: liveAfter(turns) };
 }
 
-/** The rules left live when the person's sentences are read in order, and each saying of a text
- * capture pins, picked or not, retires the live rules it reverses. */
+/** The rules left live when the person's turns are read in order, each turn's plain rules before
+ * its reversal, and each saying of a text capture pins, picked or not, retires the live rules it
+ * reverses. */
 function liveAfter(turns: readonly GeneratedTurn[]): string[] {
   const row = (content: string): RetireCandidate => ({
     id: content,
@@ -362,8 +394,12 @@ function liveAfter(turns: readonly GeneratedTurn[]): string[] {
   const pinned = new Set(
     turns.flatMap((turn) => [...(turn.chosen >= 0 ? [turn.plain[turn.chosen]] : []), ...labelledOf(turn)]),
   );
+  const reversesLast = (rule: string): number => (rule.includes('no longer') ? 1 : 0);
+  const said = turns.flatMap((turn) =>
+    [...turn.plain, ...labelledOf(turn)].sort((a, b) => reversesLast(a) - reversesLast(b)),
+  );
   let live: string[] = [];
-  for (const rule of turns.flatMap((turn) => [...turn.plain, ...labelledOf(turn)])) {
+  for (const rule of said) {
     if (!pinned.has(rule)) continue;
     const content = `${rule}, because ${REASON}`;
     for (const span of retiredSpans(content)) {
