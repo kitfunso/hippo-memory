@@ -43,12 +43,22 @@ def test_the_real_manager_shows_no_hippo_tool_in_a_gateway_chat(fake, env, start
 
 
 GATE_CASES = [
+    ("cli", None, [], {}, ALL),
+    ("tui", None, [], {"HERMES_SESSION_SOURCE": "tui"}, ALL),
+    ("desktop", None, [], {"HERMES_SESSION_SOURCE": "desktop"}, NONE),
+    ("cli", None, [], {"HERMES_SINGLE_QUERY_SESSION": "1"}, ALL),
+    ("cli", "subagent", [], {}, only("recall")),
     ("cli", "flush", [], {}, NONE),
     ("cli", "curator", [], {}, only("recall")),
+    ("cron", "cron", [], {}, NONE),
     ("cron", "cron", ["cron"], {}, only("prefetch", "recall")),
+    ("subagent", "subagent", [], {}, NONE),
+    ("subagent", "subagent", ["subagent"], {}, only("recall")),
+    ("telegram", None, [], {}, NONE),
     ("telegram", None, ["Telegram"], {}, ALL),
     ("cli", None, [], {"HERMES_SESSION_SOURCE": "kanban"}, NONE),
     ("cli", None, [], {"HERMES_SESSION_SOURCE": "tool"}, NONE),
+    ("cli", None, ["kanban"], {"HERMES_SESSION_SOURCE": "kanban"}, ALL),
 ]
 
 
