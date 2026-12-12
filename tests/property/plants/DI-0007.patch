@@ -1,18 +1,15 @@
 diff --git a/src/api/assemble.ts b/src/api/assemble.ts
-index dba9f639c..32fd421ba 100644
+index a29f1129c..1fa1a08d5 100644
 --- a/src/api/assemble.ts
 +++ b/src/api/assemble.ts
-@@ -194,11 +194,10 @@ async function loadScopedKeys(
+@@ -194,8 +194,8 @@ async function loadScopedKeys(
      origins: opts.project ? projectNames(opts.project) : undefined,
    };
-   const scoped = await dag.sessionRawKeys({ ...query, limit: rowCap });
--  const atCap = rowCap > 0 && scoped.length === rowCap;
-+  const truncated = rowCap > 0 && scoped.length === rowCap;
+   const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });
+-  const truncated = rowCap > 0 && keys.length > rowCap;
+-  const scoped = truncated ? keys.slice(1) : keys;
++  const truncated = rowCap > 0 && keys.length >= rowCap;
++  const scoped = keys.length > rowCap ? keys.slice(1) : keys;
    // The scope rule runs in SQL, so a no-scope caller cannot infer private rows by comparing
    // totalRaw to items.length.
--  const totalRaw = atCap ? await dag.sessionRawCount(query) : scoped.length;
--  const truncated = totalRaw > scoped.length;
-+  const totalRaw = truncated ? await dag.sessionRawCount(query) : scoped.length;
-   return { scoped, totalRaw, truncated, query };
- }
- 
+   const totalRaw = truncated ? await dag.sessionRawCount(query) : scoped.length;

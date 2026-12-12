@@ -5,6 +5,11 @@ import { waitFor } from './wait-for.js';
 import { cleanups } from './store-worker-server.js';
 
 const HELD_TIMER_MS = 60_000;
+const realNow = performance.now.bind(performance);
+
+export function holdClock(): void {
+  vi.spyOn(performance, 'now').mockReturnValue(realNow());
+}
 
 export function settled<T>(call: Promise<T>) {
   return call.then(

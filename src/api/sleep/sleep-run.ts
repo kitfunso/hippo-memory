@@ -121,7 +121,7 @@ async function runSleepPhases(
 
 async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
   try {
-    await ctx.store.consolidation.mergeSearchIndex();
+    await ctx.store.consolidation.mergeSearchIndex?.();
   } catch (mergeErr) {
     log.warn(`sleep: search index merge failed: ${errorMessage(mergeErr)}`, errorFields(mergeErr));
   }
@@ -156,7 +156,7 @@ async function runCorePhases(
   // and ambient each page through the store after the phase before them wrote, holding one page at
   // a time.
   const pages = (): AsyncIterable<MemoryEntry[]> => entryPages(store, phases.pageSize);
-  const goneAfterConsolidate = new Set(dryRun ? (consolidateResult.removedIds ?? []) : []);
+  const goneAfterConsolidate = new Set(dryRun ? leftActiveMemory(consolidateResult) : []);
 
   // Phase 2: Dedup (post-consolidate near-duplicate cleanup; a dry run skips rows consolidation
   // would remove).
@@ -216,6 +216,11 @@ function sleepResultFrom(consolidateResult: ConsolidateOutcome, dryRun: boolean)
     result.dormantExpired = consolidateResult.dormantExpired;
   }
   return result;
+}
+
+function leftActiveMemory(consolidateResult: ConsolidateOutcome): string[] {
+  const dormant = consolidateResult.events.flatMap((e) => (e.kind === 'dormant' ? [e.id] : []));
+  return [...(consolidateResult.removedIds ?? []), ...dormant];
 }
 
 function dedupSummary(dedupResult: DedupOutcome): NonNullable<SleepResult['deduped']> {

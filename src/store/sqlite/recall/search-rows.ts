@@ -23,7 +23,13 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { ftsAnyPhrase, keptPhraseRows, phrasesKeptOn, type RankedRowid } from './fts-phrase.js';
+import {
+  ftsAnyPhrase,
+  keptPhraseRows,
+  PHRASE_LIMITS,
+  phrasesKeptOn,
+  type RankedRowid,
+} from './fts-phrase.js';
 import {
   ftsTopNarrowSkipped,
   ftsTopOutcome,
@@ -283,7 +289,12 @@ function listFtsTopRows(
   const filterKey = ftsTopKey(p);
   const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
   if (ftsTopSkipped(db, filterKey, tieKey)) return null;
-  const match = { terms, ftsQuery, phrasesKept: db.isTransaction === false && phrasesKeptOn(db) };
+  const match = {
+    terms,
+    ftsQuery,
+    phrasesKept: db.isTransaction === false && phrasesKeptOn(db),
+    budget: { left: PHRASE_LIMITS.work },
+  };
   const top = (topRows: number): TopAnswer | null =>
     topAnswer(ftsTopRowsOf(db, match, p, limit, topRows), topRows, limit);
   if (!ftsTopNarrowSkipped(db, filterKey)) {
@@ -342,11 +353,12 @@ interface FtsMatch {
   readonly terms: readonly string[];
   readonly ftsQuery: string;
   readonly phrasesKept: boolean;
+  readonly budget: { left: number };
 }
 
 function ftsTopRowsOf(
   db: DatabaseSyncLike,
-  { terms, ftsQuery, phrasesKept }: FtsMatch,
+  { terms, ftsQuery, phrasesKept, budget }: FtsMatch,
   p: SearchPredicates,
   limit: number,
   topRows: number,
@@ -355,7 +367,7 @@ function ftsTopRowsOf(
     return queryFtsTopRows(db, matchedTop(ftsQuery, topRows), p, limit, topRows);
   }
   return withReadSnapshot(db, () => {
-    const kept = keptPhraseRows(db, terms, topRows);
+    const kept = keptPhraseRows(db, terms, topRows, PHRASE_LIMITS, budget);
     return queryFtsTopRows(
       db,
       kept === null ? matchedTop(ftsQuery, topRows) : keptTop(kept),

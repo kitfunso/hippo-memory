@@ -55,9 +55,86 @@ const TOUCH_OTHER = `diff --git a/src/other.txt b/src/other.txt
 +b
 `;
 
+const beside = (other: string): string => `${OWNER_TEST}\n${other}\n`;
+
+const MIDDLE_AFTER_EACH_THROWS = beside(`import { afterEach, describe } from 'vitest';
+import { readFileSync as read } from 'node:fs';
+
+describe('three teardowns', () => {
+  afterEach(() => {});
+  afterEach(() => {
+    if (read(new URL('../../src/value.txt', import.meta.url), 'utf8').trim() !== 'good') throw new Error('middle teardown broke');
+  });
+  afterEach(() => {});
+
+  it('passes beside it', () => {});
+});`);
+
+const TEARDOWN = {
+  'vitest.config.mjs': "export default { test: { globalSetup: ['tests/property/teardown.mjs'] } };\n",
+  'tests/property/teardown.mjs': `import { readFileSync } from 'node:fs';
+
+export default function setup() {
+  return () => {
+    if (readFileSync('src/value.txt', 'utf8').trim() !== 'good') throw new Error('global teardown broke');
+  };
+}
+`,
+};
+
+const TIMEOUT_300 = { 'vitest.config.mjs': 'export default { test: { testTimeout: 300 } };\n' };
+
+const ABORT_AWARE = `import { readFileSync } from 'node:fs';
+import { it } from 'vitest';
+
+it('${ASSERTION}', async ({ signal }) => {
+  if (readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim() === 'good') return;
+  await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+});
+`;
+
+const SETUP_BREAKS_ON_RESTORE = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { beforeEach, expect, it } from 'vitest';
+
+const ranOnce = new URL('../../ran-once', import.meta.url);
+
+beforeEach(() => {
+  if (existsSync(ranOnce)) throw new Error('setup ran twice');
+  writeFileSync(ranOnce, '');
+});
+
+it('${ASSERTION}', () => {
+  expect(readFileSync(new URL('../../src/value.txt', import.meta.url), 'utf8').trim()).toBe('good');
+});
+`;
+
 afterEach(dropFixtures);
 
 describe('a replay verdict', () => {
+  it.each([
+    [
+      'a body that rejects with the timeout error of vitest',
+      ABORT_AWARE,
+      TIMEOUT_300,
+      'timed out in',
+      'after vitest aborted the test',
+    ],
+    ['a global teardown that throws', OWNER_TEST, TEARDOWN, undefined, 'global teardown broke'],
+    [
+      'an afterEach of a sibling that throws',
+      MIDDLE_AFTER_EACH_THROWS,
+      {},
+      undefined,
+      'afterEach hook of "passes beside it" failed',
+    ],
+    ['a beforeEach that throws in the restore run', SETUP_BREAKS_ON_RESTORE, {}, undefined, 'setup ran twice'],
+  ])('never counts %s as proof', (_what, ownerTest, extra, failure, detail) => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'], ownerTest, extra, failure });
+    const { status, report } = replay(root, '--json');
+    expect(status).toBe(2);
+    expect(report.results[0]).toMatchObject({ verdict: 'unproven', reason: expect.stringContaining(detail) });
+  });
+
   it('marks a row stuck when the plant leaves the pinned test green', () => {
     const root = fixture({ patch: TOUCH_OTHER, files: ['src/other.txt'] });
     const { status, report } = replay(root, '--json', '--write');
