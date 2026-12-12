@@ -23,6 +23,7 @@ import {
   extractFromTexts,
   isStatedRule,
   oncePerText,
+  placedInTurns,
   type BoldTwin,
   type ExtractedItem,
 } from './extract.js';
@@ -33,7 +34,7 @@ import {
   sessionTail,
   resolveLastSessionTranscript,
 } from './transcript.js';
-import type { CaptureDedup, CapturedOutcome } from '../../base/ports/store/capture.js';
+import type { CaptureDedup, CapturedOutcome, SaidAt } from '../../base/ports/store/capture.js';
 import type { HeldText } from '../../base/ports/store/types.js';
 import type { StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
@@ -162,10 +163,8 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
   const keepsMessages = options.saveMessages === true && target.config.capture.userMessages;
   const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
-  const extracted = [
-    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
-    ...messages,
-  ];
+  const items = scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub);
+  const extracted = [...placedInTurns(items, scrubbed.slice(0, userTexts)), ...messages];
 
   if (extracted.length === 0) {
     console.log('No actionable items found in the input.');
@@ -441,8 +440,8 @@ export interface ConfiguredStore {
  * store already holds. */
 interface CapturePlan {
   readonly entries: MemoryEntry[];
-  /** Per entry, the person's turns after the one that said it. */
-  readonly turns: (number | undefined)[];
+  /** Per entry, where the person said it. */
+  readonly said: SaidAt[];
   readonly keys: string[];
   readonly slots: number[];
 }
@@ -454,14 +453,14 @@ function planCapture(
   isHeld: (item: ExtractedItem, key: string) => boolean,
   build: (item: ExtractedItem) => MemoryEntry,
 ): CapturePlan {
-  const plan: CapturePlan = { entries: [], turns: [], keys: [], slots: [] };
+  const plan: CapturePlan = { entries: [], said: [], keys: [], slots: [] };
   const firstSlot = new Map<string, number>();
   for (const item of extracted) {
     const key = laneKey(item);
     let slot = isHeld(item, key) ? -1 : firstSlot.get(key);
     if (slot === undefined) {
       slot = plan.entries.push(build(item)) - 1;
-      plan.turns.push(item.turnsFromEnd);
+      plan.said.push({ turnsFromEnd: item.turnsFromEnd, at: item.at });
       plan.keys.push(key);
       firstSlot.set(key, slot);
     }
@@ -491,8 +490,8 @@ export async function captureExtractedItems(
     captureEntry(item, options, config.defaultHalfLifeDays),
   );
   const { actor, lean, dedup } = options;
-  const turnsFromEnd = plan.turns;
-  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, turnsFromEnd });
+  const said = plan.said;
+  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, said });
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const counted = new Set<number>();
   for (const slot of plan.slots) {

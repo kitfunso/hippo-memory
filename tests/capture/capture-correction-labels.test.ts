@@ -249,6 +249,32 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(RULE), stored(NEW_RULE)].sort());
   });
 
+  it('keeps a one-sentence rule the model picked when the person says it again after its reversal', async () => {
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it('keeps the later of two reversals in one turn when the model picks the first', async () => {
+    const toPnpm = 'Run the tests with `pnpm test`; `npm test` is no longer the test command';
+    const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';
+    await captureWithPicks(
+      [user(REQUEST), done, user(`${toPnpm}, because ${REASON}. No: ${toNpm}, because ${REASON}.`)],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(toNpm)]);
+  });
+
   it('keeps the later of two reversals in the same session', async () => {
     const toPnpm = 'Run the tests with `pnpm test`; `npm test` is no longer the test command';
     const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';

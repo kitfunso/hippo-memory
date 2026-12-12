@@ -27,6 +27,7 @@ import type {
   CaptureWriteOptions,
   CapturedOutcome,
   Captures,
+  SaidAt,
 } from '../../../base/ports/store/capture.js';
 import { listTextsHolding } from '../recall/candidates.js';
 import { EVERY_SCOPE, originInSql } from '../runtime/rule-sql.js';
@@ -103,20 +104,22 @@ function rowsNamingSpan(
   }));
 }
 
-/** A stated rule this batch wrote, its project names, and the person's turns after it. */
+/** A stated rule this batch wrote, its project names, and where the person said it. */
 interface WrittenRule {
   readonly entry: MemoryEntry;
   readonly project: readonly string[];
-  readonly turnsFromEnd: number | undefined;
+  readonly said: SaidAt | undefined;
 }
 
-/** Whether the person said `old` before `rule`: in one turn a reversal wins over a plain rule;
- * batch order decides when a turn is unknown or both are reversals. */
+/** Whether the person said `old` before `rule`: in one turn a reversal wins over a plain rule,
+ * and of two reversals the one said later wins; batch order decides what the turns cannot. */
 function saidBefore(old: WrittenRule, rule: WrittenRule, writtenBefore: boolean): boolean {
-  const [o, r] = [old.turnsFromEnd, rule.turnsFromEnd];
-  if (o === undefined || r === undefined) return writtenBefore;
-  if (o !== r) return o > r;
-  return retiredSpans(old.entry.content).length === 0 || writtenBefore;
+  const [o, r] = [old.said, rule.said];
+  if (o?.turnsFromEnd === undefined || r?.turnsFromEnd === undefined) return writtenBefore;
+  if (o.turnsFromEnd !== r.turnsFromEnd) return o.turnsFromEnd > r.turnsFromEnd;
+  if (retiredSpans(old.entry.content).length === 0) return true;
+  if (o.at === undefined || r.at === undefined || o.at === r.at) return writtenBefore;
+  return o.at < r.at;
 }
 
 /** After every write, in batch order: each rule supersedes the held copies of its text it
@@ -186,7 +189,7 @@ function writeCapturedEntries(
       const outcome = gatedWrite(db, files, stamped, { actor: opts.actor, worthCheck });
       if (outcome === 'skipped:rejected') return 'rejected';
       if (outcome !== 'written') return 'skipped';
-      if (project) rules.push({ entry: stamped, project, turnsFromEnd: opts.turnsFromEnd?.[i] });
+      if (project) rules.push({ entry: stamped, project, said: opts.said?.[i] });
       written.push(stamped);
       return 'captured';
     });

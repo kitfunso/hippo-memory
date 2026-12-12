@@ -200,7 +200,8 @@ export function usageLine(usage: LlmUsage, endpointModel?: string): string {
 }
 
 /** The pattern items but each one that is a whole sentence of a rule, then the rules; both read
- * after `scrub`, so the comparison sees what is stored. */
+ * after `scrub`, so the comparison sees what is stored. A rule takes the last turn of a pattern
+ * item it drops, so a rule said again after its reversal stays live. */
 export function withFollowUpRules(
   items: readonly ExtractedItem[],
   rules: readonly FollowUpRule[],
@@ -208,5 +209,19 @@ export function withFollowUpRules(
 ): ExtractedItem[] {
   const keyOf = (text: string): string => duplicateKey(scrub(text));
   const held = new Set(rules.flatMap((rule) => rule.sentences.map((s) => keyOf(statedText(s)))));
-  return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
+  const lastTurn = new Map<string, number>();
+  for (const { content, turnsFromEnd } of items) {
+    const key = keyOf(content);
+    if (!held.has(key) || turnsFromEnd === undefined) continue;
+    lastTurn.set(key, Math.min(turnsFromEnd, lastTurn.get(key) ?? turnsFromEnd));
+  }
+  const dated = rules.map((rule) => {
+    const turns = [
+      rule.turnsFromEnd,
+      ...rule.sentences.map((s) => lastTurn.get(keyOf(statedText(s)))),
+    ];
+    const known = turns.filter((t) => t !== undefined);
+    return known.length === 0 ? rule : { ...rule, turnsFromEnd: Math.min(...known) };
+  });
+  return [...items.filter((item) => !held.has(keyOf(item.content))), ...dated];
 }

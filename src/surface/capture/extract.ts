@@ -15,6 +15,8 @@ export interface ExtractedItem {
   fromUser?: boolean;
   /** How many of the person's turns came after the one that said it; 0 is the last. */
   turnsFromEnd?: number;
+  /** Where it starts in that turn, as `placedInTurns` reads the turn. */
+  at?: number;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
@@ -567,6 +569,28 @@ function extractSourced(text: string, cuts: Cutter, followUp = false, fromUser =
     }
   }
   return found;
+}
+
+/** Lower case, letters and digits only: what both sentence splitters keep of a text. */
+const looseText = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** Each item of a person's turn with where its text starts in that turn, so two rules of one turn
+ * keep the order the person said them in, whichever splitter found them; `userTexts` ends at the
+ * last turn. */
+export function placedInTurns(
+  items: readonly ExtractedItem[],
+  userTexts: readonly string[],
+): ExtractedItem[] {
+  const turns = userTexts.map(looseText);
+  return items.map((item) => {
+    const turn = item.turnsFromEnd === undefined ? undefined : turns.at(-1 - item.turnsFromEnd);
+    const at = turn?.indexOf(looseText(item.content).slice(0, 60)) ?? -1;
+    return at < 0 ? item : { ...item, at };
+  });
 }
 
 /** Captures complete supported statements, each text parsed alone so a fence or heading in one never reaches the next.
