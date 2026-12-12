@@ -392,11 +392,14 @@ export function keptPhraseRows(
   terms: readonly string[],
   count: number,
   limits: PhraseLimits = PHRASE_LIMITS,
+  budget: { left: number } = { left: limits.work },
 ): RankedRowid[] | null {
   if (count <= 0) return [];
   const kept = keptAt(db, stampOf(db));
   if (kept === null) return null;
-  const work: Work = { left: limits.work, asked: count };
+  const work: Work = { left: budget.left, asked: count };
   const phrases = allPostings(db, kept, terms.map(ftsPhrase), limits, work);
-  return phrases === null ? null : exactLowest(db, phrases, count, work);
+  const rows = phrases === null ? null : exactLowest(db, phrases, count, work);
+  budget.left = work.left;
+  return rows;
 }

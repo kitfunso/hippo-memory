@@ -1,13 +1,17 @@
 // The conformance suite hippo-memory/store-kit ships passes on hippo.db's store and on the smallest store.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ConnectorEvent } from '../../src/base/ports/store.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { DeliveryHeldError, runStoreConformance } from '../../src/entry/store-kit.js';
+import { DeliveryHeldError, runStoreConformance, type StoreGroups } from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runPackagedConformance } from '../_helpers/store-conformance.js';
 
 runPackagedConformance();
+
+it('takes a consolidation group without mergeSearchIndex, as an adapter written before it was added', () => {
+  expectTypeOf<Omit<StoreGroups['consolidation'], 'mergeSearchIndex'>>().toMatchTypeOf<StoreGroups['consolidation']>();
+});
 
 const HELD_GROUP = 'store conformance: held writes';
 const WRITE_CHECK = 'takes the hold in the write, and a held key stops each write with DeliveryHeldError';
