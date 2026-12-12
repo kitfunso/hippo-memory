@@ -4,11 +4,12 @@
  *  nouls)? Both lanes share one 40-candidate set and base rank per query. */
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearch } from '../dist/entry/search.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
 import { loadAllEntries } from '../dist/entry/testing.js';
+import { redactSecretsStrict } from '../dist/base/util/secret-detect.js';
 
 const ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
 const MODEL = 'jev-latest';
@@ -37,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const truncate = (t, n) => (t.length > n ? `${t.slice(0, n)}...` : t);
 const f = (x) => (Number.isFinite(x) ? x.toFixed(4) : ' n/a  ');
 
-const hippoRoot = join(homedir(), '.hippo');
+const hippoRoot = hippoHomeDir();
 const dir = 'evals/paraphrase';
 const queries = [];
 for (const fn of readdirSync(dir)
@@ -79,7 +80,9 @@ for (const c of cases) {
 console.error(`base ranking computed for ${rows.length} cases (local, no API calls)\n`);
 
 function buildState(query, candidates) {
-  const lines = candidates.map((c, i) => `[${i + 1}] ${truncate(c.entry.content, TRUNCATE_CHARS)}`);
+  const lines = candidates.map(
+    (c, i) => `[${i + 1}] ${truncate(redactSecretsStrict(c.entry.content), TRUNCATE_CHARS)}`,
+  );
   return `Query: ${query}\n\nNumbered candidate memories from an AI coding agent's project store:\n\n${lines.join('\n\n')}`;
 }
 

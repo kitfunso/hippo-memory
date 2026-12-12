@@ -5,7 +5,7 @@
  *  RERANK_ARM=clef-flash|clef swaps the third arm (CLF4 dev comparison). */
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearch } from '../dist/entry/search.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
@@ -63,7 +63,7 @@ const quantile = (xs, p) => {
   return c[Math.min(c.length - 1, Math.floor(c.length * p))];
 };
 
-const hippoRoot = join(homedir(), '.hippo');
+const hippoRoot = hippoHomeDir();
 const dir = process.env.RERANK_QUERIES_DIR || 'evals/paraphrase';
 const queries = [];
 for (const fn of readdirSync(dir)

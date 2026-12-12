@@ -4,7 +4,7 @@
  *  queries as Lane 9b. No API calls, $0. Mirrors jev-retrieval-ab-paraphrase.mjs. */
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearch } from '../dist/entry/search.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
@@ -19,7 +19,7 @@ const ALPHA_LO = 0.00625,
 const DIAG_LO = 0.025,
   DIAG_HI = 0.975; // nominal 95%, diagnostic only
 
-const hippoRoot = join(homedir(), '.hippo');
+const hippoRoot = hippoHomeDir();
 
 let s = 4242;
 const rng = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;

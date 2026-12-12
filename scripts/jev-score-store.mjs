@@ -5,7 +5,7 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { judgeAll } from '../dist/entry/eval-scripts.js';
 
@@ -24,7 +24,7 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const dbPath = arg('db', join(homedir(), '.hippo', 'hippo.db'));
+const dbPath = arg('db', join(hippoHomeDir(), 'hippo.db'));
 const limit = Number(arg('limit', '250'));
 const seed = Number(arg('seed', '20260918'));
 const db = new DatabaseSync(dbPath);

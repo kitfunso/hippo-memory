@@ -4,7 +4,7 @@
  *  token-sampled queries let BM25 pin the target. Jev scores on disk, $0. */
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearchWire as hybridSearch } from '../dist/entry/testing.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
@@ -21,7 +21,7 @@ const STOP = new Set(
   ),
 );
 
-const hippoRoot = join(homedir(), '.hippo');
+const hippoRoot = hippoHomeDir();
 const scoreFile = 'results/jev-classify-lane3-all-2026-09-18.json';
 
 let s = 4242;
