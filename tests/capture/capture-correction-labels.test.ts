@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
+import type { Llm } from '../../src/base/ports/llm.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
 import type { SessionTurn } from '../../src/surface/capture/transcript.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
@@ -172,6 +173,20 @@ describe('a rule that says `X` is no longer', () => {
 
   it('retires an old rule taught earlier in the same session', async () => {
     await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires an old rule the model picks, though capture writes it after the reversal', async () => {
+    const llm: Llm = { send: async () => ({ ok: true, text: '[{"i": 0, "s": [0]}]' }) };
+    const turns = [user(REQUEST), done, user(`${OLD_RULE}, because ${REASON}.`), done, user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`)];
+    await runCapture({ ...captureTarget(root), llm }, {
+      tenantId: 'default',
+      source: 'last-session',
+      sessionTurns: turns,
+      dryRun: false,
+      global: false,
+      originProject: { name: 'proj-a', legacyName: 'proj-a' },
+    });
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 });
