@@ -202,19 +202,14 @@ jobs:
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
           TMPDIR: /dev/shm
-      - name: Upload blob report
+      # One artifact per shard, so the coverage job waits on one upload and one download, not two.
+      - name: Upload blob report and shard time
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blob-${{ matrix.shard }}
-          path: .vitest/blob/*
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-      - name: Upload shard time
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shard-time-${{ matrix.shard }}
-          path: .vitest/shard-time/shard-${{ matrix.shard }}.json
+          path: |
+            .vitest/blob/*
+            .vitest/shard-time/shard-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -234,12 +229,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: blob-*
-          path: .vitest/blob
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: shard-time-*
-          path: .vitest/shard-time
+          path: .vitest
           merge-multiple: true
       - name: Every shard reported
         run: node scripts/ci/check-shards.mjs 8
