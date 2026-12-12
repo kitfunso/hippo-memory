@@ -8,12 +8,12 @@ contract for each Pydantic model.
 from __future__ import annotations
 
 from hippo_memory import (
-    RecallResult,
+    RecallEntry, RecallResult,
     RecallSuppressionSummary, PlanningFallacyHint, PlanningFallacyWatching, AnchoringHint,
     AvailabilityHint,
     ContextEntry, ContextResult, OutcomeResult, SleepResult,
     ArchiveResult, SupersedeResult, PromoteResult,
-    ForgetResult,
+    ForgetResult, AuthRevoked, AuditEvent,
 )
 
 
@@ -66,6 +66,21 @@ def test_archive_supersede_promote_forget_roundtrip():
     _roundtrip(SupersedeResult, {"ok": True, "id": "mem_x", "supersededBy": "mem_y"})
     _roundtrip(PromoteResult, {"ok": True, "sourceId": "mem_x", "globalId": "g_x"})
     _roundtrip(ForgetResult, {"ok": True, "id": "mem_x"})
+
+
+def test_auth_audit_and_recall_fields_keep_their_wire_names():
+    revoked = {"ok": True, "keyId": "hk_abc", "revokedAt": "2026-05-23T18:00:00Z"}
+    _roundtrip(AuthRevoked, revoked)
+    assert AuthRevoked.model_validate(revoked).key_id == "hk_abc"
+    event = {
+        "id": 1, "tenantId": "default", "actor": "localhost:cli",
+        "op": "outcome", "targetId": "mem_x", "metadata": {"good": True},
+        "createdAt": "2026-05-23T18:00:00Z",
+    }
+    _roundtrip(AuditEvent, event)
+    assert AuditEvent.model_validate(event).tenant_id == "default"
+    led = {"id": "mem_a", "content": "Three times a week", "leadIn": "user: How often?"}
+    assert RecallEntry.model_validate(led).lead_in == "user: How often?"
 
 
 # ---------------------------------------------------------------------------

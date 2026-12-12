@@ -9,6 +9,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 const TTL = 1000;
+const TEST_MS = 25_000;
 const DIST = join(import.meta.dirname, '..', '..', 'dist');
 const STORE_URL = pathToFileURL(join(DIST, 'store', 'sqlite', 'store.js')).href;
 const HOMES_URL = pathToFileURL(join(DIST, 'host', 'agent-homes.js')).href;
@@ -21,7 +22,9 @@ interface Step {
 
 type Answer = boolean | 'freed';
 
-function serverLifetime(root: string, steps: readonly Step[]): Answer[] {
+function serverLifetime(root: string, steps: readonly Step[], deadline: number): Answer[] {
+  const timeout = deadline - Date.now();
+  if (timeout <= 0) throw new Error(`the test ran past its ${TEST_MS} ms budget`);
   const script = `
     import { sqliteStore } from ${JSON.stringify(STORE_URL)};
     import { hippoHomeDir } from ${JSON.stringify(HOMES_URL)};
@@ -33,7 +36,9 @@ function serverLifetime(root: string, steps: readonly Step[]): Answer[] {
     }
     process.stdout.write(JSON.stringify(seen));
   `;
-  return JSON.parse(execFileSync(process.execPath, ['--input-type=module'], { input: script, encoding: 'utf8' }));
+  return JSON.parse(
+    execFileSync(process.execPath, ['--input-type=module'], { input: script, encoding: 'utf8', timeout }),
+  );
 }
 
 function holdRows(root: string): number {
@@ -67,6 +72,7 @@ const STEP = both(both(pick(['a', 'b']), pick([true, true, false])), pick([0, TT
 
 describe('claimDelivery', () => {
   it('answers each claim and release across server restarts as one hold per key that lasts its TTL', async () => {
+    const deadline = Date.now() + TEST_MS;
     await forAll(0x4403, 4, arr(arr(STEP, 1, 3), 2, 3), async (lifetimes) => {
       const root = makeRoot('delivery-hold');
       try {
@@ -77,11 +83,25 @@ describe('claimDelivery', () => {
             return { key, claim, nowMs };
           }),
         );
-        const answers = timed.flatMap((steps) => serverLifetime(root, steps));
+        const answers = timed.flatMap((steps) => serverLifetime(root, steps, deadline));
         expect({ answers, held: holdRows(root) }).toEqual(heldAsModelled(timed.flat()));
       } finally {
         removeDir(root);
       }
     });
+  });
+
+  it('sweeps the holds that ran out, so the rows stay as many as the holds still live', () => {
+    const deadline = Date.now() + TEST_MS;
+    const root = makeRoot('delivery-hold');
+    try {
+      const steps = ['a', 'b', 'c'].map((key, i): Step => ({ key, claim: true, nowMs: i < 2 ? 0 : TTL }));
+      expect({ answers: serverLifetime(root, steps, deadline), held: holdRows(root) }).toEqual({
+        answers: [true, true, true],
+        held: 1,
+      });
+    } finally {
+      removeDir(root);
+    }
   });
 });

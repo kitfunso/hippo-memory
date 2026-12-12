@@ -127,20 +127,15 @@ describe('sleep over raw, superseded and changed rows', () => {
           createMemory7(`an ordinary memory number ${i} that should decay away`),
         );
         for (const e of [...raws, ...plains]) writeEntry(root, e);
-        let rescued: string[] = [];
-        const slept = await consolidate(root, { now: sixtyDaysOn() }).then(({ events }) => {
-          rescued = events.flatMap((e) => (e.kind === 'rescued' ? [e.id] : []));
-          return 'slept';
-        }, String);
+        const { events } = await consolidate(root, { now: sixtyDaysOn() });
+        const rescued = events.flatMap((e) => (e.kind === 'rescued' ? [e.id] : []));
         seen.push({
           mv,
-          slept,
           raw: raws.map((r) => readEntry(root, r.id)?.kind ?? null),
           plainLeft: plains.filter((p) => readEntry(root, p.id) !== null).map((p) => p.id),
         });
         expected.push({
           mv,
-          slept: 'slept',
           raw: raws.map(() => 'raw'),
           plainLeft: mv ? plains.filter((p) => rescued.includes(p.id)).map((p) => p.id) : [],
         });
@@ -169,15 +164,14 @@ describe('sleep over raw, superseded and changed rows', () => {
         'alice reviews every schema change',
       ];
       const staleFact = fact(`alice owns the ${marker} payroll service`);
-      const summary = createMemory7('alice runs billing and payroll', {
-        layer: Layer.Semantic,
-        dagLevel: 2,
-        tags: ['speaker:alice', 'dag-summary'],
-      });
+      const topic = (text: string) =>
+        createMemory7(text, { layer: Layer.Semantic, dagLevel: 2, tags: ['speaker:alice', 'dag-summary'] });
+      const summary = topic('alice runs billing and payroll');
+      const staleSummary = topic(`alice runs ${marker} payroll and the billing rota`);
       const staleChild = fact(`alice runs ${marker} payroll on fridays`, summary.id);
-      const written = [...episodes, staleEpisode, ...facts.map((text) => fact(text)), staleFact, summary];
+      const written = [...episodes, staleEpisode, ...facts.map((text) => fact(text)), staleFact, summary, staleSummary];
       for (const e of [...written, fact('alice runs billing on mondays', summary.id), staleChild]) writeEntry(root, e);
-      const stale = [staleEpisode, staleFact, staleChild];
+      const stale = [staleEpisode, staleFact, staleChild, staleSummary];
       for (const e of stale) await supersede(ctxFor(root), e.id, `nobody holds the ${table} duty any more`);
       const before = new Set(loadEveryTenantEntries(root).map((e) => e.id));
       const staleIds = new Set(stale.map((e) => e.id));
@@ -398,35 +392,41 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         created: longAgo(),
         lastRetrieved: longAgo(),
       });
-      const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, dormant: { enabled: false } }));
-      const rows = [
-        twin(facts[0]),
-        ...facts.slice(1, 2 + extraTwins).flatMap((text) => [twin(text), createMemory7(text)]),
-        createMemory7(facts[4]),
-        { ...createMemory(facts[4]), strength: 0.5 },
-        twin(facts[4]),
-        { ...createMemory7(facts[5]), retrievalCount: 2 },
-        { ...createMemory(facts[5]), strength: 0.5 },
-      ];
-      for (const e of rows) writeEntry(root, e);
       const tally = (r: Awaited<ReturnType<typeof sleepWholeStore>>) => ({
         decay: r.removed,
+        dormant: r.dormant ?? 0,
         dedup: r.deduped?.removed ?? 0,
         audit: r.audit?.errorsRemoved ?? 0,
       });
+      for (const dormant of [false, true]) {
+        const off = dormant ? {} : { dormant: { enabled: false } };
+        const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, ...off }));
+        const rows = [
+          twin(facts[0]),
+          ...facts.slice(1, 2 + extraTwins).flatMap((text) => [twin(text), createMemory7(text)]),
+          createMemory7(facts[4]),
+          { ...createMemory(facts[4]), strength: 0.5 },
+          twin(facts[4]),
+          { ...createMemory7(facts[5]), retrievalCount: 2 },
+          { ...createMemory(facts[5]), strength: 0.5 },
+        ];
+        for (const e of rows) writeEntry(root, e);
 
-      const dry = tally(await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true }));
-      const afterDry = loadEveryTenantEntries(root).length;
-      const slept = await sleepWholeStore(ctxFor(root), { noShare: true });
-      const afterReal = loadEveryTenantEntries(root).length;
+        const dry = tally(await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true }));
+        const afterDry = loadEveryTenantEntries(root).length;
+        const slept = await sleepWholeStore(ctxFor(root), { noShare: true });
+        const afterReal = loadEveryTenantEntries(root).length;
 
-      const preview = { decay: extraTwins + 3, dedup: 2, audit: 0 };
-      expect({ dry, afterDry, real: tally(slept), afterReal }).toEqual({
-        dry: preview,
-        afterDry: rows.length,
-        real: preview,
-        afterReal: rows.length - extraTwins - 5 + slept.newSemantic,
-      });
+        const faded = extraTwins + 3;
+        const preview = { decay: dormant ? 0 : faded, dormant: dormant ? faded : 0, dedup: 2, audit: 0 };
+        expect({ dormant, dry, afterDry, real: tally(slept), afterReal }).toEqual({
+          dormant,
+          dry: preview,
+          afterDry: rows.length,
+          real: preview,
+          afterReal: rows.length - extraTwins - 5 + slept.newSemantic,
+        });
+      }
     });
   });
 

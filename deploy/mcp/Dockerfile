@@ -9,10 +9,11 @@ FROM node:22-slim AS build
 WORKDIR /app
 COPY --from=manifest /app/package.json /app/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --ignore-scripts
-COPY tsconfig.json tsconfig.extensions.json ./
+COPY tsconfig.json tsconfig.extensions.json rolldown.config.mjs ./
+COPY scripts/lib/bundle-inputs.mjs ./scripts/lib/
 COPY extensions/openclaw-plugin ./extensions/openclaw-plugin
 COPY src ./src
-RUN npx tsc && npx tsc -p tsconfig.extensions.json
+RUN npx tsc && npx tsc -p tsconfig.extensions.json && npx rolldown -c rolldown.config.mjs
 
 FROM node:22-slim
 WORKDIR /app

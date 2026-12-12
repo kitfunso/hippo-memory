@@ -16,7 +16,7 @@ import type {
 import { StoreBusyError } from '../../base/ports/store.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { replyError, type FailureReply } from './failure-reply.js';
-import { PACKAGE_ROOT } from '../../host/package-root.js';
+import { packageRoot } from '../../host/package-root.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 
 export interface DashboardReader {
@@ -81,13 +81,8 @@ export interface ReaderClocks {
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const THREAD_ENTRY = path.join(
-  PACKAGE_ROOT,
-  'dist',
-  'surface',
-  'server',
-  'dashboard-reader-thread.js',
-);
+const threadEntry = (): string =>
+  path.join(packageRoot(), 'dist', 'surface', 'server', 'dashboard-reader-thread.js');
 
 const READER_GONE = 'the dashboard reader has stopped';
 
@@ -126,7 +121,7 @@ function settleReplies(worker: Worker, state: ReaderState): Promise<void> {
 }
 
 export function startDashboardReader(init: ReaderInit, clocks: ReaderClocks): DashboardReader {
-  const worker = new Worker(THREAD_ENTRY, {
+  const worker = new Worker(threadEntry(), {
     env: SHARE_ENV,
     execArgv: ['--no-warnings'],
     workerData: init,

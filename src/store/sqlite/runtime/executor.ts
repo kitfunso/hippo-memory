@@ -27,18 +27,12 @@ import {
   JOB_CLAIM,
 } from './worker-ops.js';
 import { globalRootIn } from '../../../host/agent-homes.js';
-import { PACKAGE_ROOT } from '../../../host/package-root.js';
+import { packageRoot } from '../../../host/package-root.js';
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const WORKER_ENTRY = path.join(
-  PACKAGE_ROOT,
-  'dist',
-  'store',
-  'sqlite',
-  'runtime',
-  'worker-entry.js',
-);
+const workerEntry = (): string =>
+  path.join(packageRoot(), 'dist', 'store', 'sqlite', 'runtime', 'worker-entry.js');
 
 const WORKER_GONE =
   'the store worker stopped before it answered; a write it was running may or may not be saved';
@@ -702,7 +696,7 @@ class WorkerPool implements SqliteExecutor {
     };
     // An explicit execArgv keeps the parent's loaders out of the thread and silences its repeat of
     // the node:sqlite warning.
-    const worker = new Worker(WORKER_ENTRY, {
+    const worker = new Worker(workerEntry(), {
       env: SHARE_ENV,
       execArgv: ['--no-warnings'],
       workerData: init,

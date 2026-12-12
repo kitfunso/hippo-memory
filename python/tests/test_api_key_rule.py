@@ -38,3 +38,6 @@ def test_the_global_store_answers_when_no_project_has_a_key(isolated: Path) -> N
     assert resolve_api_key("http://[::1]:3737", None) == "hl_global"
 
 
+def test_a_key_file_is_never_sent_to_another_machine(isolated: Path) -> None:
+    write_key(isolated / "work" / ".hippo", "hl_project")
+    assert resolve_api_key("https://hippo.example.com", None) is None

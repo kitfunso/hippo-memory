@@ -1,5 +1,5 @@
 diff --git a/src/api/sleep/sleep-run.ts b/src/api/sleep/sleep-run.ts
-index 9dd5f8ca1..d408fe90d 100644
+index 1b8b82746..890bb19b3 100644
 --- a/src/api/sleep/sleep-run.ts
 +++ b/src/api/sleep/sleep-run.ts
 @@ -156,6 +156,7 @@ async function runCorePhases(
@@ -7,6 +7,6 @@ index 9dd5f8ca1..d408fe90d 100644
    // a time.
    const pages = (): AsyncIterable<MemoryEntry[]> => entryPages(store, phases.pageSize);
 +  if (dryRun) return { result, pages };
-   const goneAfterConsolidate = new Set(dryRun ? (consolidateResult.removedIds ?? []) : []);
+   const goneAfterConsolidate = new Set(dryRun ? leftActiveMemory(consolidateResult) : []);
  
    // Phase 2: Dedup (post-consolidate near-duplicate cleanup; a dry run skips rows consolidation

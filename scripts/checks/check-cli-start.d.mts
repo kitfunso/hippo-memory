@@ -1,14 +1,22 @@
-export interface StartPathLoads {
+export interface StartPathRows {
   flags: Record<string, string[]>;
   verbs: Record<string, string[]>;
+}
+
+export interface StartPathLoads extends StartPathRows {
+  shipped: StartPathRows;
   hook: { bundle: string[]; dist: string[]; builtins: string[] };
 }
 
-export interface StartPathBaseline {
+export interface RowsBaseline {
   flags: Record<string, string[]>;
   core: string[];
   beyondCore: string[];
   verbs: Record<string, number>;
+}
+
+export interface StartPathBaseline extends RowsBaseline {
+  shipped: RowsBaseline;
   hook: { bundle: string[]; builtins: string[] };
 }
 
@@ -44,11 +52,15 @@ export interface HookMeasure {
   over: boolean;
 }
 
-export interface StartPathMeasure {
+export interface RowsMeasure {
   flags: FlagMeasure[];
   verbs: VerbMeasure[];
   fresh: FreshModule[];
   unloadedCore: string[];
+}
+
+export interface StartPathMeasure extends RowsMeasure {
+  shipped: RowsMeasure;
   hook: HookMeasure;
 }
 

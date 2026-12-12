@@ -7,7 +7,7 @@ import { isJsonObject, isJsonString, tryParseJson } from '../../base/util/json.j
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { processHomes } from '../../host/agent-homes.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
-import { PACKAGE_ROOT } from '../../host/package-root.js';
+import { packageRoot } from '../../host/package-root.js';
 import { diskAgentFiles } from '../../infra/agent-files.js';
 
 const PLUGIN_FILES = ['__init__.py', 'plugin.yaml', 'README.md'] as const;
@@ -69,10 +69,6 @@ export function isHermesFailure(
   status: HermesInstallStatus | HermesUninstallStatus,
 ): status is HermesFailure {
   return typeof status === 'object' && 'failed' in status;
-}
-
-function packageRoot(): string {
-  return PACKAGE_ROOT;
 }
 
 function sha256(data: Buffer): string {

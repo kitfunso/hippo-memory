@@ -5,11 +5,11 @@
  *  RERANK_ARM=clef-flash|clef swaps the third arm (CLF4 dev comparison). */
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearch } from '../dist/entry/search.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
-import { loadAllEntries } from '../dist/entry/testing.js';
+import { recallRows } from './lib/recall-rows.mjs';
 import { cliReranker as getReranker } from '../dist/surface/cli/api-context.js';
 
 // Literal, not new Date(): a bare Date() drifted 26min between Lane 12/13 runs
@@ -63,7 +63,7 @@ const quantile = (xs, p) => {
   return c[Math.min(c.length - 1, Math.floor(c.length * p))];
 };
 
-const hippoRoot = join(homedir(), '.hippo');
+const hippoRoot = hippoHomeDir();
 const dir = process.env.RERANK_QUERIES_DIR || 'evals/paraphrase';
 const queries = [];
 for (const fn of readdirSync(dir)
@@ -75,7 +75,7 @@ for (const fn of readdirSync(dir)
 }
 console.error(`merged ${queries.length} paraphrase queries\n`);
 
-const entries = loadAllEntries(hippoRoot);
+const entries = recallRows([hippoRoot]);
 const byId = new Map(entries.map((e) => [e.id, e]));
 const cases = queries.filter((q) => byId.has(q.id) && q.query?.trim());
 console.error(

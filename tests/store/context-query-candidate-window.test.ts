@@ -8,7 +8,7 @@ import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../src/base/rank/search-types
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
-import { contextGet, adminActor } from '../../src/api/index.js';
+import { contextGet, adminActor, forget } from '../../src/api/index.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../src/api/context/context.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -172,11 +172,12 @@ describe('contextGet with a query labels each result local or global', () => {
 
   it('labels a global hit local when sync left a copy outside the local window, and global when it did not', async () => {
     const small = makeRoot('ctx-window-small-global');
+    // Long rows rank under the short local matches, so the local window leaves the copy out.
+    const padded = (label: string): MemoryEntry =>
+      createMemory(`${label} about the deploy step ${'filler '.repeat(60)}`);
+    const synced = padded('synced quokka note');
+    let copied = false;
     try {
-      // Long rows rank under the short local matches, so the local window leaves the copy out.
-      const padded = (label: string): MemoryEntry =>
-        createMemory(`${label} about the deploy step ${'filler '.repeat(60)}`);
-      const synced = padded('synced quokka note');
       const globalOnly = padded('unsynced wombat note');
       fill(small, 0, 'none', () => '');
       const db = openHippoDb(small);
@@ -189,6 +190,7 @@ describe('contextGet with a query labels each result local or global', () => {
       const localDb = openHippoDb(local);
       try {
         writeEntryDbOnly(localDb, synced);
+        copied = true;
       } finally {
         closeHippoDb(localDb);
       }
@@ -205,7 +207,11 @@ describe('contextGet with a query labels each result local or global', () => {
       expect(labels.get(synced.id)).toBe(false);
       expect(labels.get(globalOnly.id)).toBe(true);
     } finally {
-      removeDir(small);
+      try {
+        if (copied) await forget(ctxNow(), synced.id);
+      } finally {
+        removeDir(small);
+      }
     }
   });
 });
@@ -223,7 +229,7 @@ describe('the Memory state line of a contextGet with a query', () => {
         const result = await contextGet(ctxNow(), { q, currentProject });
         const total = result.ambientState?.totalMemories ?? 0;
         totals.push(total);
-        const counts = total >= seeded[currentProject] ? 'every seeded row' : `${total} rows`;
+        const counts = total === seeded[currentProject] ? 'every seeded row' : `${total} rows`;
         seen.push({ q, shown: result.entries.length > 0, counts });
       }
       expect({ seen, sameTotal: new Set(totals).size === 1 }).toEqual({
