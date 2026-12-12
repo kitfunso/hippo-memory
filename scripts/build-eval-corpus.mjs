@@ -5,8 +5,9 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
+import { getHippoRoot } from '../dist/host/project-identity.js';
 
 function loadEntries(root) {
   const dbPath = path.join(root, 'hippo.db');
@@ -37,10 +38,10 @@ function findMatching(entries, { allOf = [], anyOf = [], noneOf = [], maxLen }) 
     .map((e) => e.id);
 }
 
-const cwdHippo = path.join(process.cwd(), '.hippo');
-const globalHippo = path.join(os.homedir(), '.hippo');
-const localEntries = loadEntries(cwdHippo);
-const globalEntries = loadEntries(globalHippo);
+const localRoot = getHippoRoot();
+const globalRoot = hippoHomeDir();
+const localEntries = loadEntries(localRoot);
+const globalEntries = globalRoot === localRoot ? [] : loadEntries(globalRoot);
 const all = [...localEntries, ...globalEntries];
 
 console.error(`loaded ${localEntries.length} local + ${globalEntries.length} global entries`);

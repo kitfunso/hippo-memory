@@ -33,8 +33,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // ---------------------------------------------------------------------------
 
 /**
- * Parse and validate the --restrict-late-to flag value. Expects a non-negative
- * integer; throws otherwise.
+ * Parse and validate the --restrict-late-to flag value. Expects a positive
+ * integer (0 would leave the late phase empty); throws otherwise.
  *
  * @param {string} raw
  * @returns {number}
@@ -54,8 +54,8 @@ export function parseRestrictLateTo(raw) {
   if (Object.prototype.toString.call(raw) !== '[object String]') {
     throw new Error(`--restrict-late-to expects a string; got ${describeType(raw)}`);
   }
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`--restrict-late-to expects a non-negative integer; got "${raw}"`);
+  if (!/^\d+$/.test(raw) || parseInt(raw, 10) < 1) {
+    throw new Error(`--restrict-late-to expects a positive integer; got "${raw}"`);
   }
   return parseInt(raw, 10);
 }
@@ -223,6 +223,14 @@ function isRecalled(results, category) {
  */
 async function simulate(adapter, tasks, opts = {}) {
   await adapter.init();
+  try {
+    return await runTasks(adapter, tasks, opts);
+  } finally {
+    await adapter.cleanup();
+  }
+}
+
+async function runTasks(adapter, tasks, opts) {
   const useGoalStack =
     opts.useGoalStack === true && adapter.pushGoal instanceof Function;
   const evalStrict = opts.evalStrict === true;
@@ -318,8 +326,6 @@ async function simulate(adapter, tasks, opts = {}) {
       }
     }
   }
-
-  await adapter.cleanup();
 
   // v1.7.5 P1 -- in eval-strict mode, re-throw if any hook quietly failed
   // before a strict gate would have caught it (defensive belt + braces).

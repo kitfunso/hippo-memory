@@ -176,17 +176,21 @@ def run_hippo(verb: str, args: list[str], text: Optional[str] = None, stdin: Opt
         try:
             out_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
             err_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
+            in_file: Any = subprocess.DEVNULL
+            if stdin is not None:
+                in_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
+                in_file.write(stdin)
+                in_file.seek(0)
             proc = Popen(
                 argv, cwd=str(Path.home()), env=_child_env(env),
-                stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
-                stdout=out_file, stderr=err_file, encoding="utf-8", errors="replace",
+                stdin=in_file, stdout=out_file, stderr=err_file, encoding="utf-8", errors="replace",
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
         except OSError as exc:
             logger.warning("hippo %s failed: %s", verb, exc)
             return None
         on_start(proc)
         try:
-            proc.communicate(stdin, timeout=TIMEOUTS[verb])
+            proc.wait(timeout=TIMEOUTS[verb])
         except subprocess.TimeoutExpired:
             proc.kill()
             logger.warning("hippo %s timed out after %d s", verb, TIMEOUTS[verb])
