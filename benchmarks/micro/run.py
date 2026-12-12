@@ -645,8 +645,11 @@ def main() -> int:
     preflight_embeddings()
     results = []
     print(f"running {len(fixtures)} fixtures...")
+    started = time.perf_counter()
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         scored = list(pool.map(score_fixture, fixtures))
+    # Wall time, not the sum of fixture times, which overlap under --jobs.
+    total_time = round(time.perf_counter() - started, 2)
     for r in scored:
         results.append(r)
         flag = "PASS" if r.pass_rate == 1.0 else "FAIL"
@@ -662,7 +665,6 @@ def main() -> int:
                         print(f"            -> {t[:120]}")
 
     overall = sum(r.pass_rate for r in results) / len(results)
-    total_time = sum(r.duration_s for r in results)
     print(f"\noverall pass={overall:.3f}  total={total_time:.1f}s  fixtures={len(results)}")
 
     out_path = Path(args.out) if args.out else RESULTS_DIR / "latest.json"

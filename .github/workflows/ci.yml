@@ -116,7 +116,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      # The full build, so the CLI start check runs on Linux; the other Linux jobs build dist without it.
+      # The full build, so the CLI start check runs on Linux with the zero-dep install; micro-eval runs it with Transformers.
       - run: npm run build
       # A module move breaks a script's dist/ import here, not only in the one shard or eval that runs the script.
       - name: Every listed invariant in scope has a catalogue row
@@ -334,7 +334,8 @@ jobs:
         with:
           path: node_modules/@huggingface/transformers/.cache
           key: hf-models-4.2.0-${{ hashFiles('src/base/embeddings/local.ts', 'src/domain/rerankers/cross-encoder.ts') }}
-      - run: npm run build:dist
+      # The full build: the CLI start check runs here with Transformers installed.
+      - run: npm run build
       # The zero-dep `test` job skips these; here the backend is installed.
       - name: Cross-encoder against the real model
         run: npx vitest run tests/rerankers/cross-encoder.slow.test.ts
@@ -425,7 +426,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build:dist
+      # The full build, so the CLI start check runs on Windows behind ci-ok.
+      - run: npm run build
       - name: Windows owner tests
         run: node scripts/ci/windows-tests.mjs 1/2
         env:
