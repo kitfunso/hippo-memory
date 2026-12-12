@@ -19,4 +19,9 @@ function hippoPackageFolder(from: string): string {
   }
 }
 
-export const PACKAGE_ROOT = hippoPackageFolder(path.dirname(fileURLToPath(import.meta.url)));
+let found: string | undefined;
+
+export function packageRoot(): string {
+  found ??= hippoPackageFolder(path.dirname(fileURLToPath(import.meta.url)));
+  return found;
+}

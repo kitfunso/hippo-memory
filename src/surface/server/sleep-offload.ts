@@ -5,7 +5,7 @@ import { sharedStoreOf } from '../../api/types.js';
 import { envSleepTimeoutMs } from '../../base/util/env.js';
 import { HttpError, STORE_NOT_PORTED_MESSAGE } from '../../base/errors/http-errors.js';
 import { replyError, type FailureReply } from './failure-reply.js';
-import { PACKAGE_ROOT } from '../../host/package-root.js';
+import { packageRoot } from '../../host/package-root.js';
 import type { ServeOptions } from './types.js';
 
 const DEFAULT_SLEEP_DEADLINE_MS = 600_000;
@@ -30,7 +30,8 @@ export type SleepReply<R = SleepResult> = { readonly ok: true; readonly result: 
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const CHILD_ENTRY = path.join(PACKAGE_ROOT, 'dist', 'surface', 'server', 'sleep-child.js');
+const childEntry = (): string =>
+  path.join(packageRoot(), 'dist', 'surface', 'server', 'sleep-child.js');
 
 /** The shape check for what crosses the IPC channel; the result's own fields are the API's to
  * define. */
@@ -96,7 +97,7 @@ function childAnswer<R>(job: SleepJob, ended: () => void): Promise<R> {
   return new Promise((resolve, reject) => {
     // The child's stderr is the server's log, so Node's experimental-module notice would repeat
     // there on every sleep.
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CHILD_ENTRY], {
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', childEntry()], {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
       windowsHide: true,
     });

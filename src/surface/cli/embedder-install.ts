@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import type { EmbeddingsConfig } from '../../base/config/config.js';
-import { PACKAGE_ROOT } from '../../host/package-root.js';
+import { packageRoot } from '../../host/package-root.js';
 import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
 import { envSkipEmbedderInstall } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -37,7 +37,9 @@ const MACHINE: EmbedderInstallDeps = {
   run: execFileSync,
   installed: isEmbeddingAvailable,
   exists: fs.existsSync,
-  packageRoot: PACKAGE_ROOT,
+  get packageRoot(): string {
+    return packageRoot();
+  },
   platform: process.platform,
   nodePath: process.execPath,
 };
