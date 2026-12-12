@@ -6,17 +6,31 @@ import { loadRecallSearchEntries, resolveTenantId } from '../../dist/entry/testi
 import { identityText, passesScopeFilterForRecall } from '../../dist/entry/store-kit.js';
 import { duplicateKey } from '../../dist/base/util/same-text.js';
 import { hippoHomeDir } from '../../dist/host/agent-homes.js';
+import { hostOnRealPath } from '../../dist/host/host.js';
+import { defaultReach, defaultStore } from '../../dist/surface/open-store.js';
 import { getHippoRoot } from '../../dist/host/project-identity.js';
 import { realpathOfNearest } from '../../dist/host/real-path.js';
+
+/** The project store, then the global one only when the CLI's own reach rule lets a recall read it. */
+function reachedRoots() {
+  const projectRoot = getHippoRoot();
+  const globalRoot = hippoHomeDir();
+  const { global } = defaultReach({
+    hippoRoot: projectRoot,
+    store: defaultStore(projectRoot, { globalRoot }),
+    host: hostOnRealPath(globalRoot),
+  });
+  return [projectRoot, ...(global ? [global.root] : [])];
+}
 
 /**
  * Every row a default `hippo recall` can return from `roots`, first root first: the CLI's tenant,
  * no private, personal, quarantined, archived or superseded row, each folder once by its physical
  * path, and one row per text with the first root's copy kept, as recall keeps a promoted row's
  * local original.
- * @param {string[]} [roots] store folders; the project store, then the global one, by default
+ * @param {string[]} [roots] store folders; the ones a CLI recall reaches from here, by default
  */
-export function recallRows(roots = [getHippoRoot(), hippoHomeDir()]) {
+export function recallRows(roots = reachedRoots()) {
   const tenantId = resolveTenantId({});
   const seen = new Set();
   const firstCopy = (entry) => {
