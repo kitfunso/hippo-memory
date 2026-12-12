@@ -14,7 +14,8 @@ const normalize = (s) => s.replace(/\\/g, '').replace(/\s+/g, ' ').trim();
 const readme = await readFile(join(root, '..', 'README.md'), 'utf8');
 const site = await readFile(join(root, 'src', 'content', 'site.ts'), 'utf8');
 const missing = [];
-const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/[^\n]*/g, '');
+const withoutComments = (text) =>
+  text.replace(/<!--[\s\S]*?-->/g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\/[^\n]*/g, '');
 
 let parsed = '';
 try {

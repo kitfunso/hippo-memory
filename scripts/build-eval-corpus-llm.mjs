@@ -47,11 +47,9 @@ function loadEntries(root) {
     .prepare(`
     SELECT id, content, tags_json, layer
     FROM memories
-    WHERE length(content) >= 50
-    ORDER BY RANDOM()
-    LIMIT ?
+    WHERE length(content) >= 50 AND superseded_by IS NULL
   `)
-    .all(MAX_CASES * 3);
+    .all();
   db.close();
   return rows.map((r) => ({
     id: r.id,
@@ -116,15 +114,18 @@ function isUsableQuery(q) {
 }
 
 async function main() {
-  const roots = new Set([getHippoRoot(), hippoHomeDir()]);
+  const roots = new Set([path.resolve(getHippoRoot()), path.resolve(hippoHomeDir())]);
   const pool = [...roots].flatMap(loadEntries);
   if (pool.length === 0) {
     console.error('No memories found in local or global store');
     process.exit(1);
   }
 
-  // Pick the first MAX_CASES after random ordering (loadEntries used ORDER BY RANDOM)
-  const chosen = pool.slice(0, MAX_CASES);
+  const chosen = pool
+    .map((entry) => ({ entry, key: Math.random() }))
+    .sort((a, b) => a.key - b.key)
+    .slice(0, MAX_CASES)
+    .map((x) => x.entry);
   console.error(`Generating queries for ${chosen.length} memories via ${MODEL}...`);
 
   const cases = [];

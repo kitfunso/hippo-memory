@@ -181,6 +181,8 @@ const ADAPTERS = {
  */
 function isRecalled(results, category) {
   return results.some((r) => {
+    if (r.content === category.lesson) return true;
+
     // Tag overlap
     const rTags = r.tags ?? [];
     const tagMatch = category.tags.some((tag) => rTags.includes(tag));
@@ -542,6 +544,7 @@ async function main() {
   // (canonical fixed-position run, identical to pre-v1.7.5 behaviour).
   const seedList = deriveSeedList(opts);
   const conditionResults = {};
+  const failedAdapters = [];
 
   for (const key of adapterKeys) {
     const adapter = ADAPTERS[key];
@@ -585,7 +588,10 @@ async function main() {
       });
     }
 
-    if (runFailed) continue;
+    if (runFailed) {
+      failedAdapters.push(key);
+      continue;
+    }
 
     const elapsed = ((performance.now() - startMs) / 1000).toFixed(1);
 
@@ -634,8 +640,8 @@ async function main() {
     console.log(` done (${elapsed}s) - hit rate: ${fmt(overall)}${hookSuffix}`);
   }
 
-  if (Object.keys(conditionResults).length === 0) {
-    console.error('\nNo adapters ran successfully.');
+  if (failedAdapters.length > 0) {
+    console.error(`\nAdapters failed: ${failedAdapters.join(', ')}. No results written.`);
     process.exit(1);
   }
 

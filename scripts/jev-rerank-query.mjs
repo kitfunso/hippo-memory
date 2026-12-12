@@ -83,7 +83,7 @@ function buildState(query, candidates) {
   const lines = candidates.map(
     (c, i) => `[${i + 1}] ${truncate(redactSecretsStrict(c.entry.content), TRUNCATE_CHARS)}`,
   );
-  return `Query: ${query}\n\nNumbered candidate memories from an AI coding agent's project store:\n\n${lines.join('\n\n')}`;
+  return `Query: ${redactSecretsStrict(query)}\n\nNumbered candidate memories from an AI coding agent's project store:\n\n${lines.join('\n\n')}`;
 }
 
 async function callJev(state, questions, counter) {

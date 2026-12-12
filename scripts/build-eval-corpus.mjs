@@ -13,7 +13,7 @@ function loadEntries(root) {
   const dbPath = path.join(root, 'hippo.db');
   if (!fs.existsSync(dbPath)) return [];
   const db = new DatabaseSync(dbPath);
-  const rows = db.prepare('SELECT id, content, tags_json FROM memories').all();
+  const rows = db.prepare('SELECT id, content, tags_json FROM memories WHERE superseded_by IS NULL').all();
   db.close();
   return rows.map((r) => ({
     id: r.id,
@@ -38,8 +38,8 @@ function findMatching(entries, { allOf = [], anyOf = [], noneOf = [], maxLen }) 
     .map((e) => e.id);
 }
 
-const localRoot = getHippoRoot();
-const globalRoot = hippoHomeDir();
+const localRoot = path.resolve(getHippoRoot());
+const globalRoot = path.resolve(hippoHomeDir());
 const localEntries = loadEntries(localRoot);
 const globalEntries = globalRoot === localRoot ? [] : loadEntries(globalRoot);
 const all = [...localEntries, ...globalEntries];
@@ -163,6 +163,10 @@ if (orphans.length > 0) {
 }
 
 const outPath = process.argv[2] || path.join(process.cwd(), 'evals', 'real-corpus.json');
+if (cases.length === 0) {
+  console.error(`No cases matched; ${outPath} was not written`);
+  process.exit(1);
+}
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify({ cases }, null, 2));
 console.error(`wrote ${cases.length} cases to ${outPath}`);

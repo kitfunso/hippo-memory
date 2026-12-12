@@ -89,8 +89,8 @@ function mulberry32(seed) {
  * - HIPPO_HOME = <sandbox>/global, so the "global" store is also inside the
  *   sandbox and the user's real ~/.hippo is never read or written.
  *
- * On non-zero exit we return stdout if any (hippo recall can exit non-zero
- * when there are no results). True failures surface via `strict: true`.
+ * A non-zero exit throws with the CLI's stderr: a miss is a valid `results: []`
+ * reply with exit 0, so a failed call is never read as a miss.
  */
 /**
  * Read a string property off a caught execFileSync error without assuming
@@ -105,7 +105,7 @@ function errorStringField(err, key) {
   return Object.prototype.toString.call(value) === '[object String]' ? value : null;
 }
 
-function hippo(sandbox, args, { strict = false } = {}) {
+function hippo(sandbox, args) {
   const baseArgs = HIPPO_JS ? [HIPPO_JS, ...args] : args;
   const cmd = HIPPO_JS ? process.execPath : 'hippo';
   try {
@@ -117,13 +117,8 @@ function hippo(sandbox, args, { strict = false } = {}) {
       timeout: 15_000,
     });
   } catch (err) {
-    if (strict) {
-      const stderr = errorStringField(err, 'stderr') ?? '';
-      throw new Error(`hippo ${args.join(' ')} failed:\n${stderr}`);
-    }
-    const stdout = errorStringField(err, 'stdout');
-    if (stdout !== null) return stdout;
-    throw err;
+    const stderr = errorStringField(err, 'stderr') ?? '';
+    throw new Error(`hippo ${args.join(' ')} failed:\n${stderr}`);
   }
 }
 
@@ -131,7 +126,7 @@ function hippoInit(sandbox) {
   // Init a local store inside the sandbox. `cwd` in hippo(...) makes this
   // resolve to <sandbox>/.hippo, so trace record + recall both operate
   // on an isolated store.
-  hippo(sandbox, ['init', '--no-schedule', '--no-hooks', '--no-learn'], { strict: true });
+  hippo(sandbox, ['init', '--no-schedule', '--no-hooks', '--no-learn']);
 }
 
 function hippoRecallSuccessfulTraces(sandbox, query) {
@@ -142,15 +137,11 @@ function hippoRecallSuccessfulTraces(sandbox, query) {
     '--json',
     '--budget', '800',
   ]);
-  if (!raw) return [];
   const start = raw.indexOf('{');
-  if (start === -1) return [];
-  try {
-    const parsed = JSON.parse(raw.slice(start));
-    return parsed.results ?? [];
-  } catch {
-    return [];
-  }
+  if (start === -1) throw new Error(`hippo recall gave no JSON: '${raw.slice(0, 200)}'`);
+  const parsed = JSON.parse(raw.slice(start));
+  if (!Array.isArray(parsed.results)) throw new Error(`hippo recall JSON has no results list: '${raw.slice(0, 200)}'`);
+  return parsed.results;
 }
 
 function hippoRecordTrace(sandbox, { task, steps, outcome }) {
@@ -159,7 +150,7 @@ function hippoRecordTrace(sandbox, { task, steps, outcome }) {
     '--task', task,
     '--steps', JSON.stringify(steps),
     '--outcome', outcome,
-  ], { strict: true });
+  ]);
 }
 
 // -------------------------------------------------------------------------
