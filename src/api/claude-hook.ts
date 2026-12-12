@@ -6,7 +6,6 @@ import { contextCost } from './context/context-render.js';
 import type { SharedTaskState } from './context/context-task-state.js';
 import {
   flushDeliveryRecorder,
-  ledgerLanded,
   ledgerLastSent,
   ledgerReachOf,
   startDeliveryRecorder,
@@ -80,9 +79,7 @@ export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promis
         }),
       )).take(),
   };
-  return inSessionOrder(ctx, turn, session, (unsaved) =>
-    recordedHookText(ctx, unsaved ? { ...turn, dedupe: false } : turn, session, recording),
-  );
+  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, recording));
 }
 
 async function recordedHookText(
@@ -126,7 +123,6 @@ async function hookText(
     ...hookOptions(turn, session, now, prompt),
     sharedTaskState,
   });
-  const hookLastSent = earlyLastSent(ctx, turn, session);
   const rec = await recording.take();
   const stopRecall = new AbortController();
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
@@ -137,6 +133,7 @@ async function hookText(
   const recallPromise = recallsOn(ctx, turn, session)
     ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
     : undefined;
+  const hookLastSent = earlyLastSent(ctx, turn, session, pinsPromise);
   const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
@@ -181,30 +178,32 @@ function inSessionOrder<T>(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-  job: (unsaved: boolean) => Promise<T>,
+  job: () => Promise<T>,
 ): Promise<T> {
   const { sessionTurns } = turn;
   const id = session.payloadSessionId;
-  const stillWanted = (unsaved = false): Promise<T> => {
+  const stillWanted = (): Promise<T> => {
     ctx.signal?.throwIfAborted();
-    return job(unsaved);
+    return job();
   };
   return sessionTurns === undefined || id === undefined
     ? stillWanted()
-    : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted, () =>
-        ledgerLanded(ledgerReachOf(ctx)),
-      );
+    : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted);
 }
 
 function earlyLastSent(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
+  pinsAnswered: Promise<unknown>,
 ): EarlyRead<LastSent | null | undefined> | undefined {
   const id = session.payloadSessionId;
   const skips = turn.dedupe && ctx.config.pinnedInject.skipUnchanged !== false;
   if (turn.sessionTurns === undefined || id === undefined || !skips) return undefined;
-  return earlyRead(ledgerLastSent(ctx.tenantId, id, 'hook', ledgerReachOf(ctx)));
+  // It waits for the pins, so this optional read never takes the reader slot they need.
+  return earlyRead(
+    pinsAnswered.then(() => ledgerLastSent(ctx.tenantId, id, 'hook', ledgerReachOf(ctx))),
+  );
 }
 
 async function recallWithin(

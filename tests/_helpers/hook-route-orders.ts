@@ -27,7 +27,7 @@ const GATES: readonly Gate[] = ['ledger', 'recall', 'pins', 'booking'];
 type CallArgs = Parameters<SqliteExecutor['call']>;
 
 function gateOf([op, args, { mode }]: CallArgs): Gate | undefined {
-  if (op === 'ledger.recordTurn' || op === 'ledger.recordTurnSaved') return 'booking';
+  if (op === 'ledger.recordTurn') return 'booking';
   if (op.startsWith('ledger.') && mode !== 'write') return 'ledger';
   if (op !== 'contextReads.ambientCandidates') return undefined;
   return isRecallArgs(args) ? 'recall' : 'pins';
@@ -141,7 +141,7 @@ function gatedCalls() {
       state.resume?.();
       state.resume = undefined;
     },
-    state: () => ({ inFlight, moves, late, held: [...held], reached: GATES.filter((gate) => gates.get(gate)?.taken) }),
+    state: () => ({ inFlight, moves, late, held: [...held] }),
     restore: () => callSpy.mockRestore(),
   };
 }
@@ -234,7 +234,6 @@ export async function routeOrder(
     expired: after.store_jobs_expired - before.store_jobs_expired,
     late: calls.state().late,
     held: calls.state().held,
-    reached: calls.state().reached,
   };
 }
 
