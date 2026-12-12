@@ -15,6 +15,8 @@ export interface ExtractedItem {
   fromUser?: boolean;
   /** How many of the person's turns came after the one that said it; 0 is the last. */
   turnsFromEnd?: number;
+  /** The sentences a model picked for it, in the model's own split. */
+  readonly sentences?: readonly string[];
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */

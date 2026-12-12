@@ -404,6 +404,74 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), twice].sort());
   });
 
+  it('keeps a labelled rule with an abbreviation the person says again after its reversal', async () => {
+    const rule = `${OLD_RULE}, e.g. before a push`;
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(rule), done, reverse, done, ...teach(rule).slice(2)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
+  });
+
+  it('retires a model rule that a later message only pastes inside log output', async () => {
+    const log = `Here is the log:\n2026-12-12 10:00:01 ERROR test run failed.\n    ${OLD_RULE}, because ${REASON}.`;
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(log),
+      ],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires a two-sentence model rule whose sentences come back only in different messages', async () => {
+    const minute = `Keep each run under a minute, because ${REASON}.`;
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}. ${minute}`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`${OLD_RULE}.`),
+        done,
+        user(minute),
+      ],
+      '[{"i": 0, "s": [0, 1]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires a labelled rule for one home folder when the person says it for another', async () => {
+    const alice = `${OLD_RULE} in /home/alice/web`;
+    const bob = `${OLD_RULE} in /home/bob/web`;
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(alice), done, reverse, done, ...teach(bob).slice(2)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(bob)].sort());
+  });
+
+  it('keeps a rule with a second label the person says again after its reversal', async () => {
+    const rule = `Rule: ${OLD_RULE}`;
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(rule), done, reverse, done, ...teach(rule).slice(2)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
+  });
+
+  it('follows batch order for two opposite reversals in one message', async () => {
+    const toPnpm = 'Run the tests with `pnpm test`; `npm test` is no longer the test command';
+    const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';
+    await captureWithPicks(
+      [user(REQUEST), done, user(`${toPnpm}, because ${REASON}. No: ${toNpm}, because ${REASON}.`)],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(toPnpm)]);
+  });
+
   it('keeps a labelled rule the person says again after its reversal in one session', async () => {
     const again = user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}.`), done, again]);

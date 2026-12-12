@@ -172,6 +172,7 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
     ...datedBySaying(
       scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
       scrubbed.slice(0, userTexts),
+      followUps,
     ),
     ...messages,
   ];

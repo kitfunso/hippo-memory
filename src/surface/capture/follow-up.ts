@@ -57,12 +57,17 @@ function isLogLine(line: string, sentenceOpen: boolean): boolean {
   return !sentenceOpen && letters < 0.4 * marks.length;
 }
 
-/** One turn's numbered sentences, as a pattern reads them, scrubbed for sharing. */
-function sentencesOf(turn: string): string[] {
+/** A turn's sentences as a pattern reads them, scrubbed for sharing, with no length limit. */
+function sharedSentences(turn: string): string[] {
   // Scrubbed again after: removing bold can rebuild an address or key the first pass could not see.
-  const sentences = statedSentences(scrubForSharing(turn), isLogLine)
+  return statedSentences(scrubForSharing(turn), isLogLine)
     .map(scrubForSharing)
     .filter((piece) => piece.length >= 3);
+}
+
+/** One turn's numbered sentences, as a pattern reads them, scrubbed for sharing. */
+function sentencesOf(turn: string): string[] {
+  const sentences = sharedSentences(turn);
   // Whole sentences only: a sentence the limit cuts could lose its condition and still read as a rule.
   const whole: string[] = [];
   let used = 0;
@@ -212,26 +217,33 @@ export function withFollowUpRules(
   return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
 }
 
-/** Each of the person's items dated by the last turn by which they had said every sentence of it
- * again, with one split and one key for pattern and model items alike; a question never counts. */
+/** Each of the person's items dated by the last turn that holds all of its sentences again, so a
+ * rule said again whole after its reversal stays live; a model rule is read in its own split. */
 export function datedBySaying(
   items: readonly ExtractedItem[],
   userTexts: readonly string[],
+  followUps: readonly string[],
 ): ExtractedItem[] {
-  const keyOf = (sentence: string): string => duplicateKey(scrubForSharing(statedText(sentence)));
-  const lastSaid = new Map<string, number>();
-  userTexts.forEach((text, i) => {
-    for (const s of keptSentences(statedSentences(text))) {
-      lastSaid.set(keyOf(s), userTexts.length - 1 - i);
-    }
-  });
+  const stated = (s: string): string => duplicateKey(statedText(s));
+  const closed = (s: string): string => duplicateKey(s.replace(/[.!?\s]+$/, ''));
+  const local = userTexts.map(
+    (text) =>
+      new Set(
+        keptSentences(statedSentences(text, isLogLine)).flatMap((s) => [stated(s), closed(s)]),
+      ),
+  );
+  const shared = followUps.map((turn) => new Set(keptSentences(sharedSentences(turn)).map(stated)));
   return items.map((item) => {
     const own = item.turnsFromEnd;
     if (own === undefined) return item;
-    const pieces = item.content.split(/(?<=[.!?])\s+/);
-    const whole = Math.max(
-      ...pieces.map((piece) => Math.min(own, lastSaid.get(keyOf(piece)) ?? own)),
+    const picked = item.sentences;
+    const keys = picked
+      ? keptSentences(picked).map(stated)
+      : statedSentences(`${item.content}.`).map(closed);
+    const said = picked ? shared : local;
+    const whole = Array.from({ length: own }, (_, t) => t).find(
+      (t) => keys.length > 0 && keys.every((key) => said.at(-1 - t)?.has(key)),
     );
-    return whole < own ? { ...item, turnsFromEnd: whole } : item;
+    return whole === undefined ? item : { ...item, turnsFromEnd: whole };
   });
 }
