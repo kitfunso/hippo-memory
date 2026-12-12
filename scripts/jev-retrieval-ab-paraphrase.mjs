@@ -8,7 +8,8 @@ import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearchWire as hybridSearch } from '../dist/entry/testing.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
-import { loadAllEntriesWire as loadAllEntries } from '../dist/entry/testing.js';
+import { toWire } from '../dist/base/memory/memory-wire.js';
+import { recallRows } from './lib/recall-rows.mjs';
 
 const BOOTSTRAP_DRAWS = 2000;
 const TOPN = 10;
@@ -48,7 +49,7 @@ for (const fn of readdirSync(dir)
 }
 console.error(`merged ${queries.length} paraphrase queries\n`);
 
-const entries = loadAllEntries(hippoRoot);
+const entries = recallRows([hippoRoot]).map(toWire);
 const byId = new Map(entries.map((e) => [e.id, e]));
 const lane3 = JSON.parse(readFileSync(scoreFile, 'utf8'));
 const scored = new Map(lane3.rows.map((r) => [r.id, r.jev.p]));

@@ -170,32 +170,16 @@ const ADAPTERS = {
 // ---------------------------------------------------------------------------
 
 /**
- * Check whether recall results match a trap category.
- *
- * A match occurs when any top-5 result has overlapping tags or
- * contains significant words from the lesson text.
+ * Check whether recall results match a trap category: a top-5 result is the
+ * category's exact lesson or carries its id as a tag. A tag or word shared
+ * with another category's lesson is not a match.
  *
  * @param {Array<{content: string, score: number, tags?: string[]}>} results
- * @param {{lesson: string, tags: string[]}} category
+ * @param {{id: string, lesson: string}} category
  * @returns {boolean}
  */
 function isRecalled(results, category) {
-  return results.some((r) => {
-    if (r.content === category.lesson) return true;
-
-    // Tag overlap
-    const rTags = r.tags ?? [];
-    const tagMatch = category.tags.some((tag) => rTags.includes(tag));
-
-    // Content text match: check if significant words from the lesson appear
-    const contentLower = (r.content ?? '').toLowerCase();
-    const textMatch = category.lesson
-      .split(' ')
-      .slice(0, 5)
-      .some((word) => word.length > 4 && contentLower.includes(word.toLowerCase()));
-
-    return tagMatch || textMatch;
-  });
+  return results.some((r) => r.content === category.lesson || (r.tags ?? []).includes(category.id));
 }
 
 /**

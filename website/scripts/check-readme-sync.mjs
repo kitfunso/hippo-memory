@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mdText, parseComparison, parseFaq, parseWorksWith } from '../src/content/readme-parse.mjs';
+import { mdText, parseComparison, parseFaq, parseWorksWith, withoutComments } from '../src/content/readme-parse.mjs';
 import { withPublicTests } from './readme-public-tests.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,8 +14,6 @@ const normalize = (s) => s.replace(/\\/g, '').replace(/\s+/g, ' ').trim();
 const readme = await readFile(join(root, '..', 'README.md'), 'utf8');
 const site = await readFile(join(root, 'src', 'content', 'site.ts'), 'utf8');
 const missing = [];
-const withoutComments = (text) =>
-  text.replace(/<!--[\s\S]*?-->/g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\/[^\n]*/g, '');
 
 let parsed = '';
 try {

@@ -8,7 +8,7 @@ import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { hybridSearch } from '../dist/entry/search.js';
 import { buildCorpus } from '../dist/domain/search/bm25.js';
-import { loadAllEntries } from '../dist/entry/testing.js';
+import { recallRows } from './lib/recall-rows.mjs';
 import { redactSecretsStrict } from '../dist/base/util/secret-detect.js';
 
 const ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
@@ -47,7 +47,7 @@ for (const fn of readdirSync(dir)
   queries.push(...JSON.parse(readFileSync(join(dir, fn), 'utf8')));
 }
 
-const entries = loadAllEntries(hippoRoot);
+const entries = recallRows([hippoRoot]);
 const byId = new Map(entries.map((e) => [e.id, e]));
 const cases = queries.filter((q) => byId.has(q.id) && q.query?.trim());
 console.error(
@@ -493,7 +493,7 @@ const designNotes = [
   'Amendment 2 non-degenerate check is applied per individual gate response (each of the 5 calls must itself clear >5 distinct values), not pooled across the 5.',
   'Lane 9b R@1/R@5 are computed on rank within the noul-reordered list before the token-budget cut, independent of recall@budget, mirroring how R@1/R@5/MRR are all rank-derived in jev-retrieval-ab-paraphrase.mjs.',
   'The token-budget cut replicates search.ts:777-788 exactly (skip an over-budget item but keep scanning for a smaller one below it), not a simple accumulate-and-stop prefix cut.',
-  'Verified 0 of 1933 entries carry superseded_by, so reusing one preparedCorpus (built from the full unfiltered entry list) across hybridSearch calls cannot misalign BM25 doc indices here.',
+  'The entry list holds only rows a recall can return (no superseded row), so reusing one preparedCorpus across hybridSearch calls cannot misalign BM25 doc indices.',
 ];
 
 writeFileSync(

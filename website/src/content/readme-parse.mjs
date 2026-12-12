@@ -93,3 +93,7 @@ export function parseWorksWith(text) {
   if (unknown.length) throw new Error(`README.md "Works with:" names ${unknown.join(', ')} with no icon in HOST_ICON (readme-parse.mjs) and no symbol in the index.astro sprite`);
   return names.map((name) => ({ name, icon: HOST_ICON[name] }));
 }
+
+/** An .astro page without its HTML comments, line comments and Astro block comments, spaces inside the braces included. */
+export const withoutComments = (text) =>
+  text.replace(/<!--[\s\S]*?-->/g, '').replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '').replace(/\/\/[^\n]*/g, '');

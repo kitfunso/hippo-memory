@@ -5,22 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { hippoHomeDir } from '../dist/host/agent-homes.js';
-import { getHippoRoot } from '../dist/host/project-identity.js';
-
-function loadEntries(root) {
-  const dbPath = path.join(root, 'hippo.db');
-  if (!fs.existsSync(dbPath)) return [];
-  const db = new DatabaseSync(dbPath);
-  const rows = db.prepare('SELECT id, content, tags_json FROM memories WHERE superseded_by IS NULL').all();
-  db.close();
-  return rows.map((r) => ({
-    id: r.id,
-    content: r.content,
-    tags: JSON.parse(r.tags_json || '[]'),
-  }));
-}
+import { recallRows } from './lib/recall-rows.mjs';
 
 function findMatching(entries, { allOf = [], anyOf = [], noneOf = [], maxLen }) {
   return entries
@@ -38,13 +23,9 @@ function findMatching(entries, { allOf = [], anyOf = [], noneOf = [], maxLen }) 
     .map((e) => e.id);
 }
 
-const localRoot = path.resolve(getHippoRoot());
-const globalRoot = path.resolve(hippoHomeDir());
-const localEntries = loadEntries(localRoot);
-const globalEntries = globalRoot === localRoot ? [] : loadEntries(globalRoot);
-const all = [...localEntries, ...globalEntries];
+const all = recallRows();
 
-console.error(`loaded ${localEntries.length} local + ${globalEntries.length} global entries`);
+console.error(`loaded ${all.length} entries from the local and global stores`);
 
 // Each case: hand-written query + selector for expected memories.
 // maxLen caps content length so we keep canonical rule-style memories and
