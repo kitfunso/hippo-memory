@@ -108,6 +108,7 @@ export function budgetedLedger(
   readOnly: boolean,
 ): TimedLedger {
   const bounds = { detached, request };
+  const bookings: Promise<boolean>[] = [];
   const lastSentInTime: TimedLedger['lastSentInTime'] = (tenantId, sessionId, surface) =>
     within((budget) => reads(budget).lastSent(tenantId, sessionId, surface), {
       ...bounds,
@@ -115,8 +116,23 @@ export function budgetedLedger(
       what: 'read',
     });
   return {
-    recordTurn: (turn) =>
-      within(() => books.recordTurn(turn), { ...bounds, fallback: undefined, what: 'write' }),
+    recordTurn: (turn) => {
+      const booking = books.recordTurnSaved?.(turn) ?? books.recordTurn(turn).then(() => false);
+      // A delivery-only booking saves no pin rows, so it says nothing about a lost skip.
+      if (turn.uses.length > 0) bookings.push(booking);
+      return within(
+        async () => {
+          await booking;
+        },
+        { ...bounds, fallback: undefined, what: 'write' },
+      );
+    },
+    landed: async () =>
+      bookings.length === 0
+        ? undefined
+        : (await Promise.allSettled(bookings)).every(
+            (booked) => booked.status === 'fulfilled' && booked.value,
+          ),
     lastSent: async (tenantId, sessionId, surface) =>
       (await lastSentInTime(tenantId, sessionId, surface)) ?? null,
     lastSentInTime,

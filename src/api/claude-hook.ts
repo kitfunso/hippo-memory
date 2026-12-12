@@ -6,6 +6,7 @@ import { contextCost } from './context/context-render.js';
 import type { SharedTaskState } from './context/context-task-state.js';
 import {
   flushDeliveryRecorder,
+  ledgerLanded,
   ledgerLastSent,
   ledgerReachOf,
   startDeliveryRecorder,
@@ -79,7 +80,9 @@ export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promis
         }),
       )).take(),
   };
-  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, recording));
+  return inSessionOrder(ctx, turn, session, (unsaved) =>
+    recordedHookText(ctx, unsaved ? { ...turn, dedupe: false } : turn, session, recording),
+  );
 }
 
 async function recordedHookText(
@@ -124,18 +127,17 @@ async function hookText(
     sharedTaskState,
   });
   const hookLastSent = earlyLastSent(ctx, turn, session);
+  const rec = await recording.take();
   const stopRecall = new AbortController();
-  const stopOnError = <E>(err: E): never => {
+  const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
+  const pinsPromise = assembleContext(ctx, pinsOpts).catch(<E>(err: E): never => {
     stopRecall.abort(err);
     throw err;
-  };
-  const recallRead = recallsOn(ctx, turn, session)
-    ? earlyRead(recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal))
+  });
+  const recallPromise = recallsOn(ctx, turn, session)
+    ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
     : undefined;
-  const rec = await recording.take().catch(stopOnError);
-  const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
-  const pinsPromise = assembleContext(ctx, pinsOpts).catch(stopOnError);
-  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallRead?.take());
+  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
@@ -179,17 +181,19 @@ function inSessionOrder<T>(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-  job: () => Promise<T>,
+  job: (unsaved: boolean) => Promise<T>,
 ): Promise<T> {
   const { sessionTurns } = turn;
   const id = session.payloadSessionId;
-  const stillWanted = (): Promise<T> => {
+  const stillWanted = (unsaved = false): Promise<T> => {
     ctx.signal?.throwIfAborted();
-    return job();
+    return job(unsaved);
   };
   return sessionTurns === undefined || id === undefined
     ? stillWanted()
-    : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted);
+    : sessionTurns.run(`${ctx.tenantId}\0${id}`, stillWanted, () =>
+        ledgerLanded(ledgerReachOf(ctx)),
+      );
 }
 
 function earlyLastSent(

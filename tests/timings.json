@@ -12,6 +12,7 @@
   "tests/api/claude-hook-reply-deadline.server.test.ts": 2321,
   "tests/api/claude-hook-route-orders.server.test.ts": 61228,
   "tests/api/claude-hook-session-order.test.ts": 948,
+  "tests/api/claude-hook-under-load.server.test.ts": 19200,
   "tests/api/consolidate-batch-extract.test.ts": 1653,
   "tests/api/global-row-embeddings.process.test.ts": 6053,
   "tests/api/member-instruction-frame.test.ts": 2414,

@@ -17,9 +17,9 @@ function clockStallsAfterSessionTurn() {
   vi.spyOn(SerialQueues.prototype, 'run').mockImplementation(async function <T>(
     this: SerialQueues<string>,
     key: string,
-    job: () => Promise<T>,
+    job: (lastHoldFailed: boolean) => Promise<T>,
   ): Promise<T> {
-    const value = await realRun.call<SerialQueues<string>, [string, () => Promise<T>], Promise<T>>(this, key, job);
+    const value = await realRun.call<SerialQueues<string>, [string, typeof job], Promise<T>>(this, key, job);
     if (key.endsWith(`\0${STALLED_SESSION}`)) shift += PAST_DEADLINE_MS;
     return value;
   });
