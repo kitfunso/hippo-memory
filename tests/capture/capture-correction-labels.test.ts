@@ -452,11 +452,15 @@ interface GeneratedTurn {
   readonly labelled: string | null;
 }
 
-/** Follow-up turns of plain sentences the model may pick, each maybe ending in a labelled one; a
- * turn holds one reversal at most, since capture orders rules by turn alone. */
+/** Follow-up turns of plain sentences the model may pick, then maybe a long aside past what the
+ * model reads, a labelled sentence and an earlier sentence asked back as a question; a turn holds
+ * one reversal at most, since capture orders rules by turn alone. */
 function generatedSession(random: () => number): GeneratedSession {
   const commands = ['`npm test`', '`pnpm test`', '`yarn test`'];
   const pick = (n: number): number => Math.floor(random() * n);
+  const said: string[] = [];
+  const aside = 'This is plain context for the log. '.repeat(40).trim();
+  const asks: (string | null)[] = [];
   const turns: GeneratedTurn[] = Array.from({ length: 2 + pick(3) }, () => {
     let reversed = false;
     const sentence = (): string => {
@@ -467,13 +471,17 @@ function generatedSession(random: () => number): GeneratedSession {
       return `Run the tests with ${to}; ${commands[from]} is no longer the test command`;
     };
     const plain = Array.from({ length: 1 + pick(2) }, sentence);
-    const labelled = random() < 0.5 ? sentence() : null;
+    const labelled = random() < 0.7 ? sentence() : null;
+    asks.push(said.length > 0 && random() < 0.7 ? said[pick(said.length)] : null);
+    said.push(...plain, ...(labelled ? [labelled] : []));
     return { plain, labelled, chosen: random() < 0.6 ? pick(plain.length) : -1 };
   });
-  const texts = turns.map(({ plain, labelled }) =>
+  const texts = turns.map(({ plain, labelled }, i) =>
     [
       ...plain.map((rule) => `${rule}, because ${REASON}.`),
+      ...(random() < 0.5 ? [aside] : []),
       ...(labelled ? [`No: ${labelled}, because ${REASON}.`] : []),
+      ...(asks[i] ? [`${asks[i]}, because ${REASON}?`] : []),
     ].join(' '),
   );
   const picks = turns.flatMap(({ chosen }, i) => (chosen >= 0 ? [{ i, s: [chosen] }] : []));
