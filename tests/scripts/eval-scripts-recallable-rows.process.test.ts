@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
@@ -84,6 +84,47 @@ describe('the eval scripts read only the rows a default recall returns', () => {
   ])('reads the project store once when HIPPO_HOME names it through %s', (_, hippoHome) => {
     const rows = readerRows(project, hippoHome());
     expect(rows.map((r) => r.content).sort()).toEqual([LOCAL_KEPT, PROMOTED]);
+  });
+});
+
+describe('a shared project store keeps the operator global store out of the default rows', () => {
+  it('reads only the project store when its config sets sharedStore', () => {
+    const { base: project, root: local } = makeStore('recall-rows-shared', { config: { sharedStore: true } });
+    const global = makeRoot('recall-rows-shared-global');
+    vi.stubEnv('HIPPO_HOME', global);
+    writeEntry(local, createMemory(LOCAL_KEPT, { tenantId: 'team-a' }));
+    writeEntry(global, createMemory(GLOBAL_KEPT, { tenantId: 'team-a' }));
+    vi.unstubAllEnvs();
+    expect(readerRows(project, global).map((r) => r.content)).toEqual([LOCAL_KEPT]);
+  });
+});
+
+describe('jev-score-store takes a store only through its own options', () => {
+  it('stops on an option it does not know before it reads a store or sends a request', () => {
+    const { base: project } = makeStore('jev-score-args');
+    const global = makeRoot('jev-score-args-global');
+    vi.stubEnv('HIPPO_HOME', global);
+    writeEntry(global, createMemory('a global row long enough for the scorer to send', { tenantId: 'team-a' }));
+    vi.unstubAllEnvs();
+    const sent = join(project, 'sent.log');
+    const stub = join(project, 'record-fetch.mjs');
+    writeFileSync(
+      stub,
+      `import { appendFileSync } from 'node:fs';
+globalThis.fetch = async (url) => { appendFileSync(${JSON.stringify(sent)}, String(url)); return new Response('{}', { status: 400 }); };`,
+    );
+    const r = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(stub).href, join(SCRIPTS, 'jev-score-store.mjs'), '--db', join(project, 'other.db')],
+      {
+        cwd: project,
+        encoding: 'utf8',
+        env: { ...process.env, HIPPO_HOME: global, HIPPO_TENANT: 'team-a', TYPESAFE_API_KEY: 'test-key' },
+      },
+    );
+    expect(r.stderr).toMatch(/Unknown option '--db'/);
+    expect(r.status).not.toBe(0);
+    expect(existsSync(sent), 'the script sent a request').toBe(false);
   });
 });
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /** Lane 1+2 of docs/EXPERIMENT-PROTOCOL.md: score real stored memories with Jev
  *  and test the durability probability against hippo's own labels AND against
- *  the free baselines. Usage: node scripts/jev-score-store.mjs [--limit N] [--root DIR] */
+ *  the free baselines. Usage: node scripts/jev-score-store.mjs [--limit N] [--root DIR] [--seed N] [--source S] */
 
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { join } from 'node:path';
 import { judgeAll } from '../dist/entry/eval-scripts.js';
@@ -14,9 +15,21 @@ const COST_PER_CALL_USD = 0.0004;
 const NOISE_FLOOR_AUC = 0.07;
 const BOOTSTRAP_DRAWS = 2000;
 
-function arg(name, fallback) {
-  const i = process.argv.indexOf(`--${name}`);
-  return i > -1 ? process.argv[i + 1] : fallback;
+/** Strict, so an option the script no longer takes (`--db`) stops the run instead of falling back to the global store. */
+let opts;
+try {
+  ({ values: opts } = parseArgs({
+    options: {
+      limit: { type: 'string' },
+      root: { type: 'string' },
+      seed: { type: 'string' },
+      source: { type: 'string' },
+    },
+    strict: true,
+  }));
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
 }
 
 const apiKey = process.env.TYPESAFE_API_KEY?.trim();
@@ -25,9 +38,9 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const root = arg('root', hippoHomeDir());
-const limit = Number(arg('limit', '250'));
-const seed = Number(arg('seed', '20260918'));
+const root = opts.root ?? hippoHomeDir();
+const limit = Number(opts.limit ?? '250');
+const seed = Number(opts.seed ?? '20260918');
 
 let rngState = seed;
 /** Deterministic draw so the pre-registered sample is reproducible. */
@@ -36,7 +49,7 @@ function rng() {
   return rngState / 4294967296;
 }
 
-const sourceFilter = arg('source', null);
+const sourceFilter = opts.source ?? null;
 const all = recallRows([root])
   .filter((e) => e.content.length > 20 && (sourceFilter === null || e.source === sourceFilter))
   .map((e) => ({ ...toWire(e), age_days: (Date.now() - Date.parse(e.created)) / 86_400_000 }));
