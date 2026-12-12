@@ -22,6 +22,7 @@ import {
   type OpRoute,
   type Reply,
   STORE_SETUP_OP,
+  THREAD_UP_OP,
   type WorkerInit,
   JOB_CLAIM,
 } from './worker-ops.js';
@@ -257,6 +258,7 @@ class WorkerPool implements SqliteExecutor {
   readonly #readers: readonly [Lane, Lane] = [laneOf('read', true), laneOf('read')];
   // Keyed by thread and not by lane: close() must also wait for a thread its lane already replaced.
   readonly #exits = new Map<Worker, Promise<void>>();
+  readonly #answered = new WeakSet<Worker>();
   readonly #queueMax: number;
   readonly #writeGraceMs: number;
   readonly #vectorGraphThreshold: number | undefined;
@@ -269,7 +271,6 @@ class WorkerPool implements SqliteExecutor {
   readonly #idleStopMs: number | undefined;
   #nextId = 1;
   #closed = false;
-  #readerBoot: Promise<void> | undefined;
   // 'done' once the writer has run the store's open-time setup, which a reader's connection could
   // not write.
   #setup: 'none' | 'running' | 'done' = 'none';
@@ -337,12 +338,19 @@ class WorkerPool implements SqliteExecutor {
     if (mode === 'write') return { lane: this.#writer };
     const [pinned, other] = this.#readers;
     if (mode === 'pinned-read') return { lane: pinned };
-    if (pinned.worker === undefined && upAndBusy(other)) {
+    if (mode === 'warm-read') {
+      const [up, ...more] = this.#readers.filter((lane) => this.#isUp(lane));
+      if (up !== undefined && more.length === 0) return { lane: up };
+    } else if (pinned.worker === undefined && upAndBusy(other)) {
       if (other.queue.length >= this.#queueMax) return { lane: pinned, spare: pinned };
       return { lane: other, spare: pinned };
     }
     // A tie goes to the reader with no graph, whose turns no graph build ever takes.
     return { lane: load(pinned) < load(other) ? pinned : other };
+  }
+
+  #isUp({ worker, stopping }: Lane): boolean {
+    return worker !== undefined && stopping === undefined && this.#answered.has(worker);
   }
 
   #startSpare(lane: Lane): void {
@@ -609,17 +617,8 @@ class WorkerPool implements SqliteExecutor {
   }
 
   readerUp(): Promise<void> {
-    const up = this.#readers.some(
-      (lane) => lane.worker !== undefined && lane.stopping === undefined,
-    );
-    if (!up) {
-      const boot = this.call<void>('readiness.ping', [], { mode: 'read', requestId: undefined });
-      this.#readerBoot = boot.then(undefined, <E>(err: E): never => {
-        this.#readerBoot = undefined;
-        throw err;
-      });
-    }
-    return this.#readerBoot ?? Promise.resolve();
+    if (this.#readers.some((lane) => this.#isUp(lane))) return Promise.resolve();
+    return this.call<void>(THREAD_UP_OP, [], { mode: 'warm-read', requestId: undefined });
   }
 
   setUp(): Promise<void> {
@@ -740,6 +739,7 @@ class WorkerPool implements SqliteExecutor {
   }
 
   #settle(lane: Lane, worker: Worker, reply: Reply): void {
+    this.#answered.add(worker);
     const done = lane.running;
     // A reply for a call that was already rejected with its thread has no caller left.
     if (lane.worker !== worker || done === undefined || done.job.id !== reply.id) return;

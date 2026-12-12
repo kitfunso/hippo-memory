@@ -124,7 +124,7 @@ function pilotArmOnWorkers(sender: Sender): Ledger['pilotArm'] {
       sender,
       'ledger.pilotArm',
       [tenantId, sessionId, rateBp, opts],
-      opts.write ? booking : 'read',
+      opts.write ? booking : 'warm-read',
     );
   const rebind: Rebindable[typeof REBIND] = (limits) => pilotArmOnWorkers({ ...sender, limits });
   Object.defineProperty(pilotArm, REBIND, { value: rebind });

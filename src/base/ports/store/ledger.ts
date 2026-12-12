@@ -8,6 +8,8 @@ export interface Ledger {
   /** The turn's token rows, then its delivery event, on one connection; a turn with no rows
    * books the event alone. */
   recordTurn(turn: LedgerTurn): Promise<void>;
+  /** recordTurn that resolves whether every token row of the turn saved. */
+  recordTurnSaved?(turn: LedgerTurn): Promise<boolean>;
   /** What the session last sent on `surface`; null with none, or when the read failed. */
   lastSent(
     tenantId: string,
@@ -41,6 +43,7 @@ export interface EmittedBlock {
 
 export const LEDGER_EFFECTS = {
   recordTurn: 'write',
+  recordTurnSaved: 'write',
   lastSent: 'read',
   pilotArm: 'write',
   replaceRereads: 'write',

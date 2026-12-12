@@ -25,6 +25,7 @@ import {
   type OpRoute,
   type Reply,
   STORE_SETUP_OP,
+  THREAD_UP_OP,
   type WorkerGroup,
   type WorkerInit,
   WORKER_OPS,
@@ -144,6 +145,7 @@ async function answer(
   { hippoRoot, globalRoot }: WorkerInit,
   job: Job,
 ): Promise<Reply> {
+  if (job.op === THREAD_UP_OP) return { id: job.id, ok: true, value: undefined, auditFailures: 0 };
   const failuresBefore = auditWriteFailureCount();
   stores.walPages = job.walPages;
   stores.jobId = job.id;

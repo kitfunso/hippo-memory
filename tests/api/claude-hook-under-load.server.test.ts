@@ -8,6 +8,7 @@ import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import type { Context } from '../../src/api/types.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
+import { SERVER_DB_WAIT_MS } from '../../src/db/index.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js';
@@ -47,6 +48,7 @@ const PAST_LEDGER_BUDGET_MS = 400;
 const NO_REQUEST = { requestId: undefined };
 const PILOT_ON = { pilot: { holdoutRateBp: 1000 } };
 const MEMORY_SESSION = 's-cold';
+const COLD_SESSIONS = [MEMORY_SESSION, 's-cold-a', 's-cold-b'];
 
 type CallArgs = Parameters<SqliteExecutor['call']>;
 type Before = (pool: SqliteExecutor, call: CallArgs) => void;
@@ -58,12 +60,12 @@ function poolCalls(before: Before, after: After = () => {}) {
   const realCall = proto.call;
   const direct = <T>(pool: SqliteExecutor, ...call: CallArgs): Promise<T> =>
     realCall.call<SqliteExecutor, CallArgs, Promise<T>>(pool, ...call);
+  const onPool = <V>(value: V): value is V & SqliteExecutor =>
+    value instanceof Object && Object.getPrototypeOf(value) === proto;
   const spy = vi.spyOn(proto, 'call');
   spy.mockImplementation(<T>(...call: CallArgs): Promise<T> => {
     const pool = spy.mock.contexts.at(-1);
-    if (!(pool instanceof Object) || Object.getPrototypeOf(pool) !== proto) {
-      throw new Error('expected a store executor receiver');
-    }
+    if (!onPool(pool)) throw new Error('expected a store executor receiver');
     before(pool, call);
     const answer = direct<T>(pool, ...call);
     after(pool, call, answer);
@@ -196,9 +198,12 @@ describe('a project server whose .hippo is swapped while a prompt is in flight',
       },
     );
     const native = fs.realpathSync.native;
+    const swaps: string[] = [];
     const swapped = (p: fs.PathLike): string => {
       const at = native(p);
-      return resolve(at) === servedDir ? otherDir : at;
+      if (resolve(at) !== servedDir) return at;
+      swaps.push(at);
+      return otherDir;
     };
     const body = JSON.stringify({
       session_id: 's-swap',
@@ -215,11 +220,12 @@ describe('a project server whose .hippo is swapped while a prompt is in flight',
     expect(reply.body).toContain('only a server on the global store');
     expect(reply.body).not.toContain(PIN);
     expect(reply.body).not.toContain(OTHER_PIN);
+    expect(swaps).toHaveLength(1);
   });
 });
 
-function onWorkersWithBudgetedLedger(root: string) {
-  const { store } = patientStore(root);
+function onWorkersWithBudgetedLedger(root: string, busyWaitMs?: number) {
+  const { store } = patientStore(root, busyWaitMs === undefined ? {} : { busyWaitMs });
   cleanups.push(() => store.close());
   const ctx = apiCtx(root);
   cleanups.push(() => ctx.store.close());
@@ -254,34 +260,42 @@ function hookEvents(root: string): string[] {
   });
 }
 
+async function skipTurnUnderHeldWriter(label: string, busyWaitMs?: number): Promise<string[]> {
+  vi.stubEnv('HIPPO_HOME', newRoot(`${label}-home`));
+  const { root } = makeStore(label, {
+    config: { pinnedInject: { ...RECALL_ON.pinnedInject, refreshTurns: 1 } },
+  });
+  writeEntry(root, { ...createMemory(PIN), pinned: true });
+  writeEntry(root, createMemory(RECALLED));
+  const sessionTurns = new SerialQueues<string>();
+  const first = apiCtx(root);
+  try {
+    expect(await claudeHookTurn(first, recallTurn(root, sessionTurns, first))).toContain(PIN);
+  } finally {
+    await first.store.close();
+  }
+
+  const { ctx, runtime } = onWorkersWithBudgetedLedger(root, busyWaitMs);
+  const lock = holdWriteLock(root);
+  const second = await claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
+  expect(second).not.toContain(PIN);
+  expect(second).toContain(RECALL_HEADING);
+  const third = claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
+  await Promise.race([third, new Promise((past) => setTimeout(past, PAST_LEDGER_BUDGET_MS))]);
+  lock.release();
+
+  expect(await third).toContain(PIN);
+  await runtime.settle();
+  return hookEvents(root);
+}
+
 describe('a hook turn that skips the pins and sends recall while the writer is busy', () => {
   it('holds the session until its skip row lands, so the next turn resends the pins refreshTurns asks for', async () => {
-    vi.stubEnv('HIPPO_HOME', newRoot('hook-load-refresh-home'));
-    const { root } = makeStore('hook-load-refresh', {
-      config: { pinnedInject: { ...RECALL_ON.pinnedInject, refreshTurns: 1 } },
-    });
-    writeEntry(root, { ...createMemory(PIN), pinned: true });
-    writeEntry(root, createMemory(RECALLED));
-    const sessionTurns = new SerialQueues<string>();
-    const first = apiCtx(root);
-    try {
-      expect(await claudeHookTurn(first, recallTurn(root, sessionTurns, first))).toContain(PIN);
-    } finally {
-      await first.store.close();
-    }
+    expect(await skipTurnUnderHeldWriter('hook-load-refresh')).toEqual(['inject', 'skip', 'inject']);
+  });
 
-    const { ctx, runtime } = onWorkersWithBudgetedLedger(root);
-    const lock = holdWriteLock(root);
-    const second = await claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
-    expect(second).not.toContain(PIN);
-    expect(second).toContain(RECALL_HEADING);
-    const third = claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
-    await Promise.race([third, new Promise((past) => setTimeout(past, PAST_LEDGER_BUDGET_MS))]);
-    lock.release();
-
-    expect(await third).toContain(PIN);
-    await runtime.settle();
-    expect(hookEvents(root)).toEqual(['inject', 'skip', 'inject']);
+  it('resends the pins on the next turn when the skip row did not save within the server lock wait', async () => {
+    expect(await skipTurnUnderHeldWriter('hook-load-lost-skip', SERVER_DB_WAIT_MS)).not.toContain('skip');
   });
 });
 
@@ -310,6 +324,18 @@ describe('the first prompt of a memory session after the server starts', () => {
     const text = await res.text();
     expect(res.status, text).toBe(200);
     expect(text).toContain(PIN);
+  });
+
+  it('answers the memories of three sessions whose first prompts reach a cold reader pool at once', async () => {
+    const route = await promptHookServer('hook-load-cold-three', { config: PILOT_ON, pin: PIN, recalled: RECALLED });
+    slowThreadStarts(PAST_LEDGER_BUDGET_MS);
+    const replies = await Promise.all(
+      COLD_SESSIONS.map(async (id) => {
+        const res = await route.postPrompt(id);
+        return { status: res.status, pins: (await res.text()).includes(PIN) };
+      }),
+    );
+    expect(replies).toEqual(COLD_SESSIONS.map(() => ({ status: 200, pins: true })));
   });
 
   it('still sends nothing when the arm read itself runs past its budget on a running reader', async () => {

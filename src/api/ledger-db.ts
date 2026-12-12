@@ -99,20 +99,21 @@ export interface TimedLedger extends Ledger {
     sessionId: string | null | undefined,
     surface: TokenSurface,
   ): Promise<LastSent | null | undefined>;
-  /** Resolves once every turn it was asked to book has settled, also one that ran past its
-   * budget. */
-  landed(): Promise<void>;
+  /** Once every turn it was asked to book has settled, also one past its budget: whether every
+   * row of them saved. */
+  landed(): Promise<boolean>;
 }
 
 function timed(ledger: Ledger): ledger is TimedLedger {
   return 'lastSentInTime' in ledger;
 }
 
-/** Resolves once every turn booked in ledgerHome's store has settled; at once for a ledger whose
- * bookings never outlive their call. */
-export async function ledgerLanded(reach: LedgerReach): Promise<void> {
+/** Once every turn booked in ledgerHome's store has settled, whether every row of them saved;
+ * true at once for a ledger whose bookings never outlive their call. */
+export async function ledgerLanded(reach: LedgerReach): Promise<boolean> {
   const ledger = ledgerHome(reach)?.ledger;
-  if (ledger !== undefined && timed(ledger)) await ledger.landed();
+  if (ledger === undefined || !timed(ledger)) return true;
+  return ledger.landed();
 }
 
 /** What a hook's delivery row says about the call it records. */

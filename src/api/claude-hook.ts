@@ -80,7 +80,9 @@ export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promis
         }),
       )).take(),
   };
-  return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, recording));
+  return inSessionOrder(ctx, turn, session, (unsaved) =>
+    recordedHookText(ctx, unsaved ? { ...turn, dedupe: false } : turn, session, recording),
+  );
 }
 
 async function recordedHookText(
@@ -179,13 +181,13 @@ function inSessionOrder<T>(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-  job: () => Promise<T>,
+  job: (unsaved: boolean) => Promise<T>,
 ): Promise<T> {
   const { sessionTurns } = turn;
   const id = session.payloadSessionId;
-  const stillWanted = (): Promise<T> => {
+  const stillWanted = (unsaved = false): Promise<T> => {
     ctx.signal?.throwIfAborted();
-    return job();
+    return job(unsaved);
   };
   return sessionTurns === undefined || id === undefined
     ? stillWanted()
