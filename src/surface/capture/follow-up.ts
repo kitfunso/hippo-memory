@@ -11,6 +11,7 @@ import { isJsonObject, tryParseJson, type JsonValue } from '../../base/util/json
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
+  keptSentences,
   leftOpen,
   pickedText,
   statedSentences,
@@ -117,8 +118,13 @@ function readPicks(text: string): { picks: readonly Pick[] } | { problem: string
   return { picks: parsed };
 }
 
-/** One rule per turn with picks: its picked sentences in turn order; an id out of range is dropped. */
+/** One rule per turn with picks: its picked sentences in turn order; an id out of range is dropped.
+ * A rule's turn is the last by which the person had said each of its sentences again. */
 function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]): FollowUpRule[] {
+  const keyOf = (sentence: string): string => duplicateKey(statedText(sentence));
+  const lastSaid = new Map(
+    turns.flatMap((sentences, i) => sentences.map((s) => [keyOf(s), i] as const)),
+  );
   const chosen = new Map<number, Set<number>>();
   for (const { i, s } of picks) {
     const sentences = turns[i];
@@ -135,7 +141,8 @@ function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]):
       const content = pickedText(sentences);
       // It prints as the person's order, so text shaped like an injected instruction never becomes one.
       if (content === null || detectInstruction(content).flagged) return [];
-      const turnsFromEnd = turns.length - 1 - i;
+      const said = Math.min(...keptSentences(sentences).map((s) => lastSaid.get(keyOf(s)) ?? i));
+      const turnsFromEnd = turns.length - 1 - said;
       return [
         { content, category: 'rule', tags: ['follow-up'], fromUser: true, sentences, turnsFromEnd },
       ];
@@ -200,9 +207,7 @@ export function usageLine(usage: LlmUsage, endpointModel?: string): string {
 }
 
 /** The pattern items but each one that is a whole sentence of a rule, then the rules; both read
- * after `scrub`, so the comparison sees what is stored. A one-sentence rule is the same text as a
- * pattern item it drops, so it takes that item's last turn and stays live when said again after
- * its reversal; a longer rule keeps its own turn. */
+ * after `scrub`, so the comparison sees what is stored. */
 export function withFollowUpRules(
   items: readonly ExtractedItem[],
   rules: readonly FollowUpRule[],
@@ -210,18 +215,5 @@ export function withFollowUpRules(
 ): ExtractedItem[] {
   const keyOf = (text: string): string => duplicateKey(scrub(text));
   const held = new Set(rules.flatMap((rule) => rule.sentences.map((s) => keyOf(statedText(s)))));
-  const lastTurn = new Map<string, number>();
-  for (const { content, turnsFromEnd } of items) {
-    const key = keyOf(content);
-    if (!held.has(key) || turnsFromEnd === undefined) continue;
-    lastTurn.set(key, Math.min(turnsFromEnd, lastTurn.get(key) ?? turnsFromEnd));
-  }
-  const dated = rules.map((rule) => {
-    const last =
-      rule.sentences.length === 1 ? lastTurn.get(keyOf(statedText(rule.sentences[0]))) : undefined;
-    const later =
-      last !== undefined && (rule.turnsFromEnd === undefined || last < rule.turnsFromEnd);
-    return later ? { ...rule, turnsFromEnd: last } : rule;
-  });
-  return [...items.filter((item) => !held.has(keyOf(item.content))), ...dated];
+  return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
 }

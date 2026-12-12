@@ -392,10 +392,14 @@ export function statedSentences(text: string, isNoise?: NoiseCheck): string[] {
   });
 }
 
+/** The picked sentences a rule's text holds: a question is never one. */
+export const keptSentences = (sentences: readonly string[]): string[] =>
+  sentences.filter((sentence) => !sentence.endsWith('?'));
+
 /** Picked sentences of one turn through the gates a pattern sentence meets, or null; one sentence
  * gives its pattern item's text, so held rows and bold twins match it. */
 export function pickedText(sentences: readonly string[]): string | null {
-  const kept = sentences.filter((sentence) => !sentence.endsWith('?'));
+  const kept = keptSentences(sentences);
   if (kept.length === 0) return null;
   const content = statedText(kept.join(' '));
   return content.length <= MAX_CHARS && assessAutomaticMemory(content).accepted ? content : null;

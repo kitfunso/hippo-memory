@@ -296,13 +296,67 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toHaveLength(1);
   });
 
-  it('leaves one of three reversals in one turn live', async () => {
-    const [npm, pnpm, yarn] = ['`npm test`', '`pnpm test`', '`yarn test`'];
+  it('ranks three reversals of one turn in the order they were said', async () => {
     const swap = (from: string, to: string): string =>
-      `Run the tests with ${to}; ${from} is no longer the test command, because ${REASON}.`;
-    const turn = `${swap(pnpm, npm)} Thanks. Then again. ${swap(yarn, pnpm)} No: ${swap(npm, yarn)}`;
-    await captureWithPicks([user(REQUEST), done, user(turn)], '[{"i": 0, "s": [1, 3]}, {"i": 0, "s": [0]}]');
-    expect(liveRules('proj-a')).toHaveLength(1);
+      `Run the tests with \`${to} test\`; \`${from} test\` is no longer the test command`;
+    const [toPnpm, toYarn, toNpm] = [swap('yarn', 'pnpm'), swap('npm', 'yarn'), swap('pnpm', 'npm')];
+    const turn = `No: ${stored(toPnpm)}. No: ${stored(toYarn)}. ${stored(toNpm)}.`;
+    await captureWithPicks([user(REQUEST), done, user(turn)], '[{"i": 0, "s": [2]}]');
+    const written = loadAllEntries(root, 'default').filter((e) => e.originProject === 'proj-a' && e.pinned);
+    expect(written).toHaveLength(3);
+    expect(liveRules('proj-a')).toEqual([stored(toNpm), stored(toYarn)].sort());
+  });
+
+  it('keeps a model rule said again after its reversal, though the model also picked a question', async () => {
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}. Is that clear?`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 0, "s": [0, 1]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it('keeps a two-sentence model rule the person says again whole after its reversal', async () => {
+    const twice = `${OLD_RULE}. Keep each run under a minute, because ${REASON}.`;
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(twice),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(twice),
+      ],
+      '[{"i": 0, "s": [0, 1]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), twice.slice(0, -1)].sort());
+  });
+
+  it('keeps a model rule naming a home folder when the person says it again after its reversal', async () => {
+    const atHome = 'Run the tests with `npm test -- <file>` in /home/dev/web';
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${atHome}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`${atHome}, because ${REASON}.`),
+      ],
+      '[{"i": 0, "s": [0]}]',
+    );
+    const live = liveRules('proj-a');
+    expect(live).toHaveLength(2);
+    expect(live).toContain(stored(NEW_RULE));
   });
 
   it('keeps the later of two reversals in the same session', async () => {

@@ -110,19 +110,30 @@ interface WrittenRule {
   readonly turnsFromEnd: number | undefined;
 }
 
+/** Where a rule of the batch falls in the order of saying. */
+interface SaidKey {
+  readonly turnsFromEnd: number;
+  readonly reverses: number;
+  readonly index: number;
+}
+
+function bySaidOrder(a: SaidKey, b: SaidKey): number {
+  return b.turnsFromEnd - a.turnsFromEnd || a.reverses - b.reverses || a.index - b.index;
+}
+
 /** Each rule's rank in one order of saying: by turn alone, since the two extractors read a turn
  * differently, then a turn's reversals after its plain rules, then batch order; batch order alone
  * when a turn is unknown. One order, so no two rules of a batch retire each other. */
 function saidRanks(rules: readonly WrittenRule[]): number[] {
-  const order = rules.map((_, i) => i);
-  if (rules.every((rule) => rule.turnsFromEnd !== undefined)) {
-    const turn = (i: number): number => rules[i].turnsFromEnd ?? 0;
-    const reverses = (i: number): number => Math.sign(retiredSpans(rules[i].entry.content).length);
-    order.sort((a, b) => turn(b) - turn(a) || reverses(a) - reverses(b) || a - b);
-  }
+  const placed = rules.every((rule) => rule.turnsFromEnd !== undefined);
+  const keys = rules.map((rule, index): SaidKey => {
+    if (!placed) return { turnsFromEnd: 0, reverses: 0, index };
+    const reverses = Math.sign(retiredSpans(rule.entry.content).length);
+    return { turnsFromEnd: rule.turnsFromEnd ?? 0, reverses, index };
+  });
   const rank: number[] = [];
-  order.forEach((i, at) => {
-    rank[i] = at;
+  keys.sort(bySaidOrder).forEach(({ index }, at) => {
+    rank[index] = at;
   });
   return rank;
 }
