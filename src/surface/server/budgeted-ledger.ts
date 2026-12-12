@@ -83,13 +83,14 @@ function within<T>(
 export interface HookLedgers {
   readonly books: Ledger;
   readonly reads: (budget: AbortSignal) => Ledger;
+  readonly readerUp?: () => Promise<void>;
   readonly request?: RequestLimits;
 }
 
 const UNREAD_ARM: PilotArm = 'holdout';
 
-function storedArm(
-  reads: HookLedgers['reads'],
+async function storedArm(
+  { reads, readerUp }: HookLedgers,
   args: Parameters<Ledger['pilotArm']>,
   budget: Omit<Budget<undefined>, 'fallback' | 'what'>,
 ): Promise<PilotArm | undefined> {
@@ -99,15 +100,18 @@ function storedArm(
       ...opts,
       write: false,
     });
+  await readerUp?.();
   return within(read, { ...budget, fallback: undefined, what: 'arm read' });
 }
 
 export function budgetedLedger(
-  { books, reads, request = {} }: HookLedgers,
+  ledgers: HookLedgers,
   detached: DetachedWork,
   readOnly: boolean,
 ): TimedLedger {
+  const { books, reads, request = {} } = ledgers;
   const bounds = { detached, request };
+  const bookings: Promise<boolean>[] = [];
   const lastSentInTime: TimedLedger['lastSentInTime'] = (tenantId, sessionId, surface) =>
     within((budget) => reads(budget).lastSent(tenantId, sessionId, surface), {
       ...bounds,
@@ -115,13 +119,25 @@ export function budgetedLedger(
       what: 'read',
     });
   return {
-    recordTurn: (turn) =>
-      within(() => books.recordTurn(turn), { ...bounds, fallback: undefined, what: 'write' }),
+    recordTurn: (turn) => {
+      const booking = books.recordTurnSaved?.(turn) ?? books.recordTurn(turn).then(() => false);
+      bookings.push(booking);
+      return within(
+        async () => {
+          await booking;
+        },
+        { ...bounds, fallback: undefined, what: 'write' },
+      );
+    },
+    landed: async () =>
+      (await Promise.allSettled(bookings)).every(
+        (booked) => booked.status === 'fulfilled' && booked.value,
+      ),
     lastSent: async (tenantId, sessionId, surface) =>
       (await lastSentInTime(tenantId, sessionId, surface)) ?? null,
     lastSentInTime,
     pilotArm: async (...args) => {
-      const stored = await storedArm(reads, args, bounds);
+      const stored = await storedArm(ledgers, args, bounds);
       if (stored === undefined) return UNREAD_ARM;
       if (readOnly || !args[3].write) return stored;
       return within(() => books.pilotArm(...args), { ...bounds, fallback: stored, what: 'arm' });

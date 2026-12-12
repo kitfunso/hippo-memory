@@ -124,7 +124,7 @@ function pilotArmOnWorkers(sender: Sender): Ledger['pilotArm'] {
       sender,
       'ledger.pilotArm',
       [tenantId, sessionId, rateBp, opts],
-      opts.write ? booking : 'read',
+      opts.write ? booking : 'warm-read',
     );
   const rebind: Rebindable[typeof REBIND] = (limits) => pilotArmOnWorkers({ ...sender, limits });
   Object.defineProperty(pilotArm, REBIND, { value: rebind });
@@ -250,6 +250,8 @@ const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
 
 export interface GlobalStores {
   readonly open: (root: string, real?: RealPath) => HippoStore & StoreGroups;
+  /** Resolves once `root`'s pool has a reader thread up; at once for stores on the server thread. */
+  readonly readerUp: (root: string, real?: RealPath) => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -275,6 +277,7 @@ function inProcessStores(executorOpts: ExecutorOptions, rules: SqliteStoreOption
   const setUps = new Map<string, Promise<void>>();
   return {
     open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
+    readerUp: () => Promise.resolve(),
     setUp(root, real = realpathOfNearest) {
       const dir = real(root);
       const known = setUps.get(dir);
@@ -310,6 +313,7 @@ export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOption
   };
   return {
     open: (root, real) => poolAt(root, real).store,
+    readerUp: (root, real) => poolAt(root, real).executor.readerUp(),
     setUp: (root, real) => poolAt(root, real).executor.setUp(),
     async close() {
       const closing = [...opened.values()];
@@ -327,6 +331,7 @@ export function readerStoresFor(served: HippoStore, executorOpts: ExecutorOption
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot, busyWaitMs };
   return {
     open: (root) => sqliteStore(root, rules),
+    readerUp: () => Promise.resolve(),
     close: async () => runtime.closeNow(),
   };
 }

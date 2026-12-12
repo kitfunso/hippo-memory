@@ -159,15 +159,14 @@ function hookContexts({
   return (limits) => {
     const bound = narrowedLimits(promptHook.limits, limits ?? {});
     const reader = readerAt(target.root, bound);
-    const books = readOnly ? reader : promptHook.storesAt(target.root, bound).writer;
+    const stores = promptHook.storesAt(target.root, bound);
+    const books = readOnly ? reader : stores.writer;
+    const readerUp = readOnly ? stores.sealedReaderUp : stores.readerUp;
     const reads = (budget: AbortSignal) =>
       ledgerAt(target.root, narrowedLimits(bound, { signal: budget }));
+    const ledgers = { books: books.ledger, reads, readerUp, request: promptHook.limits };
     const ledger = {
-      ledger: budgetedLedger(
-        { books: books.ledger, reads, request: promptHook.limits },
-        opts.detached,
-        readOnly,
-      ),
+      ledger: budgetedLedger(ledgers, opts.detached, readOnly),
       folderFiles: reader.folderFiles,
       config,
     };

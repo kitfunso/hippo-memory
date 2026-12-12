@@ -173,6 +173,7 @@ function watched(inner: SqliteExecutor) {
     },
     close: () => inner.close(),
     liveThreads: () => inner.liveThreads(),
+    readerUp: () => inner.readerUp(),
     setUp: () => inner.setUp(),
     terminateWriter: () => inner.terminateWriter(),
   };

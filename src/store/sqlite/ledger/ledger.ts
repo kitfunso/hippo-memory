@@ -135,7 +135,8 @@ function recordRows(
   db: DatabaseSyncLike,
   turn: LedgerTurn,
   session: RequestStores | undefined,
-): void {
+): boolean {
+  let saved = true;
   try {
     for (const use of turn.uses) {
       if (turn.perRow !== true) {
@@ -145,12 +146,15 @@ function recordRows(
       try {
         recordTokenUse(db, use);
       } catch (error) {
+        saved = false;
         noteLedgerRowSkipped(error, session);
       }
     }
   } catch (error) {
     noteLedgerRowSkipped(error, session);
+    return false;
   }
+  return saved;
 }
 
 /** The delivery event on the rows' own handle, so it costs no second open; a failed write is
@@ -177,19 +181,21 @@ interface LedgerWiring {
 
 /** Books a turn's rows, then its delivery event; a store that will not open still gets the event
  * tried on its own. */
-function recordTurnVia({ on, session, prune }: LedgerWiring, turn: LedgerTurn): void {
+function recordTurnVia({ on, session, prune }: LedgerWiring, turn: LedgerTurn): boolean {
   const { delivery } = turn;
   let opened = false;
   try {
-    on((db) => {
+    return on((db) => {
       opened = true;
-      recordRows(db, turn, session);
+      const saved = recordRows(db, turn, session);
       if (delivery !== undefined) recordDelivery(db, delivery, prune);
+      return saved;
     });
   } catch (error) {
     // With no rows tried, the event's own failure line is the only one true.
     if (turn.uses.length > 0) noteLedgerRowSkipped(error, session);
     if (!opened && delivery !== undefined) writeDeliveryEventVia(on, delivery, prune);
+    return turn.uses.length === 0;
   }
 }
 
@@ -223,7 +229,11 @@ function pilotArm(
 export function sqliteLedger(on: OnHandle, session?: RequestStores): Ledger {
   const wiring: LedgerWiring = { on, session, prune: deliveryPruneSchedule() };
   return {
-    recordTurn: (turn) => answered(() => recordTurnVia(wiring, turn)),
+    recordTurn: (turn) =>
+      answered(() => {
+        recordTurnVia(wiring, turn);
+      }),
+    recordTurnSaved: (turn) => answered(() => recordTurnVia(wiring, turn)),
     lastSent: (tenantId, sessionId, surface) =>
       answered(() =>
         noting(

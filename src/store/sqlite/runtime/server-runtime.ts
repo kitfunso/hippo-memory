@@ -39,6 +39,8 @@ export interface HookStores {
   readonly writer: HippoStore & StoreGroups;
   readonly readerLedger: Ledger;
   readonly sealedReaderLedger: Ledger;
+  readonly readerUp: () => Promise<void>;
+  readonly sealedReaderUp: () => Promise<void>;
 }
 
 /** The served store and what a listener calls around each response; close() ends it all, the
@@ -180,6 +182,8 @@ function hookStoresOf({
     get sealedReaderLedger() {
       return ledgerForRequest(sealedReaders.open(root, real), limits);
     },
+    readerUp: () => readers.readerUp(root, real),
+    sealedReaderUp: () => sealedReaders.readerUp(root, real),
   });
 }
 

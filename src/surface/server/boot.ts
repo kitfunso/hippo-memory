@@ -506,9 +506,9 @@ function servedFor(
     promptHook: {
       ...served.promptHook,
       limits,
-      storesAt: (root, given = limits) => runtime.hookStores(root, given, session, real),
-      setUp: (root) => runtime.hookSetUp(root, real),
-      realPath: real,
+      storesAt: (root, given = limits) => runtime.hookStores(root, given, session, real.once),
+      setUp: (root) => runtime.hookSetUp(root, real.once),
+      realPath: real.fresh,
     },
   };
 }

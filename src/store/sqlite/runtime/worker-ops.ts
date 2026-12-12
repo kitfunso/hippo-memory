@@ -13,7 +13,7 @@ export type OpMode = 'read' | 'write';
 /** Where the executor sends a call: by its mode, or 'pinned-read' for a read only the first
  * reader runs, since that thread alone holds the store's vector graph and a second copy would
  * double its memory. */
-export type OpRoute = OpMode | 'pinned-read';
+export type OpRoute = OpMode | 'pinned-read' | 'warm-read';
 
 export type OpPlaces<G> = { readonly [M in keyof G]: OpRoute };
 
@@ -65,6 +65,8 @@ export const WORKER_OPS = placedOps();
 /** Sent by the executor itself and by no store method: the writer runs the store's open-time
  * setup once, before any reader is sent a job. */
 export const STORE_SETUP_OP = 'setup';
+
+export const THREAD_UP_OP = 'up';
 
 export type WorkerGroup = keyof typeof WORKER_OPS;
 
