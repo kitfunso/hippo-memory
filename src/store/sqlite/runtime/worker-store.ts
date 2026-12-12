@@ -28,7 +28,7 @@ import {
 import { asHippoDb } from './hippo-db-stores.js';
 import { handlesOf } from './handles.js';
 import type { SqliteStoreOptions } from './grant.js';
-import { realpathOfNearest } from '../../../host/real-path.js';
+import { realpathOfNearest, type RealPath } from '../../../host/real-path.js';
 
 /** The worker a call goes to and the request it answers. */
 interface Sender {
@@ -249,12 +249,12 @@ export function ledgerForRequest(store: HippoStore & StoreGroups, limits: Reques
 const VISITED_POOL_IDLE_STOP_MS = 30 * 60_000;
 
 export interface GlobalStores {
-  readonly open: (root: string) => HippoStore & StoreGroups;
+  readonly open: (root: string, real?: RealPath) => HippoStore & StoreGroups;
   readonly close: () => Promise<void>;
 }
 
 export interface WriterStores extends GlobalStores {
-  readonly setUp: (root: string) => Promise<void>;
+  readonly setUp: (root: string, real?: RealPath) => Promise<void>;
 }
 
 interface WorkerPoolStore {
@@ -275,8 +275,8 @@ function inProcessStores(executorOpts: ExecutorOptions, rules: SqliteStoreOption
   const setUps = new Map<string, Promise<void>>();
   return {
     open: (root) => sqliteStore(root, { ...rules, busyWaitMs: SERVER_DB_WAIT_MS }),
-    setUp(root) {
-      const dir = realpathOfNearest(root);
+    setUp(root, real = realpathOfNearest) {
+      const dir = real(root);
       const known = setUps.get(dir);
       if (known !== undefined) return known;
       const running = setUpOnWorker(dir, executorOpts);
@@ -298,8 +298,8 @@ export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOption
   const rules = { runtime, strength, lossAversionRatio, fakeNowMs, globalRoot };
   if (!runsOffLoop(served)) return inProcessStores(executorOpts, rules);
   const opened = new Map<string, WorkerPoolStore>();
-  const poolAt = (root: string): WorkerPoolStore => {
-    const dir = realpathOfNearest(root);
+  const poolAt = (root: string, real: RealPath = realpathOfNearest): WorkerPoolStore => {
+    const dir = real(root);
     const known = opened.get(dir);
     if (known !== undefined) return known;
     const idleStopMs = executorOpts.idleStopMs ?? VISITED_POOL_IDLE_STOP_MS;
@@ -309,8 +309,8 @@ export function globalStoresFor(served: HippoStore, executorOpts: ExecutorOption
     return made;
   };
   return {
-    open: (root) => poolAt(root).store,
-    setUp: (root) => poolAt(root).executor.setUp(),
+    open: (root, real) => poolAt(root, real).store,
+    setUp: (root, real) => poolAt(root, real).executor.setUp(),
     async close() {
       const closing = [...opened.values()];
       opened.clear();

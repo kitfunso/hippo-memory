@@ -115,6 +115,8 @@ export interface DeliveryStart {
   /** Passed through to the recorder; only tests set it. */
   fault?: DeliveryFault;
   shared?: boolean;
+  now?: Date;
+  startedMs?: number;
 }
 
 export function deliveryRuntimeOf(
@@ -155,7 +157,8 @@ export async function startDeliveryRecorder(
       runtime: deliveryRuntimeOf(start),
       eventType: start.eventType,
       fault: start.fault,
-      now: ctx.infra.clock(),
+      now: start.now ?? ctx.infra.clock(),
+      startedMs: start.startedMs,
     });
   } catch (error) {
     rethrowIfRequestExpired(error);

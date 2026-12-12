@@ -30,7 +30,7 @@ import { JSON_HEADERS, sendJson } from '../http/http-util.js';
 import { isLocalCaller } from './auth.js';
 import { assertClientIpHeaderPinned, enforceRateLimit } from './client-ip.js';
 import { createSleepQueue } from './sleep-offload.js';
-import { realpathOfNearest } from '../../host/real-path.js';
+import { realPathsOnce, realpathOfNearest } from '../../host/real-path.js';
 import { createCallerState, newRowsOn, type CallerState } from '../../api/callers.js';
 import { recallPause } from '../../api/claude-hook.js';
 import {
@@ -447,6 +447,7 @@ function promptHookOf(
     limits: {},
     storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
     setUp: runtime.hookSetUp,
+    realPath: realpathOfNearest,
     host: runtime.host,
     builtInAuth: runtime.builtInKeys,
     recall: recallPause(),
@@ -487,6 +488,7 @@ function servedFor(
 ): ResolvedServeOptions {
   // One view per store, so the served, caller and ledger stores share the view of one.
   const views = new Map<HippoStore, HippoStore>();
+  const real = realPathsOnce();
   const storeFor = <S extends HippoStore>(own: S): S => {
     // SAFETY: each view was made by runtime.storeFor from the same `own`, so it has its type.
     const view = (views.get(own) as S | undefined) ?? runtime.storeFor(own, limits, session);
@@ -504,7 +506,9 @@ function servedFor(
     promptHook: {
       ...served.promptHook,
       limits,
-      storesAt: (root, given = limits) => runtime.hookStores(root, given, session),
+      storesAt: (root, given = limits) => runtime.hookStores(root, given, session, real),
+      setUp: (root) => runtime.hookSetUp(root, real),
+      realPath: real,
     },
   };
 }

@@ -13,6 +13,7 @@ import {
 } from './ledger-db.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
 import { earlyRead, type EarlyRead } from '../base/util/early-read.js';
+import { clock } from '../base/util/write-budget.js';
 import type { SerialQueues } from '../base/util/serial-queue.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
@@ -62,14 +63,22 @@ export interface ClaudeHookTurn {
 }
 
 export async function claudeHookTurn(ctx: Context, turn: ClaudeHookTurn): Promise<string> {
+  const now = ctx.infra.clock();
+  const startedMs = clock();
   const session = hookContextSession(turn.stdinText, undefined);
-  const recording = earlyRead(
-    startDeliveryRecorder(ctx, {
-      stdinText: turn.stdinText,
-      runtime: 'claude-code',
-      envSessionId: undefined,
-    }),
-  );
+  let started: EarlyRead<DeliveryRecorder | null> | undefined;
+  const recording: EarlyRead<DeliveryRecorder | null> = {
+    take: () =>
+      (started ??= earlyRead(
+        startDeliveryRecorder(ctx, {
+          stdinText: turn.stdinText,
+          runtime: 'claude-code',
+          envSessionId: undefined,
+          now,
+          startedMs,
+        }),
+      )).take(),
+  };
   return inSessionOrder(ctx, turn, session, () => recordedHookText(ctx, turn, session, recording));
 }
 

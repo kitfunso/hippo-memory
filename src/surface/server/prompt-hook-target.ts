@@ -3,7 +3,7 @@ import { HttpError } from '../../base/errors/http-errors.js';
 import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
-import { realpathOfNearest, realpathOrResolve } from '../../host/real-path.js';
+import { type RealPath, realpathOrResolve } from '../../host/real-path.js';
 import {
   type CorruptRegistry,
   normalizeWorkspace,
@@ -71,8 +71,13 @@ function listedStore(storeDir: string, globalRoot: string, sealed: boolean): str
 const OTHER_FOLDER =
   'only a server on the global store answers a prompt from another folder; this server serves';
 
-function servedProject(project: string | null, servedDir: string, globalRoot: string): HookTarget {
-  if (project !== null && realpathOfNearest(project) === servedDir) {
+function servedProject(
+  project: string | null,
+  servedDir: string,
+  globalRoot: string,
+  real: RealPath,
+): HookTarget {
+  if (project !== null && real(project) === servedDir) {
     return { root: servedDir, globalRoot };
   }
   throw new HttpError(403, `${OTHER_FOLDER} ${servedDir}`);
@@ -83,13 +88,12 @@ export function hookTarget(
   servedDir: string,
   globalRoot: string,
   sealed: boolean,
+  real: RealPath,
 ): HookTarget | null {
   const found = findHippoStoreDir(cwd);
   const project =
-    found !== null && isInitialized(found) && realpathOfNearest(found) !== globalRoot
-      ? found
-      : null;
-  if (servedDir !== globalRoot) return servedProject(project, servedDir, globalRoot);
+    found !== null && isInitialized(found) && real(found) !== globalRoot ? found : null;
+  if (servedDir !== globalRoot) return servedProject(project, servedDir, globalRoot, real);
   if (project !== null) return { root: listedStore(project, globalRoot, sealed), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }
