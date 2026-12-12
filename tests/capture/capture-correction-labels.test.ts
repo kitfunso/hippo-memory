@@ -292,7 +292,7 @@ describe('a rule that says `X` is no longer', () => {
       await captureWithPicks([user(REQUEST), ...turns], JSON.stringify(picks), `gen-${n}`);
       expect(liveRules(`gen-${n}`), JSON.stringify({ texts, picks })).toEqual(live);
     }
-  }, 60_000);
+  }, 30_000);
 });
 
 /** Numbers in [0, 1) from mulberry32, so every run reads the same sessions. */
