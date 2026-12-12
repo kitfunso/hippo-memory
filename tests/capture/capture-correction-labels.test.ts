@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
 import type { Llm } from '../../src/base/ports/llm.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
+import { withFollowUpRules } from '../../src/surface/capture/follow-up.js';
 import type { SessionTurn } from '../../src/surface/capture/transcript.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -124,6 +125,21 @@ describe('a rule that says `X` is no longer', () => {
       global: false,
       originProject: { name: project, legacyName: project },
     });
+  // The model picks the sentences `reply` names; the pattern reads every turn as usual.
+  const captureWithPicks = (turns: SessionTurn[], reply: string) => {
+    const llm: Llm = { send: async () => ({ ok: true, text: reply }) };
+    return runCapture(
+      { ...captureTarget(root), llm },
+      {
+        tenantId: 'default',
+        source: 'last-session',
+        sessionTurns: turns,
+        dryRun: false,
+        global: false,
+        originProject: { name: 'proj-a', legacyName: 'proj-a' },
+      },
+    );
+  };
   const liveRules = (project: string, tenantId = 'default'): string[] =>
     loadAllEntries(root, tenantId)
       .filter((e) => e.originProject === project && e.pinned && e.supersededBy === null)
@@ -177,26 +193,60 @@ describe('a rule that says `X` is no longer', () => {
   });
 
   it('retires an old rule the model picks, though capture writes it after the reversal', async () => {
-    const llm: Llm = { send: async () => ({ ok: true, text: '[{"i": 0, "s": [0]}]' }) };
-    const turns = [
-      user(REQUEST),
-      done,
-      user(`${OLD_RULE}, because ${REASON}.`),
-      done,
-      user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
-    ];
-    await runCapture(
-      { ...captureTarget(root), llm },
-      {
-        tenantId: 'default',
-        source: 'last-session',
-        sessionTurns: turns,
-        dryRun: false,
-        global: false,
-        originProject: { name: 'proj-a', legacyName: 'proj-a' },
-      },
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 0, "s": [0]}]',
     );
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires an old rule the model picks from the turn that reverses it', async () => {
+    await captureWithPicks(
+      [user(REQUEST), done, user(`${OLD_RULE}, because ${REASON}. No: ${NEW_RULE}, because ${REASON}.`)],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires an old rule when a later turn repeats an earlier note as a rule', async () => {
+    const LOG = 'Write the logs to `logs/app.log`';
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${LOG}, because ${REASON}.`),
+        ...teach(OLD_RULE).slice(1),
+        done,
+        user(`${NEW_RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${LOG}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 2, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(LOG), stored(NEW_RULE)].sort());
+  });
+
+  it('keeps a rule said again after its reversal, though the model picked it first', async () => {
+    const RULE = 'Run the tests with `npm test -- <file>`. Keep each run under a minute';
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`No: ${RULE}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 0, "s": [0, 1]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(RULE), stored(NEW_RULE)].sort());
   });
 
   it('keeps the later of two reversals in the same session', async () => {
@@ -204,5 +254,20 @@ describe('a rule that says `X` is no longer', () => {
     const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';
     await captureIn('proj-a', [...teach(toPnpm), done, user(`No: ${toNpm}, because ${REASON}. Please fix it.`)]);
     expect(liveRules('proj-a')).toEqual([stored(toNpm)]);
+  });
+});
+
+describe('the order capture prints and counts', () => {
+  it("keeps the model's rules after the pattern items, though a rule was said first", () => {
+    const decision = { content: "Let's use `zod` for the config", category: 'decision', tags: [], turnsFromEnd: 0 };
+    const rule = {
+      content: 'Run `npm test` before every push',
+      category: 'rule',
+      tags: ['follow-up'],
+      fromUser: true,
+      sentences: [],
+      turnsFromEnd: 1,
+    };
+    expect(withFollowUpRules([decision], [rule], (text) => text)).toEqual([decision, rule]);
   });
 });

@@ -199,9 +199,8 @@ export function usageLine(usage: LlmUsage, endpointModel?: string): string {
   return `follow-up rules: model=${model} input_tokens=${usage.inputTokens} output_tokens=${usage.outputTokens}`;
 }
 
-/** The pattern items but each one that is a whole sentence of a rule, with each rule after the
- * items of its own and earlier turns; both read after `scrub`, so the comparison sees what is
- * stored. Capture writes in this order, so a later reversal retires an earlier rule, never the reverse. */
+/** The pattern items but each one that is a whole sentence of a rule, then the rules; both read
+ * after `scrub`, so the comparison sees what is stored. */
 export function withFollowUpRules(
   items: readonly ExtractedItem[],
   rules: readonly FollowUpRule[],
@@ -209,12 +208,5 @@ export function withFollowUpRules(
 ): ExtractedItem[] {
   const keyOf = (text: string): string => duplicateKey(scrub(text));
   const held = new Set(rules.flatMap((rule) => rule.sentences.map((s) => keyOf(statedText(s)))));
-  const merged = items.filter((item) => !held.has(keyOf(item.content)));
-  // An item with no turn came from the agent's text, which follows every turn of the person.
-  const turnOf = (item: ExtractedItem): number => item.turnsFromEnd ?? -1;
-  for (const rule of rules) {
-    const later = merged.findIndex((item) => turnOf(item) < turnOf(rule));
-    merged.splice(later === -1 ? merged.length : later, 0, rule);
-  }
-  return merged;
+  return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
 }

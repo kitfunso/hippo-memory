@@ -23,7 +23,8 @@ export function isStatedRule(item: ExtractedItem): boolean {
 }
 
 /** Each text once, where its first copy stood; a later copy that is the person's rule replaces a
- *  first copy that is not, so a preference restated in a reply keeps its rule status. */
+ *  first copy that is not, so a preference restated in a reply keeps its rule status. The text
+ *  keeps the last turn that said it, so a rule said again after its reversal stays live. */
 export function oncePerText(
   items: readonly ExtractedItem[],
   admit: (item: ExtractedItem) => boolean = () => true,
@@ -35,9 +36,12 @@ export function oncePerText(
     const at = slot.get(key);
     if (at === undefined) {
       if (admit(item)) slot.set(key, kept.push(item) - 1);
-    } else if (isStatedRule(item) && !isStatedRule(kept[at]) && admit(item)) {
-      kept[at] = item;
+      continue;
     }
+    const first = kept[at];
+    const winner = isStatedRule(item) && !isStatedRule(first) && admit(item) ? item : first;
+    const turns = [first.turnsFromEnd, item.turnsFromEnd].filter((t) => t !== undefined);
+    kept[at] = turns.length === 0 ? winner : { ...winner, turnsFromEnd: Math.min(...turns) };
   }
   return kept;
 }
