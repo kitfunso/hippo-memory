@@ -24,3 +24,10 @@ describe('scripts/ci/ci-legs.json', () => {
     expect(LEGS.other).toEqual(certain(graph.workflow_call?.['ci.yml']));
   });
 });
+
+describe('package.json build:dist', () => {
+  it('is npm run build without the CLI start check, so a CI job that skips the check tests the same dist', () => {
+    const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(`${scripts['build:dist']} && node scripts/checks/check-cli-start.mjs`).toBe(scripts.build);
+  });
+});
