@@ -298,7 +298,7 @@ class WorkerPool implements SqliteExecutor {
         // port method declares.
         resolve(reply.value as T);
       };
-      const { lane, spare } = this.#laneFor(mode);
+      const { lane, spare } = this.#laneFor(mode, optional === true);
       const refusal = this.#refusal(lane, deadlineAt, signal, optional === true);
       if (refusal !== undefined) {
         reject(refusal);
@@ -325,12 +325,12 @@ class WorkerPool implements SqliteExecutor {
     });
   }
 
-  #laneFor(mode: OpRoute): LaneChoice {
+  #laneFor(mode: OpRoute, optional: boolean): LaneChoice {
     if (mode === 'write') return { lane: this.#writer };
     const [pinned, other] = this.#readers;
     if (mode === 'pinned-read') return { lane: pinned };
     if (pinned.worker === undefined && upAndBusy(other)) {
-      if (other.queue.length >= this.#queueMax) return { lane: pinned, spare: pinned };
+      if (this.#full(other, optional)) return { lane: pinned, spare: pinned };
       return { lane: other, spare: pinned };
     }
     // A tie goes to the reader with no graph, whose turns no graph build ever takes.
@@ -399,13 +399,18 @@ class WorkerPool implements SqliteExecutor {
     if (this.#closed) return new StoreBusyError(EXECUTOR_CLOSED);
     if (this.#readOnly && lane.mode === 'write') return new Error(READ_ONLY_POOL);
     if (signal?.aborted) return leftError(signal, lane.mode, true);
-    const gives =
-      optional && lane.mode === 'read' && (load(lane) > 0 || lane.stopping !== undefined);
-    if (lane.queue.length >= this.#queueMax - (gives ? 1 : 0)) {
+    if (this.#full(lane, optional)) {
       workerCounts.queueRefusals += 1;
       return new StoreBusyError(QUEUE_FULL);
     }
     return undefined;
+  }
+
+  /** An optional read finds a busy reader full one slot early, so that slot stays for a required read. */
+  #full(lane: Lane, optional: boolean): boolean {
+    const gives =
+      optional && lane.mode === 'read' && (load(lane) > 0 || lane.stopping !== undefined);
+    return lane.queue.length >= this.#queueMax - (gives ? 1 : 0);
   }
 
   #watch(lane: Lane, pending: Pending): void {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import type { ObjectByKind } from '../../src/base/records/object-types.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
+import { heldPosts } from '../_helpers/store-call-holds.js';
 import { cleanups, holdWholeFileWhenFree, newRoot, undoAll } from '../_helpers/store-worker-server.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
@@ -173,6 +174,28 @@ describe('a running read whose request ends', () => {
       release();
       tracker.restore();
       await waitingSettled;
+    }
+  });
+});
+
+describe('an optional read while the only started reader is busy', () => {
+  it('starts the spare reader for it on a queue of one call, and does not refuse it', async () => {
+    const executor = createSqliteExecutor(newRoot('optional-spare'), { queueMax: 1 });
+    cleanups.push(() => executor.close());
+    await executor.call('readiness.ping', [], { mode: 'read', requestId: undefined });
+    const held = heldPosts((job) => job.op === 'readiness.ping');
+    const busy = executor.call('readiness.ping', [], { mode: 'read', requestId: undefined });
+    try {
+      await waitFor(() => held.held.length === 1, { what: 'the started reader took the held read' });
+      const optional = executor.call('objects.listObjects', ONE_DECISION, {
+        mode: 'read',
+        requestId: undefined,
+        optional: true,
+      });
+      await expect(optional).resolves.toEqual([]);
+    } finally {
+      held.release();
+      await busy;
     }
   });
 });
