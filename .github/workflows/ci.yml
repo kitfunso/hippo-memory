@@ -100,6 +100,23 @@ jobs:
       - run: node scripts/checks/check-readme-npm-window.mjs
       - name: Legacy dark-observatory hex codes stay in the token sources
         run: node scripts/checks/check-token-drift.mjs
+      # Last and always, so floors still waiting on their release stay visible without hiding the checks above.
+      - name: Binary floors name a release that ships their schema
+        if: always()
+        run: node scripts/checks/check-expiring-keys-floor.mjs
+
+  # The checks that need a build, apart from the ratchets above so neither waits on the other.
+  dist-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      # The full build, so the CLI start check runs on Linux; the other Linux jobs build dist without it.
       - run: npm run build
       # A module move breaks a script's dist/ import here, not only in the one shard or eval that runs the script.
       - name: Every listed invariant in scope has a catalogue row
@@ -114,8 +131,6 @@ jobs:
       # Tests are type-checked so a wrong-shaped call cannot pass.
       - run: npm run typecheck:tests
       - run: node scripts/checks/check-openclaw-dist.mjs
-      - name: Install the packed tarball
-        run: npm run smoke:pack
       - name: Provenance gate
         run: node scripts/ci-seed-provenance.mjs
       - name: Upload provenance JSON
@@ -126,10 +141,20 @@ jobs:
           path: provenance-coverage.json
           if-no-files-found: warn
           retention-days: 14
-      # Last and always, so floors still waiting on their release stay visible without hiding the checks above.
-      - name: Binary floors name a release that ships their schema
-        if: always()
-        run: node scripts/checks/check-expiring-keys-floor.mjs
+
+  # smoke-pack.mjs runs the full build itself, so this job needs no build step of its own.
+  smoke-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install the packed tarball
+        run: npm run smoke:pack
 
   perf:
     runs-on: ubuntu-latest
@@ -141,7 +166,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:dist
       - name: Perf regression gate
         run: node scripts/checks/check-request-path-timing.mjs
       # Small N keeps it near 30 s; the 10k-memory ROADMAP gate (benchmarks/a1/p99-recall.ts defaults) stays a manual run.
@@ -165,7 +190,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:dist
       - name: Vitest
         run: |
           started=$SECONDS
@@ -289,7 +314,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:dist
       - name: Server and MCP suites on a port-only store
         run: npx vitest run --project server tests/server tests/mcp
         env:
@@ -319,14 +344,14 @@ jobs:
         with:
           path: node_modules/@huggingface/transformers/.cache
           key: hf-models-4.2.0-${{ hashFiles('src/base/embeddings/local.ts', 'src/domain/rerankers/cross-encoder.ts') }}
-      - run: npm run build
+      - run: npm run build:dist
       # The zero-dep `test` job skips these; here the backend is installed.
       - name: Cross-encoder against the real model
         run: npx vitest run tests/rerankers/cross-encoder.slow.test.ts
         env:
           HIPPO_REQUIRE_CROSS_ENCODER: '1'
       - name: Micro-eval
-        run: python3 benchmarks/micro/run.py --verbose
+        run: python3 benchmarks/micro/run.py --verbose --jobs 4
       # The zero-dep `test` job skips these; a missing backend here fails instead.
       - name: Embedding tests against the real backend
         run: npx vitest run tests/store/lifecycle-stress.slow.test.ts tests/api/global-row-embeddings.process.test.ts
@@ -409,7 +434,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:dist
       - name: Windows owner tests
         run: node scripts/ci/windows-tests.mjs
         env:
@@ -443,7 +468,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:dist
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Pytest against a live server
         working-directory: python
@@ -467,7 +492,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:dist
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Hermes provider tests (Python ${{ matrix.hermes-python }})
         shell: bash
@@ -484,7 +509,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [checks, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    needs: [checks, dist-checks, smoke-pack, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
     strategy:
       matrix:
         event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}

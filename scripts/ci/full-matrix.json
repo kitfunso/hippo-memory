@@ -1,6 +1,8 @@
 {
   "release-rehearsal.yml": [
     "ci / checks",
+    "ci / dist-checks",
+    "ci / smoke-pack",
     "ci / perf",
     "ci / test (1)",
     "ci / test (2)",
@@ -33,17 +35,19 @@
     "token-eval / token-eval (ubuntu-latest, harness 1/3)",
     "token-eval / token-eval (ubuntu-latest, harness 2/3)",
     "token-eval / token-eval (ubuntu-latest, harness 3/3)",
-    "token-eval / token-eval (ubuntu-latest, codex 1/4)",
-    "token-eval / token-eval (ubuntu-latest, codex 2/4)",
-    "token-eval / token-eval (ubuntu-latest, codex 3/4)",
-    "token-eval / token-eval (ubuntu-latest, codex 4/4)",
+    "token-eval / token-eval (ubuntu-latest, codex 1/5)",
+    "token-eval / token-eval (ubuntu-latest, codex 2/5)",
+    "token-eval / token-eval (ubuntu-latest, codex 3/5)",
+    "token-eval / token-eval (ubuntu-latest, codex 4/5)",
+    "token-eval / token-eval (ubuntu-latest, codex 5/5)",
     "token-eval / token-eval (windows-latest, harness 1/3)",
     "token-eval / token-eval (windows-latest, harness 2/3)",
     "token-eval / token-eval (windows-latest, harness 3/3)",
-    "token-eval / token-eval (windows-latest, codex 1/4)",
-    "token-eval / token-eval (windows-latest, codex 2/4)",
-    "token-eval / token-eval (windows-latest, codex 3/4)",
-    "token-eval / token-eval (windows-latest, codex 4/4)",
+    "token-eval / token-eval (windows-latest, codex 1/5)",
+    "token-eval / token-eval (windows-latest, codex 2/5)",
+    "token-eval / token-eval (windows-latest, codex 3/5)",
+    "token-eval / token-eval (windows-latest, codex 4/5)",
+    "token-eval / token-eval (windows-latest, codex 5/5)",
     "rehearse"
   ]
 }
