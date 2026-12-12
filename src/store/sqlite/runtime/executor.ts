@@ -399,8 +399,9 @@ class WorkerPool implements SqliteExecutor {
     if (this.#closed) return new StoreBusyError(EXECUTOR_CLOSED);
     if (this.#readOnly && lane.mode === 'write') return new Error(READ_ONLY_POOL);
     if (signal?.aborted) return leftError(signal, lane.mode, true);
-    const waits = load(lane) > 0 || lane.stopping !== undefined;
-    if (lane.queue.length >= this.#queueMax - (optional && waits ? 1 : 0)) {
+    const gives =
+      optional && lane.mode === 'read' && (load(lane) > 0 || lane.stopping !== undefined);
+    if (lane.queue.length >= this.#queueMax - (gives ? 1 : 0)) {
       workerCounts.queueRefusals += 1;
       return new StoreBusyError(QUEUE_FULL);
     }

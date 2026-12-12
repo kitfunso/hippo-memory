@@ -216,7 +216,11 @@ async function recallWithin(
       untilAborted(
         ended,
         assembleContext(
-          recall.within({ deadline, signal: AbortSignal.any([budgetSignal, ended]) }),
+          recall.within({
+            deadline,
+            signal: AbortSignal.any([budgetSignal, ended]),
+            optional: true,
+          }),
           recallOpts,
         ),
       ),
