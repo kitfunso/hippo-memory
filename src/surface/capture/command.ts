@@ -26,7 +26,13 @@ import {
   type BoldTwin,
   type ExtractedItem,
 } from './extract.js';
-import { followUpRules, usageLine, withFollowUpRules, type FollowUpRule } from './follow-up.js';
+import {
+  datedBySaying,
+  followUpRules,
+  usageLine,
+  withFollowUpRules,
+  type FollowUpRule,
+} from './follow-up.js';
 import {
   type SessionTurn,
   collectSessionTurns,
@@ -163,7 +169,10 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const keepsMessages = options.saveMessages === true && target.config.capture.userMessages;
   const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
   const extracted = [
-    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
+    ...datedBySaying(
+      scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
+      scrubbed.slice(0, userTexts),
+    ),
     ...messages,
   ];
 

@@ -36,12 +36,9 @@ export function oncePerText(
     const at = slot.get(key);
     if (at === undefined) {
       if (admit(item)) slot.set(key, kept.push(item) - 1);
-      continue;
+    } else if (isStatedRule(item) && !isStatedRule(kept[at]) && admit(item)) {
+      kept[at] = item;
     }
-    const first = kept[at];
-    const winner = isStatedRule(item) && !isStatedRule(first) && admit(item) ? item : first;
-    const turns = [first.turnsFromEnd, item.turnsFromEnd].filter((t) => t !== undefined);
-    kept[at] = turns.length === 0 ? winner : { ...winner, turnsFromEnd: Math.min(...turns) };
   }
   return kept;
 }

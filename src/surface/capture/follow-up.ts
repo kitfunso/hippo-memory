@@ -118,13 +118,8 @@ function readPicks(text: string): { picks: readonly Pick[] } | { problem: string
   return { picks: parsed };
 }
 
-/** One rule per turn with picks: its picked sentences in turn order; an id out of range is dropped.
- * A rule's turn is the last by which the person had said each of its sentences again. */
+/** One rule per turn with picks: its picked sentences in turn order; an id out of range is dropped. */
 function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]): FollowUpRule[] {
-  const keyOf = (sentence: string): string => duplicateKey(statedText(sentence));
-  const lastSaid = new Map(
-    turns.flatMap((sentences, i) => sentences.map((s) => [keyOf(s), i] as const)),
-  );
   const chosen = new Map<number, Set<number>>();
   for (const { i, s } of picks) {
     const sentences = turns[i];
@@ -141,8 +136,7 @@ function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]):
       const content = pickedText(sentences);
       // It prints as the person's order, so text shaped like an injected instruction never becomes one.
       if (content === null || detectInstruction(content).flagged) return [];
-      const said = Math.min(...keptSentences(sentences).map((s) => lastSaid.get(keyOf(s)) ?? i));
-      const turnsFromEnd = turns.length - 1 - said;
+      const turnsFromEnd = turns.length - 1 - i;
       return [
         { content, category: 'rule', tags: ['follow-up'], fromUser: true, sentences, turnsFromEnd },
       ];
@@ -216,4 +210,28 @@ export function withFollowUpRules(
   const keyOf = (text: string): string => duplicateKey(scrub(text));
   const held = new Set(rules.flatMap((rule) => rule.sentences.map((s) => keyOf(statedText(s)))));
   return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
+}
+
+/** Each of the person's items dated by the last turn by which they had said every sentence of it
+ * again, with one split and one key for pattern and model items alike; a question never counts. */
+export function datedBySaying(
+  items: readonly ExtractedItem[],
+  userTexts: readonly string[],
+): ExtractedItem[] {
+  const keyOf = (sentence: string): string => duplicateKey(scrubForSharing(statedText(sentence)));
+  const lastSaid = new Map<string, number>();
+  userTexts.forEach((text, i) => {
+    for (const s of keptSentences(statedSentences(text))) {
+      lastSaid.set(keyOf(s), userTexts.length - 1 - i);
+    }
+  });
+  return items.map((item) => {
+    const own = item.turnsFromEnd;
+    if (own === undefined) return item;
+    const pieces = item.content.split(/(?<=[.!?])\s+/);
+    const whole = Math.max(
+      ...pieces.map((piece) => Math.min(own, lastSaid.get(keyOf(piece)) ?? own)),
+    );
+    return whole < own ? { ...item, turnsFromEnd: whole } : item;
+  });
 }

@@ -359,6 +359,51 @@ describe('a rule that says `X` is no longer', () => {
     expect(live).toContain(stored(NEW_RULE));
   });
 
+  it('retires a model rule the person later asks about as a question', async () => {
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+        done,
+        user(`${NEW_RULE}, because ${REASON}.`),
+        done,
+        user(`${OLD_RULE}, because ${REASON}?`),
+      ],
+      '[{"i": 0, "s": [0]}, {"i": 1, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('keeps a model rule said again after its reversal past the text the model reads', async () => {
+    const context = 'This is plain context for the log. '.repeat(40);
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`${context}No: ${OLD_RULE}, because ${REASON}. Please fix it.`),
+      ],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it('keeps a two-sentence labelled rule the person says again whole after its reversal', async () => {
+    const twice = `${OLD_RULE}. Keep each run short, because ${REASON}`;
+    await captureIn('proj-a', [
+      ...teach(`${OLD_RULE}. Keep each run short`),
+      done,
+      user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+      done,
+      user(`${twice}.`),
+    ]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), twice].sort());
+  });
+
   it('keeps a labelled rule the person says again after its reversal in one session', async () => {
     const again = user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}.`), done, again]);
