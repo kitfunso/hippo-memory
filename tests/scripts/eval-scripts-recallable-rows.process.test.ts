@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { symlinkSync } from 'node:fs';
+import { readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
@@ -8,7 +8,18 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { copyToGlobal, writeEntry } from '../_helpers/root-forms.js';
 
-const READER = pathToFileURL(join(import.meta.dirname, '..', '..', 'scripts', 'lib', 'recall-rows.mjs')).href;
+const SCRIPTS = join(import.meta.dirname, '..', '..', 'scripts');
+const READER = pathToFileURL(join(SCRIPTS, 'lib', 'recall-rows.mjs')).href;
+const READER_USERS = [
+  'build-eval-corpus.mjs',
+  'build-eval-corpus-llm.mjs',
+  'jev-rerank-query.mjs',
+  'jev-retrieval-ab-paraphrase.mjs',
+  'jev-score-store.mjs',
+  'rerank-3arm-ab.mjs',
+  'crossenc-rerank-ab.mjs',
+];
+const OTHER_STORE_READ = /\bDatabaseSync\b|\bloadAllEntries(?:Wire)?\b|\bSELECT\b[^;`]*?\bFROM\s+memories\b/i;
 const LOCAL_KEPT = 'KEPT a team-a row in the project store';
 const GLOBAL_KEPT = 'KEPT a team-a row in the global store';
 const PROMOTED = 'PROMOTED a team-a rule copied to the global store';
@@ -73,5 +84,13 @@ describe('the eval scripts read only the rows a default recall returns', () => {
   ])('reads the project store once when HIPPO_HOME names it through %s', (_, hippoHome) => {
     const rows = readerRows(project, hippoHome());
     expect(rows.map((r) => r.content).sort()).toEqual([LOCAL_KEPT, PROMOTED]);
+  });
+});
+
+describe('the eval scripts open the store only through recallRows', () => {
+  it.each(READER_USERS)('%s', (name) => {
+    const text = readFileSync(join(SCRIPTS, name), 'utf8');
+    expect(text.match(OTHER_STORE_READ)?.[0], `${name} reads the store around recallRows`).toBeUndefined();
+    expect(text, `${name} no longer calls recallRows`).toMatch(/\brecallRows\(/);
   });
 });
