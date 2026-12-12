@@ -578,9 +578,9 @@ const looseText = (text: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-/** Each item of a person's turn with where its text starts in that turn, so two rules of one turn
- * keep the order the person said them in, whichever splitter found them; `userTexts` ends at the
- * last turn. */
+/** Each item of a person's turn with where its last copy starts in that turn, so two rules of one
+ * turn keep the order the person said them in, whichever splitter found them; `userTexts` ends at
+ * the last turn. A text the fold cannot find, such as one a scrub changed, gets no place. */
 export function placedInTurns(
   items: readonly ExtractedItem[],
   userTexts: readonly string[],
@@ -588,7 +588,10 @@ export function placedInTurns(
   const turns = userTexts.map(looseText);
   return items.map((item) => {
     const turn = item.turnsFromEnd === undefined ? undefined : turns.at(-1 - item.turnsFromEnd);
-    const at = turn?.indexOf(looseText(item.content).slice(0, 60)) ?? -1;
+    if (turn === undefined) return item;
+    const text = looseText(item.content);
+    const whole = turn.lastIndexOf(text);
+    const at = whole >= 0 ? whole : turn.lastIndexOf(text.slice(0, 60));
     return at < 0 ? item : { ...item, at };
   });
 }

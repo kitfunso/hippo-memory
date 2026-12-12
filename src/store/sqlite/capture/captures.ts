@@ -111,15 +111,14 @@ interface WrittenRule {
   readonly said: SaidAt | undefined;
 }
 
-/** Whether the person said `old` before `rule`: in one turn a reversal wins over a plain rule,
- * and of two reversals the one said later wins; batch order decides what the turns cannot. */
+/** Whether the person said `old` before `rule`, by turn and then by place in the turn; with no
+ * place, a reversal wins over a plain rule of its turn, and batch order decides the rest. */
 function saidBefore(old: WrittenRule, rule: WrittenRule, writtenBefore: boolean): boolean {
   const [o, r] = [old.said, rule.said];
   if (o?.turnsFromEnd === undefined || r?.turnsFromEnd === undefined) return writtenBefore;
   if (o.turnsFromEnd !== r.turnsFromEnd) return o.turnsFromEnd > r.turnsFromEnd;
-  if (retiredSpans(old.entry.content).length === 0) return true;
-  if (o.at === undefined || r.at === undefined || o.at === r.at) return writtenBefore;
-  return o.at < r.at;
+  if (o.at !== undefined && r.at !== undefined && o.at !== r.at) return o.at < r.at;
+  return retiredSpans(old.entry.content).length === 0 || writtenBefore;
 }
 
 /** After every write, in batch order: each rule supersedes the held copies of its text it

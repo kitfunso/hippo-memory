@@ -6,6 +6,8 @@ import { runCapture } from '../../src/surface/capture/command.js';
 import type { Llm } from '../../src/base/ports/llm.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
 import { withFollowUpRules } from '../../src/surface/capture/follow-up.js';
+import { USER_RULE_TAG } from '../../src/base/memory/entry.js';
+import { retiredSpans, ruleRetires, type RetireCandidate } from '../../src/base/memory/rule-replaces.js';
 import type { SessionTurn } from '../../src/surface/capture/transcript.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -126,7 +128,7 @@ describe('a rule that says `X` is no longer', () => {
       originProject: { name: project, legacyName: project },
     });
   // The model picks the sentences `reply` names; the pattern reads every turn as usual.
-  const captureWithPicks = (turns: SessionTurn[], reply: string) => {
+  const captureWithPicks = (turns: SessionTurn[], reply: string, project = 'proj-a') => {
     const llm: Llm = { send: async () => ({ ok: true, text: reply }) };
     return runCapture(
       { ...captureTarget(root), llm },
@@ -136,7 +138,7 @@ describe('a rule that says `X` is no longer', () => {
         sessionTurns: turns,
         dryRun: false,
         global: false,
-        originProject: { name: 'proj-a', legacyName: 'proj-a' },
+        originProject: { name: project, legacyName: project },
       },
     );
   };
@@ -281,7 +283,96 @@ describe('a rule that says `X` is no longer', () => {
     await captureIn('proj-a', [...teach(toPnpm), done, user(`No: ${toNpm}, because ${REASON}. Please fix it.`)]);
     expect(liveRules('proj-a')).toEqual([stored(toNpm)]);
   });
+
+  it('leaves live the rules a sentence-by-sentence reading leaves, over 40 generated sessions', async () => {
+    const random = seeded(7);
+    for (let n = 0; n < 40; n++) {
+      const { texts, picks, live } = generatedSession(random);
+      const turns = texts.flatMap((text) => [done, user(text)]);
+      await captureWithPicks([user(REQUEST), ...turns], JSON.stringify(picks), `gen-${n}`);
+      expect(liveRules(`gen-${n}`), JSON.stringify({ texts, picks })).toEqual(live);
+    }
+  }, 60_000);
 });
+
+/** Numbers in [0, 1) from mulberry32, so every run reads the same sessions. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface GeneratedSession {
+  readonly texts: string[];
+  readonly picks: { i: number; s: number[] }[];
+  readonly live: string[];
+}
+
+/** One follow-up turn: plain sentences, the one the model picks or -1, and maybe a labelled one. */
+interface GeneratedTurn {
+  readonly plain: string[];
+  readonly chosen: number;
+  readonly labelled: string | null;
+}
+
+/** Follow-up turns of plain sentences the model may pick, each maybe ending in a labelled one. */
+function generatedSession(random: () => number): GeneratedSession {
+  const commands = ['`npm test`', '`pnpm test`', '`yarn test`'];
+  const pick = (n: number): number => Math.floor(random() * n);
+  const sentence = (): string => {
+    const from = pick(3);
+    if (random() < 0.5) return `Run the tests with ${commands[from]}`;
+    const to = commands[(from + 1 + pick(2)) % 3];
+    return `Run the tests with ${to}; ${commands[from]} is no longer the test command`;
+  };
+  const turns: GeneratedTurn[] = Array.from({ length: 2 + pick(3) }, () => {
+    const plain = Array.from({ length: 1 + pick(2) }, sentence);
+    const labelled = random() < 0.5 ? sentence() : null;
+    return { plain, labelled, chosen: random() < 0.6 ? pick(plain.length) : -1 };
+  });
+  const texts = turns.map(({ plain, labelled }) =>
+    [
+      ...plain.map((rule) => `${rule}, because ${REASON}.`),
+      ...(labelled ? [`No: ${labelled}, because ${REASON}.`] : []),
+    ].join(' '),
+  );
+  const picks = turns.flatMap(({ chosen }, i) => (chosen >= 0 ? [{ i, s: [chosen] }] : []));
+  return { texts, picks, live: liveAfter(turns) };
+}
+
+/** The rules left live when the person's sentences are read in order, and each saying of a text
+ * capture pins, picked or not, retires the live rules it reverses. */
+function liveAfter(turns: readonly GeneratedTurn[]): string[] {
+  const row = (content: string): RetireCandidate => ({
+    id: content,
+    content,
+    pinned: true,
+    tags: [USER_RULE_TAG],
+    source: 'capture',
+    originProject: 'p',
+    supersededBy: null,
+    confidence: 'observed',
+    scope: null,
+  });
+  const labelledOf = ({ labelled }: GeneratedTurn): string[] => (labelled ? [labelled] : []);
+  const pinned = new Set(
+    turns.flatMap((turn) => [...(turn.chosen >= 0 ? [turn.plain[turn.chosen]] : []), ...labelledOf(turn)]),
+  );
+  let live: string[] = [];
+  for (const rule of turns.flatMap((turn) => [...turn.plain, ...labelledOf(turn)])) {
+    if (!pinned.has(rule)) continue;
+    const content = `${rule}, because ${REASON}`;
+    for (const span of retiredSpans(content)) {
+      live = live.filter((held) => held === content || !ruleRetires(row(held), ['p'], span));
+    }
+    if (!live.includes(content)) live.push(content);
+  }
+  return live.sort();
+}
 
 describe('the order capture prints and counts', () => {
   it("keeps the model's rules after the pattern items, though a rule was said first", () => {
