@@ -15,8 +15,6 @@ export interface ExtractedItem {
   fromUser?: boolean;
   /** How many of the person's turns came after the one that said it; 0 is the last. */
   turnsFromEnd?: number;
-  /** The sentences it was read from, before any label came off; a model rule's are in its own split. */
-  readonly sentences?: readonly string[];
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
@@ -24,9 +22,27 @@ export function isStatedRule(item: ExtractedItem): boolean {
   return item.fromUser === true && item.category === 'rule';
 }
 
+/** Each item dated by the last turn that said any copy of its text, here or in `others`, so a rule
+ *  capture reads again after its reversal stays live whichever copy dedup keeps. */
+export function latestCopies<T extends ExtractedItem>(
+  items: readonly T[],
+  others: readonly ExtractedItem[] = [],
+  keyOf: (text: string) => string = duplicateKey,
+): T[] {
+  const latest = new Map<string, number>();
+  for (const { content, turnsFromEnd: at } of [...items, ...others]) {
+    if (at === undefined) continue;
+    const key = keyOf(content);
+    latest.set(key, Math.min(at, latest.get(key) ?? at));
+  }
+  return items.map((item) => {
+    const at = latest.get(keyOf(item.content));
+    return at === undefined || at === item.turnsFromEnd ? item : { ...item, turnsFromEnd: at };
+  });
+}
+
 /** Each text once, where its first copy stood; a later copy that is the person's rule replaces a
- *  first copy that is not, so a preference restated in a reply keeps its rule status. The text
- *  keeps the last turn that said it, so a rule said again after its reversal stays live. */
+ *  first copy that is not, so a preference restated in a reply keeps its rule status. */
 export function oncePerText(
   items: readonly ExtractedItem[],
   admit: (item: ExtractedItem) => boolean = () => true,
@@ -391,14 +407,10 @@ export function statedSentences(text: string, isNoise?: NoiseCheck): string[] {
   });
 }
 
-/** The picked sentences a rule's text holds: a question is never one. */
-export const keptSentences = (sentences: readonly string[]): string[] =>
-  sentences.filter((sentence) => !sentence.endsWith('?'));
-
 /** Picked sentences of one turn through the gates a pattern sentence meets, or null; one sentence
  * gives its pattern item's text, so held rows and bold twins match it. */
 export function pickedText(sentences: readonly string[]): string | null {
-  const kept = keptSentences(sentences);
+  const kept = sentences.filter((sentence) => !sentence.endsWith('?'));
   if (kept.length === 0) return null;
   const content = statedText(kept.join(' '));
   return content.length <= MAX_CHARS && assessAutomaticMemory(content).accepted ? content : null;
@@ -467,7 +479,7 @@ const NOT_A_DIRECTIVE = /^(?:for|on|to|so|the|a|an|this|that|it|its|you|your|i|w
 const APPROVAL = /^(?:\S+\s+){0,3}(?:looks?|works?|worked)\s+(?:good|great|fine|right|now)\b/i;
 // Pasted output opens on a file:line, a stack frame or an error word, or holds a file:line:col
 // (a compiler arrow line) or an assertion message.
-export const LOG_CUE = new RegExp(
+const LOG_CUE = new RegExp(
   [
     String.raw`^#\d+\s|^\S*\w\.[A-Za-z]+:\d+|\w\.[A-Za-z]+:\d+:\d+`,
     String.raw`^(?:\w*Error(?:\s+[A-Z]+\d+|\s*\[[^\]]*\])?:|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
@@ -561,12 +573,11 @@ function extractSourced(text: string, cuts: Cutter, followUp = false, fromUser =
       const { sentence, at } = sentences[i];
       const labelled = followUp && fromUser ? labelledRule(sentences, skipped, i) : null;
       const item = labelled?.item ?? sentenceItem(sentence, followUp, fromUser);
-      const said = sentences.slice(i, (labelled?.end ?? i) + 1).map((s) => s.sentence);
       const last = labelled ? sentences[labelled.end] : sentences[i];
       if (labelled) i = labelled.end;
       if (item) {
         const [from, to] = block.sourceOf(at, last.at + last.sentence.length);
-        found.push({ item: { ...item, sentences: said }, from, to });
+        found.push({ item, from, to });
       }
     }
   }
@@ -588,7 +599,7 @@ export function extractFromTexts(
         i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item,
     ),
   );
-  return oncePerText(items, (item) => assessAutomaticMemory(item.content).accepted);
+  return oncePerText(latestCopies(items), (item) => assessAutomaticMemory(item.content).accepted);
 }
 
 /** A text an older capture, which kept every bold marker, stored for a line, and what capture

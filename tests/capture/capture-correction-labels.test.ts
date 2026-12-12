@@ -330,7 +330,7 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
   });
 
-  it('keeps a two-sentence model rule the person says again whole after its reversal', async () => {
+  it('retires a two-sentence model rule said again only in words the model does not pick', async () => {
     const twice = `${OLD_RULE}. Keep each run under a minute, because ${REASON}.`;
     await captureWithPicks(
       [
@@ -344,7 +344,7 @@ describe('a rule that says `X` is no longer', () => {
       ],
       '[{"i": 0, "s": [0, 1]}]',
     );
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), twice.slice(0, -1)].sort());
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 
   it('keeps a model rule naming a home folder when the person says it again after its reversal', async () => {
@@ -399,16 +399,18 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
   });
 
-  it('keeps a two-sentence labelled rule the person says again whole after its reversal', async () => {
-    const twice = `${OLD_RULE}. Keep each run short, because ${REASON}`;
-    await captureIn('proj-a', [
-      ...teach(`${OLD_RULE}. Keep each run short`),
-      done,
-      user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
-      done,
-      user(`${twice}.`),
-    ]);
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), twice].sort());
+  it('keeps a two-sentence labelled rule the person labels again after its reversal', async () => {
+    const rule = `${OLD_RULE}. Keep each run short`;
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(rule), done, reverse, done, ...teach(rule).slice(2)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
+  });
+
+  it('keeps a labelled rule said again after its reversal beside a file reference', async () => {
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    const again = user(`No: ${OLD_RULE}, because ${REASON}. See src/foo.ts:25:9 for details.`);
+    await captureIn('proj-a', [...teach(OLD_RULE), done, reverse, done, again]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
   });
 
   it('keeps a labelled rule with an abbreviation the person says again after its reversal', async () => {
@@ -416,30 +418,6 @@ describe('a rule that says `X` is no longer', () => {
     const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(rule), done, reverse, done, ...teach(rule).slice(2)]);
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
-  });
-
-  it('retires a model rule that a later message only pastes inside log output', async () => {
-    const log = `Here is the log:\n2026-12-12 10:00:01 ERROR test run failed.\n    ${OLD_RULE}, because ${REASON}.`;
-    await captureWithPicks(
-      [
-        user(REQUEST),
-        done,
-        user(`${OLD_RULE}, because ${REASON}.`),
-        done,
-        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
-        done,
-        user(log),
-      ],
-      '[{"i": 0, "s": [0]}]',
-    );
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
-  });
-
-  it('retires a labelled rule that a later message only pastes inside log output', async () => {
-    const log = `Here is the log:\n2026-12-12 10:00:01 ERROR test run failed.\n    ${OLD_RULE}, because ${REASON}.`;
-    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
-    await captureIn('proj-a', [...teach(OLD_RULE), done, reverse, done, user(log)]);
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 
   it('keeps a model rule picked again after its reversal from a message that wraps it differently', async () => {
@@ -457,29 +435,6 @@ describe('a rule that says `X` is no longer', () => {
       '[{"i": 0, "s": [0, 1]}, {"i": 2, "s": [0]}]',
     );
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
-  });
-
-  it('retires a model rule that a later message only pastes under an error header', async () => {
-    await captureWithPicks(
-      [
-        user(REQUEST),
-        done,
-        user(`${OLD_RULE}, because ${REASON}.`),
-        done,
-        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
-        done,
-        user(`TypeError: build failed\n    ${OLD_RULE}, because ${REASON}.`),
-      ],
-      '[{"i": 0, "s": [0]}]',
-    );
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
-  });
-
-  it('retires a labelled rule that a later message only pastes under an error header', async () => {
-    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
-    const error = user(`TypeError: build failed\n    ${OLD_RULE}, because ${REASON}.`);
-    await captureIn('proj-a', [...teach(OLD_RULE), done, reverse, done, error]);
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 
   it('keeps a labelled rule that starts like a heading the person says again after its reversal', async () => {

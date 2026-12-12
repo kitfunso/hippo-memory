@@ -11,14 +11,12 @@ import { isJsonObject, tryParseJson, type JsonValue } from '../../base/util/json
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
-  keptSentences,
+  latestCopies,
   leftOpen,
-  LOG_CUE,
   pickedText,
   statedSentences,
   statedText,
   type ExtractedItem,
-  type NoiseCheck,
 } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { detectInstruction } from '../../domain/trust/instruction-detect.js';
@@ -59,17 +57,12 @@ function isLogLine(line: string, sentenceOpen: boolean): boolean {
   return !sentenceOpen && letters < 0.4 * marks.length;
 }
 
-/** A turn's sentences as a pattern reads them, scrubbed for sharing, with no length limit. */
-function sharedSentences(turn: string, isNoise: NoiseCheck = isLogLine): string[] {
-  // Scrubbed again after: removing bold can rebuild an address or key the first pass could not see.
-  return statedSentences(scrubForSharing(turn), isNoise)
-    .map(scrubForSharing)
-    .filter((piece) => piece.length >= 3);
-}
-
 /** One turn's numbered sentences, as a pattern reads them, scrubbed for sharing. */
 function sentencesOf(turn: string): string[] {
-  const sentences = sharedSentences(turn);
+  // Scrubbed again after: removing bold can rebuild an address or key the first pass could not see.
+  const sentences = statedSentences(scrubForSharing(turn), isLogLine)
+    .map(scrubForSharing)
+    .filter((piece) => piece.length >= 3);
   // Whole sentences only: a sentence the limit cuts could lose its condition and still read as a rule.
   const whole: string[] = [];
   let used = 0;
@@ -216,48 +209,8 @@ export function withFollowUpRules(
 ): ExtractedItem[] {
   const keyOf = (text: string): string => duplicateKey(scrub(text));
   const held = new Set(rules.flatMap((rule) => rule.sentences.map((s) => keyOf(statedText(s)))));
-  return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
-}
-
-/** Output the extractor would not read as words, such as an error header, beside log lines. */
-const isOutputLine: NoiseCheck = (line, open) =>
-  isLogLine(line, open) || LOG_CUE.test(line.trimStart());
-
-/** Each of the person's items dated by the last turn that holds all of its sentences again, so a
- * rule said again whole after its reversal stays live; copies of one text share the latest date. */
-export function datedBySaying(
-  items: readonly ExtractedItem[],
-  userTexts: readonly string[],
-  followUps: readonly string[],
-): ExtractedItem[] {
-  const stated = (s: string): string => duplicateKey(statedText(s));
-  const index = (turns: readonly string[], split: (turn: string) => string[]) =>
-    turns.map((turn) => new Set(keptSentences(split(turn)).map(stated)));
-  const local = index(userTexts, (text) => statedSentences(text, isOutputLine));
-  const modelRule = (item: ExtractedItem): boolean => !item.tags.includes('captured');
-  // A model rule comes from the turns the model reads, so only a later one of those can repeat it.
-  const shared = items.some(modelRule)
-    ? index(followUps.slice(-FOLLOW_UP_TURNS), (turn) => sharedSentences(turn, isOutputLine))
-    : [];
-  const dated = items.map((item) => {
-    const own = item.turnsFromEnd;
-    const keys = keptSentences(item.sentences ?? []).map(stated);
-    if (own === undefined || keys.length === 0) return item;
-    const said = modelRule(item) ? shared : local;
-    const whole = Array.from({ length: own }, (_, t) => t).find((t) =>
-      keys.every((key) => said.at(-1 - t)?.has(key)),
-    );
-    return whole === undefined ? item : { ...item, turnsFromEnd: whole };
-  });
-  const latest = new Map<string, number>();
-  for (const { content, turnsFromEnd } of dated) {
-    const key = duplicateKey(content);
-    if (turnsFromEnd !== undefined) {
-      latest.set(key, Math.min(turnsFromEnd, latest.get(key) ?? turnsFromEnd));
-    }
-  }
-  return dated.map((item) => {
-    const at = latest.get(duplicateKey(item.content));
-    return at === undefined || at === item.turnsFromEnd ? item : { ...item, turnsFromEnd: at };
-  });
+  // Each copy dates the other lane's, so a rule capture reads again after its reversal stays live;
+  // a model rule masks home paths, so its copies are matched masked.
+  const kept = latestCopies(items, rules, keyOf).filter((item) => !held.has(keyOf(item.content)));
+  return [...kept, ...latestCopies(rules, items, (text) => keyOf(scrubForSharing(text)))];
 }
