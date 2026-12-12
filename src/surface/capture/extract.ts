@@ -15,7 +15,7 @@ export interface ExtractedItem {
   fromUser?: boolean;
   /** How many of the person's turns came after the one that said it; 0 is the last. */
   turnsFromEnd?: number;
-  /** The sentences a model picked for it, in the model's own split. */
+  /** The sentences it was read from, before any label came off; a model rule's are in its own split. */
   readonly sentences?: readonly string[];
 }
 
@@ -467,7 +467,7 @@ const NOT_A_DIRECTIVE = /^(?:for|on|to|so|the|a|an|this|that|it|its|you|your|i|w
 const APPROVAL = /^(?:\S+\s+){0,3}(?:looks?|works?|worked)\s+(?:good|great|fine|right|now)\b/i;
 // Pasted output opens on a file:line, a stack frame or an error word, or holds a file:line:col
 // (a compiler arrow line) or an assertion message.
-const LOG_CUE = new RegExp(
+export const LOG_CUE = new RegExp(
   [
     String.raw`^#\d+\s|^\S*\w\.[A-Za-z]+:\d+|\w\.[A-Za-z]+:\d+:\d+`,
     String.raw`^(?:\w*Error(?:\s+[A-Z]+\d+|\s*\[[^\]]*\])?:|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
@@ -561,11 +561,12 @@ function extractSourced(text: string, cuts: Cutter, followUp = false, fromUser =
       const { sentence, at } = sentences[i];
       const labelled = followUp && fromUser ? labelledRule(sentences, skipped, i) : null;
       const item = labelled?.item ?? sentenceItem(sentence, followUp, fromUser);
+      const said = sentences.slice(i, (labelled?.end ?? i) + 1).map((s) => s.sentence);
       const last = labelled ? sentences[labelled.end] : sentences[i];
       if (labelled) i = labelled.end;
       if (item) {
         const [from, to] = block.sourceOf(at, last.at + last.sentence.length);
-        found.push({ item, from, to });
+        found.push({ item: { ...item, sentences: said }, from, to });
       }
     }
   }

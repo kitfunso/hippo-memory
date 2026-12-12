@@ -169,10 +169,13 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const keepsMessages = options.saveMessages === true && target.config.capture.userMessages;
   const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
   const extracted = [
-    ...datedBySaying(
-      scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
-      scrubbed.slice(0, userTexts),
-      followUps,
+    ...scrubbedItems(
+      datedBySaying(
+        withFollowUpRules(patterned, rules, scrub),
+        scrubbed.slice(0, userTexts),
+        followUps,
+      ),
+      scrub,
     ),
     ...messages,
   ];

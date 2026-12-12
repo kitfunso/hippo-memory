@@ -13,10 +13,12 @@ import { duplicateKey } from '../../base/util/same-text.js';
 import {
   keptSentences,
   leftOpen,
+  LOG_CUE,
   pickedText,
   statedSentences,
   statedText,
   type ExtractedItem,
+  type NoiseCheck,
 } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { detectInstruction } from '../../domain/trust/instruction-detect.js';
@@ -58,9 +60,9 @@ function isLogLine(line: string, sentenceOpen: boolean): boolean {
 }
 
 /** A turn's sentences as a pattern reads them, scrubbed for sharing, with no length limit. */
-function sharedSentences(turn: string): string[] {
+function sharedSentences(turn: string, isNoise: NoiseCheck = isLogLine): string[] {
   // Scrubbed again after: removing bold can rebuild an address or key the first pass could not see.
-  return statedSentences(scrubForSharing(turn), isLogLine)
+  return statedSentences(scrubForSharing(turn), isNoise)
     .map(scrubForSharing)
     .filter((piece) => piece.length >= 3);
 }
@@ -217,33 +219,45 @@ export function withFollowUpRules(
   return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
 }
 
+/** Output the extractor would not read as words, such as an error header, beside log lines. */
+const isOutputLine: NoiseCheck = (line, open) =>
+  isLogLine(line, open) || LOG_CUE.test(line.trimStart());
+
 /** Each of the person's items dated by the last turn that holds all of its sentences again, so a
- * rule said again whole after its reversal stays live; a model rule is read in its own split. */
+ * rule said again whole after its reversal stays live; copies of one text share the latest date. */
 export function datedBySaying(
   items: readonly ExtractedItem[],
   userTexts: readonly string[],
   followUps: readonly string[],
 ): ExtractedItem[] {
   const stated = (s: string): string => duplicateKey(statedText(s));
-  const closed = (s: string): string => duplicateKey(s.replace(/[.!?\s]+$/, ''));
-  const local = userTexts.map(
-    (text) =>
-      new Set(
-        keptSentences(statedSentences(text, isLogLine)).flatMap((s) => [stated(s), closed(s)]),
-      ),
-  );
-  const shared = followUps.map((turn) => new Set(keptSentences(sharedSentences(turn)).map(stated)));
-  return items.map((item) => {
+  const index = (turns: readonly string[], split: (turn: string) => string[]) =>
+    turns.map((turn) => new Set(keptSentences(split(turn)).map(stated)));
+  const local = index(userTexts, (text) => statedSentences(text, isOutputLine));
+  const modelRule = (item: ExtractedItem): boolean => !item.tags.includes('captured');
+  // A model rule comes from the turns the model reads, so only a later one of those can repeat it.
+  const shared = items.some(modelRule)
+    ? index(followUps.slice(-FOLLOW_UP_TURNS), (turn) => sharedSentences(turn, isOutputLine))
+    : [];
+  const dated = items.map((item) => {
     const own = item.turnsFromEnd;
-    if (own === undefined) return item;
-    const picked = item.sentences;
-    const keys = picked
-      ? keptSentences(picked).map(stated)
-      : statedSentences(`${item.content}.`).map(closed);
-    const said = picked ? shared : local;
-    const whole = Array.from({ length: own }, (_, t) => t).find(
-      (t) => keys.length > 0 && keys.every((key) => said.at(-1 - t)?.has(key)),
+    const keys = keptSentences(item.sentences ?? []).map(stated);
+    if (own === undefined || keys.length === 0) return item;
+    const said = modelRule(item) ? shared : local;
+    const whole = Array.from({ length: own }, (_, t) => t).find((t) =>
+      keys.every((key) => said.at(-1 - t)?.has(key)),
     );
     return whole === undefined ? item : { ...item, turnsFromEnd: whole };
+  });
+  const latest = new Map<string, number>();
+  for (const { content, turnsFromEnd } of dated) {
+    const key = duplicateKey(content);
+    if (turnsFromEnd !== undefined) {
+      latest.set(key, Math.min(turnsFromEnd, latest.get(key) ?? turnsFromEnd));
+    }
+  }
+  return dated.map((item) => {
+    const at = latest.get(duplicateKey(item.content));
+    return at === undefined || at === item.turnsFromEnd ? item : { ...item, turnsFromEnd: at };
   });
 }

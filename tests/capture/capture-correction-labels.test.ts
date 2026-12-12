@@ -268,9 +268,10 @@ describe('a rule that says `X` is no longer', () => {
   });
 
   const LOG = 'Write the logs to `logs/app.log`';
-  it('retires an old rule its reversal follows in one turn, though a quote repeats it', async () => {
-    const quoted = `No: ${OLD_RULE}, because ${REASON}. ${NEW_RULE}, because ${REASON}.\n\n> ${OLD_RULE}, because ${REASON}.`;
-    await captureWithPicks([user(REQUEST), done, user(quoted)], '[{"i": 0, "s": [1]}]');
+  it('retires an old rule its reversal follows in one turn, though a later message quotes it', async () => {
+    const both = `No: ${OLD_RULE}, because ${REASON}. ${NEW_RULE}, because ${REASON}.`;
+    const quote = user(`> ${OLD_RULE}, because ${REASON}.`);
+    await captureWithPicks([user(REQUEST), done, user(both), done, quote], '[{"i": 0, "s": [1]}]');
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
 
@@ -433,6 +434,53 @@ describe('a rule that says `X` is no longer', () => {
     const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(OLD_RULE), done, reverse, done, user(log)]);
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('keeps a model rule picked again after its reversal from a message that wraps it differently', async () => {
+    const wrapped = `Run the tests with\n\`npm test -- <file>\`, not the bare \`vitest\`, because ${REASON}.`;
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(wrapped),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+      ],
+      '[{"i": 0, "s": [0, 1]}, {"i": 2, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it('retires a model rule that a later message only pastes under an error header', async () => {
+    await captureWithPicks(
+      [
+        user(REQUEST),
+        done,
+        user(`${OLD_RULE}, because ${REASON}.`),
+        done,
+        user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`),
+        done,
+        user(`TypeError: build failed\n    ${OLD_RULE}, because ${REASON}.`),
+      ],
+      '[{"i": 0, "s": [0]}]',
+    );
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('retires a labelled rule that a later message only pastes under an error header', async () => {
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    const error = user(`TypeError: build failed\n    ${OLD_RULE}, because ${REASON}.`);
+    await captureIn('proj-a', [...teach(OLD_RULE), done, reverse, done, error]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
+  });
+
+  it('keeps a labelled rule that starts like a heading the person says again after its reversal', async () => {
+    const rule = `# Build: ${OLD_RULE}`;
+    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
+    await captureIn('proj-a', [...teach(rule), done, reverse, done, ...teach(rule).slice(2)]);
+    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
   });
 
   it('retires a two-sentence model rule whose sentences come back only in different messages', async () => {
