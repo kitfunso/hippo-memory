@@ -11,6 +11,7 @@ import { generateDagSummary } from '../../src/domain/consolidate/dag-summary.js'
 import { extractFacts } from '../../src/domain/learn/extract.js';
 import { realRerankers } from '../../src/infra/rerankers/index.js';
 import { createJevReranker } from '../../src/infra/rerankers/jev.js';
+import { judgeOver } from '../../src/infra/judgment.js';
 import { processHttp } from '../../src/infra/http.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import type { JsonValue } from '../../src/base/util/json.js';
@@ -95,6 +96,12 @@ describe('secret redaction before memory text leaves the box', () => {
     vi.stubGlobal('fetch', capture({ answers: { c1: { noul: 0.5 } } }));
     await createJevReranker(async () => [], processHttp)(TEXT, [hit(TEXT)]);
     expectScrubbed(2);
+  });
+
+  it('the judge scrubs every text it posts', async () => {
+    vi.stubGlobal('fetch', capture({ answers: {} }));
+    await judgeOver([TEXT], { apiKey: 'test-' + 'k'.repeat(8), http: processHttp });
+    expectScrubbed(1);
   });
 
   it('an API embedder scrubs what it sends', async () => {

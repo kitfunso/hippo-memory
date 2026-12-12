@@ -85,11 +85,15 @@ export const HOST_ICON = {
 
 /** @param {string} text README.md with \n line endings */
 export function parseWorksWith(text) {
-  const m = /^Works with:[ \t]+([^\n]*(?:\n {2,}[^\n]*)*)/m.exec(text);
+  const m = /^Works with:[ \t]+([^\n]*(?:\n[ \t]+[^\n]*)*)/m.exec(text);
   if (!m) throw new Error('README.md has no "Works with:" line');
-  const names = m[1].split(',').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (!names.length) throw new Error('README.md "Works with:" line lists no hosts');
+  const names = m[1].split(',').map((s) => s.replace(/\s+/g, ' ').trim());
+  if (names.some((n) => !n)) throw new Error('README.md "Works with:" list has an empty entry; indent each wrapped line of hosts');
   const unknown = names.filter((n) => !(n in HOST_ICON));
   if (unknown.length) throw new Error(`README.md "Works with:" names ${unknown.join(', ')} with no icon in HOST_ICON (readme-parse.mjs) and no symbol in the index.astro sprite`);
   return names.map((name) => ({ name, icon: HOST_ICON[name] }));
 }
+
+/** An .astro page without its HTML comments, line comments and Astro block comments, spaces inside the braces included. */
+export const withoutComments = (text) =>
+  text.replace(/<!--[\s\S]*?-->/g, '').replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '').replace(/\/\/[^\n]*/g, '');
