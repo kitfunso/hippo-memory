@@ -317,11 +317,15 @@ export function stalledLedgerRead(
 export async function unstartedReadAtDeadline(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, op: string) {
   vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
   const unstarted = heldPosts((job) => job.op === op);
+  const calls = gatedCalls();
+  for (const gate of GATES) calls.release(gate);
   const clock = clockOf();
   const timers = heldTimers([DEADLINE_TIMERS]);
   try {
     const answered = route.postPrompt(sessionId, { 'x-claude-hippo-dedupe': 'off' });
-    await waitFor(() => unstarted.held.length > 0, { what: `the post of ${op} held` });
+    await waitFor(() => unstarted.held.length > 0 && calls.state().inFlight === unstarted.held.length, {
+      what: `the post of ${op} held with every other store job settled`,
+    });
     clock.passDeadline();
     timers.fire(DEADLINE_TIMERS);
     const res = await answered;
@@ -331,6 +335,7 @@ export async function unstartedReadAtDeadline(route: Pick<PromptRoute, 'postProm
     vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
     timers.restore();
     clock.restore();
+    calls.restore();
     unstarted.release();
   }
 }

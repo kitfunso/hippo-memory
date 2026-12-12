@@ -69,12 +69,16 @@ def test_archive_supersede_promote_forget_roundtrip():
 
 
 def test_auth_audit_and_recall_fields_keep_their_wire_names():
-    _roundtrip(AuthRevoked, {"ok": True, "keyId": "hk_abc", "revokedAt": "2026-05-23T18:00:00Z"})
-    _roundtrip(AuditEvent, {
+    revoked = {"ok": True, "keyId": "hk_abc", "revokedAt": "2026-05-23T18:00:00Z"}
+    _roundtrip(AuthRevoked, revoked)
+    assert AuthRevoked.model_validate(revoked).key_id == "hk_abc"
+    event = {
         "id": 1, "tenantId": "default", "actor": "localhost:cli",
         "op": "outcome", "targetId": "mem_x", "metadata": {"good": True},
         "createdAt": "2026-05-23T18:00:00Z",
-    })
+    }
+    _roundtrip(AuditEvent, event)
+    assert AuditEvent.model_validate(event).tenant_id == "default"
     led = {"id": "mem_a", "content": "Three times a week", "leadIn": "user: How often?"}
     assert RecallEntry.model_validate(led).lead_in == "user: How often?"
 
