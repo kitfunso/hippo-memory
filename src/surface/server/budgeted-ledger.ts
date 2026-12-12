@@ -108,6 +108,7 @@ export function budgetedLedger(
   readOnly: boolean,
 ): TimedLedger {
   const bounds = { detached, request };
+  const bookings: Promise<void>[] = [];
   const lastSentInTime: TimedLedger['lastSentInTime'] = (tenantId, sessionId, surface) =>
     within((budget) => reads(budget).lastSent(tenantId, sessionId, surface), {
       ...bounds,
@@ -115,8 +116,14 @@ export function budgetedLedger(
       what: 'read',
     });
   return {
-    recordTurn: (turn) =>
-      within(() => books.recordTurn(turn), { ...bounds, fallback: undefined, what: 'write' }),
+    recordTurn: (turn) => {
+      const booking = books.recordTurn(turn);
+      bookings.push(booking);
+      return within(() => booking, { ...bounds, fallback: undefined, what: 'write' });
+    },
+    landed: async () => {
+      await Promise.allSettled(bookings);
+    },
     lastSent: async (tenantId, sessionId, surface) =>
       (await lastSentInTime(tenantId, sessionId, surface)) ?? null,
     lastSentInTime,
