@@ -130,11 +130,13 @@ function servedStore(
 function hookSetUpOf(
   { storeDir, ownSetUp }: ServedStore,
   writers: WriterStores,
+  readers: GlobalStores,
 ): SqliteServerRuntime['hookSetUp'] {
   return async (root, real = realpathOfNearest) => {
     if (!existsSync(getHippoDbPath(root))) return;
     if (ownSetUp !== undefined && real(root) === storeDir) await ownSetUp();
     else await writers.setUp(root, real);
+    await readers.readerUp(root, real);
   };
 }
 
@@ -211,7 +213,7 @@ export function sqliteServerRuntime(
     storeFor: boundToRequest,
     reachOf: reachOfServed(served, globalStores, host),
     hookStores: hookStoresOf({ readers, sealedReaders, writerAt }),
-    hookSetUp: hookSetUpOf(served, globalStores),
+    hookSetUp: hookSetUpOf(served, globalStores, readers),
     builtInKeys: served.builtInKeys,
     runRequest: (run) => runSqliteRequest(run, 'server', runtime),
     workerCounts,

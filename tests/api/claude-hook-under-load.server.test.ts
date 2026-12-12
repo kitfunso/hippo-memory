@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { request } from 'node:http';
 import { dirname, resolve } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { adminActor } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
@@ -44,6 +45,8 @@ const SHORT_RECALL_MS = 1_000;
 const HASH_HELD_MS = 1_500;
 const PAST_LEDGER_BUDGET_MS = 400;
 const NO_REQUEST = { requestId: undefined };
+const PILOT_ON = { pilot: { holdoutRateBp: 1000 } };
+const MEMORY_SESSION = 's-cold';
 
 type CallArgs = Parameters<SqliteExecutor['call']>;
 type Before = (pool: SqliteExecutor, call: CallArgs) => void;
@@ -279,5 +282,48 @@ describe('a hook turn that skips the pins and sends recall while the writer is b
     expect(await third).toContain(PIN);
     await runtime.settle();
     expect(hookEvents(root)).toEqual(['inject', 'skip', 'inject']);
+  });
+});
+
+/** Each new store thread takes its first job only after `ms`, as a thread still starting up would. */
+function slowThreadStarts(ms: number): void {
+  const realPostMessage = Worker.prototype.postMessage;
+  const started = new WeakSet<Worker>();
+  const spy = vi.spyOn(Worker.prototype, 'postMessage');
+  spy.mockImplementation((value, transferList) => {
+    const thread = spy.mock.contexts.at(-1);
+    if (!(thread instanceof Worker)) throw new Error('expected a Worker receiver');
+    if (value === 'stop' || started.has(thread)) {
+      realPostMessage.call(thread, value, transferList);
+      return;
+    }
+    started.add(thread);
+    setTimeout(() => realPostMessage.call(thread, value, transferList), ms);
+  });
+}
+
+describe('the first prompt of a memory session after the server starts', () => {
+  it('answers the memories although the reader thread starts slower than the arm budget', async () => {
+    const route = await promptHookServer('hook-load-cold', { config: PILOT_ON, pin: PIN, recalled: RECALLED });
+    slowThreadStarts(PAST_LEDGER_BUDGET_MS);
+    const res = await route.postPrompt(MEMORY_SESSION);
+    const text = await res.text();
+    expect(res.status, text).toBe(200);
+    expect(text).toContain(PIN);
+  });
+
+  it('still sends nothing when the arm read itself runs past its budget on a running reader', async () => {
+    const route = await promptHookServer('hook-load-late-arm', { config: PILOT_ON, pin: PIN, recalled: RECALLED });
+    const warm = await route.postPrompt('warm');
+    expect(warm.status, await warm.text()).toBe(200);
+    const held = heldPosts((job) => job.op === 'ledger.pilotArm');
+    const release = setTimeout(held.release, PAST_LEDGER_BUDGET_MS);
+    try {
+      const res = await route.postPrompt(MEMORY_SESSION);
+      expect({ status: res.status, body: await res.text() }).toEqual({ status: 204, body: '' });
+    } finally {
+      clearTimeout(release);
+      held.release();
+    }
   });
 });

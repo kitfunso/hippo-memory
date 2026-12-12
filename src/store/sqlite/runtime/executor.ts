@@ -107,6 +107,9 @@ export interface SqliteExecutor {
   close(): Promise<void>;
   /** Threads started and not yet exited. */
   liveThreads(): number;
+  /** Resolves once a reader thread has answered; starts one when none is up, and resolves at once
+   * when one is. */
+  readerUp(): Promise<void>;
   setUp(): Promise<void>;
   /** Stops the writer thread as a crash would: its running and queued calls reject, and the next
    * write starts a fresh thread. */
@@ -266,6 +269,7 @@ class WorkerPool implements SqliteExecutor {
   readonly #idleStopMs: number | undefined;
   #nextId = 1;
   #closed = false;
+  #readerBoot: Promise<void> | undefined;
   // 'done' once the writer has run the store's open-time setup, which a reader's connection could
   // not write.
   #setup: 'none' | 'running' | 'done' = 'none';
@@ -602,6 +606,20 @@ class WorkerPool implements SqliteExecutor {
 
   liveThreads(): number {
     return this.#exits.size;
+  }
+
+  readerUp(): Promise<void> {
+    const up = this.#readers.some(
+      (lane) => lane.worker !== undefined && lane.stopping === undefined,
+    );
+    if (!up) {
+      const boot = this.call<void>('readiness.ping', [], { mode: 'read', requestId: undefined });
+      this.#readerBoot = boot.then(undefined, <E>(err: E): never => {
+        this.#readerBoot = undefined;
+        throw err;
+      });
+    }
+    return this.#readerBoot ?? Promise.resolve();
   }
 
   setUp(): Promise<void> {
