@@ -235,7 +235,12 @@ export type StoreWith<G extends OptionalGroup, F extends OptionalGroup = never> 
   Pick<StoreGroups, G> &
   Partial<Pick<StoreGroups, F>>;
 
-export { isStoreBusy, STORE_BUSY_MESSAGE, StoreBusyError } from '../util/store-blocked.js';
+export {
+  isStoreBusy,
+  ReaderNotUpError,
+  STORE_BUSY_MESSAGE,
+  StoreBusyError,
+} from '../util/store-blocked.js';
 
 /** What `serve()` reads and writes through. Each method is atomic and no transaction spans an
  * await, since a lock wait blocks the event loop; a lock timeout throws `StoreBusyError`. */

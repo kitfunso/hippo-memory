@@ -1,4 +1,5 @@
 import type { TimedLedger } from '../../api/ledger-db.js';
+import { ReaderNotUpError } from '../../base/ports/store.js';
 import type { Ledger } from '../../base/ports/store/ledger.js';
 import type { PilotArm } from '../../base/session/pilot-arm.js';
 import { ClientGoneError, requestExpiry } from '../../base/errors/http-errors.js';
@@ -89,19 +90,26 @@ export interface HookLedgers {
 
 const UNREAD_ARM: PilotArm = 'holdout';
 
+// A read the store refused for want of a reader thread that is up never ran.
+const NOT_RUN = Symbol('arm read not run');
+
 async function storedArm(
-  { reads, readerUp }: HookLedgers,
+  ledgers: HookLedgers,
   args: Parameters<Ledger['pilotArm']>,
   budget: Omit<Budget<undefined>, 'fallback' | 'what'>,
 ): Promise<PilotArm | undefined> {
+  const { reads, readerUp } = ledgers;
   const [tenantId, sessionId, rateBp, opts] = args;
-  const read = (signal: AbortSignal): Promise<PilotArm | undefined> =>
-    reads(signal).pilotArm(tenantId, sessionId, rateBp, {
-      ...opts,
-      write: false,
-    });
+  const read = (signal: AbortSignal): Promise<PilotArm | typeof NOT_RUN | undefined> =>
+    reads(signal)
+      .pilotArm(tenantId, sessionId, rateBp, { ...opts, write: false })
+      .catch(<E>(err: E) => {
+        if (err instanceof ReaderNotUpError && readerUp !== undefined) return NOT_RUN;
+        throw err;
+      });
   await readerUp?.();
-  return within(read, { ...budget, fallback: undefined, what: 'arm read' });
+  const arm = await within(read, { ...budget, fallback: undefined, what: 'arm read' });
+  return arm === NOT_RUN ? storedArm(ledgers, args, budget) : arm;
 }
 
 export function budgetedLedger(
@@ -130,9 +138,11 @@ export function budgetedLedger(
       );
     },
     landed: async () =>
-      (await Promise.allSettled(bookings)).every(
-        (booked) => booked.status === 'fulfilled' && booked.value,
-      ),
+      bookings.length === 0
+        ? undefined
+        : (await Promise.allSettled(bookings)).every(
+            (booked) => booked.status === 'fulfilled' && booked.value,
+          ),
     lastSent: async (tenantId, sessionId, surface) =>
       (await lastSentInTime(tenantId, sessionId, surface)) ?? null,
     lastSentInTime,

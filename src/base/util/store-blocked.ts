@@ -46,6 +46,17 @@ export class StoreBusyError extends Error {
   }
 }
 
+/** A read that only a store thread that is up may run found none at its turn, so it never ran,
+ * and can go again once a thread is up. */
+export class ReaderNotUpError extends StoreBusyError {
+  constructor() {
+    super(
+      'the read waited for a store thread that was up, and none was at its turn, so it never ran',
+    );
+    this.name = 'ReaderNotUpError';
+  }
+}
+
 /** A held lock in any store: every store reports one as a StoreBusyError. */
 export function isStoreBusy<E>(error: E): boolean {
   return error instanceof StoreBusyError;

@@ -5,7 +5,7 @@ import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { addAuditWriteFailures } from '../../../base/records/audit-report.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
 import { getHippoDbPath, SERVER_DB_WAIT_MS } from '../../../db/index.js';
-import { StoreBusyError } from '../../../base/ports/store.js';
+import { ReaderNotUpError, StoreBusyError } from '../../../base/ports/store.js';
 import { autoCheckpointPages } from '../../../db/wal-checkpointer.js';
 import { ClientGoneError, DeadlineExceededError } from '../../../base/errors/http-errors.js';
 import { DeadlineError, whenClockReaches } from '../../../base/util/deadline.js';
@@ -15,6 +15,7 @@ import { decodeError } from './error-codec.js';
 import { portError } from './port-errors.js';
 import { workerCounts } from './executor-counts.js';
 import { markAllTenants } from './tenant-wire.js';
+import type { Lane, LaneChoice, Pending } from './executor-lanes.js';
 import type { StoreRuntime } from '../../../db/store-runtime.js';
 import {
   type Job,
@@ -22,7 +23,6 @@ import {
   type OpRoute,
   type Reply,
   STORE_SETUP_OP,
-  THREAD_UP_OP,
   type WorkerInit,
   JOB_CLAIM,
 } from './worker-ops.js';
@@ -108,51 +108,13 @@ export interface SqliteExecutor {
   close(): Promise<void>;
   /** Threads started and not yet exited. */
   liveThreads(): number;
-  /** Resolves once a reader thread has answered; starts one when none is up, and resolves at once
-   * when one is. */
+  /** Resolves once a reader thread has said it is up, which takes no store operation; starts one
+   * when none is up or starting, and resolves at once when one is up. */
   readerUp(): Promise<void>;
   setUp(): Promise<void>;
   /** Stops the writer thread as a crash would: its running and queued calls reject, and the next
    * write starts a fresh thread. */
   terminateWriter(): void;
-}
-
-interface Pending {
-  readonly job: Omit<Job, 'walPages'>;
-  readonly settle: (reply: Reply) => void;
-  readonly fail: (err: Error) => void;
-  readonly deadlineAt: number | undefined;
-  readonly signal?: AbortSignal | undefined;
-  timer: NodeJS.Timeout | undefined;
-  unwatch: (() => void) | undefined;
-  /** Set once the caller has its answer, so nothing that happens to the job later reaches it. */
-  answered: boolean;
-  deadlineSeen: boolean;
-  leftEarly: boolean;
-  startClaim: Int32Array | undefined;
-}
-
-/** One thread and the calls waiting for it; at most one job is on the thread at a time. */
-interface Lane {
-  readonly mode: OpMode;
-  /** The reader every 'pinned-read' call goes to. */
-  readonly pinned: boolean;
-  readonly queue: Pending[];
-  running: Pending | undefined;
-  worker: Worker | undefined;
-  /** The thread while it is being stopped at a deadline; its job stays `running` until it has
-   * exited, so nothing is sent meanwhile. */
-  stopping: Worker | undefined;
-  draining: Worker | undefined;
-  drainNext: boolean;
-  /** The writer's commit flag: the id of the last job that may have committed. */
-  commitFlag: Int32Array | undefined;
-  idleTimer: NodeJS.Timeout | undefined;
-}
-
-interface LaneChoice {
-  readonly lane: Lane;
-  readonly spare?: Lane;
 }
 
 function laneOf(mode: OpMode, pinned = false): Lane {
@@ -258,7 +220,8 @@ class WorkerPool implements SqliteExecutor {
   readonly #readers: readonly [Lane, Lane] = [laneOf('read', true), laneOf('read')];
   // Keyed by thread and not by lane: close() must also wait for a thread its lane already replaced.
   readonly #exits = new Map<Worker, Promise<void>>();
-  readonly #answered = new WeakSet<Worker>();
+  // Each thread says it is up before its first job, so knowing it takes no store operation.
+  readonly #up = new WeakSet<Worker>();
   readonly #queueMax: number;
   readonly #writeGraceMs: number;
   readonly #vectorGraphThreshold: number | undefined;
@@ -320,6 +283,7 @@ class WorkerPool implements SqliteExecutor {
         fail: reject,
         deadlineAt,
         signal,
+        warm: mode === 'warm-read',
         timer: undefined,
         unwatch: undefined,
         answered: false,
@@ -350,13 +314,14 @@ class WorkerPool implements SqliteExecutor {
   }
 
   #isUp({ worker, stopping }: Lane): boolean {
-    return worker !== undefined && stopping === undefined && this.#answered.has(worker);
+    return worker !== undefined && stopping === undefined && this.#up.has(worker);
   }
 
-  #startSpare(lane: Lane): void {
+  #startSpare(lane: Lane): Worker {
     const worker = requestScopes.exit(() => this.#start(lane));
     lane.worker = worker;
     this.#idle(lane, worker);
+    return worker;
   }
 
   // Ahead of the call that started it, and with no deadline: the writer's own lock wait bounds it.
@@ -616,9 +581,25 @@ class WorkerPool implements SqliteExecutor {
     return this.#exits.size;
   }
 
-  readerUp(): Promise<void> {
-    if (this.#readers.some((lane) => this.#isUp(lane))) return Promise.resolve();
-    return this.call<void>(THREAD_UP_OP, [], { mode: 'warm-read', requestId: undefined });
+  async readerUp(): Promise<void> {
+    if (this.#closed) throw new StoreBusyError(EXECUTOR_CLOSED);
+    if (this.#readers.some((lane) => this.#isUp(lane))) return;
+    const thread = this.#startingReader();
+    await Promise.race([new Promise((up) => thread.once('message', up)), this.#exits.get(thread)]);
+    if (!this.#up.has(thread)) throw new StoreBusyError(WORKER_GONE);
+  }
+
+  // A thread starting, else one started on a lane with none, the reader with no graph first as in
+  // #laneFor's tie; with both being stopped, the one to wait out.
+  #startingReader(): Worker {
+    const [pinned, other] = this.#readers;
+    const lane =
+      [other, pinned].find(
+        ({ worker, stopping }) => worker !== undefined && stopping === undefined,
+      ) ??
+      [other, pinned].find(({ worker }) => worker === undefined) ??
+      other;
+    return lane.worker ?? this.#startSpare(lane);
   }
 
   setUp(): Promise<void> {
@@ -674,6 +655,12 @@ class WorkerPool implements SqliteExecutor {
       if (signal?.aborted) this.#abandon(lane, head, signal);
       else this.#expire(lane, head);
     }
+    const head = lane.queue[0];
+    // A thread still starting would spend the read's budget on its start.
+    if (head?.warm !== true || this.#isUp(lane)) return;
+    lane.queue.shift();
+    this.#endQueued(lane, head, new ReaderNotUpError());
+    this.#endUnrunHeads(lane);
   }
 
   #idle(lane: Lane, worker: Worker): void {
@@ -739,7 +726,7 @@ class WorkerPool implements SqliteExecutor {
   }
 
   #settle(lane: Lane, worker: Worker, reply: Reply): void {
-    this.#answered.add(worker);
+    this.#up.add(worker);
     const done = lane.running;
     // A reply for a call that was already rejected with its thread has no caller left.
     if (lane.worker !== worker || done === undefined || done.job.id !== reply.id) return;

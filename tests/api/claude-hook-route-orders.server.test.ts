@@ -56,7 +56,7 @@ describe.each(MODES)('POST /v1/context/prompt with $name, in the orders of its e
   afterAll(undoAll);
 
   it.each(mode.orders)(
-    '%s answers 504 exactly when the clock passed the deadline before the handler answered, and counts each late store call once',
+    '%s answers 504 exactly when the clock passed the deadline before the handler answered, counts each late store call once, and books each turn it answers 200',
     async (_name, order, n) => {
       const run = await routeOrder(route, `${label}-${n}`, mode.headers, order);
       expect({ status: run.status === 504, deadlines: run.deadlines }).toEqual({
@@ -65,6 +65,7 @@ describe.each(MODES)('POST /v1/context/prompt with $name, in the orders of its e
       });
       if (run.passedFirst) expect(JSON.parse(run.body)).toMatchObject({ code: 'deadline_exceeded' });
       expect(run.expired).toBe(run.late);
+      if (run.status === 200) expect(run.reached).toContain('booking');
     },
   );
 });

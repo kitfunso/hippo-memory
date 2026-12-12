@@ -7,6 +7,7 @@ import { adminActor } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import type { Context } from '../../src/api/types.js';
+import { DeadlineExceededError } from '../../src/base/errors/http-errors.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
 import { SERVER_DB_WAIT_MS } from '../../src/db/index.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
@@ -21,9 +22,10 @@ import { RECALL_ON } from '../_helpers/hook-route-orders.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { promptHookServer } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
-import { heldPosts } from '../_helpers/store-call-holds.js';
+import { heldPosts, jobStarted, settled } from '../_helpers/store-call-holds.js';
 import {
   cleanups,
+  holdWholeFileWhenFree,
   holdWriteLock,
   newRoot,
   onDb,
@@ -224,18 +226,22 @@ describe('a project server whose .hippo is swapped while a prompt is in flight',
   });
 });
 
+/** Turn contexts on a worker-backed store, each with its own budgeted ledger, as the server builds one per request. */
 function onWorkersWithBudgetedLedger(root: string, busyWaitMs?: number) {
   const { store } = patientStore(root, busyWaitMs === undefined ? {} : { busyWaitMs });
   cleanups.push(() => store.close());
   const ctx = apiCtx(root);
   cleanups.push(() => ctx.store.close());
   const { reach } = ctx;
-  if (reach?.ledger === undefined) throw new Error('the store has no ledger');
+  const home = reach?.ledger;
+  if (reach === undefined || home === undefined) throw new Error('the store has no ledger');
   const reads = (budget: AbortSignal) => ledgerForRequest(store, { signal: budget });
   const runtime = new StoreRuntime();
-  const ledger = budgetedLedger({ books: store.ledger, reads }, runtime, false);
-  const onWorkers: Context = { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
-  return { ctx: onWorkers, runtime };
+  const turnCtx = (signal?: AbortSignal): Context => {
+    const ledger = budgetedLedger({ books: store.ledger, reads }, runtime, false);
+    return { ...ctx, store, signal, reach: { ...reach, ledger: { ...home, ledger } } };
+  };
+  return { turnCtx, runtime };
 }
 
 function recallTurn(root: string, sessionTurns: SerialQueues<string>, recallCtx: Context): ClaudeHookTurn {
@@ -260,7 +266,7 @@ function hookEvents(root: string): string[] {
   });
 }
 
-async function skipTurnUnderHeldWriter(label: string, busyWaitMs?: number): Promise<string[]> {
+async function skipTurnUnderHeldWriter(label: string, busyWaitMs?: number, turnLeftBetween = false): Promise<string[]> {
   vi.stubEnv('HIPPO_HOME', newRoot(`${label}-home`));
   const { root } = makeStore(label, {
     config: { pinnedInject: { ...RECALL_ON.pinnedInject, refreshTurns: 1 } },
@@ -275,15 +281,23 @@ async function skipTurnUnderHeldWriter(label: string, busyWaitMs?: number): Prom
     await first.store.close();
   }
 
-  const { ctx, runtime } = onWorkersWithBudgetedLedger(root, busyWaitMs);
+  const { turnCtx, runtime } = onWorkersWithBudgetedLedger(root, busyWaitMs);
+  const turn = (signal?: AbortSignal): Promise<string> => {
+    const ctx = turnCtx(signal);
+    return claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
+  };
   const lock = holdWriteLock(root);
-  const second = await claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
+  const second = await turn();
   expect(second).not.toContain(PIN);
   expect(second).toContain(RECALL_HEADING);
-  const third = claudeHookTurn(ctx, recallTurn(root, sessionTurns, ctx));
+  const left = new AbortController();
+  const ended = turnLeftBetween ? settled(turn(left.signal)) : undefined;
+  left.abort(new DeadlineExceededError('the request passed its deadline'));
+  const third = turn();
   await Promise.race([third, new Promise((past) => setTimeout(past, PAST_LEDGER_BUDGET_MS))]);
   lock.release();
 
+  if (ended !== undefined) expect(await ended).toMatchObject({ ok: false, error: expect.any(DeadlineExceededError) });
   expect(await third).toContain(PIN);
   await runtime.settle();
   return hookEvents(root);
@@ -297,22 +311,38 @@ describe('a hook turn that skips the pins and sends recall while the writer is b
   it('resends the pins on the next turn when the skip row did not save within the server lock wait', async () => {
     expect(await skipTurnUnderHeldWriter('hook-load-lost-skip', SERVER_DB_WAIT_MS)).not.toContain('skip');
   });
+
+  it('keeps that resend for the next turn that runs when the turn after the lost skip ended while it waited', async () => {
+    expect(await skipTurnUnderHeldWriter('hook-load-lost-skip-left', SERVER_DB_WAIT_MS, true)).not.toContain('skip');
+  });
 });
 
-/** Each new store thread takes its first job only after `ms`, as a thread still starting up would. */
+/** Each store thread first seen after this call takes and says nothing for `ms`, as a thread still starting up would. */
 function slowThreadStarts(ms: number): void {
+  const readyAt = new WeakMap<Worker, number>();
+  const left = (thread: Worker): number => {
+    const at = readyAt.get(thread) ?? Date.now() + ms;
+    readyAt.set(thread, at);
+    return at - Date.now();
+  };
   const realPostMessage = Worker.prototype.postMessage;
-  const started = new WeakSet<Worker>();
-  const spy = vi.spyOn(Worker.prototype, 'postMessage');
-  spy.mockImplementation((value, transferList) => {
-    const thread = spy.mock.contexts.at(-1);
+  const realEmit = Worker.prototype.emit;
+  const posts = vi.spyOn(Worker.prototype, 'postMessage');
+  posts.mockImplementation((value, transferList) => {
+    const thread = posts.mock.contexts.at(-1);
     if (!(thread instanceof Worker)) throw new Error('expected a Worker receiver');
-    if (value === 'stop' || started.has(thread)) {
-      realPostMessage.call(thread, value, transferList);
-      return;
-    }
-    started.add(thread);
-    setTimeout(() => realPostMessage.call(thread, value, transferList), ms);
+    const wait = value === 'stop' ? 0 : left(thread);
+    if (wait <= 0) realPostMessage.call(thread, value, transferList);
+    else setTimeout(() => realPostMessage.call(thread, value, transferList), wait);
+  });
+  const emits = vi.spyOn(Worker.prototype, 'emit');
+  emits.mockImplementation((event, ...args) => {
+    const thread = emits.mock.contexts.at(-1);
+    if (!(thread instanceof Worker)) throw new Error('expected a Worker receiver');
+    const wait = event === 'message' ? left(thread) : 0;
+    if (wait <= 0) return realEmit.call(thread, event, ...args);
+    setTimeout(() => realEmit.call(thread, event, ...args), wait);
+    return true;
   });
 }
 
@@ -351,5 +381,37 @@ describe('the first prompt of a memory session after the server starts', () => {
       clearTimeout(release);
       held.release();
     }
+  });
+});
+
+describe('a pilot arm read queued on the one reader thread that is up', () => {
+  it('waits for the thread that replaces that reader to start before its budget starts', async () => {
+    const { root } = makeStore('hook-load-arm-replaced');
+    const { executor, store, sent } = patientStore(root, { readOnly: true });
+    cleanups.push(() => store.close());
+    await executor.readerUp();
+    const lock = await holdWholeFileWhenFree(root);
+    const recall = new AbortController();
+    const recallStarted = jobStarted('readiness.ping');
+    const heldRecall = settled(
+      executor.call('readiness.ping', [], { mode: 'read', ...NO_REQUEST, signal: recall.signal }),
+    );
+    await recallStarted;
+    const reads = (budget: AbortSignal) => ledgerForRequest(store, { signal: budget });
+    const ledgers = { books: store.ledger, reads, readerUp: () => executor.readerUp() };
+    const arm = budgetedLedger(ledgers, new StoreRuntime(), true).pilotArm(
+      'default',
+      MEMORY_SESSION,
+      PILOT_ON.pilot.holdoutRateBp,
+      {
+        write: false,
+      },
+    );
+    await sent('ledger.pilotArm', 1);
+    slowThreadStarts(PAST_LEDGER_BUDGET_MS);
+    recall.abort(new Error('the recall was stopped'));
+    lock.release();
+    expect(await arm).toBe('hippo');
+    expect(await heldRecall).toMatchObject({ ok: false });
   });
 });

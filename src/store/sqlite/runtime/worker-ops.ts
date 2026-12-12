@@ -66,7 +66,9 @@ export const WORKER_OPS = placedOps();
  * setup once, before any reader is sent a job. */
 export const STORE_SETUP_OP = 'setup';
 
-export const THREAD_UP_OP = 'up';
+/** Posted by a thread before its first job and before it opens the store, so the executor knows
+ * the thread is up with no store operation; no job has id 0. */
+export const THREAD_UP: Reply = { id: 0, ok: true, value: undefined, auditFailures: 0 };
 
 export type WorkerGroup = keyof typeof WORKER_OPS;
 

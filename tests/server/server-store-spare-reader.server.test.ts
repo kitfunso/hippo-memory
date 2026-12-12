@@ -1,8 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
+import { JOB_CLAIM } from '../../src/store/sqlite/runtime/worker-ops.js';
 import type { ObjectByKind } from '../../src/base/records/object-types.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
+import { jobStarted, settled } from '../_helpers/store-call-holds.js';
 import { cleanups, holdWholeFileWhenFree, newRoot, undoAll } from '../_helpers/store-worker-server.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
@@ -50,6 +52,7 @@ describe('a running read whose request ends', () => {
 
   interface ListWorkerTracker {
     readonly posts: Worker[];
+    started(post: number): boolean;
     hasExited(worker: Worker): boolean;
     whenExited(worker: Worker): Promise<void>;
     restore(): void;
@@ -63,6 +66,7 @@ describe('a running read whose request ends', () => {
   function captureListWorkers(): ListWorkerTracker {
     const states = new Map<Worker, WorkerExitState>();
     const posts: Worker[] = [];
+    const claims: (SharedArrayBuffer | undefined)[] = [];
     const realPostMessage = Worker.prototype.postMessage;
     const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
     postSpy.mockImplementation((value, transferList) => {
@@ -83,11 +87,16 @@ describe('a running read whose request ends', () => {
           });
         }
         posts.push(target);
+        claims.push(value.startClaim);
       }
       realPostMessage.call(target, value, transferList);
     });
     return {
       posts,
+      started: (post) => {
+        const claim = claims[post];
+        return claim === undefined || Atomics.load(new Int32Array(claim), 0) === JOB_CLAIM.started;
+      },
       hasExited: (worker) => states.get(worker)?.exited ?? false,
       whenExited: (worker) => {
         const state = states.get(worker);
@@ -116,6 +125,8 @@ describe('a running read whose request ends', () => {
         await settled;
         throw new Error(`expected one synchronous listObjects post, got ${tracker.posts.length - postsBefore}`);
       }
+      // A thread starting under load can take longer than any pause, so time from its claim.
+      await waitFor(() => tracker.started(postsBefore), { what: 'the reader thread started the read' });
       await pause(insideMs);
       const replacedBefore = workerCounts.workersReplaced;
       ended.abort(new Error(reason));
@@ -174,5 +185,34 @@ describe('a running read whose request ends', () => {
       tracker.restore();
       await waitingSettled;
     }
+  });
+});
+
+describe('waiting for a reader thread', () => {
+  async function heldJob(executor: ReturnType<typeof createSqliteExecutor>) {
+    const started = jobStarted('readiness.ping');
+    const held = settled(executor.call('readiness.ping', [], { mode: 'read', requestId: undefined }));
+    await started;
+    return { held };
+  }
+
+  it.each([
+    { what: 'a job on its other reader waits on the store lock', readOnly: true },
+    { what: 'its store setup waits on the store lock', readOnly: false },
+  ])('answers twice while $what, since it waits on no store operation', async ({ readOnly }) => {
+    const root = newRoot('reader-up-locked');
+    const executor = createSqliteExecutor(root, { busyWaitMs: LONG_WAIT_MS, readOnly });
+    cleanups.push(() => executor.close());
+    const lock = await holdWholeFileWhenFree(root);
+    const { held } = readOnly ? await heldJob(executor) : { held: undefined };
+    const both = settled(Promise.all([executor.readerUp(), executor.readerUp()]));
+    let answered = false;
+    void both.then(() => {
+      answered = true;
+    });
+    await waitFor(() => answered, { what: 'both readerUp calls answered while the store was locked' });
+    expect(await both).toEqual({ ok: true, value: [undefined, undefined] });
+    lock.release();
+    await held;
   });
 });

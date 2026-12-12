@@ -73,7 +73,7 @@ describe('claudeHookTurn session order', () => {
     expect(await seenByNextTurn).toBe(1);
   });
 
-  it('tells a session its last booking failed, and keeps only the newest 4096 failed bookings', async () => {
+  it('tells a session its last booking failed until a later booking saves, and keeps only the newest 4096 failed bookings', async () => {
     const queues = new SerialQueues<string>();
     const failedBooking = async (): Promise<boolean> => false;
     for (let i = 0; i <= 4096; i++) {
@@ -82,6 +82,20 @@ describe('claudeHookTurn session order', () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(await queues.run('s0', async (failed) => failed)).toBe(false);
     expect(await queues.run('s1', async (failed) => failed)).toBe(true);
+    expect(
+      await queues.run(
+        's1',
+        async (failed) => failed,
+        async () => undefined,
+      ),
+    ).toBe(true);
+    expect(
+      await queues.run(
+        's1',
+        async (failed) => failed,
+        async () => true,
+      ),
+    ).toBe(true);
     expect(await queues.run('s1', async (failed) => failed)).toBe(false);
   });
 });

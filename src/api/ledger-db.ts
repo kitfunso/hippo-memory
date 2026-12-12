@@ -100,8 +100,8 @@ export interface TimedLedger extends Ledger {
     surface: TokenSurface,
   ): Promise<LastSent | null | undefined>;
   /** Once every turn it was asked to book has settled, also one past its budget: whether every
-   * row of them saved. */
-  landed(): Promise<boolean>;
+   * row of them saved; undefined when it was asked to book none. */
+  landed(): Promise<boolean | undefined>;
 }
 
 function timed(ledger: Ledger): ledger is TimedLedger {
@@ -109,10 +109,11 @@ function timed(ledger: Ledger): ledger is TimedLedger {
 }
 
 /** Once every turn booked in ledgerHome's store has settled, whether every row of them saved;
- * true at once for a ledger whose bookings never outlive their call. */
-export async function ledgerLanded(reach: LedgerReach): Promise<boolean> {
+ * undefined when none was booked, and at once for a ledger whose bookings never outlive their
+ * call. */
+export async function ledgerLanded(reach: LedgerReach): Promise<boolean | undefined> {
   const ledger = ledgerHome(reach)?.ledger;
-  if (ledger === undefined || !timed(ledger)) return true;
+  if (ledger === undefined || !timed(ledger)) return undefined;
   return ledger.landed();
 }
 
