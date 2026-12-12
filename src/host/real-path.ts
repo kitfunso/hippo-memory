@@ -33,14 +33,20 @@ export function realpathOfNearest(p: string): string {
 
 export type RealPath = (p: string) => string;
 
-export function realPathsOnce(): RealPath {
+/** One request's paths: `once` gives each path's first answer again, `fresh` resolves it anew
+ * and keeps that answer for the rest of the request. */
+export interface RequestPaths {
+  readonly once: RealPath;
+  readonly fresh: RealPath;
+}
+
+export function realPathsOnce(): RequestPaths {
   const known = new Map<string, string>();
-  return (p) => {
-    const kept = known.get(p);
-    if (kept !== undefined) return kept;
+  const fresh: RealPath = (p) => {
     const real = realpathOfNearest(p);
     known.set(p, real);
     known.set(real, real);
     return real;
   };
+  return { once: (p) => known.get(p) ?? fresh(p), fresh };
 }

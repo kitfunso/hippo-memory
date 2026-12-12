@@ -72,14 +72,11 @@ const OTHER_FOLDER =
   'only a server on the global store answers a prompt from another folder; this server serves';
 
 function servedProject(
-  project: string | null,
+  projectDir: string | null,
   servedDir: string,
   globalRoot: string,
-  real: RealPath,
 ): HookTarget {
-  if (project !== null && real(project) === servedDir) {
-    return { root: servedDir, globalRoot };
-  }
+  if (projectDir === servedDir) return { root: servedDir, globalRoot };
   throw new HttpError(403, `${OTHER_FOLDER} ${servedDir}`);
 }
 
@@ -91,9 +88,11 @@ export function hookTarget(
   real: RealPath,
 ): HookTarget | null {
   const found = findHippoStoreDir(cwd);
-  const project =
-    found !== null && isInitialized(found) && real(found) !== globalRoot ? found : null;
-  if (servedDir !== globalRoot) return servedProject(project, servedDir, globalRoot, real);
+  const foundDir = found !== null && isInitialized(found) ? real(found) : null;
+  const project = foundDir !== null && foundDir !== globalRoot ? found : null;
+  if (servedDir !== globalRoot) {
+    return servedProject(project === null ? null : foundDir, servedDir, globalRoot);
+  }
   if (project !== null) return { root: listedStore(project, globalRoot, sealed), globalRoot };
   return isInitialized(globalRoot) ? { root: globalRoot, globalRoot } : null;
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { dirname } from 'node:path';
 import { claudeHookTurn, recallPause, type ClaudeHookTurn } from '../../src/api/claude-hook.js';
 import type { Context } from '../../src/api/types.js';
+import type { RequestLimits } from '../../src/base/util/request-scope.js';
 import { SerialQueues } from '../../src/base/util/serial-queue.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
@@ -47,7 +48,7 @@ function onWorkersWithBudgetedLedger(root: string) {
   const ctx = apiCtx(root);
   const { reach } = ctx;
   if (reach?.ledger === undefined) throw new Error('the store has no ledger');
-  const reads = (budget: AbortSignal) => ledgerForRequest(store, { signal: budget });
+  const reads = (limits: RequestLimits) => ledgerForRequest(store, limits);
   const runtime = new StoreRuntime();
   const ledger = budgetedLedger({ books: store.ledger, reads }, runtime, false);
   const onWorkers: Context = { ...ctx, store, reach: { ...reach, ledger: { ...reach.ledger, ledger } } };
