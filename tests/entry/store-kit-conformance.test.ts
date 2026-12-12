@@ -2,12 +2,23 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ConnectorEvent } from '../../src/base/ports/store.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { DeliveryHeldError, runStoreConformance, type StoreGroups } from '../../src/entry/store-kit.js';
+import {
+  DeliveryHeldError,
+  OPTIONAL_GROUPS,
+  runStoreConformance,
+  type OptionalGroup,
+  type StoreGroups,
+} from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runPackagedConformance } from '../_helpers/store-conformance.js';
 
 runPackagedConformance();
+
+it('OPTIONAL_GROUPS lists each optional group once', () => {
+  expectTypeOf<(typeof OPTIONAL_GROUPS)[number]>().toEqualTypeOf<OptionalGroup>();
+  expect(new Set(OPTIONAL_GROUPS).size).toBe(OPTIONAL_GROUPS.length);
+});
 
 it('takes a consolidation group without mergeSearchIndex, as an adapter written before it was added', () => {
   expectTypeOf<Omit<StoreGroups['consolidation'], 'mergeSearchIndex'>>().toMatchTypeOf<StoreGroups['consolidation']>();

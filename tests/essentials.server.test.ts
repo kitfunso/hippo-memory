@@ -1,10 +1,12 @@
 // Hippo's main flows on one real store, each through the entry point a user or host calls: CLI verbs, the prompt hook, HTTP and MCP.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { dirname } from 'node:path';
 import type { JsonValue } from '../src/base/util/json.js';
 import type { ServerHandle } from '../src/server.js';
 import { adminActor } from '../src/api/index.js';
 import { authCreateHookKey } from '../src/api/auth/hook-key.js';
 import { registerWorkspace } from '../src/host/workspace-registry.js';
+import { gitEnv } from '../scripts/lib/git-env.mjs';
 import { apiCtx } from './_helpers/api-ctx.js';
 import { makeRoot, makeStore } from './_helpers/make-root.js';
 import { restubBeforeEach } from './_helpers/restub-before-each.js';
@@ -153,6 +155,9 @@ describe('the MCP tools', () => {
     expect(await tool('hippo_recall', { query: 'tessaline cache' })).toContain(MCP_FACT);
     // A daemon run outside a git checkout has no git topic, so context lists the strongest memories.
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(project);
+    const kept = gitEnv();
+    for (const name of Object.keys(process.env)) if (!(name in kept)) vi.stubEnv(name, undefined);
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', dirname(project));
     try {
       expect(await tool('hippo_context', { budget: 2000 })).toContain(MCP_FACT);
     } finally {

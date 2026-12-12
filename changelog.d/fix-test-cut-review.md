@@ -1,0 +1,3 @@
+### Internal
+
+- **The test cuts in #1440, #1463 and #1465 give back each check that no kept test made.** For each review finding, the bug that the cut check caught was planted back and run against the kept tests; a check came back only when no kept test failed. 16 test cases return: four false-proof rows in the replay verdict test, the optional-group check of the store kit, a UI test with two type checks, seven Hermes gate cases, two Python SDK cases and the expired-hold sweep. The overlapping-sleeps test counts extraction calls again. Five tests from #1440, #1456, #1465 and #1470 no longer read the caller's git settings, race a deadline or block past their time limit.
