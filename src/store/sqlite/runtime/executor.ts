@@ -64,6 +64,8 @@ export interface CallOptions {
   readonly deadlineAt?: number | undefined;
   /** Aborts when the request is abandoned; a call still queued then is dropped and never runs. */
   readonly signal?: AbortSignal | undefined;
+  /** Refused, not queued, when it would wait in the last free slot, so a required read gets that slot. */
+  readonly optional?: boolean | undefined;
 }
 
 /** The strength model and fake clock are the root's, which each thread's store opens with. */
@@ -284,7 +286,7 @@ class WorkerPool implements SqliteExecutor {
   call<T>(
     op: string,
     args: readonly unknown[],
-    { mode, requestId, deadlineAt, signal }: CallOptions,
+    { mode, requestId, deadlineAt, signal, optional }: CallOptions,
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const settle = (reply: Reply): void => {
@@ -297,7 +299,7 @@ class WorkerPool implements SqliteExecutor {
         resolve(reply.value as T);
       };
       const { lane, spare } = this.#laneFor(mode);
-      const refusal = this.#refusal(lane, deadlineAt, signal);
+      const refusal = this.#refusal(lane, deadlineAt, signal, optional === true);
       if (refusal !== undefined) {
         reject(refusal);
         return;
@@ -384,7 +386,12 @@ class WorkerPool implements SqliteExecutor {
     }
   }
 
-  #refusal(lane: Lane, deadlineAt: number | undefined, signal?: AbortSignal): Error | undefined {
+  #refusal(
+    lane: Lane,
+    deadlineAt: number | undefined,
+    signal: AbortSignal | undefined,
+    optional: boolean,
+  ): Error | undefined {
     if (pastDeadline(deadlineAt)) {
       workerCounts.jobsExpired += 1;
       return new StoreBusyError(EXPIRED_WAITING);
@@ -392,7 +399,8 @@ class WorkerPool implements SqliteExecutor {
     if (this.#closed) return new StoreBusyError(EXECUTOR_CLOSED);
     if (this.#readOnly && lane.mode === 'write') return new Error(READ_ONLY_POOL);
     if (signal?.aborted) return leftError(signal, lane.mode, true);
-    if (lane.queue.length >= this.#queueMax) {
+    const waits = load(lane) > 0 || lane.stopping !== undefined;
+    if (lane.queue.length >= this.#queueMax - (optional && waits ? 1 : 0)) {
       workerCounts.queueRefusals += 1;
       return new StoreBusyError(QUEUE_FULL);
     }

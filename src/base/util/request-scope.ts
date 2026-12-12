@@ -68,6 +68,8 @@ export class RequestDeadline {
 export interface RequestLimits {
   readonly deadline?: RequestDeadline | undefined;
   readonly signal?: AbortSignal | undefined;
+  /** A read the request can do without, so the store refuses it before it waits in the last free slot. */
+  readonly optional?: boolean | undefined;
 }
 
 export const REQUEST_LATE =
@@ -85,7 +87,10 @@ function earlier(
 export function narrowedLimits(outer: RequestLimits, inner: RequestLimits): RequestLimits {
   const signals = [outer.signal, inner.signal].filter((s) => s !== undefined);
   const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
-  return { deadline: earlier(outer.deadline, inner.deadline), signal };
+  const narrowed: RequestLimits = { deadline: earlier(outer.deadline, inner.deadline), signal };
+  return outer.optional === true || inner.optional === true
+    ? { ...narrowed, optional: true }
+    : narrowed;
 }
 
 // Only the log request id lives in AsyncLocalStorage; a request's deadline and signal ride on its

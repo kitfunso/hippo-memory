@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { adminActor } from '../../src/api/index.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
@@ -19,6 +20,7 @@ afterEach(undoAll);
 
 const PIN = 'the pin every turn of the session needs';
 const OTHER_PIN = 'the pin of a store this server does not serve';
+const GLOBAL_PIN = 'the pin of the global store';
 const PROMPT = 'what does the deploy need first';
 const RECALLED = 'the deploy needs a signed release tag first';
 const RECALL_HEADING = '## Prompt-Relevant Memory';
@@ -55,49 +57,70 @@ function poolCalls(before: Before, after: After = () => {}) {
 
 describe('the HTTP prompt hook with a full reader queue', () => {
   it.each([
-    ['the recall', AMBIENT_READ],
-    ['the last-sent ledger read', 'ledger.lastSent'],
-  ])('gives the last free reader slot to the pins ahead of %s, so it answers the pins', async (_name, optional) => {
-    vi.stubEnv('HIPPO_STORE_QUEUE_MAX', '1');
-    vi.stubEnv('HIPPO_PROMPT_RECALL_MS', String(LONG_RECALL_MS));
-    const route = await promptHookServer('hook-load-queue', { config: RECALL_ON, pin: PIN, recalled: RECALLED });
-    let homePool: SqliteExecutor | undefined;
-    let optionalPool: SqliteExecutor | undefined;
-    let armed = false;
-    let freeReaders = (): void => {};
-    const fillers: Promise<unknown>[] = [];
-    const direct = poolCalls(
-      (pool, [op]) => {
-        if (op === 'base.findApiKey') homePool ??= pool;
-        if (op === optional && (optional !== AMBIENT_READ || pool === homePool)) optionalPool ??= pool;
-        if (!armed || op !== optional || pool !== optionalPool) return;
-        armed = false;
-        for (let i = 0; i < 3; i++) fillers.push(direct(pool, 'readiness.ping', [], { mode: 'read', ...NO_REQUEST }));
-      },
-      (pool, _call, answer) => {
-        if (pool !== optionalPool) return;
-        answer.then(undefined, (err) => {
-          if (String(err).includes(QUEUE_FULL)) freeReaders();
-        });
-      },
-    );
-    const warm = await route.postPrompt('warm');
-    expect(warm.status, await warm.text()).toBe(200);
-    if (optionalPool === undefined) throw new Error(`the warm turn sent no ${optional}`);
-    await direct(optionalPool, 'readiness.ping', [], { mode: 'pinned-read', ...NO_REQUEST });
-    const held = heldPosts((job) => job.op === 'readiness.ping');
-    freeReaders = held.release;
-    armed = true;
-    try {
-      const res = await route.postPrompt('s-queue');
-      const text = await res.text();
-      expect(res.status, text).toBe(200);
-      expect(text).toContain(PIN);
-    } finally {
-      held.release();
-      await Promise.allSettled(fillers);
-    }
-  });
+    ['the recall', AMBIENT_READ, 'project'],
+    ['the last-sent ledger read', 'ledger.lastSent', 'project'],
+    ['the last-sent ledger read of a prompt on the global store alone', 'ledger.lastSent', 'global'],
+  ] as const)(
+    'gives the last free reader slot to the pins ahead of %s, so it answers the pins',
+    async (_name, optional, store) => {
+      vi.stubEnv('HIPPO_STORE_QUEUE_MAX', '1');
+      vi.stubEnv('HIPPO_PROMPT_RECALL_MS', String(LONG_RECALL_MS));
+      const route = await promptHookServer('hook-load-queue', { config: RECALL_ON, pin: PIN, recalled: RECALLED });
+      const pin = store === 'global' ? GLOBAL_PIN : PIN;
+      if (store === 'global') writeEntry(route.home, { ...createMemory(GLOBAL_PIN), pinned: true });
+      const elsewhere = fs.mkdtempSync(resolve(tmpdir(), 'hook-load-elsewhere-'));
+      const post = (sessionId: string): Promise<Response> =>
+        store === 'project'
+          ? route.postPrompt(sessionId)
+          : fetch(`${route.server.url}/v1/context/prompt`, {
+              method: 'POST',
+              headers: route.headers,
+              body: JSON.stringify({
+                session_id: sessionId,
+                prompt: PROMPT,
+                cwd: elsewhere,
+                hook_event_name: 'UserPromptSubmit',
+              }),
+            });
+      let homePool: SqliteExecutor | undefined;
+      let optionalPool: SqliteExecutor | undefined;
+      let armed = false;
+      let freeReaders = (): void => {};
+      const fillers: Promise<unknown>[] = [];
+      const direct = poolCalls(
+        (pool, [op]) => {
+          if (op === 'base.findApiKey') homePool ??= pool;
+          if (op === optional && (optional !== AMBIENT_READ || pool === homePool)) optionalPool ??= pool;
+          if (!armed || op !== optional || pool !== optionalPool) return;
+          armed = false;
+          for (let i = 0; i < 3; i++) fillers.push(direct(pool, 'readiness.ping', [], { mode: 'read', ...NO_REQUEST }));
+        },
+        (pool, _call, answer) => {
+          if (pool !== optionalPool) return;
+          answer.then(undefined, (err) => {
+            if (String(err).includes(QUEUE_FULL)) freeReaders();
+          });
+        },
+      );
+      const warm = await post('warm');
+      expect(warm.status, await warm.text()).toBe(200);
+      if (optionalPool === undefined) throw new Error(`the warm turn sent no ${optional}`);
+      await direct(optionalPool, 'readiness.ping', [], { mode: 'pinned-read', ...NO_REQUEST });
+      const held = heldPosts((job) => job.op === 'readiness.ping');
+      freeReaders = held.release;
+      armed = true;
+      try {
+        const res = await post('s-queue');
+        const text = await res.text();
+        expect(res.status, text).toBe(200);
+        expect(text).toContain(pin);
+      } finally {
+        held.release();
+        await Promise.allSettled(fillers);
+        fs.rmSync(elsewhere, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe('the HTTP prompt hook with a slow store-hash read', () => {

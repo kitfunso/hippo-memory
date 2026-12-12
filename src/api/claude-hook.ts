@@ -123,6 +123,7 @@ async function hookText(
     ...hookOptions(turn, session, now, prompt),
     sharedTaskState,
   });
+  const hookLastSent = earlyLastSent(ctx, turn, session);
   const rec = await recording.take();
   const stopRecall = new AbortController();
   const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
@@ -133,8 +134,6 @@ async function hookText(
   const recallPromise = recallsOn(ctx, turn, session)
     ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
     : undefined;
-  // Started after the pins and the recall ask for their reads, so this optional read never takes their slot.
-  const hookLastSent = earlyLastSent(ctx, turn, session);
   const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {

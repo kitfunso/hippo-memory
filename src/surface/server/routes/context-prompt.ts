@@ -160,8 +160,8 @@ function hookContexts({
     const bound = narrowedLimits(promptHook.limits, limits ?? {});
     const reader = readerAt(target.root, bound);
     const books = readOnly ? reader : promptHook.storesAt(target.root, bound).writer;
-    const reads = (budget: AbortSignal) =>
-      ledgerAt(target.root, narrowedLimits(bound, { signal: budget }));
+    const reads = (readLimits: RequestLimits) =>
+      ledgerAt(target.root, narrowedLimits(bound, readLimits));
     const ledger = {
       ledger: budgetedLedger(
         { books: books.ledger, reads, request: promptHook.limits },
