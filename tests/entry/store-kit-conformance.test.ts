@@ -7,6 +7,7 @@ import {
   OPTIONAL_GROUPS,
   runStoreConformance,
   type OptionalGroup,
+  type StoreGroups,
 } from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -17,6 +18,10 @@ runPackagedConformance();
 it('OPTIONAL_GROUPS lists each optional group once', () => {
   expectTypeOf<(typeof OPTIONAL_GROUPS)[number]>().toEqualTypeOf<OptionalGroup>();
   expect(new Set(OPTIONAL_GROUPS).size).toBe(OPTIONAL_GROUPS.length);
+});
+
+it('takes a consolidation group without mergeSearchIndex, as an adapter written before it was added', () => {
+  expectTypeOf<Omit<StoreGroups['consolidation'], 'mergeSearchIndex'>>().toMatchTypeOf<StoreGroups['consolidation']>();
 });
 
 const HELD_GROUP = 'store conformance: held writes';

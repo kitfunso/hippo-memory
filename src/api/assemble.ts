@@ -193,12 +193,12 @@ async function loadScopedKeys(
     ownScope: own,
     origins: opts.project ? projectNames(opts.project) : undefined,
   };
-  const scoped = await dag.sessionRawKeys({ ...query, limit: rowCap });
-  const atCap = rowCap > 0 && scoped.length === rowCap;
+  const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });
+  const truncated = rowCap > 0 && keys.length > rowCap;
+  const scoped = truncated ? keys.slice(1) : keys;
   // The scope rule runs in SQL, so a no-scope caller cannot infer private rows by comparing
   // totalRaw to items.length.
-  const totalRaw = atCap ? await dag.sessionRawCount(query) : scoped.length;
-  const truncated = totalRaw > scoped.length;
+  const totalRaw = truncated ? await dag.sessionRawCount(query) : scoped.length;
   return { scoped, totalRaw, truncated, query };
 }
 
