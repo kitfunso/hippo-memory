@@ -12,7 +12,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { hookHealth, promptHookServer } from '../_helpers/prompt-hook-server.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { jobPosted, jobStarted } from '../_helpers/store-call-holds.js';
-import { stalledLedgerRead, unstartedReadAtDeadline } from '../_helpers/hook-route-orders.js';
+import { heldCall, stalledLedgerRead, unstartedReadAtDeadline } from '../_helpers/hook-route-orders.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import {
   cleanups,
@@ -210,6 +210,8 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
     const { postPrompt, release, entered } = await promptRoute('hook-route-p3');
     const stderr = captureStderr();
     const client = new AbortController();
+    // The pins ask for their read first; held off the worker, it leaves the reader to the ledger read.
+    const releaseContinuity = heldCall('base.continuity');
     try {
       const ledgerEntered = entered('ledger.lastSent');
       const gone = postPrompt('s-route-p3', {}, client.signal);
@@ -224,6 +226,7 @@ describe('claudeHookTurn recall and shared task-state read on workers', () => {
         },
       );
     } finally {
+      releaseContinuity();
       release();
     }
     expect(

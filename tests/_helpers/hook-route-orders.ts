@@ -263,7 +263,7 @@ function postHeld(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, hea
 }
 
 /** Holds the first store call of `op` until released, so it cannot wait out the store's lock wait first. */
-function heldCall(op: string) {
+export function heldCall(op: string) {
   const pool: SqliteExecutor = Object.getPrototypeOf(createSqliteExecutor(newRoot('hook-orders-proto')));
   const realCall = pool.call;
   const onPool = <V>(value: V): value is V & SqliteExecutor =>

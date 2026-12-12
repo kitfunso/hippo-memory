@@ -133,7 +133,8 @@ async function hookText(
   const recallPromise = recallsOn(ctx, turn, session)
     ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
     : undefined;
-  const hookLastSent = earlyLastSent(ctx, turn, session, pinsPromise);
+  // Started after the pins and the recall ask for their reads, so this optional read never takes their slot.
+  const hookLastSent = earlyLastSent(ctx, turn, session);
   const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
@@ -195,15 +196,11 @@ function earlyLastSent(
   ctx: Context,
   turn: ClaudeHookTurn,
   session: ContextSession,
-  pinsAnswered: Promise<unknown>,
 ): EarlyRead<LastSent | null | undefined> | undefined {
   const id = session.payloadSessionId;
   const skips = turn.dedupe && ctx.config.pinnedInject.skipUnchanged !== false;
   if (turn.sessionTurns === undefined || id === undefined || !skips) return undefined;
-  // It waits for the pins, so this optional read never takes the reader slot they need.
-  return earlyRead(
-    pinsAnswered.then(() => ledgerLastSent(ctx.tenantId, id, 'hook', ledgerReachOf(ctx))),
-  );
+  return earlyRead(ledgerLastSent(ctx.tenantId, id, 'hook', ledgerReachOf(ctx)));
 }
 
 async function recallWithin(
