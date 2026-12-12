@@ -7,18 +7,21 @@ import path from 'node:path';
 function privateCacheDir() {
   if (process.getuid === undefined) return path.join(tmpdir(), 'node-compile-cache');
   const dir = path.join(tmpdir(), `hippo-compile-cache-${process.getuid()}`);
+  let made;
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
+    made = lstatSync(dir);
   } catch (err) {
-    if (err?.syscall !== 'mkdir') throw err;
+    if (err?.syscall === undefined && err?.code !== 'ERR_ACCESS_DENIED') throw err;
     return undefined;
   }
-  const made = lstatSync(dir);
   return made.isDirectory() && made.uid === process.getuid() && (made.mode & 0o077) === 0 ? dir : undefined;
 }
 
 const cacheDir =
-  getCompileCacheDir() === undefined && process.env.NODE_DISABLE_COMPILE_CACHE === undefined
+  getCompileCacheDir() === undefined &&
+  process.env.NODE_COMPILE_CACHE === undefined &&
+  process.env.NODE_DISABLE_COMPILE_CACHE === undefined
     ? privateCacheDir()
     : undefined;
 if (cacheDir !== undefined) enableCompileCache(cacheDir);

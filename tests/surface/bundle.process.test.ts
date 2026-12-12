@@ -219,12 +219,28 @@ describe('bin/hippo.js without a full build', () => {
 });
 
 describe('the compile cache bin/hippo.js turns on', () => {
-  it('uses NODE_COMPILE_CACHE and stays off under NODE_DISABLE_COMPILE_CACHE, as node does', () => {
+  it('uses NODE_COMPILE_CACHE, and stays off under NODE_DISABLE_COMPILE_CACHE or a NODE_COMPILE_CACHE node cannot use, as node does', () => {
     const { base } = makeStore('cache-env', { init: false });
     const chosen = join(base, 'chosen');
+    const file = join(base, 'not-a-folder');
+    writeFileSync(file, '');
     expect(compileCacheDir(homeEnv(base, { ...NO_CACHE_ENV, NODE_COMPILE_CACHE: chosen }))).toContain(chosen);
     expect(compileCacheDir(homeEnv(base, { ...NO_CACHE_ENV, NODE_DISABLE_COMPILE_CACHE: '1' }))).toBe('');
+    expect(compileCacheDir(homeEnv(base, { ...NO_CACHE_ENV, NODE_COMPILE_CACHE: file }))).toBe('');
   });
+
+  it.skipIf(process.platform === 'win32' || !process.allowedNodeEnvironmentFlags.has('--permission'))(
+    'starts with the cache off when node may not write the temp folder',
+    () => {
+      const { base } = makeStore('cache-permission', { init: false });
+      const run = runNode(
+        ['--permission', '--allow-fs-read=*', HIPPO_BIN, '--version'],
+        REPO,
+        homeEnv(base, NO_CACHE_ENV),
+      );
+      expect(run.status, run.stderr).toBe(0);
+    },
+  );
 
   it.skipIf(process.platform === 'win32')('keeps the cache in a folder no other account can open', () => {
     const { base } = makeStore('cache-private', { init: false });
