@@ -51,20 +51,16 @@ function ruleProjectNames(rule: MemoryEntry, dedup: CaptureDedup): readonly stri
   return origin && dedup.ruleProject?.includes(origin) ? dedup.ruleProject : [];
 }
 
-/** Supersedes the held copies of the stamped rule's text that the rule replaces. */
-function supersedeCopies(
-  db: DatabaseSyncLike,
+/** The ids of the held copies of the stamped rule's text that the rule replaces. */
+function copiesTheRuleReplaces(
   rows: readonly HeldText[],
   rule: MemoryEntry,
   project: readonly string[],
-  actor: string,
-): void {
+): string[] {
   const key = duplicateKey(identityText(rule));
-  for (const { id, ...row } of rows) {
-    if (id !== undefined && ruleReplaces(row, project) && heldTextKeys(row).includes(key)) {
-      supersedeInTx(db, { tenantId: rule.tenantId, id, newId: rule.id, actor });
-    }
-  }
+  return rows.flatMap(({ id, ...row }) =>
+    id !== undefined && ruleReplaces(row, project) && heldTextKeys(row).includes(key) ? [id] : [],
+  );
 }
 
 // SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
@@ -110,10 +106,9 @@ function rowsNamingSpan(
 function retireReversedRules(
   db: DatabaseSyncLike,
   rule: MemoryEntry,
-  dedup: CaptureDedup,
+  project: readonly string[],
   actor: string,
 ): void {
-  const project = rule.tags.includes(USER_RULE_TAG) ? ruleProjectNames(rule, dedup) : [];
   if (project.length === 0) return;
   for (const span of retiredSpans(rule.content)) {
     for (const row of rowsNamingSpan(db, rule.tenantId, project, span, rule.id)) {
@@ -142,7 +137,7 @@ function writeCapturedEntries(
     const rows = all.filter((row) => !isUserMessage(row));
     const held = storedTextKeys(rows);
     const heldMessages = storedTextKeys(all.filter(isUserMessage));
-    const result = entries.map((entry): CapturedOutcome => {
+    return entries.map((entry): CapturedOutcome => {
       const stamped = stampOriginProject(files, entry);
       // A stated rule replaces an unpinned or untagged-pin capture copy of its own project, which
       // would hide it from the hooks.
@@ -161,14 +156,15 @@ function writeCapturedEntries(
       const outcome = gatedWrite(db, files, stamped, { actor: opts.actor, worthCheck });
       if (outcome === 'skipped:rejected') return 'rejected';
       if (outcome !== 'written') return 'skipped';
-      if (project) supersedeCopies(db, rows, stamped, project, actor);
+      if (project) {
+        for (const id of copiesTheRuleReplaces(rows, stamped, project)) {
+          supersedeInTx(db, { tenantId: stamped.tenantId, id, newId: stamped.id, actor });
+        }
+        retireReversedRules(db, stamped, project, actor);
+      }
       written.push(stamped);
       return 'captured';
     });
-    // After the whole batch: model-picked rules are written after the pattern rules, so a reversal
-    // must also retire an old rule that a later entry wrote.
-    for (const rule of written) retireReversedRules(db, rule, opts.dedup, actor);
-    return result;
   });
   // A message gets no markdown mirror: the transcript is its source, and a mirror is a file a team
   // may commit.

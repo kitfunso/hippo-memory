@@ -13,6 +13,8 @@ export interface ExtractedItem {
   tags: string[];
   /** A person said it, not the agent: capture pins a rule that carries this. */
   fromUser?: boolean;
+  /** How many of the person's turns came after the one that said it; 0 is the last. */
+  turnsFromEnd?: number;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
@@ -574,7 +576,7 @@ export function extractFromTexts(
 ): ExtractedItem[] {
   const items = texts.flatMap((text, i) =>
     extractSourced(text, boldPairs, i >= firstFollowUp && i < userTexts, i < userTexts).map(
-      ({ item }) => (i < userTexts ? { ...item, fromUser: true } : item),
+      ({ item }) => (i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item),
     ),
   );
   return oncePerText(items, (item) => assessAutomaticMemory(item.content).accepted);

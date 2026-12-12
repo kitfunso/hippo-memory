@@ -189,4 +189,11 @@ describe('a rule that says `X` is no longer', () => {
     });
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
   });
+
+  it('keeps the later of two reversals in the same session', async () => {
+    const toPnpm = 'Run the tests with `pnpm test`; `npm test` is no longer the test command';
+    const toNpm = 'Run the tests with `npm test`; `pnpm test` is no longer the test command';
+    await captureIn('proj-a', [...teach(toPnpm), done, user(`No: ${toNpm}, because ${REASON}. Please fix it.`)]);
+    expect(liveRules('proj-a')).toEqual([stored(toNpm)]);
+  });
 });
