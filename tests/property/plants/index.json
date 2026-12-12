@@ -1340,7 +1340,9 @@
       "src/surface/cli/hook-runtime.ts",
       "src/surface/capture/session-worker.ts",
       "src/surface/capture/command.ts",
-      "src/db/backup.ts"
+      "src/db/backup.ts",
+      "src/surface/capture/compact.ts",
+      "src/surface/cli/sleep.ts"
     ],
     "owner": "tests/store/private-store-folders.test.ts",
     "assertion": "makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode",

@@ -1,6 +1,7 @@
-import nodeFs, { type Mode } from 'node:fs';
+import nodeFs, { type Mode, readdirSync, readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withBackup } from '../../src/db/backup.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
@@ -51,6 +52,50 @@ const WRITERS = {
   },
 } satisfies Record<string, (root: string) => void | Promise<void>>;
 
+const SRC = fileURLToPath(new URL('../../src', import.meta.url));
+
+const NOT_A_STORE_FOLDER = {
+  'host/atomic-write.ts': 'the parent of any file a caller names',
+  'host/key-gitignore.ts': 'the store root, which its callers have made',
+  'surface/cli/eval.ts': 'a path the user names for the corpus or the baseline',
+  'surface/hooks-install/codex-wrapper.ts': 'the folder of an agent config, outside the store',
+  'surface/hooks-install/hermes.ts': 'the plugin folder of the hermes agent, outside the store',
+  'surface/hooks-install/json-hooks.ts': 'the folder of an agent settings file, outside the store',
+} satisfies Record<string, string>;
+
+function mkdirOptionsAt(text: string, from: number): string {
+  let depth = 1;
+  let last = from;
+  let options = '';
+  for (let at = from; at < text.length && depth > 0; at++) {
+    const char = text[at];
+    if (char === '(') depth++;
+    else if (char === ')') depth--;
+    else if (char === ',' && depth === 1) {
+      options = '';
+      last = at + 1;
+    }
+    if (depth === 0) options = text.slice(last, at).trim();
+  }
+  return options;
+}
+
+function mkdirSitesWithoutPrivateMode(): string[] {
+  const sites: string[] = [];
+  for (const file of readdirSync(SRC, { recursive: true, encoding: 'utf8' })) {
+    const name = file.replaceAll(sep, '/');
+    if (!name.endsWith('.ts') || name in NOT_A_STORE_FOLDER) continue;
+    const text = readFileSync(join(SRC, file), 'utf8');
+    for (const call of text.matchAll(/\.mkdirSync\(/g)) {
+      const at = call.index + call[0].length;
+      if (mkdirOptionsAt(text, at) !== 'PRIVATE_DIR') {
+        sites.push(`${name.split('/').pop()}:${text.slice(0, at).split('\n').length}`);
+      }
+    }
+  }
+  return sites;
+}
+
 describe('store folders a writer makes before the first open', () => {
   it('makes the store folder owner-only from any writer that runs before the first open, so no open warns about its mode', async () => {
     vi.stubEnv('HIPPO_LOG', 'warn');
@@ -83,7 +128,8 @@ describe('store folders a writer makes before the first open', () => {
         failures.push(`${name}: ${wide.length} mode warnings, ${loose.length} wide folders`);
       }
     }
-    expect(failures.length === 0 ? '0 mode warnings, 0 wide folders' : failures.join('; ')).toBe(
+    const failed = [...mkdirSitesWithoutPrivateMode(), ...failures.map((failure) => failure.split(':')[0])].join(' ');
+    expect(failed === '' ? '0 mode warnings, 0 wide folders' : 'wide folders', failed).toBe(
       '0 mode warnings, 0 wide folders',
     );
   });

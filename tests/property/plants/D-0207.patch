@@ -37,8 +37,21 @@ index 7771716f2..b627b33ec 100644
      fs.appendFileSync(
        logFile,
        `[hippo] ${new Date().toISOString()} capturing session...\n`,
+diff --git a/src/surface/capture/compact.ts b/src/surface/capture/compact.ts
+index 98d53c2cf..1c8dc4183 100644
+--- a/src/surface/capture/compact.ts
++++ b/src/surface/capture/compact.ts
+@@ -41,7 +41,7 @@ const PRE_COMPACT_LOG_MAX_BYTES = 256 * 1024;
+ 
+ function appendPreCompactLog(logFile: string, message: string, fields?: LogFields): void {
+   try {
+-    fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
++    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+     // One handle, so the cap acts on the file it measured; two hooks writing in the same instant
+     // can overwrite one diagnostic line, which this log accepts.
+     const fd = fs.openSync(logFile, fs.constants.O_RDWR | fs.constants.O_CREAT);
 diff --git a/src/surface/capture/session-worker.ts b/src/surface/capture/session-worker.ts
-index 40d1f96bd..6cbfb6955 100644
+index 40d1f96bd..4abbe1cbf 100644
 --- a/src/surface/capture/session-worker.ts
 +++ b/src/surface/capture/session-worker.ts
 @@ -59,7 +59,7 @@ function warnUnusableLockOnce<E>(lock: string, cause: E): void {
@@ -50,6 +63,15 @@ index 40d1f96bd..6cbfb6955 100644
    } catch (err) {
      logger.warn(
        `session worker: cannot create ${path.dirname(files.queued)}, ` +
+@@ -243,7 +243,7 @@ export function saveTurnPosition(
+     updatedAt: new Date().toISOString(),
+   };
+   try {
+-    fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
++    fs.mkdirSync(path.dirname(file), { recursive: true });
+     writeFileAtomic(file, JSON.stringify(cursor), {
+       durable: false,
+       inPlace: false,
 diff --git a/src/surface/cli/dashboard-banner.ts b/src/surface/cli/dashboard-banner.ts
 index 0ba09fddb..ac538032d 100644
 --- a/src/surface/cli/dashboard-banner.ts
@@ -76,3 +98,16 @@ index 3453e1810..6c36c506a 100644
      // sanitizeLogMessage: `message` interpolates the payload-controlled session_id, the same
      // log-forgery guard appendPreCompactLog applies.
      const write = opts.startFresh ? fs.writeFileSync : fs.appendFileSync;
+diff --git a/src/surface/cli/sleep.ts b/src/surface/cli/sleep.ts
+index 92bf71486..5e0d31c91 100644
+--- a/src/surface/cli/sleep.ts
++++ b/src/surface/cli/sleep.ts
+@@ -49,7 +49,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
+   let restoreStdout: (() => void) | null = null;
+   if (logFile) {
+     try {
+-      fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
++      fs.mkdirSync(path.dirname(logFile), { recursive: true });
+       fs.writeFileSync(
+         logFile,
+         `[hippo] ${new Date().toISOString()} consolidating memory...\n`,
