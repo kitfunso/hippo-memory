@@ -413,6 +413,7 @@ jobs:
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
 
+  # The Windows lane runs in two parts split by tests/timings.json; as one job it ended after every Linux job.
   windows-pr:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
@@ -426,7 +427,26 @@ jobs:
       - run: npm ci
       - run: npm run build:dist
       - name: Windows owner tests
-        run: node scripts/ci/windows-tests.mjs
+        run: node scripts/ci/windows-tests.mjs 1/2
+        env:
+          HIPPO_REQUIRE_SYMLINKS: '1'
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+  windows-pr-2:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:dist
+      - name: Windows owner tests
+        run: node scripts/ci/windows-tests.mjs 2/2
         env:
           HIPPO_REQUIRE_SYMLINKS: '1'
           TEMP: ${{ runner.temp }}
@@ -499,7 +519,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [checks, dist-checks, smoke-pack, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, ui, python, hermes-provider]
+    needs: [checks, dist-checks, smoke-pack, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, windows-pr-2, ui, python, hermes-provider]
     strategy:
       matrix:
         event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}
@@ -524,6 +544,8 @@ jobs:
         with:
           ref: ${{ steps.gate.outputs.ref }}
           persist-credentials: false
+          # The gate reads only scripts/, so the rest of the tree is not fetched.
+          sparse-checkout: scripts
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'

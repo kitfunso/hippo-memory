@@ -18,6 +18,7 @@
     "port-only",
     "micro-eval",
     "windows-pr",
+    "windows-pr-2",
     "ui",
     "python",
     "hermes-provider (ubuntu-latest, 3.11)",

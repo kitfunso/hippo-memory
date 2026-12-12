@@ -16,6 +16,7 @@ export const JOBS = [
   'node-floor',
   'suite',
   'windows-pr',
+  'windows-pr-2',
   'ui',
   'python',
   'hermes-provider',
