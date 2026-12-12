@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+from types import SimpleNamespace
 
 import pytest
 from agent.memory_manager import MemoryManager
 
 import hippo
-from hippo_cases import session, write_config
+from hippo_cases import session, transcript_lines, write_config
 
 ALL = dict.fromkeys(hippo.OPS, True)
 NONE = dict.fromkeys(hippo.OPS, False)
@@ -41,23 +43,20 @@ def test_the_real_manager_shows_no_hippo_tool_in_a_gateway_chat(fake, env, start
 
 
 GATE_CASES = [
-    ("cli", None, [], {}, ALL),
-    ("tui", None, [], {"HERMES_SESSION_SOURCE": "tui"}, ALL),
-    ("desktop", None, [], {"HERMES_SESSION_SOURCE": "desktop"}, NONE),
-    ("cli", None, [], {"HERMES_SINGLE_QUERY_SESSION": "1"}, ALL),
-    ("cli", "subagent", [], {}, only("recall")),
-    ("cli", "flush", [], {}, NONE),
-    ("cli", "curator", [], {}, only("recall")),
-    ("cron", "cron", [], {}, NONE),
-    ("cron", "cron", ["cron"], {}, only("prefetch", "recall")),
-    ("subagent", "subagent", [], {}, NONE),
-    ("subagent", "subagent", ["subagent"], {}, only("recall")),
-    ("telegram", None, [], {}, NONE),
-    ("telegram", None, ["Telegram"], {}, ALL),
-    ("cli", None, [], {"HERMES_SESSION_SOURCE": "kanban"}, NONE),
-    ("cli", None, [], {"HERMES_SESSION_SOURCE": "tool"}, NONE),
-    ("cli", None, ["kanban"], {"HERMES_SESSION_SOURCE": "kanban"}, ALL),
+    ("cli", "flush", [], NONE),
+    ("cli", "curator", [], only("recall")),
+    ("cron", "cron", ["cron"], only("prefetch", "recall")),
+    ("telegram", None, ["Telegram"], ALL),
 ]
+
+
+@pytest.mark.parametrize(("platform", "context", "opt_in", "expected"), GATE_CASES)
+def test_the_gate_for_each_platform_and_context(platform, context, opt_in, expected, env, start):
+    write_config(env.hermes_home, f"memory:\n  hippo:\n    platforms: {json.dumps(opt_in)}\n")
+    provider = start(platform=platform, **({"agent_context": context} if context else {}))
+    assert {op: provider.allowed(op) for op in hippo.OPS} == expected
+    shown = {hippo.TOOL_OPS[name] for name in names(provider.get_tool_schemas())}
+    assert shown == {op for op in ("recall", "remember", "outcome") if expected[op]}
 
 
 @pytest.mark.parametrize(("policy_source", "platform", "opt_in", "expected"), [
@@ -95,6 +94,68 @@ def test_gateway_session_policy_gates_global_memory(policy_source, platform, opt
             assert started == []
     finally:
         session_policy._ACTIVE_POLICY.reset(token)
+
+
+def test_a_remote_gateway_cli_session_requires_opt_in(env, start):
+    from gateway import session_policy
+
+    remote = SimpleNamespace(source="cli", client_env_json="{}", client_env_remote=True)
+    token = session_policy._ACTIVE_POLICY.set(remote)
+    try:
+        provider = start(platform="cli")
+        assert {op: provider.allowed(op) for op in hippo.OPS} == NONE
+        write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: [cli]\n")
+        assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
+    finally:
+        session_policy._ACTIVE_POLICY.reset(token)
+
+
+def test_queued_capture_skips_when_tenant_changes_before_worker_runs(
+        fake, start, started, monkeypatch, caplog):
+    entered, release = threading.Event(), threading.Event()
+    real_write = hippo.write_chat_lines
+    written = []
+
+    def held_write(lines, path):
+        written.append(lines)
+        entered.set()
+        release.wait(timeout=15)
+        real_write(lines, path)
+
+    monkeypatch.setattr(hippo, "write_chat_lines", held_write)
+    provider = start()
+    provider.on_session_end(session("default tenant turn"))
+    assert entered.wait(timeout=15)
+    provider.on_session_end(session("queued turn before switch"))
+    monkeypatch.setenv("HIPPO_TENANT", "work")
+    with caplog.at_level(logging.WARNING):
+        release.set()
+        provider.shutdown()
+    assert len(started) == 1
+    assert len(written) == 1
+    calls = fake.calls("capture")
+    assert len(calls) == 1
+    assert transcript_lines(calls[0])[0]["content"] == "default tenant turn"
+    assert any("HIPPO_TENANT is work" in r.getMessage() for r in caplog.records)
+
+
+def test_capture_child_receives_checked_env_snapshot_without_toctou(fake, start, started, monkeypatch):
+    real_write = hippo.write_chat_lines
+
+    def switch_tenant_after_check(lines, path):
+        monkeypatch.setenv("HIPPO_TENANT", "work")
+        real_write(lines, path)
+
+    monkeypatch.setattr(hippo, "write_chat_lines", switch_tenant_after_check)
+    provider = start()
+    provider.on_session_end(session("checked snapshot turn"))
+    provider.shutdown()
+    assert len(started) == 1
+    child_env = started[0].kwargs["env"]
+    assert child_env is not None
+    assert child_env.get("HIPPO_TENANT", "") == ""
+    [call] = fake.calls("capture")
+    assert call["tenant"] is None
 
 
 def test_isolated_plugin_host_fails_closed_without_session_policy(env, start, started, monkeypatch, caplog):

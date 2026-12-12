@@ -7,7 +7,9 @@ import type { SqliteExecutor } from '../../src/store/sqlite/runtime/executor.js'
 import { createSqliteExecutor } from './env-global-workers.js';
 import type { MakeRootOptions } from './make-root.js';
 import { hookHealth, isRecallArgs, promptHookServer } from './prompt-hook-server.js';
+import { heldPosts } from './store-call-holds.js';
 import { jobStarts, newRoot } from './store-worker-server.js';
+import { waitFor } from './wait-for.js';
 
 const REQUEST_DEADLINE_MS = 10_000;
 const RECALL_BUDGET_MS = 20_000;
@@ -53,7 +55,7 @@ function isGate(event: Event): event is Gate {
   return GATES.some((gate) => gate === event);
 }
 
-function heldTimers() {
+function heldTimers(ranges = [LEDGER_BUDGET_TIMERS, DEADLINE_TIMERS]) {
   const realSetTimeout = globalThis.setTimeout;
   const realClearTimeout = globalThis.clearTimeout;
   const cleared = new Set<unknown>();
@@ -64,7 +66,7 @@ function heldTimers() {
   });
   const setSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay = 0) => {
     const inRange = (range: { from: number; to: number }) => delay >= range.from && delay <= range.to;
-    if (!inRange(LEDGER_BUDGET_TIMERS) && !inRange(DEADLINE_TIMERS)) return realSetTimeout(callback, delay);
+    if (!ranges.some(inRange)) return realSetTimeout(callback, delay);
     const handle = realSetTimeout(() => undefined, NEVER_MS);
     held.push({ delay, handle, run: () => callback() });
     return handle;
@@ -279,6 +281,7 @@ function heldCall(op: string) {
     });
   });
   return () => {
+    if (released) return;
     released = true;
     callSpy.mockRestore();
     resume?.();
@@ -309,4 +312,25 @@ export function stalledLedgerRead(
       await held.restore();
     },
   };
+}
+
+export async function unstartedReadAtDeadline(route: Pick<PromptRoute, 'postPrompt'>, sessionId: string, op: string) {
+  vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', String(REQUEST_DEADLINE_MS));
+  const unstarted = heldPosts((job) => job.op === op);
+  const clock = clockOf();
+  const timers = heldTimers([DEADLINE_TIMERS]);
+  try {
+    const answered = route.postPrompt(sessionId, { 'x-claude-hippo-dedupe': 'off' });
+    await waitFor(() => unstarted.held.length > 0, { what: `the post of ${op} held` });
+    clock.passDeadline();
+    timers.fire(DEADLINE_TIMERS);
+    const res = await answered;
+    const held = unstarted.held.map(({ job }) => job.op);
+    return { status: res.status, requestId: res.headers.get('x-request-id'), body: await res.json(), held };
+  } finally {
+    vi.stubEnv('HIPPO_REQUEST_DEADLINE_MS', '0');
+    timers.restore();
+    clock.restore();
+    unstarted.release();
+  }
 }

@@ -1,13 +1,23 @@
 // The conformance suite hippo-memory/store-kit ships passes on hippo.db's store and on the smallest store.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ConnectorEvent } from '../../src/base/ports/store.js';
 import type { HippoStore } from '../../src/base/ports/store-index.js';
-import { DeliveryHeldError, runStoreConformance } from '../../src/entry/store-kit.js';
+import {
+  DeliveryHeldError,
+  OPTIONAL_GROUPS,
+  runStoreConformance,
+  type OptionalGroup,
+} from '../../src/entry/store-kit.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runPackagedConformance } from '../_helpers/store-conformance.js';
 
 runPackagedConformance();
+
+it('OPTIONAL_GROUPS lists each optional group once', () => {
+  expectTypeOf<(typeof OPTIONAL_GROUPS)[number]>().toEqualTypeOf<OptionalGroup>();
+  expect(new Set(OPTIONAL_GROUPS).size).toBe(OPTIONAL_GROUPS.length);
+});
 
 const HELD_GROUP = 'store conformance: held writes';
 const WRITE_CHECK = 'takes the hold in the write, and a held key stops each write with DeliveryHeldError';

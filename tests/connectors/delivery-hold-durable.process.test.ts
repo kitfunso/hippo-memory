@@ -9,6 +9,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 const TTL = 1000;
+const CHILD_MS = 10_000;
 const DIST = join(import.meta.dirname, '..', '..', 'dist');
 const STORE_URL = pathToFileURL(join(DIST, 'store', 'sqlite', 'store.js')).href;
 const HOMES_URL = pathToFileURL(join(DIST, 'host', 'agent-homes.js')).href;
@@ -33,7 +34,9 @@ function serverLifetime(root: string, steps: readonly Step[]): Answer[] {
     }
     process.stdout.write(JSON.stringify(seen));
   `;
-  return JSON.parse(execFileSync(process.execPath, ['--input-type=module'], { input: script, encoding: 'utf8' }));
+  return JSON.parse(
+    execFileSync(process.execPath, ['--input-type=module'], { input: script, encoding: 'utf8', timeout: CHILD_MS }),
+  );
 }
 
 function holdRows(root: string): number {
@@ -83,5 +86,18 @@ describe('claimDelivery', () => {
         removeDir(root);
       }
     });
+  });
+
+  it('sweeps the holds that ran out, so the rows stay as many as the holds still live', () => {
+    const root = makeRoot('delivery-hold');
+    try {
+      const steps = ['a', 'b', 'c'].map((key, i): Step => ({ key, claim: true, nowMs: i < 2 ? 0 : TTL }));
+      expect({ answers: serverLifetime(root, steps), held: holdRows(root) }).toEqual({
+        answers: [true, true, true],
+        held: 1,
+      });
+    } finally {
+      removeDir(root);
+    }
   });
 });
