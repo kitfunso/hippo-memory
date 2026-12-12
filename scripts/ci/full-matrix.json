@@ -1,6 +1,7 @@
 {
   "release-rehearsal.yml": [
     "ci / checks",
+    "ci / perf",
     "ci / test (1)",
     "ci / test (2)",
     "ci / test (3)",

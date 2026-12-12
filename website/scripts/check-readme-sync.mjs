@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mdText, parseComparison, parseFaq, parseWorksWith } from '../src/content/readme-parse.mjs';
+import { mdText, parseComparison, parseFaq, parseWorksWith, withoutComments } from '../src/content/readme-parse.mjs';
 import { withPublicTests } from './readme-public-tests.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,7 +21,7 @@ try {
   const { systems, rows } = parseComparison(readmeLf);
   const faq = parseFaq(readmeLf);
   const hosts = parseWorksWith(readmeLf);
-  const home0 = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
+  const home0 = withoutComments(await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8'));
   for (const { name, icon } of hosts) {
     if (!home0.includes(`<symbol id="${icon}"`)) missing.push(`works with: ${name} maps to ${icon}, which the index.astro sprite does not define`);
   }
@@ -59,7 +59,6 @@ for (const field of ['notice', 'availability']) {
 const home = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
 const quickstart = await readFile(join(root, 'src', 'pages', 'quickstart.astro'), 'utf8');
 const teams = await readFile(join(root, 'src', 'pages', 'teams.astro'), 'utf8');
-const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/[^\n]*/g, '');
 if (!withoutComments(quickstart).includes('{getStarted.notice}')) missing.push('notice: quickstart.astro no longer renders the setup limit');
 if (!withoutComments(teams).includes('{enterprise.availability}')) missing.push('availability: teams.astro no longer renders the edition status');
 
