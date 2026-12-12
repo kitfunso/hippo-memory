@@ -134,6 +134,7 @@ export interface DeliveryRecorderInit {
   fault?: DeliveryFault;
   /** The instant the event is stamped with. */
   now: Date;
+  startedMs?: number;
 }
 
 export type DeliveryFault = 'observe' | 'build' | 'flush';
@@ -141,7 +142,7 @@ export type DeliveryFault = 'observe' | 'build' | 'flush';
 /** A recorder for one call; every observer method is guarded, and a throw marks it broken
  * instead of escaping. */
 export function createDeliveryRecorder(init: DeliveryRecorderInit): DeliveryRecorder {
-  const startedMs = clock();
+  const startedMs = init.startedMs ?? clock();
   const ts = init.now.toISOString();
   const fault = init.fault ?? null;
   const payload = readPayload(init);
