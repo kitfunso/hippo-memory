@@ -14,6 +14,7 @@ const normalize = (s) => s.replace(/\\/g, '').replace(/\s+/g, ' ').trim();
 const readme = await readFile(join(root, '..', 'README.md'), 'utf8');
 const site = await readFile(join(root, 'src', 'content', 'site.ts'), 'utf8');
 const missing = [];
+const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/[^\n]*/g, '');
 
 let parsed = '';
 try {
@@ -21,7 +22,7 @@ try {
   const { systems, rows } = parseComparison(readmeLf);
   const faq = parseFaq(readmeLf);
   const hosts = parseWorksWith(readmeLf);
-  const home0 = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
+  const home0 = withoutComments(await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8'));
   for (const { name, icon } of hosts) {
     if (!home0.includes(`<symbol id="${icon}"`)) missing.push(`works with: ${name} maps to ${icon}, which the index.astro sprite does not define`);
   }
@@ -59,7 +60,6 @@ for (const field of ['notice', 'availability']) {
 const home = await readFile(join(root, 'src', 'pages', 'index.astro'), 'utf8');
 const quickstart = await readFile(join(root, 'src', 'pages', 'quickstart.astro'), 'utf8');
 const teams = await readFile(join(root, 'src', 'pages', 'teams.astro'), 'utf8');
-const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/[^\n]*/g, '');
 if (!withoutComments(quickstart).includes('{getStarted.notice}')) missing.push('notice: quickstart.astro no longer renders the setup limit');
 if (!withoutComments(teams).includes('{enterprise.availability}')) missing.push('availability: teams.astro no longer renders the edition status');
 

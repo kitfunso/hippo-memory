@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import Popen
@@ -171,28 +172,33 @@ def run_hippo(verb: str, args: list[str], text: Optional[str] = None, stdin: Opt
         return None
     if text is not None:
         argv += ["--", text]
-    try:
-        proc = Popen(
-            argv, cwd=str(Path.home()), env=_child_env(env),
-            stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
-    except OSError as exc:
-        logger.warning("hippo %s failed: %s", verb, exc)
-        return None
-    on_start(proc)
-    try:
-        out, err = proc.communicate(stdin, timeout=TIMEOUTS[verb])
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        logger.warning("hippo %s timed out after %d s", verb, TIMEOUTS[verb])
+    with ExitStack() as files:
         try:
-            proc.communicate(timeout=KILL_GRACE_S)
+            out_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
+            err_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
+            proc = Popen(
+                argv, cwd=str(Path.home()), env=_child_env(env),
+                stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+                stdout=out_file, stderr=err_file, encoding="utf-8", errors="replace",
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+        except OSError as exc:
+            logger.warning("hippo %s failed: %s", verb, exc)
+            return None
+        on_start(proc)
+        try:
+            proc.communicate(stdin, timeout=TIMEOUTS[verb])
         except subprocess.TimeoutExpired:
-            logger.warning("hippo %s output was still open %g s after the kill; Hermes stops waiting for it",
-                           verb, KILL_GRACE_S)
-        return None
-    return Result(proc.returncode, out, err)
+            proc.kill()
+            logger.warning("hippo %s timed out after %d s", verb, TIMEOUTS[verb])
+            try:
+                proc.wait(timeout=KILL_GRACE_S)
+            except subprocess.TimeoutExpired:
+                logger.warning("hippo %s was still running %g s after the kill; Hermes stops waiting for it",
+                               verb, KILL_GRACE_S)
+            return None
+        out_file.seek(0)
+        err_file.seek(0)
+        return Result(proc.returncode, out_file.read(), err_file.read())
 
 
 def _ok(verb: str, res: Optional[Result]) -> Optional[str]:

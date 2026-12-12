@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 
 import pytest
@@ -33,16 +34,21 @@ setTimeout(() => {}, 30000);
 """
 
 
-def test_a_timed_out_call_returns_while_a_grandchild_holds_its_output(tmp_path, monkeypatch):
+def test_a_timed_out_call_returns_while_a_grandchild_holds_its_output(tmp_path, monkeypatch, started):
     script, pid_file = tmp_path / "holder.js", tmp_path / "holder.pid"
     script.write_text(HOLDER_JS, encoding="utf-8")
     monkeypatch.setenv("HIPPO_BIN", str(script))
     monkeypatch.setenv("HOLDER_PID", str(pid_file))
     monkeypatch.setitem(hippo.TIMEOUTS, "recall", 3)
+    threads = set(threading.enumerate())
     began = time.monotonic()
     assert hippo.run_hippo("recall", [], text="x") is None
     assert time.monotonic() - began < 3 + hippo.KILL_GRACE_S + 5
     assert pid_file.exists()
+    [entry] = started
+    assert entry.proc.returncode is not None
+    assert all(pipe is None or pipe.closed for pipe in (entry.proc.stdout, entry.proc.stderr))
+    assert set(threading.enumerate()) <= threads
 
 
 @pytest.mark.parametrize("name", ["hippo.cmd.", "hippo.cmd. .", "HIPPO.CMD", "hippo.bat", "hippo.com",

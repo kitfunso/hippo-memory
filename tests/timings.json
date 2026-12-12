@@ -173,6 +173,7 @@
   "tests/scripts/lint-ratchet-swallowed-error.process.test.ts": 1248,
   "tests/scripts/no-swallowed-error-rule.test.ts": 362,
   "tests/scripts/pack-install.process.test.ts": 1764,
+  "tests/scripts/readme-works-with.test.ts": 4,
   "tests/scripts/windows-owners.test.ts": 522,
   "tests/search/cjk-text-recall.test.ts": 1973,
   "tests/search/search-graph-stream-rrf.test.ts": 666,
