@@ -124,27 +124,22 @@ async function readPlaces(
 function tenantConflicts(
   rows: readonly ConflictRow[],
 ): Array<readonly [number, number, DetectedConflict]> {
+  // A row that is never one side of a conflict stays out of the pair search, the cost of a sleep.
+  const able = rows.filter(
+    (r) => !r.superseded && !r.restated && (r.profile.pos | r.profile.neg) !== 0,
+  );
   const partnersOf = overlapPartners(
-    rows.map((r) => r.profile.distinct),
+    able.map((r) => r.profile.distinct),
     jaccardMinShared(CONFLICT_OVERLAP_THRESHOLD, CONFLICT_MIN_RARE_SHARED),
   );
   const found: Array<readonly [number, number, DetectedConflict]> = [];
-  for (const [i, a] of rows.entries()) {
+  for (const [i, a] of able.entries()) {
     for (const j of partnersOf(i)) {
-      const b = rows[j];
+      const b = able[j];
       // Traces are variants of each other, not contradictions: two strategies for the same task can
       // both be valid, and conflict detection is for stated-rule disagreement, not strategy
       // diversity.
-      if (
-        (a.trace && b.trace) ||
-        a.superseded ||
-        b.superseded ||
-        !recalledTogether(a, b) ||
-        a.restated ||
-        b.restated
-      ) {
-        continue;
-      }
+      if ((a.trace && b.trace) || !recalledTogether(a, b)) continue;
       const reasonAndScore = describeConflict(a.profile, b.profile);
       if (!reasonAndScore) continue;
       found.push([a.place, b.place, { memoryAId: a.id, memoryBId: b.id, ...reasonAndScore }]);
@@ -169,9 +164,10 @@ type ConflictPolarity = 'positive' | 'negative' | 'neutral';
 
 interface ConflictProfile {
   readonly distinct: Set<string>;
-  readonly polarity: ConflictPolarity;
-  /** Lowercased opening window padded with spaces, as classifyConflictType matches it. */
-  readonly window: string;
+  /** Bit k: the opening says kind k's first half (CONFLICT_KINDS, then POLARITY_BIT). */
+  readonly pos: number;
+  /** Bit k: the opening says kind k's second half. */
+  readonly neg: number;
 }
 
 function conflictProfile(text: string): ConflictProfile {
@@ -179,10 +175,12 @@ function conflictProfile(text: string): ConflictProfile {
   // Polarity is measured only in the first POLARITY_WINDOW_WORDS, so a stray negation deep in a
   // prose memory doesn't flip the intent. Pad with spaces so space-delimited patterns match words
   // at the start/end.
+  const window = ' ' + opening.toLowerCase() + ' ';
+  const polarity = inferConflictPolarity(opening);
   return {
     distinct: distinctiveTokens(text),
-    polarity: inferConflictPolarity(opening),
-    window: ' ' + opening.toLowerCase() + ' ',
+    pos: sideBits(window, 'pos') | (polarity === 'positive' ? POLARITY_BIT : 0),
+    neg: sideBits(window, 'neg') | (polarity === 'negative' ? POLARITY_BIT : 0),
   };
 }
 
@@ -190,9 +188,9 @@ function describeConflict(
   a: ConflictProfile,
   b: ConflictProfile,
 ): { reason: string; score: number } | null {
-  // Jaccard on stopword-stripped tokens. Defer the threshold check until we know whether an
-  // explicit polarity pair is present (lower bar for those).
-  const overlapScore = jaccardSets(a.distinct, b.distinct);
+  // The cheap opposite-words test runs first; the overlap tests read every token.
+  const conflictType = classifyConflictType(a, b);
+  if (!conflictType) return null;
 
   // Require at least N shared distinctive tokens so two short memories sharing only "the project
   // name" don't register.
@@ -200,9 +198,8 @@ function describeConflict(
   for (const t of a.distinct) if (b.distinct.has(t)) shared++;
   if (shared < CONFLICT_MIN_RARE_SHARED) return null;
 
-  const conflictType = classifyConflictType(a.window, b.window, a.polarity, b.polarity);
-  if (!conflictType) return null;
-
+  // Jaccard on stopword-stripped tokens.
+  const overlapScore = jaccardSets(a.distinct, b.distinct);
   if (overlapScore < CONFLICT_OVERLAP_THRESHOLD) return null;
 
   return {
@@ -219,41 +216,42 @@ function openingWindow(text: string): string {
   return text.split(/\s+/).slice(0, POLARITY_WINDOW_WORDS).join(' ');
 }
 
-// Takes opening windows only, so " on " and " off " as prepositions deep in long prose don't read
-// as enabled/disabled.
-function classifyConflictType(
-  a: string,
-  b: string,
-  aPolarity: ConflictPolarity,
-  bPolarity: ConflictPolarity,
-): string | null {
-  // Whole-word boundaries so " on " alone doesn't match "on/off"; pair only `enabled` <->
-  // `disabled` and explicit on/off in imperative context.
-  const enabledDisabled =
-    (containsAny(a, [' enabled ', ' enable ']) && containsAny(b, [' disabled ', ' disable '])) ||
-    (containsAny(b, [' enabled ', ' enable ']) && containsAny(a, [' disabled ', ' disable ']));
-  if (enabledDisabled) return 'enabled/disabled mismatch on overlapping statement';
+// Matched on opening windows only, so " on " and " off " as prepositions deep in long prose don't
+// read as enabled/disabled. Whole-word boundaries so " on " alone doesn't match "on/off".
+const CONFLICT_KINDS = [
+  {
+    reason: 'enabled/disabled mismatch on overlapping statement',
+    pos: [' enabled ', ' enable '],
+    neg: [' disabled ', ' disable '],
+  },
+  {
+    reason: 'true/false mismatch on overlapping statement',
+    pos: [' true ', ' true.', ' true,', ' yes '],
+    neg: [' false ', ' false.', ' false,', ' no '],
+  },
+  {
+    reason: 'always/never mismatch on overlapping statement',
+    pos: [' always ', ' must '],
+    neg: [' never ', ' must not '],
+  },
+] as const;
+const POLARITY_BIT = 1 << CONFLICT_KINDS.length;
 
-  const trueFalse =
-    (containsAny(a, [' true ', ' true.', ' true,', ' yes ']) &&
-      containsAny(b, [' false ', ' false.', ' false,', ' no '])) ||
-    (containsAny(b, [' true ', ' true.', ' true,', ' yes ']) &&
-      containsAny(a, [' false ', ' false.', ' false,', ' no ']));
-  if (trueFalse) return 'true/false mismatch on overlapping statement';
+function sideBits(window: string, half: 'pos' | 'neg'): number {
+  let bits = 0;
+  CONFLICT_KINDS.forEach((kind, k) => {
+    if (containsAny(window, kind[half])) bits |= 1 << k;
+  });
+  return bits;
+}
 
-  const alwaysNever =
-    (containsAny(a, [' always ', ' must ']) && containsAny(b, [' never ', ' must not '])) ||
-    (containsAny(b, [' always ', ' must ']) && containsAny(a, [' never ', ' must not ']));
-  if (alwaysNever) return 'always/never mismatch on overlapping statement';
-
-  if (
-    (aPolarity === 'positive' && bPolarity === 'negative') ||
-    (aPolarity === 'negative' && bPolarity === 'positive')
-  ) {
-    return 'negation polarity mismatch on overlapping statement';
-  }
-
-  return null;
+/** The first kind, in CONFLICT_KINDS order and then polarity, where one side says one half and the
+ * other side the other. */
+function classifyConflictType(a: ConflictProfile, b: ConflictProfile): string | null {
+  const opposed = (a.pos & b.neg) | (a.neg & b.pos);
+  if (opposed === 0) return null;
+  const kind = CONFLICT_KINDS.find((_, k) => (opposed & (1 << k)) !== 0);
+  return kind?.reason ?? 'negation polarity mismatch on overlapping statement';
 }
 
 function inferConflictPolarity(text: string): ConflictPolarity {
@@ -296,7 +294,7 @@ function inferConflictPolarity(text: string): ConflictPolarity {
   return 'neutral';
 }
 
-function containsAny(text: string, needles: string[]): boolean {
+function containsAny(text: string, needles: readonly string[]): boolean {
   return needles.some((needle) => text.includes(needle));
 }
 
