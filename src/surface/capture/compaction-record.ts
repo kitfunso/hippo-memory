@@ -56,11 +56,24 @@ function scrub(text: string): string {
   return maskEmails(redactSecretsStrict(text));
 }
 
+// A rule is a standing order and a safety rule names what it forbids, so only these never fit one.
+const INJECTION_REASONS: ReadonlySet<string> = new Set([
+  'pattern:override-instructions',
+  'pattern:role-reassignment',
+  'pattern:chat-role-markup',
+  'pattern:system-prompt-reference',
+  'pattern:unicode-tag-chars',
+  'pattern:zero-width-smuggling',
+  'pattern:bidi-control',
+]);
+
 /** A pin reaches every later prompt, so a 'Rule:' item shaped like an injected instruction loses
  * its label: it is saved, never pinned. */
 function unlabelInjected(item: string): string {
   const rule = ruleText(item);
-  return rule !== null && detectInstruction(rule).flagged ? rule : item;
+  if (rule === null) return item;
+  const { reason } = detectInstruction(rule);
+  return reason !== null && INJECTION_REASONS.has(reason) ? rule : item;
 }
 
 interface ScrubbedSummary {
