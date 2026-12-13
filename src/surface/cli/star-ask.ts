@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { processEnv } from '../../base/util/env.js';
-import { errorMessage, log } from '../../base/util/log.js';
+import { errorCode, errorFields, log } from '../../base/util/log.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { boolFlag, type CliFlags } from './flag-values.js';
 
@@ -24,12 +24,12 @@ export function maybeAskForStar(
   if (!isTTY || (ci && ci !== 'false')) return;
   if (boolFlag(flags, 'json') || boolFlag(flags, 'quiet') || env.HIPPO_READ_ONLY === '1') return;
   const marker = path.join(globalRoot, '.star-ask-shown');
-  if (fs.existsSync(marker)) return;
-  console.log(`\n${STAR_LINE}`);
   try {
     fs.mkdirSync(globalRoot, PRIVATE_DIR);
-    fs.writeFileSync(marker, `${new Date().toISOString()}\n`);
+    fs.writeFileSync(marker, `${new Date().toISOString()}\n`, { flag: 'wx' });
   } catch (err) {
-    log.warn('could not record the star ask', { reason: errorMessage(err) });
+    if (errorCode(err) === 'EEXIST') return;
+    log.warn('could not record the star ask', errorFields(err));
   }
+  console.log(`\n${STAR_LINE}`);
 }
