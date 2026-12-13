@@ -15,6 +15,10 @@ Codex reads AGENTS.md before it starts work, so that is where hippo init adds it
 Set it up
 $ npm install -g hippo-memory $ hippo init $ hippo hook install codex Copy
 Init adds two hook entries for Codex, and Codex runs them only after you trust them in /hooks. The prompt hook sends up to N memories that match each prompt. Capturing sessions is a separate, opt-in step. hippo hook install codex wraps the Codex launcher, and hippo hook uninstall codex removes the wrapper.
+Use hippo as a Codex MCP server
+Give Codex a tool to look up a project decision when you ask. With hippo installed, register its local memory server in your Codex settings and check the entry:
+$ codex mcp add hippo-memory -- hippo mcp $ codex mcp get hippo-memory Copy
+The entry should show stdio as the transport and hippo as the command. Start Codex in your hippo project and ask it to use hippo_recall to find a decision you saved there.
 What hippo adds to AGENTS.md
 The block sits between <!-- hippo:start --> and <!-- hippo:end --> markers, so the rest of your AGENTS.md stays yours. It tells Codex that the prompt hook injects pinned rules and matching memories, and to run hippo context --auto --budget N only when no memory block has appeared in the session.
 Codex's own memories
