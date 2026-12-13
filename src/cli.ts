@@ -166,7 +166,19 @@ const COMMAND_INDEX: ReadonlyMap<string, VerbSpec> = new Map(
   ),
 );
 
-export function usageText(): string {
+// Agents run these verbs most; the full listing costs them about 11k tokens per read.
+const SHORT_HELP_VERBS: ReadonlySet<string> = new Set([
+  'init', 'remember', 'supersede', 'recall', 'context', 'outcome',
+  'forget', 'inspect', 'sleep', 'status', 'serve', 'hook',
+]);
+
+export function usageText(all = false): string {
+  if (!all) {
+    const lines = Object.entries(COMMANDS)
+      .filter(([verb]) => SHORT_HELP_VERBS.has(verb))
+      .map(([, spec]) => `\n${spec.usage?.[0]?.split('\n')[1] ?? ''}`);
+    return `${USAGE_HEADER}${lines.join('')}\n\nRun hippo help --all for all ${ROWS.length} commands and examples, or hippo <command> --help for one command.`;
+  }
   const blocks = [
     ...ROWS.flatMap((row) => row.usage ?? []),
     ...ROWS.flatMap((row) => row.listedLast ?? []),
@@ -174,8 +186,8 @@ export function usageText(): string {
   return USAGE_HEADER + blocks.join('') + USAGE_EXAMPLES;
 }
 
-function printUsage(): void {
-  console.log(usageText());
+function printUsage(all = false): void {
+  console.log(usageText(all));
 }
 
 /** One verb's help blocks as `hippo <verb> --help` prints them, or null for a verb with none. */
@@ -299,7 +311,7 @@ function wantsUsage(command: string): boolean {
 function answerWithoutStore(command: string, args: string[], flags: CliFlags): boolean {
   if (wantsVersion(command, flags)) printVersion();
   if (wantsUsage(command)) {
-    printUsage();
+    printUsage(Object.hasOwn(flags, 'all'));
     return true;
   }
   if (Object.hasOwn(flags, 'help')) {
