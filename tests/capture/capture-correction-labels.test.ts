@@ -153,7 +153,7 @@ describe('a rule that says `X` is no longer', () => {
   const mirroredRules = (project: string): string[] =>
     readdirSync(root, { recursive: true, encoding: 'utf8' })
       .filter((file) => /mem_[^/\\]*\.md$/.test(file))
-      .map((file) => deserializeEntry(readFileSync(join(root, file), 'utf8'), new Date()))
+      .flatMap((file) => deserializeEntry(readFileSync(join(root, file), 'utf8'), new Date()) ?? [])
       .filter((e) => e.originProject === project && e.pinned && e.supersededBy === null)
       .map((e) => e.content)
       .sort();
