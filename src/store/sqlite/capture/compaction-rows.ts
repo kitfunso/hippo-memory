@@ -281,17 +281,19 @@ export function nextCompactionStart(
   return row?.at ?? null;
 }
 
-/** Live rows of one tenant and origin set that default recall shows. */
+/** Live rows of one tenant and origin set that default recall shows; only the pins when
+ * `pinnedOnly`. */
 export function heldMemoryRows(
   db: DatabaseSyncLike,
   tenantId: string,
   origins: readonly string[],
+  pinnedOnly = false,
 ): HeldMemoryRow[] {
   const deny = scopeAdmitSql('');
   return cachedStatement(
     db,
     `SELECT id, source_session_id, content FROM memories WHERE tenant_id = ? AND ${originInSql(origins)} AND ` +
-      `${notSupersededIn()} AND kind != 'raw'
+      `${notSupersededIn()} AND kind != 'raw'${pinnedOnly ? ' AND pinned = 1' : ''}
        AND ${deny.sql}`,
   ).all(tenantId, ...origins, ...deny.params) as HeldMemoryRow[];
 }

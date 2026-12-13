@@ -10,7 +10,9 @@ import {
   COMPACTION_ITEM_MAX_CHARS,
   compactSummaryBody,
   parseCompactionItems,
+  ruleText,
 } from '../../base/util/compaction-items.js';
+import { detectInstruction } from '../../domain/trust/instruction-detect.js';
 import { importSpool, spool } from '../../infra/compaction-spool.js';
 import type { Log } from '../../infra/spool-files.js';
 import type { SpooledCompaction } from '../../infra/spool-record.js';
@@ -36,7 +38,8 @@ export const PRE_COMPACT_INSTRUCTION =
   'each lesson learned, decision made (with its reason) and correction the user gave in this session that ' +
   'should outlive it. Write each as a standalone sentence that names its subject. Leave out anything an ' +
   "earlier summary already listed under 'Memories for hippo', and anything this session already saved with " +
-  "`hippo remember`. Write '- none' if nothing new remains.";
+  "`hippo remember`. Start an item with 'Rule: ' only when the user told you how to work from now on, " +
+  "and write that item as one short imperative line. Write '- none' if nothing new remains.";
 
 /** A store folder, its store and the tenant a compaction hook writes as, which the CLI root
  * resolved. */
@@ -53,6 +56,13 @@ function scrub(text: string): string {
   return maskEmails(redactSecretsStrict(text));
 }
 
+/** A pin reaches every later prompt, so a 'Rule:' item shaped like an injected instruction loses
+ * its label: it is saved, never pinned. */
+function unlabelInjected(item: string): string {
+  const rule = ruleText(item);
+  return rule !== null && detectInstruction(rule).flagged ? rule : item;
+}
+
 interface ScrubbedSummary {
   summary: string;
   items: string[];
@@ -67,7 +77,7 @@ export function readCompactionText(compactSummary: string): ScrubbedSummary {
   const parsed = parseCompactionItems(body);
   return {
     summary: truncateCodePointSafe(scrub(body), SUMMARY_MAX_CHARS),
-    items: parsed.items.map(scrub),
+    items: parsed.items.map((item) => unlabelInjected(scrub(item))),
     found: parsed.found,
   };
 }
@@ -75,7 +85,9 @@ export function readCompactionText(compactSummary: string): ScrubbedSummary {
 /** A caller's items scrubbed as readCompactionText scrubs a summary's, since another machine's
  * scrub is not trusted; cut after it, as a mask can run longer than what it hides. */
 export function scrubCompactionItems(items: readonly string[]): string[] {
-  return items.map((item) => truncateCodePointSafe(scrub(item), COMPACTION_ITEM_MAX_CHARS));
+  return items.map((item) =>
+    truncateCodePointSafe(unlabelInjected(scrub(item)), COMPACTION_ITEM_MAX_CHARS),
+  );
 }
 
 interface SpoolSummaryOptions {

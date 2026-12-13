@@ -96,6 +96,14 @@ export function parseCompactionItems(summaryBody: string): ParsedCompactionItems
   return { found: true, items: items.filter((item) => !/^none\.?$/i.test(item)) };
 }
 
+const RULE_LABEL = /^\*{0,2}rule\*{0,2}:\*{0,2}\s*/i;
+
+/** The rule an item states after its 'Rule:' label, or null for an item with no label. */
+export function ruleText(item: string): string | null {
+  const label = RULE_LABEL.exec(item);
+  return label === null ? null : item.slice(label[0].length).trim();
+}
+
 /** First COMPACTION_ITEM_ROW_CAP items of at most COMPACTION_ITEM_MAX_CHARS chars become rows. */
 export function selectItemRows(items: readonly string[]): CompactionItemRows {
   const fitting = items.filter((item) => item.length <= COMPACTION_ITEM_MAX_CHARS);
