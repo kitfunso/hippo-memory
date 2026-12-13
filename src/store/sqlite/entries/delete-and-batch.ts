@@ -516,8 +516,8 @@ function batchRow(
   return base && live ? mergeOwnChanges({ base, ours: op, live }) : op;
 }
 
-// Bands of 0.01: a decay refresh inside one band changes only the strength column, so its mirror
-// file, which then stays within 0.01, is not rewritten.
+// A decay refresh inside one 0.01 band skips the mirror: mirrors are derived and every read uses the
+// row, so a mirror may lag until its band changes or a full write lands.
 const strengthBand = (strength: number): number => Math.round(strength * 100);
 
 /** A decay refresh that keeps the row's strength band, landed as the one-column UPDATE it is. */
