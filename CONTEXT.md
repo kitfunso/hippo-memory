@@ -398,6 +398,12 @@ The part of the hook's token budget that pins cannot spend, `pinnedInject.prompt
 memories. It reads 0 when prompt recall is off.
 _Avoid_: reserve, recall quota
 
+**Registered workspace**:
+A folder listed in `workspaces.json` under the global root. `hippo init` lists it, the daily runner
+sleeps it and drops it once its folder is gone, and the prompt hook server answers only for listed
+folders.
+_Avoid_: project (for the listing)
+
 ### Record status
 
 **Status transition**:

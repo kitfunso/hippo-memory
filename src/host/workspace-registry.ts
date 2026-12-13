@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { errorMessage, log, errorFields } from '../base/util/log.js';
+import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
 import { isJsonObject, isJsonString, parseJson } from '../base/util/json.js';
 import { writeFileAtomic } from './atomic-write.js';
 import { PRIVATE_DIR } from './private-dir.js';
@@ -116,4 +116,33 @@ export function registerWorkspace(globalRoot: string, projectDir: string): Works
 
 export function listRegisteredWorkspaces(globalRoot: string): string[] {
   return loadWorkspaceRegistry(globalRoot).workspaces;
+}
+
+/** Gone means the folder is missing on a volume that is mounted; any other stat error (EACCES, EPERM) keeps the entry. */
+export function isGoneEntry(statCode: string | undefined, rootExists: boolean): boolean {
+  return rootExists && (statCode === 'ENOENT' || statCode === 'ENOTDIR');
+}
+
+function statCodeOf(entry: string): string | undefined {
+  try {
+    fs.statSync(entry);
+    return undefined;
+  } catch (err) {
+    return errorCode(err);
+  }
+}
+
+// shortcut: on POSIX the volume root is "/", so a folder under an unmounted mount point that left no directory behind is dropped; `hippo init` there lists it again.
+export function pruneGoneWorkspaces(globalRoot: string): string[] {
+  const { workspaces } = loadWorkspaceRegistry(globalRoot);
+  const gone = workspaces.filter((entry) =>
+    isGoneEntry(statCodeOf(entry), fs.existsSync(path.parse(entry).root)),
+  );
+  if (gone.length > 0) {
+    saveWorkspaceRegistry(globalRoot, {
+      version: 1,
+      workspaces: workspaces.filter((entry) => !gone.includes(entry)),
+    });
+  }
+  return gone;
 }

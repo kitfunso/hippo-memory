@@ -1,3 +1,26 @@
+// Variables that move where an agent host keeps its files; vitest and the pack smoke both drop them.
+export const AGENT_HOME_KEYS = Object.freeze([
+  'XDG_CONFIG_HOME',
+  'CODEX_HOME',
+  'COPILOT_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'CLAUDE_CODE_PROJECT_DIR_NAME',
+  'VSCODE_PORTABLE',
+  'VSCODE_APPDATA',
+  'GEMINI_CLI_HOME',
+  'QWEN_HOME',
+  'QWEN_RUNTIME_DIR',
+  'QWEN_CODE_MEMORY_BASE_DIR',
+  'QWEN_CODE_MEMORY_LOCAL',
+  'QWEN_CODE_MEMORY_PROJECT_SCOPE',
+  'OPENCLAW_WORKSPACE_DIR',
+  'OPENCLAW_STATE_DIR',
+  'OPENCLAW_HOME',
+  'OPENCLAW_PROFILE',
+  'HERMES_HOME',
+  'HERMES_DATA_DIR_SUFFIX',
+]);
+
 export const ENV_SCRUBBED_IN_TESTS = Object.freeze([
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',

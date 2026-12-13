@@ -2,32 +2,11 @@ import { mkdtempSync } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
-import { ENV_SCRUBBED_IN_TESTS } from './scripts/lib/test-env-scrub.mjs';
+import { AGENT_HOME_KEYS, ENV_SCRUBBED_IN_TESTS } from './scripts/lib/test-env-scrub.mjs';
 import { EVAL_TESTS, PROCESS_GLOBS, SERVER_GLOBS, SLOW_GLOBS } from './scripts/lib/test-classes.mjs';
 import { TimeShardSequencer } from './tests/_time-shards.ts';
 
 const TMP_KEYS = ['TMPDIR', 'TEMP', 'TMP'];
-const AGENT_HOME_KEYS = [
-  'XDG_CONFIG_HOME',
-  'CODEX_HOME',
-  'COPILOT_HOME',
-  'CLAUDE_CONFIG_DIR',
-  'CLAUDE_CODE_PROJECT_DIR_NAME',
-  'VSCODE_PORTABLE',
-  'VSCODE_APPDATA',
-  'GEMINI_CLI_HOME',
-  'QWEN_HOME',
-  'QWEN_RUNTIME_DIR',
-  'QWEN_CODE_MEMORY_BASE_DIR',
-  'QWEN_CODE_MEMORY_LOCAL',
-  'QWEN_CODE_MEMORY_PROJECT_SCOPE',
-  'OPENCLAW_WORKSPACE_DIR',
-  'OPENCLAW_STATE_DIR',
-  'OPENCLAW_HOME',
-  'OPENCLAW_PROFILE',
-  'HERMES_HOME',
-  'HERMES_DATA_DIR_SUFFIX',
-];
 const SCRUBBED_ENV_KEYS = ENV_SCRUBBED_IN_TESTS;
 
 function isolateTestEnvironment() {
