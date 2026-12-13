@@ -23,6 +23,7 @@
   "tests/api/recall-named-scope.test.ts": 645,
   "tests/api/recall-strengthen-live-row.test.ts": 723,
   "tests/api/sleep-child-in-process.slow.test.ts": 5036,
+  "tests/api/sleep-strength-refresh.test.ts": 178,
   "tests/api/user-rule-render.test.ts": 1346,
   "tests/api/user-rules-get.test.ts": 976,
   "tests/capture/auto-capture.test.ts": 3097,
