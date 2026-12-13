@@ -15,6 +15,13 @@ import type {
 } from "../types";
 
 const BASE = "";
+// Past the server's 120 s request deadline, so a slow server still answers before the UI gives up.
+const REQUEST_TIMEOUT_MS = 130_000;
+
+function timed(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
 
 export const ALL_LAYERS: readonly Layer[] = ["buffer", "episodic", "semantic", "trace"];
 
@@ -79,7 +86,7 @@ async function failure(response: Response, path: string): Promise<ApiError> {
 
 async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {
   const url = opts.fresh ? `${path}${path.includes("?") ? "&" : "?"}fresh=1` : path;
-  const response = await fetch(`${BASE}${url}`, { signal: opts.signal });
+  const response = await fetch(`${BASE}${url}`, { signal: timed(opts.signal) });
   if (!response.ok) throw await failure(response, path);
   return response.json();
 }
@@ -92,6 +99,7 @@ async function post<T>(path: string, body: ActionBody, keepalive: boolean): Prom
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     keepalive,
+    signal: timed(),
   });
   if (!response.ok) throw await failure(response, path);
   return response.json();
