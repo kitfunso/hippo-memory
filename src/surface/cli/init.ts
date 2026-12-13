@@ -293,7 +293,12 @@ async function seedFromGitHistory(hippoRoot: string, tenantId: string): Promise<
   }
 }
 
-export async function handleInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
+export async function handleInit(ctx: CommandContext): Promise<void> {
+  await runInit(ctx);
+  (await import('./star-ask.js')).maybeAskForStar(cliGlobalRoot(), ctx.flags);
+}
+
+async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   if (boolFlag(flags, 'scan')) {
     const scanDir = stringFlag(flags, 'scan') ?? os.homedir();
     await initScannedRepos(scanDir, tenantId, flags);
