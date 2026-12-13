@@ -416,23 +416,13 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(rule)].sort());
   });
 
-  it('retires a labelled rule that a later error report repeats', async () => {
-    const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
-    await captureIn('proj-a', [
-      ...teach(OLD_RULE),
-      done,
-      reverse,
-      done,
-      user(`Error: ${OLD_RULE}, because ${REASON}.`),
-    ]);
-    expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
-  });
-
   it('mirrors each rule a capture retires as retired, in its own batch or an earlier one', async () => {
     const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(OLD_RULE), done, reverse]);
     await captureIn('proj-b', teach(OLD_RULE));
     await captureIn('proj-b', [user(REQUEST), done, reverse]);
+    // The retired rows' mirrors are rewritten once the capture's job is done.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(mirroredRules('proj-a')).toEqual([stored(NEW_RULE)]);
     expect(mirroredRules('proj-b')).toEqual([stored(NEW_RULE)]);
   });

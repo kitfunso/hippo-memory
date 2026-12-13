@@ -23,7 +23,7 @@ export function isStatedRule(item: ExtractedItem): boolean {
 }
 
 /** Each item dated by the last turn that said any copy of its text, here or in `others`, so a rule
- *  restated after its reversal stays live whichever copy dedup keeps; an error report only quotes it. */
+ *  capture reads again after its reversal stays live whichever copy dedup keeps. */
 export function latestCopies<T extends ExtractedItem>(
   items: readonly T[],
   others: readonly ExtractedItem[] = [],
@@ -32,7 +32,7 @@ export function latestCopies<T extends ExtractedItem>(
   const latest = new Map<string, number>();
   for (const item of [...items, ...others]) {
     const at = item.turnsFromEnd;
-    if (at === undefined || item.category === ERROR_TAG) continue;
+    if (at === undefined) continue;
     const key = keyOf(item.content);
     latest.set(key, Math.min(at, latest.get(key) ?? at));
   }
