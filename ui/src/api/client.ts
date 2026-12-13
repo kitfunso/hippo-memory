@@ -18,11 +18,6 @@ const BASE = "";
 // Past the server's 120 s request deadline, so a slow server still answers before the UI gives up.
 const REQUEST_TIMEOUT_MS = 130_000;
 
-function timed(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
 export const ALL_LAYERS: readonly Layer[] = ["buffer", "episodic", "semantic", "trace"];
 
 export type MemorySort = "content" | "layer" | "strength" | "retrievals" | "last" | "age" | "confidence" | "scope";
@@ -84,25 +79,33 @@ async function failure(response: Response, path: string): Promise<ApiError> {
   return new ApiError(response.status, detail || status);
 }
 
+async function request<T>(path: string, url: string, init: RequestInit, caller?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
+  try {
+    const response = await fetch(`${BASE}${url}`, { ...init, signal });
+    if (!response.ok) throw await failure(response, path);
+    return await response.json();
+  } catch (err) {
+    // WebKit rejects a timed-out fetch as AbortError, which the views drop as a caller's cancel.
+    throw timeout.aborted ? timeout.reason : err;
+  }
+}
+
 async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {
   const url = opts.fresh ? `${path}${path.includes("?") ? "&" : "?"}fresh=1` : path;
-  const response = await fetch(`${BASE}${url}`, { signal: timed(opts.signal) });
-  if (!response.ok) throw await failure(response, path);
-  return response.json();
+  return request<T>(path, url, {}, opts.signal);
 }
 
 type ActionBody = Record<string, string | boolean>;
 
 async function post<T>(path: string, body: ActionBody, keepalive: boolean): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  return request<T>(path, path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     keepalive,
-    signal: timed(),
   });
-  if (!response.ok) throw await failure(response, path);
-  return response.json();
 }
 
 /** Renders a caught fetch/parse error as UI text. Shared so App, Board and CardDialog stay in sync. */
