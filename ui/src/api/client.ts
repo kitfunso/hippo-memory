@@ -15,6 +15,8 @@ import type {
 } from "../types";
 
 const BASE = "";
+// Past the server's 120 s request deadline, so a slow server still answers before the UI gives up.
+const REQUEST_TIMEOUT_MS = 130_000;
 
 export const ALL_LAYERS: readonly Layer[] = ["buffer", "episodic", "semantic", "trace"];
 
@@ -77,24 +79,45 @@ async function failure(response: Response, path: string): Promise<ApiError> {
   return new ApiError(response.status, detail || status);
 }
 
+// A plain controller, not AbortSignal.timeout/any, which Safari before 17.4 and Firefox before 124 lack.
+async function request<T>(path: string, url: string, init: RequestInit, caller?: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const cancel = (): void => controller.abort();
+  if (caller?.aborted) cancel();
+  caller?.addEventListener("abort", cancel);
+  try {
+    const response = await fetch(`${BASE}${url}`, { ...init, signal: controller.signal });
+    if (!response.ok) throw await failure(response, path);
+    return await response.json();
+  } catch (err) {
+    // Every browser rejects the abort as AbortError, which the views drop as a caller's cancel.
+    if (!timedOut) throw err;
+    throw new DOMException(`request timed out after ${REQUEST_TIMEOUT_MS / 1000} s: ${path}`, "TimeoutError");
+  } finally {
+    clearTimeout(timer);
+    caller?.removeEventListener("abort", cancel);
+  }
+}
+
 async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {
   const url = opts.fresh ? `${path}${path.includes("?") ? "&" : "?"}fresh=1` : path;
-  const response = await fetch(`${BASE}${url}`, { signal: opts.signal });
-  if (!response.ok) throw await failure(response, path);
-  return response.json();
+  return request<T>(path, url, {}, opts.signal);
 }
 
 type ActionBody = Record<string, string | boolean>;
 
 async function post<T>(path: string, body: ActionBody, keepalive: boolean): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  return request<T>(path, path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     keepalive,
   });
-  if (!response.ok) throw await failure(response, path);
-  return response.json();
 }
 
 /** Renders a caught fetch/parse error as UI text. Shared so App, Board and CardDialog stay in sync. */
