@@ -67,11 +67,15 @@ describe('volumeRootOf', () => {
 });
 
 describe('pruneGoneWorkspaces', () => {
-  it('drops a folder that is gone and keeps one that exists', () => {
+  it('drops each folder that is gone, a path under a file too, and keeps one that exists', () => {
     registerWorkspace(s.globalRoot, s.proj);
-    const gone = listThenRemove('gone');
+    const file = path.join(s.dir, 'plain-file');
+    fs.writeFileSync(file, '');
+    const underFile = normalizeWorkspace(path.join(file, 'project'));
+    registerWorkspace(s.globalRoot, underFile);
+    const gone = [listThenRemove('gone-a'), listThenRemove('gone-b'), underFile].sort();
 
-    expect(pruneGoneWorkspaces(s.globalRoot)).toEqual([gone]);
+    expect([...pruneGoneWorkspaces(s.globalRoot)].sort()).toEqual(gone);
     expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([normalizeWorkspace(s.proj)]);
     expect(JSON.parse(fs.readFileSync(workspaceRegistryPath(s.globalRoot), 'utf8')).workspaces).toEqual([
       normalizeWorkspace(s.proj),
@@ -114,9 +118,14 @@ describe('hippo daily-runner', () => {
     expect(first.stdout).toContain(`\n  ${gone}\n`);
     expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([normalizeWorkspace(s.proj)]);
 
+    const file = workspaceRegistryPath(s.globalRoot);
+    const old = new Date('2020-01-01T00:00:00Z');
+    fs.utimesSync(file, old, old);
+    const before = { text: fs.readFileSync(file, 'utf8'), mtimeMs: fs.statSync(file).mtimeMs };
     const second = await runHippo(['daily-runner'], s.dir, s.env);
     expect(second.status).toBe(0);
     expect(second.stdout).not.toContain('Dropped');
+    expect({ text: fs.readFileSync(file, 'utf8'), mtimeMs: fs.statSync(file).mtimeMs }).toEqual(before);
   });
 
   it.skipIf(process.platform !== 'win32' && process.getuid?.() === 0)(
