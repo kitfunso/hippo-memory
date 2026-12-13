@@ -15,6 +15,12 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
 </p>
 
+At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.
+
+[Paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf) · [Result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)
+
+Hippo is free and MIT. A star helps other developers find it: https://github.com/kitfunso/hippo-memory
+
 ```
 Works with:    Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Pi, OpenClaw, OpenCode,
                Hermes Agent, Junie, Antigravity, Grok Build, Muse Code, Kiro, any MCP client
@@ -42,6 +48,13 @@ npm install -g hippo-memory
 
 # then, in your project
 hippo init
+```
+
+For Claude Code, the plugin is an alternative to the hooks `hippo init` installs (use one, not both):
+
+```bash
+claude plugin marketplace add kitfunso/hippo-memory
+claude plugin install hippo-memory@hippo-memory
 ```
 
 Installing the package alone captures nothing, and what runs after init depends on the agent.
@@ -81,6 +94,16 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 Real sessions on 29 repositories, with the plan registered before the run.
 
+| Sonnet 5.5, medium effort | Repeats per 100 chances |
+|---|--:|
+| Built-in memory | 81 |
+| Hippo with capture off | 82 |
+| Hippo | **42** |
+
+29 repositories, 9 seeds per arm, pre-registered. The [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md) has every figure.
+
+### Round 3, Opus 5.5
+
 | Claude Code with | Repeats per 100 chances |
 |---|--:|
 | No memory | 84 |
@@ -89,42 +112,7 @@ Real sessions on 29 repositories, with the plan registered before the run.
 
 Cost with hippo: 1.006 times, the same.
 
-The [result](docs/evals/2026-11-08-z0-round3-result.md) has every figure, and [Benchmarks](#benchmarks) has the rest of the test.
-
-### Public memory tests
-
-Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.
-
-<!-- public-tests:start: website/scripts/readme-public-tests.mjs writes this table -->
-| Benchmarks (official setup) | hippo | Mem0 | Zep | Supermemory | MemOS | Hindsight | Cognee | EverOS | Letta | Others |
-|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| LoCoMo, Mem0 paper setup | **69.22** | 68.44 Mem0g | 65.99 | - | - | - | - | - | - | 58.10 LangMem +2 |
-| LoCoMo, OmniMemEval shared setup | 74.72 | 77.68 | 63.83 | 73.53 | 88.83 | 81.99 | 83.48 | 82.75 | 77.12 | **90.71** cachly +9 |
-| LongMemEval-S, gpt-4o reader | 81.8 | - | 71.2 | 81.6 | - | - | - | - | - | **86.0** EmergenceMem Internal |
-| LongMemEval-S, OmniMemEval shared setup | 83.84 | 56.00 | 79.80 | 66.07 | 89.20 | 72.20 | 51.80 | 80.40 | 77.67 | **91.20** Maasv +7 |
-| PersonaMem v1, MemOS suite setup | **61.97** | 43.1 | 57.8 | 53.9 | 61.2 MemOS-1031 | - | - | - | - | 58.9 Memobase +2 |
-| PersonaMem v2, OmniMemEval shared setup | 35.10 | 36.76 | 32.34 | 39.64 | **40.58** | 37.98 | 26.46 | 35.94 | 35.12 | 39.86 Maasv +6 |
-| EverMemBench, GPT-4.1-mini answers | **44.20** | 37.09 | 39.97 | - | 42.55 | - | - | - | - | 34.27 Memobase |
-| BEAM-100K, OmniMemEval shared setup | 67.98 | 70.41 | 68.70 | 65.98 | 66.87 | 70.22 | 59.30 | 58.64 | 69.22 | **76.38** Maasv +6 |
-| BEAM-10M, OmniMemEval shared setup | 56.84 | 43.33 | 56.11 | 52.49 | 56.75 | 59.75 | 56.02 | 47.73 | 52.30 | **65.09** Maasv +4 |
-| PrecisionMemBench | 9/77 | 9/77 | 9/77 | 15/77 | - | 11/77 | 9/77 | - | - | **77/77** Tenure +5 |
-| HaluMem-Medium | **70.23** | 54.66 Mem0-Graph | 55.47 | 54.07 | 67.23 | - | - | - | - | 35.33 Memobase |
-| HaluMem-Long | **65.99** | 32.44 Mem0-Graph | 50.19 | 53.77 | 64.44 | - | - | - | - | 33.60 Memobase |
-| IMLogic, Table 5 | 38.33 | 38.18 | - | - | 39.44 | - | - | 43.50 | - | **44.18** T-Mem +3 |
-| MemFail, coexisting facts | 10/100 | **35/100** | - | - | - | - | - | - | - | 25/100 A-Mem +2 |
-| MemFail, conditional | 93/100 | 58/100 | - | - | - | - | - | - | - | **95/100** A-Mem +2 |
-| MemFail, conditional hard | **38/100** | 13/100 | - | - | - | - | - | - | - | 35/100 A-Mem +2 |
-| MemFail, persona base | 120/143 | 14/143 | - | - | - | - | - | - | - | **125/143** A-Mem +2 |
-| MemFail, persona misleading | 146/157 | 137/157 | - | - | - | - | - | - | - | **156/157** StructMem +2 |
-| MemFail, long-hop | 3/92 | 13/92 | - | - | - | - | - | - | - | **23/92** StructMem +2 |
-| InMind, naive query | 59.20 | 76.0 | - | - | - | - | - | - | - | **99.2** A-Mem +4 |
-| InMind, target recall | 4.00 | 2.4 | - | - | - | - | - | - | - | **5.6** A-RAG +4 |
-| InMind, application | 4.80 | 3.2 | - | - | - | - | - | - | - | **8.8** HippoRAG 2 +4 |
-| MEME, Table 2 | 0.25 | **0.28** | - | - | - | - | - | - | - | 0.03 Graphiti |
-| TriggerBench, Table 3 Base | **54.29** | 53.20 | - | - | - | - | - | - | - | 41.42 A-Mem |
-<!-- public-tests:end -->
-
-[How we test](#benchmarks).
+The [result](docs/evals/2026-11-08-z0-round3-result.md) has every figure.
 
 ---
 
@@ -143,7 +131,7 @@ Other memory tools run what you save through a language model, an LLM on top of 
 | LangMem | 1+ | per run |
 | MemOS | 1 | per message window |
 
-Storing the LoCoMo test chats took Mem0 5,882 language-model calls, one per turn, and hippo none ([the count](benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json)). Counts come from each product's public code and docs, 13 Nov 2026.
+Counts come from each product's public code and docs, 13 Nov 2026.
 
 The exception is `hippo sleep`, which sends text to Anthropic when `ANTHROPIC_API_KEY` is set, and `{"extraction":{"enabled":false}}` turns it off. With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenAI-compatible endpoint instead, and never to Anthropic.
 
@@ -201,7 +189,7 @@ There's no team result yet, so [open an issue](https://github.com/kitfunso/hippo
 
 ## Comparison
 
-Hippo is for coding agents on machines you control. [Mem0](https://hippo-memory.com/vs/mem0/) fits better when the memory belongs to your app's end users, [Zep](https://hippo-memory.com/vs/zep/) when you want a managed knowledge graph built from business data, and [Letta Code](https://hippo-memory.com/vs/letta/) when you want an agent that edits its own memory. The table is a feature snapshot, not a verdict, and it holds no scores: [Benchmarks](#benchmarks) has those, split by setup.
+Hippo is for coding agents on machines you control. [Mem0](https://hippo-memory.com/vs/mem0/) fits better when the memory belongs to your app's end users, [Zep](https://hippo-memory.com/vs/zep/) when you want a managed knowledge graph built from business data, and [Letta Code](https://hippo-memory.com/vs/letta/) when you want an agent that edits its own memory. The table is a feature snapshot, not a verdict, and it holds no scores.
 
 | Feature\* | Hippo | [MemPalace](https://github.com/milla-jovovich/mempalace) | [Mem0](https://github.com/mem0ai/mem0) | [Basic Memory](https://github.com/basicmachines-co/basic-memory) | [Zep](https://www.getzep.com/) | [Letta](https://github.com/letta-ai/letta-code) | [Cognee](https://www.cognee.ai/) | [Memoria](https://github.com/matrixorigin/Memoria) | [EverMind](https://evermind.ai/) |
 |---------|-------|-----------|------|-------------|-----|-------|--------|---------|----------|
@@ -233,7 +221,7 @@ Side-by-side pages on the website: [hippo vs mem0](https://hippo-memory.com/vs/m
 
 ## Benchmarks
 
-We built hippo and ran these tests, so read them as a vendor's numbers. We ran rivals on the same answer model where we could. Scores marked published come from each team's own setup, so we give no ranks. The same results are on [hippo-memory.com/benchmarks](https://hippo-memory.com/benchmarks/).
+We built hippo and ran these tests, so read them as a vendor's numbers. The same results are on [hippo-memory.com/benchmarks](https://hippo-memory.com/benchmarks/).
 
 ### Repeat mistakes in real Claude Code sessions
 
@@ -247,131 +235,15 @@ Each run corrects Claude Code once and then, 2 or more tasks later, gives it a t
 
 The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
 
-Round 4, already preregistered, tests which parts of hippo drive the gain.
+Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the gain.
 
-### Official-setup rows side by side
+| Sonnet 5.5 with | Repeats in 100 |
+|---|--:|
+| Built-in memory | 81 |
+| Hippo with capture off | 82 |
+| Hippo | **42** |
 
-Hippo 3.5.1 run with the same answer model, judge and settings as the published rows.
-
-| Benchmark | hippo | Mem0 | Zep | MemOS | Supermemory | Honcho | Hindsight | EverMemOS | Memobase | Other |
-|---|---|---|---|---|---|---|---|---|---|---|
-| **LoCoMo, Mem0 paper setup**<br><sub>Long chat recall, gpt-4o-mini answers; official setup</sub> | **69.22**<br><sub>embedder, 30 per speaker, all 1,540</sub> | [66.88](https://arxiv.org/html/2504.19413)<br><sub>gpt-4o-mini</sub> | [65.99](https://arxiv.org/html/2504.19413)<br><sub>gpt-4o-mini</sub> | - | - | - | - | - | - | [68.44](https://arxiv.org/html/2504.19413)<br><sub>Mem0g · gpt-4o-mini</sub> |
-| **LoCoMo, OmniMemEval shared setup**<br><sub>Long chat recall, gpt-4.1-mini answers; official setup</sub> | **74.72**<br><sub>embedder, top 20, 1,535 of 1,540 (5 test items never scored)</sub> | [77.68](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L27)<br><sub>gpt-4.1-mini</sub> | [63.83](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L28)<br><sub>gpt-4.1-mini</sub> | [88.83](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L40)<br><sub>gpt-4.1-mini</sub> | [73.53](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L29)<br><sub>gpt-4.1-mini</sub> | - | [81.99](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L33)<br><sub>gpt-4.1-mini</sub> | [82.75](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L35)<br><sub>gpt-4.1-mini</sub> | - | [90.71](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/locomo.md#L43)<br><sub>cachly · gpt-4.1-mini</sub> |
-| **LongMemEval-S, gpt-4o reader**<br><sub>Long chat recall, gpt-4o answers; official setup</sub> | **81.8**<br><sub>reranker, top 10 (embedder 78.2), official gpt-4o judge</sub> | - | [71.2](https://arxiv.org/html/2501.13956v1)<br><sub>gpt-4o</sub> | - | [81.6](https://arxiv.org/html/2512.12818v1)<br><sub>gpt-4o</sub> | - | - | - | - | [86.0](https://www.emergence.ai/blog/sota-on-longmemeval-with-rag)<br><sub>EmergenceMem Internal · gpt-4o-2024-08-06</sub> |
-| **LongMemEval-S, OmniMemEval shared setup**<br><sub>Long chat recall, gpt-4.1-mini answers; official setup</sub> | **83.84**<br><sub>embedder, top 20, 495 of 500 (5 test items never scored)</sub> | [56.00](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L30)<br><sub>gpt-4.1-mini</sub> | [79.80](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L31)<br><sub>gpt-4.1-mini</sub> | [89.20](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L41)<br><sub>gpt-4.1-mini</sub> | [66.07](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L32)<br><sub>gpt-4.1-mini</sub> | - | [72.20](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L36)<br><sub>gpt-4.1-mini</sub> | [80.40](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L38)<br><sub>gpt-4.1-mini</sub> | - | [91.20](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/longmemeval.md#L43)<br><sub>Maasv · gpt-4.1-mini</sub> |
-| **PersonaMem v1, MemOS suite setup**<br><sub>Personalisation, gpt-4o-mini answers; official setup</sub> | **61.97**<br><sub>embedder, top 20, mean of 3 runs</sub> | [43.1](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [57.8](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [61.2](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [53.9](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | - | - | - | [58.9](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [56.8](https://arxiv.org/html/2507.03724v4)<br><sub>MemU · gpt-4o-mini</sub> |
-| **PersonaMem v2, OmniMemEval shared setup**<br><sub>Personalisation, gpt-4.1-mini answers; official setup, with a caveat</sub> | **35.10**<br><sub>embedder, top 20, one run, 4,995 of 5,000 (5 test items never scored)</sub> | [36.76](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L30)<br><sub>gpt-4.1-mini</sub> | [32.34](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L31)<br><sub>gpt-4.1-mini</sub> | [40.58](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L41)<br><sub>gpt-4.1-mini</sub> | [39.64](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L32)<br><sub>gpt-4.1-mini</sub> | - | [37.98](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L36)<br><sub>gpt-4.1-mini</sub> | [35.94](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L38)<br><sub>gpt-4.1-mini</sub> | - | [39.86](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/personamem-v2.md#L43)<br><sub>Maasv · gpt-4.1-mini</sub> |
-| **EverMemBench, GPT-4.1-mini answers**<br><sub>Changing facts, GPT-4.1-mini answers; official setup, with a caveat</sub> | **44.20**<br><sub>embedder, top 10, mean of 9 categories</sub> | [37.09](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | [39.97](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | [42.55](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | - | - | - | - | [34.27](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | [37.44](https://arxiv.org/html/2602.01313v3)<br><sub>Full Context · GPT-4.1-mini</sub> |
-| **BEAM-100K, OmniMemEval shared setup**<br><sub>Long-horizon memory, gpt-4.1-mini answers; official setup</sub> | **67.98**<br><sub>embedder, top 20, 395 of 400 (5 test items never scored)</sub> | [70.41](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L29)<br><sub>gpt-4.1-mini</sub> | [68.70](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L30)<br><sub>gpt-4.1-mini</sub> | [66.87](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L39)<br><sub>gpt-4.1-mini</sub> | [65.98](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L31)<br><sub>gpt-4.1-mini</sub> | - | [70.22](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L35)<br><sub>gpt-4.1-mini</sub> | [58.64](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L36)<br><sub>gpt-4.1-mini</sub> | - | [76.38](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L41)<br><sub>Maasv · gpt-4.1-mini</sub> |
-| **BEAM-10M, OmniMemEval shared setup**<br><sub>Long-horizon memory, gpt-4.1-mini answers; official setup</sub> | **56.84**<br><sub>embedder, top 20, all 200</sub> | [43.33](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L29)<br><sub>gpt-4.1-mini</sub> | [56.11](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L30)<br><sub>gpt-4.1-mini</sub> | [56.75](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L39)<br><sub>gpt-4.1-mini</sub> | [52.49](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L31)<br><sub>gpt-4.1-mini</sub> | - | [59.75](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L35)<br><sub>gpt-4.1-mini</sub> | [47.73](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L36)<br><sub>gpt-4.1-mini</sub> | - | [65.09](https://github.com/MemTensor/OmniMemEval/blob/ff13e4a5b12e3c406a81c32bb0834c7e8d73f38e/docs/user_memory/benchmark_results/beam.md#L41)<br><sub>Maasv · gpt-4.1-mini</sub> |
-| **HaluMem-Medium**<br><sub>Hallucination control, GPT-4o answers; official setup, with a caveat</sub> | **70.23**<br><sub>embedder, top 20, GPT-4o answers and judge</sub> | [53.02](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [55.47](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [67.23](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [54.07](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | - | - | - | [35.33](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [54.66](https://arxiv.org/html/2511.03506v3)<br><sub>Mem0-Graph · GPT-4o</sub> |
-| **HaluMem-Long**<br><sub>Hallucination control, GPT-4o answers; official setup, with a caveat</sub> | **65.99**<br><sub>embedder, top 20, GPT-4o answers and judge</sub> | [28.11](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [50.19](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [64.44](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [53.77](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | - | - | - | [33.60](https://arxiv.org/html/2511.03506v3)<br><sub>GPT-4o</sub> | [32.44](https://arxiv.org/html/2511.03506v3)<br><sub>Mem0-Graph · GPT-4o</sub> |
-| **IMLogic, Table 5**<br><sub>Multiple-choice accuracy, GPT-5.1 answers, no judge; official setup</sub> | **38.33**<br><sub>embedder, top 30, one run, 2,215 of 2,216 (1 test item never scored)</sub> | [38.18](https://arxiv.org/abs/2606.23283)<br><sub>GPT-5.1</sub> | - | [39.44](https://arxiv.org/abs/2606.23283)<br><sub>GPT-5.1</sub> | - | - | - | [43.50](https://arxiv.org/abs/2606.23283)<br><sub>GPT-5.1</sub> | - | [44.18](https://arxiv.org/abs/2606.23283)<br><sub>T-Mem · GPT-5.1</sub> |
-| **MemFail, coexisting facts**<br><sub>Tests passed, gpt-5-mini answers and judge; official setup, with a caveat</sub> | **10/100**<br><sub>embedder, top 5, all items</sub> | [35/100](https://arxiv.org/html/2605.26667v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [25/100](https://arxiv.org/html/2605.26667v1)<br><sub>A-Mem · gpt-5-mini</sub> |
-| **MemFail, conditional**<br><sub>Tests passed, gpt-5-mini answers and judge; official setup, with a caveat</sub> | **93/100**<br><sub>embedder, top 5, all items</sub> | [58/100](https://arxiv.org/html/2605.26667v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [95/100](https://arxiv.org/html/2605.26667v1)<br><sub>A-Mem · gpt-5-mini</sub> |
-| **MemFail, conditional hard**<br><sub>Tests passed, gpt-5-mini answers and judge; official setup, with a caveat</sub> | **38/100**<br><sub>embedder, top 5, all items</sub> | [13/100](https://arxiv.org/html/2605.26667v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [35/100](https://arxiv.org/html/2605.26667v1)<br><sub>A-Mem · gpt-5-mini</sub> |
-| **MemFail, persona base**<br><sub>Tests passed, gpt-5-mini answers and judge; official setup, with a caveat</sub> | **120/143**<br><sub>embedder, top 5, all items</sub> | [14/143](https://arxiv.org/html/2605.26667v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [125/143](https://arxiv.org/html/2605.26667v1)<br><sub>A-Mem · gpt-5-mini</sub> |
-| **MemFail, persona misleading**<br><sub>Tests passed, gpt-5-mini answers and judge; official setup, with a caveat</sub> | **146/157**<br><sub>embedder, top 5, all items</sub> | [137/157](https://arxiv.org/html/2605.26667v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [156/157](https://arxiv.org/html/2605.26667v1)<br><sub>StructMem · gpt-5-mini</sub> |
-| **MemFail, long-hop**<br><sub>Tests passed, gpt-5-mini answers and judge; official setup, with a caveat</sub> | **3/92**<br><sub>embedder, top 5, all items</sub> | [13/92](https://arxiv.org/html/2605.26667v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [23/92](https://arxiv.org/html/2605.26667v1)<br><sub>StructMem · gpt-5-mini</sub> |
-| **InMind, naive query**<br><sub>Share of tasks judged right, gpt-5-mini answers and judges; official setup</sub> | **59.20**<br><sub>embedder, top 10, all 125 tasks</sub> | [76.0](https://arxiv.org/html/2607.24368v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [99.2](https://arxiv.org/html/2607.24368v1)<br><sub>A-Mem · gpt-5-mini</sub> |
-| **InMind, target recall**<br><sub>Share of tasks judged right, gpt-5-mini answers and judges; official setup</sub> | **4.00**<br><sub>embedder, top 10, all 125 tasks</sub> | [2.4](https://arxiv.org/html/2607.24368v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [5.6](https://arxiv.org/html/2607.24368v1)<br><sub>A-RAG · gpt-5-mini</sub> |
-| **InMind, application**<br><sub>Share of tasks judged right, gpt-5-mini answers and judges; official setup</sub> | **4.80**<br><sub>embedder, top 10, all 125 tasks</sub> | [3.2](https://arxiv.org/html/2607.24368v1)<br><sub>gpt-5-mini</sub> | - | - | - | - | - | - | - | [8.8](https://arxiv.org/html/2607.24368v1)<br><sub>HippoRAG 2 · gpt-5-mini</sub> |
-| **MEME, Table 2**<br><sub>Mean of six task accuracies, gpt-4.1-mini answers, gpt-4o judge; official setup</sub> | **0.25**<br><sub>embedder, top 20, 32K filler</sub> | [0.28](https://arxiv.org/html/2605.12477v1)<br><sub>gpt-4.1-mini</sub> | - | - | - | - | - | - | - | [0.03](https://arxiv.org/html/2605.12477v1)<br><sub>Graphiti · gpt-4.1-mini</sub> |
-| **TriggerBench, Table 3 Base**<br><sub>Prospective memory accuracy, gpt-4.1 answers, gpt-4o judge; official setup</sub> | **54.29**<br><sub>embedder, top 6, 1,260 of 1,265 (5 test items never scored)</sub> | [53.20](https://arxiv.org/html/2606.23459v1)<br><sub>gpt-4.1</sub> | - | - | - | - | - | - | - | [41.42](https://arxiv.org/html/2606.23459v1)<br><sub>A-Mem · gpt-4.1</sub> |
-
-<details>
-<summary>How each row ran</summary>
-
-- **LoCoMo, Mem0 paper setup.** Run as the Mem0 paper ran it, with Mem0's released evaluation code (mem0ai/mem0 aae5989e78): all 1,540 questions in categories 1 to 4, 30 memories per speaker, gpt-4o-mini answers under the paper's prompt, and the code's gpt-4o-mini judge. The paper itself does not name its judge. One run. The paper's full-context baseline scores 72.9, above every memory row. Compare the overall score only: our category labels follow our own mapping.
-- **LoCoMo, OmniMemEval shared setup.** Run as OmniMemEval's run_locomo_eval.sh runs every backend (MemTensor/OmniMemEval ff13e4a5): hippo's top 20 memories, gpt-4.1-mini-2025-04-14 answers and the gpt-4o-mini-2024-07-18 judge on the 1,540 questions in categories 1 to 4. The 5 smoke-test questions are never scored, so the score covers 1,535. Contributors ran some of the published rows.
-- **LongMemEval-S, gpt-4o reader.** The answer model and the judge match the published gpt-4o rows: gpt-4o-2024-08-06 reads hippo's top 10 memories, and the official script's prompts on gpt-4o-2024-08-06 judge all 500 questions. Each system keeps its own retrieval, as in the published rows. The cell shows the reranker setup, 81.8; the embedder setup scores 78.2. We chose the reranker after seeing its Sonnet scores and recorded that before its run. EmergenceMem does not name its judge.
-- **LongMemEval-S, OmniMemEval shared setup.** Run as OmniMemEval's run_lme_eval.sh runs every backend (MemTensor/OmniMemEval ff13e4a5): the cleaned LongMemEval-S file, hippo's top 20 memories, gpt-4.1-mini-2025-04-14 answers and the gpt-4o-mini-2024-07-18 judge. The 5 smoke-test questions are never scored, so the score covers 495 of 500.
-- **PersonaMem v1, MemOS suite setup.** Run as MemOS's evaluation suite runs every vendor row (MemTensor/MemOS 3a16e5fe): the same data files and top 20, PM_ANSWER_PROMPT as one system message to gpt-4o-mini-2024-07-18 at temperature 0, 3 runs per question, scored as the mean of the run accuracies over all 589 rows. Each system keeps its own retrieval and memory text.
-- **PersonaMem v2, OmniMemEval shared setup.** Run as OmniMemEval's run_pmv2_eval.sh runs every backend (MemTensor/OmniMemEval ff13e4a5): the 32k split, hippo's top 20 memories, gpt-4.1-mini-2025-04-14 answers and rule matching in place of a judge, one run as the script's default. The published rows average repeated runs and do not say how many. The 5 smoke-test questions are never scored, so the score covers 4,995 of 5,000.
-- **EverMemBench, GPT-4.1-mini answers.** The answer model, prompts, top 10, multiple-choice scorer and the 9-category mean match the paper's Table 4 (EverMind-AI/EverMemBench e10b3d5): gpt-4.1-mini-2025-04-14 at temperature 0 answers all 2,400 items. One setting differs: open answers are judged by gpt-5.6-sol through codex with the authors' prompts, and the repository's default judge is gemini-3-flash-preview; the paper names no judge. A second judge, gpt-4o-2024-08-06 with the same prompts, agrees with codex on 96.9% of open verdicts and scores hippo 44.75. The default setup scores 41.66 with codex and 42.50 with gpt-4o.
-- **BEAM-100K, OmniMemEval shared setup.** Run as OmniMemEval's run_beam_eval.sh runs every backend (MemTensor/OmniMemEval ff13e4a5): the nugget score at the 100K scale, hippo's top 20 memories, gpt-4.1-mini-2025-04-14 answers and the gpt-4o-mini-2024-07-18 judge. The 5 smoke-test questions are never scored, so the score covers 395 of 400.
-- **BEAM-10M, OmniMemEval shared setup.** The same setup as the BEAM-100K row at the 10M scale (MemTensor/OmniMemEval ff13e4a5), on all 200 questions.
-- **HaluMem-Medium.** Question answering only, with the paper's GPT-4o answers and judge (gpt-4o-2024-08-06, temperature 0) and the same data, question set, top 20 and prompts.
-- **HaluMem-Long.** Question answering only, with the paper's GPT-4o answers and judge (gpt-4o-2024-08-06, temperature 0), the same setup as the HaluMem-Medium row. hippo ran it with its embedder on 20 Nov 2026.
-- **IMLogic, Table 5.** Table 5 of arXiv 2606.23283: conversation-level multiple-choice accuracy with GPT-5.1 answers, top-30 retrieval and a GPT-4o-mini memory backbone for every method. hippo ran it with its embedder on 21 Nov 2026: gpt-5.1-2025-11-13 at temperature 0, the authors' prompt and option shuffle, and exact option matching. hippo makes no model call when it stores a memory, so it needs no memory backbone. 1 smoke-test item is never scored.
-- **MemFail, coexisting facts.** Run as MemFail's task scripts run it (MemFail 61ab3028): the same data and seed, top 5, a gpt-5-mini test-taker and each task's own gpt-5-mini judge, on all items. hippo ran it with its embedder on 22 Nov 2026, one run. The products run GPT-4.1-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure 1 and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the 95% Wilson interval of its count. The product numbers are read from the paper's Figure 1, which prints no table.
-- **MemFail, conditional.** Run as MemFail's task scripts run it (MemFail 61ab3028): the same data and seed, top 5, a gpt-5-mini test-taker and each task's own gpt-5-mini judge, on all items. hippo ran it with its embedder on 22 Nov 2026, one run. The products run GPT-4.1-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure 1 and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the 95% Wilson interval of its count. The product numbers are read from the paper's Figure 1, which prints no table.
-- **MemFail, conditional hard.** Run as MemFail's task scripts run it (MemFail 61ab3028): the same data and seed, top 5, a gpt-5-mini test-taker and each task's own gpt-5-mini judge, on all items. hippo ran it with its embedder on 22 Nov 2026, one run. The products run GPT-4.1-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure 1 and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the 95% Wilson interval of its count. The product numbers are read from the paper's Figure 1, which prints no table.
-- **MemFail, persona base.** Run as MemFail's task scripts run it (MemFail 61ab3028): the same data and seed, top 5, a gpt-5-mini test-taker and each task's own gpt-5-mini judge, on all items. hippo ran it with its embedder on 22 Nov 2026, one run. The products run GPT-4.1-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure 1 and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the 95% Wilson interval of its count. The product numbers are read from the paper's Figure 1, which prints no table.
-- **MemFail, persona misleading.** Run as MemFail's task scripts run it (MemFail 61ab3028): the same data and seed, top 5, a gpt-5-mini test-taker and each task's own gpt-5-mini judge, on all items. hippo ran it with its embedder on 22 Nov 2026, one run. The products run GPT-4.1-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure 1 and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the 95% Wilson interval of its count. The product numbers are read from the paper's Figure 1, which prints no table.
-- **MemFail, long-hop.** Run as MemFail's task scripts run it (MemFail 61ab3028): the same data and seed, top 5, a gpt-5-mini test-taker and each task's own gpt-5-mini judge, on all items. hippo ran it with its embedder on 22 Nov 2026, one run. The products run GPT-4.1-mini inside to write memories; hippo makes no model call when it stores a memory and keeps raw turns. The paper plots the product scores in Figure 1 and prints no table, so each product number is read from the figure's vector SVG, where every error bar equals the 95% Wilson interval of its count. The product numbers are read from the paper's Figure 1, which prints no table.
-- **InMind, naive query.** Run as InMind's evaluation package runs it (InMind 5a2ab268): all 125 tasks, gpt-5-mini answers with 16,384 completion tokens, and the three binary gpt-5-mini judges with the repo's prompts. hippo ran it with its embedder on 22 Nov 2026, one run, top 10, as Mem0 and A-Mem use. The product rows are the paper's MiniLM block, the same embedder hippo uses (all-MiniLM-L6-v2).
-- **InMind, target recall.** Run as InMind's evaluation package runs it (InMind 5a2ab268): all 125 tasks, gpt-5-mini answers with 16,384 completion tokens, and the three binary gpt-5-mini judges with the repo's prompts. hippo ran it with its embedder on 22 Nov 2026, one run, top 10, as Mem0 and A-Mem use. The product rows are the paper's MiniLM block, the same embedder hippo uses (all-MiniLM-L6-v2).
-- **InMind, application.** Run as InMind's evaluation package runs it (InMind 5a2ab268): all 125 tasks, gpt-5-mini answers with 16,384 completion tokens, and the three binary gpt-5-mini judges with the repo's prompts. hippo ran it with its embedder on 22 Nov 2026, one run, top 10, as Mem0 and A-Mem use. The product rows are the paper's MiniLM block, the same embedder hippo uses (all-MiniLM-L6-v2).
-- **MEME, Table 2.** Run as MEME's run_main_experiment.sh runs it (MEME cb8164d8): the 32K filler set, top 20, gpt-4.1-mini-2025-04-14 answers at temperature 0, the gpt-4o-2024-08-06 judge, and the paper's trivial-pass filter. hippo ran it with its embedder on 22 Nov 2026, one run. Mem0 extracts facts with gpt-4.1-mini; hippo stores each turn whole with no model call. The 5 smoke-test questions are never scored.
-- **TriggerBench, Table 3 Base.** Run as TriggerBench's run_mem0.sh runs the Mem0 row (TriggerBench 9e2185c3): Base context, top 6, gpt-4.1 answers at temperature 0.6 with 1,024 tokens, and the paper's PMJudge on gpt-4o-2024-08-06. hippo ran it with its embedder on 22 Nov 2026, one run. 5 smoke-test tasks are never scored, so hippo's score covers 1,260 of 1,265 tasks.
-
-</details>
-
-### Our own setup
-
-Every other benchmark we ran. Our setup differs from the published rows, so these scores do not sit beside theirs.
-
-| Benchmark | hippo | Mem0 | Zep | MemOS | Supermemory | Honcho | Hindsight | EverMemOS | Memobase | Other |
-|---|---|---|---|---|---|---|---|---|---|---|
-| **LoCoMo**<br><sub>Long chat recall, Sonnet 5 answers</sub> | **91.5**<br><sub>embedder, top 200, gpt-4o-mini judge, 400 sample</sub> | [92.5](https://mem0.ai/research-3)<br><sub>not stated · unit not stated</sub> | [75.14](https://www.getzep.com/blog/lies-damn-lies-statistics-is-mem0-really-sota-in-agent-memory/)<br><sub>not stated</sub> | - | - | [89.9](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>Claude Haiku 4.5</sub> | [89.61](https://arxiv.org/html/2512.12818v1)<br><sub>Gemini-3 Pro</sub> | [93.05](https://evermind.ai/blogs/everos-sota-results-across-four-memory-benchmarks-and-what-it-means-for-llm-agents)<br><sub>not stated</sub> | [75.78](https://arxiv.org/html/2512.12818v1)<br><sub>not stated</sub> | [90.0](https://backboard.io/blog/best-ai-memory-score-in-the-world)<br><sub>Backboard · not stated</sub> |
-| **LongMemEval-S**<br><sub>Long chat recall, Sonnet 5 answers</sub> | **88.4**<br><sub>embedder, top 200, official gpt-4o judge</sub> | [94.4](https://mem0.ai/blog/locomo-benchmark)<br><sub>not stated · unit not stated</sub> | [71.2](https://arxiv.org/html/2501.13956v1)<br><sub>gpt-4o</sub> | - | [85.2](https://arxiv.org/html/2512.12818v1)<br><sub>gemini-3-pro</sub> | [92.6](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>Gemini 3 Pro</sub> | [91.4](https://arxiv.org/html/2512.12818v1)<br><sub>Gemini-3 Pro</sub> | [83.00](https://evermind.ai/blogs/everos-sota-results-across-four-memory-benchmarks-and-what-it-means-for-llm-agents)<br><sub>not stated</sub> | - | [94.87](https://mastra.ai/research/observational-memory)<br><sub>Mastra Observational Memory · gpt-5-mini</sub> |
-| **LongMemEval-M**<br><sub>Very long chat recall, Sonnet 5 answers</sub> | **78.4**<br><sub>default, top 200, official gpt-4o judge</sub> | - | - | - | - | - | - | - | - | - |
-| **DMR**<br><sub>Multi-session recall, Sonnet 5 answers</sub> | **77.6**<br><sub>reranker, top 20</sub> | - | [98.2](https://arxiv.org/html/2501.13956v1)<br><sub>gpt-4o-mini</sub> | - | - | - | - | - | - | [98.0](https://arxiv.org/html/2501.13956v1)<br><sub>Full-conversation baseline · gpt-4o-mini</sub> |
-| **DMR, gpt-4o-mini answers**<br><sub>Multi-session recall, gpt-4o-mini answers</sub> | **85.60**<br><sub>reranker, top 20, Speaker 1 role</sub> | - | [98.2](https://arxiv.org/html/2501.13956v1)<br><sub>gpt-4o-mini</sub> | - | - | - | - | - | - | [98.0](https://arxiv.org/html/2501.13956v1)<br><sub>Full-conversation baseline · gpt-4o-mini</sub> |
-| **PersonaMem v1**<br><sub>Personalisation, Sonnet 5 answers</sub> | **72.4**<br><sub>embedder, top 20</sub> | [43.1](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [57.8](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [61.2](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [53.9](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | - | - | - | [58.9](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [56.8](https://arxiv.org/html/2507.03724v4)<br><sub>MemU · gpt-4o-mini</sub> |
-| **PersonaMem v2**<br><sub>Personalisation, Sonnet 5 answers</sub> | **50.1**<br><sub>embedder, top 20</sub> | - | - | [40.58](https://raw.githubusercontent.com/MemTensor/MemOS/main/README.md)<br><sub>not stated</sub> | - | - | - | [53.25](https://evermind.ai/blogs/top-ai-memory-systems-benchmarked-in-2026)<br><sub>not stated</sub> | - | [55.2](https://arxiv.org/html/2512.06688)<br><sub>Qwen3-4B agentic memory · Qwen3-4B-Instruct-2507</sub> |
-| **PrefEval**<br><sub>Preference following, Sonnet 5 answers</sub> | **83.0**<br><sub>default, top 5</sub> | [63.7](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [39.9](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [71.9](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [56.7](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | - | - | - | [34.1](https://arxiv.org/html/2507.03724v4)<br><sub>gpt-4o-mini</sub> | [92.15](https://arxiv.org/html/2502.09597)<br><sub>Claude 3 Sonnet + RAG · Claude 3 Sonnet</sub> |
-| **EverMemBench**<br><sub>Changing facts, Sonnet 5 answers</sub> | **56.4**<br><sub>default, top 10, mean of 9 categories</sub> | [37.09](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | [39.97](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | [42.55](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | - | - | - | - | [34.27](https://arxiv.org/html/2602.01313v3)<br><sub>GPT-4.1-mini</sub> | [72.61](https://arxiv.org/html/2602.01313v3)<br><sub>Full Context · Gemini-3-Flash</sub> |
-| **BEAM-100K**<br><sub>Long-horizon memory, Sonnet 5 answers</sub> | **72.4**<br><sub>embedder</sub> | - | - | - | - | [63.0](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>claude-haiku-4-5</sub> | [73.4](https://hindsight.vectorize.io/blog/2026/04/02/beam-sota)<br><sub>not stated</sub> | - | - | [79.0](https://www.cognee.ai/benchmarking-cognee-on-beam)<br><sub>cognee · not stated</sub> |
-| **BEAM-500K**<br><sub>Long-horizon memory, Sonnet 5 answers</sub> | **70.6**<br><sub>embedder</sub> | - | - | - | - | [64.9](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>claude-haiku-4-5</sub> | [71.1](https://hindsight.vectorize.io/blog/2026/04/02/beam-sota)<br><sub>not stated</sub> | - | - | [35.9](https://arxiv.org/html/2510.27246)<br><sub>LIGHT · Llama-4-Maverick</sub> |
-| **BEAM-1M**<br><sub>Long-horizon memory, Sonnet 5 answers</sub> | **69.9**<br><sub>default</sub> | [64.1](https://mem0.ai/blog/mem0-the-token-efficient-memory-algorithm)<br><sub>gpt-5</sub> | - | - | - | [63.1](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>claude-haiku-4-5</sub> | [73.9](https://hindsight.vectorize.io/blog/2026/04/02/beam-sota)<br><sub>not stated</sub> | - | - | [33.6](https://arxiv.org/html/2510.27246)<br><sub>LIGHT · Llama-4-Maverick</sub> |
-| **BEAM-10M**<br><sub>Long-horizon memory, Sonnet 5 answers</sub> | **54.3**<br><sub>embedder</sub> | [48.6](https://mem0.ai/blog/mem0-the-token-efficient-memory-algorithm)<br><sub>gpt-5</sub> | - | - | - | [40.6](https://espirai-blog.pages.dev/research/Benchmarking-Honcho)<br><sub>claude-haiku-4-5</sub> | [64.1](https://hindsight.vectorize.io/blog/2026/04/02/beam-sota)<br><sub>not stated</sub> | - | - | [up to 67.0](https://www.cognee.ai/benchmarking-cognee-on-beam)<br><sub>cognee · not stated</sub> |
-| **ConvoMem**<br><sub>Conversation memory, Sonnet 5 answers</sub> | **59.6**<br><sub>default, top 20</sub> | - | - | - | - | - | - | - | - | [92.9](https://vectorize.io/articles/mempalace-benchmarks)<br><sub>MemPalace · not stated</sub> |
-| **LoCoMo-Plus, cognitive**<br><sub>Judge score, correct or wrong, gpt-4o answers and judge</sub> | **12.00**<br><sub>embedder, top 5 turns, 400 items</sub> | [15.80](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [17.20](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
-| **LoCoMo-Plus, LoCoMo average**<br><sub>Judge score, half credit for partial on three of the five, gpt-4o answers and judge</sub> | **52.80**<br><sub>embedder, top 5 turns, 1,982 items</sub> | [57.24](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [59.64](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
-| **LoCoMo-Plus, single-hop**<br><sub>Judge score, half credit for partial, gpt-4o answers and judge</sub> | **45.54**<br><sub>embedder, top 5 turns, 840 items</sub> | [80.20](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [77.60](https://arxiv.org/html/2602.10715v1)<br><sub>SeCom · GPT-4o</sub> |
-| **LoCoMo-Plus, multi-hop**<br><sub>Judge score, half credit for partial, gpt-4o answers and judge</sub> | **27.48**<br><sub>embedder, top 5 turns, 282 items</sub> | [48.10](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [55.60](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
-| **LoCoMo-Plus, temporal**<br><sub>Judge score, correct or wrong, gpt-4o answers and judge</sub> | **67.50**<br><sub>embedder, top 5 turns, 320 items</sub> | [39.40](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [49.30](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
-| **LoCoMo-Plus, commonsense**<br><sub>Judge score, half credit for partial, gpt-4o answers and judge</sub> | **54.69**<br><sub>embedder, top 5 turns, 96 items</sub> | [66.20](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [71.40](https://arxiv.org/html/2602.10715v1)<br><sub>SeCom · GPT-4o</sub> |
-| **LoCoMo-Plus, adversarial**<br><sub>Judge score, correct or wrong, gpt-4o answers and judge</sub> | **71.62**<br><sub>embedder, top 5 turns, 444 items</sub> | [30.50](https://arxiv.org/html/2602.10715v1)<br><sub>GPT-4o</sub> | - | - | - | - | - | - | - | [35.20](https://arxiv.org/html/2602.10715v1)<br><sub>A-Mem · GPT-4o</sub> |
-| **HotPotQA-24**<br><sub>Multi-hop questions, F1, Sonnet 5 answers</sub> | **91.0**<br><sub>reranker, top 15, all 24 questions, one run</sub> | [12.0](https://www.cognee.ai/knowledge-graph-memory-benchmarks)<br><sub>not stated</sub> | - | - | - | - | - | - | - | [84.1](https://www.cognee.ai/knowledge-graph-memory-benchmarks)<br><sub>Cognee · not stated</sub> |
-| **DolphinBench, shortcut run**<br><sub>Agent memory, Claude Code with Sonnet 5</sub> | **45.0**<br><sub>270/600 · Claude Code, Sonnet 5</sub> | [32.3](https://github.com/mem0ai/dolphinbench/blob/81cb6f8405b40a9e76089cef650806a80af06ea2/results/claude-code/claude-sonnet-5/mem0/README.md)<br><sub>Claude Code, Sonnet 5 · 194/600</sub> | - | - | - | [35.8](https://github.com/mem0ai/dolphinbench/blob/81cb6f8405b40a9e76089cef650806a80af06ea2/results/claude-code/claude-sonnet-5/honcho/README.md)<br><sub>Claude Code, Sonnet 5 · 215/600</sub> | - | - | - | [26.3](https://github.com/mem0ai/dolphinbench/blob/81cb6f8405b40a9e76089cef650806a80af06ea2/results/claude-code/claude-sonnet-5/builtin/README.md)<br><sub>Built-in · Claude Code, Sonnet 5 · 158/600</sub> |
-| **Terminal-Bench 2.0**<br><sub>Agent coding tasks, Claude Code with Sonnet 5</sub> | **9/10**<br><sub>first 10 of 89 tasks, 1 trial; Claude Code with no memory 9/10</sub> | - | - | - | - | - | - | - | - | - |
-
-<details>
-<summary>How each row ran</summary>
-
-- **LoCoMo.** Judged again with the Mem0 paper's prompt on gpt-4o-mini, the judge in Mem0's released code. This row still scores a 400-question sample with Sonnet 5 answers, and the published rows use all 1,540 questions. The "LoCoMo, Mem0 paper setup" row runs that setup in full.
-- **LongMemEval-S.** Judged with the official script's prompt for each question type and its judge, gpt-4o-2024-08-06, over all 500 questions. One setting differs: the answer model is Sonnet 5, and each published row uses its own. The Mem0 cell used its runner's lenient judge prompt, so it stays grey. The "LongMemEval-S, gpt-4o reader" row uses a gpt-4o reader.
-- **LongMemEval-M.** Judged with the official script's prompts and its gpt-4o-2024-08-06 judge, over all 500 questions. The answer model is Sonnet 5. No product publishes an answer score for M.
-- **DMR.** Our harness caps the score: the whole chat scores 83.6% here, against 94% to 98% in the Zep paper.
-- **DMR, gpt-4o-mini answers.** gpt-4o-mini answers, as in Zep's rows, and the prompt now says the answerer is Speaker 1. The harness check failed: the whole chat scores 92.4 here, against 98.0 for the paper's full-conversation row with the same model, so our setup still caps the score. Compare each system with the whole chat in its own setup only: Zep +0.2 points, hippo's reranker setup -6.8 points. Neither paper names its judge.
-- **PersonaMem v1.** The vendor rows all answer with gpt-4o-mini under MemOS's prompt, one model for every system. Against the authors' own board of full-context models (best 52%), our score compares with a caveat. A rule that picks the longest option scores 48.9%.
-- **PersonaMem v2.** The paper's row uses the same text split and scorer with another answer model. The MemOS and EverMemOS rows do not say how they ran. A rule that picks the longest option scores 45.0%.
-- **PrefEval.** The paper's RAG rows keep the whole chat in the prompt; ours shows 5 retrieved turns. The vendor rows use another data split, top 10 and gpt-4o-mini.
-- **EverMemBench.** Every published row answers with GPT-4.1-mini, one model for every system, and ours answers with Sonnet 5.
-- **BEAM-100K.** Hindsight uses another answer prompt and Gemini models with a budget it does not state. Honcho scores event ordering another way. cognee ran one conversation. Mem0 publishes no 100K score.
-- **BEAM-500K.** Hindsight uses another answer prompt and Gemini models with a budget it does not state. Honcho scores event ordering another way. The LIGHT row comes from the paper's scorer.
-- **BEAM-1M.** Mem0's row uses the same runner code, prompts and scorer. Mem0 answered and judged with gpt-5 and showed 200 memories; we use Sonnet 5, gpt-5.6-sol and 100. The other rows use other scorers or setups.
-- **BEAM-10M.** Mem0's row uses the same runner code, prompts and scorer. Mem0 answered and judged with gpt-5 and showed 200 memories; we use Sonnet 5, gpt-5.6-sol and 100. The other rows use other scorers or setups.
-- **ConvoMem.** The sample design is ours, and no published number exists at 50 conversations. The MemPalace row is a 300-item sample with no stated model or judge.
-- **LoCoMo-Plus, all seven rows.** Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. The 5 smoke-test items are never scored; with them, cognitive is 11.97, LoCoMo average 52.84, single-hop 45.48, temporal 67.60 and adversarial 71.75. Cognitive, temporal and adversarial score correct 1 or wrong 0; single-hop, multi-hop and commonsense give 0.5 for a partial answer. The released cognitive answer prompt tells the model to show that it remembers the context, which the paper says it removed, and the released cognitive judge does not see the trigger line. The adversarial judge counts any refusal as correct, so a reader that sees less of the dialogue can score higher there. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments, so the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 21.05 on cognitive and 62.99 on the LoCoMo average.
-- **HotPotQA-24.** F1 over all 24 questions with Cognee's own scorer, from one run with Sonnet 5 answers. Cognee averages 45 runs and names no answer model, and one question moves the score by about 4 points.
-- **DolphinBench, shortcut run.** Our run wrote each message straight to the store with no agent turn, used a recall hook we wrote, and judged through codex, which the official validator rejects.
-- **Terminal-Bench 2.0.** The first 10 of 89 tasks, 1 trial each at medium effort; the rule is 5 trials, and the matching Claude Code row used max effort. The 2.0 board is closed, and the open board is 4.1.
-
-</details>
-
-### Finding the right session
-
-On LongMemEval-S, hippo's benchmark scripts put an answer session in the top five for 98.0% of 500 questions with the free local MiniLM embedder. That is the best of five settings, chosen after the run, on a measure close to its ceiling. Requiring every answer session, the same runs score 86.8 to 88.5%. The `hippo recall` command on a default install scores 85.6% [82.4, 88.6]. On one store of all 19,195 sessions, recall fell to 47.2% in June 2026.
-
-### What the two rerankers bought
-
-`--reranker cross-encoder` reorders the top 50 memories with a free model on your machine, and is off by default. [On DMR](benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt) it lifted hippo's answers from 73.1 with the embedder alone to 77.6, by 4.4 points [0.6, 8.3]. On PersonaMem v1 and HotPotQA-24 the change was within the noise.
-
-`--reranker jev` sends the top candidates to the hosted TypeSafe Jev API, and is off by default. On 300 developer queries from a private store, the right memory ranked first for 62% of them, against 41% with the free local cross-encoder. [Three graded-answer tests](docs/evals/2026-09-19-jev-reranker.md) showed no better answer rate. It buys a shorter context for about 0.0004 USD a recall, and it sends your query and candidate text to a third party.
+At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
 
 ### What didn't work
 
@@ -383,9 +255,9 @@ On LongMemEval-S, hippo's benchmark scripts put an answer session in the top fiv
 
 ### Check our work
 
-The score files for five of these public tests and their write-ups are in the repo, under `benchmarks/public`.
+The write-ups for these results are in the repo, under `docs/evals`.
 
-[Benchmark results](benchmarks/public) · [Eval documents](docs/evals/README.md) · [Report a mistake](https://github.com/kitfunso/hippo-memory/issues/new)
+[Eval documents](docs/evals/README.md) · [Report a mistake](https://github.com/kitfunso/hippo-memory/issues/new)
 
 ---
 
@@ -846,7 +718,7 @@ top 30% of its tenant by learned value is kept ("rescued") even though its stren
 below the decay threshold. The scorer can only rescue, never delete: with the flag on,
 sleep deletes a strict subset of what it would delete with the flag off. Every rescue is
 recorded in the audit log (`hippo audit list --op mv_rescue`). The weights were learned
-on a LongMemEval retention test with simulated usage, so they do not measure real usage
+on a retention test with simulated usage, so they do not measure real usage
 value: treat the flag as an experiment.
 Tenants with fewer than 10 non-pinned memories never rescue (rank statistics are noise at
 tiny scale).
@@ -1321,7 +1193,7 @@ Partly. Recall is search, BM25 plus embeddings if you install them. The differen
 
 ### Does it need embeddings?
 
-No. Recall runs on BM25 out of the box, with no model and no network call. With the optional free local embedder on, hippo scored higher than without it on two of five public answer tests, by 3.4 and 11.9 points, with no clear difference on the other three.
+No. Recall runs on BM25 out of the box, with no model and no network call. The free local embedder is optional.
 
 ### Do I still need CLAUDE.md?
 
@@ -1354,7 +1226,7 @@ On repeat mistakes, yes, in [one test of our own](https://github.com/kitfunso/hi
 Issues and PRs welcome. Before contributing, run `hippo status` in the repo root to see the project's own memory.
 
 The interesting problems:
-- **Recall as one store grows.** On LongMemEval-S, `hippo recall` on a default install scores 85.6% [82.4, 88.6] ([result](docs/evals/2026-09-28-recall-cli-longmemeval-result.md)), and on one store of all 19,195 sessions recall fell to 47.2% in June 2026. Requiring every answer session in the top five, the benchmark scripts score 86.8 to 88.5%. The lifecycle stress eval (ROADMAP Part III) is the next measurement.
+- **Recall as one store grows.** The lifecycle stress eval (ROADMAP Part III) is the next measurement.
 - Better consolidation heuristics (LLM-powered merge vs current text overlap)
 - Web UI / dashboard for visualizing decay curves and memory health
 - Optimal decay parameter tuning from real usage data

@@ -26,7 +26,7 @@ memN uses a language model to extract memories, and its hosted MCP server keeps 
 Is this just RAG?
 Partly. Recall is search, BMN plus embeddings if you install them. The difference is that the store changes as your agent works. A memory you mark wrong drops down the results, a newer fact replaces an old one, and unused memories fade.
 Does it need embeddings?
-No. Recall runs on BMN out of the box, with no model and no network call. With the optional free local embedder on, hippo scored higher than without it on two of five public answer tests, by N and N points, with no clear difference on the other three.
+No. Recall runs on BMN out of the box, with no model and no network call. The free local embedder is optional.
 Do I still need CLAUDE.md?
 Yes, for short standing rules such as build commands and code style. Claude Code's memory docs (opens in new tab) say that when two rules contradict each other, Claude may pick one arbitrarily. Hippo holds the lessons that pile up and recalls the ones that match the task.
 What happens when a memory turns out to be wrong?
