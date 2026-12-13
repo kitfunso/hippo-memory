@@ -8,6 +8,7 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("memoryPageQueryString", () => {
@@ -24,30 +25,32 @@ function stubHungServer(): void {
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))));
 }
 
-// jsdom runs AbortSignal.timeout on a timer that fake timers cannot advance.
-function stubTimeout(fires: boolean) {
-  return vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
-    const controller = new AbortController();
-    if (fires) setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), 0);
-    return controller.signal;
-  });
-}
-
 describe("requests", () => {
-  it("a read and a pin the server never answers fail with a timeout, so neither waits forever", async () => {
+  it("a read and a pin the server never answers fail with a timeout after 130 s", async () => {
+    vi.useFakeTimers();
     stubHungServer();
-    const timeout = stubTimeout(true);
-    await expect(postPin("m1", true)).rejects.toMatchObject({ name: "TimeoutError" });
-    await expect(fetchOverview()).rejects.toMatchObject({ name: "TimeoutError" });
-    expect(timeout).toHaveBeenCalledWith(130_000);
+    const pin = postPin("m1", true).catch((err: Error) => err);
+    const read = fetchOverview().catch((err: Error) => err);
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(await pin).toMatchObject({ name: "TimeoutError" });
+    expect(await read).toMatchObject({ name: "TimeoutError" });
   });
 
   it("a read the caller cancels before the deadline fails as a cancel", async () => {
     stubHungServer();
-    stubTimeout(false);
     const caller = new AbortController();
     const read = fetchOverview({ signal: caller.signal });
     caller.abort();
     await expect(read).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("works in a browser without AbortSignal.timeout and AbortSignal.any", async () => {
+    const missing = (): never => {
+      throw new TypeError("not a function");
+    };
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(missing);
+    vi.spyOn(AbortSignal, "any").mockImplementation(missing);
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ projects: [] }) }));
+    await expect(fetchOverview({ signal: new AbortController().signal })).resolves.toEqual({ projects: [] });
   });
 });

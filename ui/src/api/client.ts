@@ -79,16 +79,28 @@ async function failure(response: Response, path: string): Promise<ApiError> {
   return new ApiError(response.status, detail || status);
 }
 
+// A plain controller, not AbortSignal.timeout/any, which Safari before 17.4 and Firefox before 124 lack.
 async function request<T>(path: string, url: string, init: RequestInit, caller?: AbortSignal): Promise<T> {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const cancel = (): void => controller.abort();
+  if (caller?.aborted) cancel();
+  caller?.addEventListener("abort", cancel);
   try {
-    const response = await fetch(`${BASE}${url}`, { ...init, signal });
+    const response = await fetch(`${BASE}${url}`, { ...init, signal: controller.signal });
     if (!response.ok) throw await failure(response, path);
     return await response.json();
   } catch (err) {
-    // WebKit rejects a timed-out fetch as AbortError, which the views drop as a caller's cancel.
-    throw timeout.aborted ? timeout.reason : err;
+    // Every browser rejects the abort as AbortError, which the views drop as a caller's cancel.
+    if (!timedOut) throw err;
+    throw new DOMException(`request timed out after ${REQUEST_TIMEOUT_MS / 1000} s: ${path}`, "TimeoutError");
+  } finally {
+    clearTimeout(timer);
+    caller?.removeEventListener("abort", cancel);
   }
 }
 
