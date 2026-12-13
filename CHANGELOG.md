@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.24.1 - 2026-12-13
+
+### Changed
+
+- **Sleep's conflict check is faster on a large store.** The check looks for pairs of memories that say opposite things, and it took most of a sleep's time. It now skips memories whose opening words cannot form either side of a conflict, and it tests for opposite words before it measures word overlap. It finds the same conflicts as before.
+
+### Fixed
+
+- **A nearest-row read must name a scope unless it comes from the local key.** `POST /v1/vectors/nearest` with no `spec.scope` now answers 400 to every key but the local key `hippo serve` writes for the CLI on its machine, including admin keys. The reply says a nearest-row read must name a scope. A read that names a scope still reaches only the rows that key's own recall reaches. The CLI names a scope on every read it sends, so `hippo recall` and `hippo context` read as before, with the local key or with `HIPPO_API_KEY` set to a configured key.
+- **A GitHub delivery with an unknown installation id parks as unroutable on an install that has route rows.** A store counts only installation rows for such a delivery, so an install that routes by repository rows alone sent the delivery to the host tenant. The shared tenant resolver now counts every route row for it, as for a delivery with no installation id, so the delivery parks with no tenant, as the README says, whichever store holds the rows. A delivery whose installation id matches a row still goes to that tenant, and an install with no route rows still goes to the host tenant. To route the delivery, add the installation row to `github_installations` the way repository rows are added today, then run `hippo github dlq replay`.
+- **A daily sleep on a large store does less work.** Most memories lose a little strength each day, and sleep saved each new strength by rewriting the whole row. It now updates only the strength, and still rewrites each memory's file as before. Saved strengths stay exact.
+
+### Documentation
+
+- **The Codex guide shows how to connect hippo over MCP.** It includes the registration command and a way to check the saved settings.
+
 ## 3.24.0 - 2026-12-13
 
 ### Changed
