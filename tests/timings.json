@@ -148,6 +148,7 @@
   "tests/host/planted-tool.process.test.ts": 189,
   "tests/host/temp-names-threads.server.test.ts": 2018,
   "tests/host/windows-acl.process.test.ts": 99,
+  "tests/host/workspace-registry-prune.test.ts": 371,
   "tests/host/write-secret-file.test.ts": 125,
   "tests/invariants/catalogue-listers.process.test.ts": 20181,
   "tests/invariants/catalogue-proofs.process.test.ts": 12615,
