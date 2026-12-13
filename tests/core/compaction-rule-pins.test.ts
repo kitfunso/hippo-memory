@@ -34,6 +34,7 @@ afterEach(() => {
 function rows(root: string): Row[] {
   const db = openHippoDb(root);
   try {
+    // SAFETY: the SELECT names every column Row declares.
     return db
       .prepare(`SELECT content, pinned, tags_json, origin_project FROM memories ORDER BY content`)
       .all() as Row[];
