@@ -299,14 +299,12 @@ async function dagBuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Pro
   const extractedFacts: MemoryEntry[] = [];
   let facts = 0;
   for await (const e of run.survivors.rows()) {
-    if (
-      !(
-        e.tags.includes(EXTRACTED_TAG) &&
-        e.dagLevel === DAG_LEVEL.extracted &&
-        !isSuperseded(e) &&
-        isReusable(e)
-      )
-    ) {
+    if (!(
+      e.tags.includes(EXTRACTED_TAG) &&
+      e.dagLevel === DAG_LEVEL.extracted &&
+      !isSuperseded(e) &&
+      isReusable(e)
+    )) {
       continue;
     }
     facts++;
