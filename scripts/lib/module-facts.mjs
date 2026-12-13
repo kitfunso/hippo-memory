@@ -121,15 +121,13 @@ function rootOf(expression) {
       e = e.expression;
       prop = null;
     } else if (ts.isElementAccessExpression(e)) prop = null;
-    else if (
-      !(
-        ts.isParenthesizedExpression(e) ||
-        ts.isNonNullExpression(e) ||
-        ts.isAsExpression(e) ||
-        ts.isSatisfiesExpression(e) ||
-        ts.isTypeAssertionExpression(e)
-      )
-    ) {
+    else if (!(
+      ts.isParenthesizedExpression(e) ||
+      ts.isNonNullExpression(e) ||
+      ts.isAsExpression(e) ||
+      ts.isSatisfiesExpression(e) ||
+      ts.isTypeAssertionExpression(e)
+    )) {
       return null;
     }
     e = e.expression;
