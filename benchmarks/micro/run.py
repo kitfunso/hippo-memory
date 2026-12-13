@@ -129,6 +129,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, asdict
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -626,6 +627,7 @@ def main() -> int:
     ap.add_argument("--baseline", help="Path to baseline results JSON to diff against")
     ap.add_argument("--out", help="Path to write results JSON (default: results/latest.json)")
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--jobs", type=int, default=1, help="Fixtures scored at once; each has its own store")
     args = ap.parse_args()
 
     fixtures = []
@@ -643,8 +645,12 @@ def main() -> int:
     preflight_embeddings()
     results = []
     print(f"running {len(fixtures)} fixtures...")
-    for fx in fixtures:
-        r = score_fixture(fx)
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        scored = list(pool.map(score_fixture, fixtures))
+    # Wall time, not the sum of fixture times, which overlap under --jobs.
+    total_time = round(time.perf_counter() - started, 2)
+    for r in scored:
         results.append(r)
         flag = "PASS" if r.pass_rate == 1.0 else "FAIL"
         print(f"  [{flag}] {r.name:30s} mechanic={r.mechanic:14s} "
@@ -659,7 +665,6 @@ def main() -> int:
                         print(f"            -> {t[:120]}")
 
     overall = sum(r.pass_rate for r in results) / len(results)
-    total_time = sum(r.duration_s for r in results)
     print(f"\noverall pass={overall:.3f}  total={total_time:.1f}s  fixtures={len(results)}")
 
     out_path = Path(args.out) if args.out else RESULTS_DIR / "latest.json"

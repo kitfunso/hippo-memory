@@ -82,7 +82,7 @@ function within<T>(
 
 export interface HookLedgers {
   readonly books: Ledger;
-  readonly reads: (budget: AbortSignal) => Ledger;
+  readonly reads: (limits: RequestLimits) => Ledger;
   readonly request?: RequestLimits;
 }
 
@@ -95,7 +95,7 @@ function storedArm(
 ): Promise<PilotArm | undefined> {
   const [tenantId, sessionId, rateBp, opts] = args;
   const read = (signal: AbortSignal): Promise<PilotArm | undefined> =>
-    reads(signal).pilotArm(tenantId, sessionId, rateBp, {
+    reads({ signal }).pilotArm(tenantId, sessionId, rateBp, {
       ...opts,
       write: false,
     });
@@ -109,11 +109,14 @@ export function budgetedLedger(
 ): TimedLedger {
   const bounds = { detached, request };
   const lastSentInTime: TimedLedger['lastSentInTime'] = (tenantId, sessionId, surface) =>
-    within((budget) => reads(budget).lastSent(tenantId, sessionId, surface), {
-      ...bounds,
-      fallback: undefined,
-      what: 'read',
-    });
+    within(
+      (budget) => reads({ signal: budget, optional: true }).lastSent(tenantId, sessionId, surface),
+      {
+        ...bounds,
+        fallback: undefined,
+        what: 'read',
+      },
+    );
   return {
     recordTurn: (turn) =>
       within(() => books.recordTurn(turn), { ...bounds, fallback: undefined, what: 'write' }),

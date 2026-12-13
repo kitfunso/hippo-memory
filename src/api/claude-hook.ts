@@ -124,18 +124,17 @@ async function hookText(
     sharedTaskState,
   });
   const hookLastSent = earlyLastSent(ctx, turn, session);
+  const rec = await recording.take();
   const stopRecall = new AbortController();
-  const stopOnError = <E>(err: E): never => {
+  const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
+  const pinsPromise = assembleContext(ctx, pinsOpts).catch(<E>(err: E): never => {
     stopRecall.abort(err);
     throw err;
-  };
-  const recallRead = recallsOn(ctx, turn, session)
-    ? earlyRead(recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal))
+  });
+  const recallPromise = recallsOn(ctx, turn, session)
+    ? recallWithin(turn, options(session.prompt), stopRecall.signal, ctx.signal)
     : undefined;
-  const rec = await recording.take().catch(stopOnError);
-  const pinsOpts: ContextOptions = { ...options(undefined), deliveryObserver: rec ?? undefined };
-  const pinsPromise = assembleContext(ctx, pinsOpts).catch(stopOnError);
-  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallRead?.take());
+  const [pins, recall] = await pinsOutcomeFirst(pinsPromise, recallPromise);
   ctx.signal?.throwIfAborted();
   const view: ContextView = {
     config: ctx.config,
@@ -217,7 +216,11 @@ async function recallWithin(
       untilAborted(
         ended,
         assembleContext(
-          recall.within({ deadline, signal: AbortSignal.any([budgetSignal, ended]) }),
+          recall.within({
+            deadline,
+            signal: AbortSignal.any([budgetSignal, ended]),
+            optional: true,
+          }),
           recallOpts,
         ),
       ),

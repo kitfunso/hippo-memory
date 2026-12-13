@@ -65,12 +65,13 @@ function send<T>(
   args: readonly unknown[],
   mode: OpRoute,
 ): Promise<T> {
-  const { deadline, signal } = limits;
+  const { deadline, signal, optional } = limits;
   const call = executor.call<T>(op, args, {
     mode,
     requestId: currentRequestId(),
     deadlineAt: deadline?.at,
     signal,
+    optional,
   });
   if (deadline === undefined) return call;
   return deadline.track(

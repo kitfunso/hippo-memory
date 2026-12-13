@@ -48,6 +48,15 @@ describe('the Windows lane test list', () => {
     expect(owners).toContainEqual({ file: 'tests/store/summaries-batch-children.test.ts', reason: 'timing' });
   });
 
+  it('ci.yml runs every part of the lane, so each listed file runs on a PR', () => {
+    const parts = [
+      ...readFileSync('.github/workflows/ci.yml', 'utf8').matchAll(/windows-tests\.mjs (\d+)\/(\d+)/g),
+    ].map(([, part, of]) => `${part}/${of}`);
+    const count = Number(parts[0]?.split('/')[1]);
+    expect(count).toBeGreaterThan(0);
+    expect(parts.sort()).toEqual(Array.from({ length: count }, (_, at) => `${at + 1}/${count}`).sort());
+  });
+
   it('lists the hook bench pairs test, whose CPU meter cases run only on Windows', () => {
     expect(owners).toContainEqual({ file: 'tests/scripts/http-prompt-hook-pairs.process.test.ts', reason: 'process' });
   });
