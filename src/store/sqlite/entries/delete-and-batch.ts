@@ -21,6 +21,7 @@ import { noteFailedUnit } from '../../../base/errors/failed-unit.js';
 import { chunked, ID_CHUNK } from '../../../base/util/chunked.js';
 import { placeholders } from '../../../db/sql.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { handleSqlStamp } from '../runtime/handle-clock.js';
 import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type {
@@ -515,6 +516,27 @@ function batchRow(
   return base && live ? mergeOwnChanges({ base, ours: op, live }) : op;
 }
 
+// Bands of 0.01: a decay refresh inside one band changes only the strength column, so its mirror
+// file, which then stays within 0.01, is not rewritten.
+const strengthBand = (strength: number): number => Math.round(strength * 100);
+
+/** A decay refresh that keeps the row's strength band, landed as the one-column UPDATE it is. */
+function isBandRefresh(op: MemoryEntry | StrengthRefresh, live: MemoryEntry | undefined): boolean {
+  return (
+    !('content' in op) &&
+    live !== undefined &&
+    strengthBand(op.strength) === strengthBand(live.strength)
+  );
+}
+
+function writeStrength(db: DatabaseSyncLike, row: MemoryEntry): void {
+  cachedStatement(db, 'UPDATE memories SET strength = ?, updated_at = ? WHERE id = ?').run(
+    row.strength,
+    handleSqlStamp(db),
+    row.id,
+  );
+}
+
 /** The writes of components [from, until), planned on their live rows and tombstones read
  * together. */
 interface PlannedWindow {
@@ -550,7 +572,11 @@ function planWindow(
     from: at.from,
     until: at.from + ops.length,
     writes,
-    refused: refusedWrites(db, writes.flat()),
+    // A refresh brings no content, so no tombstone can refuse it.
+    refused: refusedWrites(
+      db,
+      writes.flat().filter((write) => !write.strengthOnly),
+    ),
   };
 }
 
@@ -562,7 +588,7 @@ function plannedWrite(
   const liveRow = liveRows.get(op.id);
   const live = liveRow ? rowToEntry(liveRow) : undefined;
   const row = batchRow(op, base, live);
-  return row ? [{ row, base, live, liveRow }] : [];
+  return row ? [{ row, base, live, liveRow, strengthOnly: isBandRefresh(op, live) }] : [];
 }
 
 // A refused write is skipped, never thrown, so the rest lands.
@@ -572,7 +598,11 @@ function applyPlannedWrites(
   refused: ReadonlyMap<string, RejectedValueRow>,
   out: ChunkLog,
 ): void {
-  for (const { row, base, live } of planned) {
+  for (const { row, base, live, strengthOnly } of planned) {
+    if (strengthOnly) {
+      writeStrength(db, row);
+      continue;
+    }
     const tombstone = refused.get(row.id);
     if (tombstone) {
       auditRefusal(db, row, tombstone);
@@ -591,6 +621,7 @@ interface PlannedWrite {
   readonly base: MemoryEntry | undefined;
   readonly live: MemoryEntry | undefined;
   readonly liveRow: MemoryRow | undefined;
+  readonly strengthOnly: boolean;
 }
 
 /** The rows among `ids`, by id, in chunked IN lists. */

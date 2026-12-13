@@ -15,9 +15,6 @@ import { DAY_MS } from '../../base/util/time.js';
 import type { SleepStart } from '../../base/ports/store/consolidation.js';
 
 export const DECAY_THRESHOLD = 0.05;
-// Saving each small daily drop rewrote most rows and their files every sleep; recall rank moves by
-// half this step at most.
-const STRENGTH_REFRESH_STEP = 0.01;
 
 /** The sleep count (the stored one, else the runs on record) and the average days between the
  * recent runs, 0 with fewer than two, which session-based and adaptive decay read. */
@@ -75,8 +72,7 @@ function keepSurvivor(
   strength: number,
 ): void {
   run.survivors.keep(entry.id, strength);
-  // Negated so a stored strength that is not a number still gets its refresh.
-  if (!run.dryRun && !(Math.abs(strength - entry.strength) < STRENGTH_REFRESH_STEP)) {
+  if (!run.dryRun && strength !== entry.strength) {
     run.pendingRefreshes.push({ id: entry.id, strength });
   }
   run.result.decayed++;

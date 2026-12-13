@@ -1,5 +1,5 @@
-// A sleep saves a memory's decayed strength only when it moved by the refresh step or more, so a
-// daily sleep does not rewrite every row and its file for a tiny drop.
+// A sleep saves every decayed strength exactly, but rewrites a memory's file only when its strength
+// leaves its 0.01 band, so a daily sleep does not rewrite most files for a tiny drop.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,8 +16,6 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { writeEntry, sessionDb, apiCtx } = sessionPerTest();
 const ADMIN = { subject: 'test', role: 'admin' } as const;
-// Mirrors STRENGTH_REFRESH_STEP in src/domain/consolidate/decay.ts.
-const STEP = 0.01;
 
 function storedStrength(home: string, id: string): number | string {
   // SAFETY: the SELECT names the one column read; raw SQL below stores text in one row.
@@ -46,15 +44,16 @@ describe('a sleep saves a decayed strength', () => {
     return { ...createMemory(content), created, lastRetrieved: created };
   };
 
-  it('only when it moved by the step or more, or the stored value is not a number', async () => {
-    const home = makeRoot('sleep-strength-step');
+  it('exactly, and rewrites the file only when the strength leaves its band or is not a number', async () => {
+    const home = makeRoot('sleep-strength-band');
     const c = ctx(home);
     const near = aged('the nightly build runs at two in the morning');
     const far = aged('the cache layer is warmed before the release train');
     const broken = aged('the staging database is reset every sunday');
     const live = decayedStrength(c, near);
-    writeEntry(home, { ...near, strength: live + STEP / 2 });
-    writeEntry(home, { ...far, strength: live - 2 * STEP });
+    // Same 0.01 band as the live strength (Math.round of 100 times it), but not equal to it.
+    writeEntry(home, { ...near, strength: (Math.round(live * 100) + 0.4) / 100 });
+    writeEntry(home, { ...far, strength: live - 0.02 });
     writeEntry(home, broken);
     sessionDb(home).prepare(`UPDATE memories SET strength = 'x' WHERE id = ?`).run(broken.id);
     const nearMirror = mirror(home, near.id);
@@ -62,7 +61,7 @@ describe('a sleep saves a decayed strength', () => {
 
     await api.sleepWholeStore(c, { noShare: true });
 
-    expect(storedStrength(home, near.id)).toBe(live + STEP / 2);
+    expect(storedStrength(home, near.id)).toBe(live);
     expect(mirror(home, near.id)).toBe(nearMirror);
     expect(storedStrength(home, far.id)).toBe(decayedStrength(c, far));
     expect(mirror(home, far.id)).not.toBe(farMirror);
