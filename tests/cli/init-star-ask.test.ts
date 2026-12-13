@@ -20,7 +20,9 @@ describe('maybeAskForStar', () => {
     vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });
-  const shown = () => out.filter((l) => l.includes('A star helps other developers find it: https://github.com/kitfunso/hippo-memory')).length;
+  const shown = () =>
+    out.filter((l) => l.includes('A star helps other developers find it: https://github.com/kitfunso/hippo-memory'))
+      .length;
 
   it('prints once on a TTY and not on the second init', () => {
     maybeAskForStar(root, {}, tty);
