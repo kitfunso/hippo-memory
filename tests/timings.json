@@ -68,6 +68,7 @@
   "tests/connectors/github-dlq.test.ts": 1102,
   "tests/connectors/slack-backfill-ratelimit.test.ts": 983,
   "tests/connectors/slack-webhook-replay.server.test.ts": 4410,
+  "tests/consolidate/conflict-kinds.test.ts": 150,
   "tests/consolidate/sleep-one-per-store.process.test.ts": 2287,
   "tests/core/capture-contract-conformance.test.ts": 83,
   "tests/core/card-completion-promotes-children.test.ts": 872,
