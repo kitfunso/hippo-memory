@@ -1,7 +1,9 @@
 // The one-time GitHub star line printed after a successful `hippo init`.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { processEnv } from '../../base/util/env.js';
 import { errorMessage, log } from '../../base/util/log.js';
+import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { boolFlag, type CliFlags } from './flag-values.js';
 
 export const STAR_LINE =
@@ -16,7 +18,7 @@ export interface StarAskEnv {
 export function maybeAskForStar(
   globalRoot: string,
   flags: CliFlags,
-  { isTTY, env }: StarAskEnv = { isTTY: process.stdout.isTTY, env: process.env },
+  { isTTY, env }: StarAskEnv = { isTTY: process.stdout.isTTY, env: processEnv() },
 ): void {
   const ci = env.CI;
   if (!isTTY || (ci && ci !== 'false')) return;
@@ -25,7 +27,7 @@ export function maybeAskForStar(
   if (fs.existsSync(marker)) return;
   console.log(`\n${STAR_LINE}`);
   try {
-    fs.mkdirSync(globalRoot, { recursive: true });
+    fs.mkdirSync(globalRoot, PRIVATE_DIR);
     fs.writeFileSync(marker, `${new Date().toISOString()}\n`);
   } catch (err) {
     log.warn('could not record the star ask', { reason: errorMessage(err) });

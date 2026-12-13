@@ -8,7 +8,8 @@ import { STAR_LINE, maybeAskForStar } from '../../src/surface/cli/star-ask.js';
 describe('maybeAskForStar', () => {
   let root: string;
   let out: string[];
-  const tty = { isTTY: true, env: {} as NodeJS.ProcessEnv };
+  const noEnv: NodeJS.ProcessEnv = {};
+  const tty = { isTTY: true, env: noEnv };
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-star-'));
