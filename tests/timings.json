@@ -45,6 +45,7 @@
   "tests/cli/cli-drill.test.ts": 736,
   "tests/cli/cli-eval-output-golden.test.ts": 1397,
   "tests/cli/cli-flag-values-sites.test.ts": 5008,
+  "tests/cli/cli-help.process.test.ts": 228,
   "tests/cli/cli-nearest-daemon.process.test.ts": 7377,
   "tests/cli/cli-recall-cutoff-counters.test.ts": 1178,
   "tests/cli/cli-recall-scope-deny.test.ts": 3598,
