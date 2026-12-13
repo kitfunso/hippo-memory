@@ -9,7 +9,7 @@ import { importUserMemories } from '../../api/agent-memories.js';
 import { cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { lastSleepAt } from '../../api/status.js';
 import { runDailyMaintenance } from './scheduler.js';
-import { listRegisteredWorkspaces } from '../../host/workspace-registry.js';
+import { listRegisteredWorkspaces, pruneGoneWorkspaces } from '../../host/workspace-registry.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { envDailyStepTimeoutMs } from '../../base/util/env.js';
@@ -36,18 +36,16 @@ function dailyStepFailure<E>(err: E, timeoutMs: number): string {
 
 export async function handleDailyRunner({ tenantId }: CommandContext): Promise<void> {
   const globalRoot = cliGlobalRoot();
-  // No workspace sleep ever opens the global store, yet hooks in folders without a store compact
-  // into it.
   if (isInitialized(globalRoot)) await finishGlobalCompactions(globalRoot, tenantId);
   printAgentImport(
     await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())),
     '',
   );
-  const workspaces = listRegisteredWorkspaces(globalRoot);
+  const listed = listRegisteredWorkspaces(globalRoot);
+  const gone = dropGoneWorkspaces(globalRoot, listed);
+  const workspaces = listed.filter((entry) => !gone.includes(entry));
 
   const { runStep, counts } = dailyStepRunner(envDailyStepTimeoutMs() ?? DAILY_STEP_TIMEOUT_MS);
-  // Before the no-workspace return: a box with no workspaces still has a global store that hooks
-  // write to.
   if (isInitialized(globalRoot)) await sleepGlobalStore(globalRoot, tenantId, runStep);
 
   if (workspaces.length === 0) {
@@ -59,6 +57,23 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
     runDailyMaintenance(workspaces, runStep, globalRoot);
   }
   reportDailyRun(counts.processed, counts.failed);
+}
+
+function dropGoneWorkspaces(globalRoot: string, listed: readonly string[]): string[] {
+  try {
+    const gone = pruneGoneWorkspaces(globalRoot, listed);
+    if (gone.length === 0) return gone;
+    const folders = gone.length === 1 ? 'folder is' : 'folders are';
+    console.log(`Dropped ${plural(gone.length, 'workspace')} whose ${folders} gone.`);
+    for (const entry of gone) console.log(`  ${entry}`);
+    return gone;
+  } catch (err) {
+    log.warn(
+      `could not drop workspaces whose folders are gone: ${errorMessage(err)}`,
+      errorFields(err),
+    );
+    return [];
+  }
 }
 
 async function finishGlobalCompactions(globalRoot: string, tenantId: string): Promise<void> {

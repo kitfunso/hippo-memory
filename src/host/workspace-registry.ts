@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { errorMessage, log, errorFields } from '../base/util/log.js';
+import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
 import { isJsonObject, isJsonString, parseJson } from '../base/util/json.js';
 import { writeFileAtomic } from './atomic-write.js';
 import { PRIVATE_DIR } from './private-dir.js';
@@ -90,7 +90,11 @@ function setAsideCorruptRegistry<E>(registryPath: string, err: E): void {
   }
 }
 
-export function saveWorkspaceRegistry(globalRoot: string, registry: WorkspaceRegistry): void {
+export function saveWorkspaceRegistry(
+  globalRoot: string,
+  registry: WorkspaceRegistry,
+  inPlace = true,
+): void {
   fs.mkdirSync(globalRoot, PRIVATE_DIR);
   writeFileAtomic(
     workspaceRegistryPath(globalRoot),
@@ -102,6 +106,7 @@ export function saveWorkspaceRegistry(globalRoot: string, registry: WorkspaceReg
       null,
       2,
     ) + '\n',
+    { inPlace },
   );
 }
 
@@ -116,4 +121,39 @@ export function registerWorkspace(globalRoot: string, projectDir: string): Works
 
 export function listRegisteredWorkspaces(globalRoot: string): string[] {
   return loadWorkspaceRegistry(globalRoot).workspaces;
+}
+
+function isGoneEntry(statCode: string | undefined, rootExists: boolean): boolean {
+  return rootExists && (statCode === 'ENOENT' || statCode === 'ENOTDIR');
+}
+
+function statCodeOf(entry: string): string | undefined {
+  try {
+    fs.statSync(entry);
+    return undefined;
+  } catch (err) {
+    return errorCode(err);
+  }
+}
+
+const REMOVABLE_MOUNT =
+  /^\/(?:Volumes\/[^/]+|media\/[^/]+\/[^/]+|run\/media\/[^/]+\/[^/]+|mnt\/[^/]+)(?=\/|$)/;
+
+function volumeRootOf(entry: string): string {
+  return REMOVABLE_MOUNT.exec(entry)?.[0] ?? path.parse(entry).root;
+}
+
+// SHORTCUT: a mount point that keeps its empty folder when unmounted (/mnt/<n>) reads as gone; read the mount table.
+export function pruneGoneWorkspaces(globalRoot: string, workspaces: readonly string[]): string[] {
+  const gone = workspaces.filter((entry) =>
+    isGoneEntry(statCodeOf(entry), fs.existsSync(volumeRootOf(entry))),
+  );
+  if (gone.length > 0) {
+    saveWorkspaceRegistry(
+      globalRoot,
+      { version: 1, workspaces: workspaces.filter((entry) => !gone.includes(entry)) },
+      false,
+    );
+  }
+  return gone;
 }

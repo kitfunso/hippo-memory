@@ -170,5 +170,9 @@
   {
     "file": "tests/surface/bundle.process.test.ts",
     "reason": "process"
+  },
+  {
+    "file": "tests/host/workspace-registry-prune.test.ts",
+    "reason": "path"
   }
 ]
