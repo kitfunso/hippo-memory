@@ -11,6 +11,7 @@ import { isJsonObject, tryParseJson, type JsonValue } from '../../base/util/json
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
+  latestCopies,
   leftOpen,
   pickedText,
   statedSentences,
@@ -135,7 +136,10 @@ function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]):
       const content = pickedText(sentences);
       // It prints as the person's order, so text shaped like an injected instruction never becomes one.
       if (content === null || detectInstruction(content).flagged) return [];
-      return [{ content, category: 'rule', tags: ['follow-up'], fromUser: true, sentences }];
+      const turnsFromEnd = turns.length - 1 - i;
+      return [
+        { content, category: 'rule', tags: ['follow-up'], fromUser: true, sentences, turnsFromEnd },
+      ];
     });
 }
 
@@ -205,5 +209,8 @@ export function withFollowUpRules(
 ): ExtractedItem[] {
   const keyOf = (text: string): string => duplicateKey(scrub(text));
   const held = new Set(rules.flatMap((rule) => rule.sentences.map((s) => keyOf(statedText(s)))));
-  return [...items.filter((item) => !held.has(keyOf(item.content))), ...rules];
+  // Each copy dates the other lane's, so a rule capture reads again after its reversal stays live;
+  // a model rule masks home paths, so its copies are matched masked.
+  const kept = latestCopies(items, rules, keyOf).filter((item) => !held.has(keyOf(item.content)));
+  return [...kept, ...latestCopies(rules, items, (text) => keyOf(scrubForSharing(text)))];
 }

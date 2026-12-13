@@ -7899,5 +7899,20 @@
     "observes": "the exit code of scripts/checks/check-lint-ratchet.mjs and the rules it names as risen",
     "covers": "the rule as oxlint loads it from .oxlintrc.json, and the ratchet that fails CI on any hit above the zero baseline; the other handler forms run in-process in tests/scripts/no-swallowed-error-rule.test.ts and are outside this bound",
     "proof": "tests/scripts/lint-ratchet-swallowed-error.process.test.ts > check-lint-ratchet.mjs with no-swallowed-error > fails on a new rejection handler that does nothing"
+  },
+  {
+    "id": "I-0528",
+    "key": "sort:src/store/sqlite/capture/captures.ts:saidRanks#1",
+    "statement": "bySaidOrder is a total order on the keys saidRanks sorts: a key compares 0 with itself, two different keys never compare equal, swapping the arguments flips the sign, and no three keys form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/capture/captures.ts:135",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 27 keys (3 values on each of the 3 keys turnsFromEnd, reverses and index) and every ordered selection of up to 6 of them",
+    "boundWhy": "turnsFromEnd and index are integers without end and reverses is 0 or 1, so no grid holds every value. Three values per key give every pair and triple of keys each pattern of equal, less and greater. saidRanks gives each rule its own batch index, so no two keys share an index. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain keys built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 27 grid keys with itself, every pair and triple of them, and the ordered selections of 6 keys that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/capture/captures.ts:saidRanks#1"
   }
 ]

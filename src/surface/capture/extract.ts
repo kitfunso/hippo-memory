@@ -13,11 +13,33 @@ export interface ExtractedItem {
   tags: string[];
   /** A person said it, not the agent: capture pins a rule that carries this. */
   fromUser?: boolean;
+  /** How many of the person's turns came after the one that said it; 0 is the last. */
+  turnsFromEnd?: number;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
 export function isStatedRule(item: ExtractedItem): boolean {
   return item.fromUser === true && item.category === 'rule';
+}
+
+/** Each item dated by the last turn that said any copy of its text, here or in `others`, so a rule
+ *  capture reads again after its reversal stays live whichever copy dedup keeps. */
+export function latestCopies<T extends ExtractedItem>(
+  items: readonly T[],
+  others: readonly ExtractedItem[] = [],
+  keyOf: (text: string) => string = duplicateKey,
+): T[] {
+  const latest = new Map<string, number>();
+  for (const item of [...items, ...others]) {
+    const at = item.turnsFromEnd;
+    if (at === undefined) continue;
+    const key = keyOf(item.content);
+    latest.set(key, Math.min(at, latest.get(key) ?? at));
+  }
+  return items.map((item) => {
+    const at = latest.get(keyOf(item.content));
+    return at === undefined || at === item.turnsFromEnd ? item : { ...item, turnsFromEnd: at };
+  });
 }
 
 /** Each text once, where its first copy stood; a later copy that is the person's rule replaces a
@@ -574,10 +596,11 @@ export function extractFromTexts(
 ): ExtractedItem[] {
   const items = texts.flatMap((text, i) =>
     extractSourced(text, boldPairs, i >= firstFollowUp && i < userTexts, i < userTexts).map(
-      ({ item }) => (i < userTexts ? { ...item, fromUser: true } : item),
+      ({ item }) =>
+        i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item,
     ),
   );
-  return oncePerText(items, (item) => assessAutomaticMemory(item.content).accepted);
+  return oncePerText(latestCopies(items), (item) => assessAutomaticMemory(item.content).accepted);
 }
 
 /** A text an older capture, which kept every bold marker, stored for a line, and what capture

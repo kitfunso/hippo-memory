@@ -441,6 +441,8 @@ export interface ConfiguredStore {
  * store already holds. */
 interface CapturePlan {
   readonly entries: MemoryEntry[];
+  /** Per entry, the person's turns after the one that said it. */
+  readonly turns: (number | undefined)[];
   readonly keys: string[];
   readonly slots: number[];
 }
@@ -452,13 +454,14 @@ function planCapture(
   isHeld: (item: ExtractedItem, key: string) => boolean,
   build: (item: ExtractedItem) => MemoryEntry,
 ): CapturePlan {
-  const plan: CapturePlan = { entries: [], keys: [], slots: [] };
+  const plan: CapturePlan = { entries: [], turns: [], keys: [], slots: [] };
   const firstSlot = new Map<string, number>();
   for (const item of extracted) {
     const key = laneKey(item);
     let slot = isHeld(item, key) ? -1 : firstSlot.get(key);
     if (slot === undefined) {
       slot = plan.entries.push(build(item)) - 1;
+      plan.turns.push(item.turnsFromEnd);
       plan.keys.push(key);
       firstSlot.set(key, slot);
     }
@@ -488,7 +491,8 @@ export async function captureExtractedItems(
     captureEntry(item, options, config.defaultHalfLifeDays),
   );
   const { actor, lean, dedup } = options;
-  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup });
+  const turnsFromEnd = plan.turns;
+  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, turnsFromEnd });
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const counted = new Set<number>();
   for (const slot of plan.slots) {
