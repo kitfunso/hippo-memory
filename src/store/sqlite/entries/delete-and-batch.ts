@@ -516,17 +516,13 @@ function batchRow(
   return base && live ? mergeOwnChanges({ base, ours: op, live }) : op;
 }
 
-// A decay refresh inside one 0.01 band skips the mirror: mirrors are derived and every read uses the
-// row, so a mirror may lag until its band changes or a full write lands.
-const strengthBand = (strength: number): number => Math.round(strength * 100);
-
-/** A decay refresh that keeps the row's strength band, landed as the one-column UPDATE it is. */
-function isBandRefresh(op: MemoryEntry | StrengthRefresh, live: MemoryEntry | undefined): boolean {
-  return (
-    !('content' in op) &&
-    live !== undefined &&
-    strengthBand(op.strength) === strengthBand(live.strength)
-  );
+// A decay refresh changes only strength, so it lands as a one-column UPDATE; a blank successor link
+// takes the full writer, which stores it as none (D-0002).
+function isStrengthRefresh(
+  op: MemoryEntry | StrengthRefresh,
+  live: MemoryEntry | undefined,
+): boolean {
+  return !('content' in op) && live !== undefined && live.supersededBy !== '';
 }
 
 function writeStrength(db: DatabaseSyncLike, row: MemoryEntry): void {
@@ -588,7 +584,7 @@ function plannedWrite(
   const liveRow = liveRows.get(op.id);
   const live = liveRow ? rowToEntry(liveRow) : undefined;
   const row = batchRow(op, base, live);
-  return row ? [{ row, base, live, liveRow, strengthOnly: isBandRefresh(op, live) }] : [];
+  return row ? [{ row, base, live, liveRow, strengthOnly: isStrengthRefresh(op, live) }] : [];
 }
 
 // A refused write is skipped, never thrown, so the rest lands.
@@ -601,6 +597,7 @@ function applyPlannedWrites(
   for (const { row, base, live, strengthOnly } of planned) {
     if (strengthOnly) {
       writeStrength(db, row);
+      out.written.push(row);
       continue;
     }
     const tombstone = refused.get(row.id);

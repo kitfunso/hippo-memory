@@ -1,11 +1,12 @@
-// A sleep saves every decayed strength exactly, but rewrites a memory's file only when its strength
-// leaves its 0.01 band, so a daily sleep does not rewrite most files for a tiny drop.
+// A sleep lands a decay refresh as a one-column update, but still saves the exact strength and
+// rewrites the memory's file from the stored row, so the file also takes what a recall changed.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as api from '../../src/api/index.js';
 import { strengthOf } from '../../src/api/types.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { mirrorDecimal } from '../../src/base/memory/markdown.js';
 import { calculateStrength } from '../../src/base/memory/strength.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
@@ -32,7 +33,11 @@ describe('a sleep saves a decayed strength', () => {
   const ctx = (home: string) => {
     const base = apiCtx(home, 'default', ADMIN);
     const replay = { ...base.config.replay, count: 0 };
-    return { ...base, config: { ...base.config, replay }, infra: { ...base.infra, clock: () => FIXED_NOW } };
+    return {
+      ...base,
+      config: { ...base.config, replay },
+      infra: { ...base.infra, clock: () => FIXED_NOW },
+    };
   };
   const decayedStrength = (c: ReturnType<typeof ctx>, entry: MemoryEntry): number =>
     calculateStrength(entry, FIXED_NOW, strengthOf(c), {
@@ -44,27 +49,27 @@ describe('a sleep saves a decayed strength', () => {
     return { ...createMemory(content), created, lastRetrieved: created };
   };
 
-  it('exactly, and rewrites the file only when the strength leaves its band or is not a number', async () => {
-    const home = makeRoot('sleep-strength-band');
+  it('exactly, however small the drop, and rewrites the file from the stored row', async () => {
+    const home = makeRoot('sleep-strength-refresh');
     const c = ctx(home);
     const near = aged('the nightly build runs at two in the morning');
-    const far = aged('the cache layer is warmed before the release train');
+    const recalled = aged('the cache layer is warmed before the release train');
     const broken = aged('the staging database is reset every sunday');
-    const live = decayedStrength(c, near);
-    // Same 0.01 band as the live strength (Math.round of 100 times it), but not equal to it.
-    writeEntry(home, { ...near, strength: (Math.round(live * 100) + 0.4) / 100 });
-    writeEntry(home, { ...far, strength: live - 0.02 });
+    writeEntry(home, { ...near, strength: decayedStrength(c, near) + 0.004 });
+    writeEntry(home, { ...recalled, strength: 0.5 });
     writeEntry(home, broken);
+    // A recall changes the row but not its file, as strengthenRetrievedOn does.
+    sessionDb(home).prepare('UPDATE memories SET retrieval_count = 7 WHERE id = ?').run(recalled.id);
     sessionDb(home).prepare(`UPDATE memories SET strength = 'x' WHERE id = ?`).run(broken.id);
-    const nearMirror = mirror(home, near.id);
-    const farMirror = mirror(home, far.id);
 
     await api.sleepWholeStore(c, { noShare: true });
 
-    expect(storedStrength(home, near.id)).toBe(live);
-    expect(mirror(home, near.id)).toBe(nearMirror);
-    expect(storedStrength(home, far.id)).toBe(decayedStrength(c, far));
-    expect(mirror(home, far.id)).not.toBe(farMirror);
+    const nearLive = decayedStrength(c, near);
+    const recalledLive = decayedStrength(c, { ...recalled, retrievalCount: 7 });
+    expect(storedStrength(home, near.id)).toBe(nearLive);
+    expect(mirror(home, near.id)).toMatch(new RegExp(`^strength: ${mirrorDecimal(nearLive)}$`, 'm'));
+    expect(storedStrength(home, recalled.id)).toBe(recalledLive);
+    expect(mirror(home, recalled.id)).toMatch(/^retrieval_count: 7$/m);
     expect(storedStrength(home, broken.id)).toBe(decayedStrength(c, broken));
   });
 });
