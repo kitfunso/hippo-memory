@@ -144,8 +144,7 @@ export function volumeRootOf(entry: string): string {
 }
 
 // SHORTCUT: a mount point that keeps its empty folder when unmounted (/mnt/<n>) reads as gone; read the mount table.
-export function pruneGoneWorkspaces(globalRoot: string): string[] {
-  const { workspaces } = loadWorkspaceRegistry(globalRoot);
+export function pruneGoneWorkspaces(globalRoot: string, workspaces: readonly string[]): string[] {
   const gone = workspaces.filter((entry) =>
     isGoneEntry(statCodeOf(entry), fs.existsSync(volumeRootOf(entry))),
   );

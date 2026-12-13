@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
+import fsDefault from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isGoneEntry,
   listRegisteredWorkspaces,
@@ -25,6 +27,26 @@ function listThenRemove(name: string): string {
   const listed = normalizeWorkspace(dir);
   fs.rmSync(dir, { recursive: true });
   return listed;
+}
+
+function prune(): string[] {
+  return pruneGoneWorkspaces(s.globalRoot, listRegisteredWorkspaces(s.globalRoot));
+}
+
+function busyAfterFirstRead(file: string): () => void {
+  const real = fsDefault.readFileSync;
+  let reads = 0;
+  const read = vi.spyOn(fsDefault, 'readFileSync').mockImplementation((target, options) => {
+    if (path.resolve(String(target)) === path.resolve(file) && ++reads > 1) {
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, open '${file}'`), { code: 'EBUSY' });
+    }
+    return real(target, options);
+  });
+  syncBuiltinESMExports();
+  return () => {
+    read.mockRestore();
+    syncBuiltinESMExports();
+  };
 }
 
 describe('isGoneEntry', () => {
@@ -75,7 +97,7 @@ describe('pruneGoneWorkspaces', () => {
     registerWorkspace(s.globalRoot, underFile);
     const gone = [listThenRemove('gone-a'), listThenRemove('gone-b'), underFile].sort();
 
-    expect([...pruneGoneWorkspaces(s.globalRoot)].sort()).toEqual(gone);
+    expect([...prune()].sort()).toEqual(gone);
     expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([normalizeWorkspace(s.proj)]);
     expect(JSON.parse(fs.readFileSync(workspaceRegistryPath(s.globalRoot), 'utf8')).workspaces).toEqual([
       normalizeWorkspace(s.proj),
@@ -90,7 +112,7 @@ describe('pruneGoneWorkspaces', () => {
     fs.linkSync(file, link);
     const before = fs.readFileSync(link, 'utf8');
 
-    expect(pruneGoneWorkspaces(s.globalRoot)).toHaveLength(1);
+    expect(prune()).toHaveLength(1);
     expect(fs.readFileSync(link, 'utf8')).toBe(before);
   });
 
@@ -101,7 +123,7 @@ describe('pruneGoneWorkspaces', () => {
     fs.utimesSync(file, old, old);
     const before = { text: fs.readFileSync(file, 'utf8'), mtimeMs: fs.statSync(file).mtimeMs };
 
-    expect(pruneGoneWorkspaces(s.globalRoot)).toEqual([]);
+    expect(prune()).toEqual([]);
     expect({ text: fs.readFileSync(file, 'utf8'), mtimeMs: fs.statSync(file).mtimeMs }).toEqual(before);
   });
 
@@ -113,8 +135,37 @@ describe('pruneGoneWorkspaces', () => {
       registerWorkspace(s.globalRoot, unplugged);
       const gone = listThenRemove('gone');
 
-      expect(pruneGoneWorkspaces(s.globalRoot)).toEqual([gone]);
+      expect(prune()).toEqual([gone]);
       expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([unplugged]);
+    },
+  );
+
+  it.runIf(process.platform !== 'win32')('keeps an entry on an ejected removable drive', () => {
+    const ejected = normalizeWorkspace(`/Volumes/hippo-ejected-${process.pid}/project`);
+    registerWorkspace(s.globalRoot, ejected);
+    const gone = listThenRemove('gone');
+
+    expect(prune()).toEqual([gone]);
+    expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([ejected]);
+  });
+
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'keeps an entry whose folder cannot be read',
+    () => {
+      const parent = path.join(s.dir, 'locked');
+      const locked = path.join(parent, 'project');
+      fs.mkdirSync(locked, { recursive: true });
+      registerWorkspace(s.globalRoot, locked);
+      const listed = normalizeWorkspace(locked);
+      const gone = listThenRemove('gone');
+
+      fs.chmodSync(parent, 0o000);
+      try {
+        expect(prune()).toEqual([gone]);
+      } finally {
+        fs.chmodSync(parent, 0o755);
+      }
+      expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([listed]);
     },
   );
 });
@@ -150,12 +201,15 @@ describe('hippo daily-runner', () => {
       expect(listRegisteredWorkspaces(s.globalRoot)).toHaveLength(2);
 
       fs.chmodSync(file, 0o444);
+      const restore = busyAfterFirstRead(file);
       try {
         const run = await runHippo(['daily-runner'], s.dir, s.env);
         expect(run.status).toBe(0);
         expect(run.stdout).not.toContain('Dropped');
+        expect(run.stdout).toContain('Running daily maintenance across 2 registered workspaces...');
         expect(run.stderr).toContain('could not drop workspaces whose folders are gone');
       } finally {
+        restore();
         fs.chmodSync(file, 0o644);
       }
       expect(fs.readFileSync(file, 'utf8')).toBe(before);

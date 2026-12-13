@@ -41,8 +41,9 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
     await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())),
     '',
   );
-  dropGoneWorkspaces(globalRoot);
-  const workspaces = listRegisteredWorkspaces(globalRoot);
+  const listed = listRegisteredWorkspaces(globalRoot);
+  const gone = dropGoneWorkspaces(globalRoot, listed);
+  const workspaces = listed.filter((entry) => !gone.includes(entry));
 
   const { runStep, counts } = dailyStepRunner(envDailyStepTimeoutMs() ?? DAILY_STEP_TIMEOUT_MS);
   if (isInitialized(globalRoot)) await sleepGlobalStore(globalRoot, tenantId, runStep);
@@ -58,18 +59,20 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
   reportDailyRun(counts.processed, counts.failed);
 }
 
-function dropGoneWorkspaces(globalRoot: string): void {
+function dropGoneWorkspaces(globalRoot: string, listed: readonly string[]): string[] {
   try {
-    const gone = pruneGoneWorkspaces(globalRoot);
-    if (gone.length === 0) return;
+    const gone = pruneGoneWorkspaces(globalRoot, listed);
+    if (gone.length === 0) return gone;
     const folders = gone.length === 1 ? 'folder is' : 'folders are';
     console.log(`Dropped ${plural(gone.length, 'workspace')} whose ${folders} gone.`);
     for (const entry of gone) console.log(`  ${entry}`);
+    return gone;
   } catch (err) {
     log.warn(
       `could not drop workspaces whose folders are gone: ${errorMessage(err)}`,
       errorFields(err),
     );
+    return [];
   }
 }
 
