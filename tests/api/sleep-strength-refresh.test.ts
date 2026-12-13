@@ -58,14 +58,17 @@ describe('a sleep saves a decayed strength', () => {
     writeEntry(home, { ...near, strength: decayedStrength(c, near) + 0.004 });
     writeEntry(home, { ...recalled, strength: 0.5 });
     writeEntry(home, broken);
-    // A recall changes the row but not its file, as strengthenRetrievedOn does.
-    sessionDb(home).prepare('UPDATE memories SET retrieval_count = 7 WHERE id = ?').run(recalled.id);
+    const nearLive = decayedStrength(c, near);
+    const recalledLive = decayedStrength(c, { ...recalled, retrievalCount: 7 });
+    // A recall changes the row but not its file, as strengthenRetrievedOn does, and leaves the
+    // strength within 0.01 of what the sleep then saves.
+    sessionDb(home)
+      .prepare('UPDATE memories SET retrieval_count = 7, strength = ? WHERE id = ?')
+      .run((Math.round(recalledLive * 100) - 0.4) / 100, recalled.id);
     sessionDb(home).prepare(`UPDATE memories SET strength = 'x' WHERE id = ?`).run(broken.id);
 
     await api.sleepWholeStore(c, { noShare: true });
 
-    const nearLive = decayedStrength(c, near);
-    const recalledLive = decayedStrength(c, { ...recalled, retrievalCount: 7 });
     expect(storedStrength(home, near.id)).toBe(nearLive);
     expect(mirror(home, near.id)).toMatch(new RegExp(`^strength: ${mirrorDecimal(nearLive)}$`, 'm'));
     expect(storedStrength(home, recalled.id)).toBe(recalledLive);
