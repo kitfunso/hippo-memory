@@ -123,7 +123,7 @@ export function listRegisteredWorkspaces(globalRoot: string): string[] {
   return loadWorkspaceRegistry(globalRoot).workspaces;
 }
 
-export function isGoneEntry(statCode: string | undefined, rootExists: boolean): boolean {
+function isGoneEntry(statCode: string | undefined, rootExists: boolean): boolean {
   return rootExists && (statCode === 'ENOENT' || statCode === 'ENOTDIR');
 }
 
@@ -139,7 +139,7 @@ function statCodeOf(entry: string): string | undefined {
 const REMOVABLE_MOUNT =
   /^\/(?:Volumes\/[^/]+|media\/[^/]+\/[^/]+|run\/media\/[^/]+\/[^/]+|mnt\/[^/]+)(?=\/|$)/;
 
-export function volumeRootOf(entry: string): string {
+function volumeRootOf(entry: string): string {
   return REMOVABLE_MOUNT.exec(entry)?.[0] ?? path.parse(entry).root;
 }
 

@@ -4,12 +4,10 @@ import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  isGoneEntry,
   listRegisteredWorkspaces,
   normalizeWorkspace,
   pruneGoneWorkspaces,
   registerWorkspace,
-  volumeRootOf,
   workspaceRegistryPath,
 } from '../../src/host/workspace-registry.js';
 import { removeScratch, runHippo, scratch, type Scratch } from '../_helpers/compaction-hooks.js';
@@ -49,44 +47,20 @@ function busyAfterFirstRead(file: string): () => void {
   };
 }
 
-describe('isGoneEntry', () => {
-  const rows: Array<[string | undefined, boolean]> = [
-    ['ENOENT', true],
-    ['ENOTDIR', true],
-    ['EACCES', false],
-    ['EPERM', false],
-    ['UNKNOWN', false],
-    [undefined, false],
-  ];
-  it.each(rows)('stat code %s with the volume mounted is gone: %s', (code, gone) => {
-    expect(isGoneEntry(code, true)).toBe(gone);
+function statFails(entry: string, code: string): () => void {
+  const real = fsDefault.statSync;
+  const stat = vi.spyOn(fsDefault, 'statSync').mockImplementation((target, options) => {
+    if (path.resolve(String(target)) === path.resolve(entry)) {
+      throw Object.assign(new Error(`${code}: stat '${entry}'`), { code });
+    }
+    return real(target, options);
   });
-  it.each(rows)('stat code %s with the volume missing is never gone (%s)', (code) => {
-    expect(isGoneEntry(code, false)).toBe(false);
-  });
-});
-
-describe('volumeRootOf', () => {
-  const rows: Array<[string, string]> = [
-    ['/Volumes/SSD/code/app', '/Volumes/SSD'],
-    ['/media/keith/USB/p', '/media/keith/USB'],
-    ['/run/media/keith/USB/p', '/run/media/keith/USB'],
-    ['/mnt/data/p', '/mnt/data'],
-    ['/home/keith/p', '/'],
-    ['/Volumes', '/'],
-  ];
-  it.each(rows)('%s is on %s', (entry, root) => {
-    expect(volumeRootOf(entry)).toBe(root);
-  });
-
-  const winRows: Array<[string, string]> = [
-    ['C:/Users/x/p', 'C:/'],
-    ['//server/share/p', '//server/share/'],
-  ];
-  it.runIf(process.platform === 'win32').each(winRows)('%s is on %s', (entry, root) => {
-    expect(volumeRootOf(entry)).toBe(root);
-  });
-});
+  syncBuiltinESMExports();
+  return () => {
+    stat.mockRestore();
+    syncBuiltinESMExports();
+  };
+}
 
 describe('pruneGoneWorkspaces', () => {
   it('drops each folder that is gone, a path under a file too, and keeps one that exists', () => {
@@ -140,34 +114,33 @@ describe('pruneGoneWorkspaces', () => {
     },
   );
 
-  it.runIf(process.platform !== 'win32')('keeps an entry on an ejected removable drive', () => {
-    const ejected = normalizeWorkspace(`/Volumes/hippo-ejected-${process.pid}/project`);
-    registerWorkspace(s.globalRoot, ejected);
+  it.each(['EACCES', 'EPERM', 'EIO', 'UNKNOWN'])('keeps an entry whose stat fails with %s', (code) => {
+    const dir = path.join(s.dir, 'unreadable');
+    fs.mkdirSync(dir);
+    registerWorkspace(s.globalRoot, dir);
+    const kept = normalizeWorkspace(dir);
+    const gone = listThenRemove('gone');
+
+    const restore = statFails(kept, code);
+    try {
+      expect(prune()).toEqual([gone]);
+    } finally {
+      restore();
+    }
+    expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([kept]);
+  });
+
+  it.runIf(process.platform !== 'win32')('keeps entries on ejected removable drives', () => {
+    const tag = `hippo-ejected-${process.pid}`;
+    const ejected = [`/Volumes/${tag}/p`, `/media/${tag}/usb/p`, `/run/media/${tag}/usb/p`, `/mnt/${tag}/p`].map(
+      normalizeWorkspace,
+    );
+    for (const entry of ejected) registerWorkspace(s.globalRoot, entry);
     const gone = listThenRemove('gone');
 
     expect(prune()).toEqual([gone]);
-    expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([ejected]);
+    expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([...ejected].sort());
   });
-
-  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
-    'keeps an entry whose folder cannot be read',
-    () => {
-      const parent = path.join(s.dir, 'locked');
-      const locked = path.join(parent, 'project');
-      fs.mkdirSync(locked, { recursive: true });
-      registerWorkspace(s.globalRoot, locked);
-      const listed = normalizeWorkspace(locked);
-      const gone = listThenRemove('gone');
-
-      fs.chmodSync(parent, 0o000);
-      try {
-        expect(prune()).toEqual([gone]);
-      } finally {
-        fs.chmodSync(parent, 0o755);
-      }
-      expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([listed]);
-    },
-  );
 });
 
 describe('hippo daily-runner', () => {
