@@ -1,0 +1,22 @@
+diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
+index 37b4f11b7..d2241afe0 100644
+--- a/src/base/scope/recall-scope.ts
++++ b/src/base/scope/recall-scope.ts
+@@ -258,7 +258,7 @@ export interface WrittenRow {
+  * readerReaches says; a team row changes for an admin or the person who owns it, and a row with
+  * no owner for an admin alone. */
+ export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
+-  if (!readerReaches(reader, row.scope)) return false;
++  if (isPersonalScope(row.scope) && row.scope !== reader.ownScope) return false;
+   if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
+   return Boolean(reader.owner) && row.owner === reader.owner;
+ }
+@@ -272,7 +272,7 @@ function assertRowRight(
+   missing: string,
+   verb: 'change' | 'copy',
+ ): asserts row is WrittenRow {
+-  if (!row || !readerReaches(reader, row.scope)) throw new NotFoundError(missing);
++  if (!row || (isPersonalScope(row.scope) && row.scope !== reader.ownScope)) throw new NotFoundError(missing);
+   const openRowCopy = verb === 'copy' && !isRestrictedScope(row.scope);
+   if (openRowCopy || readerMayChange(reader, row)) return;
+   const fix =

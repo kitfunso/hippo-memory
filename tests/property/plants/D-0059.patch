@@ -1,0 +1,15 @@
+diff --git a/src/domain/search/vector.ts b/src/domain/search/vector.ts
+index 789a039da..e135f4f67 100644
+--- a/src/domain/search/vector.ts
++++ b/src/domain/search/vector.ts
+@@ -121,8 +121,8 @@ export async function vectorCandidatesOutside(
+   const inPool = new Set(entries.map((e) => e.id));
+   // The port takes data alone: `admit` is this side's rule, and a function cannot be sent to a
+   // store on another thread.
+-  const { admit, ...stored } = spec;
+-  return (await reads.nearestEntries(queryVector, stored)).filter(
++  const { admit } = spec;
++  return (await reads.nearestEntries(queryVector, spec)).filter(
+     (e) => !inPool.has(e.id) && (admit?.(e) ?? true),
+   );
+ }

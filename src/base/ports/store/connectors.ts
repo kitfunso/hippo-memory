@@ -16,9 +16,11 @@ export interface ConnectorEvents {
    * undoes all and the log row. No reach check. */
   markEventSeen(event: ConnectorEvent, deleted?: ArtifactDeletion): Promise<EventMarked>;
   /** Holds a signed delivery's key from `nowMs` for `ttlMs`; false when a hold on it has not run
-   * out. A hold outlives a restart and covers every process on the store. */
+   * out. A hold outlives a restart and covers every process on the store. Use it for a delivery that
+   * writes nothing, and for one that writes when the store sets no `heldWrites`. */
   claimDelivery(claim: DeliveryClaim): Promise<boolean>;
-  /** Frees a hold whose delivery failed, so the sender's retry gets through. */
+  /** Frees a hold whose delivery failed, so the sender's retry gets through. Core calls it for a
+   * store that sets no `heldWrites`. */
   releaseDelivery(connector: ConnectorEvent['connector'], key: string): Promise<void>;
   /** The tenant the connector's routing rows name for the query, else how many rows a match
    * could have come from. */
@@ -284,3 +286,30 @@ export type ConnectorWriteOutcome =
 export interface ConnectorArchive extends RawArchive {
   readonly event: ConnectorEvent;
 }
+
+/** The four connector writes with a required `claim`, each with the same answer as its plain twin.
+ * The claim adds one thing: the hold is taken in the write's own transaction. A held key rejects
+ * with DeliveryHeldError and writes nothing; a write that fails leaves no hold; a 'duplicate' still
+ * takes the hold. The plain twin's own refusals come first. */
+export interface HeldWrites {
+  /** ConnectorWrites.writeConnectorEntry. */
+  writeConnectorEntry(write: ConnectorWrite, claim: DeliveryClaim): Promise<ConnectorWriteOutcome>;
+  /** ConnectorWrites.archiveConnectorEntry. */
+  archiveConnectorEntry(archive: ConnectorArchive, claim: DeliveryClaim): Promise<string>;
+  /** ConnectorEvents.markEventSeen. */
+  markEventSeen(
+    event: ConnectorEvent,
+    deleted: ArtifactDeletion | undefined,
+    claim: DeliveryClaim,
+  ): Promise<EventMarked>;
+  /** ConnectorEvents.parkDeadLetter. */
+  parkDeadLetter(letter: ConnectorDeadLetter, claim: DeliveryClaim): Promise<number>;
+}
+
+/** What each HeldWrites method does to the store; every adapter honours it. */
+export const HELD_WRITES_EFFECTS = {
+  writeConnectorEntry: 'write',
+  archiveConnectorEntry: 'write',
+  markEventSeen: 'write',
+  parkDeadLetter: 'write',
+} as const satisfies MethodEffects<HeldWrites>;

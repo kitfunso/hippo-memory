@@ -1,0 +1,21 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 97c0b1e9a..b9bb75b96 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -4,6 +4,7 @@
+ import { ALL_TENANTS, DEFAULT_TENANT_ID, type TenantId } from '../../base/util/tenant.js';
+ import { createMemory, Layer, MemoryEntry } from '../../base/memory/entry.js';
+ import { duplicateKey, heldTextKeys } from '../../base/util/same-text.js';
++import { textOverlap } from '../../base/util/tokenize.js';
+ import { getGlobalRoot } from '../../host/global-store.js';
+ import { RejectedValueError } from '../../base/errors/api-errors.js';
+ import { loadConfig } from '../../host/config-file.js';
+@@ -170,7 +171,7 @@ function openImportTarget(
+ 
+ function skipReason(chunk: string, target: OpenImport): 'too-short' | 'duplicate' | null {
+   if (!chunk || chunk.length < MIN_IMPORT_CHARS) return 'too-short';
+-  if (target.written.has(duplicateKey(chunk)) || storeHolds(target, chunk)) return 'duplicate';
++  if ([...target.written].some((w) => textOverlap(w, chunk) > 0.7) || storeHolds(target, chunk)) return 'duplicate';
+   return null;
+ }
+ 

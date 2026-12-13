@@ -1,0 +1,17 @@
+diff --git a/src/db/held-writes.ts b/src/db/held-writes.ts
+index 4ca54b4d2..910d8b59c 100644
+--- a/src/db/held-writes.ts
++++ b/src/db/held-writes.ts
+@@ -18,11 +18,7 @@ export function writeBestEffort(
+   write: () => void,
+   outcome = 'the database write succeeded',
+ ): void {
+-  try {
+-    write();
+-  } catch (err) {
+-    log.warn(`${what} not refreshed (${errorMessage(err)}); ${outcome}`, errorFields(err));
+-  }
++  write();
+ }
+ 
+ export class HeldWrites {

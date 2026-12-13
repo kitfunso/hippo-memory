@@ -1,0 +1,12 @@
+diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
+index 37b4f11b7..399e3e260 100644
+--- a/src/base/scope/recall-scope.ts
++++ b/src/base/scope/recall-scope.ts
+@@ -165,7 +165,6 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
+   // in the adapter's search-rows.ts, so JS never admits what SQL hides.
+   return (
+     isPrivateScope(scope) ||
+-    /:private:/i.test(scope) ||
+     (RECALL_DEFAULT_DENY_SCOPES as readonly string[]).includes(scope)
+   );
+ }

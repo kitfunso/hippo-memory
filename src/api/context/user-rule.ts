@@ -2,7 +2,7 @@
 // cannot pass for one.
 import { USER_RULE_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
-import { isSuperseded } from '../../base/memory/liveness.js';
+import { isLiveUserRule } from '../../base/memory/rule-replaces.js';
 
 export { USER_RULE_TAG };
 
@@ -15,15 +15,7 @@ export interface UserRuleViewer {
 }
 
 export function isUserRule(e: MemoryEntry, viewer: UserRuleViewer): boolean {
-  const own =
-    e.pinned &&
-    e.source === 'capture' &&
-    e.confidence === 'observed' &&
-    e.tags.includes(USER_RULE_TAG) &&
-    !isSuperseded(e) &&
-    e.scope === null &&
-    e.tenantId === viewer.tenantId;
-  if (!own) return false;
+  if (!isLiveUserRule(e) || e.tenantId !== viewer.tenantId) return false;
   // A project store's rows are that project's; capture leaves their origin unset (session-end.ts).
   const origin = e.originProject ?? null;
   const names = projectId(viewer.project) === '' ? [] : projectNames(viewer.project);

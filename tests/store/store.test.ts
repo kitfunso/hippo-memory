@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -23,10 +25,14 @@ import {
 } from '../../src/db/index.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import { consolidate } from '../../src/index.js';
+import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
+import { updateStatsOn } from '../../src/store/sqlite/entries/index-and-stats.js';
+import { writeIndexMirror, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
 
 const { writeEntry, readEntry, sqliteStore } = sessionPerTest();
 
@@ -34,6 +40,24 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const legacyFixtureRoot = path.join(__dirname, '..', 'fixtures', 'legacy-markdown-store');
 
 let tmpDir: string;
+
+const COUNTERS = ['total_remembered', 'total_recalled', 'total_forgotten'] as const;
+
+function counters(db: DatabaseSyncLike): number[] {
+  return COUNTERS.map((key) => Number(db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.['value'] ?? 0));
+}
+
+function folderFiles(dir: string): string {
+  return fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.startsWith('hippo.db'))
+    .map((entry) => {
+      const file = path.join(entry.parentPath, entry.name);
+      return `${path.relative(dir, file)}=${fs.readFileSync(file, 'base64')}`;
+    })
+    .sort()
+    .join('\n');
+}
 
 beforeEach(() => {
   tmpDir = makeRoot('test', { init: false });
@@ -91,6 +115,38 @@ describe('store initialization', () => {
         .map((entry) => entry.id)
         .sort(),
     ).toEqual(['mem_legacy_alpha', 'mem_legacy_beta']);
+  });
+
+  it('imports every legacy mirror or none, so a retry after a failed import still imports them all', async () => {
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic];
+    await forAll(131, 4, both(int(2, 4), both(int(0, 3), pick(layers))), ([rows, [at, layer]]) => {
+      const root = makeRoot('legacy-tx', { init: false });
+      initTestStore(root);
+      const db = openHippoDb(root);
+      db.exec(
+        `CREATE TRIGGER import_fault BEFORE INSERT ON memories WHEN (SELECT COUNT(*) FROM memories) >= ${1 + (at % (rows - 1))} ` +
+          `BEGIN SELECT RAISE(ABORT, 'planted import fault'); END`,
+      );
+      closeHippoDb(db);
+      const entries = Array.from({ length: rows }, (_, i) => createMemory(`legacy mirror row ${i}`, { layer }));
+      for (const entry of entries) writeMarkdownMirror(root, entry);
+      try {
+        initTestStore(root);
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.includes('planted import fault')) throw err;
+      }
+      const fix = openHippoDb(root);
+      fix.exec('DROP TRIGGER import_fault');
+      closeHippoDb(fix);
+      initTestStore(root);
+      const stored = loadAllEntries(root, 'default')
+        .map((entry) => entry.id)
+        .sort();
+      const written = entries.map((entry) => entry.id).sort();
+      expect(stored.join() === written.join() ? 'every mirror imported' : 'a failed import lost rows').toBe(
+        'every mirror imported',
+      );
+    });
   });
 
   it('fails safe on a corrupt SQLite file and preserves legacy markdown source', () => {
@@ -209,6 +265,153 @@ describe('stats tracking', () => {
     expect(stats.total_forgotten).toBe(1);
     expect(JSON.parse(fs.readFileSync(path.join(tmpDir, 'stats.json'), 'utf8'))).toEqual(stats);
   });
+
+  it('a stats or status read leaves every file in the store folder as it found it', async () => {
+    initTestStore(tmpDir);
+    const statsFile = path.join(tmpDir, 'stats.json');
+    const bodies: ReadonlyArray<string | null> = [null, 'null', '[]', '"text"', '7', '{"total_recalled":-1}'];
+    const store = sqliteStore(tmpDir);
+    await forAll(100, 8, both(pick(bodies), int(0, 3)), async ([body, recalled]) => {
+      updateStats(tmpDir, { recalled });
+      if (body === null) fs.rmSync(statsFile, { force: true });
+      else fs.writeFileSync(statsFile, body);
+      const before = folderFiles(tmpDir);
+      await store.reports.stats();
+      await store.reports.statusCounts(new Date(), 0.1);
+      expect(folderFiles(tmpDir) === before ? 'files as found' : 'a read wrote a file').toBe('files as found');
+    });
+  });
+
+  it('each counter ends at its start plus every increment, ours and those another writer lands between our statements', async () => {
+    initTestStore(tmpDir);
+    const file = path.join(tmpDir, 'hippo.db');
+    const ours = new DatabaseSync(file);
+    const other = new DatabaseSync(file);
+    let pending: readonly number[] = [];
+    const land = (): void => {
+      pending.forEach((amount, i) => {
+        other.prepare('UPDATE meta SET value = CAST(value AS INTEGER) + ? WHERE key = ?').run(amount, COUNTERS[i]);
+      });
+      pending = [];
+    };
+    const db: DatabaseSyncLike = {
+      exec: (sql) => ours.exec(sql),
+      prepare: (sql) => {
+        const stmt = ours.prepare(sql);
+        if (!/\bINTO meta\b/.test(sql)) return stmt;
+        return {
+          run: (...params) => {
+            land();
+            return stmt.run(...params);
+          },
+          get: (...params) => stmt.get(...params),
+          all: (...params) => stmt.all(...params),
+          iterate: (...params) => stmt.iterate(...params),
+        };
+      },
+      close: () => ours.close(),
+      function: (name, options, fn) => ours.function(name, options, fn),
+      aggregate: (name, options) => ours.aggregate(name, options),
+    };
+    const amount = int(0, 3);
+    const three = both(amount, both(amount, amount));
+    try {
+      await forAll(104, 12, both(three, three), async ([[remembered, [recalled, forgotten]], [r, [c, f]]]) => {
+        const start = counters(ours);
+        pending = [r, c, f];
+        updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { remembered, recalled, forgotten });
+        land();
+        const want = [start[0]! + remembered + r, start[1]! + recalled + c, start[2]! + forgotten + f];
+        expect(counters(ours).join() === want.join() ? 'every increment kept' : 'an increment was lost').toBe(
+          'every increment kept',
+        );
+      });
+    } finally {
+      ours.close();
+      other.close();
+    }
+  });
+});
+
+describe('index.json and stats.json rewrites', () => {
+  function dyingWrite(tenths: number) {
+    const realWriteSync = nodeFs.writeSync;
+    const realWriteFileSync = nodeFs.writeFileSync;
+    const kept = (length: number): number => Math.floor((length * tenths) / 10);
+    let died = false;
+    const spies = [
+      vi.spyOn(nodeFs, 'writeSync').mockImplementationOnce((fd: number, data: NodeJS.ArrayBufferView | string) => {
+        const bytes = ArrayBuffer.isView(data)
+          ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+          : Buffer.from(data);
+        realWriteSync(fd, bytes, 0, kept(bytes.length), 0);
+        died = true;
+        throw new Error('the process died mid-write');
+      }),
+      vi.spyOn(nodeFs, 'writeFileSync').mockImplementationOnce((target, data) => {
+        const text = String(data);
+        realWriteFileSync(target, text.slice(0, kept(text.length)));
+        died = true;
+        throw new Error('the process died mid-write');
+      }),
+    ];
+    syncBuiltinESMExports();
+    return {
+      died: () => died,
+      disarm: () => {
+        for (const spy of spies) spy.mockRestore();
+        syncBuiltinESMExports();
+      },
+    };
+  }
+
+  it('a rewrite that dies part way never leaves the file shorter than its last whole write', async () => {
+    initTestStore(tmpDir);
+    const db = openHippoDb(tmpDir);
+    const quiet = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const files = { index: path.join(tmpDir, 'index.json'), stats: path.join(tmpDir, 'stats.json') };
+    type File = keyof typeof files;
+    const rewrite = {
+      index: (n) =>
+        writeIndexMirror(tmpDir, {
+          version: 1,
+          entries: {},
+          last_retrieval_ids: Array.from({ length: n }, (_, i) => `mem_${i}`),
+          last_trace_id: null,
+        }),
+      stats: (n) => updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { recalled: n }),
+    } satisfies Record<File, (n: number) => void>;
+    const step = both(pick<File>(['index', 'stats']), both(int(0, 40), oneOf([just(null), int(0, 9)])));
+    const edges: Array<[File, [number, number | null]]> = [
+      ['index', [40, null]],
+      ['stats', [40, null]],
+      ['index', [1, 0]],
+      ['stats', [1, 0]],
+    ];
+    try {
+      await forAll(0x5606, 6, arr(step, 0, 4), (drawn) => {
+        const whole = new Map<File, number>();
+        for (const [file, [n, diesAt]] of [...edges, ...drawn]) {
+          if (diesAt === null) {
+            rewrite[file](n);
+            whole.set(file, fs.statSync(files[file]).size);
+            continue;
+          }
+          const write = dyingWrite(diesAt);
+          try {
+            rewrite[file](n);
+          } finally {
+            write.disarm();
+          }
+          const shorter = fs.statSync(files[file]).size < (whole.get(file) ?? 0);
+          expect({ file, diesAt, died: write.died(), shorter }).toEqual({ file, diesAt, died: true, shorter: false });
+        }
+      });
+    } finally {
+      quiet.mockRestore();
+      closeHippoDb(db);
+    }
+  });
 });
 
 describe('SQLite-backed search candidates', () => {
@@ -304,6 +507,21 @@ describe('active task snapshots', () => {
     const mirrorPath = path.join(tmpDir, 'buffer', 'active-task.md');
     expect(fs.existsSync(mirrorPath)).toBe(true);
     expect(fs.readFileSync(mirrorPath, 'utf8')).toContain('Implement active session resume snapshot support.');
+  });
+
+  it('leaves the mirror alone on a read of the same text, and writes it again when it is gone', () => {
+    initTestStore(tmpDir);
+    const mirror = path.join(tmpDir, 'buffer', 'active-task.md');
+    saveActiveTaskSnapshot(tmpDir, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
+    const old = new Date('2026-01-01T00:00:00.000Z');
+    fs.utimesSync(mirror, old, old);
+
+    expect(loadActiveTaskSnapshot(tmpDir, 'default')?.task).toBe('ship');
+    expect(fs.statSync(mirror).mtimeMs).toBe(old.getTime());
+
+    fs.rmSync(mirror);
+    expect(loadActiveTaskSnapshot(tmpDir, 'default')?.task).toBe('ship');
+    expect(fs.readFileSync(mirror, 'utf8')).toContain('ship');
   });
 
   it('persists an optional session link with the active snapshot', () => {

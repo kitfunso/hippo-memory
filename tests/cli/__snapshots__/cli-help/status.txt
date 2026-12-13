@@ -1,1 +1,0 @@
-  status                   Show memory health stats

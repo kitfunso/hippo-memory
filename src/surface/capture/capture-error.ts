@@ -6,13 +6,8 @@ import type { ContextWith } from '../../api/types.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { createMemory, ERROR_TAG, type MemoryEntry } from '../../base/memory/entry.js';
-import {
-  failureHash,
-  failureSignature,
-  lessonFromFailure,
-  payloadString,
-  type FailureReading,
-} from './failure-reading.js';
+import { failureHash, failureSignature } from '../../base/records/failure-repeats.js';
+import { lessonFromFailure, payloadString, type FailureReading } from './failure-reading.js';
 import type { JsonValue } from '../../base/util/json.js';
 import type { CaptureErrorOutcome, FailureOutcome } from '../../base/ports/store/rejections.js';
 

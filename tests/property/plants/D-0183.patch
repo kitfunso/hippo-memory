@@ -1,0 +1,17 @@
+diff --git a/src/store/sqlite/folder-files/mirrors.ts b/src/store/sqlite/folder-files/mirrors.ts
+index 2e722542b..1d34a7a69 100644
+--- a/src/store/sqlite/folder-files/mirrors.ts
++++ b/src/store/sqlite/folder-files/mirrors.ts
+@@ -213,11 +213,7 @@ export function purgeMirrorBestEffort(
+   try {
+     removeEntryMirrors(hippoRoot, id);
+     return true;
+-  } catch (firstErr) {
+-    log.debug(
+-      `${logPrefix}: mirror cleanup for ${id} failed once, retrying: ${errorMessage(firstErr)}`,
+-      errorFields(firstErr),
+-    );
++  } catch {
+     try {
+       removeEntryMirrors(hippoRoot, id);
+       return true;

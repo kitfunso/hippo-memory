@@ -1,5 +1,5 @@
 import type { MemoryEntry } from '../../../base/memory/entry.js';
-import { isFtsAvailable, type DatabaseSyncLike } from '../../../db/index.js';
+import { isFtsAvailable, type DatabaseSyncLike, type SqlValue } from '../../../db/index.js';
 import { cjkIndexTerms, partitionCjkTerms, tokenize } from '../../../base/util/tokenize.js';
 import { recallScopeFilter, type RecallScopeFilter } from '../../../base/scope/recall-scope.js';
 import { originInSql, scopeAdmitSql, tagsOf } from '../runtime/rule-sql.js';
@@ -21,8 +21,24 @@ import {
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../../base/rank/search-types.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
+import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { ftsAnyPhrase } from './fts-phrase.js';
+import {
+  ftsAnyPhrase,
+  keptPhraseRows,
+  PHRASE_LIMITS,
+  phrasesKeptOn,
+  type RankedRowid,
+} from './fts-phrase.js';
+import {
+  ftsTopNarrowSkipped,
+  ftsTopOutcome,
+  ftsTopSkipped,
+  noteFtsTop,
+  noteFtsTopNarrow,
+  type FtsTopCounts,
+  type FtsTopOutcome,
+} from './fts-top-skip.js';
 import { placeholders } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import type { OriginFilter } from '../../../base/ports/store/types.js';
@@ -37,8 +53,6 @@ import { LIKE_WINDOW_ROWS, LIKE_WINDOW_TERMS } from '../../rules/windows.js';
 import { splitLikeTerms } from '../../rules/like-terms.js';
 import { interleaveRows } from '../../../base/util/interleave.js';
 
-/** The recall scope rule for a table column prefix (`m.` or none); `passesScopeFilterForRecall`
- * in recall-scope.ts is its JS twin. */
 function recallScopeClause(
   col: 'm.' | '',
   scopeFilter: RecallScopeFilter | undefined,
@@ -47,12 +61,14 @@ function recallScopeClause(
   if (scopeFilter.mode === 'exact') {
     return { sql: ` AND ${col}scope = ?`, params: [scopeFilter.value] };
   }
-  const admit = scopeAdmitSql(col, scopeFilter.ownScope);
+  const admit = scopeAdmitSql(
+    col,
+    scopeFilter.ownScope,
+    scopeFilter.mode === 'default-deny' ? scopeFilter.grants : undefined,
+  );
   if (scopeFilter.mode === 'default-deny') {
     return { sql: ` AND ${admit.sql}`, params: admit.params };
   }
-  // The trailing arm keeps a deliberately requested scope loadable, private or quarantined
-  // included.
   return {
     sql: ` AND (${admit.sql} OR ${col}scope = ?)`,
     params: [...admit.params, scopeFilter.value],
@@ -220,6 +236,16 @@ function listAllCandidates(db: DatabaseSyncLike, p: SearchPredicates, limit: num
   return cachedStatement(db, sql).all(...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
 }
 
+const FTS_TOP_ROWS_PER_LIMIT = 3;
+const NARROW_TOP_ROWS_PER_LIMIT = 1.5;
+
+// SAFETY: queryFtsTopRows selects every key of this row.
+interface FtsTopRow extends MemoryRow, FtsTopCounts {
+  top_ord: number | null;
+}
+
+const byPickOrder = (a: FtsTopRow, b: FtsTopRow): number => (a.top_ord ?? 0) - (b.top_ord ?? 0);
+
 /** FTS5 bm25 matches; empty when none match or FTS5 cannot run the query. */
 function listFtsCandidates(
   db: DatabaseSyncLike,
@@ -229,19 +255,9 @@ function listFtsCandidates(
 ): MemoryRow[] {
   try {
     const ftsQuery = ftsAnyPhrase(terms);
-    // memories_fts has no tenant_id column, so the joined memories row filters by tenant.
-    // idx_memories_tenant_created keeps that join cheap.
-    return cachedStatement(
-      db,
-      `
-        SELECT ${MEMORY_SEARCH_COLUMNS}
-        FROM memories m
-        JOIN memories_fts f ON f.id = m.id
-        WHERE memories_fts MATCH ?${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
-        ORDER BY bm25(memories_fts), m.updated_at DESC, m.content ASC, m.id ASC
-        LIMIT ?
-      `,
-    ).all(ftsQuery, ...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
+    return (
+      listFtsTopRows(db, terms, ftsQuery, p, limit) ?? listFtsRankedRows(db, ftsQuery, p, limit)
+    );
   } catch (err) {
     // A query FTS5 cannot parse is expected input; anything else means the index itself is broken.
     const message = errorMessage(err);
@@ -251,6 +267,191 @@ function listFtsCandidates(
     }
     return [];
   }
+}
+
+function ftsTopKey(p: SearchPredicates): string {
+  return JSON.stringify([
+    p.tenantPredicate,
+    p.tenantParams,
+    p.archivedClauseAlias,
+    p.aliasScope,
+    p.currentAlias,
+  ]);
+}
+
+function listFtsTopRows(
+  db: DatabaseSyncLike,
+  terms: readonly string[],
+  ftsQuery: string,
+  p: SearchPredicates,
+  limit: number,
+): MemoryRow[] | null {
+  const filterKey = ftsTopKey(p);
+  const tieKey = JSON.stringify([ftsQuery, limit, filterKey]);
+  if (ftsTopSkipped(db, filterKey, tieKey)) return null;
+  const match = {
+    terms,
+    ftsQuery,
+    phrasesKept: db.isTransaction === false && phrasesKeptOn(db),
+    budget: { left: PHRASE_LIMITS.work },
+  };
+  const top = (topRows: number): TopAnswer | null =>
+    topAnswer(ftsTopRowsOf(db, match, p, limit, topRows), topRows, limit);
+  if (!ftsTopNarrowSkipped(db, filterKey)) {
+    const narrow = top(Math.ceil(NARROW_TOP_ROWS_PER_LIMIT * limit));
+    if (narrow === null) return null;
+    noteFtsTopNarrow(db, filterKey, narrow.outcome);
+    if (narrow.outcome === 'exact') {
+      noteFtsTop(db, filterKey, tieKey, narrow.outcome);
+      return narrow.rows;
+    }
+  }
+  const wide = top(FTS_TOP_ROWS_PER_LIMIT * limit);
+  if (wide === null) return null;
+  noteFtsTop(db, filterKey, tieKey, wide.outcome);
+  return wide.outcome === 'exact' ? wide.rows : null;
+}
+
+interface TopAnswer {
+  readonly outcome: FtsTopOutcome;
+  readonly rows: MemoryRow[];
+}
+
+function topAnswer(rows: FtsTopRow[], topRows: number, limit: number): TopAnswer | null {
+  const first = rows[0];
+  if (first === undefined) return null;
+  const outcome = ftsTopOutcome(first, topRows, limit);
+  if (outcome !== 'exact' || first.top_kept === 0) return { outcome, rows: [] };
+  return { outcome, rows: rows.sort(byPickOrder).map(withoutTopColumns) };
+}
+
+interface TopSource {
+  readonly sql: string;
+  readonly params: readonly SqlValue[];
+}
+
+function matchedTop(ftsQuery: string, topRows: number): TopSource {
+  return {
+    sql: `SELECT f.id AS tid, s.r AS r FROM (
+          SELECT rowid AS rid, bm25(memories_fts) AS r FROM memories_fts
+          WHERE memories_fts MATCH ? ORDER BY r LIMIT ?
+        ) s CROSS JOIN memories_fts f ON f.rowid = s.rid`,
+    params: [ftsQuery, topRows],
+  };
+}
+
+function keptTop(rows: readonly RankedRowid[]): TopSource {
+  const ranked = rows.map((row) => [row.rowid, row.rank]);
+  return {
+    sql: `SELECT f.id AS tid, t.value ->> 1 AS r
+        FROM json_each(?) t CROSS JOIN memories_fts f ON f.rowid = t.value ->> 0`,
+    params: [JSON.stringify(ranked)],
+  };
+}
+
+interface FtsMatch {
+  readonly terms: readonly string[];
+  readonly ftsQuery: string;
+  readonly phrasesKept: boolean;
+  readonly budget: { left: number };
+}
+
+function ftsTopRowsOf(
+  db: DatabaseSyncLike,
+  { terms, ftsQuery, phrasesKept, budget }: FtsMatch,
+  p: SearchPredicates,
+  limit: number,
+  topRows: number,
+): FtsTopRow[] {
+  if (!phrasesKept) {
+    return queryFtsTopRows(db, matchedTop(ftsQuery, topRows), p, limit, topRows);
+  }
+  return withReadSnapshot(db, () => {
+    const kept = keptPhraseRows(db, terms, topRows, PHRASE_LIMITS, budget);
+    return queryFtsTopRows(
+      db,
+      kept === null ? matchedTop(ftsQuery, topRows) : keptTop(kept),
+      p,
+      limit,
+      topRows,
+    );
+  });
+}
+
+function queryFtsTopRows(
+  db: DatabaseSyncLike,
+  top: TopSource,
+  p: SearchPredicates,
+  limit: number,
+  topRows: number,
+): FtsTopRow[] {
+  return cachedStatement(
+    db,
+    `
+      WITH top AS MATERIALIZED (${top.sql}), n AS (SELECT count(*) AS cnt, max(r) AS rk FROM top),
+      ranked AS MATERIALIZED (
+        SELECT top.tid AS ranked_id, top.r AS ranked_rank, m.updated_at AS ranked_updated
+        FROM top CROSS JOIN memories m ON m.id = top.tid
+        WHERE 1=1${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+      ), edge AS (
+        SELECT ranked_rank AS edge_rank, ranked_updated AS edge_updated FROM ranked
+        ORDER BY ranked_rank, ranked_updated DESC LIMIT 1 OFFSET ?
+      ),
+      picked AS MATERIALIZED (
+        SELECT pick_id, pick_rank, pick_ord FROM (
+          SELECT ranked_id AS pick_id, ranked_rank AS pick_rank,
+            row_number() OVER (ORDER BY ranked_rank, ranked_updated DESC, m.content ASC, m.id ASC) AS pick_ord
+          FROM ranked LEFT JOIN edge CROSS JOIN memories m ON m.id = ranked_id
+          WHERE edge_rank IS NULL OR ranked_rank < edge_rank
+            OR (ranked_rank = edge_rank AND ranked_updated >= edge_updated)
+        ) WHERE pick_ord <= ?
+      ), kept AS (SELECT count(*) AS cnt, max(pick_rank) AS last_rank FROM picked)
+      SELECT ${MEMORY_SEARCH_COLUMNS}, picked.pick_ord AS top_ord,
+        n.cnt AS top_count, n.rk AS top_worst, kept.cnt AS top_kept, kept.last_rank AS top_last
+      FROM n JOIN kept
+      LEFT JOIN picked ON (n.cnt < ? OR (kept.cnt = ? AND kept.last_rank < n.rk))
+      LEFT JOIN memories m ON m.id = picked.pick_id
+    `,
+  ).all(
+    ...top.params,
+    ...p.tenantParams,
+    ...p.scopeParams,
+    limit - 1,
+    limit,
+    topRows,
+    limit,
+  ) as FtsTopRow[];
+}
+
+function withoutTopColumns(row: FtsTopRow): MemoryRow {
+  const {
+    top_ord: _ord,
+    top_count: _count,
+    top_worst: _worst,
+    top_kept: _kept,
+    top_last: _last,
+    ...memory
+  } = row;
+  return memory;
+}
+
+function listFtsRankedRows(
+  db: DatabaseSyncLike,
+  ftsQuery: string,
+  p: SearchPredicates,
+  limit: number,
+): MemoryRow[] {
+  return cachedStatement(
+    db,
+    `
+        SELECT ${MEMORY_SEARCH_COLUMNS}
+        FROM memories m
+        JOIN memories_fts f ON f.id = m.id
+        WHERE memories_fts MATCH ?${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}
+        ORDER BY bm25(memories_fts), m.updated_at DESC, m.content ASC, m.id ASC
+        LIMIT ?
+      `,
+  ).all(ftsQuery, ...p.tenantParams, ...p.scopeParams, limit) as MemoryRow[];
 }
 
 /** Substring matches in content or tags: the trigram index answers each term of 3 or more
@@ -349,8 +550,6 @@ export function listRecallEntries(
   return listRecallEntriesWithout(db, query, options, []);
 }
 
-/** `listRecallEntries` with rows tagged `excludeTags` cut before the limit, which the recall port
- * has no option for. */
 export function listRecallEntriesWithout(
   db: DatabaseSyncLike,
   query: string,
@@ -365,8 +564,9 @@ export function listRecallEntriesWithout(
     includeSuperseded = true,
     originProjects,
     ownScope,
+    grants,
   } = options;
-  const scopeFilter = recallScopeFilter(requestedScope, explicitScopeMode, ownScope);
+  const scopeFilter = recallScopeFilter(requestedScope, explicitScopeMode, ownScope, grants);
   return listSearchRows(db, {
     query,
     limit,

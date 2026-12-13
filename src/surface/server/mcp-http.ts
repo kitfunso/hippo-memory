@@ -14,7 +14,7 @@ import {
   type McpContext,
   type McpRequest,
 } from '../mcp/server.js';
-import { HttpError } from '../../base/errors/http-errors.js';
+import { HttpError, rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { bodyDeadlineMs, readBody, sendJson } from '../http/http-util.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { callName } from '../mcp/protocol.js';
@@ -138,6 +138,7 @@ export async function handleMcpPost(
   try {
     mcpRes = await handleMcpRequest(rpcReq, mcpContextFor(ctx, opts, project));
   } catch (err) {
+    rethrowIfRequestExpired(err);
     mcpRes = mcpErrorResponse(rpcReq.id, err, undefined, callName(rpcReq));
   }
   if (mcpRes === null) {

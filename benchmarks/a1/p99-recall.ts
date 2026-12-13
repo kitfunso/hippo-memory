@@ -45,6 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../../dist/host/config-file.js';
 import { initStore } from '../../dist/entry/testing.js';
 import { sqliteStore } from '../../dist/store/sqlite/store.js';
+import { getGlobalRoot } from '../../dist/host/global-store.js';
 import { remember as apiRemember } from '../../dist/entry/eval-scripts.js';
 import { serve, type ServerHandle } from '../../dist/server.js';
 import { readLocalKey } from '../../dist/surface/server/local-key.js';
@@ -169,8 +170,9 @@ function loadTier1Queries(): string[] {
         }
       }
     }
-  } catch {
-    // fall through to fallback
+  } catch (err) {
+    const missing = err instanceof Error && 'code' in err && err.code === 'ENOENT';
+    if (!missing) throw err;
   }
   if (queries.length === 0) {
     return [
@@ -264,7 +266,7 @@ async function main(): Promise<void> {
     const cluster = pick(rng, TAG_CLUSTERS);
     const content = buildContent(rng, cluster);
     apiRemember(
-      { tenantId: 'default', actor: { subject: 'localhost:cli', role: 'admin' }, store: sqliteStore(home), config },
+      { tenantId: 'default', actor: { subject: 'localhost:cli', role: 'admin' }, store: sqliteStore(home, { globalRoot: getGlobalRoot() }), config },
       { content, tags: [cluster.tag] },
     );
     if ((i + 1) % 1000 === 0) {

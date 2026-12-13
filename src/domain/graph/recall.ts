@@ -23,12 +23,12 @@ import {
   passesScopeFilterForRecall,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { DEFAULT_MAX_NEIGHBORS } from '../../base/util/limits.js';
 
 /** Hard cap on `--hops` (a higher value just walks more of a finite graph; this bounds worst-case work and keeps the
  *  flag honest). */
 export const MAX_HOPS = 3;
-/** Default per-hop fanout cap (bounds blow-up on a future dense graph). */
-export const DEFAULT_MAX_NEIGHBORS = 25;
+export { DEFAULT_MAX_NEIGHBORS };
 /** Per-hop relevance discount: a graph hit inherits its origin seed's score, scaled down 1% per hop, so it ranks just
  *  below its seed and orders by hop-distance. */
 const HOP_DISCOUNT = 0.01;

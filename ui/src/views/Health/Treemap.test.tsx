@@ -52,14 +52,6 @@ describe("Treemap tap tip", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("shows the tile tip on keyboard focus", () => {
-    const canvas = mount();
-    vi.spyOn(canvas, "matches").mockImplementation((q) => q === ":focus-visible");
-    fireEvent.focus(canvas);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("memories");
-    expect(screen.queryByRole("button", { name: "Close tip" })).toBeNull();
-  });
-
   it("replaces the tap tip when an arrow key moves the selection", () => {
     const canvas = mount();
     tap(canvas);

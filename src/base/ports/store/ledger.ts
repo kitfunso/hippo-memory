@@ -1,6 +1,3 @@
-// The token and delivery ledger as a port group. A hook books its turn here, so every call but
-// replaceRereads is best effort: a row that does not land is noted at the level its cause earns and
-// never rejects.
 import type { PilotArm } from '../../session/pilot-arm.js';
 import type { DeliveryEventInput } from '../../session/delivery.js';
 import type { LastSent } from '../../session/skip-unchanged.js';
@@ -28,14 +25,27 @@ export interface Ledger {
   /** Replaces the session's re-read rows from its transcript's calls; the tokens booked.
    * Rejects when the write fails. */
   replaceRereads(tenantId: string, sessionId: string, calls: readonly ApiCall[]): Promise<number>;
+  /** The session's prompt-submit and context rows that sent a block, oldest first. Rejects when
+   * the read fails. */
+  emittedBlocks?(tenantId: string, sessionId: string): Promise<EmittedBlock[]>;
+  /** Books `session-link` and `delivery-confirm` rows in one write; a row that repeats a booked
+   * one is kept as its duplicate. The rows that were not duplicates. Rejects when the write fails. */
+  recordEvidence?(events: readonly DeliveryEventInput[]): Promise<number>;
 }
 
-/** What each Ledger method does to the store; every adapter honours it. */
+/** A ledger row that sent a block, and the hash of the block it sent. */
+export interface EmittedBlock {
+  readonly eventId: number;
+  readonly emittedHash: string;
+}
+
 export const LEDGER_EFFECTS = {
   recordTurn: 'write',
   lastSent: 'read',
   pilotArm: 'write',
   replaceRereads: 'write',
+  emittedBlocks: 'read',
+  recordEvidence: 'write',
 } as const satisfies MethodEffects<Ledger>;
 
 export interface PilotArmOptions {

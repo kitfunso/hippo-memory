@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/graph/graph-reads.ts b/src/store/sqlite/graph/graph-reads.ts
+index bb8c154aa..82a4bcc40 100644
+--- a/src/store/sqlite/graph/graph-reads.ts
++++ b/src/store/sqlite/graph/graph-reads.ts
+@@ -141,7 +141,6 @@ function listNeighborRelations(
+   const merged = Array.from(byId.values());
+   // Each chunk's own LIMIT keeps its newest rows, so the newest `limit` of the union are all in
+   // `merged`.
+-  if (merged.length > limit) merged.sort(newestFirst).length = limit;
+   return merged.map(rowToRelation);
+ }
+ 

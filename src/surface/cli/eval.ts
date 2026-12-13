@@ -7,7 +7,6 @@ import { memoryList } from '../../api/memories/memories.js';
 import { cliConfig, cliApiContext, cliFolder, cliInfra } from './api-context.js';
 import { PRODUCTION_SWITCHES } from '../../base/memory/eval-switches.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { vectorSourceOf } from '../../domain/search/hybrid.js';
 import { defaultStore } from '../open-store.js';
 import {
@@ -46,6 +45,7 @@ import {
 } from '../../base/util/json.js';
 import { CliExit, fail } from './exit.js';
 import { DEFAULT_BOOTSTRAP_CASES } from './flag-defaults.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const HIT_TOP_K = 10;
 const MAX_FAILING_SHOWN = 10;
@@ -105,7 +105,7 @@ async function runCorpusEval(
   flags: CliFlags,
 ): Promise<EvalSummary> {
   const cases = readCorpus(corpusPath);
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
   const localBump = boolFlag(flags, 'equal-sources')
     ? 1.0
     : (numberFlag(flags, 'local-bump') ?? cliConfig(hippoRoot).search.localBump);
@@ -120,7 +120,7 @@ async function runCorpusEval(
         }
       : undefined,
     source: vectorSourceOf({
-      store: defaultStore(hippoRoot),
+      store: defaultStore(hippoRoot, { globalRoot }),
       config: cliConfig(hippoRoot),
       onHippoDb: true,
       embedderFor: infra.embedderFor,

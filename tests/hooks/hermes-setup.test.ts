@@ -29,7 +29,6 @@ const roots: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
   syncBuiltinESMExports();
-  vi.unstubAllEnvs();
   for (const dir of roots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 

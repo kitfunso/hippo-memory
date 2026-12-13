@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/recall/search-rows.ts b/src/store/sqlite/recall/search-rows.ts
+index 59d57c09f..280d15baa 100644
+--- a/src/store/sqlite/recall/search-rows.ts
++++ b/src/store/sqlite/recall/search-rows.ts
+@@ -53,7 +53,7 @@ function recallScopeClause(
+     scopeFilter.mode === 'default-deny' ? scopeFilter.grants : undefined,
+   );
+   if (scopeFilter.mode === 'default-deny') {
+-    return { sql: ` AND ${admit.sql}`, params: admit.params };
++    return { sql: '', params: [] };
+   }
+   return {
+     sql: ` AND (${admit.sql} OR ${col}scope = ?)`,

@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/folder-files/folder-files.ts b/src/store/sqlite/folder-files/folder-files.ts
+index ff8a3e02f..712ce27f4 100644
+--- a/src/store/sqlite/folder-files/folder-files.ts
++++ b/src/store/sqlite/folder-files/folder-files.ts
+@@ -15,7 +15,7 @@ function homeOf({ host, hippoRoot }: StoreFiles): StoreHome {
+   return {
+     folder: hippoRoot,
+     folderName: path.basename(path.resolve(hippoRoot, '..')),
+-    project: exists ? host.projectIdentity(folder) : host.projectIdentityNow(folder),
++    project: host.projectIdentity(folder),
+     shared: host.isSharedStore(hippoRoot),
+     exists,
+     hash: blockHash(realpathOrResolve(hippoRoot)),

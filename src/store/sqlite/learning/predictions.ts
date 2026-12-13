@@ -20,6 +20,7 @@ import type {
 import { cachedStatement } from '../../../db/statement-cache.js';
 import type { JsonObject } from '../../../base/util/json.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 // What the store says when a prediction is saved or closed: audit metadata and refusal texts.
 
@@ -139,9 +140,9 @@ export function writePrediction(
   // write share a SAVEPOINT.
   let savedRow: PredictionRow | undefined;
 
-  writeEntryRow(db, files, { entry: save.mirror, actor }, (writeDb, memoryId) => {
+  writeEntryRow(db, files, { entry: save.mirror, actor }, (writeDb, writtenId) => {
     savedRow = insertPredictionRow(writeDb, {
-      memoryId,
+      memoryId: parseMemoryId(writtenId),
       tenantId,
       opts: save,
       stamp: { now, actor },
@@ -162,7 +163,7 @@ interface PredictionStamp {
 }
 
 interface InsertPredictionRowOptions {
-  readonly memoryId: string;
+  readonly memoryId: MemoryId;
   readonly tenantId: string;
   readonly opts: SavePredictionOptions;
   readonly stamp: PredictionStamp;

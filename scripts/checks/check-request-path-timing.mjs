@@ -38,6 +38,9 @@ const { contextGet, assemble, adminActor } = await load('api/index.js');
 const { contextReach } = await load('api/types.js');
 const { loadConfig } = await load('host/config-file.js');
 const { rootInfra } = await load('infra/ports.js');
+const { createHost } = await load('host/host.js');
+const { hippoHomeDir } = await load('host/agent-homes.js');
+const { createSqliteExecutor } = await load('store/sqlite/runtime/executor.js');
 const { handleMcpRequest } = await load('surface/mcp/server.js');
 const { bindMcpTools } = await load('surface/mcp/request.js');
 const { inSqliteSession, runSqliteRequest, sqliteReach, sqliteStore } = await load('store/sqlite/index.js');
@@ -93,20 +96,30 @@ const WORDS =
 const DAY_MS = 86400000;
 
 // One transaction on one handle: writeEntry's per-row commit and markdown mirror would make seeding the slow part.
-function seed(root, sourceOf) {
+const wordAt = (i, k) => WORDS[(i * 7 + k * 13) % WORDS.length];
+const noteText = (i) =>
+  `note ${i}: the ${wordAt(i, 1)} ${wordAt(i, 2)} path needs ${wordAt(i, 3)} before ${wordAt(i, 4)}, step ${i % 97}`;
+const unit = (n) => (Math.imul(n, 2654435761) >>> 0) / 4294967296;
+const replayWord = (k) => `${WORDS[k % WORDS.length]}${WORDS[Math.floor(k / WORDS.length)]}`;
+const replayText = (salt) => (i) =>
+  Array.from({ length: 8 + Math.floor(unit(salt + i * 64 + 63) * 23) }, (_, j) =>
+    replayWord(Math.floor(unit(salt + i * 64 + j) ** 3 * 300)),
+  ).join(' ');
+
+function seed(root, sourceOf, { ownerOf = () => ({}), textOf = noteText } = {}) {
   initStore(root);
   const db = openHippoDb(root);
   const started = Date.now();
   db.exec('BEGIN');
   try {
     for (let i = 0; i < MEMORIES; i++) {
-      const w = (k) => WORDS[(i * 7 + k * 13) % WORDS.length];
-      const entry = createMemory(`note ${i}: the ${w(1)} ${w(2)} path needs ${w(3)} before ${w(4)}, step ${i % 97}`, {
-        tags: i % 50 === 0 ? ['error'] : [w(5)],
+      const entry = createMemory(textOf(i), {
+        tags: i % 50 === 0 ? ['error'] : [wordAt(i, 5)],
         pinned: i % 500 === 0,
         source: sourceOf(i),
         tenantId: 'default',
         baseHalfLifeDays: 30,
+        ...ownerOf(i),
       });
       const created = new Date(started - (i % 365) * DAY_MS - i * 1000).toISOString();
       writeEntryDbOnly(db, { ...entry, created, lastRetrieved: created, originProject: 'proj' });
@@ -152,16 +165,32 @@ function seedSession(root) {
 
 seed(localRoot, () => 'cli');
 seed(globalRoot, (i) => `shared:proj${i % 12}:seed`);
+const BOB_PRIVATE = { scope: 'team:bob:private:notes' };
+const replayRoots = {
+  one: path.join(tmp, 'replay', '.hippo'),
+  global: path.join(tmp, 'replay-global'),
+  mixed: path.join(tmp, 'replay-mixed', '.hippo'),
+  sparse: path.join(tmp, 'replay-sparse', '.hippo'),
+};
+const mixedOwner = (i) =>
+  i % 10 < 3 ? { tenantId: 'acme' } : i % 10 < 6 ? BOB_PRIVATE : i % 10 === 6 ? { scope: 'proj-a' } : {};
+seed(replayRoots.one, () => 'cli', { textOf: replayText(0) });
+seed(replayRoots.global, () => 'cli', { textOf: replayText(1 << 20) });
+seed(replayRoots.mixed, () => 'cli', { textOf: replayText(2 << 20), ownerOf: mixedOwner });
+seed(replayRoots.sparse, () => 'cli', {
+  textOf: replayText(3 << 20),
+  ownerOf: (i) => (i % 20 === 0 ? {} : BOB_PRIVATE),
+});
 // serve() refuses a second server on one root, and the copy is taken while no connection holds the store.
 const sessionRoot = path.join(tmp, 'session', '.hippo');
 seedSession(sessionRoot);
 const copyRoot = path.join(tmp, 'copy', '.hippo');
 fs.cpSync(localRoot, copyRoot, { recursive: true });
 
-const localStore = sqliteStore(localRoot);
+const localStore = sqliteStore(localRoot, { globalRoot });
 const config = loadConfig(localRoot);
 // The script is its own composition root, so it hands the api the real ports as the CLI does.
-const infra = rootInfra()();
+const infra = rootInfra(() => createHost(hippoHomeDir()))();
 const ctx = {
   hippoRoot: localRoot,
   tenantId: 'default',
@@ -183,10 +212,12 @@ const mcpCtx = {
   tools: bindMcpTools(localStore),
 };
 // A root builds a request's store, and each global store its reach opens, on the request's session.
-const onSession = (session) => {
-  const store = inSqliteSession(localStore, session);
-  const openGlobal = (root) => sqliteStore(root, { session });
-  return { store, reach: contextReach(sqliteReach({ hippoRoot: localRoot, store, openGlobal }), loadConfig) };
+const onSession = (session, at = { root: localRoot, store: localStore }) => {
+  const store = inSqliteSession(at.store, session);
+  const home = hippoHomeDir();
+  const openGlobal = (root) => sqliteStore(root, { session, globalRoot: home });
+  const host = createHost(home);
+  return { store, reach: contextReach(sqliteReach({ hippoRoot: at.root, store, openGlobal, host }), loadConfig) };
 };
 
 // A transport runs each tool call on its host's session (the server per request, stdio per frame).
@@ -209,7 +240,30 @@ const tool =
 // As the CLI and the prompt hook run it: one session, so each store opens and is set up once.
 const inHook = (run) => () => runSqliteRequest((session) => run({ ...ctx, ...onSession(session) }), 'hook');
 
-const sessionStore = sqliteStore(sessionRoot);
+const PROMPTS = Array.from(
+  { length: 10 },
+  (_, i) => `why does ${replayWord(i * 3)} need ${replayWord(i * 3 + 1)} and ${replayWord(i * 5 + 2)}`,
+);
+const replayStores = {
+  one: sqliteStore(replayRoots.one, { globalRoot }),
+  mixed: sqliteStore(replayRoots.mixed, { globalRoot }),
+  sparse: sqliteStore(replayRoots.sparse, { globalRoot }),
+};
+const promptHookAt = (root, store) => async () => {
+  const at = { ...ctx, hippoRoot: root, config: loadConfig(root) };
+  for (const prompt of PROMPTS) {
+    await runSqliteRequest(
+      (session) =>
+        contextGet(
+          { ...at, ...onSession(session, { root, store }) },
+          { pinnedOnly: true, prompt, currentProject: 'proj' },
+        ),
+      'hook',
+    );
+  }
+};
+
+const sessionStore = sqliteStore(sessionRoot, { globalRoot });
 const assembleSession = () =>
   runSqliteRequest(
     (session) =>
@@ -218,17 +272,18 @@ const assembleSession = () =>
   );
 
 // With no global store a context query searches the local store alone, a separate load path; reach is probed afresh.
-const withoutGlobal = (run) => async () => {
-  process.env.HIPPO_HOME = path.join(tmp, 'no-global');
+const withHome = (home, run) => async () => {
+  process.env.HIPPO_HOME = home;
   try {
     await run();
   } finally {
     process.env.HIPPO_HOME = globalRoot;
   }
 };
+const withoutGlobal = (run) => withHome(path.join(tmp, 'no-global'), run);
 
 // Answers from a store worker thread, as serve() does by default; the counts below are this thread's, so its ceilings are zero.
-const served = workerSqliteStore(localRoot);
+const served = workerSqliteStore(localRoot, createSqliteExecutor(localRoot, { globalRoot }), { globalRoot });
 
 function mintKey(root) {
   const db = openHippoDb(root);
@@ -251,7 +306,7 @@ const keyLookup = async () => {
 // Every request sends the one local key, which the per-caller limiter would otherwise throttle.
 const unthrottled = { perCaller: 'off' };
 const server = await serve({ hippoRoot: localRoot, port: 0, rateLimits: unthrottled });
-const inProcess = sqliteStore(copyRoot);
+const inProcess = sqliteStore(copyRoot, { globalRoot });
 const inProcessServer = await serve({ hippoRoot: copyRoot, port: 0, store: inProcess, rateLimits: unthrottled });
 // Each server's own local key, as the CLI on this machine sends it.
 const keyOf = new Map([
@@ -308,6 +363,22 @@ const cases = [
     'contextGet, local query',
     withoutGlobal(inHook((c) => contextGet(c, { q: 'kafka redis', currentProject: 'proj' }))),
     [46, 393, 2],
+  ],
+  ['hook FTS replay, one store', withoutGlobal(promptHookAt(replayRoots.one, replayStores.one)), [221, 1664, 13]],
+  [
+    'hook FTS replay, two stores',
+    withHome(replayRoots.global, promptHookAt(replayRoots.one, replayStores.one)),
+    [390, 3302, 26],
+  ],
+  [
+    'hook FTS replay, mixed tenant and scope',
+    withoutGlobal(promptHookAt(replayRoots.mixed, replayStores.mixed)),
+    [223, 1406, 13],
+  ],
+  [
+    'hook FTS replay, 5% visible',
+    withoutGlobal(promptHookAt(replayRoots.sparse, replayStores.sparse)),
+    [234, 1677, 13],
   ],
   [
     'ambient tallies, 2 stores',
@@ -382,6 +453,7 @@ try {
   await dashboard.stop();
   await inProcessServer.stop();
   await inProcess.close();
+  for (const store of Object.values(replayStores)) await store.close();
   await served.close();
   process.chdir(os.tmpdir());
   fs.rmSync(tmp, { recursive: true, force: true });

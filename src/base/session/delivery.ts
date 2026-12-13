@@ -1,6 +1,3 @@
-// The delivery event a store writes: the shape of one row the ledger group books, and the two facts
-// about it the recorder and the store share.
-
 export type DeliveryRuntime = 'claude-code' | 'codex' | 'copilot' | 'unknown';
 
 export type DeliveryEventType =
@@ -10,7 +7,9 @@ export type DeliveryEventType =
   | 'compact-resume'
   | 'session-end'
   | 'context'
-  | 'tool-failure';
+  | 'tool-failure'
+  | 'session-link'
+  | 'delivery-confirm';
 
 export type DeliverySurface = 'hook' | 'context';
 
@@ -31,6 +30,7 @@ export type DeliveryRejectReason =
   | 'gate-below-threshold'
   | 'gate-max-items'
   | 'duplicate'
+  | 'render-omitted'
   | 'scope'
   | 'quality'
   | 'limit';
@@ -86,6 +86,10 @@ export interface DeliveryEventInput {
   toolUseId?: string | null;
   /** The `failure_log` row the failure was logged as; set on `tool-failure` rows only. */
   failureId?: number | null;
+  /** The github:// ref of a pull request the session created; set on `session-link` rows only. */
+  artifactRef?: string | null;
+  /** The ledger row whose block the host showed the model; set on `delivery-confirm` rows only. */
+  confirmsEventId?: number | null;
   candidates: readonly DeliveryCandidateInput[];
 }
 
@@ -93,6 +97,7 @@ export interface DeliveryEventInput {
 export const isBoundaryEvent = (type: DeliveryEventType): boolean =>
   type === 'pre-compact' || type === 'compact-resume' || type === 'session-end';
 
-/** Row format version in `delivery_events.ledger_version`: 4 = written by a binary that can
- * write `tool-failure` rows and hashes the store's resolved root. */
-export const DELIVERY_LEDGER_VERSION = 4;
+export const isSessionEvidenceEvent = (type: DeliveryEventType): boolean =>
+  type === 'session-link' || type === 'delivery-confirm';
+
+export const DELIVERY_LEDGER_VERSION = 5;

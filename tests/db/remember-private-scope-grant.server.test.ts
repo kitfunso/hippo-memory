@@ -6,6 +6,7 @@ import { createApiKey, grantScope } from '../../src/store/sqlite/keys/auth.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
+import { both, forAll, pick } from '../_helpers/property.js';
 
 const PRIVATE = 'slack:private:C1';
 
@@ -15,11 +16,11 @@ let member: string;
 let granted: string;
 let admin: string;
 
-function post(key: string, scope: string): Promise<Response> {
+function post(key: string, scope: string, content = `note for ${scope}`): Promise<Response> {
   return fetch(`${handle.url}/v1/memories`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-    body: JSON.stringify({ content: `note for ${scope}`, scope }),
+    body: JSON.stringify({ content, scope }),
   });
 }
 
@@ -57,6 +58,19 @@ describe('POST /v1/memories into restricted scopes', () => {
 
   it('still lets a member write a public scope', async () => {
     expect((await post(member, 'team')).status).toBe(200);
+  });
+
+  it('stores a write in a scope exactly when the same key could read that scope', async () => {
+    const scopes = [PRIVATE, 'slack:private:C2', 'github:Private:acme', 'team', 'proj-api'];
+    const accepted: string[] = [];
+    let n = 0;
+    await forAll(0x4506, 6, both(pick(['member', 'granted', 'admin'] as const), pick(scopes)), async ([who, scope]) => {
+      const reads = who === 'admin' || !/:private:/i.test(scope) || (who === 'granted' && scope === PRIVATE);
+      if (reads) accepted.push(scope);
+      const { status } = await post({ member, granted, admin }[who], scope, `note ${n++} for ${scope}`);
+      const stored = loadAllEntries(root, 'default').map((e) => e.scope ?? '');
+      expect({ status, stored: stored.sort() }).toEqual({ status: reads ? 200 : 403, stored: [...accepted].sort() });
+    });
   });
 
   it('refuses a quarantine scope for a granted member and for an admin', async () => {

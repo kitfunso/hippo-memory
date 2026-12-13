@@ -31,6 +31,7 @@ import {
   type ObjectNames,
 } from './object-verbs.js';
 import { CliExit, fail } from './exit.js';
+import { memoryIdOrNull, type MemoryId } from '../../base/memory/memory-id.js';
 
 /** The kinds a new version replaces by supersession. */
 export type VersionedKindName = 'process' | 'policy' | 'skill' | 'project_brief' | 'customer_note';
@@ -115,7 +116,7 @@ async function getVersion<K extends VersionedKindName, B>(
   const o = foundOrExit(await objectGet(ctx, kind.kind, id), kind.names.noun, id);
   console.log(`${kind.names.noun} #${o.id}`);
   kind.printDetail(o);
-  printLifecycleTail(o);
+  printLifecycleTail({ ...o, memoryId: memoryIdOrNull(o.memoryId) });
 }
 
 async function createVersion<K extends VersionedKindName, B>(
@@ -132,7 +133,7 @@ async function createVersion<K extends VersionedKindName, B>(
   const created = await refusalExits(() =>
     objectCreate(ctx, kind.kind, kind.write(key, body), shellFolder()),
   );
-  printSaved(kind.recorded(created), created);
+  printSaved(kind.recorded(created), { memoryId: memoryIdOrNull(created.memoryId) });
 }
 
 async function supersedeVersion<K extends VersionedKindName, B>(
@@ -155,7 +156,7 @@ async function supersedeVersion<K extends VersionedKindName, B>(
   );
   printSaved(
     `${kind.names.noun} #${created.id} recorded (v${created.version}), superseding #${id}.`,
-    created,
+    { memoryId: memoryIdOrNull(created.memoryId) },
   );
 }
 
@@ -174,7 +175,7 @@ async function refusalExits<T>(save: () => Promise<T>): Promise<T> {
   }
 }
 
-function printSaved(line: string, o: { readonly memoryId?: string | null }): void {
+function printSaved(line: string, o: { readonly memoryId?: MemoryId | null }): void {
   console.log(line);
   if (o.memoryId) console.log(`  memory: ${o.memoryId}`);
 }

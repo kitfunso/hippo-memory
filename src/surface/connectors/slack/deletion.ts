@@ -1,43 +1,52 @@
 import { rawArchiveForEvent } from '../../../api/index.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import type { ConnectorContext } from '../ingest.js';
+import { withHold, type DeliveryHold } from '../delivery-hold.js';
+import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface DeletionInput {
   teamId: string;
   channelId: string;
   deletedTs: string;
   eventId: string;
+  deliveryHold?: DeliveryHold;
 }
 
 export type DeletionStatus = 'archived' | 'not_found' | 'duplicate';
 
 export interface DeletionResult {
   status: DeletionStatus;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
 }
 
-/** Handles Slack `message_deleted`. The store logs the event in the archive's own transaction,
- * so a crash cannot leave a retry answering `not_found` where `duplicate` is due. */
 export async function handleMessageDeleted(
   ctx: ConnectorContext,
   input: DeletionInput,
 ): Promise<DeletionResult> {
   const events = ctx.store.connectorEvents;
   const event: ConnectorEvent = { connector: 'slack', eventId: input.eventId };
-  // The tenant in the lookup is load-bearing: without it a deletion event from tenant A could
-  // archive tenant B's raw row sharing the same artifact_ref.
   const target = await events.eventRecord(event, {
     artifactRef: `slack://${input.teamId}/${input.channelId}/${input.deletedTs}`,
     tenantId: ctx.tenantId,
   });
   if (target.seen) return { status: 'duplicate', memoryId: null };
-  const memoryId = target.memoryId;
-  if (!memoryId) {
-    // No row to archive: the event is still marked seen, so a retry answers 'duplicate'.
-    await events.markEventSeen(event);
+  if (!target.memoryId) {
+    await withHold(
+      input.deliveryHold,
+      (writes, claim) => writes.markEventSeen(event, undefined, claim),
+      () => events.markEventSeen(event),
+    );
     return { status: 'not_found', memoryId: null };
   }
+  const memoryId = parseMemoryId(target.memoryId);
   const reason = `source_deleted:slack:${input.teamId}:${input.channelId}:${input.deletedTs}`;
-  await rawArchiveForEvent(ctx, memoryId, reason, event);
+  await withHold(
+    input.deliveryHold,
+    (writes, claim) =>
+      rawArchiveForEvent(ctx, memoryId, reason, event, (archive) =>
+        writes.archiveConnectorEntry(archive, claim),
+      ),
+    () => rawArchiveForEvent(ctx, memoryId, reason, event),
+  );
   return { status: 'archived', memoryId };
 }

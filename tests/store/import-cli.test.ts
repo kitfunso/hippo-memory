@@ -26,7 +26,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
 });
 
 // A verb that sets process.exitCode instead of exiting reports it here, as the real process would on exit.
@@ -45,6 +44,8 @@ const contents = (): string[] =>
   loadAllEntries(hippoRoot, 'default')
     .map((e) => e.content)
     .sort();
+
+import { forAll, int } from '../_helpers/property.js';
 
 describe('hippo import --markdown', () => {
   it('a dry run lists what it would import and writes nothing; a re-import skips what is already stored', async () => {
@@ -69,6 +70,33 @@ describe('hippo import --markdown', () => {
     expect(again.stdout).toMatch(/Imported: +0/);
     expect(again.stdout).toMatch(/Skipped \(dedup\/noise\): 2/);
     expect(contents()).toHaveLength(2);
+  });
+
+  it('imports each changed value as its own memory and skips only the same text apart from spacing', async () => {
+    const line = (value: string, gap = ' '): string =>
+      `the staging api for the billing service listens on port${gap}${value} behind the shared load balancer`;
+    await forAll(0x8282, 3, int(10, 99999), async (n) => {
+      const digits = String(n);
+      const changed = [String(n + 1), `-${digits}`, `${digits.slice(0, 1)}.${digits.slice(1)}`];
+      const before = contents();
+      writeFileSync(join(cwd, 'first.md'), `- ${line(digits)}\n`);
+      const first = await hippo('--markdown', 'first.md');
+      const second = [line(digits, '   '), ...changed.map((value) => line(value)), line(changed[0]!, '\t ')];
+      writeFileSync(join(cwd, 'second.md'), second.map((text) => `- ${text}\n`).join(''));
+      const again = await hippo('--markdown', 'second.md');
+      expect({
+        first: first.stdout.match(/Imported: +(\d+)/)?.[1],
+        second: [
+          again.stdout.match(/Imported: +(\d+)/)?.[1],
+          again.stdout.match(/Skipped \(dedup\/noise\): (\d+)/)?.[1],
+        ],
+        added: contents().filter((text) => !before.includes(text)),
+      }).toEqual({
+        first: '1',
+        second: ['3', '2'],
+        added: [digits, ...changed].map((value) => line(value)).sort(),
+      });
+    });
   });
 });
 

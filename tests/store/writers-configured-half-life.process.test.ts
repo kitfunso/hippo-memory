@@ -19,17 +19,21 @@ import { runCapture } from '../../src/surface/capture/command.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
 import { importProjectMemories } from '../../src/api/agent-memories.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore, sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
 import { writeEntry, loadAllEntries, readEntry, appendSessionEvent } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { REAL_IO } from '../_helpers/real-io.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { both, forAll, pick } from '../_helpers/property.js';
+import { objectCreate } from '../../src/api/objects/objects.js';
+import { incidentOpen } from '../../src/api/objects/object-kinds.js';
+import { predictionRecord } from '../../src/api/objects/predictions.js';
 
 pinClock();
 
@@ -39,7 +43,6 @@ const CONFIGURED = 730;
 const dirs: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
@@ -296,6 +299,41 @@ const writers: [string, (root: string) => Promise<MemoryEntry[]>][] = [
   ],
 ];
 
+describe('typed object writers on a configured default half-life', () => {
+  it('starts every typed object memory on the configured default half-life, as an ordinary memory', async () => {
+    const kinds = ['decision', 'process', 'policy', 'skill', 'brief', 'customer note', 'incident', 'prediction'];
+    await forAll(0x8383, 2, pick([1, 14, 30, 60, 180, 365, 730, 1095]), async (days) => {
+      const seen: string[] = [];
+      const root = store();
+      fs.writeFileSync(
+        path.join(root, 'config.json'),
+        JSON.stringify({ defaultHalfLifeDays: days, replay: { count: 0 } }),
+      );
+      const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
+      try {
+        const saved = [
+          await objectCreate(ctx, 'decision', { decisionText: `freeze deploys ${days} days before launch` }),
+          await objectCreate(ctx, 'process', { processName: 'release', steps: ['tag', `wait ${days} days`] }),
+          await objectCreate(ctx, 'policy', { policyName: 'retention', policyText: `keep logs ${days} days` }),
+          await objectCreate(ctx, 'skill', { skillName: 'rotate', instructions: `rotate keys every ${days} days` }),
+          await objectCreate(ctx, 'project_brief', { repo: 'billing', summary: `billing ships every ${days} days` }),
+          await objectCreate(ctx, 'customer_note', { customer: 'globex', note: `globex renews in ${days} days` }),
+          await incidentOpen(ctx, { incidentText: `the deploy stalled for ${days} minutes` }),
+          await predictionRecord(ctx, { classTag: 'latency', claimText: `p99 stays under ${days} ms` }),
+        ];
+        saved.forEach(({ memoryId }, i) => {
+          const entry = memoryId === null ? null : readEntry(root, memoryId);
+          const onDefault = entry !== null && entry.halfLifeDays === deriveHalfLife(days, entry);
+          seen.push(`${kinds[i]} at ${days}: ${onDefault ? 'configured' : String(entry?.halfLifeDays)}`);
+        });
+      } finally {
+        await ctx.store.close();
+      }
+      expect(seen).toEqual(kinds.map((kind) => `${kind} at ${days}: configured`));
+    });
+  });
+});
+
 describe('writers on a configured default half-life', () => {
   it.each(writers)('%s starts the new memory on the configured default', async (name, write) => {
     const root = store();
@@ -310,6 +348,43 @@ describe('writers on a configured default half-life', () => {
 
   it('keeps the compiled default distinct from the configured one, so the table can fail', () => {
     expect(DEFAULT_HALF_LIFE_DAYS).not.toBe(CONFIGURED);
+  });
+
+  it('api.remember starts new memories on arbitrary configured half-lives', async () => {
+    const kinds: readonly ('distilled' | 'raw')[] = ['distilled', 'raw'];
+    const tagSets: readonly string[][] = [
+      [],
+      ['error'],
+      ['alpha', 'beta'],
+      ['error', 'alpha', 'beta'],
+      ['alpha', 'error'],
+    ];
+    const gen = both(pick([1, 14, 30, 90, 180, 365, 730, 1095]), both(pick(tagSets), pick(kinds)));
+    await forAll(97, 16, gen, async ([days, [tags, kind]]) => {
+      const root = store();
+      fs.writeFileSync(
+        path.join(root, 'config.json'),
+        JSON.stringify({ defaultHalfLifeDays: days, replay: { count: 0 } }),
+      );
+      const ctx: FullContext = apiCtx(root, 'default', api.adminActor('cli'));
+      let outcome = 'configured half-life';
+      try {
+        const result = await api.remember(ctx, {
+          content: `configured default half life probe ${days} days`,
+          kind,
+          tags,
+        });
+        const expected = deriveHalfLife(days, { tags });
+        if (result.halfLifeDays !== expected) outcome = 'returned another half-life';
+        else if (readEntry(root, result.id)?.halfLifeDays !== expected) {
+          outcome = 'stored another half-life';
+        }
+      } finally {
+        await ctx.store.close();
+        removeDir(path.dirname(root));
+      }
+      expect(outcome).toBe('configured half-life');
+    });
   });
 });
 

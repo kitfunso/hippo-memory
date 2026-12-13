@@ -2,11 +2,12 @@
 // table's migration but missing it crashed every prompt; ensureContinuityTables fixes it.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { HEALED_TRIGGERS } from '../../src/db/continuity-tables.js';
+import { HEALED_TABLES, HEALED_TRIGGERS } from '../../src/db/continuity-tables.js';
 import { LATEST_SCHEMA_VERSION_STR } from '../_helpers/schema-version.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
 import { saveActiveTaskSnapshot, appendSessionEvent, saveSessionHandoff } from '../_helpers/root-forms.js';
+import { arr, forAll, pick } from '../_helpers/property.js';
 
 const CONTINUITY_TABLES = [
   'task_snapshots',
@@ -57,6 +58,19 @@ function snapshotTriggers(db: DatabaseSyncLike): Array<{ name: string; sql: stri
     .all() as Array<{ name: string; sql: string }>;
 }
 
+function continuitySchema(db: DatabaseSyncLike): string {
+  return JSON.stringify(
+    HEALED_TABLES.map((table) => [
+      table,
+      columns(db, table),
+      indexNames(db, table),
+      db
+        .prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name`)
+        .all(table),
+    ]),
+  );
+}
+
 function insertSnapshot(db: DatabaseSyncLike, status: string): void {
   db.prepare(
     `INSERT INTO task_snapshots (task, summary, next_step, status, source, created_at, updated_at) ` +
@@ -69,6 +83,34 @@ describe('continuity tables self-heal, missing table after schema stamp', () => 
 
   beforeEach(() => {
     root = makeRoot('continuity-heal');
+  });
+
+  it('restores any set of lost continuity tables to the shape a fresh store has', async () => {
+    const fresh = openHippoDb(makeRoot('continuity-fresh'));
+    let want: string;
+    try {
+      want = continuitySchema(fresh);
+    } finally {
+      closeHippoDb(fresh);
+    }
+    await forAll(106, 10, arr(pick(HEALED_TABLES), 1, 4), (lost) => {
+      const db1 = openHippoDb(root);
+      try {
+        for (const table of new Set(lost)) db1.exec(`DROP TABLE IF EXISTS ${table}`);
+      } finally {
+        closeHippoDb(db1);
+      }
+      const db2 = openHippoDb(root);
+      let got: string;
+      try {
+        got = continuitySchema(db2);
+      } finally {
+        closeHippoDb(db2);
+      }
+      expect(got === want ? 'healed to the fresh shape' : 'a lost table stayed lost or misshapen').toBe(
+        'healed to the fresh shape',
+      );
+    });
   });
 
   it('heals a v41 store missing session_handoffs', () => {

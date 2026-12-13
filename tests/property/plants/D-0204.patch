@@ -1,0 +1,13 @@
+diff --git a/src/surface/hooks-install/rules/hook-handlers.ts b/src/surface/hooks-install/rules/hook-handlers.ts
+index 514762bf5..79c05d23a 100644
+--- a/src/surface/hooks-install/rules/hook-handlers.ts
++++ b/src/surface/hooks-install/rules/hook-handlers.ts
+@@ -44,7 +44,7 @@ export function withoutHandlers(
+     });
+     if (handlers.length === group.hooks.length) return [group];
+     removed = true;
+-    return handlers.length > 0 ? [{ ...group, hooks: handlers }] : [];
++    return [];
+   });
+   return removed ? kept : null;
+ }

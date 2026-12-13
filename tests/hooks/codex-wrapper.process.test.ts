@@ -24,10 +24,6 @@ import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { writeNpmPs1Shim } from '../_helpers/npm-ps1-shim.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const HIPPO_JS = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
 
 function setCodexHome(value: string | undefined): void {

@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/audit/audit-maintenance.ts b/src/store/sqlite/audit/audit-maintenance.ts
+index 0e84a875e..256a1f4a8 100644
+--- a/src/store/sqlite/audit/audit-maintenance.ts
++++ b/src/store/sqlite/audit/audit-maintenance.ts
+@@ -364,7 +364,7 @@ function repairQualityOnce(
+   tenantId: string,
+   protect: RepairProtection,
+ ): QualityRepairResult | null {
+-  if (getMetaNumber(db, META_KEY.qualityRepairGate) >= QUALITY_GATE_VERSION) return null;
++  if (getMeta(db, META_KEY.qualityRepairAuto) === '1') return null;
+   // The apply commits the flag with the moves, so a lock taken between them cannot hide what moved.
+   const result = repairOn(db, files, { tenantId, protect, apply: true, doneWrites: DONE_WRITES });
+   // An unsupported schema changed nothing, so the next run tries again once a migration has run.

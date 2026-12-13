@@ -13,16 +13,15 @@ interface RootWrites {
   timer?: NodeJS.Timeout;
 }
 
-// Derived files are rebuilt from the store, so a failed write warns instead of failing a committed
-// change.
-function runWrite(what: string, write: () => void): void {
+export function writeBestEffort(
+  what: string,
+  write: () => void,
+  outcome = 'the database write succeeded',
+): void {
   try {
     write();
   } catch (err) {
-    log.warn(
-      `${what} not refreshed (${errorMessage(err)}); the database write succeeded`,
-      errorFields(err),
-    );
+    log.warn(`${what} not refreshed (${errorMessage(err)}); ${outcome}`, errorFields(err));
   }
 }
 
@@ -36,7 +35,7 @@ export class HeldWrites {
     // Behind a pending timer it waits its turn, so an older held copy never lands after it.
     if (state.timer === undefined && state.lastWrite + HELD_INTERVAL_MS <= Date.now()) {
       state.lastWrite = Date.now();
-      runWrite(what, write);
+      writeBestEffort(what, write);
       return;
     }
     this.#hold(root, state, what, write);
@@ -55,7 +54,7 @@ export class HeldWrites {
       if (key !== undefined && held !== key) continue;
       if (state.timer !== undefined) clearTimeout(state.timer);
       this.#roots.delete(held);
-      for (const [what, write] of state.writes) runWrite(what, write);
+      for (const [what, write] of state.writes) writeBestEffort(what, write);
     }
   }
 

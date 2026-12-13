@@ -1,0 +1,96 @@
+{
+  "target": {
+    "question": "Which paths must get 100 times faster?",
+    "choices": ["hook", "every-path"],
+    "default": "hook",
+    "answered": false
+  },
+  "gates": [
+    {
+      "id": "prompt-hook-http",
+      "label": "prompt hook, HTTP mode",
+      "unit": "ms",
+      "now": 1728,
+      "rule": "at-most",
+      "target": 17
+    },
+    {
+      "id": "prompt-hook-command",
+      "label": "prompt hook, command mode",
+      "unit": "ms",
+      "now": 1728,
+      "rule": "at-most",
+      "target": 60
+    },
+    {
+      "id": "hook-recall-warm",
+      "label": "hook recall query, warm",
+      "unit": "ms",
+      "now": 37,
+      "rule": "at-most",
+      "target": 12
+    },
+    {
+      "id": "server-context-query",
+      "label": "server context with a query",
+      "unit": "ms",
+      "now": 300,
+      "rule": "no-slower",
+      "target": 300
+    },
+    {
+      "id": "cli-start",
+      "label": "CLI start (hippo --version)",
+      "unit": "ms",
+      "now": 891,
+      "rule": "at-most",
+      "target": 70,
+      "measured": {
+        "date": "2026-11-30",
+        "node": "24.13.0",
+        "launcher": "node <dir>/bin/hippo.js on every arm",
+        "base": "43d0d65b0, the merge base, built in its own clean folder",
+        "branch": "perf/cli-start",
+        "tool": "node benchmarks/speed/cli-start.mjs --floor --arm base=<base>/bin/hippo.js --arm branch=<branch>/bin/hippo.js --cmd <args>",
+        "load_note": "Other programs loaded this PC during the runs, so medians carry that noise. The floor is node -e \"\" in the same run; for each command the run with the lowest floor is the one recorded.",
+        "commands": {
+          "--version": {
+            "runs": 40,
+            "base_median_ms": 1287.2,
+            "branch_median_ms": 240,
+            "floor_median_ms": 80.4,
+            "base_min_ms": 910.9,
+            "branch_min_ms": 50.9,
+            "floor_min_ms": 40.4
+          },
+          "--help": {
+            "runs": 40,
+            "base_median_ms": 1415.6,
+            "branch_median_ms": 176.9,
+            "floor_median_ms": 81.9,
+            "base_min_ms": 986.1,
+            "branch_min_ms": 99.3,
+            "floor_min_ms": 48.9
+          },
+          "context --pinned-only --include-recent 5 --format additional-context": {
+            "runs": 20,
+            "base_median_ms": 1789,
+            "branch_median_ms": 1731.8,
+            "floor_median_ms": 272,
+            "base_min_ms": 1199.4,
+            "branch_min_ms": 1007.9,
+            "floor_min_ms": 53.8
+          }
+        }
+      }
+    },
+    {
+      "id": "remember",
+      "label": "remember, CLI and server",
+      "unit": "ms",
+      "now": null,
+      "rule": "no-slower",
+      "target": null
+    }
+  ]
+}

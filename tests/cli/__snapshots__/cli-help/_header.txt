@@ -1,6 +1,0 @@
-
-Hippo - One memory for every agent you'll ever use.
-
-Usage: hippo <command> [options]
-
-Commands:

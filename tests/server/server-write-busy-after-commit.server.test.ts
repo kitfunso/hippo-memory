@@ -1,20 +1,23 @@
 // A busy store never fails a routed write that already committed, and a busy 503 always means nothing landed, so the thin client may replay it.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
-import { storeFilesOf } from '../../src/store/sqlite/runtime/handles.js';
+import nodeFs from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { basename, join } from 'node:path';
+import { sqliteStore, storeFilesOf } from '../_helpers/env-global-opens.js';
 import { portError } from '../../src/store/sqlite/runtime/port-errors.js';
 import { openHippoDb, closeHippoDb, getHippoDbPath, isSqliteBusy, type DatabaseSyncLike } from '../../src/db/index.js';
 import * as client from '../../src/surface/cli/client.js';
 import { mcpErrorResponse } from '../../src/surface/mcp/server.js';
 import { mintAdminKey } from '../_helpers/admin-server.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { updateStatsUnlessBusy, copyToGlobal } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
 import { serveKeyed } from '../_helpers/keyed-server.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -58,6 +61,17 @@ function count(root: string, sql: string, ...params: string[]): number {
 
 async function forgottenTotal(root: string): Promise<number> {
   return Number((await sqliteStore(root).reports.stats()).total_forgotten);
+}
+
+const STATS_KEYS = ['remembered', 'recalled', 'forgotten'] as const;
+
+async function statsTotals(root: string): Promise<Record<(typeof STATS_KEYS)[number], number>> {
+  const stats = await sqliteStore(root).reports.stats();
+  return {
+    remembered: Number(stats.total_remembered),
+    recalled: Number(stats.total_recalled),
+    forgotten: Number(stats.total_forgotten),
+  };
 }
 
 /** Holds the store's write lock while `fn` runs, or until `fn` calls the release it is handed. */
@@ -116,6 +130,8 @@ describe('routed writes under a busy store', () => {
     url = handle.url;
     stop = handle.stop;
   });
+
+  restubBeforeEach('HIPPO_HOME');
 
   afterAll(async () => {
     await stop();
@@ -221,6 +237,96 @@ describe('routed writes under a busy store', () => {
     } finally {
       await runtime.dispose();
     }
+  });
+
+  it('lands every stats increment once, whichever of them a busy store refused first', async () => {
+    const steps = arr(both(both(pick(STATS_KEYS), int(1, 3)), pick([true, false])), 1, 3);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      await forAll(0x3903, 4, steps, async (run) => {
+        const runtime = new StoreRuntime();
+        try {
+          const start = await statsTotals(home);
+          const held = { remembered: 0, recalled: 0, forgotten: 0 };
+          const landed = { remembered: 0, recalled: 0, forgotten: 0 };
+          const seen: Record<string, number>[] = [];
+          const expected: Record<string, number>[] = [];
+          for (const [[name, amount], busy] of run) {
+            const update = () =>
+              updateStatsUnlessBusy(
+                storeFilesOf(home, { runtime, busyWaitMs: 20 }),
+                { [name]: amount },
+                'removed a row',
+              );
+            held[name] += amount;
+            if (busy) {
+              await withLockHeld(home, async () => update());
+            } else {
+              update();
+              for (const key of STATS_KEYS) {
+                landed[key] += held[key];
+                held[key] = 0;
+              }
+            }
+            const now = await statsTotals(home);
+            seen.push(Object.fromEntries(STATS_KEYS.map((key) => [key, now[key] - start[key]])));
+            expected.push({ ...landed });
+          }
+          expect(seen).toEqual(expected);
+        } finally {
+          await runtime.dispose();
+        }
+      });
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  describe.skipIf(needsHippoDb('lock'))('a removal the store committed', () => {
+    it('a forget or archive the store committed returns ok when the store turns busy right after the commit', async () => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      const realUnlink = nodeFs.unlinkSync;
+      const holder = new DatabaseSync(getHippoDbPath(home));
+      let armed = '';
+      const unlink = vi.spyOn(nodeFs, 'unlinkSync').mockImplementation((file) => {
+        realUnlink(file);
+        if (armed !== '' && basename(String(file)) === `${armed}.md` && !holder.isTransaction) {
+          holder.exec('BEGIN IMMEDIATE');
+        }
+      });
+      syncBuiltinESMExports();
+      const removals = ['forget', 'archiveRaw'] as const;
+      const texts = ['the nightly export lands in the eu bucket', 'the release train leaves every other tuesday'];
+      try {
+        await forAll(0x7303, 2, both(pick([1, 20, 60]), pick(texts)), async ([busyWaitMs, text]) => {
+          const store = sqliteStore(home, { busyWaitMs });
+          const seen = [];
+          for (const removal of removals) {
+            const entry = createMemory(`${removal}: ${text}`, removal === 'archiveRaw' ? { kind: 'raw' } : {});
+            await store.entryWrites.writeEntry({ entry, actor: 'cli' });
+            const target = { id: entry.id, tenantId: 'default', actor: 'cli', role: 'admin', ownScope: null } as const;
+            armed = entry.id;
+            const removed =
+              removal === 'forget'
+                ? store.entryWrites.forget(target)
+                : store.entryWrites.archiveRaw({ ...target, reason: 'busy after commit' });
+            const outcome = await removed.then(() => 'ok', String);
+            armed = '';
+            const lockTaken = holder.isTransaction;
+            if (holder.isTransaction) holder.exec('ROLLBACK');
+            const left = count(home, `SELECT COUNT(*) AS n FROM memories WHERE id = ?`, entry.id);
+            seen.push({ removal, outcome, lockTaken, left });
+          }
+          expect(seen).toEqual(removals.map((removal) => ({ removal, outcome: 'ok', lockTaken: true, left: 0 })));
+        });
+      } finally {
+        if (holder.isTransaction) holder.exec('ROLLBACK');
+        holder.close();
+        unlink.mockRestore();
+        syncBuiltinESMExports();
+        stderr.mockRestore();
+      }
+    });
   });
 
   it.skipIf(needsHippoDb('lock'))(

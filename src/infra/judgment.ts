@@ -7,6 +7,7 @@ import type { Http } from '../base/ports/http.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { readCappedJson, readCappedText } from '../base/util/capped-json.js';
 import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { redactSecretsStrict } from '../base/util/secret-detect.js';
 import { type JsonValue, isJsonNumber, isJsonObject, knownOption } from '../base/util/json.js';
 import { JEV_MODEL, postScoring, TYPESAFE_ENDPOINT } from './rerankers/endpoint.js';
 
@@ -121,7 +122,7 @@ async function post(content: string, opts: JudgeOptions): Promise<Response | nul
 /** `null` on any failure, so a Jev outage degrades capture to today's behaviour instead of
  * blocking the write. */
 async function judge(content: string, opts: JudgeOptions): Promise<Judgment | null> {
-  const trimmed = content.trim();
+  const trimmed = redactSecretsStrict(content).trim();
   if (trimmed.length < 3) return null;
 
   const res = await post(trimmed, opts);

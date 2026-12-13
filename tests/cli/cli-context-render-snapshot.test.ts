@@ -138,18 +138,12 @@ describe('printContextMarkdown snapshots', () => {
     { entry: memInferredGlobal, score: 0.65, tokens: 14, isGlobal: true },
   ];
 
-  it('markdown default (framing=observe)', () => {
-    const out = captureStdout(() => printContextMarkdown(items, 44, 'observe'));
-    expect(out).toMatchSnapshot();
-  });
-
-  it('framing=suggest', () => {
-    const out = captureStdout(() => printContextMarkdown(items, 44, 'suggest'));
-    expect(out).toMatchSnapshot();
-  });
-
-  it('framing=assert', () => {
-    const out = captureStdout(() => printContextMarkdown(items, 44, 'assert'));
+  it.each([
+    ['markdown default (framing=observe)', 'observe'],
+    ['framing=suggest', 'suggest'],
+    ['framing=assert', 'assert'],
+  ] as const)('%s', (_title, framing) => {
+    const out = captureStdout(() => printContextMarkdown(items, 44, framing));
     expect(out).toMatchSnapshot();
   });
 

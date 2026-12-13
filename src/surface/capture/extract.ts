@@ -13,11 +13,33 @@ export interface ExtractedItem {
   tags: string[];
   /** A person said it, not the agent: capture pins a rule that carries this. */
   fromUser?: boolean;
+  /** How many of the person's turns came after the one that said it; 0 is the last. */
+  turnsFromEnd?: number;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
 export function isStatedRule(item: ExtractedItem): boolean {
   return item.fromUser === true && item.category === 'rule';
+}
+
+/** Each item dated by the last turn that said any copy of its text, here or in `others`, so a rule
+ *  capture reads again after its reversal stays live whichever copy dedup keeps. */
+export function latestCopies<T extends ExtractedItem>(
+  items: readonly T[],
+  others: readonly ExtractedItem[] = [],
+  keyOf: (text: string) => string = duplicateKey,
+): T[] {
+  const latest = new Map<string, number>();
+  for (const item of [...items, ...others]) {
+    const at = item.turnsFromEnd;
+    if (at === undefined) continue;
+    const key = keyOf(item.content);
+    latest.set(key, Math.min(at, latest.get(key) ?? at));
+  }
+  return items.map((item) => {
+    const at = latest.get(keyOf(item.content));
+    return at === undefined || at === item.turnsFromEnd ? item : { ...item, turnsFromEnd: at };
+  });
 }
 
 /** Each text once, where its first copy stood; a later copy that is the person's rule replaces a
@@ -360,9 +382,10 @@ function extractFromPatterns(
   return content.length <= MAX_CHARS ? { content, category, tags: [category, 'captured'] } : null;
 }
 
+const CORRECTIONS = String.raw`no|yes,? keep doing that`;
 const LEAD_LABEL = new RegExp(
-  String.raw`^(?:decision|plan|rule|important|critical|remember|error|bug|gotcha|watch out|careful|warning|` +
-    String.raw`caveat|trap|don't forget|easy to miss):\s*`,
+  String.raw`^(?:decision|plan|rule|important|critical|remember|${CORRECTIONS}|error|bug|gotcha|` +
+    String.raw`watch out|careful|warning|caveat|trap|don't forget|easy to miss):\s*`,
   'i',
 );
 
@@ -460,7 +483,7 @@ const APPROVAL = /^(?:\S+\s+){0,3}(?:looks?|works?|worked)\s+(?:good|great|fine|
 const LOG_CUE = new RegExp(
   [
     String.raw`^#\d+\s|^\S*\w\.[A-Za-z]+:\d+|\w\.[A-Za-z]+:\d+:\d+`,
-    String.raw`^(?:\w*Error|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
+    String.raw`^(?:\w*Error(?:\s+[A-Z]+\d+|\s*\[[^\]]*\])?:|error(?:\[\w+\])?:|warning:|FAIL|Traceback)`,
     String.raw`\bexpected\b.+\bto (?:be|equal|have)\b`,
   ].join('|'),
 );
@@ -484,6 +507,33 @@ function followUpItem(sentence: string, category: string): ExtractedItem | null 
   const words = content.split(/\s+/).length;
   const kept = (words >= 2 && CODE_CUE.test(content)) || (words >= 4 && limits);
   return kept ? { ...item, tags: [...item.tags, 'follow-up'] } : null;
+}
+
+const CORRECTION_LABEL = new RegExp(String.raw`^(?:${CORRECTIONS}):\s*`, 'i');
+
+/** A labelled correction ("No: ...") as one rule, from the label to the first sentence with a reason.
+ *  "No: only change `x.ts`." is a one-off order, so a span with no reason pins nothing. */
+function labelledRule(
+  sentences: ReadonlyArray<{ sentence: string }>,
+  skipped: readonly boolean[],
+  start: number,
+): { item: ExtractedItem; end: number } | null {
+  if (!CORRECTION_LABEL.test(sentences[start].sentence)) return null;
+  let end = start;
+  while (end < sentences.length && !skipped[end] && !/\bbecause\b/i.test(sentences[end].sentence)) {
+    end++;
+  }
+  if (end === sentences.length || skipped[end]) return null;
+  const content = statedText(
+    sentences
+      .slice(start, end + 1)
+      .map(({ sentence }) => sentence)
+      .join(' '),
+  );
+  if (content.split(/\s+/).length < 4 || content.length > 2 * MAX_CHARS || LOG_CUE.test(content)) {
+    return null;
+  }
+  return { item: { content, category: 'rule', tags: ['rule', 'captured', 'follow-up'] }, end };
 }
 
 /** What a sentence holds; in a reply a preference that names code or limits a choice is a rule. A
@@ -513,13 +563,21 @@ function extractSourced(text: string, cuts: Cutter, followUp = false, fromUser =
   const found = extractSpecSections(prose, cuts);
   for (const block of proseBlocks(prose, cuts)) {
     const cutByAside = asideCutter(block.text);
-    for (const { sentence, at } of completeSentences(block)) {
-      // A question asks rather than states; far over the bound, skip before any pattern runs.
-      if (sentence.endsWith('?') || sentence.length > 2 * MAX_CHARS) continue;
-      if (cutByAside(sentence, at)) continue;
-      const item = sentenceItem(sentence, followUp, fromUser);
+    const sentences = completeSentences(block);
+    // A question asks rather than states; far over the bound, skip before any pattern runs.
+    const skipped = sentences.map(
+      ({ sentence, at }) =>
+        sentence.endsWith('?') || sentence.length > 2 * MAX_CHARS || cutByAside(sentence, at),
+    );
+    for (let i = 0; i < sentences.length; i++) {
+      if (skipped[i]) continue;
+      const { sentence, at } = sentences[i];
+      const labelled = followUp && fromUser ? labelledRule(sentences, skipped, i) : null;
+      const item = labelled?.item ?? sentenceItem(sentence, followUp, fromUser);
+      const last = labelled ? sentences[labelled.end] : sentences[i];
+      if (labelled) i = labelled.end;
       if (item) {
-        const [from, to] = block.sourceOf(at, at + sentence.length);
+        const [from, to] = block.sourceOf(at, last.at + last.sentence.length);
         found.push({ item, from, to });
       }
     }
@@ -538,10 +596,11 @@ export function extractFromTexts(
 ): ExtractedItem[] {
   const items = texts.flatMap((text, i) =>
     extractSourced(text, boldPairs, i >= firstFollowUp && i < userTexts, i < userTexts).map(
-      ({ item }) => (i < userTexts ? { ...item, fromUser: true } : item),
+      ({ item }) =>
+        i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item,
     ),
   );
-  return oncePerText(items, (item) => assessAutomaticMemory(item.content).accepted);
+  return oncePerText(latestCopies(items), (item) => assessAutomaticMemory(item.content).accepted);
 }
 
 /** A text an older capture, which kept every bold marker, stored for a line, and what capture

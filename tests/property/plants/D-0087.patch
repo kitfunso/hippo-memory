@@ -1,0 +1,12 @@
+diff --git a/src/api/recall/recall.ts b/src/api/recall/recall.ts
+index dcab65cd6..b7cc04b9a 100644
+--- a/src/api/recall/recall.ts
++++ b/src/api/recall/recall.ts
+@@ -58,7 +58,6 @@ import { CONTINUITY_EVENT_LIMIT } from '../continuity/continuity.js';
+ /** Ranks under POSITION_BAND, composes the band, then writes the recall; a caller that sets
+  * `recordAs` also has the recall recorded in full. */
+ export async function retrieve(ctx: Context, opts: RecallOptions): Promise<RecallResult> {
+-  assertScopeRequestAllowed(ctx.actor, opts.filter?.scope);
+   const windowSize = recallWindowSize(ctx, opts.window);
+   // From the authenticated actor, never from RecallOptions, which a caller fills in.
+   const personalScope = personalScopeOf(ctx.actor) ?? undefined;

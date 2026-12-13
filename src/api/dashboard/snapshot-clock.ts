@@ -2,6 +2,7 @@
 // with a lower one, so an id holds while the data and the clock stand still, and rises on a commit,
 // a refresh, the TTL or a restart.
 import type { DashboardReads } from '../../base/ports/store/dashboard-reads.js';
+import { wallMs } from '../../base/util/deadline.js';
 
 /** An outside commit moves the id at most this often. */
 const COALESCE_MS = 10_000;
@@ -34,9 +35,9 @@ function stillServes(
   held: HeldStamp,
   tenantId: string,
   dataVersion: number | null,
-  wallMs: number,
+  cacheMs: number,
 ): boolean {
-  const age = wallMs - held.issuedAtMs;
+  const age = cacheMs - held.issuedAtMs;
   return (
     held.tenantId === tenantId &&
     (held.dataVersion !== null || dataVersion === null) &&
@@ -50,22 +51,22 @@ function stillServes(
 export function createSnapshotClock(
   reads: Pick<DashboardReads, 'commitCount'>,
   now: () => number,
-  cacheClock: () => number = Date.now,
+  cacheClock: () => number = wallMs,
 ): SnapshotClock {
   // Wall clock, not `now`, so ids keep rising across restarts and a client holding an old tab never
   // sees a lower one.
-  let lastId = Date.now();
+  let lastId = wallMs();
   let held: HeldStamp | null = null;
   return {
     async at(tenantId, fresh = false) {
       const nowMs = now();
       // A frozen eval clock (HIPPO_FAKE_NOW) would never age the stamp, so reuse is timed on its
       // own clock.
-      const wallMs = cacheClock();
+      const cacheMs = cacheClock();
       const dataVersion = await reads.commitCount();
-      if (held !== null && !fresh && stillServes(held, tenantId, dataVersion, wallMs)) return held;
-      lastId = Math.max(lastId + 1, Date.now());
-      held = { id: lastId, tenantId, nowMs, dataVersion, issuedAtMs: wallMs };
+      if (held !== null && !fresh && stillServes(held, tenantId, dataVersion, cacheMs)) return held;
+      lastId = Math.max(lastId + 1, wallMs());
+      held = { id: lastId, tenantId, nowMs, dataVersion, issuedAtMs: cacheMs };
       return held;
     },
     invalidate() {

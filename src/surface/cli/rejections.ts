@@ -1,6 +1,7 @@
 // `hippo reject`, `hippo rejections` and `hippo unreject`: the rejected-value list and its changes.
 
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
@@ -46,7 +47,7 @@ export async function handleReject({
   try {
     const result = await api.rejectOnHost(cliApiContext(root, tenantId), {
       reason,
-      memoryId: valueFlag === undefined ? memoryId : undefined,
+      memoryId: valueFlag === undefined && memoryId ? parseMemoryIdInput(memoryId) : undefined,
       value: valueFlag,
     });
     printRejected(result, reason);

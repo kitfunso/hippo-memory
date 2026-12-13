@@ -6,19 +6,24 @@ import { rmSync } from 'node:fs';
 import { reject } from '../../src/api/index.js';
 import { RawAppendOnlyError } from '../../src/base/errors/raw-append-only.js';
 import { CHURN_STALE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
-import type { AuditEvent, ScopeReader } from '../../src/entry/store-kit.js';
+import { entryAfterOutcome, type AuditEvent, type ScopeReader } from '../../src/entry/store-kit.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
+  outcomeOf,
   runOnFixture,
   seedTwoTenants,
   TENANT_A,
   TENANT_B,
   type GroupCall,
+  type Outcome,
   type SideResult,
   type TwoTenantFixture,
 } from '../_helpers/store-conformance.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { makeRoot } from '../_helpers/make-root.js';
 
 const NOW = '2026-03-01T12:00:05.000Z';
 const ALICE = 'personal:private:alice';
@@ -299,6 +304,39 @@ describe('EntryWrites.applyOutcome', () => {
     const tagsAt = (i: number) => (side.outcomes[i] as { value: Row[] }).value[0]?.tags;
     expect([tagsAt(1), tagsAt(3)]).toEqual([[CHURN_STALE_TAG, 'build'], ['build']]);
     expect(added(side).filter((r) => r.op === 'summary_marked_dirty')).toEqual([dirtied(summary)]);
+  });
+
+  it('scores an outcome as the store kit scores it for an add-on store, under any loss-aversion ratio', async () => {
+    const root = makeRoot('outcome-ratio');
+    const rules = both(pick([1.5, 2, 3]), pick([true, false]));
+    await forAll(
+      159,
+      6,
+      both(rules, both(pick([1, 2, 3]), int(2, 8))),
+      async ([[ratio, good], [halfLifeDays, days]]) => {
+        const store = sqliteStore(root, { lossAversionRatio: ratio });
+        const at = new Date(Date.parse(NOW) - days * 86_400_000).toISOString();
+        const entry = { ...fresh(`a wrong turn ${days}`), emotionalValence: 'negative' as const, halfLifeDays };
+        try {
+          await store.entryWrites.writeEntry({ entry: { ...entry, created: at, lastRetrieved: at }, actor: ACTOR });
+          const [before] = await store.entriesByIds([entry.id], TENANT_A);
+          await store.entryWrites.applyOutcome({
+            tenantId: TENANT_A,
+            actor: ACTOR,
+            ownScope: null,
+            ...ADMIN,
+            ids: [entry.id],
+            good,
+          });
+          const [after] = await store.entriesByIds([entry.id], TENANT_A);
+          const kit = before && entryAfterOutcome(before, good, { lossAversionRatio: ratio, now: new Date(NOW) });
+          const same = kit !== undefined && after !== undefined && Math.abs(after.strength - kit.strength) < 1e-12;
+          expect(same ? 'scored as the kit scores' : 'scored by another rule').toBe('scored as the kit scores');
+        } finally {
+          await store.close();
+        }
+      },
+    );
   });
 });
 
@@ -602,5 +640,119 @@ describe('write rights on a team row', () => {
       ['supersede', row.id],
       ['forget', row.id],
     ]);
+  });
+});
+
+describe('a write by id from any member key on any rows', () => {
+  type Verb = 'forget' | 'archiveRaw' | 'setPinned' | 'supersede';
+  const VERBS: readonly Verb[] = ['forget', 'archiveRaw', 'setPinned', 'supersede'];
+  const answer = (outcome: Outcome<void>): string => ('error' in outcome ? outcome.error.split(':')[0]! : 'changed');
+  const throwAny = (side: Side): void => {
+    for (const outcome of side.outcomes) if ('error' in outcome) throw new Error(outcome.error);
+  };
+  let made = 0;
+  const rowFor = (verb: Verb, extra: Parameters<typeof createMemory>[1]): MemoryEntry =>
+    fresh(`written row ${made++}`, verb === 'archiveRaw' ? { ...extra, kind: 'raw' } : extra);
+  const write = async (g: Parameters<Call>[0], verb: Verb, at: ReturnType<typeof target>): Promise<void> => {
+    if (verb === 'archiveRaw') await g.archiveRaw({ ...at, reason: 'r' });
+    else if (verb === 'setPinned') await g.setPinned({ ...at, pinned: true });
+    else if (verb === 'supersede') await g.supersede({ ...at, oldId: at.id, successor: fresh(`successor ${made++}`) });
+    else await g.forget(at);
+  };
+
+  it('answers missing on exactly the rows the key may not read, whatever their scope and its grants', async () => {
+    const QUARANTINE = 'quarantine:private:slack';
+    const MIXED = 'Slack:PRIVATE:Cops';
+    const scopes = [
+      [null, 'open'],
+      ['slack:private:Cops', 'restricted'],
+      ['slack:private:Cother', 'restricted'],
+      [QUARANTINE, 'restricted'],
+      [MIXED, 'restricted'],
+      [ALICE, 'personal'],
+      ['personal:private:carol', 'personal'],
+    ] as const;
+    const grantSets = [[], ['slack:private:Cops'], [QUARANTINE, MIXED]];
+    const draws = both(arr(both(pick(scopes), pick(VERBS)), 1, 4), both(pick(grantSets), pick([null, ALICE])));
+    const side = await conforms([
+      async (g) => {
+        await forAll(0x1003, 25, draws, async ([rowDraws, [grants, ownScope]]) => {
+          const reader: Reader = { role: 'member', grants, owner: BOB };
+          for (const [[scope, reach], verb] of rowDraws) {
+            const entry = rowFor(verb, { scope, owner: BOB });
+            await g.writeEntry({ entry, actor: ACTOR });
+            const reads = reach === 'personal' ? scope === ownScope : reach === 'open' || grants.includes(scope!);
+            const done = await outcomeOf(() => write(g, verb, target(entry.id, ownScope, TENANT_A, reader)));
+            expect({ answer: answer(done), verb, scope }).toEqual({
+              answer: reads ? 'changed' : 'NotFoundError',
+              verb,
+              scope,
+            });
+          }
+        });
+      },
+    ]);
+    throwAny(side);
+  });
+
+  it('changes a team row only for the member key that owns it, for any owners', async () => {
+    const owners = [BOB, 'user:carol', undefined];
+    const side = await conforms([
+      async (g) => {
+        await forAll(0x1060, 25, arr(both(both(pick(owners), pick(owners)), pick(VERBS)), 1, 4), async (draws) => {
+          for (const [[rowOwner, keyOwner], verb] of draws) {
+            const entry = rowFor(verb, rowOwner ? { owner: rowOwner } : {});
+            await g.writeEntry({ entry, actor: ACTOR });
+            const reader: Reader = keyOwner ? { role: 'member', owner: keyOwner } : { role: 'member' };
+            const done = await outcomeOf(() => write(g, verb, target(entry.id, null, TENANT_A, reader)));
+            const owns = keyOwner !== undefined && rowOwner === keyOwner;
+            expect({ answer: answer(done), verb, rowOwner, keyOwner }).toEqual({
+              answer: owns ? 'changed' : 'ForbiddenError',
+              verb,
+              rowOwner,
+              keyOwner,
+            });
+          }
+        });
+      },
+    ]);
+    throwAny(side);
+  });
+});
+
+describe('catalogue rows: a write by id answers every row it may not see alike', () => {
+  const writeAs =
+    (verb: string, id: string, reader: Reader): Call =>
+    async (g) => {
+      const at = target(id, null, TENANT_A, reader);
+      if (verb === 'archiveRaw') await g.archiveRaw({ ...at, reason: 'r' });
+      else if (verb === 'setPinned') await g.setPinned({ ...at, pinned: true });
+      else if (verb === 'supersede') await g.supersede({ ...at, oldId: id, successor: fresh(`successor of ${id}`) });
+      else await g.forget(at);
+    };
+
+  it('type:assert:src/store/sqlite/entries/entry-writes.ts:assertMayChange', async () => {
+    const { noteB, rawB, personal } = seeded;
+    const restricted = fresh('the ops rota sits in the locked channel', { scope: 'slack:private:Cops', owner: BOB });
+    const member: Reader = { role: 'member', owner: BOB };
+    const unseen: [string, Reader][] = [
+      [noteB.id, ADMIN],
+      [rawB.id, ADMIN],
+      [personal.id, ADMIN],
+      ['mem_missing', ADMIN],
+      [noteB.id, member],
+      [personal.id, member],
+      [restricted.id, member],
+      ['mem_missing', member],
+    ];
+    const verbs = ['forget', 'archiveRaw', 'setPinned', 'supersede'];
+    const writes = unseen.flatMap(([id, reader]) => verbs.map((verb) => writeAs(verb, id, reader)));
+    const seed: Call = async (g) => {
+      await g.writeEntry({ entry: restricted, actor: ACTOR });
+    };
+    const side = await conforms([seed, ...writes]);
+    const expected = unseen.flatMap(([id]) => verbs.map(() => ({ error: `NotFoundError: memory not found: ${id}` })));
+    expect(side.outcomes.slice(1)).toEqual(expected);
+    expect(added(side).map((row) => row.op)).toEqual(['remember']);
   });
 });

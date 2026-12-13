@@ -33,6 +33,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      actions: read
 
   # The harness tests the default run leaves out, so no test file sits outside the release.
   token-eval:

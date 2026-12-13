@@ -125,9 +125,10 @@ export function withWriteScope<T>(
   }
 }
 
-/** Runs the reads in `fn` against one snapshot, so two statements cannot straddle another
- * process's write. */
-export function withReadSnapshot<T>(db: DatabaseSyncLike, fn: () => T): T {
+export function withReadSnapshot<T>(
+  db: Pick<DatabaseSyncLike, 'exec' | 'isTransaction'>,
+  fn: () => T,
+): T {
   if (db.isTransaction !== false) return fn();
   db.exec('BEGIN');
   let result: T;

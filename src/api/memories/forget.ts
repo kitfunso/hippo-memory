@@ -19,6 +19,7 @@ import { requireHostAdmin, type Context, type ContextWith } from '../types.js';
 import { admitRowWrite } from '../project-write-gate.js';
 import { memoryGet } from './memories.js';
 import { canReadScope, personalScopeOf, scopeReaderOf } from '../../base/scope/recall-scope.js';
+import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** Delete a memory by id. Write rights are checked inside the delete's write scope: a row out of
  * reach answers as not found, and a reached row the caller may not change answers 403. */
@@ -57,7 +58,7 @@ export async function removalTarget(
 
 export interface RejectOptions {
   /** By-id form: reject the CURRENT content of an existing memory. */
-  memoryId?: string;
+  memoryId?: MemoryId;
   /** Pre-emptive form: reject a value not currently stored (or already gone). */
   value?: string;
   /** Required — the tombstone stores no content; reason is its only identity. */

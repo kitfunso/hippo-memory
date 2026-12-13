@@ -9,6 +9,8 @@ import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import type { ApiKeyListItem } from '../../base/ports/store/keys.js';
 
+const PROMPT_HOOK_ROUTE = 'POST /v1/context/prompt';
+
 // ---------------------------------------------------------------------------
 // Auth subcommands
 // ---------------------------------------------------------------------------
@@ -47,28 +49,37 @@ async function createApiKey(
   const ttlFlag = stringFlag(flags, 'ttl-days');
   const ttlDays = ttlFlag === undefined ? undefined : Number(ttlFlag);
   const noExpiry = boolFlag(flags, 'no-expiry');
+  const hook = boolFlag(flags, 'hook');
+  if (hook && role !== undefined) {
+    fail(
+      'hippo auth create: --hook mints a member key that opens only the prompt hook route; drop --role.',
+    );
+  }
 
   // The CLI's --tenant flag is the only legitimate cross-tenant override (admin minting a key for
   // another tenant from the local machine). It flows through ctx.tenantId, NOT through opts;
   // authCreate's opts no longer accepts a tenantId field, so the HTTP layer cannot smuggle a
   // body.tenantId across.
   const ctx = cliApiContext(root, tenantFlag ?? defaultTenantId);
-  const result = await mintApiKey(ctx, {
+  const result = await mintApiKey(ctx, hook, {
     label: labelFlag,
     role,
     ttlDays,
     noExpiry: noExpiry || undefined,
   });
-  noteMintDefaults(role !== undefined, ttlFlag !== undefined || noExpiry);
-  printMintedKey(result, labelFlag, asJson);
+  noteMintDefaults(role !== undefined || hook, ttlFlag !== undefined || noExpiry);
+  printMintedKey(result, labelFlag, asJson, hook);
 }
 
 async function mintApiKey(
   ctx: api.Context,
+  hook: boolean,
   opts: api.AuthCreateOptions,
 ): Promise<api.AuthCreateResult> {
   try {
-    return await api.authCreate(ctx, opts);
+    if (!hook) return await api.authCreate(ctx, opts);
+    const { authCreateHookKey } = await import('../../api/auth/hook-key.js');
+    return await authCreateHookKey(ctx, opts);
   } catch (err) {
     if (!(err instanceof api.BadRequestError)) throw err;
     fail(`hippo auth create: ${err.message} (--ttl-days, --no-expiry).`);
@@ -79,6 +90,7 @@ function printMintedKey(
   result: api.AuthCreateResult,
   labelFlag: string | undefined,
   asJson: boolean,
+  hook: boolean,
 ): void {
   if (asJson) {
     console.log(
@@ -89,6 +101,7 @@ function printMintedKey(
         label: labelFlag ?? null,
         role: result.role,
         expiresAt: result.expiresAt,
+        ...(hook && { opens: PROMPT_HOOK_ROUTE }),
       }),
     );
     return;
@@ -97,6 +110,7 @@ function printMintedKey(
   console.log(`key_id:    ${result.keyId}`);
   console.log(`plaintext: ${result.plaintext}`);
   console.log(`role:      ${result.role}`);
+  if (hook) console.log(`opens:     ${PROMPT_HOOK_ROUTE} only`);
   console.log(`expires:   ${result.expiresAt ?? 'never'}`);
   console.log('');
   console.log('!! WARNING: this is the ONLY time the plaintext key will be shown. !!');

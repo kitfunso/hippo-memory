@@ -13,9 +13,6 @@ import {
 } from '../fixtures/z0-harness.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 afterEach(cleanup);
 

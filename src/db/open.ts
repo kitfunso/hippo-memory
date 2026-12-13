@@ -6,6 +6,7 @@ import { tableExists } from './tables.js';
 import { assertBinaryCompatible } from './migrate.js';
 import { DEFAULT_BUSY_WAIT_MS } from './busy.js';
 import { connectWithFacts, getHippoDbPath } from './connect.js';
+import { hippoHomeDir } from '../host/agent-homes.js';
 import { sessionOf, type RequestStores } from './request-stores.js';
 import { OtherStoreFolderError } from './sqlite-blocked.js';
 
@@ -69,7 +70,8 @@ export function assertStoreFolder(hippoRoot: string): void {
  * Code in src opens through its store's DbGrant. */
 export function openHippoDb(hippoRoot: string, opts?: OpenOptions): DatabaseSyncLike {
   assertStoreFolder(hippoRoot);
-  return connectWithFacts({ hippoRoot, runtime: undefined }, opts?.busyWaitMs).db;
+  const at = { hippoRoot, runtime: undefined, globalRoot: hippoHomeDir() };
+  return connectWithFacts(at, opts?.busyWaitMs).db;
 }
 
 /** Open an existing store without changing it: no mkdir, WAL switch, migration or mirror

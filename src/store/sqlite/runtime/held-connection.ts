@@ -23,7 +23,11 @@ export interface StoreHolder {
 
 /** Holds a connection to the hippo.db under `hippoRoot` once it exists, so serving never creates
  * one. */
-function holdSqliteConnection(hippoRoot: string, runtime: StoreRuntime): StoreHolder {
+function holdSqliteConnection(
+  hippoRoot: string,
+  runtime: StoreRuntime,
+  globalRoot: string,
+): StoreHolder {
   // Handlers open and close their own connections; while this one is held, none of those closes is
   // SQLite's last, which checkpoints and deletes the WAL.
   let heldDb: DatabaseSyncLike | undefined;
@@ -34,7 +38,7 @@ function holdSqliteConnection(hippoRoot: string, runtime: StoreRuntime): StoreHo
     try {
       // The server's lock wait: this open runs on the event loop, where SQLite's 5 s default and
       // the 30 s journal-mode retry would stall every request.
-      heldDb = grantFor({ runtime }).open(hippoRoot, SERVER_DB_WAIT_MS);
+      heldDb = grantFor({ runtime, globalRoot }).open(hippoRoot, SERVER_DB_WAIT_MS);
       checkpointer = startWalCheckpointer(getHippoDbPath(hippoRoot), runtime);
     } catch (err) {
       stopHolding = true;
@@ -70,8 +74,9 @@ export function createStoreHolder(
   hippoRoot: string,
   store: HippoStore,
   runtime: StoreRuntime,
+  globalRoot: string,
 ): StoreHolder {
-  if (isHippoDbStore(store)) return holdSqliteConnection(hippoRoot, runtime);
+  if (isHippoDbStore(store)) return holdSqliteConnection(hippoRoot, runtime, globalRoot);
   log.info(
     `serve: the '${store.kind}' store serves ${hippoRoot}, so no hippo.db connection is held`,
   );

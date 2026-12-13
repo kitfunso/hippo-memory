@@ -1,16 +1,10 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { packAndInstall } from './lib/pack-install.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-pack-smoke-'));
-const installDir = path.join(scratchRoot, 'install');
-const workspaceDir = path.join(scratchRoot, 'workspace');
-
-fs.mkdirSync(installDir, { recursive: true });
-fs.mkdirSync(workspaceDir, { recursive: true });
 
 function quote(value) {
   return `"${String(value).replace(/"/g, '\\"')}"`;
@@ -25,22 +19,15 @@ function run(command, cwd) {
   }).trim();
 }
 
-let tarballPath = null;
+let pack = null;
 
 try {
   run('npm run build', repoRoot);
 
-  const packOutput = run('npm pack --json', repoRoot);
-  const packResult = JSON.parse(packOutput);
-  const tarballName = packResult?.[0]?.filename;
-  if (!tarballName) {
-    throw new Error(`Could not parse npm pack output: ${packOutput}`);
-  }
-
-  tarballPath = path.join(repoRoot, tarballName);
-
-  run('npm init -y', installDir);
-  run(`npm install ${quote(tarballPath)}`, installDir);
+  pack = packAndInstall(repoRoot, { log: (line) => console.log(`> ${line}`) });
+  const { installDir } = pack;
+  const workspaceDir = path.join(pack.scratchRoot, 'workspace');
+  fs.mkdirSync(workspaceDir, { recursive: true });
 
   const hippoBin =
     process.platform === 'win32'
@@ -114,8 +101,5 @@ try {
 
   console.log('Pack smoke test passed.');
 } finally {
-  if (tarballPath && fs.existsSync(tarballPath)) {
-    fs.rmSync(tarballPath, { force: true });
-  }
-  fs.rmSync(scratchRoot, { recursive: true, force: true });
+  pack?.cleanup();
 }

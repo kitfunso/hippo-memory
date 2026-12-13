@@ -49,7 +49,8 @@ _Avoid_: invalidated (the commit-message path, which halves half-life), outdated
 A memory replaced by a newer one that states the changed fact: `superseded_by` names the
 replacement. Context never injects it; recall and explain skip it unless asked
 (`--include-superseded`, `--as-of`).
-Only an explicit supersede sets it today (`hippo supersede`, `POST /v1/memories/:id/supersede`).
+An explicit supersede sets it (`hippo supersede`, `POST /v1/memories/:id/supersede`). Capture also sets it
+when a stated rule replaces a copy of its own text, or says a code span in backticks "is no longer" the one in use (a lost role, not a fixed fault).
 ROADMAP Z6's "retired" means superseded or invalidated, never deleted.
 Any `superseded_by` value marks it, even an empty one. A write stores an empty link as none, and store
 schema v63 cleared the old ones; a blank planted by raw SQL still reads as superseded until a write rewrites it.
@@ -122,10 +123,13 @@ tokens, and whether it was sent or skipped as unchanged. Counts only, never the 
 _Avoid_: usage log, telemetry, cost log
 
 **Delivery ledger**:
-The optional record of the per-prompt hook, an agent's `hippo context` call, the two compaction
+The optional record of the per-prompt hook, run locally or forwarded to a server, an agent's `hippo context` call, the two compaction
 hooks (`pre-compact` and `compact-resume`), `session-end` and each failure `capture-error` logs: one event per call, and for a
 prompt or context call one row per candidate memory, saying whether it was emitted, reused or
-rejected and why. Ids, hashes, counts and reasons only, never the text. Off by default; kept 90 days.
+rejected and why. A full Claude Code session end adds a `session-link` row for each pull request the session
+opened and a `delivery-confirm` row for each block its transcript shows it was given, read only from lines that
+carry that session's id or none. Ids, refs, hashes, counts
+and reasons only, never the text. Off by default; kept 90 days.
 _Avoid_: delivery log, trace, telemetry
 
 **Delivery class**:
@@ -134,6 +138,23 @@ transcript: not written, not retrieved, rejected, delivery unconfirmed, delivere
 unknown, applied but wrong, or applied with a supporting outcome. A case the evidence cannot
 decide is `indeterminate`, with a reason. Application comes only from a label, never from delivery.
 _Avoid_: delivery status, outcome (an outcome is one of the label's signals)
+
+**Delivery evidence**:
+What the delivery ledger says one tenant's session was delivered: its turns in time order with the memory ids each
+emitted or reused (a duplicate fire of a turn adds its ids to that turn, and each id carries the time of the earliest row that confirmed it, else of the earliest row that emitted it, else of the earliest row that reused it), its tool failures, the sub-agent events it leaves out, and the gaps it cannot fill (no rows,
+no table). An id is `emitted` on the ledger's word alone and `confirmed` only when the host's own record agrees with a row that emitted it.
+Read only; `readDeliveryEvidence` returns it.
+_Avoid_: delivery log, ledger dump
+
+**Outcome evidence**:
+One outcome a source system reports for a session's work: the subject, the signal (resolved check, failed check,
+explicit correction, revert, repeated error or unknown), the source and rule, when it was seen, and any outcome it
+reverses. It credits a memory only through `attributeOutcome`: a label names the memory, the session delivered it
+at or before the outcome (the outcome time needs a `T` between the date and the time and a zone of `Z` or
+`+hh:mm`/`-hh:mm`, and must name a real date and time), and the delivery is confirmed. The outcome and
+the delivery evidence must name the same tenant and session, and the delivery evidence must name no gap.
+Every other case is unknown.
+_Avoid_: feedback, credit, result
 
 **Failure log**:
 Every failed tool call the capture-error hook sees, stored as a memory or not: outcome, session,
@@ -151,6 +172,13 @@ A rated failure (stored, duplicate or store-failed, from a session with an id) w
 another session hit first. Repeat-error rate compares repeats per session between a hippo arm and
 a holdout arm; it is never reported as one absolute number.
 _Avoid_: duplicate (that is a lesson hippo already holds), recurrence
+
+**Lesson**:
+A live memory that is not raw, as the dashboard's Lessons view lists it, grouped by origin from its
+source and tags. A failed-command lesson "came back" when a **Repeat** of its signature arrives at
+or after the lesson's creation. The view shows counts per lesson and per window, never a rate or a
+percent (see the repeat-error rate).
+_Avoid_: learning, insight; "stopped a repeat" (the view counts, it does not prove)
 
 **At-risk memory**:
 An unpinned memory whose strength, projected 30 days ahead, falls under 0.2. The dashboard's
@@ -353,8 +381,8 @@ session's own snapshot and handoff print whole, as do JSON, MCP and shared store
 _Avoid_: stub, teaser, short handoff
 
 **User rule**:
-A pinned memory that capture saved from a rule the person stated, carrying the `user-rule` tag. It
-prints under `## Rules from the user` as the person's own words, with no strength or date, and
+A pinned memory that capture saved from a rule the person stated, carrying the `from-user` tag. It
+prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength or date, and
 `hippo session-rules` sends the newest of them that fit `pinnedInject.sessionRulesBudget`.
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 

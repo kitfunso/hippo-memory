@@ -24,6 +24,7 @@ import type {
   GitHubDlqItem as DlqItem,
   GitHubDlqInsert,
 } from '../../../base/ports/store/connectors.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 export type { DlqBucket, DlqItem };
 
@@ -56,7 +57,7 @@ export type IngestHook = (
     eventName: string;
     deliveryId: string;
   },
-) => Promise<{ memoryId: string | null }>;
+) => Promise<{ memoryId: MemoryId | null; status?: 'archived' }>;
 
 /** Why a row may not replay under today's setting: for a host_mismatch row the webhook's header
  * check on the sender the park recorded, then for every row the server its signed payload names. */
@@ -118,7 +119,7 @@ async function reingest(
       reason: 'dry-run: no ingest hook supplied',
     };
   }
-  const { memoryId } = await opts.ingestHook(
+  const { memoryId, status = 'replayed' } = await opts.ingestHook(
     { ...ctx, tenantId },
     {
       rawPayload: row.rawPayload,
@@ -126,7 +127,7 @@ async function reingest(
       deliveryId: row.deliveryId ?? '',
     },
   );
-  return { ok: true, status: 'replayed', memoryId };
+  return { ok: true, status, memoryId };
 }
 
 function refuseSignature(

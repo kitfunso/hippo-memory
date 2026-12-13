@@ -33,8 +33,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // ---------------------------------------------------------------------------
 
 /**
- * Parse and validate the --restrict-late-to flag value. Expects a non-negative
- * integer; throws otherwise.
+ * Parse and validate the --restrict-late-to flag value. Expects a positive
+ * integer (0 would leave the late phase empty); throws otherwise.
  *
  * @param {string} raw
  * @returns {number}
@@ -54,8 +54,8 @@ export function parseRestrictLateTo(raw) {
   if (Object.prototype.toString.call(raw) !== '[object String]') {
     throw new Error(`--restrict-late-to expects a string; got ${describeType(raw)}`);
   }
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`--restrict-late-to expects a non-negative integer; got "${raw}"`);
+  if (!/^\d+$/.test(raw) || parseInt(raw, 10) < 1) {
+    throw new Error(`--restrict-late-to expects a positive integer; got "${raw}"`);
   }
   return parseInt(raw, 10);
 }
@@ -170,30 +170,16 @@ const ADAPTERS = {
 // ---------------------------------------------------------------------------
 
 /**
- * Check whether recall results match a trap category.
- *
- * A match occurs when any top-5 result has overlapping tags or
- * contains significant words from the lesson text.
+ * Check whether recall results match a trap category: a top-5 result is the
+ * category's exact lesson or carries its id as a tag. A tag or word shared
+ * with another category's lesson is not a match.
  *
  * @param {Array<{content: string, score: number, tags?: string[]}>} results
- * @param {{lesson: string, tags: string[]}} category
+ * @param {{id: string, lesson: string}} category
  * @returns {boolean}
  */
 function isRecalled(results, category) {
-  return results.some((r) => {
-    // Tag overlap
-    const rTags = r.tags ?? [];
-    const tagMatch = category.tags.some((tag) => rTags.includes(tag));
-
-    // Content text match: check if significant words from the lesson appear
-    const contentLower = (r.content ?? '').toLowerCase();
-    const textMatch = category.lesson
-      .split(' ')
-      .slice(0, 5)
-      .some((word) => word.length > 4 && contentLower.includes(word.toLowerCase()));
-
-    return tagMatch || textMatch;
-  });
+  return results.some((r) => r.content === category.lesson || (r.tags ?? []).includes(category.id));
 }
 
 /**
@@ -223,6 +209,14 @@ function isRecalled(results, category) {
  */
 async function simulate(adapter, tasks, opts = {}) {
   await adapter.init();
+  try {
+    return await runTasks(adapter, tasks, opts);
+  } finally {
+    await adapter.cleanup();
+  }
+}
+
+async function runTasks(adapter, tasks, opts) {
   const useGoalStack =
     opts.useGoalStack === true && adapter.pushGoal instanceof Function;
   const evalStrict = opts.evalStrict === true;
@@ -319,8 +313,6 @@ async function simulate(adapter, tasks, opts = {}) {
     }
   }
 
-  await adapter.cleanup();
-
   // v1.7.5 P1 -- in eval-strict mode, re-throw if any hook quietly failed
   // before a strict gate would have caught it (defensive belt + braces).
   if (evalStrict && (pushFailures > 0 || completeFailures > 0)) {
@@ -354,10 +346,6 @@ function trapHitRate(results) {
  * (chronological third). When `restrictLateTo = N` (positive integer), late =
  * last N traps; early/mid re-split to "first ceil((total-N)/2)" / "remainder"
  * so the three slices stay disjoint and exhaustive.
- *
- * Post-review P2-2 -- `tests/core/agent-eval.test.ts` defines a local namesake
- * `hitRateByPhase`. If you import this module function from elsewhere, alias
- * to avoid shadowing the local in that test file.
  *
  * @param {Array<{trapCategory: string|null, trapHit: boolean}>} results
  * @param {number|null} [restrictLateTo=null] - Optional override for late slice size.
@@ -540,6 +528,7 @@ async function main() {
   // (canonical fixed-position run, identical to pre-v1.7.5 behaviour).
   const seedList = deriveSeedList(opts);
   const conditionResults = {};
+  const failedAdapters = [];
 
   for (const key of adapterKeys) {
     const adapter = ADAPTERS[key];
@@ -583,7 +572,10 @@ async function main() {
       });
     }
 
-    if (runFailed) continue;
+    if (runFailed) {
+      failedAdapters.push(key);
+      continue;
+    }
 
     const elapsed = ((performance.now() - startMs) / 1000).toFixed(1);
 
@@ -632,8 +624,8 @@ async function main() {
     console.log(` done (${elapsed}s) - hit rate: ${fmt(overall)}${hookSuffix}`);
   }
 
-  if (Object.keys(conditionResults).length === 0) {
-    console.error('\nNo adapters ran successfully.');
+  if (failedAdapters.length > 0) {
+    console.error(`\nAdapters failed: ${failedAdapters.join(', ')}. No results written.`);
     process.exit(1);
   }
 

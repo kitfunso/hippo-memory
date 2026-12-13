@@ -9,7 +9,6 @@ import { envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { isSharedStore } from '../../host/config-file.js';
 import type { ProjectIdentity } from '../../base/scope/project-identity.js';
 import { type ServerInfo, detectServer, removePidfileIfOwned } from '../server/server-detect.js';
@@ -18,6 +17,7 @@ import * as client from './client.js';
 import { type CliContext, cliApiContext, cliInfra } from './api-context.js';
 import { fail } from './exit.js';
 import { requireInit, workingFolder } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** One `hippo remember`, every flag parsed and checked. */
 export interface RememberRequest {
@@ -148,7 +148,7 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
         // An in-place promote on a shared store wrote no copy into the global store.
         return globalId === id
           ? { globalId, originProject: originProject ?? null }
-          : { globalId, globalStore: hippoHomeDir() };
+          : { globalId, globalStore: cliGlobalRoot() };
       } catch (err) {
         fail(promoteRefusal(errorMessage(err)));
       }

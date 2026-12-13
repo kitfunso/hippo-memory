@@ -164,6 +164,7 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
     pool: v.hintPool,
     anchorRing: v.anchorRing,
     queryHash: v.queryHash,
+    now: v.now.getTime(),
   });
   const tail = v.paid.tailRows ? unshownTail(list, v.paid.tailRows) : [];
   const { pool, droppedByScope } = v.ranking;

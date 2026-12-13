@@ -53,13 +53,18 @@ interface PanelState<T> {
   fetchedAt: number;
 }
 
-/** Fetches one panel and keeps it on the current snapshot; `depsKey` changing drops the old data. */
+export interface PanelOptions {
+  keepPrevious?: boolean;
+}
+
 export function usePanelCore<T extends { snapshotId: number }>(
   clock: SnapshotClock,
   load: (opts: LoadOptions) => Promise<T>,
   depsKey: string,
   enabled = true,
+  options: PanelOptions = {},
 ): Panel<T> {
+  const keepPrevious = options.keepPrevious === true;
   const [state, setState] = useState<PanelState<T>>({ data: null, error: null, loading: enabled, key: depsKey, fetchedAt: 0 });
   const [nonce, setNonce] = useState(0);
   const loadRef = useRef(load);
@@ -74,11 +79,10 @@ export function usePanelCore<T extends { snapshotId: number }>(
     if (!enabled) return;
     const h = held.current;
     if (!forced.current && h && h.key === depsKey && h.id >= seen.current) return;
-    // The state drops the old key's data below, so `held` must stop naming it or a return to that key would skip its load.
     if (h && h.key !== depsKey) held.current = null;
     forced.current = false;
     const ctrl = new AbortController();
-    setState((s) => ({ ...s, data: s.key === depsKey ? s.data : null, error: null, loading: true, key: depsKey }));
+    setState((s) => ({ ...s, data: s.key === depsKey || keepPrevious ? s.data : null, error: null, loading: true, key: depsKey }));
     loadRef
       .current({ signal: ctrl.signal })
       .then((data) => {
@@ -96,7 +100,7 @@ export function usePanelCore<T extends { snapshotId: number }>(
         setState((s) => ({ ...s, error: err, loading: false }));
       });
     return () => ctrl.abort();
-  }, [depsKey, epoch, nonce, enabled, report, seen]);
+  }, [depsKey, epoch, nonce, enabled, keepPrevious, report, seen]);
 
   const reload = useCallback(() => {
     forced.current = true;
@@ -113,13 +117,32 @@ export function usePanelCore<T extends { snapshotId: number }>(
   );
 
   const current = state.key === depsKey;
-  // A new key starts clean: the old key's error and loading flag must not show for it before its effect runs.
+  const shown = current || keepPrevious;
   return {
-    data: current ? state.data : null,
+    data: shown ? state.data : null,
     error: current ? state.error : null,
     loading: current ? state.loading : enabled,
     reload,
     accept,
-    fetchedAt: current ? state.fetchedAt : 0,
+    fetchedAt: shown ? state.fetchedAt : 0,
   };
+}
+
+export const STALE_MS = 30_000;
+
+export function useStaleRefetch(fetchedAt: number, reload: () => void, enabled: boolean): void {
+  const stamp = useRef(fetchedAt);
+  useLayoutEffect(() => {
+    stamp.current = fetchedAt;
+  }, [fetchedAt]);
+  useEffect(() => {
+    if (!enabled) return;
+    const stale = () => stamp.current > 0 && Date.now() - stamp.current > STALE_MS;
+    if (stale()) reload();
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && stale()) reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [enabled, reload]);
 }

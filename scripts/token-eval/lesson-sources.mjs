@@ -2,7 +2,7 @@
 // Z0 lesson sources (stage 2 plan D4, prereg 50-52, 64): the one transform from a maintainer's line to a rule, the fixed reasons, the template list.
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 /** The one published transform: drop a leading list marker and ** emphasis, collapse whitespace, drop one trailing period. Wording, case and code spans stay. */
 export function ruleFromSource(text) {
@@ -87,7 +87,7 @@ export function checkTasksSources(spec, origins) {
   return { families: families.length, maintainer, template: families.length - maintainer };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMainModule(import.meta.url)) {
   const flag = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
   try {
     const tasks = flag('--tasks'), origins = flag('--origins');

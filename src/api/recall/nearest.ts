@@ -32,5 +32,6 @@ function namedScopes(filter: RecallScopeFilter | undefined): string[] {
   if (filter === undefined) return [];
   const own = filter.mode === 'exact' ? undefined : filter.ownScope;
   const value = filter.mode === 'default-deny' ? undefined : filter.value;
-  return [own, value].filter((scope): scope is string => scope !== undefined);
+  const grants = filter.mode === 'default-deny' ? (filter.grants ?? []) : [];
+  return [own, value, ...grants].filter((scope): scope is string => scope !== undefined);
 }

@@ -1,0 +1,13 @@
+diff --git a/src/db/migrate.ts b/src/db/migrate.ts
+index 7e72078f4..54e65cb36 100644
+--- a/src/db/migrate.ts
++++ b/src/db/migrate.ts
+@@ -226,8 +226,6 @@ function applyMigration(
+     db,
+     'apply_migration',
+     () => {
+-      // A newer binary may have migrated and raised the minimum while we waited for the lock.
+-      assertBinaryCompatible(db);
+       // Re-read under the write lock: another process may have applied this migration while we
+       // waited, and re-running one is not idempotent.
+       const applied = getSchemaVersion(db);

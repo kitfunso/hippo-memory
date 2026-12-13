@@ -5,21 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as os from 'node:os';
-import { DatabaseSync } from 'node:sqlite';
-
-function loadEntries(root) {
-  const dbPath = path.join(root, 'hippo.db');
-  if (!fs.existsSync(dbPath)) return [];
-  const db = new DatabaseSync(dbPath);
-  const rows = db.prepare('SELECT id, content, tags_json FROM memories').all();
-  db.close();
-  return rows.map((r) => ({
-    id: r.id,
-    content: r.content,
-    tags: JSON.parse(r.tags_json || '[]'),
-  }));
-}
+import { recallRows } from './lib/recall-rows.mjs';
 
 function findMatching(entries, { allOf = [], anyOf = [], noneOf = [], maxLen }) {
   return entries
@@ -37,13 +23,9 @@ function findMatching(entries, { allOf = [], anyOf = [], noneOf = [], maxLen }) 
     .map((e) => e.id);
 }
 
-const cwdHippo = path.join(process.cwd(), '.hippo');
-const globalHippo = path.join(os.homedir(), '.hippo');
-const localEntries = loadEntries(cwdHippo);
-const globalEntries = loadEntries(globalHippo);
-const all = [...localEntries, ...globalEntries];
+const all = recallRows();
 
-console.error(`loaded ${localEntries.length} local + ${globalEntries.length} global entries`);
+console.error(`loaded ${all.length} entries from the local and global stores`);
 
 // Each case: hand-written query + selector for expected memories.
 // maxLen caps content length so we keep canonical rule-style memories and
@@ -162,6 +144,10 @@ if (orphans.length > 0) {
 }
 
 const outPath = process.argv[2] || path.join(process.cwd(), 'evals', 'real-corpus.json');
+if (cases.length === 0) {
+  console.error(`No cases matched; ${outPath} was not written`);
+  process.exit(1);
+}
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify({ cases }, null, 2));
 console.error(`wrote ${cases.length} cases to ${outPath}`);

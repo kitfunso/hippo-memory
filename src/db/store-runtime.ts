@@ -2,10 +2,12 @@
 // request sessions still open, idle read handles, and file writes held back. A composition root
 // makes one, hands it to the stores it builds, and disposes it from its own exit hook; an open
 // given no runtime starts fresh.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as path from 'node:path';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { HeldWrites } from './held-writes.js';
+import { StoreBusyError } from '../base/util/store-blocked.js';
 import { DetachedSet } from '../base/util/detached-set.js';
 
 /** The lifetime counter increments a store write adds. */
@@ -24,6 +26,35 @@ interface OpenSession {
 // handle back.
 const IDLE_PER_KEY = 4;
 
+const STEADY_RUNS = 2;
+
+/** Whether a snapshot open still reads the file as it stood when the open stamped it. */
+export type SnapshotCheck = () => boolean;
+
+async function settled<T>(read: () => T | Promise<T>): Promise<() => T> {
+  try {
+    const value = await read();
+    return () => value;
+  } catch (err) {
+    return () => {
+      throw err;
+    };
+  }
+}
+
+function settledNow<T>(read: () => T): () => T {
+  try {
+    const value = read();
+    return () => value;
+  } catch (err) {
+    return () => {
+      throw err;
+    };
+  }
+}
+
+const steadyScopes = new AsyncLocalStorage<ReadonlyMap<StoreRuntime, SnapshotCheck[]>>();
+
 /** The resolved path of a store's hippo.db, the key every per-store record here uses. */
 export function storeKey(hippoRoot: string): string {
   return path.resolve(hippoRoot, 'hippo.db');
@@ -33,21 +64,25 @@ export function storeKey(hippoRoot: string): string {
 export interface StoreRuntimeOptions {
   /** Every connection opened under the runtime refuses writes once its schema is settled. */
   readonly readOnly?: boolean;
+  readonly sealed?: boolean;
 }
 
 export class StoreRuntime {
   /** Mirror and stats writes held back to at most one per interval per root. */
   readonly held = new HeldWrites();
   readonly readOnly: boolean;
+  readonly sealed: boolean;
   readonly #settled = new Map<string, Set<string>>();
   readonly #open = new Set<OpenSession>();
   readonly #idle = new Map<string, DatabaseSyncLike[]>();
   readonly #background = new Set<string>();
   readonly #stats = new Map<string, StatsCounts>();
   readonly #detached = new DetachedSet();
+  readonly #steadyReads = new Set<SnapshotCheck[]>();
 
   constructor(opts: StoreRuntimeOptions = {}) {
-    this.readOnly = opts.readOnly === true;
+    this.sealed = opts.sealed === true;
+    this.readOnly = opts.readOnly === true || this.sealed;
   }
 
   /** Whether `step` has run to its end on the store at `key`. */
@@ -64,6 +99,43 @@ export class StoreRuntime {
   forget(key: string, step?: string): void {
     if (step === undefined) this.#settled.delete(key);
     else this.#settled.get(key)?.delete(step);
+  }
+
+  #enclosingChecks(): SnapshotCheck[] | undefined {
+    const checks = steadyScopes.getStore()?.get(this);
+    return checks !== undefined && this.#steadyReads.has(checks) ? checks : undefined;
+  }
+
+  #scopeWith(checks: SnapshotCheck[]): ReadonlyMap<StoreRuntime, SnapshotCheck[]> {
+    return new Map(steadyScopes.getStore()).set(this, checks);
+  }
+
+  noteSnapshot(held: SnapshotCheck): void {
+    this.#enclosingChecks()?.push(held);
+  }
+
+  async steadyRead<T>(read: () => T | Promise<T>): Promise<T> {
+    if (this.#enclosingChecks() !== undefined) return read();
+    for (let run = 0; run < STEADY_RUNS; run++) {
+      const checks: SnapshotCheck[] = [];
+      this.#steadyReads.add(checks);
+      const answer = await steadyScopes.run(this.#scopeWith(checks), () => settled(read));
+      this.#steadyReads.delete(checks);
+      if (checks.every((held) => held())) return answer();
+    }
+    throw new StoreBusyError();
+  }
+
+  steadyReadNow<T>(read: () => T): T {
+    if (this.#enclosingChecks() !== undefined) return read();
+    for (let run = 0; run < STEADY_RUNS; run++) {
+      const checks: SnapshotCheck[] = [];
+      this.#steadyReads.add(checks);
+      const answer = steadyScopes.run(this.#scopeWith(checks), () => settledNow(read));
+      this.#steadyReads.delete(checks);
+      if (checks.every((held) => held())) return answer();
+    }
+    throw new StoreBusyError();
   }
 
   track(session: OpenSession): void {

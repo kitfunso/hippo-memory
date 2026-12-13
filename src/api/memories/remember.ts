@@ -69,13 +69,9 @@ export interface RememberOptions {
   local?: RememberLocal;
 }
 
-/** A connector's write of content an agent doesn't control. */
 export interface ConnectorRememberOptions extends RememberOptions {
-  /** The connector event this write answers. The store logs it in the memory's own transaction;
-   * an event logged before stores nothing and answers `duplicate`. */
   event?: ConnectorEvent;
-  /** The connector's own rule holds the write for review whatever the check finds, as GitHub
-   * does for an outside author. */
+  write?: (write: ConnectorWrite) => Promise<ConnectorWriteOutcome>;
   hold?: { readonly reason: string };
 }
 
@@ -346,15 +342,14 @@ async function writeRemembered(
   return rememberResult(ctx, prepared);
 }
 
-/** Store one row of connector content, which the instruction check gates. connectorWrites
- * commits the row with its event and any quarantine record, so an event logged before stores
- * nothing and answers `duplicate`. */
 export async function rememberUntrusted(
   ctx: ContextWith<'connectorWrites'>,
   opts: ConnectorRememberOptions,
 ): Promise<RememberResult> {
   const prepared = prepareRemember(ctx, opts, { untrusted: true, holds: true });
-  const written = await ctx.store.connectorWrites.writeConnectorEntry({
+  const write =
+    opts.write ?? ((w: ConnectorWrite) => ctx.store.connectorWrites.writeConnectorEntry(w));
+  const written = await write({
     entry: prepared.entry,
     actor: ctx.actor.subject,
     event: opts.event,

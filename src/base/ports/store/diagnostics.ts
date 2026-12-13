@@ -59,6 +59,9 @@ export interface StoreHealth {
   /** Undefined inside a read that worked means the store never slept. */
   readonly lastSleep: Attempt<string | undefined>;
   readonly compactions: Attempt<CompactionCounts>;
+  /** superseded_by links on the versioned object tables that name a row of another tenant;
+   * schema v67 refuses new ones, so any found were written before it. */
+  readonly crossTenantSupersedes: Attempt<number>;
 }
 
 export interface StoreInventory {

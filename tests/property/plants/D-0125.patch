@@ -1,0 +1,16 @@
+diff --git a/src/store/sqlite/entries/raw-archive.ts b/src/store/sqlite/entries/raw-archive.ts
+index 1bed0fd4a..a2df1f058 100644
+--- a/src/store/sqlite/entries/raw-archive.ts
++++ b/src/store/sqlite/entries/raw-archive.ts
+@@ -94,11 +94,6 @@ function moveRowsToArchive(
+   // Flip kind to 'archived' so the BEFORE DELETE trigger no longer fires, then delete.
+   cachedStatement(db, `UPDATE memories SET kind = 'archived' WHERE id IN (${IDS})`).run(ids);
+   cachedStatement(db, `DELETE FROM memories WHERE id IN (${IDS})`).run(ids);
+-  // Archived text must be unsearchable at commit, so a failed purge fails (and rolls back) the
+-  // whole archive.
+-  if (isFtsAvailable(db)) {
+-    cachedStatement(db, `DELETE FROM memories_fts WHERE id IN (${IDS})`).run(ids);
+-  }
+   return archivedAt;
+ }
+ 

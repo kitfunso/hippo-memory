@@ -39,6 +39,9 @@ python benchmarks/micro/run.py --baseline benchmarks/micro/results/baseline.json
 
 # verbose: print failed-query top-k
 python benchmarks/micro/run.py --verbose
+
+# score 4 fixtures at once; each has its own store, so results match a serial run
+python benchmarks/micro/run.py --jobs 4
 ```
 
 Exit code: `0` if every fixture is 100% pass, `1` otherwise. Wire this into a pre-PR hook if you want.

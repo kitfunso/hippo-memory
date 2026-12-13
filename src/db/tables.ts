@@ -2,15 +2,19 @@ import { cachedStatement } from './statement-cache.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { errorCode, log, errorFields } from '../base/util/log.js';
 
-/** Column names of one table; empty when the table is missing. */
-export function tableColumns(db: DatabaseSyncLike, tableName: string): Set<string> {
+export interface TableInfoHandle {
+  prepare(sql: string): { all(...params: unknown[]): unknown[] };
+}
+
+export function tableColumns(db: TableInfoHandle, tableName: string): Set<string> {
   if (!/^[a-z_]+$/i.test(tableName)) throw new Error(`Invalid table name: ${tableName}`);
+  // SAFETY: PRAGMA table_info returns one row per column, each with its name in `name`.
   const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name?: string }>;
   return new Set(rows.flatMap((row) => (row.name === undefined ? [] : [row.name])));
 }
 
 export function tableHasColumn(
-  db: DatabaseSyncLike,
+  db: TableInfoHandle,
   tableName: string,
   columnName: string,
 ): boolean {

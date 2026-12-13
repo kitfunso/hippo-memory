@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/runtime/worker-jobs.ts b/src/store/sqlite/runtime/worker-jobs.ts
+index c6ba83450..34ec080f4 100644
+--- a/src/store/sqlite/runtime/worker-jobs.ts
++++ b/src/store/sqlite/runtime/worker-jobs.ts
+@@ -81,7 +81,7 @@ class WorkerStores extends RequestStores {
+       this.#prepared.add(db);
+       // A reader that could write would let a method wrongly tagged 'read' take the write lock off
+       // the writer thread.
+-      if (this.#init.mode === 'read') shutWriteGate(db);
++      if (this.#init.mode === 'read') db.exec('PRAGMA query_only = ON');
+       const flag = this.#commitFlag;
+       if (flag) watchCommits(db, () => Atomics.store(flag, 0, this.jobId));
+     }

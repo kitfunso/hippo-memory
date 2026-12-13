@@ -1,0 +1,11 @@
+diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
+index 37b4f11b7..644972015 100644
+--- a/src/base/scope/recall-scope.ts
++++ b/src/base/scope/recall-scope.ts
+@@ -364,5 +364,5 @@ export function derivationPartitionKey(
+ ): string {
+   // unstamped, unknown and named never share a bucket
+   const project = origin === undefined ? '\u0002' : (origin ?? '\u0001');
+-  return `${tenantId}\u0000${derivationScope(scope) ?? ''}\u0000${project}`;
++  return `${tenantId}\u0000${derivationScope(scope) ?? ''}`;
+ }

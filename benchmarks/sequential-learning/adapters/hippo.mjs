@@ -49,36 +49,28 @@ const HIPPO_BIN = resolve(
  * @param {string} storeDir
  * @param {string} args
  * @param {string|null} [sessionId=null] - Optional HIPPO_SESSION_ID for this exec.
- * @param {boolean} [strict=false] - Rethrow on any failure instead of returning partial stdout or null.
- * @returns {string|null} stdout, or null on failure.
+ * @returns {string} stdout. Throws when the CLI exits non-zero or times out.
  */
-function hippoExec(storeDir, args, sessionId = null, strict = false) {
-  try {
-    const env = {
-      ...process.env,
-      // v1.7.5 codex P0 isolation -- HIPPO_HOME wins over HOME in
-      // getGlobalRoot, and we blank XDG_DATA_HOME so neither it nor the
-      // user's real ~/.hippo can leak in.
-      HIPPO_HOME: storeDir,
-      HOME: storeDir,
-      USERPROFILE: storeDir,
-      XDG_DATA_HOME: '',
-    };
-    if (sessionId) env.HIPPO_SESSION_ID = sessionId;
-    const result = execSync(`node ${JSON.stringify(HIPPO_BIN)} ${args}`, {
-      cwd: storeDir,
-      env,
-      encoding: 'utf-8',
-      timeout: 15_000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    return result.trim();
-  } catch (err) {
-    if (strict) throw err;
-    // Some commands (recall with no results) exit non-zero
-    if (err.stdout) return err.stdout.trim();
-    return null;
-  }
+function hippoExec(storeDir, args, sessionId = null) {
+  const env = {
+    ...process.env,
+    // v1.7.5 codex P0 isolation -- HIPPO_HOME wins over HOME in
+    // getGlobalRoot, and we blank XDG_DATA_HOME so neither it nor the
+    // user's real ~/.hippo can leak in.
+    HIPPO_HOME: storeDir,
+    HOME: storeDir,
+    USERPROFILE: storeDir,
+    XDG_DATA_HOME: '',
+  };
+  if (sessionId) env.HIPPO_SESSION_ID = sessionId;
+  const result = execSync(`node ${JSON.stringify(HIPPO_BIN)} ${args}`, {
+    cwd: storeDir,
+    env,
+    encoding: 'utf-8',
+    timeout: 15_000,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  return result.trim();
 }
 
 export default createAdapter({
@@ -102,7 +94,7 @@ export default createAdapter({
     this._completedCount = 0;
     // Strict: a missing or half-failing CLI must abort the run, not report a fake trap-hit rate (codex rounds 3-4).
     try {
-      hippoExec(this._storeDir, 'init --no-hooks --no-schedule', null, true);
+      hippoExec(this._storeDir, 'init --no-hooks --no-schedule --no-learn');
     } catch (err) {
       rmSync(this._storeDir, { recursive: true, force: true });
       this._storeDir = null;
@@ -122,28 +114,20 @@ export default createAdapter({
     const escaped = query.replace(/"/g, '\\"');
     const raw = hippoExec(this._storeDir, `recall "${escaped}" --json --budget ${budget}`, this._sessionId);
 
-    if (!raw) return [];
+    // The JSON output may be preceded by warnings (e.g. ExperimentalWarning).
+    // Find the first '{' to start parsing.
+    const jsonStart = raw.indexOf('{');
+    if (jsonStart === -1) throw new Error(`hippo recall gave no JSON: '${raw.slice(0, 200)}'`);
+    const parsed = JSON.parse(raw.slice(jsonStart));
 
-    try {
-      // The JSON output may be preceded by warnings (e.g. ExperimentalWarning).
-      // Find the first '{' to start parsing.
-      const jsonStart = raw.indexOf('{');
-      if (jsonStart === -1) return [];
-      const jsonStr = raw.slice(jsonStart);
+    // hippo recall --json returns { query, budget, results: [...], total }
+    if (!Array.isArray(parsed.results)) throw new Error(`hippo recall JSON has no results list: '${raw.slice(0, 200)}'`);
 
-      const parsed = JSON.parse(jsonStr);
-
-      // hippo recall --json returns { query, budget, results: [...], total }
-      const results = parsed.results ?? (Array.isArray(parsed) ? parsed : []);
-
-      return results.slice(0, 5).map((r) => ({
-        content: r.content ?? '',
-        score: r.score ?? 0,
-        tags: r.tags ?? [],
-      }));
-    } catch {
-      return [];
-    }
+    return parsed.results.slice(0, 5).map((r) => ({
+      content: r.content ?? '',
+      score: r.score ?? 0,
+      tags: r.tags ?? [],
+    }));
   },
 
   async outcome(good) {
@@ -171,9 +155,12 @@ export default createAdapter({
 
   async completeGoal(id, good) {
     const outcome = good ? '1.0' : '0.0';
-    hippoExec(this._storeDir, `goal complete ${id} --outcome ${outcome}`, this._sessionId);
-    this._completedCount++;
-    this._sessionId = null;
+    try {
+      hippoExec(this._storeDir, `goal complete ${id} --outcome ${outcome}`, this._sessionId);
+      this._completedCount++;
+    } finally {
+      this._sessionId = null;
+    }
   },
 
   async cleanup() {

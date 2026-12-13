@@ -1,0 +1,25 @@
+diff --git a/src/store/sqlite/entries/delete-and-batch.ts b/src/store/sqlite/entries/delete-and-batch.ts
+index 15f85c6af..44b2e1574 100644
+--- a/src/store/sqlite/entries/delete-and-batch.ts
++++ b/src/store/sqlite/entries/delete-and-batch.ts
+@@ -456,7 +456,19 @@ function moveDormantAndDelete(
+   const movable: DormantMove[] = [];
+   if (dormantMoves.length > 0) {
+     const byId = new Map(dormantMoves.map((m) => [m.entry.id, m]));
+-    for (const row of readAutoDeletableRows(db, [...byId.keys()], out.dirty)) {
++    const rows = cachedStatement(
++      db,
++      `SELECT id, dag_parent_id, tenant_id FROM memories WHERE id IN (${placeholders(dormantMoves.length)}) AND ${AUTOMATIC_DELETE.sql}`,
++    ).all(...byId.keys(), ...AUTOMATIC_DELETE.params) as Array<{
++      id: string;
++      dag_parent_id: string | null;
++      tenant_id: string | null;
++    }>;
++    for (const row of rows) {
++      if (row.dag_parent_id) {
++        out.dirty.parents.add(row.dag_parent_id);
++        out.dirty.tenantById.set(row.dag_parent_id, row.tenant_id ?? DEFAULT_TENANT_ID);
++      }
+       movable.push(byId.get(row.id)!);
+     }
+   }

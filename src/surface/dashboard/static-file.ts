@@ -6,15 +6,15 @@ import * as fs from 'node:fs';
 import type * as http from 'node:http';
 import * as path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { PACKAGE_ROOT } from '../../base/config/package-root.js';
+import { packageRoot } from '../../host/package-root.js';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 
 /** Where the build puts the React app. */
-export const DASHBOARD_STATIC_ROOT = path.join(PACKAGE_ROOT, 'dist-ui');
+const staticRoot = (): string => path.join(packageRoot(), 'dist-ui');
 
 /** The app's folder when its index.html is built, else null. */
-export function builtStaticRoot(root: string = DASHBOARD_STATIC_ROOT): string | null {
+export function builtStaticRoot(root: string = staticRoot()): string | null {
   return fs.existsSync(path.join(root, 'index.html')) ? root : null;
 }
 
@@ -92,7 +92,7 @@ function readAsset(file: string): Buffer | null {
 
 /** Every file under `root` with a type the dashboard serves, read once; null when the app is not
  * built. */
-export function loadStaticFiles(root: string = DASHBOARD_STATIC_ROOT): StaticFiles | null {
+export function loadStaticFiles(root: string = staticRoot()): StaticFiles | null {
   if (builtStaticRoot(root) === null) return null;
   const files = new Map<string, StaticAsset>();
   for (const file of filesUnder(root)) {

@@ -8,6 +8,7 @@ import { Layer, type MemoryEntry } from '../../../base/memory/entry.js';
 import { dumpFrontmatter } from '../../../base/util/yaml.js';
 import { type DatabaseSyncLike, CONSOLIDATION_RUNS_KEPT } from '../../../db/index.js';
 import { oncePerStore, type StoreAt } from '../../../db/connect.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import {
   type HippoIndex,
@@ -128,7 +129,7 @@ type LayerListing = ReadonlyMap<Layer, ReadonlySet<string>>;
  * is warned about and the rest still land. */
 export function writeMarkdownMirrors(hippoRoot: string, entries: Iterable<MemoryEntry>): string[] {
   const written: string[] = [];
-  mirrorBestEffort('markdown mirrors', () => {
+  writeBestEffort('markdown mirrors', () => {
     const listed = listedLayers(hippoRoot, entries);
     const made = new Set<string>();
     for (const entry of entries) {
@@ -324,7 +325,7 @@ export function buildStatsFromDb(db: DatabaseSyncLike): LegacyStats {
 /** Write the `index.json` mirror file for an already-derived index. Exported for the longmemeval
  * benchmark. */
 export function writeIndexMirror(hippoRoot: string, index: HippoIndex): void {
-  mirrorBestEffort('index.json', () =>
+  writeBestEffort('index.json', () =>
     overwriteInPlace(path.join(hippoRoot, 'index.json'), JSON.stringify(index, null, 2)),
   );
 }
@@ -340,7 +341,7 @@ function putStatsMirror(hippoRoot: string, stats: LegacyStats): void {
 export function writeStatsMirror({ hippoRoot, runtime }: StoreAt, stats: LegacyStats): void {
   const write = (): void => putStatsMirror(hippoRoot, stats);
   if (runtime) runtime.held.writeOrHold(hippoRoot, 'stats.json', write);
-  else mirrorBestEffort('stats.json', write);
+  else writeBestEffort('stats.json', write);
 }
 
 /** Runs `write` once the current job is done, off the writer's path, as the root's next `what`
@@ -352,7 +353,7 @@ export function deferMirrorWrite(
   write: () => void,
 ): void {
   if (runtime) runtime.held.hold(hippoRoot, what, write);
-  else setImmediate(() => mirrorBestEffort(what, write));
+  else setImmediate(() => writeBestEffort(what, write));
 }
 
 // A truncate waits for the file's last write to reach the disk, so a file rewritten on every recall
@@ -365,19 +366,6 @@ function overwriteInPlace(file: string, text: string): void {
     fs.ftruncateSync(fd, bytes.length);
   } finally {
     fs.closeSync(fd);
-  }
-}
-
-/** Mirrors are derived from SQLite and written after COMMIT, so a failed write warns instead of
- * failing a committed change. */
-export function mirrorBestEffort(what: string, write: () => void): void {
-  try {
-    write();
-  } catch (err) {
-    log.warn(
-      `${what} not refreshed (${errorMessage(err)}); the database write succeeded`,
-      errorFields(err),
-    );
   }
 }
 
@@ -404,7 +392,7 @@ export function syncMirrorFiles(at: StoreAt, db: DatabaseSyncLike): void {
     db,
     `SELECT ${MEMORY_CONFLICT_COLUMNS} FROM memory_conflicts WHERE status = 'open' ORDER BY updated_at DESC, id DESC`,
   ).all() as MemoryConflictRow[];
-  mirrorBestEffort('conflict mirrors', () =>
+  writeBestEffort('conflict mirrors', () =>
     writeAllConflictMirrors(hippoRoot, open.map(rowToMemoryConflict)),
   );
   writeStatsMirror(at, buildStatsFromDb(db));
@@ -424,7 +412,7 @@ export function syncChangedMirrors(
     db,
     `SELECT ${MEMORY_CONFLICT_COLUMNS} FROM memory_conflicts WHERE updated_at = ?`,
   ).all(conflictsAt) as MemoryConflictRow[];
-  mirrorBestEffort('conflict mirrors', () =>
+  writeBestEffort('conflict mirrors', () =>
     writeChangedConflictMirrors(hippoRoot, conflicts.map(rowToMemoryConflict)),
   );
   writeStatsMirror(at, buildStatsFromDb(db));

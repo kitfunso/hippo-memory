@@ -16,9 +16,6 @@ import { operator, wrapOperator, codexCtx, codexRun, xTask, fakeSeen, filesHoldi
 import type { CodexCtx, CodexOptions } from '../fixtures/z0-codex-harness.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 afterEach(cleanup);
 

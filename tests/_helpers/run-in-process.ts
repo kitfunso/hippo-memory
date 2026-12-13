@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { CliExit } from '../../src/surface/cli/exit.js';
 
 /** Thrown in place of process.exit so the verb stops where the real process would. */
-export class ExitCalled extends Error {
+class ExitCalled extends Error {
   constructor(readonly code: number) {
     super(`process.exit(${code})`);
   }

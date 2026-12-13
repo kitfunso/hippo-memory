@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Capture Correction Labels</title>
+<link rel="stylesheet" href="htmlplan.css">
+<script src="htmlplan.js" defer></script>
+<body>
+<header>
+  <h1>Correction Labels in Hippo Capture</h1>
+  <doc-changes new="3" changed="6"></doc-changes>
+  <details class="thread"><summary>Why · 2 requests</summary>
+    <doc-quote via="prompt" from="Keith">so this is the improvement we can make to hippo from round 4? any other improvements? be empirical and find all viable improvements we should make to hippo from the results of this round</doc-quote>
+    <doc-quote via="prompt" from="Keith">go, /dev-framework-rl and implement the 4 changes</doc-quote>
+  </details>
+</header>
+<main>
+<doc-plan>
+
+  <doc-claim>
+    <p>A reply with the label <code>No:</code> or <code>Yes, keep doing that:</code> pins as a user rule.</p>
+    <doc-mock frame="terminal" title="hippo capture, then session start" w="470"><template><span class="dim">user ›</span> No: Clean build with `./mvnw clean package`, because CI needs it. Please fix it.
+<span class="dim">user ›</span> Yes, keep doing that: run `make lint` before you commit.
+
+<span class="dim">next session</span>
+## Rules from the user
+<span class="g">- Clean build with `./mvnw clean package`, because CI needs it</span>
+<span class="g">- run `make lint` before you commit</span></template></doc-mock>
+    <doc-claim>
+      <p>A labelled reply passes the reply gates, then pins as a rule.</p>
+      <doc-code diff file="src/surface/capture/extract.ts" start="489" lang="ts" caption="followUpItem keeps its gates: 2 words with code, or 4 with a limit word; no praise, no log line.">
+<script type="text/plain">
++// A reply that opens with a correction label states a rule on purpose, so it pins once the reply gates pass.
++const CORRECTION_LABEL = /^(?:no|yes,? keep doing that):\s*/i;
+ function sentenceItem(
+   sentence: string,
+   followUp: boolean,
+   fromUser: boolean,
+ ): ExtractedItem | null {
+   const hit = (fromUser ? PERSON_CATEGORIES : CATEGORIES)
+     .map(([category, patterns]) => extractFromPatterns(sentence, patterns, category))
+     .find((found) => found !== null) ?? null;
++  const labelled = CORRECTION_LABEL.test(sentence);
+   const item =
+     !followUp || (hit !== null && hit.category !== 'preference')
+       ? hit
+-      : (followUpItem(sentence, hit === null ? CAPTURED_NOTE_TAG : 'rule') ?? hit);
++      : (followUpItem(sentence, hit === null && !labelled ? CAPTURED_NOTE_TAG : 'rule') ?? hit);
+</script>
+        <doc-pin line="500" tone="info" title="Replies only">followUp is true only for the person's later turns, so agent text and the first request never take this route.</doc-pin>
+      </doc-code>
+    </doc-claim>
+    <doc-claim>
+      <p>A test table proves each label form pins and junk replies do not.</p>
+      <doc-code title="tests/capture/capture-correction-labels.test.ts · sketch" lang="ts">
+<script type="text/plain">
+it.each([
+  ['No: Use `pnpm`, because the lockfile is pnpm. Please fix it.', 'Use `pnpm`, because the lockfile is pnpm'],
+  ['Yes, keep doing that: run `make lint` before you commit.', 'run `make lint` before you commit'],
+  ['Yes keep doing that: keep each test file under `tests/unit`.', 'keep each test file under `tests/unit`'],
+])('pins the labelled reply %s', (reply, rule) => {
+  const items = extractFromTexts([REQUEST, reply], 2, 1);
+  expect(items.filter(isStatedRule).map((i) => i.content)).toEqual([rule]);
+});
+
+it.each([
+  ['agent text', [REQUEST, 'No: the build failed on `main`.'], 1],
+  ['a short reply', [REQUEST, 'No: wrong file.'], 2],
+  ['praise', [REQUEST, 'Yes, keep doing that: looks good.'], 2],
+])('does not pin %s', (_name, texts, userTexts) => {
+  expect(extractFromTexts(texts, userTexts, 1).filter(isStatedRule)).toEqual([]);
+});
+</script>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The stored rule holds the instruction without the label.</p>
+    <doc-code diff file="src/surface/capture/extract.ts" start="363" lang="ts" caption="statedText reads LEAD_LABEL, so every capture path strips the two labels.">
+<script type="text/plain">
+ const LEAD_LABEL = new RegExp(
+-  String.raw`^(?:decision|plan|rule|important|critical|remember|error|bug|gotcha|watch out|careful|warning|` +
++  String.raw`^(?:decision|plan|rule|important|critical|remember|no|yes,? keep doing that|error|bug|gotcha|` +
+-    String.raw`caveat|trap|don't forget|easy to miss):\s*`,
++    String.raw`watch out|careful|warning|caveat|trap|don't forget|easy to miss):\s*`,
+   'i',
+ );
+</script>
+      <doc-pin line="366" tone="warn" title="Round 4 cause">Sonnet read the kept "No:" as a ban on the rule.</doc-pin>
+    </doc-code>
+    <doc-ask id="render-strip">
+      <p>Must the rule block also strip the label from rows already stored?</p>
+      <label><input type="radio" name="render-strip" value="capture" checked> No, capture only <small>stored rows stay as written, as #1165 did</small></label>
+      <label><input type="radio" name="render-strip" value="render"> Yes, also in userRuleLine <small>one more strip at context-render.ts:239</small></label>
+    </doc-ask>
+    <doc-claim>
+      <p>The old test now expects the rule without <code>No:</code>.</p>
+      <doc-code diff file="tests/capture/capture-reply-rules.test.ts" start="104" lang="ts">
+<script type="text/plain">
+   it('a reply the rule patterns catch is a user rule too', async () => {
+     await capture([user(REQUEST), done, user('No: Never commit directly to `main`. Please fix it.')]);
+     expect(rows().map((e) => [e.content, e.pinned, e.tags.includes(USER_RULE_TAG)])).toEqual([
+-      ['No: Never commit directly to `main`', true, true],
++      ['Never commit directly to `main`', true, true],
+     ]);
+   });
+</script>
+      </doc-code>
+    </doc-claim>
+    <doc-claim>
+      <p>Rules the model picks also lose the label, so two test files change.</p>
+      <doc-code diff file="tests/capture/capture-follow-up-rules.test.ts" start="25" lang="ts" caption="The model tests keep an unlabelled turn; the new file owns the labelled one.">
+<script type="text/plain">
+ const TEACH_TURNS = TEACH_RULES.flatMap((rule) => [
+-  { turn: `No: ${rule}, because ${REASON}. Please fix it.`, stored: `No: ${rule}, because ${REASON}` },
++  { turn: `${rule}, because ${REASON}. Please fix it.`, stored: `${rule}, because ${REASON}` },
+   {
+-    turn: `Yes, keep doing that: ${rule}, because ${REASON}.`,
+-    stored: `Yes, keep doing that: ${rule}, because ${REASON}`,
++    turn: `Keep doing that. ${rule}, because ${REASON}.`,
++    stored: `${rule}, because ${REASON}`,
+   },
+ ]);
+</script>
+        <doc-pin line="27" tone="info" title="Same for the switch test">follow-up-rules-switch.process.test.ts:12 RULE_SENTENCE drops its "No: " the same way.</doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A reply that opens with <code>no,</code> stays an unpinned note.</p>
+    <doc-mock frame="terminal" title="real-precision.mjs, 39 real sessions" w="470"><template><span class="dim">$</span> node real-precision.mjs 200
+sessions 39   user turns 715   master pins 4
+"no," replies kept as notes        <b>3</b>
+  no, do the critique properly like file:///…
+  no, not the z0 round 4 run. we have been …
+  no, the 11 items is different from …
+"No:" label replies                <b>0</b></template></doc-mock>
+    <doc-claim>
+      <p>The test table keeps two real one-off shapes unpinned.</p>
+      <doc-code title="tests/capture/capture-correction-labels.test.ts · sketch" lang="ts">
+<script type="text/plain">
+it.each([
+  'no, do the critique properly like the last one.',
+  'no, not the round 4 run. we ran a benchmark at midnight.',
+  'Nope, try again.',
+])('keeps the comma reply %s out of the rules', (reply) => {
+  const items = extractFromTexts([REQUEST, reply], 2, 1);
+  expect(items.filter(isStatedRule)).toEqual([]);
+});
+</script>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A rule that says <code>`X` is no longer</code> hides old rules that hold <code>`X`</code>.</p>
+    <doc-mock frame="terminal" title="two sessions in one project" w="470"><template><span class="dim">session 1 ›</span> No: Run the tests with `npm test -- &lt;file&gt;`, not the bare `vitest`.
+<span class="dim">session 2 ›</span> No: Run the tests with `npx vitest run &lt;file&gt;`; `npm test -- &lt;file&gt;` is no longer the test command.
+
+<span class="dim">session 3</span>
+## Rules from the user
+<span class="g">- Run the tests with `npx vitest run &lt;file&gt;`; …</span>
+
+<span class="dim">$</span> hippo recall "npm test" --include-superseded
+<span class="dim">  the session 1 rule, superseded by the session 2 rule</span></template></doc-mock>
+    <doc-note tone="info">Only <code>`X` is no longer</code> retires a span. <code>instead of `X`</code> adds no round 4 pair and can retire a rule that agrees, such as "Avoid `B`".</doc-note>
+    <doc-claim>
+      <p>Each stated rule runs one retire read after its own write.</p>
+      <doc-calls title="Capture write" caption="The new read and supersede run inside the same withWriteScope as the write.">
+<script type="text/plain">
+~ writeCapturedEntries()                         @ src/store/sqlite/capture/captures.ts:62
+    gatedWrite()                                 @ src/store/sqlite/capture/captures.ts:93
++   **retireReversedRules**(db, stamped, project) @ src/store/sqlite/capture/captures.ts:57
++     **retiredSpans**(content)                   @ src/base/memory/rule-replaces.ts:21
++     **rowsNamingSpan**(db, tenant, project, span, newId) @ src/store/sqlite/capture/captures.ts:57
++     **ruleRetires**(row, project, span)         @ src/base/memory/rule-replaces.ts:21
++     supersedeInTx()                            @ src/store/sqlite/entries/entry-writes.ts:485
+</script>
+      </doc-calls>
+      <doc-claim at="src/store/sqlite/capture/captures.ts:57">
+        <p><b>captures.ts:57</b> · rowsNamingSpan()</p>
+        <doc-code title="captures.ts · sketch" lang="ts" start="57">
+<script type="text/plain">
+/** Live pinned rows of the tenant and rule project whose text holds `span` in backticks; a
+ * substring read, since listTextsHolding matches whole texts only. */
+function rowsNamingSpan(db, tenantId, project, span, newId): RetireCandidate[] {
+  const sql =
+    'SELECT id, content, pinned, tags_json, source, origin_project, superseded_by, confidence, scope ' +
+    `FROM memories WHERE tenant_id = ? AND pinned = 1 AND id != ? AND ${originInSql(project)} ` +
+    'AND instr(content, ?) > 0';
+  return db.prepare(sql).all(tenantId, newId, ...project, `\`${span}\``).map(toCandidate);
+}
+</script>
+        </doc-code>
+      </doc-claim>
+      <doc-claim at="src/base/memory/rule-replaces.ts:21">
+        <p><b>rule-replaces.ts:21</b> · retiredSpans(), ruleRetires()</p>
+        <doc-code title="rule-replaces.ts · sketch" lang="ts" start="22">
+<script type="text/plain">
+const NO_LONGER = /`([^`\n]+)`\s+is no longer\b/gi;
+
+/** The code spans a stated rule says are no longer in use. */
+export function retiredSpans(content: string): string[] {
+  return [...new Set([...content.matchAll(NO_LONGER)].map((m) => m[1]))];
+}
+
+/** A row that already says `span` is wrong agrees with the new rule, so it stays. */
+function rejectsSpan(content: string, span: string): boolean {
+  const tick = '`' + escapeRegex(span) + '`';
+  const bare = new RegExp(String.raw`\bnot (?:the )?(?:bare )?` + tick, 'i');
+  return retiredSpans(content).includes(span) || bare.test(content);
+}
+
+/** A live user rule of `project`, as isUserRule reads one, that uses `span`. */
+export function ruleRetires(row: RetireCandidate, project: readonly string[], span: string): boolean {
+  return (
+    row.pinned === true && row.tags.includes(USER_RULE_TAG) && row.source === 'capture' &&
+    row.confidence === 'observed' && row.scope === null &&
+    project.includes(row.originProject ?? '') && !isSuperseded(row) &&
+    row.content.includes('`' + span + '`') && !rejectsSpan(row.content, span)
+  );
+}
+</script>
+        </doc-code>
+      </doc-claim>
+    </doc-claim>
+    <doc-claim>
+      <p>Only the same tenant and project lose a rule.</p>
+      <doc-code title="tests/capture/capture-correction-labels.test.ts · sketch" lang="ts">
+<script type="text/plain">
+it('supersedes the old rule of the same project and keeps the rest', async () => {
+  await captureIn(projectA, OLD_RULE);          // holds `npm test -- <file>`
+  await captureIn(projectA, KEEP_RULE);         // holds `npm test` only
+  await captureIn(projectA, AGREE_RULE);        // not the bare `npm test -- <file>`
+  await captureIn(projectB, OLD_RULE);          // other project
+  await captureIn(projectA, OLD_RULE, tenantB); // other tenant
+  await captureIn(projectA, NEW_RULE);          // `npm test -- <file>` is no longer ...
+  expect(liveRules(projectA)).toEqual([KEEP_RULE, AGREE_RULE, NEW_RULE]);
+  expect(liveRules(projectB)).toEqual([OLD_RULE]);
+  expect(liveRules(projectA, tenantB)).toEqual([OLD_RULE]);
+});
+
+it('retires an old rule taught earlier in the same session', async () => {
+  await captureIn(projectA, [OLD_RULE, NEW_RULE]);
+  expect(liveRules(projectA)).toEqual([NEW_RULE]);
+});
+</script>
+      </doc-code>
+      <doc-note tone="info">rowsNamingSpan binds the tenant id and the project names, and excludes the new id, so each filter has its own test row.</doc-note>
+    </doc-claim>
+    <doc-claim>
+      <p>The glossary says capture can supersede a user rule.</p>
+      <doc-code diff file="CONTEXT.md" start="52" lang="md" wrap>
+<script type="text/plain">
+-Only an explicit supersede sets it today (`hippo supersede`, `POST /v1/memories/:id/supersede`).
++An explicit supersede sets it (`hippo supersede`, `POST /v1/memories/:id/supersede`). Capture also sets it when a
++stated rule replaces a copy of its own text, or names a code span in backticks as no longer in use.
+</script>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim aux="shared">
+    <p>Shared: two replays measure claims 1 to 4 before review.</p>
+    <doc-mock frame="terminal" title="verify stage" w="470"><template><span class="dim">$</span> node capture-replay.mjs   <span class="dim"># 512 Z0 r4 teach sessions</span>
+3.22.0     lesson pins  80   with label 62
+bar: lesson pins <b>398 or more</b>, with label <b>0</b>
+<span class="dim">$</span> node reversal-check.mjs   <span class="dim"># 8 reversal pairs</span>
+bar: old rule superseded <b>5 of 8</b>
+<span class="dim">$</span> node real-precision.mjs 200
+bar: new pins over master <b>0</b></template></doc-mock>
+  </doc-claim>
+
+  <doc-claim aux="scope">
+    <p>Not changing: model capture, notes, sleep conflicts and the Z0 harness.</p>
+    <ul>
+      <li>The model pass (<code>capture.followUpRules</code>) keeps its prompt and switch. Its stored rules lose the label too (claim 2.2).</li>
+      <li>Capture prints no new line for a retired rule. The supersede audit event and <code>hippo recall --include-superseded</code> show it.</li>
+      <li>A reply with no rule word and no label stays a <code>captured-note</code>, as the 2026-11-04 decision says.</li>
+      <li>Plain-word reversals (3 of 8 round 4 pairs) and <code>instead of `X`</code> stay for the sleep conflict pass.</li>
+      <li>No version bump, no publish and no paid run. The code ships with a changelog fragment, a README line at README.md:514 and a decision record. The CONTEXT.md "User rule" entry also changes: no label, and the tag name <code>from-user</code>.</li>
+      <li>The Z0 harness and the frozen run checkouts stay untouched.</li>
+    </ul>
+  </doc-claim>
+
+</doc-plan>
+</main>
+</body></html>

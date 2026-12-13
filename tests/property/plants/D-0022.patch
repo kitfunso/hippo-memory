@@ -1,0 +1,12 @@
+diff --git a/src/base/memory/rule-replaces.ts b/src/base/memory/rule-replaces.ts
+index fb308040f..f096f2920 100644
+--- a/src/base/memory/rule-replaces.ts
++++ b/src/base/memory/rule-replaces.ts
+@@ -14,7 +14,6 @@ export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boo
+     (row.pinned !== true || (row.tags !== undefined && !row.tags.includes(USER_RULE_TAG))) &&
+     row.source === 'capture' &&
+     Boolean(row.originProject) &&
+-    ruleProject.includes(row.originProject ?? '') &&
+     !isSuperseded(row) &&
+     row.confidence === 'observed'
+   );

@@ -1,5 +1,3 @@
-// The detached session-end worker (`__session-end-worker`): sleep, capture, digest and the handoff,
-// each step logged.
 import { envCaptureScripted } from '../../../base/util/env.js';
 import {
   readSessionScan,
@@ -10,8 +8,10 @@ import type { ProjectRef } from '../../../base/scope/project-identity.js';
 import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
+import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
 import type { SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
+import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
   loadTurnPosition,
   runSessionWorker,
@@ -78,6 +78,13 @@ function transcriptReads(transcriptPath: string | undefined) {
   };
 }
 
+const WORKER_RUNTIMES: readonly DeliveryRuntime[] = ['claude-code', 'codex', 'copilot'];
+
+function workerRuntime(flags: CliFlags): DeliveryRuntime {
+  const named = stringFlag(flags, 'runtime');
+  return WORKER_RUNTIMES.find((runtime) => runtime === named) ?? 'unknown';
+}
+
 function runSessionEndWork({
   hippoRoot,
   tenantId,
@@ -104,7 +111,6 @@ function runSessionEndWork({
       save: (id, file, turns) => saveTurnPosition(id, file, turns, logLine),
     },
     currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
-    // The run writes to this folder's own store, else to the global one in its reach.
     capture: async (into, turns, originProject, fromStart) => {
       const root = into === ctx ? hippoRoot : ctx.reach?.global?.root;
       if (root === undefined) return false;
@@ -124,6 +130,8 @@ function runSessionEndWork({
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
+    runtime: workerRuntime(flags),
+    sessionEvidence: readTranscriptEvidence,
   });
 }
 

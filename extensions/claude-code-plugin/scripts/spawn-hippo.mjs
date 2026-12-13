@@ -1,5 +1,4 @@
-// Starts the hippo CLI from PATH with no shell parsing. A copy of src/host/spawn-argv.ts, because this folder ships alone;
-// tests/hooks/claude-code-plugin-spawn-parity.test.ts runs both on the same cases.
+// Starts the hippo CLI from PATH with no shell parsing. A copy of src/host/spawn-argv.ts, because this folder ships alone.
 import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { extname, join } from 'node:path';

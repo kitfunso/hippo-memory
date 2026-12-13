@@ -15,7 +15,7 @@ import {
   pruneConsolidationRuns,
   type DbGrant,
 } from '../../../db/index.js';
-import type { StoreAt } from '../../../db/connect.js';
+import type { OpenAt } from '../../../db/connect.js';
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { type HippoIndex } from './rows.js';
@@ -26,7 +26,7 @@ import { stampOriginProjectForImport, upsertEntryRow } from '../entries/entry-ro
 import { layerDir } from '../folder-files/mirrors.js';
 import { isJsonObject, type JsonValue } from '../../../base/util/json.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
-import { createHost, type Host } from '../../../host/host.js';
+import type { Host } from '../../../host/host.js';
 import { META_KEY } from '../../../db/meta.js';
 import { handleNow, handleStamp } from './handle-clock.js';
 
@@ -40,7 +40,7 @@ export interface StoreModel {
 /** The folder a store keeps its mirror files in, beside hippo.db, with the model its root opened
  * it with; an adapter hands it on and never reads it. `host` keeps the folder's project walk and
  * shared flag for the store's life. */
-export interface StoreFiles extends StoreModel, StoreAt {
+export interface StoreFiles extends StoreModel, OpenAt {
   readonly host: Host;
   /** What each open of the store passes: its grant and its lock wait. */
   readonly opens: GrantedOpens;
@@ -109,7 +109,7 @@ export function recordHalfLifeBaseForNewStore(db: DatabaseSyncLike): void {
 
 /** Imports a markdown-era store's mirrors into an empty hippo.db once; true when it imported any
  * row. */
-export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string): boolean {
+export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, host: Host): boolean {
   if (holdsMemory(db)) return false;
   // The row check misses an all-rejected bootstrap (memories stays empty), which would re-run the
   // import on every open and duplicate consolidation_runs; this meta flag settles it.
@@ -119,7 +119,7 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string): b
   if (legacyEntries.length === 0) return false;
 
   withWriteScope(db, 'bootstrap_legacy_store', () => {
-    importLegacyEntries(db, hippoRoot, legacyEntries, 'bootstrapLegacyStore');
+    importLegacyEntries(db, hippoRoot, host, legacyEntries, 'bootstrapLegacyStore');
     importLegacyIndexAndStats(db, hippoRoot);
 
     // Stamp completion even when every row was rejected; see the gate above.
@@ -131,13 +131,13 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string): b
 function importLegacyEntries(
   db: DatabaseSyncLike,
   hippoRoot: string,
+  host: Host,
   legacyEntries: MemoryEntry[],
   caller: string,
 ): void {
   // Guard live per row: a stale markdown mirror could resurrect a rejected value. Plain audit()
   // inline, because nothing rolls back on a per-row skip.
   let rejectedCount = 0;
-  const host = createHost();
   for (const entry of legacyEntries) {
     // v39: legacy markdown carries no origin_project; stamp from the store location so bootstrapped
     // rows stay visible to ambient context.

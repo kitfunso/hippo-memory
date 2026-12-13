@@ -1,0 +1,13 @@
+diff --git a/src/domain/agent-memories/legacy.ts b/src/domain/agent-memories/legacy.ts
+index c269aef26..fc31676b0 100644
+--- a/src/domain/agent-memories/legacy.ts
++++ b/src/domain/agent-memories/legacy.ts
+@@ -84,7 +84,7 @@ export async function legacyWork(
+     rows.map((r) => ({
+       id: r.id,
+       file: r.source.slice(LEGACY_SOURCE_PREFIX.length),
+-      textKey: duplicateKey(maskEmails(r.content)),
++      textKey: duplicateKey(r.content),
+     })),
+     targets,
+   );

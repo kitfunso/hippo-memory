@@ -36,6 +36,9 @@ export function githubRepoKey(repoFullName: string | undefined, host: string | u
   return host === undefined ? repo : `${host}/${repo}`;
 }
 
+/** The github:// ref of one issue, pull request or comment: github://owner/name/issue/7 for
+ * github.com, github://host/owner/name/issue/7 for a GHES server. `host` is the server's host name
+ * without a port; undefined means github.com. An undefined `repoFullName` gives unknown/unknown. */
 export function githubArtifactRef(
   repoFullName: string | undefined,
   item: GitHubItem,
@@ -84,6 +87,12 @@ export function parseGitHubArtifactRef(ref: string): ParsedGitHubRef | null {
   if (item === null) return null;
   const host: string | undefined = m[1];
   return { host, repoFullName: m[2], item };
+}
+
+const PLAIN_HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+
+export function isPlainGitHubHost(host: string): boolean {
+  return PLAIN_HOST_RE.test(host);
 }
 
 // An Enterprise Managed User login is name_shortcode, so the owner may hold an underscore.

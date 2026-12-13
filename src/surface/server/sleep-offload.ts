@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import * as path from 'node:path';
 import { type Actor, type SleepOptions, type SleepResult, type Context } from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { envSleepTimeoutMs } from '../../base/util/env.js';
 import { HttpError, STORE_NOT_PORTED_MESSAGE } from '../../base/errors/http-errors.js';
 import { replyError, type FailureReply } from './failure-reply.js';
+import { packageRoot } from '../../host/package-root.js';
 import type { ServeOptions } from './types.js';
 
 const DEFAULT_SLEEP_DEADLINE_MS = 600_000;
@@ -13,12 +14,13 @@ export type SleepJob =
   | {
       readonly kind: 'sleep';
       readonly hippoRoot: string;
+      readonly globalRoot: string;
       readonly tenantId: string;
       readonly actor: Actor;
       readonly opts: SleepOptions;
       readonly shared?: boolean;
     }
-  | { readonly kind: 'consolidate'; readonly hippoRoot: string };
+  | { readonly kind: 'consolidate'; readonly hippoRoot: string; readonly globalRoot: string };
 
 /** A job as the child receives it, with the epoch ms at which the server stops it, so work after
  * the sleep stops first. */
@@ -28,9 +30,8 @@ export type SleepReply<R = SleepResult> = { readonly ok: true; readonly result: 
 
 // Resolved from the package root, so a server run from TypeScript source starts the same built
 // file.
-const CHILD_ENTRY = fileURLToPath(
-  new URL('../../../dist/surface/server/sleep-child.js', import.meta.url),
-);
+const childEntry = (): string =>
+  path.join(packageRoot(), 'dist', 'surface', 'server', 'sleep-child.js');
 
 /** The shape check for what crosses the IPC channel; the result's own fields are the API's to
  * define. */
@@ -96,7 +97,7 @@ function childAnswer<R>(job: SleepJob, ended: () => void): Promise<R> {
   return new Promise((resolve, reject) => {
     // The child's stderr is the server's log, so Node's experimental-module notice would repeat
     // there on every sleep.
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CHILD_ENTRY], {
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', childEntry()], {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
       windowsHide: true,
     });
@@ -165,10 +166,7 @@ const OWN_SLEEP_ROOM = 1;
 
 const ownRun = <R>(answer: Promise<R>): ChildRun<R> => ({
   answer,
-  ended: answer.then(
-    () => undefined,
-    () => undefined,
-  ),
+  ended: Promise.allSettled([answer]).then(() => undefined),
 });
 
 export interface SleepQueue {
@@ -179,6 +177,7 @@ export interface SleepQueue {
 
 export function createSleepQueue(
   hippoRoot: string,
+  globalRoot: string,
   childSleeps: boolean,
   ownSleep?: ServeOptions['sleep'],
 ): SleepQueue {
@@ -191,6 +190,7 @@ export function createSleepQueue(
             runInChild({
               kind: 'sleep',
               hippoRoot,
+              globalRoot,
               tenantId: ctx.tenantId,
               actor: ctx.actor,
               opts,
@@ -206,7 +206,7 @@ export function createSleepQueue(
     },
     consolidate: async () => {
       await inTurn<unknown>(
-        () => runInChild({ kind: 'consolidate', hippoRoot }),
+        () => runInChild({ kind: 'consolidate', hippoRoot, globalRoot }),
         MAX_SLEEPS_IN_LINE,
       );
     },
@@ -236,11 +236,8 @@ function sleepLine(): SleepLine {
     }
     inLine += 1;
     const child = turn.then(start);
-    turn = child
-      .then(
-        (run) => run.ended,
-        () => undefined,
-      )
+    turn = Promise.allSettled([child.then((run) => run.ended)])
+      .then(() => undefined)
       .finally(() => {
         inLine -= 1;
       });

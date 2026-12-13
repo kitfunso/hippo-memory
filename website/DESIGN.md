@@ -65,8 +65,8 @@ The chrome stays quiet: warm paper, three ink roles, hairline rules, one accent.
 
 - `src/scripts/home-gl.js` (three.js and GSAP, about 188 KB gzipped): the home hero's glass card deck and the pinned film in 02. The page imports it after load when the browser is idle, and the film builds its scene only when its section is within 1.5 screens; the film's layout class is set at once so anchor links land where they aim. The CSS deck (`.hero-fallback`) holds the first screen until the WebGL deck draws. Both scenes on page load blocked the main thread for 1.1 s on a 4x slower phone CPU (Lighthouse mobile 76); deferred, Lighthouse mobile scored 93 to 96 (16 Nov 2026).
 - The home page's inline scripts: the Recall demo, the tabs, copy buttons, command marquees, the colour rails, the 100-square grids and the 5,882-square call grid.
-- `public/hero-cabinet.webp`: the poster on the share cards (`scripts/make-images.mjs`), rendered from the three.js scene in `scripts/hero/cabinet.js` by `scripts/hero/render-hero.mjs`.
-- `CardCabinet.astro` (an inline SVG with a small inline script, about 52 KB gzipped with its page): the card-cabinet figure beside the /how-it-works/ intro. It tours the days by itself, pauses while the reader drags it or uses the arrow keys, and holds still under reduced motion. Edit `scripts/figure/build-cabinet.mjs` and re-run it; never edit the component by hand.
+- `public/hero-cabinet.webp`: the poster on the share cards (`scripts/make-images.mjs`).
+- `CardCabinet.astro` (an inline SVG with a small inline script, about 52 KB gzipped with its page): the card-cabinet figure beside the /how-it-works/ intro. It tours the days by itself, pauses while the reader drags it or uses the arrow keys, and holds still under reduced motion. The generator script was removed; edit the component by hand.
 - `DecayCurve.tsx`: the one Preact island, on /how-it-works/.
 - `src/layouts/Base.astro`: copy buttons and the scroll-edge fade.
 

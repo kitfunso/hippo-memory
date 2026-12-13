@@ -1,10 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
+import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { layerDir, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { layerDir, writeMarkdownMirror, writeMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { deleteEntry, writeEntry, readEntry, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
+import { log, type LogFields } from '../../src/base/util/log.js';
+import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
+import {
+  batchWriteAndDeleteInFolder,
+  clearActiveTaskSnapshot,
+  deleteEntry,
+  loadActiveTaskSnapshot,
+  readEntry,
+  saveActiveTaskSnapshot,
+  writeEntry,
+} from '../_helpers/root-forms.js';
 
 let root: string;
 
@@ -46,6 +60,124 @@ describe('mirror write failures after COMMIT', () => {
   });
 });
 
+function fieldsOf(calls: readonly (readonly [string, LogFields?])[], text: string): (LogFields | undefined)[] {
+  return calls.filter(([message]) => message.includes(text)).map(([, fields]) => fields);
+}
+
+const carriesError = (fields: LogFields | undefined): boolean =>
+  Boolean(fields?.['errorClass']) && Boolean(fields?.['stack']);
+
+describe('a mirror failure keeps its error', () => {
+  it('warns about a session mirror it could not refresh with the error class and stack, on a read or a clear', async () => {
+    const snapshot = { summary: 'moved', nextStep: 'gates', source: 'test' };
+    await forAll(176, 6, both(pick(['read', 'clear'] as const), int(0, 9)), async ([step, n]) => {
+      const at = makeRoot('mirror-fields');
+      writeEntry(at, createMemory('seed row so legacy bootstrap never rescans'));
+      const mirror = path.join(at, 'buffer', 'active-task.md');
+      const warned = vi.spyOn(log, 'warn');
+      try {
+        saveActiveTaskSnapshot(at, 'default', { ...snapshot, task: `ship ${n}` });
+        fs.rmSync(mirror, { force: true });
+        fs.mkdirSync(mirror, { recursive: true });
+        if (step === 'read') loadActiveTaskSnapshot(at, 'default');
+        else await clearActiveTaskSnapshot(at, 'default');
+        const lines = fieldsOf(warned.mock.calls, 'active-task.md not refreshed');
+        const kept = lines.length > 0 && lines.every(carriesError);
+        expect(kept ? 'warned with its error' : 'warned without the error').toBe('warned with its error');
+      } finally {
+        warned.mockRestore();
+      }
+    });
+  });
+
+  it('logs the first failed purge of a deleted memory mirror at debug with its error, before the retry', async () => {
+    await forAll(
+      183,
+      6,
+      both(arr(pick([Layer.Buffer, Layer.Episodic, Layer.Semantic]), 1, 3), int(0, 9)),
+      async ([layers, n]) => {
+        const debugs = vi.spyOn(log, 'debug');
+        try {
+          const ids = layers.map((layer, i) => {
+            const entry = createMemory(`purged row ${n} ${i}`, { layer });
+            writeEntry(root, entry);
+            fs.rmSync(path.join(root, layer, `${entry.id}.md`), { force: true });
+            blockMarkdownMirror(entry.id, layer);
+            return entry.id;
+          });
+          for (const id of ids) deleteEntry(root, id);
+          const logged = ids.every((id) => {
+            const lines = fieldsOf(debugs.mock.calls, `mirror cleanup for ${id} failed once`);
+            return lines.length === 1 && lines.every(carriesError);
+          });
+          expect(logged ? 'first failure logged' : 'first failure unlogged').toBe('first failure logged');
+        } finally {
+          debugs.mockRestore();
+        }
+      },
+    );
+  });
+});
+
+describe('the active-task mirror on a read', () => {
+  const snapshot = { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' };
+  const mirror = (): string => path.join(root, 'buffer', 'active-task.md');
+
+  it('a mirror that cannot be written leaves the read whole and is warned about', () => {
+    saveActiveTaskSnapshot(root, 'default', snapshot);
+    fs.rmSync(mirror());
+    fs.mkdirSync(mirror());
+    expect(loadActiveTaskSnapshot(root, 'default')?.task).toBe('ship');
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+  });
+
+  it('the warning for a mirror that a read could not refresh names the read, not a database write', () => {
+    saveActiveTaskSnapshot(root, 'default', snapshot);
+    fs.rmSync(mirror());
+    fs.mkdirSync(mirror());
+    loadActiveTaskSnapshot(root, 'default');
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the read succeeded'));
+    expect(process.stderr.write).not.toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
+  });
+
+  it('a mirror that cannot be removed leaves the read of no active task whole and is warned about', () => {
+    fs.mkdirSync(mirror(), { recursive: true });
+    expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+  });
+});
+
+describe('clearing the active task', () => {
+  it('reports a clear that committed as done when its mirror cannot be removed, and warns', async () => {
+    const mirror = path.join(root, 'buffer', 'active-task.md');
+    saveActiveTaskSnapshot(root, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
+    fs.rmSync(mirror);
+    fs.mkdirSync(mirror);
+
+    await expect(clearActiveTaskSnapshot(root, 'default')).resolves.toBe(true);
+
+    expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
+  });
+});
+
+describe('a session mirror another thread removed after the check', () => {
+  it.each([
+    ['the active-task mirror', () => removeActiveTaskMirror(root, 'default')],
+    ['the recent-session mirror', () => writeRecentSessionMirror(root, 'default', [])],
+  ])('removing %s is not an error', (_name, remove) => {
+    const exists = vi.spyOn(nodeFs, 'existsSync').mockReturnValue(true);
+    syncBuiltinESMExports();
+    try {
+      expect(remove).not.toThrow();
+    } finally {
+      exists.mockRestore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
 describe('mirror files are replaced whole', () => {
   it('writeMarkdownMirror leaves the new content and no temp file beside it', () => {
     const entry = createMemory('first wording of the mirror');
@@ -56,10 +188,76 @@ describe('mirror files are replaced whole', () => {
     expect(fs.readFileSync(path.join(dir, `${entry.id}.md`), 'utf8')).toContain('second wording of the mirror');
   });
 
+  it('leaves the mirror whole, old or new, when a write of it dies part way through', async () => {
+    const real = nodeFs.writeFileSync;
+    const texts = ['first wording of the mirror', 'a second, longer wording of the mirror file', 'third'];
+    const writes = arr(both(pick(texts), oneOf([just(null), int(0, 9)])), 1, 4);
+    let n = 0;
+    await forAll(0x5403, 12, writes, async (steps) => {
+      const file = path.join(root, 'episodic', `mirror-${n++}.md`);
+      const onDisk = (): string | null => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+      let whole: string | null = null;
+      for (const [text, diesAt] of steps) {
+        if (diesAt === null) {
+          writeMirror(file, text);
+          whole = text;
+          continue;
+        }
+        const dies = vi.spyOn(nodeFs, 'writeFileSync').mockImplementationOnce((target) => {
+          real(target, text.slice(0, Math.floor((text.length * diesAt) / 10)));
+          throw new Error('the process died mid-write');
+        });
+        syncBuiltinESMExports();
+        try {
+          expect(() => writeMirror(file, text)).toThrow('the process died mid-write');
+        } finally {
+          dies.mockRestore();
+          syncBuiltinESMExports();
+        }
+        expect(onDisk()).toBe(whole);
+      }
+    });
+  });
+
   it('a write that cannot rename onto its target throws and leaves no temp file', () => {
     const entry = createMemory('blocked mirror');
     blockMarkdownMirror(entry.id, entry.layer);
     expect(() => writeMarkdownMirror(root, entry)).toThrow();
     expect(fs.readdirSync(layerDir(root, entry.layer)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+});
+
+describe('a saved change whose mirror cannot be written', () => {
+  it('is reported as done and kept, whichever writer saved it and whichever layer blocks its mirror', async () => {
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic];
+    const cases = [
+      ['writeEntry', 'own layer'],
+      ['writeEntry', 'other layer'],
+      ['batchWriteAndDelete', 'other layer'],
+    ] as const;
+    await forAll(0x9999, 2, both(pick(layers), int(0, 9)), async ([layer, n]) => {
+      const seen: Record<string, string[]> = {};
+      for (const [writer, where] of cases) {
+        const entry = createMemory(`saved change ${n} by ${writer} in ${where}`, { layer });
+        blockMarkdownMirror(entry.id, where === 'own layer' ? layer : layers[(layers.indexOf(layer) + 1) % 3]!);
+        const write =
+          writer === 'writeEntry'
+            ? () => writeEntry(root, entry)
+            : () => batchWriteAndDeleteInFolder(root, [entry], []);
+        const reported = await Promise.resolve()
+          .then(write)
+          .then(() => 'done', String);
+        const stored = readEntry(root, entry.id)?.content === entry.content ? 'stored' : 'missing';
+        const removed = await Promise.resolve()
+          .then(() => deleteEntry(root, entry.id))
+          .then((gone) => (gone ? 'deleted' : 'kept'), String);
+        seen[`${writer} ${where}`] = [reported, stored, removed];
+      }
+      expect(seen).toEqual({
+        'writeEntry own layer': ['done', 'stored', 'deleted'],
+        'writeEntry other layer': ['done', 'stored', 'deleted'],
+        'batchWriteAndDelete other layer': ['done', 'stored', 'deleted'],
+      });
+    });
   });
 });

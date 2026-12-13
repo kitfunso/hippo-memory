@@ -2,9 +2,9 @@
 
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { toWire } from '../../base/memory/memory-wire.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
@@ -22,12 +22,13 @@ import {
 import { CONTENT_PREVIEW_CHARS, DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
 
   const ctx = cliApiContext(hippoRoot, tenantId);
-  if (!sharedStoreOf(ctx) && !isInitialized(hippoHomeDir())) {
+  if (!sharedStoreOf(ctx) && !isInitialized(cliGlobalRoot())) {
     console.log('No global store found. Run `hippo init --global` first.');
     return;
   }
@@ -77,7 +78,7 @@ export async function handleShare({
     requireInit(hippoRoot);
     const force = boolFlag(flags, 'force');
     const ctx = cliApiContext(hippoRoot, tenantId);
-    const result = await api.shareToGlobal(ctx, shareId, { force });
+    const result = await api.shareToGlobal(ctx, parseMemoryIdInput(shareId), { force });
     if (result.kind === 'shared') {
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);

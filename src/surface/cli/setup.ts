@@ -6,10 +6,8 @@ import { detectInstalledTools } from '../hooks-install/detect.js';
 import { ensureCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin, resolveOpencodePluginPath } from '../hooks-install/opencode.js';
 import { copilotPaths, installCopilot, isCopilotCliPresent } from '../hooks-install/copilot.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { importUserMemories } from '../../api/agent-memories.js';
-import { currentMachine } from '../../infra/machine.js';
-import { cliSyncOptions } from './api-context.js';
+import { cliSyncOptions, cliMachine } from './api-context.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import {
@@ -20,6 +18,7 @@ import {
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
 import { homeTarget } from './home-targets.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 function setupDetectedTools(
   tools: ReturnType<typeof detectInstalledTools>,
@@ -76,7 +75,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   const dryRun = boolFlag(flags, 'dry-run');
   const forceAll = boolFlag(flags, 'all');
   const tools = detectInstalledTools();
-  const globalRoot = hippoHomeDir();
+  const globalRoot = cliGlobalRoot();
 
   console.log('Hippo setup -- configuring SessionEnd + SessionStart hooks');
   console.log('');
@@ -96,7 +95,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
     console.log('');
     const imported = await importUserMemories(
       globalRoot,
-      cliSyncOptions(tenantId, currentMachine(), { dryRun }),
+      cliSyncOptions(tenantId, cliMachine(), { dryRun }),
     );
     printAgentImport(imported, dryRun ? '[dry-run] ' : '');
   }

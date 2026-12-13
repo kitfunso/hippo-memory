@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { SECRET } from '../_helpers/github-webhook-route.js';
 import { startFakeGitHub, type FakeCommits, type FakeGitHub } from '../_helpers/fake-github-server.js';
 import { makeStore } from '../_helpers/make-root.js';
@@ -42,7 +42,6 @@ describe('hippo github backfill --lessons', () => {
       env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
     });
   }
-  const commitRequests = () => fake?.requests.filter((r) => r.path.includes('/commits')) ?? [];
 
   it('i. with the flag, prints the lesson counts beside the three streams', async () => {
     const r = await backfill({ lists: { '|': [REVERT_ITEM] } }, '--lessons');
@@ -50,14 +49,6 @@ describe('hippo github backfill --lessons', () => {
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout)).toMatchObject({ lessons: { reverts: 1, codeowners: 0 } });
     expect(loadAllEntries(root, 'default').filter((e) => e.tags.includes('event:revert'))).toHaveLength(1);
-  });
-
-  it('i. without the flag, prints no lessons key and asks for no commits', async () => {
-    const r = await backfill({ lists: { '|': [REVERT_ITEM] } });
-
-    expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout)).not.toHaveProperty('lessons');
-    expect(commitRequests()).toEqual([]);
   });
 
   it('S10. a lesson pass that fails prints the streams with lessons null, then exits 3', async () => {

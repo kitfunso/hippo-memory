@@ -1,0 +1,13 @@
+diff --git a/src/db/held-writes.ts b/src/db/held-writes.ts
+index 4ca54b4d2..38248ebda 100644
+--- a/src/db/held-writes.ts
++++ b/src/db/held-writes.ts
+@@ -21,7 +21,7 @@ export function writeBestEffort(
+   try {
+     write();
+   } catch (err) {
+-    log.warn(`${what} not refreshed (${errorMessage(err)}); ${outcome}`, errorFields(err));
++    log.warn(`${what} not refreshed (${errorMessage(err)}); ${outcome}`);
+   }
+ }
+ 

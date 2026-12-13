@@ -1,0 +1,22 @@
+diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
+index 17d788efd..31470cc06 100644
+--- a/src/store/sqlite/entries/entry-writes.ts
++++ b/src/store/sqlite/entries/entry-writes.ts
+@@ -57,7 +57,7 @@ import type {
+ import type { PinWrite } from '../../../base/ports/store/entry-writes.js';
+ import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
+ import { deleteEntryCore } from './delete-and-batch.js';
+-import { updateStatsUnlessBusy } from './index-and-stats.js';
++import { updateStats, updateStatsUnlessBusy } from './index-and-stats.js';
+ import { openStore } from '../runtime/handles.js';
+ import { bound } from '../runtime/bound.js';
+ import { readMemoryReach } from '../runtime/tenant-lookup.js';
+@@ -521,7 +521,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
+           });
+           const purge = { id: removal.id, isRaw: false, logPrefix: 'deleteEntry' };
+           purgeMirrorBestEffort(files.hippoRoot, purge);
+-          updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${removal.id}`);
++          updateStats(db, files, { forgotten: 1 });
+         },
+       },
+       openStore,

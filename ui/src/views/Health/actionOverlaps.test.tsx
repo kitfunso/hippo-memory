@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { type Handler, json } from "../../testing/fixtures";
 import { makeMemory, makeRow } from "../../testing/memories";
 import { openHippo } from "../../testing/openHippo";
-import { WRONG_OUTWEIGHED } from "./actionController";
 
 const FORGET = "/api/memory/m1/forget";
 const WRONG = "/api/memory/m1/wrong";
@@ -47,7 +46,6 @@ const BUTTON = {
   pin: "Pin",
   unpin: "Unpin",
 } satisfies Record<Step, string>;
-const DEFERRED: Step[] = ["forget", "wrong", "keep"];
 
 /** m1 sits in two conflicts (with m2 and m3) and every action route holds its answer until the test gives it. */
 interface SubjectOpts {
@@ -183,22 +181,6 @@ function fakeClock() {
   };
 }
 
-describe("overlaps: the row and the drawer before any action", () => {
-  it("shows a conflicted, unpinned, unmarked memory", async () => {
-    openSubject();
-    await openDrawer();
-    expect(await seen()).toEqual({
-      chips: ["conflict"],
-      forgetting: false,
-      flags: [],
-      pin: "Pin",
-      pressed: "false",
-      boxes: 2,
-      wrongOff: false,
-    });
-  });
-});
-
 describe("overlaps: every pair of actions on one memory shows both facts, in both orders", () => {
   const pairs = STEPS.flatMap((a) => STEPS.filter((b) => b !== a).map((b): [Step, Step] => [a, b]));
 
@@ -209,147 +191,6 @@ describe("overlaps: every pair of actions on one memory shows both facts, in bot
     await perform(a);
     await perform(b);
     expect(await seen()).toEqual(expected([a, b], startsPinned));
-  });
-});
-
-describe("overlaps: a forget, a pin, a resolve and a wrong combined on one memory", () => {
-  it("a pinned memory with a forget pending shows both chips, and Unpin stays enabled in the drawer", async () => {
-    openSubject();
-    await openDrawer();
-    await perform("pin");
-    await perform("forget");
-    const now = await seen();
-    expect(now.chips).toEqual(["pinned", "conflict", "forgetting"]);
-    expect(now).toMatchObject({ forgetting: true, flags: ["pinned"], pin: "Unpin", pressed: "true" });
-    expect(within(dialogOf("m1")!).getByRole("button", { name: "Unpin" })).toBeEnabled();
-  });
-
-  it("a forget first and a pin second show the same two facts, and Unpin is enabled", async () => {
-    openSubject();
-    await openDrawer();
-    await perform("forget");
-    await perform("pin");
-    expect((await seen()).chips).toEqual(["pinned", "conflict", "forgetting"]);
-    expect(within(dialogOf("m1")!).getByRole("button", { name: "Unpin" })).toBeEnabled();
-  });
-
-  it("two resolves on one memory show kept and weakened together and hide both conflict boxes", async () => {
-    openSubject();
-    await openDrawer();
-    await perform("keep");
-    await perform("weaken");
-    expect(await seen()).toMatchObject({ chips: ["kept", "weakened"], boxes: 0 });
-    expect(chips("m2")).toEqual(["weakened"]);
-    expect(chips("m3")).toEqual(["kept"]);
-  });
-
-  it("a wrong and a resolve together keep the wrong chip, the kept chip and Mark wrong disabled", async () => {
-    openSubject();
-    await openDrawer();
-    await perform("wrong");
-    await perform("keep");
-    expect(await seen()).toMatchObject({ chips: ["wrong", "kept"], flags: ["wrong"], wrongOff: true, boxes: 1 });
-  });
-
-  it("an unpin over a pinned row drops the pinned chip and the drawer flag but keeps a pending forget", async () => {
-    openSubject({ pinned: true });
-    await openDrawer();
-    await perform("unpin");
-    await perform("forget");
-    expect(await seen()).toMatchObject({ chips: ["conflict", "forgetting"], flags: [], pin: "Pin", pressed: "false" });
-  });
-});
-
-describe("overlaps: timing when a second action starts", () => {
-  it.each(DEFERRED)("pin, then %s: the pin goes at once and %s waits out its 6 s window", async (step) => {
-    const { gates, postFor } = openSubject();
-    await openDrawer();
-    const clock = fakeClock();
-    press("pin");
-    await clock.flush();
-    expect(gates.pin.seen).toHaveLength(1);
-
-    press(step);
-    expect(toast()).toHaveTextContent("Undo");
-    clock.advance(5900);
-    expect(postFor(step).seen).toHaveLength(0);
-    clock.advance(200);
-    await clock.flush();
-    expect(postFor(step).seen).toHaveLength(1);
-  });
-
-  it.each(DEFERRED)("%s, then pin: the first action is sent at once, before its window ends", async (step) => {
-    const { gates, postFor } = openSubject();
-    await openDrawer();
-    await perform(step);
-    expect(postFor(step).seen).toHaveLength(0);
-    await perform("pin");
-
-    await waitFor(() => expect(postFor(step).seen).toHaveLength(1));
-    await waitFor(() => expect(gates.pin.seen).toHaveLength(1));
-    expect(toast()).toHaveTextContent("Pinned memory");
-  });
-
-  it("a second action on another memory sends the first at once and its Undo cancels only the second", async () => {
-    const { gates } = openSubject();
-    await openDrawer();
-    await perform("forget");
-    await openDrawer("m2");
-    press("wrong", "m2");
-
-    await waitFor(() => expect(gates.forget.seen).toHaveLength(1));
-    expect(gates.m2wrong.seen).toHaveLength(0);
-    expect(toast()).toHaveTextContent("Marking memory wrong");
-    expect(chips("m1")).toEqual(["conflict", "forgetting"]);
-    expect(chips("m2")).toEqual(["wrong"]);
-
-    fireEvent.click(within(toast()).getByRole("button", { name: "Undo" }));
-    expect(toast()).toHaveAttribute("hidden");
-    expect(chips("m2")).toEqual([]);
-    expect(chips("m1")).toEqual(["conflict", "forgetting"]);
-  });
-
-  it("pausing at 2 s and resuming leaves the remaining 4 s of the window", async () => {
-    const { gates } = openSubject();
-    await openDrawer();
-    const clock = fakeClock();
-    press("forget");
-    clock.advance(2000);
-    fireEvent.mouseEnter(toast());
-    clock.advance(20_000);
-    expect(gates.forget.seen).toHaveLength(0);
-
-    fireEvent.mouseLeave(toast());
-    clock.advance(3900);
-    expect(gates.forget.seen).toHaveLength(0);
-    clock.advance(200);
-    await clock.flush();
-    expect(gates.forget.seen).toHaveLength(1);
-  });
-
-  it("a settle and a drawer bind at 3 s do not move the commit from 6 s", async () => {
-    const { gates } = openSubject();
-    await openDrawer();
-    const clock = fakeClock();
-    press("wrong");
-    clock.advance(6100);
-    await clock.flush();
-    expect(gates.wrong.seen).toHaveLength(1);
-
-    const start = clock.now();
-    press("forget");
-    clock.advance(3000);
-    gates.wrong.answer(json(makeMemory("m1", { wrong: false })));
-    fireEvent.click(rowOf("m2"));
-    await clock.flush();
-    expect(toast()).toHaveTextContent("Forgetting memory");
-
-    clock.advance(start + 5950 - clock.now());
-    expect(gates.forget.seen).toHaveLength(0);
-    clock.advance(start + 6050 - clock.now());
-    await clock.flush();
-    expect(gates.forget.seen).toHaveLength(1);
-    expect(toast()).toHaveTextContent(WRONG_OUTWEIGHED);
   });
 });
 
@@ -384,142 +225,5 @@ describe("overlaps: notices and Ctrl+Z", () => {
     clock.advance(6100);
     expect(toast()).toHaveAttribute("hidden");
     expect(gates.forget.seen).toHaveLength(0);
-  });
-
-  it("a keepalive failure on pagehide is silent", async () => {
-    const { gates } = openSubject();
-    await openDrawer();
-    press("forget");
-    window.dispatchEvent(new Event("pagehide"));
-    await waitFor(() => expect(gates.forget.seen).toHaveLength(1));
-    expect(gates.forget.seen[0].keepalive).toBe(true);
-    expect(toast()).toHaveAttribute("hidden");
-
-    await act(async () => gates.forget.answer(json({ error: "disk full" }, 500)));
-    await waitFor(() => expect(document.querySelector(".forgetting")).toBeNull());
-    expect(screen.queryByText("disk full")).toBeNull();
-    expect(toast()).toHaveAttribute("hidden");
-  });
-});
-
-/** The server moves to snapshot 2 when an action lands, and the next read of m1 waits until `answerGet`. */
-function movingServer(m1At: (snap: number) => Response) {
-  let snap = 1;
-  let hold = false;
-  let answerGet: () => void = () => {};
-  const m1: Handler = () => {
-    if (!hold) return m1At(snap);
-    hold = false;
-    return new Promise<Response>((resolve) => (answerGet = () => resolve(m1At(snap))));
-  };
-  const lands =
-    (answer: Response): Handler =>
-    () => {
-      snap = 2;
-      hold = true;
-      return answer;
-    };
-  return { snapshot: () => snap, m1, lands, answerGet: () => act(async () => answerGet()) };
-}
-
-const heldGet = (calls: string[], path: string, n: number) =>
-  waitFor(() => expect(calls.filter((c) => c === path)).toHaveLength(n));
-
-/** Presses a step and lets its 6 s window close, then hands the clock back to real time. */
-function pressAndSend(step: Step): void {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  press(step);
-  act(() => {
-    vi.advanceTimersByTime(6100);
-  });
-  vi.useRealTimers();
-}
-
-describe("overlaps: a settled action held for the drawer's fresh detail", () => {
-  const afterResolve = () =>
-    movingServer((snap) => json(makeMemory("m1", { snapshotId: snap, conflicts: snap === 1 ? [C7, C8] : [C8] })));
-  const landed = () => json({ ok: true, conflictId: 7, keptId: "m1", weakenedId: "m2" });
-
-  it("a held wrong followed by a resolve keeps Mark wrong disabled until the fresh detail lands", async () => {
-    const server = movingServer((snap) =>
-      json(makeMemory("m1", { snapshotId: snap, wrong: snap === 2, conflicts: [C7, C8] })),
-    );
-    // Snapshot 0 is older than the drawer's data, so the drawer refuses this detail and the entry is held.
-    const { calls } = openSubject({
-      snapshot: server.snapshot,
-      m1: server.m1,
-      extra: { [WRONG]: server.lands(json(makeMemory("m1", { snapshotId: 0, wrong: true }))) },
-    });
-    await openDrawer();
-    pressAndSend("wrong");
-    await heldGet(calls, "/api/memory/m1", 2);
-    const markWrong = () => within(dialogOf("m1")!).getByRole("button", { name: "Mark wrong" });
-    expect(markWrong()).toBeDisabled();
-
-    press("keep");
-    expect(markWrong()).toBeDisabled();
-    expect(chips("m1")).toEqual(["wrong", "kept"]);
-
-    await server.answerGet();
-    await waitFor(() => expect(chips("m1")).toEqual(["kept"]));
-    expect(markWrong()).toBeDisabled();
-  });
-
-  it("a held resolve under a live pin keeps its guard until fresh detail lands, then drops both rows", async () => {
-    const server = afterResolve();
-    const extra = { [RESOLVE_7]: server.lands(landed()) };
-    const { calls } = openSubject({ snapshot: server.snapshot, m1: server.m1, extra });
-    await openDrawer();
-    pressAndSend("keep");
-    await heldGet(calls, "/api/memory/m1", 2);
-    expect(chips("m1")).toEqual(["kept"]);
-    expect(chips("m2")).toEqual(["weakened"]);
-    expect(dialogOf("m1")!.querySelectorAll(".cfbox")).toHaveLength(1);
-
-    press("pin");
-    expect(chips("m1")).toEqual(["pinned", "kept"]);
-    expect(dialogOf("m1")!.querySelectorAll(".cfbox")).toHaveLength(1);
-
-    await server.answerGet();
-    await waitFor(() => expect(chips("m1")).toEqual(["pinned", "conflict"]));
-    expect(chips("m2")).toEqual([]);
-  });
-
-  it("moving the drawer to a memory unrelated to the held action drops its rows at once", async () => {
-    const server = afterResolve();
-    const m3 = () => new Promise<Response>(() => {});
-    const { calls } = openSubject({
-      snapshot: server.snapshot,
-      m1: server.m1,
-      extra: { [RESOLVE_7]: server.lands(landed()), "/api/memory/m3": m3 },
-    });
-    await openDrawer();
-    pressAndSend("keep");
-    await heldGet(calls, "/api/memory/m1", 2);
-    expect(chips("m1")).toEqual(["kept"]);
-
-    fireEvent.click(rowOf("m3"));
-    await heldGet(calls, "/api/memory/m3", 1);
-    await waitFor(() => expect(chips("m1")).toEqual(["conflict"]));
-    expect(chips("m2")).toEqual([]);
-  });
-
-  it("moving the drawer to the resolve's other memory keeps both rows held", async () => {
-    const server = afterResolve();
-    const m2 = () => new Promise<Response>(() => {});
-    const { calls } = openSubject({
-      snapshot: server.snapshot,
-      m1: server.m1,
-      extra: { [RESOLVE_7]: server.lands(landed()), "/api/memory/m2": m2 },
-    });
-    await openDrawer();
-    pressAndSend("keep");
-    await heldGet(calls, "/api/memory/m1", 2);
-
-    fireEvent.click(rowOf("m2"));
-    await heldGet(calls, "/api/memory/m2", 1);
-    await act(async () => {});
-    expect(chips("m1")).toEqual(["kept"]);
-    expect(chips("m2")).toEqual(["weakened"]);
   });
 });

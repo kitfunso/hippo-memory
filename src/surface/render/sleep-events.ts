@@ -1,6 +1,7 @@
 // The lines `hippo sleep` and POST /v1/sleep show for what a sleep did; one place, so both read
 // alike.
 import type { SleepEvent } from '../../api/sleep/events.js';
+import { assertNever } from '../../base/util/assert-never.js';
 import { plural } from '../../base/util/format.js';
 
 const STRENGTH_DECIMALS = 4;
@@ -192,8 +193,17 @@ export function sleepEventLine(event: SleepEvent, dryRun: boolean): string {
     case 'halfLifeRescaled':
     case 'halfLifeTyped':
       return passLine(event, dryRun);
-    default:
+    case 'tracePromoted':
+    case 'tracesPromoted':
+    case 'sessionSkippedMixedScope':
+    case 'replayed':
+    case 'graphSnapshotFailed':
+    case 'graphDrainFailed':
+    case 'graphStaleOpsSkipped':
+    case 'graphExtractFailed':
       return traceOrGraphLine(event);
+    default:
+      return assertNever(event);
   }
 }
 

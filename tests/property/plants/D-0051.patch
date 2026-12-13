@@ -1,0 +1,18 @@
+diff --git a/src/db/migrate.ts b/src/db/migrate.ts
+index 7e72078f4..2eb60e3b9 100644
+--- a/src/db/migrate.ts
++++ b/src/db/migrate.ts
+@@ -297,13 +297,6 @@ function ensureOptionalFts(db: DatabaseSyncLike): void {
+     repairFtsDrift(db);
+   } catch (err) {
+     // A busy or locked open says nothing about fts5, so only a missing module may flip the flag.
+-    if (!isFtsMissing(errorMessage(err))) {
+-      log.warn(
+-        `full-text index not set up this open (${errorMessage(err)}); the next open retries`,
+-        errorFields(err),
+-      );
+-      return;
+-    }
+     log.warn(
+       `full-text index unavailable (${errorMessage(err)}); search falls back to slower LIKE matching`,
+       errorFields(err),

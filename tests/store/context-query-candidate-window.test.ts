@@ -1,6 +1,6 @@
 // P7 gate: contextGet with a query ranks recall's FTS candidate window from each store, never the whole store.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
@@ -8,13 +8,14 @@ import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../src/base/rank/search-types
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
-import { contextGet, adminActor } from '../../src/api/index.js';
+import { contextGet, adminActor, forget } from '../../src/api/index.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../src/api/context/context.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { recordStatementsAsync, countMatching } from '../_helpers/count-statements.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 // Each store holds several windows of matches (DEFAULT_SEARCH_CANDIDATE_LIMIT is 200), enough for a cap to show.
 const ROWS = 2_000;
@@ -51,6 +52,7 @@ function expectBudgetFilled(count: number): void {
 /** Counts every row the loader hands to admission, which is every row the search can rank. */
 function admitCounter() {
   const seen = new Set<string>();
+  const stores: string[] = [];
   let calls = 0;
   const noop = (): void => undefined;
   const obs: DeliveryObserver = {
@@ -69,10 +71,11 @@ function admitCounter() {
     watchAdmit: (admit) => (e: MemoryEntry) => {
       calls++;
       seen.add(e.id);
+      stores.push(e.content.split(' ')[0] ?? '');
       return admit(e);
     },
   };
-  return { obs, seen, calls: () => calls };
+  return { obs, seen, stores, calls: () => calls };
 }
 
 let local = '';
@@ -94,8 +97,6 @@ afterAll(() => {
   rmSync(global, { recursive: true, force: true });
 });
 
-afterEach(() => vi.unstubAllEnvs());
-
 describe('contextGet with a query reads the FTS candidate window', () => {
   it('ranks at most the window from a local store of many windows', async () => {
     vi.stubEnv('HIPPO_HOME', join(local, 'no-global'));
@@ -116,6 +117,26 @@ describe('contextGet with a query reads the FTS candidate window', () => {
     expectBudgetFilled(result.entries.length);
     expect(counter.calls()).toBe(2 * DEFAULT_SEARCH_CANDIDATE_LIMIT);
     for (const r of result.entries) expect(counter.seen.has(r.entry.id)).toBe(true);
+  });
+
+  it('books the local window before the global one when the global store answers first', async () => {
+    vi.stubEnv('HIPPO_HOME', global);
+    const counter = admitCounter();
+    const ctx = ctxNow();
+    const slowLocal = {
+      ...ctx.store,
+      searchRecallEntries: async (...args: Parameters<typeof ctx.store.searchRecallEntries>) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return ctx.store.searchRecallEntries(...args);
+      },
+    };
+    await contextGet({ ...ctx, store: slowLocal }, { q: QUERY, currentProject: '', deliveryObserver: counter.obs });
+
+    const firstGlobal = counter.stores.indexOf('global');
+    expect([firstGlobal, counter.stores.lastIndexOf('local')]).toEqual([
+      DEFAULT_SEARCH_CANDIDATE_LIMIT,
+      DEFAULT_SEARCH_CANDIDATE_LIMIT - 1,
+    ]);
   });
 
   it("keeps other projects out of the window, so they cannot crowd out this project's rows", async () => {
@@ -151,11 +172,12 @@ describe('contextGet with a query labels each result local or global', () => {
 
   it('labels a global hit local when sync left a copy outside the local window, and global when it did not', async () => {
     const small = makeRoot('ctx-window-small-global');
+    // Long rows rank under the short local matches, so the local window leaves the copy out.
+    const padded = (label: string): MemoryEntry =>
+      createMemory(`${label} about the deploy step ${'filler '.repeat(60)}`);
+    const synced = padded('synced quokka note');
+    let copied = false;
     try {
-      // Long rows rank under the short local matches, so the local window leaves the copy out.
-      const padded = (label: string): MemoryEntry =>
-        createMemory(`${label} about the deploy step ${'filler '.repeat(60)}`);
-      const synced = padded('synced quokka note');
       const globalOnly = padded('unsynced wombat note');
       fill(small, 0, 'none', () => '');
       const db = openHippoDb(small);
@@ -168,6 +190,7 @@ describe('contextGet with a query labels each result local or global', () => {
       const localDb = openHippoDb(local);
       try {
         writeEntryDbOnly(localDb, synced);
+        copied = true;
       } finally {
         closeHippoDb(localDb);
       }
@@ -184,7 +207,35 @@ describe('contextGet with a query labels each result local or global', () => {
       expect(labels.get(synced.id)).toBe(false);
       expect(labels.get(globalOnly.id)).toBe(true);
     } finally {
-      removeDir(small);
+      try {
+        if (copied) await forget(ctxNow(), synced.id);
+      } finally {
+        removeDir(small);
+      }
     }
+  });
+});
+
+describe('the Memory state line of a contextGet with a query', () => {
+  it('counts every row the read may show, however few rows the query matched or the budget chose', async () => {
+    vi.stubEnv('HIPPO_HOME', global);
+    const seeded = { '': ROWS + GLOBAL_ROWS, proj: OWN_ROWS + GLOBAL_ROWS };
+    const gen = both(pick(['', 'proj'] as const), int(ROWS - OWN_ROWS, ROWS - 1));
+    await forAll(0x7272, 2, gen, async ([currentProject, own]) => {
+      const queries = [QUERY, String(own)];
+      const totals = [];
+      const seen = [];
+      for (const q of queries) {
+        const result = await contextGet(ctxNow(), { q, currentProject });
+        const total = result.ambientState?.totalMemories ?? 0;
+        totals.push(total);
+        const counts = total === seeded[currentProject] ? 'every seeded row' : `${total} rows`;
+        seen.push({ q, shown: result.entries.length > 0, counts });
+      }
+      expect({ seen, sameTotal: new Set(totals).size === 1 }).toEqual({
+        seen: queries.map((q) => ({ q, shown: true, counts: 'every seeded row' })),
+        sameTotal: true,
+      });
+    });
   });
 });

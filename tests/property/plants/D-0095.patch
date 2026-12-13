@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/delete-and-batch.ts b/src/store/sqlite/entries/delete-and-batch.ts
+index d93748663..b112f5fbb 100644
+--- a/src/store/sqlite/entries/delete-and-batch.ts
++++ b/src/store/sqlite/entries/delete-and-batch.ts
+@@ -218,7 +218,7 @@ interface MergeOwnChangesOptions {
+ }
+ 
+ function mergeOwnChanges({ base, ours, live }: MergeOwnChangesOptions): MemoryEntry {
+-  const row: MemoryEntry = { ...live };
++  const row: MemoryEntry = { ...ours, pinned: live.pinned, kind: live.kind, supersededBy: live.supersededBy };
+   const loaded = new Map(Object.entries(base));
+   for (const [key, value] of Object.entries(ours)) {
+     if (JSON.stringify(value) !== JSON.stringify(loaded.get(key))) {

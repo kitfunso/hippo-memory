@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/folder-files/mirrors.ts b/src/store/sqlite/folder-files/mirrors.ts
+index 2e722542b..3c8bd7e1c 100644
+--- a/src/store/sqlite/folder-files/mirrors.ts
++++ b/src/store/sqlite/folder-files/mirrors.ts
+@@ -39,7 +39,7 @@ const SCORE_DECIMALS = 3;
+ // Mirrors are derived and rebuildable from the store, so they skip the fsyncs (the cost on Windows)
+ // and keep the temp-and-rename atomicity.
+ export function writeMirror(file: string, text: string): void {
+-  writeFileAtomic(file, text, { durable: false });
++  fs.writeFileSync(file, text, 'utf8');
+ }
+ 
+ export function layerDir(root: string, layer: Layer): string {

@@ -1,0 +1,12 @@
+diff --git a/src/db/migrate.ts b/src/db/migrate.ts
+index 7e72078f4..d5e5a2ce6 100644
+--- a/src/db/migrate.ts
++++ b/src/db/migrate.ts
+@@ -183,6 +183,7 @@ export function runMigrations(
+ ): OpenFacts | null {
+   const facts = currentStoreFacts(db);
+   if (!facts) migrateAndHeal(db, at, busyWaitMs);
++  setMeta(db, META_KEY.schemaVersion, String(CURRENT_SCHEMA_VERSION));
+   if (at?.hippoRoot) importLegacyVectors(db, at.hippoRoot);
+   return facts;
+ }

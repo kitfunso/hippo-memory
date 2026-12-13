@@ -12,7 +12,7 @@ import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { ignoringCodes, PATH_UNREADABLE } from '../base/util/expected-errors.js';
 import { namesProjectsByRemote } from './config-file.js';
 import { originRemoteId, projectFileId, readGitFilePointer } from './project-remote.js';
-import { realpathOrResolve } from './real-path.js';
+import { realpathOfNearest, realpathOrResolve } from './real-path.js';
 import { hippoHomeDir } from './agent-homes.js';
 import { HIPPO_DIR } from '../base/util/agent-homes.js';
 
@@ -143,7 +143,12 @@ interface MarkerWalk {
 
 /** Climb from start toward the root; home (never a project) and every stop dir end the walk
  * unchecked. */
-function walkProjectMarkers(start: string, home: string, stopDirs: readonly string[]): MarkerWalk {
+function walkProjectMarkers(
+  start: string,
+  home: string,
+  stopDirs: readonly string[],
+  wantGit = true,
+): MarkerWalk {
   let hippoRoot: string | null = null;
   let gitRoot: string | null = null;
   let reachedHome = false;
@@ -157,8 +162,9 @@ function walkProjectMarkers(start: string, home: string, stopDirs: readonly stri
     if (stopDirs.some((stop) => samePath(dir, stop))) break;
     if (hippoRoot === null && isDirectoryAt(path.join(dir, HIPPO_DIR))) {
       hippoRoot = dir;
+      if (!wantGit) break;
     }
-    if (gitRoot === null && fs.existsSync(path.join(dir, '.git'))) {
+    if (wantGit && gitRoot === null && fs.existsSync(path.join(dir, '.git'))) {
       gitRoot = dir;
     }
     const parent = path.dirname(dir);
@@ -178,7 +184,7 @@ export function findHippoStoreDir(
   const stops = [realpathOrResolve(os.tmpdir())];
   if (opts?.stopDir) stops.push(realpathOrResolve(opts.stopDir));
   const start = realpathOrResolve(cwd ?? process.cwd());
-  const { hippoRoot } = walkProjectMarkers(start, home, stops);
+  const { hippoRoot } = walkProjectMarkers(start, home, stops, false);
   return hippoRoot === null ? null : path.join(hippoRoot, HIPPO_DIR);
 }
 
@@ -202,7 +208,7 @@ export function isInitialized(hippoRoot: string): boolean {
  * stamped with the surrounding repo's name, which would hide the global corpus from every
  * project. */
 export function isGlobalStoreRoot(p: string): boolean {
-  return samePath(realpathOrResolve(path.resolve(p)), realpathOrResolve(hippoHomeDir()));
+  return samePath(realpathOfNearest(p), realpathOfNearest(hippoHomeDir()));
 }
 
 /** Parses a memory's origin from its provenance `source`: `shared:<project>:<ts>` and
@@ -228,11 +234,4 @@ export function originFromSource(
     return name === home ? '' : name;
   }
   return null;
-}
-
-/** The origin to stamp on a memory written from cwd: its project name, or '' (user-global)
- * outside a project. NULL, which ambient context denies, is a shared store's or a legacy row's,
- * never derived here. */
-export function deriveOriginProject(cwd?: string, opts?: ResolveProjectIdentityOptions): string {
-  return resolveProjectIdentity(cwd, opts).name;
 }

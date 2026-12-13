@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/capture/compaction-hooks.ts b/src/store/sqlite/capture/compaction-hooks.ts
+index 837f298e5..4f94f8263 100644
+--- a/src/store/sqlite/capture/compaction-hooks.ts
++++ b/src/store/sqlite/capture/compaction-hooks.ts
+@@ -170,7 +170,7 @@ function saveStalled(
+     if (Date.now() > opts.deadline) break;
+     try {
+       const record = toRecord(row);
+-      if (record === null) continue;
++      if (record === null) break;
+       saveItems(db, {
+         files,
+         ctx: itemContext(tenantId, record, record.items),

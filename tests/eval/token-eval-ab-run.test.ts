@@ -20,7 +20,6 @@ const dirs: string[] = [];
 const savedCwd = process.cwd();
 afterEach(() => {
   process.chdir(savedCwd);
-  vi.unstubAllEnvs();
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 

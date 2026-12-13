@@ -1,0 +1,13 @@
+diff --git a/src/surface/connectors/github/backfill.ts b/src/surface/connectors/github/backfill.ts
+index c8758c7e6..0d7577460 100644
+--- a/src/surface/connectors/github/backfill.ts
++++ b/src/surface/connectors/github/backfill.ts
+@@ -345,7 +345,7 @@ async function backfillStream(
+     ownsBareRefs: site.ownsBareRefs,
+     trustedUserIds: opts.trustedUserIds,
+   });
+-  if (res.drained && res.maxUpdatedAt) {
++  if (res.maxUpdatedAt) {
+     await ctx.store.connectorEvents.saveCursor(
+       hwmOf(ctx, opts, site, stream.name),
+       res.maxUpdatedAt,

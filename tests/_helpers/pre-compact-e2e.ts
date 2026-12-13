@@ -3,7 +3,6 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { expect } from 'vitest';
-import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { hippoRun } from './spawn-hippo.js';
 import { runCliAs } from './run-cli-as.js';
 import type { InProcessResult } from './run-in-process.js';
@@ -30,17 +29,6 @@ export function withScratchEnv() {
 
 export function transcriptJsonl(entries: unknown[]): string {
   return entries.map((e) => JSON.stringify(e)).join('\n') + '\n';
-}
-
-/** Backdates the active snapshot's updated_at directly in sqlite, to test compact-resume's age gate without waiting real minutes. */
-export function backdateActiveSnapshot(hippoRoot: string, tenantId: string, minutesAgo: number): void {
-  const db = openHippoDb(hippoRoot);
-  try {
-    const at = new Date(Date.now() - minutesAgo * 60_000).toISOString();
-    db.prepare(`UPDATE task_snapshots SET updated_at = ? WHERE tenant_id = ? AND status = 'active'`).run(at, tenantId);
-  } finally {
-    closeHippoDb(db);
-  }
 }
 
 export function runHippo(

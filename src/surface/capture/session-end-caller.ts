@@ -1,12 +1,32 @@
-// SessionEnd for a caller on another machine: the owner's handoff, then the owner's snapshot for
-// the session closed, both under its tenant and project.
 import { BadRequestError } from '../../base/errors/api-errors.js';
-import type { ContextWith, EntryContext } from '../../api/types.js';
+import {
+  sharedStoreOf,
+  type Context,
+  type ContextWith,
+  type EntryContext,
+} from '../../api/types.js';
 import type { HandoffEvidence } from '../../base/session/handoff.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { bindCaller, checkedWorkingState } from './caller-session.js';
 import { snapshotFields, type WorkingState } from '../../base/session/working-state.js';
 import { withEntryInfra } from '../entry-infra.js';
+import { withEntryReach } from '../entry-reach.js';
+import {
+  bookSessionEvidence,
+  type EvidenceBooking,
+  type EvidenceSession,
+  type SessionEvidence,
+} from '../../api/session-links.js';
+import { payloadRuntime } from '../../api/delivery/delivery-event.js';
+import type { JsonValue } from '../../base/util/json.js';
+import { FINGERPRINT_HEX_CHARS } from '../../base/util/token-text.js';
+import { errorClassFields, log } from '../../base/util/log.js';
+import {
+  githubArtifactRef,
+  isGitHubRepoFullName,
+  isPlainGitHubHost,
+  parseGitHubArtifactRef,
+} from '../connectors/github/ref.js';
 
 export type CallerEvidence = Pick<HandoffEvidence, 'gitRef' | 'dirtyTree' | 'testStatus'>;
 
@@ -18,12 +38,69 @@ export interface CallerSessionEndRequest {
   readonly workingState: WorkingState | null;
   /** The git state the caller saw when the session ended. */
   readonly evidence: CallerEvidence | null;
+  /** The github:// refs of the pull requests the session created; the first 100 good ones are
+   * booked when the owner's delivery ledger is on. */
+  readonly links?: readonly string[];
+  /** The `blockHash` of each UserPromptSubmit block the transcript showed, in transcript order;
+   * the first 1000 good ones confirm the ledger rows that sent those blocks. */
+  readonly seen?: readonly string[];
+  /** The session-end hook payload the caller received; the runtime it shows is stamped on the
+   * booked rows, as on a forwarded prompt's row. */
+  readonly payload?: Readonly<Record<string, JsonValue>>;
 }
 
 export interface CallerSessionEndResult {
   /** False when an earlier handoff already covers the session, as on a retry. */
   readonly handoffWritten: boolean;
   readonly snapshotsClosed: number;
+  /** Session-link rows booked; a link booked by an earlier call is not counted again. */
+  readonly linksBooked: number;
+  /** Delivery-confirm rows booked; a confirmation booked by an earlier call is not counted again. */
+  readonly confirmed: number;
+  /** Items of `links` and `seen` left out: not a pull request ref or a block hash, or past the
+   * cap. */
+  readonly dropped: number;
+}
+
+const LINKS_CAP = 100;
+const SEEN_CAP = 1000;
+const REF_MAX_CHARS = 512;
+const BLOCK_HASH = new RegExp(`^[0-9a-f]{${FINGERPRINT_HEX_CHARS}}$`);
+
+const isStringItem = <T>(item: T): item is T & string => typeof item === 'string';
+
+function isPullRef(item: string): boolean {
+  if (item.length > REF_MAX_CHARS) return false;
+  const ref = parseGitHubArtifactRef(item);
+  return (
+    ref !== null &&
+    ref.item.kind === 'pull' &&
+    (ref.host === undefined || isPlainGitHubHost(ref.host)) &&
+    Number.isSafeInteger(ref.item.number) &&
+    isGitHubRepoFullName(ref.repoFullName) &&
+    githubArtifactRef(ref.repoFullName, ref.item, ref.host) === item
+  );
+}
+
+const isBlockHash = (item: string): boolean => BLOCK_HASH.test(item);
+
+interface Kept {
+  readonly items: string[] | undefined;
+  readonly dropped: number;
+}
+
+function keptItems(
+  given: readonly string[] | undefined,
+  cap: number,
+  good: (item: string) => boolean,
+  unique: boolean,
+): Kept {
+  if (given === undefined || given === null) return { items: undefined, dropped: 0 };
+  if (!Array.isArray(given)) return { items: undefined, dropped: 1 };
+  const valid = given.filter((item) => isStringItem(item) && good(item));
+  const distinct = unique ? [...new Set(valid)] : valid;
+  const items = distinct.slice(0, cap);
+  return { items, dropped: given.length - valid.length + distinct.length - items.length };
 }
 
 const TEST_STATUSES: ReadonlySet<string> = new Set(['pass', 'fail', 'unknown']);
@@ -56,6 +133,11 @@ export async function sessionEndHandoffForCaller(
   const ctx = withEntryInfra(given);
   const state = checkedWorkingState(req.workingState);
   const evidence = checkedEvidence(req.evidence);
+  const links = keptItems(req.links, LINKS_CAP, isPullRef, true);
+  const seen = keptItems(req.seen, SEEN_CAP, isBlockHash, false);
+  const runtime = payloadRuntime(
+    req.payload === undefined ? undefined : JSON.stringify(req.payload),
+  );
   const key = await bindCaller(ctx, req.sessionId, req.project);
   const { sessions } = ctx.store;
   const sessionEnd = {
@@ -66,5 +148,33 @@ export async function sessionEndHandoffForCaller(
   const handoff = await sessions.save(ctx.tenantId, 'handoff', { sessionEnd }, key);
   const close = { status: 'session-ended', sessionId: req.sessionId };
   const snapshotsClosed = await sessions.clear(ctx.tenantId, 'snapshot', close, key);
-  return { handoffWritten: handoff !== null, snapshotsClosed };
+  const dropped = links.dropped + seen.dropped;
+  const result = { handoffWritten: handoff !== null, snapshotsClosed, dropped };
+  if (links.items === undefined && seen.items === undefined) {
+    return { ...result, linksBooked: 0, confirmed: 0 };
+  }
+  const booked = await bookEvidenceBestEffort(
+    ctx,
+    { sessionId: req.sessionId, runtime },
+    { links: links.items ?? [], seen: seen.items },
+    dropped,
+  );
+  return { ...result, linksBooked: booked.linksBooked, confirmed: booked.confirmed };
+}
+
+async function bookEvidenceBestEffort(
+  ctx: Context,
+  session: EvidenceSession,
+  evidence: SessionEvidence,
+  dropped: number,
+): Promise<Pick<EvidenceBooking, 'linksBooked' | 'confirmed'>> {
+  try {
+    const reached = await withEntryReach(ctx, sharedStoreOf(ctx) ? true : undefined);
+    const booked = await bookSessionEvidence(reached, session, evidence);
+    log.info(`caller session end: ${booked.line}, ${dropped} items dropped`);
+    return booked;
+  } catch (error) {
+    log.warn('caller session end: session evidence not booked', errorClassFields(error));
+    return { linksBooked: 0, confirmed: 0 };
+  }
 }

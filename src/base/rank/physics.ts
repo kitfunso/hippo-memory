@@ -14,6 +14,7 @@ import type { EmotionalValence, MemoryEntry } from '../memory/entry.js';
 import { DAY_MS } from '../util/time.js';
 import type { PhysicsConfig } from './physics-config.js';
 import { comparePhysicsResultsBy } from './compare.js';
+import { parseMemoryId, type MemoryId } from '../memory/memory-id.js';
 
 export interface PhysicsParticle {
   memoryId: string;
@@ -26,7 +27,7 @@ export interface PhysicsParticle {
 }
 
 export interface ScoredPhysicsResult {
-  memoryId: string;
+  memoryId: MemoryId;
   baseScore: number;
   clusterAmplification: number;
   finalScore: number;
@@ -378,7 +379,7 @@ export function physicsScore(
    * Cross-ingest-stable tie key per memoryId (typically the memory content, from a caller with
    * entries in scope); without it ties fall to memoryId, which is per-instance only and lets the
    * clusterTopK amplification set vary across fresh ingests. */
-  tieKeyOf?: (memoryId: string) => string,
+  tieKeyOf?: (memoryId: MemoryId) => string,
 ): ScoredPhysicsResult[] {
   if (particles.length === 0 || queryEmbedding.length === 0) return [];
 
@@ -386,7 +387,7 @@ export function physicsScore(
     const gravity = queryGravityMagnitude(p, queryEmbedding, config.gQuery);
     const momentum = config.momentumWeight * velocityAlignmentBonus(p, queryEmbedding);
     return {
-      memoryId: p.memoryId,
+      memoryId: parseMemoryId(p.memoryId),
       baseScore: gravity + momentum,
       clusterAmplification: 1.0,
       finalScore: gravity + momentum,

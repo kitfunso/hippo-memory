@@ -1,0 +1,16 @@
+diff --git a/src/base/memory/memory-audit.ts b/src/base/memory/memory-audit.ts
+index da95e55bd..0b9a88de7 100644
+--- a/src/base/memory/memory-audit.ts
++++ b/src/base/memory/memory-audit.ts
+@@ -204,10 +204,7 @@ export function repairDefect(
+     .map(storedDefect)
+     .filter((reason): reason is AutomaticMemoryDefect => reason !== null);
+   if (reasons.length === 0) return null;
+-  const certain =
+-    reasons.length === texts.length &&
+-    reasons.every(isCertainReason) &&
+-    fromAutomaticParents(entry, parents);
++  const certain = reasons.length === texts.length && reasons.every(isCertainReason);
+   return {
+     reason: `derived constituents: ${[...new Set(reasons)].join('; ')}`,
+     disposition: certain ? 'set-aside' : 'review',

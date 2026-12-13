@@ -1,0 +1,16 @@
+diff --git a/src/base/util/yaml.ts b/src/base/util/yaml.ts
+index 93f3354c4..7977631e6 100644
+--- a/src/base/util/yaml.ts
++++ b/src/base/util/yaml.ts
+@@ -92,7 +92,10 @@ function parseValue(raw: string): YamlValue {
+   if (s.startsWith('[') && s.endsWith(']')) {
+     const inner = s.slice(1, -1).trim();
+     if (inner === '') return [];
+-    return splitInlineList(inner);
++    return inner.split(',').map((item) => {
++      const t = item.trim();
++      return t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t;
++    });
+   }
+ 
+   if (s.startsWith('"') && s.endsWith('"')) return parseString(s);

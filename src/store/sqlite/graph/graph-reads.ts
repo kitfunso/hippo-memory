@@ -199,13 +199,6 @@ function listEntitiesByMemoryId(
   return out;
 }
 
-/** Run `fn` in ONE read transaction (a single WAL snapshot) so every `load*` read via `txDb`
- * sees a consistent view even if a rebuild commits concurrently (it clears and reinserts
- * entities, so separate reads could mix old entity ids with new relation ids). */
-function withGraphReadSnapshot<T>(db: DatabaseSyncLike, fn: (txDb: DatabaseSyncLike) => T): T {
-  return withReadSnapshot(db, () => fn(db));
-}
-
 type CanRead = (scope: string | null) => boolean;
 
 interface GraphViewSpec {
@@ -310,8 +303,8 @@ function viewRows(
   tenantId: string,
   { entity, limit, reader }: GraphViewQuery,
 ): GraphRows {
-  return withGraphReadSnapshot(db, (snapshot) =>
-    graphViewRows(snapshot, tenantId, {
+  return withReadSnapshot(db, () =>
+    graphViewRows(db, tenantId, {
       entity,
       limit,
       canRead: reader && ((scope) => scope === null || canReadScope(reader, scope)),

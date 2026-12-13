@@ -26,7 +26,6 @@ import {
   entryPage,
   ENTRY_PAGE_ORDER,
   idPageOf,
-  type EntryPageRequest,
 } from '../runtime/keyset.js';
 import type { EntryIdPage } from '../../../base/ports/store/consolidation.js';
 import type { IdPage, IdPageRequest } from '../../../base/ports/store/vectors.js';
@@ -40,6 +39,7 @@ import type {
 import type { OriginTally } from '../../../base/ports/store/project-tags.js';
 import type { EntrySignals, EntryTextKeyPage } from '../../../base/ports/store/sharing.js';
 import type { EntryCursor, EntryPage } from '../../../base/ports/store/types.js';
+import type { PageRequest } from '../../../base/ports/store/reports.js';
 
 /** Read a memory entry by ID; a row in another tenant reads as null. */
 export function readEntry(
@@ -258,7 +258,7 @@ export function listFreshRawMemories(
 export function listEntryIdsPage(
   db: DatabaseSyncLike,
   tenantId: TenantId,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): EntryIdPage {
   const { rows, next } = entryPage(
     tenantId,
@@ -299,7 +299,7 @@ export function countAllEntries(db: DatabaseSyncLike): number {
 export function listEntryTextKeysPage(
   db: DatabaseSyncLike,
   tenantId: TenantId,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): EntryTextKeyPage {
   const { rows, next } = entryPage(
     tenantId,
@@ -359,7 +359,7 @@ interface TenantTextPage {
 export function listTenantTextsPage(
   db: DatabaseSyncLike,
   tenantId: string,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): TenantTextPage {
   const { rows, next } = entryPage(
     tenantId,
@@ -492,7 +492,7 @@ export function listEntriesWithSignals(
   db: DatabaseSyncLike,
   signals: EntrySignals,
   tenantId: TenantId,
-  page: EntryPageRequest,
+  page: PageRequest,
 ): EntryPage {
   // A backslash may hide an escaped tag from instr, so such rows always pass; LIKE folds case, so
   // the prefix match is wider than startsWith.

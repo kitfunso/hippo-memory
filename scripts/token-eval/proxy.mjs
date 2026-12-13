@@ -27,6 +27,8 @@ export function startLogProxy(logFile, { port = 0, upstream = 'https://api.anthr
         if (!res.headersSent) res.writeHead(502);
         res.end(err.message);
       });
+      // A request whose session left keeps its upstream socket, and so the whole run, alive.
+      res.on('close', () => { if (!res.writableFinished) up.destroy(); });
       up.end(body);
     });
   });

@@ -1,6 +1,7 @@
 // An embed failure, reported once.
 import { errorCode, log } from '../../base/util/log.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { wallMs } from '../../base/util/deadline.js';
 import type { FailureNotices } from '../../base/util/failure-notices.js';
 
 /** A provider's `[]` row is a swallowed per-item failure; name the memory so the gap can be
@@ -28,7 +29,7 @@ export function warnEmbedFailureOnce(
   rawMessage: string,
   cause?: unknown,
 ): void {
-  const notice = notices.note(embedFailureKey(source, cause), Date.now());
+  const notice = notices.note(embedFailureKey(source, cause), wallMs());
   if (notice === null) return;
   if (notice.kind === 'repeats') {
     log.warn(

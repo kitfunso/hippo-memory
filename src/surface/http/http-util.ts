@@ -1,7 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TLSSocket } from 'node:tls';
 import { tryParseUrl } from '../../base/util/net.js';
-import { BodyTimeoutError, BodyTooLargeError } from '../../base/errors/http-errors.js';
+import {
+  BodyTimeoutError,
+  BodyTooLargeError,
+  ClientGoneError,
+} from '../../base/errors/http-errors.js';
+import { errorCode } from '../../base/util/log.js';
 import { MAX_BODY_BYTES } from '../../base/util/limits.js';
 
 // Leaf module shared by server.ts and the connector webhook receivers; it must not import either.
@@ -60,47 +65,84 @@ export async function readBody(
   return (await readBodyBytes(req, options)).toString('utf8');
 }
 
-/**
- * The body as sent, refused mid-stream past maxBytes and past deadlineMs, so an oversized or slow
- * sender cannot tie up the server.
- */
-function readBodyBytes(
+const CLIENT_ABORTED_BODY = 'the client closed the connection before the body arrived';
+
+function isClientDisconnectError(err: Error): boolean {
+  const code = errorCode(err);
+  return code === 'ECONNRESET' || code === 'ECONNABORTED' || err.message === 'aborted';
+}
+
+function normalizeBodyError(err: Error): Error {
+  return isClientDisconnectError(err) ? new ClientGoneError(CLIENT_ABORTED_BODY) : err;
+}
+
+function earlyBodyFailure(req: IncomingMessage): Error | undefined {
+  if (req.errored instanceof Error) return normalizeBodyError(req.errored);
+  if (req.aborted) return new ClientGoneError(CLIENT_ABORTED_BODY);
+  if ((req.destroyed || req.closed) && !req.complete && !req.readableEnded) {
+    return new ClientGoneError(CLIENT_ABORTED_BODY);
+  }
+  return undefined;
+}
+
+function incompleteBodyError(req: IncomingMessage): Error {
+  return req.errored instanceof Error
+    ? normalizeBodyError(req.errored)
+    : new ClientGoneError(CLIENT_ABORTED_BODY);
+}
+
+function readBodyStream(
   req: IncomingMessage,
-  { maxBytes = MAX_BODY_BYTES, deadlineMs = bodyDeadlineMs() }: ReadBodyOptions = {},
+  maxBytes: number,
+  deadlineMs: number,
 ): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
-    const refuse = (err: Error): void => {
+    let settled = false;
+    const stop = (): void => {
       clearTimeout(timer);
-      req.off('data', onData);
+      req.off('data', onData).off('end', onEnd).off('aborted', onAbort).off('close', onClose);
+    };
+    const fail = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      stop();
       chunks.length = 0;
       reject(err);
     };
-    // Not for-await: leaving that loop early destroys the request, so the socket stops reading and
-    // the 413 caller cannot close it cleanly.
     const onData = (chunk: Buffer): void => {
       total += chunk.length;
-      if (total <= maxBytes) {
-        chunks.push(chunk);
-        return;
-      }
-      refuse(new BodyTooLargeError(`request body exceeds ${sizeLabel(maxBytes)}`));
+      if (total <= maxBytes) chunks.push(chunk);
+      else fail(new BodyTooLargeError(`request body exceeds ${sizeLabel(maxBytes)}`));
     };
+    const onEnd = (): void => {
+      if (settled) return;
+      settled = true;
+      stop();
+      resolve(Buffer.concat(chunks));
+    };
+    const onAbort = (): void => fail(incompleteBodyError(req));
+    const onClose = (): void => {
+      if (!req.complete && !req.readableEnded) fail(incompleteBodyError(req));
+    };
+    const onError = (err: Error): void => fail(normalizeBodyError(err));
     const timer = setTimeout(
-      () => refuse(new BodyTimeoutError(`request body not received within ${deadlineMs} ms`)),
+      () => fail(new BodyTimeoutError(`request body not received within ${deadlineMs} ms`)),
       deadlineMs,
     );
-    req.on('data', onData);
-    req.once('end', () => {
-      clearTimeout(timer);
-      resolve(Buffer.concat(chunks));
-    });
-    req.on('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    req.on('data', onData).once('end', onEnd).once('aborted', onAbort).once('close', onClose);
+    req.on('error', onError);
   });
+}
+
+function readBodyBytes(
+  req: IncomingMessage,
+  { maxBytes = MAX_BODY_BYTES, deadlineMs = bodyDeadlineMs() }: ReadBodyOptions = {},
+): Promise<Buffer> {
+  const early = earlyBodyFailure(req);
+  if (early !== undefined) return Promise.reject(early);
+  return readBodyStream(req, maxBytes, deadlineMs);
 }
 
 // A full close with request bytes unread sends a TCP reset, which discards the reply before the

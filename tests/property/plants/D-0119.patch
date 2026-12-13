@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
+index 17d788efd..a3cce1d41 100644
+--- a/src/store/sqlite/entries/entry-writes.ts
++++ b/src/store/sqlite/entries/entry-writes.ts
+@@ -736,7 +736,7 @@ export function commitSupersede(
+       // No row means another writer got there first.
+       const won = cachedStatement(
+         db,
+-        `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${notSupersededIn()} ` +
++        `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? ` +
+           'RETURNING dag_parent_id',
+       ).get(successor.id, oldId, tenantId) as { dag_parent_id: string | null } | undefined;
+       if (!won) throw new ConflictError(`Memory ${oldId} already superseded by another writer`);

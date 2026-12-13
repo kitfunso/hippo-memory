@@ -5,7 +5,7 @@ import {
   ConflictError,
   memoryNotFoundText,
 } from '../../base/errors/api-errors.js';
-import type { ConnectorEvent, StoreHome } from '../../base/ports/store.js';
+import type { ConnectorArchive, ConnectorEvent, StoreHome } from '../../base/ports/store.js';
 import { StoreNotPortedError } from '../../base/util/store-blocked.js';
 import { assertCallerProject, classifyOriginProject } from '../../base/scope/project-identity.js';
 import {
@@ -310,17 +310,14 @@ export async function rawArchive(
   };
 }
 
-/** rawArchive for a connector's delete: the store logs `event` in the archive's own transaction,
- * so a redelivery finds it logged. */
 export async function rawArchiveForEvent(
   ctx: ContextWith<'connectorWrites'>,
   id: string,
   reason: string,
   event: ConnectorEvent,
+  archive: (a: ConnectorArchive) => Promise<string> = (a) =>
+    ctx.store.connectorWrites.archiveConnectorEntry(a),
 ): Promise<ArchiveRawResult> {
-  const archivedAt = await ctx.store.connectorWrites.archiveConnectorEntry({
-    ...archiveOf(ctx, id, reason),
-    event,
-  });
+  const archivedAt = await archive({ ...archiveOf(ctx, id, reason), event });
   return { ok: true, archivedAt };
 }

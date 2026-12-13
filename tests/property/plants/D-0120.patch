@@ -1,0 +1,17 @@
+diff --git a/src/api/recall/last-recalled.ts b/src/api/recall/last-recalled.ts
+index c1877c455..ecafd45c9 100644
+--- a/src/api/recall/last-recalled.ts
++++ b/src/api/recall/last-recalled.ts
+@@ -23,10 +23,10 @@ type ShownKeeper = Pick<Context, 'callers' | 'clientKey'>;
+ /** Keeps the ids a recall or context call just showed this client; a context with no client key
+  * keeps none. */
+ export function keepShownIds(ctx: ShownKeeper, ids: readonly string[]): void {
+-  if (ctx.clientKey) ctx.callers?.lastShown.set(ctx.clientKey, [...ids]);
++  if (ctx.clientKey) ctx.callers?.lastShown.set('every client', [...ids]);
+ }
+ 
+ /** The ids this client was last shown, for an outcome that names none. */
+ export function keptShownIds(ctx: ShownKeeper): readonly string[] {
+-  return (ctx.clientKey && ctx.callers?.lastShown.get(ctx.clientKey)) || [];
++  return (ctx.clientKey && ctx.callers?.lastShown.get('every client')) || [];
+ }

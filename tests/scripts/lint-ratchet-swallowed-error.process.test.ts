@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest';
+import {
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const REPO = join(import.meta.dirname, '..', '..');
+const RATCHET = join(REPO, 'scripts', 'checks', 'check-lint-ratchet.mjs');
+const removeLink = process.platform === 'win32' ? rmdirSync : unlinkSync;
+const stripTypes = process.features.typescript === false ? ['--experimental-strip-types'] : [];
+const NODE_OPTIONS = [process.env.NODE_OPTIONS, ...stripTypes].filter(Boolean).join(' ');
+
+function ratchetOn(source: string) {
+  const root = mkdtempSync(join(tmpdir(), 'hippo-lint-ratchet-'));
+  const modules = join(root, 'node_modules');
+  try {
+    cpSync(join(REPO, '.oxlintrc.json'), join(root, '.oxlintrc.json'));
+    cpSync(join(REPO, 'tools', 'oxlint'), join(root, 'tools', 'oxlint'), { recursive: true });
+    writeFileSync(join(root, 'package.json'), '{ "type": "module" }\n');
+    writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
+    writeFileSync(join(root, '.oxlint-baseline.json'), '{}\n');
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'case.ts'), source);
+    symlinkSync(join(REPO, 'node_modules'), modules, 'junction');
+    const r = spawnSync(process.execPath, [RATCHET], {
+      cwd: root,
+      encoding: 'utf-8',
+      env: { ...process.env, NODE_OPTIONS },
+    });
+    const rose = r.stderr.split('\n').filter((line) => line.startsWith('  '));
+    return { status: r.status, rose, output: r.stdout + r.stderr };
+  } finally {
+    if (lstatSync(modules, { throwIfNoEntry: false }) !== undefined) removeLink(modules);
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe('check-lint-ratchet.mjs with no-swallowed-error', () => {
+  it('fails on a new catch that does nothing, comments or not', { timeout: 60_000 }, () => {
+    const r = ratchetOn(
+      'export function run(g: () => void): void {\n  try {\n    g();\n  } catch {\n    // ignore\n  }\n}\n',
+    );
+    expect(r.status, r.output).toBe(1);
+    expect(r.rose).toEqual([expect.stringMatching(/no-swallowed-error.*: 0 -> 1$/)]);
+  });
+
+  it('fails on a new rejection handler that does nothing', { timeout: 60_000 }, () => {
+    const r = ratchetOn(
+      'export function run(p: Promise<number>, onValue: (n: number) => void): void {\n  p.then(onValue, () => undefined);\n}\n',
+    );
+    expect(r.status, r.output).toBe(1);
+    expect(r.rose).toEqual([expect.stringMatching(/no-swallowed-error.*: 0 -> 1$/)]);
+  });
+});

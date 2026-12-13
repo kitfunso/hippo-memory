@@ -1,0 +1,23 @@
+diff --git a/src/api/context/context.ts b/src/api/context/context.ts
+index ec0dd355e..28d9889ed 100644
+--- a/src/api/context/context.ts
++++ b/src/api/context/context.ts
+@@ -9,6 +9,7 @@ import { classifyOriginProject, projectNames } from '../../base/scope/project-id
+ import {
+   addAmbientTallies,
+   ambientStateFromTallies,
++  tallyAmbientEntries,
+   type AmbientState,
+   type AmbientTallies,
+ } from '../../base/memory/ambient.js';
+@@ -265,7 +266,9 @@ async function recordRetrieval(
+   // Read after strengthenRetrieved commits, so the rows just retrieved count at their new strength.
+   return {
+     items,
+-    ambientState: plan.config.ambient.enabled ? await readAmbientState(ctx, plan) : undefined,
++    ambientState: plan.config.ambient.enabled
++      ? ambientStateFromTallies(tallyAmbientEntries(items.map((i) => i.entry), plan.now, plan.strength))
++      : undefined,
+   };
+ }
+ 

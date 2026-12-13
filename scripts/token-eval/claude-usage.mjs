@@ -63,7 +63,8 @@ export function readTranscript(file) {
     let o;
     try {
       o = JSON.parse(line);
-    } catch {
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
       continue;
     }
     if (o.timestamp) {
@@ -129,6 +130,7 @@ export function readLedger(hippoRoots, tenantId, sinceIso) {
     if (!isInitialized(root)) continue;
     const db = openHippoDb(root);
     try {
+      if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'token_ledger'").get()) continue;
       for (const row of tokensBySession(db, tenantId, sinceIso)) {
         const prev = bySession.get(row.sessionId) ?? { sent: 0, skipped: 0, injections: 0 };
         bySession.set(row.sessionId, {
@@ -137,8 +139,6 @@ export function readLedger(hippoRoots, tenantId, sinceIso) {
           injections: prev.injections + row.injections,
         });
       }
-    } catch {
-      // A store older than schema v45 has no ledger; it contributes nothing.
     } finally {
       closeHippoDb(db);
     }

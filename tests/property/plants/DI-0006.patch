@@ -1,0 +1,14 @@
+diff --git a/src/api/sleep/sleep-run.ts b/src/api/sleep/sleep-run.ts
+index 1b8b82746..b92bb0673 100644
+--- a/src/api/sleep/sleep-run.ts
++++ b/src/api/sleep/sleep-run.ts
+@@ -161,8 +161,7 @@ async function runCorePhases(
+   // Phase 2: Dedup (post-consolidate near-duplicate cleanup; a dry run skips rows consolidation
+   // would remove).
+   const actor = ctx.actor.subject;
+-  const dedupPages = pagesWithout(pages(), goneAfterConsolidate);
+-  const dedupResult = await phases.deduplicateStore(store, { dryRun, actor, pages: dedupPages });
++  const dedupResult = await phases.deduplicateStore(store, { dryRun, actor, pages: pages() });
+   counts.dedup = dedupResult.removed;
+   if (dedupResult.removed > 0) result.deduped = dedupSummary(dedupResult);
+ 

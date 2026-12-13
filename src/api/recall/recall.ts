@@ -4,7 +4,11 @@
 
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../base/rank/search-types.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
-import { assertScopeRequestAllowed, personalScopeOf } from '../../base/scope/recall-scope.js';
+import {
+  assertScopeRequestAllowed,
+  personalScopeOf,
+  recallGrantsOf,
+} from '../../base/scope/recall-scope.js';
 import type {
   RecallOptions,
   RecallResult,
@@ -171,8 +175,6 @@ async function recallFromWindow(
   return composed.result;
 }
 
-/** What an API recall asks the ranker for: its exact scope and own scope, its project, and the
- * engine `mode` names. */
 function rankRequestOf(
   ctx: Context,
   opts: RecallOptions,
@@ -187,9 +189,8 @@ function rankRequestOf(
     explicitScope: opts.filter?.scope ?? null,
     scopeMode: 'exact',
     ownScope: personalScope,
+    grants: recallGrantsOf(ctx.actor),
     originProjects: recallOrigin(opts),
-    // An API goal tag only turns the session boost off, where the CLI's --goal boosts the tag
-    // instead.
     boost: goalTag ? {} : { sessionId },
     usePhysics: opts.mode === 'physics',
     engineNamed: opts.mode === 'hybrid' || opts.mode === 'physics',

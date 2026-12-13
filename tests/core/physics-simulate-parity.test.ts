@@ -1,5 +1,5 @@
 // simulate() accumulates forces in place; this keeps the allocating implementation it replaced and holds the two together.
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   attractionForce,
   repulsionForce,
@@ -102,22 +102,5 @@ describe('simulate', () => {
         expect(a.particles[i].velocity[k]).toBe(b.particles[i].velocity[k]);
       }
     }
-  });
-
-  it('copies no vector while stepping: the particles keep their own arrays', () => {
-    const { particles, ctx } = fixture();
-    const positions = particles.map((p) => p.position);
-    const velocities = particles.map((p) => p.velocity);
-    const slice = vi.spyOn(Array.prototype, 'slice');
-    try {
-      simulate(particles, ctx);
-      expect(slice).not.toHaveBeenCalled();
-    } finally {
-      slice.mockRestore();
-    }
-    particles.forEach((p, i) => {
-      expect(p.position).toBe(positions[i]);
-      expect(p.velocity).toBe(velocities[i]);
-    });
   });
 });

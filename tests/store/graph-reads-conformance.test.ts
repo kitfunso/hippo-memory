@@ -22,6 +22,7 @@ import {
   SOLO_TENANT,
   type SeededGraph,
 } from '../_helpers/graph-reads-seed.js';
+import { both, forAll, int } from '../_helpers/property.js';
 
 type Call<R = GraphRows> = GroupCall<'graphReads', R>;
 type Edge = readonly [from: number, to: number];
@@ -439,6 +440,26 @@ describe('GraphReads walk reads', () => {
     expect(perBatch).toEqual([[last, e.tailB]]);
     expect(repeated).toEqual([[first, e.tailA]]);
     expect([otherTenant, zero, none]).toEqual([[], [], []]);
+  });
+
+  it('keeps the newest limit neighbor relations regardless of how many batches ids span or where each sits', async () => {
+    const { e, many } = g;
+    const first = many[0]!;
+    const last = many[MANY - 1]!;
+    const filler = many.slice(1, 400);
+    const tailPool = many.slice(400, MANY - 1);
+    const caseGen = both(both(int(0, 399), int(0, tailPool.length)), int(1, 2));
+    await forAll(0x4201, 10, caseGen, async ([[pos, tailPad], limit]) => {
+      const batch0 = [...filler.slice(0, pos), first, ...filler.slice(pos)];
+      const batch1 = [...tailPool.slice(0, tailPad), last];
+      const [got] = await edges([walk(BULK_TENANT, { by: 'neighbor', ids: [...batch0, ...batch1], limit })]);
+      const newest: Edge[] = [
+        [last, e.tailB],
+        [first, e.tailA],
+      ];
+      const key = (edge: Edge): string => edge.join('-');
+      expect(got.map(key).sort()).toEqual(newest.slice(0, limit).map(key).sort());
+    });
   });
 });
 

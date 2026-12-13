@@ -49,6 +49,7 @@ import { createMemory, computeSchemaFit } from '../../dist/entry/memory.js';
 import { initStore } from '../../dist/entry/testing.js';
 import { writeEntryIn } from '../../dist/store/sqlite/fixtures.js';
 import { storeFilesOf } from '../../dist/store/sqlite/runtime/handles.js';
+import { hippoHomeDir } from '../../dist/host/agent-homes.js';
 import { RequestStores } from '../../dist/db/index.js';
 import {
   parseLmeDate,
@@ -88,7 +89,7 @@ export function ingestQuestion(question) {
   let skippedEmpty = 0;
   // One handle for the whole haystack, as simulate.mjs keeps: an open per turn would checkpoint the WAL at each close.
   const session = new RequestStores();
-  const files = storeFilesOf(hippoRoot, { session });
+  const files = storeFilesOf(hippoRoot, { session, globalRoot: hippoHomeDir() });
 
   try {
     let currentSessionIdx = -1;

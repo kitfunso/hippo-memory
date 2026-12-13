@@ -3,9 +3,9 @@
 // these answer through a Promise on every store, so a dropped one is a write nobody waits for and a sync expect passes on any refusal.
 
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { isHandled, programFromConfig } from './check-floating-promises.mjs';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 /** The async api write functions, by the file that declares them. */
 export const API_WRITES = {
@@ -88,8 +88,7 @@ export function findFloatingApiCalls(program, rootDir) {
   return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-// Guarded so the test can import the functions without running the check.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const hits = findFloatingApiCalls(programFromConfig('tsconfig.tests.json'), '.');
   if (hits.length > 0) {
     console.error('\nApi write calls whose Promise nothing awaits:');

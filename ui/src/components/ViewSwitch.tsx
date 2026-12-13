@@ -1,9 +1,9 @@
-/** The dashboard's two views. */
-export type View = "health" | "board";
+export type View = "health" | "board" | "lessons";
 
 const VIEWS = [
   { key: "health", label: "health", aria: "Memory health" },
   { key: "board", label: "board", aria: "Card board" },
+  { key: "lessons", label: "lessons", aria: "Lessons" },
 ] as const;
 
 interface ViewSwitchProps {
@@ -11,13 +11,21 @@ interface ViewSwitchProps {
   onChange: (view: View) => void;
 }
 
-/** Health/board radiogroup: a two-way roving-tabindex switch, arrow keys toggle and move focus to the newly checked radio. */
+function stepOf(key: string): 1 | -1 | 0 {
+  if (key === "ArrowRight" || key === "ArrowDown") return 1;
+  if (key === "ArrowLeft" || key === "ArrowUp") return -1;
+  return 0;
+}
+
 export function ViewSwitch({ view, onChange }: ViewSwitchProps) {
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    const step = stepOf(e.key);
+    if (step === 0) return;
     e.preventDefault();
-    e.currentTarget.querySelector<HTMLElement>('[role="radio"][aria-checked="false"]')?.focus();
-    onChange(view === "health" ? "board" : "health");
+    const at = VIEWS.findIndex((v) => v.key === view);
+    const next = (at + step + VIEWS.length) % VIEWS.length;
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+    onChange(VIEWS[next].key);
   }
 
   return (

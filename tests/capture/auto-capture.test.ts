@@ -14,7 +14,8 @@ import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { lessonFromFailure, failureSignature } from '../../src/surface/capture/failure-reading.js';
+import { failureSignature } from '../../src/base/records/failure-repeats.js';
+import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
 import { runDoctor } from '../../src/surface/cli/doctor.js';
@@ -24,10 +25,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 /** A scratch directory and a child environment rooted in it. */
 interface Scratch {
@@ -387,6 +385,37 @@ describe('failed-tool capture', () => {
       expect(rows[0]!.tags).toEqual(expect.arrayContaining(['error', 'auto-captured']));
       expect(rows[0]!.confidence).toBe('observed');
       expect(failureSignature('line 12 at 0xdeadbeef')).toBe(failureSignature('line 40 at 0x1234567'));
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('hands each lesson it stores to the embedder once, and never a repeat', async () => {
+    const { dir } = scratch();
+    try {
+      initTestStore(dir);
+      const embedded: string[] = [];
+      const target = { ...failureTarget(dir), embed: (entry: { id: string }) => embedded.push(entry.id) };
+      const failures = both(
+        both(pick(['npm run build', 'npm test', 'tsc -p .', 'cargo build']), int(1, 99)),
+        pick([
+          (name: string) => `Error: Cannot find module '${name}'`,
+          (name: string) => `error TS2304: Cannot find name ${name}`,
+          (name: string) => `ModuleNotFoundError: No module named ${name}`,
+        ]),
+      );
+      let next = 0;
+      await forAll(0x2903, 12, failures, async ([[command, code], says]) => {
+        const name = `mod${[...String(next++)].map((digit) => 'abcdefghij'[Number(digit)]).join('')}`;
+        const payload = { tool_name: 'Bash', tool_input: { command }, error: `Exit code ${code}\n${says(name)}` };
+        const before = new Set(loadAllEntries(dir, 'default').map((row) => row.id));
+        const outcomes = [await captureToolFailure(target, payload), await captureToolFailure(target, payload)];
+        const added = loadAllEntries(dir, 'default').filter((row) => !before.has(row.id));
+        expect({ outcomes, embedded: embedded.splice(0) }).toEqual({
+          outcomes: ['stored', 'duplicate'],
+          embedded: added.map((row) => row.id),
+        });
+      });
     } finally {
       removeDir(dir);
     }

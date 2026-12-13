@@ -1,5 +1,6 @@
 // The typed objects as every store hands them over, and what a save carries for each kind.
 // `memoryId` is null once the mirror memory is forgotten or archived; the object row outlives it.
+import type { MemoryId } from '../memory/memory-id.js';
 
 export type DecisionStatus = 'active' | 'superseded' | 'closed';
 
@@ -39,7 +40,7 @@ export type ProcessStatus = 'active' | 'superseded' | 'closed';
 
 export interface Process {
   id: number;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
   tenantId: string;
   processName: string;
   description: string | null;

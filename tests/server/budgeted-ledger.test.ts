@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import type { Ledger } from '../../src/base/ports/store/ledger.js';
+import { hashArm } from '../../src/base/session/pilot-arm.js';
+import { StoreRuntime } from '../../src/db/store-runtime.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { budgetedLedger } from '../../src/surface/server/budgeted-ledger.js';
+import { makeRoot } from '../_helpers/make-root.js';
+
+const HELD = 's-held';
+
+function stalled(ledger: Ledger): Ledger {
+  return { ...ledger, pilotArm: () => new Promise(() => undefined), lastSent: () => new Promise(() => undefined) };
+}
+
+describe('budgetedLedger pilotArm', () => {
+  it('keeps a stored holdout when the writer is late, where the hash would send the session context', async () => {
+    const store = sqliteStore(makeRoot('budgeted-arm'));
+    try {
+      expect(await store.ledger.pilotArm('default', HELD, 10_000, { write: true })).toBe('holdout');
+      expect(hashArm(HELD, 1)).toBe('hippo');
+      const ledger = budgetedLedger(
+        { books: stalled(store.ledger), reads: () => store.ledger },
+        new StoreRuntime(),
+        false,
+      );
+      expect(await ledger.pilotArm('default', HELD, 1, { write: true })).toBe('holdout');
+    } finally {
+      await store.close();
+    }
+  });
+});
+
+describe('budgetedLedger lastSent', () => {
+  it('reads the last sent block through the readers while the writer is stalled; when they are late lastSent gives null and lastSentInTime no answer, so the hook can read again', async () => {
+    const store = sqliteStore(makeRoot('budgeted-last-sent'));
+    try {
+      const sent = { hash: 'block-1', skipsSince: 2 };
+      const answering: Ledger = { ...store.ledger, lastSent: () => Promise.resolve(sent) };
+      const quick = budgetedLedger({ books: stalled(store.ledger), reads: () => answering }, new StoreRuntime(), false);
+      expect(await quick.lastSent('default', 's-1', 'hook_recall')).toEqual(sent);
+      expect(await quick.lastSentInTime('default', 's-1', 'hook_recall')).toEqual(sent);
+      const late = budgetedLedger({ books: answering, reads: () => stalled(store.ledger) }, new StoreRuntime(), false);
+      expect(await late.lastSent('default', 's-1', 'hook_recall')).toBeNull();
+      expect(await late.lastSentInTime('default', 's-1', 'hook_recall')).toBeUndefined();
+    } finally {
+      await store.close();
+    }
+  });
+});

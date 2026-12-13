@@ -1,15 +1,11 @@
 // Test-isolation guard ancestor coverage (episode 01M31DR9BAD95WQ5DJTX03Z1FC). Real filesystem in a
 // mkdtemp sandbox; exercises watchedStoreDirs() directly, not the globalSetup leak check itself.
-import { describe, it, expect, beforeAll, afterAll, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { snapshot, watchedStoreDirs } from '../_real-store-guard.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function globalStoreRootLocal(): string {
   const hippoHome = process.env.HIPPO_HOME?.trim();

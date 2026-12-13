@@ -1,0 +1,13 @@
+diff --git a/src/entry/store-kit.ts b/src/entry/store-kit.ts
+index a6e28369e..ec4371565 100644
+--- a/src/entry/store-kit.ts
++++ b/src/entry/store-kit.ts
+@@ -142,7 +142,7 @@ export function entryAfterOutcome(
+     entry,
+     good,
+     rules.now ?? evalNow(),
+-    withLossAversion(PRODUCTION_STRENGTH, rules.lossAversionRatio),
++    PRODUCTION_STRENGTH,
+   );
+ }
+ export {

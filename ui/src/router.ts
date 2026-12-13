@@ -1,15 +1,49 @@
 import { useSyncExternalStore } from "react";
+import type { LessonOrigin } from "./types";
 
-/** Parsed hash route: the Health view (overview, project, drawer) or the Board. */
+export const LESSON_ORIGINS: readonly LessonOrigin[] = ["rule", "mistake", "written", "teammate", "auto"];
+
+export const DEFAULT_ORIGINS: readonly LessonOrigin[] = ["rule", "mistake", "written", "teammate"];
+
 export type Route =
   | { view: "board" }
+  | { view: "lessons"; days: 7 | 30; origins: LessonOrigin[] }
   | { view: "health"; projectKey: string | null; memoryId: string | null };
+
+export type LessonsRoute = Extract<Route, { view: "lessons" }>;
 
 const OVERVIEW: Route = { view: "health", projectKey: null, memoryId: null };
 
-/** Parses `#/`, `#/p/<key>`, `#/p/<key>/m/<id>` and `#/board`; anything else is the overview. */
+export const LESSONS_ROUTE: LessonsRoute = { view: "lessons", days: 7, origins: [...DEFAULT_ORIGINS] };
+
+function splitQuery(segment: string): [string, string] {
+  const at = segment.indexOf("?");
+  return at < 0 ? [segment, ""] : [segment.slice(0, at), segment.slice(at + 1)];
+}
+
+function lessonOrigins(text: string | null): LessonOrigin[] {
+  const keys = text === null ? [] : text.split(",");
+  const known = LESSON_ORIGINS.filter((o) => keys.includes(o));
+  return text === null || known.length !== keys.length ? [...DEFAULT_ORIGINS] : known;
+}
+
+function lessonsRoute(query: string): LessonsRoute {
+  const params = new URLSearchParams(query);
+  return { view: "lessons", days: params.get("days") === "30" ? 30 : 7, origins: lessonOrigins(params.get("o")) };
+}
+
+function lessonsHash(route: LessonsRoute): string {
+  const query: string[] = [];
+  if (route.days !== 7) query.push(`days=${route.days}`);
+  const origins = LESSON_ORIGINS.filter((o) => route.origins.includes(o));
+  if (origins.join() !== DEFAULT_ORIGINS.join()) query.push(`o=${origins.join(",")}`);
+  return query.length === 0 ? "#/lessons" : `#/lessons?${query.join("&")}`;
+}
+
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter((p) => p !== "");
+  const [head, query] = splitQuery(parts[0] ?? "");
+  if (head === "lessons" && parts.length === 1) return lessonsRoute(query);
   if (parts[0] === "board" && parts.length === 1) return { view: "board" };
   if (parts[0] !== "p" || parts.length < 2) return OVERVIEW;
   try {
@@ -24,9 +58,9 @@ export function parseHash(hash: string): Route {
   return OVERVIEW;
 }
 
-/** Builds the hash for a route; project keys and ids are always encoded. */
 export function routeHash(route: Route): string {
   if (route.view === "board") return "#/board";
+  if (route.view === "lessons") return lessonsHash(route);
   if (route.projectKey === null) return "#/";
   const base = `#/p/${encodeURIComponent(route.projectKey)}`;
   return route.memoryId === null ? base : `${base}/m/${encodeURIComponent(route.memoryId)}`;

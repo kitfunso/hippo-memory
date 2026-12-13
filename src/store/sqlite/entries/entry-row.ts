@@ -22,6 +22,7 @@ import { raiseMinBinary } from '../../../db/meta.js';
 import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { LEAD_IN_MIN_BINARY } from '../../../base/util/version.js';
 import { findableText } from '../../../base/memory/lead-in.js';
+import { handleSqlStamp } from '../runtime/handle-clock.js';
 
 /** A 2.x JS caller's `tenant_id` would otherwise fall through to the default tenant without a
  * sound. */
@@ -55,7 +56,7 @@ export function upsertMemoryRow(db: DatabaseSyncLike, entry: MemoryEntry): boole
     throw new CrossTenantIdError(entry.id);
   }
   raiseFloorForLeadIn(db, [entry]);
-  db.prepare(UPSERT_MEMORY_SQL).run(...memoryRowValues(entry));
+  db.prepare(UPSERT_MEMORY_SQL).run(...memoryRowValues(entry), handleSqlStamp(db));
   return holder === undefined;
 }
 
@@ -66,21 +67,22 @@ const UPDATED_COLUMNS = WRITTEN_COLUMNS.slice(1);
 
 const UPSERT_MEMORY_SQL =
   `INSERT INTO memories(${WRITTEN_COLUMNS.join(', ')}, updated_at) ` +
-  `VALUES (${placeholders(WRITTEN_COLUMNS.length)}, datetime('now')) ` +
+  `VALUES (${placeholders(WRITTEN_COLUMNS.length + 1)}) ` +
   `ON CONFLICT(id) DO UPDATE SET ${UPDATED_COLUMNS.map((c) => `${c} = excluded.${c}`).join(', ')}, ` +
-  `updated_at = datetime('now')`;
+  `updated_at = excluded.updated_at`;
 
 /** Rewrites rows already in `memories` as the upsert's update arm does, one UPDATE per chunk of
  * rows. The caller owns the transaction, the rejection guard and the full-text rows. */
 export function updateMemoryRows(db: DatabaseSyncLike, entries: readonly MemoryEntry[]): void {
   raiseFloorForLeadIn(db, entries);
   const set = UPDATED_COLUMNS.map((c) => `${c} = v.${c}`).join(', ');
+  const stamp = handleSqlStamp(db);
   for (const chunk of chunked(entries, rowsPerStatement(WRITTEN_COLUMNS.length))) {
     cachedStatement(
       db,
       `WITH v(${WRITTEN_COLUMNS.join(', ')}) AS (VALUES ${valuesRows(chunk.length, WRITTEN_COLUMNS.length)}) ` +
-        `UPDATE memories SET ${set}, updated_at = datetime('now') FROM v WHERE memories.id = v.id`,
-    ).run(...chunk.flatMap(memoryRowValues));
+        `UPDATE memories SET ${set}, updated_at = ? FROM v WHERE memories.id = v.id`,
+    ).run(...chunk.flatMap(memoryRowValues), stamp);
   }
 }
 

@@ -4,12 +4,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { rmSync } from 'node:fs';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { ID_CHUNK } from '../../src/base/util/chunked.js';
+import type { JsonValue } from '../../src/base/util/json.js';
 import { predictionMirror } from '../../src/base/records/prediction.js';
 import type { RecallSearchArgs } from '../../src/base/ports/store/recall-writes.js';
 import type { ContinuityKey } from '../../src/base/ports/store/types.js';
 import type { PredictionSave } from '../../src/base/ports/store/objects.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
+  outcomeOf,
   runOnFixture,
   seedTwoTenants,
   TENANT_A,
@@ -19,11 +21,19 @@ import {
   valueAt,
 } from '../_helpers/store-conformance.js';
 import { writeEntry } from '../_helpers/root-forms.js';
+import { arr, both, forAll, int, map, pick } from '../_helpers/property.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
 const START = Date.parse('2026-03-01T12:00:00.000Z');
 const ALICE = 'personal:private:alice';
 const KEY: ContinuityKey = { owner: 'alice', project: ['proj'] };
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const LETTERS = 'abcdefgh';
+const SPOTS = [
+  { term: (c: string) => `${c}_`, near: (c: string, d: string) => `${c}${d}` },
+  { term: (c: string) => `_${c}`, near: (c: string, d: string) => `${d}${c}` },
+  { term: () => '__', near: (c: string, d: string) => `${c}${d}` },
+];
 
 let fixture: TwoTenantFixture;
 const rows: Record<string, MemoryEntry> = {};
@@ -79,6 +89,8 @@ const search = (over: Partial<RecallSearchArgs> = {}): RecallSearchArgs => ({
   ...over,
 });
 const contents = (entries: readonly MemoryEntry[]) => entries.map((e) => e.content);
+const withBigInts = (text: string): Record<string, JsonValue | bigint> =>
+  JSON.parse(text, (key, value) => (key.startsWith('b') ? BigInt(value) : value));
 const id = (name: string): string => rows[name]!.id;
 
 describe('HippoStore base reads', () => {
@@ -125,6 +137,28 @@ describe('HippoStore by-id read', () => {
       (s) => s.entriesByIds([...gap, id('cache'), id('pipeline')], TENANT_A).then((found) => found.map((e) => e.id)),
     ]);
     expect(outcomes[0]).toEqual({ value: [id('pipeline'), id('cache')] });
+  });
+
+  it('returns each tenant row a list of any length names, once, in the by-id order', async () => {
+    const named = ['pipeline', 'main', 'cache', 'team', 'old', 'raw1', 'b'] as const;
+    const placed = arr(both(pick(named), int(0, 3 * ID_CHUNK)), 0, 4);
+    const lists = map(both(int(0, 3 * ID_CHUNK), placed), ([gaps, names]) => {
+      const list = Array.from({ length: gaps }, (_, i) => `mem_gap_${i}`);
+      for (const [name, at] of names) list.splice(at, 0, name);
+      return list;
+    });
+    const { outcomes } = await conforms([
+      (s) =>
+        forAll(0x1035, 12, lists, async (list) => {
+          const found = await s.entriesByIds(
+            list.map((item) => rows[item]?.id ?? item),
+            TENANT_A,
+          );
+          const kept = named.filter((name) => list.includes(name) && rows[name]!.tenantId === TENANT_A);
+          expect(found.map((e) => e.id)).toEqual(kept.map(id));
+        }),
+    ]);
+    for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
   });
 });
 
@@ -254,5 +288,74 @@ describe('HippoStore base writes', () => {
       TENANT_B,
       TENANT_A,
     ]);
+  });
+});
+
+describe('HippoStore audit metadata', () => {
+  it('stores each bigint in audit metadata as its decimal text, in a write of one row or many', async () => {
+    let run = 0;
+    const { outcomes } = await conforms([
+      (s) =>
+        forAll(
+          124,
+          6,
+          both(both(int(0, 9), arr(both(pick([true, false]), int(0, 9)), 0, 2)), int(1, 3)),
+          async ([[first, others], rows]) => {
+            const values = [[true, first] as const, ...others];
+            const text = `{${values.map(([big, k], i) => (big ? `"b${i}":"${SAFE + BigInt(k)}"` : `"v${i}":${k}`)).join(',')}}`;
+            const actor = `cli-big-${run++}`;
+            const written = await outcomeOf(() =>
+              s.appendAuditEvents(
+                Array.from({ length: rows }, (_, i) => ({
+                  tenantId: TENANT_A,
+                  actor,
+                  op: 'remember' as const,
+                  targetId: `big-${i}`,
+                  metadata: withBigInts(text),
+                })),
+              ),
+            );
+            if ('error' in written && !written.error.includes('BigInt')) throw new Error(written.error);
+            const stored = (await s.auditLog.listAuditEvents({ tenantId: TENANT_A, actor })).map((row) =>
+              JSON.stringify(row.metadata),
+            );
+            const kept = 'value' in written && stored.length === rows && stored.every((json) => json === text);
+            expect(kept ? 'stored with bigints as text' : 'a bigint broke the audit write').toBe(
+              'stored with bigints as text',
+            );
+          },
+        ),
+    ]);
+    for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
+  });
+});
+
+describe('HippoStore recall search terms', () => {
+  it('a short search term with an underscore matches only the rows that hold it as written', async () => {
+    let run = 0;
+    const { outcomes } = await conforms([
+      (s) =>
+        forAll(
+          129,
+          8,
+          both(both(pick(SPOTS), int(0, 6)), both(int(1, 3), int(1, 3))),
+          async ([[spot, at], [hits, misses]]) => {
+            const tenantId = `like-tenant-${run++}`;
+            const [c, d] = [LETTERS.charAt(at), LETTERS.charAt(at + 1)];
+            const term = spot.term(c);
+            const texts = [
+              ...Array.from({ length: hits }, (_, i) => `zz${term}zz ${i}`),
+              ...Array.from({ length: misses }, (_, i) => `zz${spot.near(c, d)}zz ${i}`),
+            ];
+            for (const text of texts) {
+              await s.entryWrites.writeEntry({ entry: createMemory(text, { tenantId }), actor: 'cli' });
+            }
+            const found = contents(await s.searchRecallEntries(term, search({ tenantId })));
+            const literal = found.length === hits && found.every((content) => content.includes(term));
+            expect(literal ? 'only literal matches' : 'a wildcard matched').toBe('only literal matches');
+          },
+        ),
+    ]);
+    for (const outcome of outcomes) if ('error' in outcome) throw new Error(outcome.error);
   });
 });

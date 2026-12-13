@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/delete-and-batch.ts b/src/store/sqlite/entries/delete-and-batch.ts
+index d93748663..319afb524 100644
+--- a/src/store/sqlite/entries/delete-and-batch.ts
++++ b/src/store/sqlite/entries/delete-and-batch.ts
+@@ -366,7 +366,7 @@ function applyUntilHold(
+       if (err instanceof Error) noteFailedComponent(err, components[at]);
+       throw err;
+     }
+-  } while (next < components.length && opts.clock() - begunAt < opts.holdMs);
++  } while (next < components.length);
+   return next;
+ }
+ 

@@ -1,0 +1,16 @@
+diff --git a/src/store/sqlite/entries/entry-reads.ts b/src/store/sqlite/entries/entry-reads.ts
+index adde780d3..65c9affb1 100644
+--- a/src/store/sqlite/entries/entry-reads.ts
++++ b/src/store/sqlite/entries/entry-reads.ts
+@@ -191,9 +191,9 @@ export function listSessionRawKeys(
+   const rows = cachedStatement(
+     db,
+     `SELECT id, created, strength, dag_parent_id, length(content) AS chars FROM memories ` +
+-      `WHERE ${where.sql} AND ${admit.sql} ORDER BY created DESC, id DESC LIMIT ?`,
++      `WHERE ${where.sql} AND ${admit.sql} ORDER BY created ASC, id ASC LIMIT ?`,
+   ).all(...where.params, ...admit.params, query.limit > 0 ? query.limit : -1) as SessionRawKeyRow[];
+-  return rows.reverse().map((r) => ({
++  return rows.map((r) => ({
+     id: r.id,
+     created: r.created,
+     strength: Number(r.strength),

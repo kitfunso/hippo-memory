@@ -13,8 +13,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as os from 'node:os';
-import { DatabaseSync } from 'node:sqlite';
+import { redactSecretsStrict } from '../dist/base/util/secret-detect.js';
+import { recallRows } from './lib/recall-rows.mjs';
 
 const API_KEY = process.env.ANTHROPIC_API_KEY;
 if (!API_KEY) {
@@ -23,36 +23,24 @@ if (!API_KEY) {
 }
 
 const MODEL = 'claude-sonnet-4-6';
-const MAX_CASES = flagValue('--max', 20);
+const MAX_CASES = Number(flagValue('--max', '20'));
+if (!Number.isInteger(MAX_CASES) || MAX_CASES < 1) {
+  console.error(`--max must be a positive integer, got ${MAX_CASES}`);
+  process.exit(1);
+}
 const OUT_PATH = flagValue('--out', path.join(process.cwd(), 'evals', 'llm-corpus.json'));
 
+/** `name value` or `name=value`; a flag with no value stops the run before any request is paid for. */
 function flagValue(name, fallback) {
+  const joined = process.argv.find((a) => a.startsWith(`${name}=`));
   const i = process.argv.indexOf(name);
-  if (i < 0 || i + 1 >= process.argv.length) return fallback;
-  const v = process.argv[i + 1];
-  return isNaN(Number(v)) ? v : Number(v);
-}
-
-function loadEntries(root) {
-  const dbPath = path.join(root, 'hippo.db');
-  if (!fs.existsSync(dbPath)) return [];
-  const db = new DatabaseSync(dbPath);
-  const rows = db
-    .prepare(`
-    SELECT id, content, tags_json, layer
-    FROM memories
-    WHERE length(content) >= 50
-    ORDER BY RANDOM()
-    LIMIT ?
-  `)
-    .all(MAX_CASES * 3);
-  db.close();
-  return rows.map((r) => ({
-    id: r.id,
-    content: r.content,
-    tags: JSON.parse(r.tags_json || '[]'),
-    layer: r.layer,
-  }));
+  if (joined === undefined && i < 0) return fallback;
+  const v = joined === undefined ? process.argv[i + 1] : joined.slice(name.length + 1);
+  if (v === undefined || v === '' || v.startsWith('--')) {
+    console.error(`${name} needs a value`);
+    process.exit(1);
+  }
+  return v;
 }
 
 async function generateQueriesFor(memory) {
@@ -67,9 +55,9 @@ Given this memory, generate 3 realistic natural-language queries a user might as
 Return ONLY a JSON array of 3 strings, no prose. Example format: ["query 1", "query 2", "query 3"]
 
 Memory content:
-${memory.content.slice(0, 600)}
+${redactSecretsStrict(memory.content).slice(0, 600)}
 
-Memory tags: ${memory.tags.join(', ') || '(none)'}`;
+Memory tags: ${memory.tags.map(redactSecretsStrict).join(', ') || '(none)'}`;
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -110,16 +98,17 @@ function isUsableQuery(q) {
 }
 
 async function main() {
-  const cwdHippo = path.join(process.cwd(), '.hippo');
-  const globalHippo = path.join(os.homedir(), '.hippo');
-  const pool = [...loadEntries(cwdHippo), ...loadEntries(globalHippo)];
+  const pool = recallRows().filter((entry) => entry.content.length >= 50);
   if (pool.length === 0) {
     console.error('No memories found in local or global store');
     process.exit(1);
   }
 
-  // Pick the first MAX_CASES after random ordering (loadEntries used ORDER BY RANDOM)
-  const chosen = pool.slice(0, MAX_CASES);
+  const chosen = pool
+    .map((entry) => ({ entry, key: Math.random() }))
+    .sort((a, b) => a.key - b.key)
+    .slice(0, MAX_CASES)
+    .map((x) => x.entry);
   console.error(`Generating queries for ${chosen.length} memories via ${MODEL}...`);
 
   const cases = [];
@@ -141,6 +130,11 @@ async function main() {
     }
     // Rate-limit: 1 req/sec so we don't tickle any limits
     await new Promise((r) => setTimeout(r, 1000));
+  }
+
+  if (cases.length === 0) {
+    console.error(`No usable cases were generated; ${OUT_PATH} was not written`);
+    process.exit(1);
   }
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });

@@ -13,7 +13,6 @@ export type Body = { [key: string]: JsonValue };
 let home: string;
 export let handle: ServerHandle;
 let apiKey: CreateApiKeyResult;
-export let apiKeyB: CreateApiKeyResult;
 
 export function useObjectsServer() {
   beforeAll(async () => {
@@ -21,7 +20,6 @@ export function useObjectsServer() {
     const db = openHippoDb(home);
     try {
       apiKey = createApiKey(db, { tenantId: 'default', label: 'test-objects', role: 'admin' });
-      apiKeyB = createApiKey(db, { tenantId: 'tenant-b', label: 'test-objects-b', role: 'admin' });
     } finally {
       closeHippoDb(db);
     }
@@ -51,16 +49,4 @@ export async function jsonAs<T>(res: Response): Promise<T> {
   // SAFETY: every response here comes from a route under test, and each call site's T names the JSON envelope that
   // route sends; the assertions after each call pin the fields read.
   return (await res.json()) as T;
-}
-
-export function post(path: string, body?: Body, key: CreateApiKeyResult = apiKey): Promise<Response> {
-  return fetch(`${handle.url}${path}`, {
-    method: 'POST',
-    headers: authHeaders(key),
-    body: body && JSON.stringify(body),
-  });
-}
-
-export function get(path: string, key: CreateApiKeyResult = apiKey): Promise<Response> {
-  return fetch(`${handle.url}${path}`, { headers: authHeaders(key) });
 }

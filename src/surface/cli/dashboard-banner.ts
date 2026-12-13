@@ -1,9 +1,9 @@
 // What `hippo dashboard` prints at start, and the one line a port that will not open gets.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { printError } from './output.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 const DASHBOARD_URL_FILE = 'dashboard.url';
 
@@ -11,7 +11,7 @@ const DASHBOARD_URL_FILE = 'dashboard.url';
  * folder, which the user profile already makes user-only; elsewhere mode 0600 does the job in
  * the store folder. */
 function dashboardUrlFile(hippoRoot: string, platform: NodeJS.Platform): string {
-  return path.join(platform === 'win32' ? hippoHomeDir() : hippoRoot, DASHBOARD_URL_FILE);
+  return path.join(platform === 'win32' ? cliGlobalRoot() : hippoRoot, DASHBOARD_URL_FILE);
 }
 
 export interface PrintDashboardBannerOptions {

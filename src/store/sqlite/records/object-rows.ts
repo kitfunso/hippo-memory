@@ -4,6 +4,7 @@
 
 import { isJsonString } from '../../../base/util/json.js';
 import { parseStoredJson, warnDamagedColumn } from '../../../base/util/stored-json.js';
+import { storedMemoryIdOrNull } from '../runtime/stored-memory-id.js';
 import type { SourceObjectType } from '../../../base/ports/store/graph.js';
 import type {
   BriefStatus,
@@ -167,6 +168,10 @@ function parseSteps(raw: string, id: number): string[] {
 
 const rowToProcess = (row: ProcessRow): Process => ({
   ...head(row),
+  memoryId: storedMemoryIdOrNull(
+    { table: 'processes', id: row.id, column: 'memory_id' },
+    row.memory_id,
+  ),
   processName: row.process_name,
   description: row.description,
   steps: parseSteps(row.steps, row.id),

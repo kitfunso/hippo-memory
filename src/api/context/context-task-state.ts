@@ -8,7 +8,7 @@ import type { SessionHandoff } from '../../base/session/handoff.js';
 import { tokenPurse } from '../../base/util/token-text.js';
 import { projectNames } from '../../base/scope/project-identity.js';
 import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
-import type { ContextPlan } from './context-plan.js';
+import { planContext, sourceOf, type ContextPlan } from './context-plan.js';
 import type { ContextOptions, ContextResult, ContinuityMode } from './context-types.js';
 import { type Context, ownerOrSubject } from '../types.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
@@ -38,9 +38,29 @@ interface RawTaskState {
 
 const NO_TASK_STATE: RawTaskState = { snapshot: null, handoff: null, events: [] };
 
+export interface SharedTaskState {
+  readonly ctx?: Context;
+  read?: Promise<RawTaskState>;
+}
+
+function loadRawTaskState(
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+): Promise<RawTaskState> {
+  const shared = opts.sharedTaskState;
+  if (shared === undefined) return readRawTaskState(ctx, opts, plan);
+  if (shared.read === undefined) {
+    const reader = shared.ctx ?? ctx;
+    const readerPlan = reader === ctx ? plan : planContext(reader, opts, sourceOf(reader.store));
+    shared.read = readRawTaskState(reader, opts, readerPlan);
+  }
+  return shared.read;
+}
+
 // Keyed on the RAW snapshot: a scope-hidden active session must not fall through to another
 // session's ambient handoff.
-async function loadRawTaskState(
+async function readRawTaskState(
   ctx: Context,
   opts: ContextOptions,
   plan: ContextPlan,
@@ -55,7 +75,10 @@ async function loadRawTaskState(
   const block = await store.continuity(ctx.tenantId, CONTINUITY_EVENT_LIMIT, key);
   // Bounded read: an orphaned snapshot ages out of this ambient surface; the owner session's read
   // stays unbounded.
-  const snapshot = freshActiveSnapshot(block.activeSnapshot, { sessionId: opts.currentSessionId });
+  const snapshot = freshActiveSnapshot(block.activeSnapshot, {
+    sessionId: opts.currentSessionId,
+    nowMs: ctx.infra.clock().getTime(),
+  });
   // The block's handoff and events are the raw snapshot's session's, so they stand only while that
   // snapshot is fresh.
   if (snapshot?.sessionId) {

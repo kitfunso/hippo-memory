@@ -98,7 +98,7 @@ async function loadJsonlIntoDone(path) {
   for await (const line of rl) {
     if (!line) continue;
     let t;
-    try { t = JSON.parse(line); } catch { continue; }
+    try { t = JSON.parse(line); } catch (err) { if (!(err instanceof SyntaxError)) throw err; continue; }
     if (t && t._meta) continue; // skip metadata line
     if (t && t.session_id != null && t.turn_idx != null && Array.isArray(t.vec)) {
       const key = `${t.session_id}|${t.turn_idx}`;

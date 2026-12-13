@@ -17,13 +17,14 @@ import { hostMismatch, parseGitHubEnterpriseUrl } from '../../src/surface/connec
 import { GitHubPayloadParseError, handleGitHub, parseParkedPayload } from '../../src/surface/cli/github.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import type { TenantRoute } from '../../src/base/ports/store/connectors.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { runConnectorCommand } from '../../src/server.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { testInfra } from '../_helpers/infra.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
+import { forAll, int } from '../_helpers/property.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 
 function runCli(cwd: string, args: string[], extraEnv: Record<string, string> = {}) {
@@ -54,7 +55,6 @@ describe('hippo github CLI', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('backfill without --repo exits 2 with usage', async () => {
@@ -341,16 +341,23 @@ describe('hippo github CLI', () => {
       (row) => row.id === id,
     )?.retryCount;
 
-  it('dlq replay re-ingests a parked delivery and counts the retry', async () => {
-    const id = await parkDelivery('issues', issueOpenedBody);
-
-    const r = await replay(id);
-
-    expect(r.status).toBe(0);
-    const raws = liveRaws('github://acme/repo/issue/42');
-    expect(raws).toHaveLength(1);
-    expect(r.stdout).toContain(`replay ok: status=replayed memory_id=${raws[0].id} retry_count=1`);
-    expect(await retryCountOf(id)).toBe(1);
+  it('dlq replay stores the memory each parked delivery describes and counts the retry, whatever its event and item', async () => {
+    const parked = [
+      ['issues', issueOpenedBody, '"number":42', 'github://acme/repo/issue/42'],
+      ...COMMENT_EVENTS.map(
+        ([event, parent, ref]) => [event, commentBody(parent, 'created'), '"id":999', ref] as const,
+      ),
+    ] as const;
+    let run = 0;
+    await forAll(115, 6, int(1000, 9999), async (n) => {
+      const [eventName, body, field, ref] = parked[run++ % parked.length]!;
+      const id = await parkDelivery(eventName, body.replace(field, field.replace(/\d+$/, String(n))));
+      const r = await replay(id);
+      const raws = liveRaws(ref.replace(/\d+$/, String(n)));
+      const line = `replay ok: status=replayed memory_id=${raws[0]?.id} retry_count=1`;
+      const stored = r.status === 0 && raws.length === 1 && r.stdout.includes(line) && (await retryCountOf(id)) === 1;
+      expect(stored ? 'replayed into the store' : 'replay stored nothing').toBe('replayed into the store');
+    });
   });
 
   it.each(COMMENT_EVENTS)(
@@ -363,7 +370,7 @@ describe('hippo github CLI', () => {
 
       const archived = await replay(deleted);
       expect(archived.status).toBe(0);
-      expect(archived.stdout).toContain('replay ok: status=replayed memory_id=archived retry_count=1');
+      expect(archived.stdout).toContain('replay ok: status=archived memory_id=(none) retry_count=1');
       expect(liveRaws(artifactRef)).toHaveLength(0);
       expect(loadAllEntries(hippoRoot, 'default')).toHaveLength(0);
 
@@ -430,7 +437,7 @@ describe('hippo github CLI', () => {
     const archived = await replayWith(deleted, { ...GHES_ENV, GITHUB_ENTERPRISE_BARE_REFS_HOST: 'ghes.example.com' });
 
     expect(archived.status).toBe(0);
-    expect(archived.stdout).toContain('memory_id=archived');
+    expect(archived.stdout).toContain('status=archived memory_id=(none)');
     expect(liveRaws(bareRef)).toHaveLength(0);
   });
 
@@ -730,7 +737,6 @@ describe('runConnectorCommand github verbs on a handed store', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     process.chdir(savedCwd);
   });
 

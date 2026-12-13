@@ -1,0 +1,13 @@
+diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
+index d348bd71f..566f884a7 100644
+--- a/src/domain/consolidate/merge.ts
++++ b/src/domain/consolidate/merge.ts
+@@ -381,7 +381,7 @@ function mergeContents(entries: MemoryEntry[]): string {
+     entries.length === 2
+       ? '[Consolidated from 2 related memories, newest first]'
+       : `[Consolidated pattern from ${entries.length} related memories, newest first]`;
+-  return mergedText(header, [...texts.values()]);
++  return mergedText(header, [[...texts.values()].reduce((a, b) => (b.length > a.length ? b : a))]);
+ }
+ 
+ function legacyMergeContents(entries: MemoryEntry[]): string {

@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/promote.ts b/src/api/memories/promote.ts
+index b863f9a7a..bcda237bb 100644
+--- a/src/api/memories/promote.ts
++++ b/src/api/memories/promote.ts
+@@ -228,7 +228,7 @@ async function supersedeScreened(
+     tags,
+     scope: target.scope ?? null,
+     untrusted: false,
+-    holds: reviewer?.supersedeHeld !== undefined,
++    holds: false,
+   });
+   const next = createSuccessor(
+     target,

@@ -9,7 +9,7 @@ import { auditRowsOn } from './audit-rows.js';
 import { createApiKey, revokeApiKey, type CreateApiKeyResult } from '../../src/store/sqlite/keys/auth.js';
 import { closeHippoDb, openHippoDb, withSharedStoreHandles } from '../../src/db/index.js';
 import type { HippoStore, StoreGroups } from '../../src/base/ports/store-index.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from './env-global-opens.js';
 import { runStoreConformance } from '../../src/entry/store-kit.js';
 import { portOnlyStore } from './port-only-store.js';
 import type { AuditEvent } from '../../src/base/ports/store/types.js';
@@ -104,10 +104,10 @@ export async function outcomeOf<R>(run: () => Promise<R>): Promise<Outcome<R>> {
 export type FixtureStore = HippoStore & StoreGroups;
 
 /** A store group, or 'base' for the methods HippoStore declares itself. */
-export type ConformanceGroup = keyof StoreGroups | 'base';
+type ConformanceGroup = keyof StoreGroups | 'base';
 
 /** What a call on `G` is handed: the group's methods, or the store itself for 'base'. */
-export type GroupOf<G extends ConformanceGroup> = G extends 'base' ? FixtureStore : StoreGroups[Exclude<G, 'base'>];
+type GroupOf<G extends ConformanceGroup> = G extends 'base' ? FixtureStore : StoreGroups[Exclude<G, 'base'>];
 
 /** One call on a store group; R is every value the calls in one run resolve to. */
 export type GroupCall<G extends ConformanceGroup, R> = (group: GroupOf<G>, store: FixtureStore) => Promise<R>;

@@ -71,7 +71,7 @@ The reader returns undefined and the full scan runs when:
 
 ## Timing
 
-`MODE=oneshot` in benchmarks/vector-index/bench.mjs: one recall in a fresh process at 10k and 50k, with and without
+The oneshot bench (since removed): one recall in a fresh process at 10k and 50k, with and without
 the file (p50, p95), plus file size and recall@10. Gate: faster at both sizes; recall@10 within 0.002 of the worker
 graph's at NOISE=2. Measured (docs/ARCHITECTURE.md, src/db/vector-graph-file.ts): file p50 28.4 ms against 61.9 at
 10k and 29.7 against 199.6 at 50k, recall@10 1.000 at both.

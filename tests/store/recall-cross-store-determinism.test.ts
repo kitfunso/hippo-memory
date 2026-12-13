@@ -31,6 +31,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { arr, both, forAll, int } from '../_helpers/property.js';
 
 const { writeEntry } = sessionPerTest();
 
@@ -207,5 +208,43 @@ describe('recall cross-store determinism', () => {
     const contentsB = resultsB.map((r) => r.entry.content);
     expect(contentsA).toEqual(contentsB);
     expect([...contentsA].sort()).toEqual(CONTENTS.slice(1).sort());
+  });
+});
+
+const ANAGRAMS = [
+  'zzyzx wombat jackal ocelot signalword',
+  'wombat jackal zzyzx ocelot signalword',
+  'jackal zzyzx wombat ocelot signalword',
+  'ocelot jackal wombat zzyzx signalword',
+  'wombat zzyzx ocelot jackal signalword',
+];
+
+describe('recall ranking across fresh ingests', () => {
+  it('ranks the same data the same whatever ids and arrival order each fresh ingest gives it', async () => {
+    const root = makeRoot('tiebreak-prop');
+    const at = NOW.toISOString();
+    const ingest = (contents: readonly string[], keys: readonly number[], pathTag: string): MemoryEntry[] =>
+      contents
+        .map((content, i) => ({
+          key: keys[i] ?? 0,
+          entry: {
+            ...createMemory(content, { layer: Layer.Episodic, tags: [pathTag] }),
+            created: at,
+            lastRetrieved: at,
+          },
+        }))
+        .sort((a, b) => a.key - b.key)
+        .map(({ entry }) => entry);
+    const rank = async (entries: MemoryEntry[]): Promise<string> =>
+      (await hybridSearch(QUERY, entries, { budget: 100_000, now: NOW, hippoRoot: root, minResults: 1 }))
+        .map((r) => r.entry.content)
+        .join('|');
+    const keys = arr(int(0, 99), ANAGRAMS.length + 2, ANAGRAMS.length + 2);
+    await forAll(107, 10, both(int(3, ANAGRAMS.length), both(keys, keys)), async ([size, [keysA, keysB]]) => {
+      const contents = [...ANAGRAMS.slice(0, size), CONTENTS[5]!, CONTENTS[0]!];
+      const a = await rank(ingest(contents, keysA, 'path:store-a'));
+      const b = await rank(ingest(contents, keysB, 'path:store-b'));
+      expect(a === b ? 'same ranking' : 'rankings differ').toBe('same ranking');
+    });
   });
 });

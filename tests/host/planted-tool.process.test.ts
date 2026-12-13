@@ -41,7 +41,6 @@ describe.runIf(win32)('restrictToCurrentUser', () => {
   afterEach(() => {
     process.chdir(home);
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -82,7 +81,7 @@ describe.runIf(win32)('programs planted in the working folder', () => {
     }
   });
   afterAll(() => {
-    rmSync(project, { recursive: true, force: true });
+    rmSync(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   beforeEach(() => {
     home = process.cwd();
@@ -90,7 +89,6 @@ describe.runIf(win32)('programs planted in the working folder', () => {
   });
   afterEach(() => {
     process.chdir(home);
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     rmSync(marker(), { force: true });
   });
@@ -182,7 +180,7 @@ describe.runIf(win32)('programs planted in the working folder', () => {
       expect(await finished(child)).toBe(0);
       expect(out.trim().toLowerCase()).toBe(join(b, 'git.exe').toLowerCase());
     } finally {
-      rmSync(bin, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 });
@@ -203,7 +201,6 @@ describe.runIf(!win32)('git from PATH, POSIX', () => {
   });
   afterEach(() => {
     process.chdir(home);
-    vi.unstubAllEnvs();
     rmSync(project, { recursive: true, force: true });
   });
 

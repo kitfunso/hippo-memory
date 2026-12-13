@@ -32,14 +32,14 @@ import {
   updateMemoryRows,
 } from './entry-row.js';
 import {
-  mirrorBestEffort,
   writeMarkdownMirror,
   purgeMirrorBestEffort,
   removeEntryMirrors,
 } from '../folder-files/mirrors.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import { deferDueMirrors, markMirrorsDue } from '../folder-files/due-mirrors.js';
 import type { Handles, StoreFiles, StoreModel } from '../runtime/open.js';
-import { bindHandleClock } from '../runtime/handle-clock.js';
+import { bindHandleClock, handleSqlStamp } from '../runtime/handle-clock.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type { RenameSourceOptions } from '../../../base/ports/store/agent-import.js';
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
@@ -63,6 +63,7 @@ import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
   actor?: string;
@@ -247,7 +248,7 @@ function rememberAuditMetadata(entry: MemoryEntry) {
 
 /** Markdown mirror path, invoked AFTER commit (a rolled-back tx must leave no orphan markdown). */
 export function writeEntryMirrors(hippoRoot: string, entry: MemoryEntry): void {
-  mirrorBestEffort(`${entry.id}.md`, () => writeMarkdownMirror(hippoRoot, entry));
+  writeBestEffort(`${entry.id}.md`, () => writeMarkdownMirror(hippoRoot, entry));
 }
 
 /** No ids, or a run that ablates the recall boost: nothing to strengthen, so no handle opens and
@@ -345,8 +346,8 @@ export function strengthenRetrievedOn(
 export function setEntryTagsInTx(db: DatabaseSyncLike, entry: MemoryEntry): void {
   cachedStatement(
     db,
-    `UPDATE memories SET tags_json = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`,
-  ).run(JSON.stringify(entry.tags), entry.id, entry.tenantId);
+    `UPDATE memories SET tags_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+  ).run(JSON.stringify(entry.tags), handleSqlStamp(db), entry.id, entry.tenantId);
   syncFtsRow(db, entry);
 }
 
@@ -399,13 +400,13 @@ export function restampOriginProject(
 ): void {
   cachedStatement(
     db,
-    `UPDATE memories SET origin_project = ?, updated_at = datetime('now') WHERE tenant_id = ? AND origin_project = ?`,
-  ).run(into, tenantId, from);
+    `UPDATE memories SET origin_project = ?, updated_at = ? WHERE tenant_id = ? AND origin_project = ?`,
+  ).run(into, handleSqlStamp(db), tenantId, from);
 }
 
 const ORIGIN_STAMP_SQL =
   `WITH v AS (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS origin FROM json_each(?)) ` +
-  `UPDATE memories SET origin_project = v.origin, updated_at = datetime('now') FROM v ` +
+  `UPDATE memories SET origin_project = v.origin, updated_at = ? FROM v ` +
   `WHERE memories.id = v.id AND memories.tenant_id = ?`;
 
 /** Stamps each id with its project, in one statement. */
@@ -415,7 +416,11 @@ export function stampOriginProjects(
   rows: readonly { id: string; origin: string }[],
 ): void {
   if (rows.length === 0) return;
-  cachedStatement(db, ORIGIN_STAMP_SQL).run(lastPerId(rows.map((r) => [r.id, r.origin])), tenantId);
+  cachedStatement(db, ORIGIN_STAMP_SQL).run(
+    lastPerId(rows.map((r) => [r.id, r.origin])),
+    handleSqlStamp(db),
+    tenantId,
+  );
 }
 
 /** A tenant's row `id` and the source names it moves `from` and `to`. */
@@ -574,6 +579,8 @@ export function archiveRaw(
   archive: RawArchive,
   afterArchive?: ArchiveOptions['afterArchive'],
 ): string {
+  const memoryId = memoryIdOrNull(archive.id);
+  if (memoryId === null) throw notFound(archive.id);
   const at = withWriteScope(db, 'archive_raw_in_reach', () => {
     assertMayChange(db, archive, archive.id);
     return archiveRawMemory(db, archive.id, {
@@ -582,7 +589,7 @@ export function archiveRaw(
       afterArchive,
     });
   });
-  cleanArchivedMirrors(db, files, archive.id);
+  cleanArchivedMirrors(db, files, memoryId);
   updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${archive.id}`);
   return at;
 }
@@ -747,7 +754,7 @@ export function commitSupersede(
 
 /** A mirror left on disk would bring the archived row back on the next import; on failure the
  * reaper retries, as mirror_cleaned_at stays NULL. */
-function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: string): void {
+function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
   try {
     removeEntryMirrors(files.hippoRoot, id);
   } catch (mirrorErr) {

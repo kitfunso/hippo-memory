@@ -1,7 +1,7 @@
 // The PreCompact hook producer against a real store.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { WORKING_STATE_CAPS } from '../../src/base/session/working-state.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -13,10 +13,6 @@ import {
 } from '../_helpers/root-forms.js';
 import { withScratchEnv, transcriptJsonl, runHippo, spawnHippo, initHippo } from '../_helpers/pre-compact-e2e.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const FAKE_JWT = [runtimeJoin('eyJ', 'FAKEHEADER'), runtimeJoin('eyJ', 'FAKEPAYLOAD'), 'FAKESIG'].join('.');
 

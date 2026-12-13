@@ -1,14 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stampOriginProjectForImport } from '../../src/store/sqlite/entries/entry-row.js';
 import { createHost } from '../../src/host/host.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { getGlobalRoot } from '../../src/host/global-store.js';
 import { shareMemory } from '../../src/domain/sharing/share.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import type { HippoStore } from '../../src/base/ports/store.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
+import { forAll, pick } from '../_helpers/property.js';
 import {
   adminActor,
   autoShareToGlobal,
@@ -23,7 +25,7 @@ import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { originFromSource } from '../../src/host/project-identity.js';
 import { projectNameRepairOnce } from '../../src/api/objects/projects.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
-import { sqliteReach, sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteReach, sqliteStore } from '../_helpers/env-global-opens.js';
 import { saveCompaction } from '../../src/surface/capture/compaction-record.js';
 import { COMPACTION_MEMORY_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -41,10 +43,7 @@ import {
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
 let tmp: string;
 
@@ -120,10 +119,10 @@ describe('shared store origin stamp', () => {
   it('the import stamp gives NULL with no source evidence and keeps the source evidence', () => {
     for (const { store } of layouts(true)) {
       expect(
-        stampOriginProjectForImport(createHost(), store, createMemory('an imported row')).originProject,
+        stampOriginProjectForImport(createHost(hippoHomeDir()), store, createMemory('an imported row')).originProject,
       ).toBeNull();
       const shared = createMemory('an imported shared row', { source: 'shared:proj:2026-01-01T00:00:00Z' });
-      expect(stampOriginProjectForImport(createHost(), store, shared).originProject).toBe('proj');
+      expect(stampOriginProjectForImport(createHost(hippoHomeDir()), store, shared).originProject).toBe('proj');
     }
   });
 
@@ -264,6 +263,28 @@ describe('a shared store and the operator global store', () => {
     expect(sqliteReach({ hippoRoot: plain, store: sqliteStore(plain) }).globalTarget).toBeDefined();
   });
 
+  it('a reach has a global target exactly when neither its config.json nor the transport marks it shared', async () => {
+    const flags = [undefined, true, false] as const;
+    const stores = new Map(
+      flags.map((flag) => {
+        const root = path.join(tmp, `reach-${String(flag)}`, '.hippo');
+        fs.mkdirSync(root, { recursive: true });
+        initTestStore(root);
+        if (flag !== undefined) fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ sharedStore: flag }));
+        return [flag, root] as const;
+      }),
+    );
+    for (const [config, transport] of flags.flatMap((c) => flags.map((t) => [c, t] as const))) {
+      const hippoRoot = stores.get(config)!;
+      const reach = sqliteReach({ hippoRoot, store: sqliteStore(hippoRoot), shared: transport });
+      const shared = config === true || transport === true;
+      expect(
+        { globalTarget: reach.globalTarget !== undefined, shared: reach.shared },
+        `config ${config}, transport ${transport}`,
+      ).toEqual({ globalTarget: !shared, shared });
+    }
+  });
+
   it.each([
     { name: 'a server folder', index: 0 },
     { name: 'a checkout', index: 1 },
@@ -299,7 +320,7 @@ describe('a shared store and the operator global store', () => {
       [
         'share',
         async () => {
-          await shareToGlobal(ctx, row.id, { force: true });
+          await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
         },
       ],
       [
@@ -359,6 +380,63 @@ describe('a shared store and the operator global store', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('No global store found');
     expect(fs.existsSync(noGlobal)).toBe(false);
+  });
+});
+
+describe('a quarantined row and the operator global store', () => {
+  it('share, auto-share and promote copy no quarantined row to the global store, whatever scope held it', async () => {
+    initTestStore(getGlobalRoot());
+    const store = plainStore();
+    const ctx = apiCtx(store, 'default');
+    const answer = (call: Promise<{ readonly kind: string }>) =>
+      call.then(
+        (r) => r.kind,
+        (e: Error) => e.message,
+      );
+    const heldFrom = pick(['team:ops', 'slack:private:C1', 'github:private:acme/app', 'Slack:Private:C2']);
+    let run = 0;
+    await forAll(0x8484, 3, heldFrom, async (drawn) => {
+      const seen = [];
+      const expected = [];
+      const held: string[] = [];
+      const open: string[] = [];
+      for (const original of [null, drawn]) {
+        const train = run++;
+        const text = (what: string) => `gotcha: release train ${train} is ${what}, check the smoke suite first`;
+        const tagged = { pinned: true, tags: ['error', 'gotcha'] };
+        const row = createMemory(text('held'), { ...tagged, scope: `quarantine:private:${original ?? 'unscoped'}` });
+        writeEntry(store, row);
+        writeEntry(store, createMemory(text('open'), { ...tagged, scope: original }));
+        held.push(text('held'));
+        open.push(text('open'));
+        const id = parseMemoryId(row.id);
+        seen.push({
+          original,
+          share: [
+            await answer(shareToGlobal(ctx, id, { force: false })),
+            await answer(shareToGlobal(ctx, id, { force: true })),
+          ],
+          promote: await promote(ctx, row.id).then(
+            () => 'promoted',
+            (e: Error) => e.message,
+          ),
+        });
+        const why = `it is quarantined pending review. Approve it first via 'hippo quarantine approve ${row.id}'.`;
+        expected.push({
+          original,
+          share: [`Refusing to share ${row.id}: ${why}`, `Refusing to share ${row.id}: ${why}`],
+          promote: `Refusing to promote ${row.id}: ${why}`,
+        });
+      }
+      const ours = (texts: ReadonlyArray<string>) => texts.filter((t) => held.includes(t) || open.includes(t)).sort();
+      const autoShared = await autoShareToGlobal(ctx, { minScore: 0, dryRun: false });
+      seen.push({
+        autoShared: ours(autoShared.map((e) => e.content)),
+        inGlobal: ours(loadAllEntries(getGlobalRoot(), 'default').map((e) => e.content)),
+      });
+      expected.push({ autoShared: [...open].sort(), inGlobal: [...open].sort() });
+      expect(seen).toEqual(expected);
+    });
   });
 });
 

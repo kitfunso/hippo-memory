@@ -1,6 +1,7 @@
 // What crosses between the server thread and a store worker, and which kind of worker runs each
 // store method.
-import { type HippoStore, STORE_EFFECTS } from '../../../base/ports/store.js';
+import type { HippoStore } from '../../../base/ports/store.js';
+import { STORE_EFFECTS } from '../../../base/ports/store/store-effects.js';
 import type { WireError } from './error-codec.js';
 import type { TenantMark } from './tenant-wire.js';
 import type { StoreRules } from '../../../base/ports/infra.js';
@@ -78,6 +79,9 @@ export interface WorkerInit {
   /** Set on the first reader alone, which answers 'pinned-read' calls from the vector graph it
    * holds. */
   readonly pinned?: boolean;
+  readonly readOnly?: boolean;
+  readonly sealed?: boolean;
+  readonly globalRoot: string;
   /** Stored vectors a store holds before the pinned reader builds its graph;
    * VECTOR_GRAPH_THRESHOLD when omitted. */
   readonly vectorGraphThreshold?: number | undefined;
@@ -104,7 +108,11 @@ export interface Job {
   /** wal_autocheckpoint as the server thread has it: a worker cannot see the checkpointer start
    * or stop. */
   readonly walPages: number;
+  readonly startClaim?: SharedArrayBuffer | undefined;
+  readonly deadlineAt?: number | undefined;
 }
+
+export const JOB_CLAIM = { waiting: 0, started: 1, dropped: 2, expired: 3 } as const;
 
 /** Both kinds carry the audit rows the job failed to write, since the count `/health` reports
  * lives on the server thread. */

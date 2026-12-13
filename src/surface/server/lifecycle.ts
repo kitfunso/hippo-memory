@@ -68,3 +68,10 @@ export async function drainAndClose(
   }
   await closed;
 }
+
+export function closeUnused(server: Server): Promise<void> {
+  return new Promise<void>((resolve) => {
+    server.close(() => resolve());
+    server.closeAllConnections?.();
+  });
+}

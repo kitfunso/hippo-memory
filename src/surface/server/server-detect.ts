@@ -3,10 +3,8 @@ import {
   existsSync,
   openSync,
   readFileSync,
-  renameSync,
   statSync,
   unlinkSync,
-  writeFileSync,
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +13,7 @@ import { envHealthProbeMs } from '../../base/util/env.js';
 import { isJsonObject, parseJson } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { pidAlive } from '../../host/pid-alive.js';
+import { writeFileAtomic } from '../../host/atomic-write.js';
 import { tryParseUrl } from '../../base/util/net.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 
@@ -301,15 +300,14 @@ export async function claimPidfile(hippoRoot: string, startedAt: string): Promis
 }
 
 /**
- * Atomically writes the pidfile (process-scoped temp file, then rename; atomic on POSIX and
- * NTFS). `startedAt` comes from the caller (`serve()`) so the pidfile and GET /health carry the
+ * Atomically writes the pidfile (a uniquely named temp file, then a rename that Windows retries;
+ * atomic on POSIX and NTFS). `startedAt` comes from the caller (`serve()`) so the pidfile and GET /health carry the
  * same timestamp, which detectServer's liveness probe compares. */
 export function writePidfile(
   hippoRoot: string,
   opts: { port: number; url: string; startedAt: string },
 ): void {
   const path = join(hippoRoot, PIDFILE);
-  const tmp = `${path}.tmp.${process.pid}`;
   const info: ServerInfo = {
     schema: 1,
     pid: process.pid,
@@ -317,8 +315,11 @@ export function writePidfile(
     url: opts.url,
     started_at: opts.startedAt,
   };
-  writeFileSync(tmp, JSON.stringify(info));
-  renameSync(tmp, path);
+  writeFileAtomic(path, JSON.stringify(info), {
+    durable: false,
+    inPlace: false,
+    replaceReadOnly: true,
+  });
 }
 
 /**

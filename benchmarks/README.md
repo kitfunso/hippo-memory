@@ -24,12 +24,6 @@ v0.11.0 reported a single-run informal headline citing late-phase trap-rate decl
 
 The benchmark, harness, and adapter contract remain shipped.
 
-**Adding your own memory system:** Implement the adapter interface in `sequential-learning/adapters/interface.mjs` and run:
-
-```bash
-node run.mjs --adapter your-adapter
-```
-
 Zero dependencies. Node.js 22.16+ only.
 
 ## 2. LongMemEval Integration

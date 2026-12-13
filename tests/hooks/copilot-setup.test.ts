@@ -20,7 +20,6 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 afterEach(() => {
   vi.restoreAllMocks();
   syncBuiltinESMExports();
-  vi.unstubAllEnvs();
 });
 // The committed text installCopilot must write; edit it with the instructions in src/surface/hooks-install/rules/copilot.ts.
 const COPILOT_INSTRUCTIONS = fs

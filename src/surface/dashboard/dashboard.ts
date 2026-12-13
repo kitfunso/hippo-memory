@@ -1,5 +1,3 @@
-// The dashboard's JSON API behind the Health view and the Board; surface/server/dashboard-routes.ts
-// maps each path here.
 import type * as http from 'node:http';
 import type { DashboardContext, DashboardRouteRequest } from '../server/dashboard-types.js';
 import { readBody, sendJson } from '../http/http-util.js';
@@ -15,6 +13,7 @@ import {
 import {
   parseActionBody,
   parseConflictId,
+  parseLessonsQuery,
   parseMemoryId,
   parseMemoryQuery,
   parseSearchText,
@@ -46,6 +45,10 @@ export async function projectRoute(r: DashboardRouteRequest, { key }: Params): P
 export async function memoryPageRoute(r: DashboardRouteRequest, { key }: Params): Promise<void> {
   const query = parseMemoryQuery(r.query);
   sendOrNotFound(r.res, await r.reader.memories(key!, query, freshOf(r)));
+}
+
+export async function lessonsRoute(r: DashboardRouteRequest): Promise<void> {
+  sendJson(r.res, 200, await r.reader.lessons(parseLessonsQuery(r.query), freshOf(r)));
 }
 
 export async function memoryRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {

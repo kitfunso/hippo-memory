@@ -1,11 +1,15 @@
 // Store health, connectors, the summary tree and curation verbs, in `hippo help` order.
 
-import { TAIL_MAX_LINES } from '../support-bundle.js';
-import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../../../api/assemble.js';
-import { DEFAULT_DRILL_DOWN_LIMIT } from '../../../api/objects/drill-down.js';
-import { DEFAULT_REPORT_WINDOW_DAYS } from '../../../api/tokens.js';
 import { DEFAULT_DORMANT_LIST_LIMIT } from '../../../base/ports/store/dormant.js';
-import { DEFAULT_LIST_LIMIT, MAX_AUDIT_LIMIT } from '../../../base/util/limits.js';
+import {
+  DEFAULT_ASSEMBLE_BUDGET,
+  DEFAULT_DRILL_DOWN_LIMIT,
+  DEFAULT_FRESH_TAIL_COUNT,
+  DEFAULT_LIST_LIMIT,
+  DEFAULT_REPORT_WINDOW_DAYS,
+  MAX_AUDIT_LIMIT,
+  TAIL_MAX_LINES,
+} from '../../../base/util/limits.js';
 import { type VerbSpec, verb } from '../verb-row.js';
 
 export const HEALTH_VERBS = {

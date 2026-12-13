@@ -2,6 +2,7 @@
 // memory), list, get, close.
 
 import type { Decision } from '../../base/records/object-types.js';
+import { memoryIdOrNull, parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import { memoryGet } from '../../api/memories/memories.js';
 import { decisionIdByMemory } from '../../api/objects/object-kinds.js';
 import {
@@ -61,7 +62,7 @@ async function decideGet(ctx: ContextWith<'objects'>, args: string[]): Promise<v
   console.log(`  status: ${decision.status}`);
   console.log(`  text: ${decision.decisionText}`);
   if (decision.context) console.log(`  context: ${decision.context}`);
-  printLifecycleTail(decision);
+  printLifecycleTail({ ...decision, memoryId: memoryIdOrNull(decision.memoryId) });
 }
 
 function decideClose(ctx: ContextWith<'objects'>, args: string[]): Promise<void> {
@@ -106,7 +107,8 @@ async function decideCreate(
     if (!(await memoryGet(ctx, supersedesMemId))) {
       fail(`Memory ${supersedesMemId} not found.`);
     }
-    supersedesDecisionId = (await decisionIdByMemory(ctx, supersedesMemId)) ?? undefined;
+    supersedesDecisionId =
+      (await decisionIdByMemory(ctx, parseMemoryIdInput(supersedesMemId))) ?? undefined;
     if (supersedesDecisionId === undefined) weakensMemoryId = supersedesMemId;
   }
 

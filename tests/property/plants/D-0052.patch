@@ -1,0 +1,17 @@
+diff --git a/src/store/sqlite/review/conflicts.ts b/src/store/sqlite/review/conflicts.ts
+index e987b52eb..14abb2b19 100644
+--- a/src/store/sqlite/review/conflicts.ts
++++ b/src/store/sqlite/review/conflicts.ts
+@@ -637,11 +637,7 @@ function dropConflictRef(
+     `SELECT conflicts_with_json FROM memories WHERE id = ? AND tenant_id = ?`,
+   ).get(id, tenantId) as { conflicts_with_json: string } | undefined;
+   if (!row) return;
+-  const refs = parseJsonArray(row.conflicts_with_json, {
+-    table: 'memories',
+-    id,
+-    column: 'conflicts_with_json',
+-  });
++  const refs = JSON.parse(row.conflicts_with_json || '[]') as string[];
+   cachedStatement(
+     db,
+     `UPDATE memories SET conflicts_with_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,

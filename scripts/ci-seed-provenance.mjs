@@ -7,9 +7,7 @@
  * the exit code.
  *
  * Why fixtures inline: avoids a tests/fixtures dependency for what is
- * intentionally a tiny smoke seed. The unit-level parity tests
- * (tests/store/github-provenance-parity.test.ts, tests/connectors/slack-provenance-parity.test.ts)
- * cover the wide matrix.
+ * intentionally a tiny smoke seed.
  *
  * cwd routing: src/base/scope/project-identity.ts's getHippoRoot is `path.join(cwd, '.hippo')`
  * unconditionally. The CLI does NOT honor HIPPO_HOME for the local store,
@@ -23,6 +21,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initStore } from '../dist/entry/testing.js';
 import { sqliteStore } from '../dist/store/sqlite/store.js';
+import { hippoHomeDir } from '../dist/host/agent-homes.js';
 import { ingestEvent, ingestMessage } from '../dist/entry/eval-scripts.js';
 import { adminActor } from '../dist/api/index.js';
 import { loadConfig } from '../dist/host/config-file.js';
@@ -43,7 +42,7 @@ const ctx = {
   hippoRoot: dataDir,
   tenantId: 'default',
   actor: adminActor('ci:seed'),
-  store: sqliteStore(dataDir),
+  store: sqliteStore(dataDir, { globalRoot: hippoHomeDir() }),
   config: loadConfig(dataDir),
 };
 

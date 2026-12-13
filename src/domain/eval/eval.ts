@@ -11,6 +11,7 @@ import type { VectorSource } from '../search/vector.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import type { SharingStore } from '../sharing/text-keys.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
+import { wallMs } from '../../base/util/deadline.js';
 
 // Generous so metrics are not truncated.
 const DEFAULT_EVAL_BUDGET = 100_000;
@@ -123,7 +124,7 @@ export async function runEval(
   entries: MemoryEntry[],
   options: RunEvalOptions,
 ): Promise<EvalSummary> {
-  const start = Date.now();
+  const start = wallMs();
   const results: EvalCaseResult[] = [];
 
   for (const c of cases) {
@@ -151,7 +152,7 @@ export async function runEval(
     meanRecallAt5,
     meanRecallAt10,
     meanNdcgAt10,
-    durationMs: Date.now() - start,
+    durationMs: wallMs() - start,
   };
 }
 

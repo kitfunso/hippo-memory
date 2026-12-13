@@ -1,0 +1,18 @@
+diff --git a/src/surface/cli/sleep.ts b/src/surface/cli/sleep.ts
+index 92bf71486..dfb2ee6d2 100644
+--- a/src/surface/cli/sleep.ts
++++ b/src/surface/cli/sleep.ts
+@@ -110,12 +110,7 @@ async function learnBeforeSleep(
+   // Phase 1: Auto-learn from git and every coding agent's own memories (CLI-only, uses
+   // process.cwd() / os.homedir()). The CLI runs it here because api.sleep covers Phase 2-6 only.
+   const learn = !boolFlag(flags, 'no-learn') && !skipLearnOnSharedStore(hippoRoot);
+-  if (learn && boolFlag(flags, 'dry-run')) {
+-    console.log(
+-      "Dry run: skipped learning from git commits and coding agents' own memories (`hippo import --agents --dry-run` " +
+-        'previews those).',
+-    );
+-  } else if (learn) {
++  if (learn) {
+     const config = cliConfig(hippoRoot);
+     if (config.autoLearnOnSleep && isGitRepo(processGit, process.cwd())) {
+       const { added } = await learnFromRepo({

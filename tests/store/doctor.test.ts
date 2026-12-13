@@ -11,7 +11,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { createHash } from 'node:crypto';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { runDoctor, formatDoctor } from '../../src/surface/cli/doctor.js';
+import { runDoctor, formatDoctor, type DoctorCheck } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import type { SpoolFs } from '../../src/infra/spool-files.js';
 import { startCompaction } from '../../src/store/sqlite/capture/compactions-record.js';
@@ -29,10 +29,6 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function sha256(file: string): string {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -124,6 +120,26 @@ describe('hippo doctor', () => {
         (c) => c.id === 'failures',
       ),
     ).toMatchObject({ status: 'warn' });
+  });
+
+  it('counts superseded_by links that name a row of another tenant, which an older schema let in', async () => {
+    const cwd = tmp('doctor-supersede-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    const doctor = async (): Promise<DoctorCheck | undefined> =>
+      (await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' })).checks.find(
+        (c) => c.id === 'supersede-links',
+      );
+    expect(await doctor()).toMatchObject({ status: 'pass' });
+    const db = openHippoDb(join(cwd, '.hippo'));
+    db.exec('DROP TRIGGER trg_decisions_supersede_tenant_match_insert');
+    const decision = db.prepare(
+      "INSERT INTO decisions (id, tenant_id, decision_text, superseded_by, created_at) VALUES (?, ?, 'd', ?, 't')",
+    );
+    decision.run(2, 'other', null);
+    decision.run(1, 'default', 2);
+    closeHippoDb(db);
+    expect(await doctor()).toMatchObject({ status: 'warn', detail: expect.stringContaining('another tenant: 1,') });
   });
 
   it('names compactions left unfinished for over 10 minutes and points at sleep, ignoring live, finished and closed ones', async () => {

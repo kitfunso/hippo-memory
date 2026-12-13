@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs, { rmSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { log } from '../../src/base/util/log.js';
 import { openHippoDb, openHippoDbReadOnly, closeHippoDb } from '../../src/db/index.js';
 import { archiveRawMemories, archiveRawMemory, markMirrorCleaned } from '../../src/store/sqlite/entries/raw-archive.js';
@@ -11,6 +11,8 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { sqliteStore } from '../_helpers/test-session.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+import { arr, both, forAll, int, map, oneOf, pick } from '../_helpers/property.js';
 
 interface ArchivedRawPayload {
   redacted?: boolean;
@@ -30,6 +32,12 @@ const insertRaw = (db: ReturnType<typeof openHippoDb>, id: string, kind = 'raw')
 const count = (db: ReturnType<typeof openHippoDb>, sql: string): number =>
   // SAFETY: COUNT(*) answers one row.
   (db.prepare(sql).get() as { n: number }).n;
+const countIn = (db: ReturnType<typeof openHippoDb>, table: string, column: string, ids: readonly string[]): number =>
+  Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} IN (SELECT value FROM json_each(?))`)
+      .get(JSON.stringify(ids))?.['n'] ?? 0,
+  );
 
 describe('archiveRawMemory', () => {
   it('snapshots row into raw_archive then removes it from memories', () => {
@@ -110,12 +118,15 @@ describe('archiveRawMemory', () => {
     // Pre-condition: FTS finds it
     const before = db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all('zylph');
     expect(before.length).toBe(1);
-    archiveRawMemory(db, 'rfts', { reason: 'GDPR delete', who: 'user:99' });
-    // Post-condition: FTS no longer finds it
-    const after = db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all('zylph');
-    expect(after.length).toBe(0);
-    closeHippoDb(db);
-    rmSync(home, { recursive: true, force: true });
+    try {
+      archiveRawMemory(db, 'rfts', { reason: 'GDPR delete', who: 'user:99' });
+      // Post-condition: FTS no longer finds it
+      const after = db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all('zylph');
+      expect(after.length).toBe(0);
+    } finally {
+      closeHippoDb(db);
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('a failed full-text purge fails the archive and rolls all of it back', () => {
@@ -179,6 +190,68 @@ describe('archiveRawMemories', () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  it('leaves no full-text row for a row it archives, one or many, and keeps the rows it leaves', async () => {
+    const home = makeRoot('arch');
+    let run = 0;
+    await forAll(125, 6, arr(pick([true, false]), 1, 5), (archived) => {
+      const words = archived.map((_, i) => `zq${run}w${i}`);
+      run++;
+      const rows = words.map((word) => createMemory(`raw text holding ${word}`, { kind: 'raw' }));
+      for (const row of rows) writeEntry(home, row);
+      const db = openHippoDb(home);
+      try {
+        archiveRawMemories(
+          db,
+          rows.filter((_, i) => archived[i]).map((row) => row.id),
+          { reason: 'GDPR delete', who: 'user:1' },
+        );
+        const found = words.map(
+          (word) => db.prepare(`SELECT id FROM memories_fts WHERE memories_fts MATCH ?`).all(word).length,
+        );
+        const want = archived.map((gone) => (gone ? 0 : 1));
+        expect(found.join() === want.join() ? 'archived text unsearchable' : 'archived text still searchable').toBe(
+          'archived text unsearchable',
+        );
+      } finally {
+        closeHippoDb(db);
+      }
+    });
+  });
+
+  it('archives every row or none when a hook inside the archive throws, whichever row it throws on', async () => {
+    const home = makeRoot('arch');
+    const db = openHippoDb(home);
+    let run = 0;
+    try {
+      await forAll(127, 8, both(int(1, 4), int(0, 4)), ([rows, at]) => {
+        const ids = Array.from({ length: rows }, (_, i) => `tx${run}r${i}`);
+        run++;
+        for (const id of ids) insertRaw(db, id);
+        const fault = ids[at];
+        try {
+          archiveRawMemories(db, ids, {
+            reason: 'test',
+            who: 'user:1',
+            afterArchive: (_db, id) => {
+              if (id === fault) throw new Error('planted hook fault');
+            },
+          });
+        } catch (err) {
+          if (!(err instanceof Error) || err.message !== 'planted hook fault') throw err;
+        }
+        const left = [
+          countIn(db, 'memories', 'id', ids),
+          countIn(db, 'raw_archive', 'memory_id', ids),
+          countIn(db, 'audit_log', 'target_id', ids),
+        ];
+        const want = fault === undefined ? [0, rows, rows] : [rows, 0, 0];
+        expect(left.join() === want.join() ? 'all or none' : 'a failed archive left part of it').toBe('all or none');
+      });
+    } finally {
+      closeHippoDb(db);
+    }
+  });
 });
 
 type Db = ReturnType<typeof openHippoDb>;
@@ -205,60 +278,26 @@ function storedStamp(home: string, id: string): string | null {
   }
 }
 
-/** A store with the `ids` archived and unstamped, and a second connection to take its write lock. */
-function withArchivedRows(ids: readonly string[], run: (db: Db, holder: Db) => void): void {
+/** A store with the `ids` archived and unstamped. */
+function withArchivedRows(ids: readonly string[], run: (db: Db) => void): void {
   const home = makeRoot('arch');
   const db = openHippoDb(home, { busyWaitMs: 50 });
-  const holder = openHippoDb(home);
   try {
     for (const id of ids) {
       insertRaw(db, id);
       archiveRawMemory(db, id, { reason: 'test', who: 'user:1' });
     }
-    run(db, holder);
+    run(db);
   } finally {
-    if (holder.isTransaction) holder.exec('ROLLBACK');
-    closeHippoDb(holder);
     closeHippoDb(db);
   }
 }
 
 describe('markMirrorCleaned', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('leaves the row for the reaper instead of throwing while another connection holds the write lock', () => {
-    const warned = vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
-    withArchivedRows(['r1'], (db, holder) => {
-      holder.exec('BEGIN IMMEDIATE');
-      expect(() => markMirrorCleaned(db, 'r1', STAMP)).not.toThrow();
-      expect(stampOf(db, 'r1')).toBeNull();
-      expect(warned.mock.calls.map(([key]) => key)).toEqual([BUSY_KEY]);
-
-      holder.exec('ROLLBACK');
-      markMirrorCleaned(db, 'r1', STAMP);
-      expect(stampOf(db, 'r1')).toBe(STAMP);
-    });
-  });
-
-  it('a busy stamp on one id does not skip the ids after it', () => {
-    vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
-    withArchivedRows(['a', 'b'], (db, holder) => {
-      holder.exec('BEGIN IMMEDIATE');
-      for (const id of ['a', 'b']) {
-        markMirrorCleaned(db, id, STAMP);
-        if (holder.isTransaction) holder.exec('ROLLBACK');
-      }
-      expect(stampOf(db, 'a')).toBeNull();
-      expect(stampOf(db, 'b')).toBe(STAMP);
-    });
-  });
-
   it('rethrows an error that is not a busy store', () => {
     withArchivedRows(['r1'], (db) => {
       db.exec('DROP TABLE raw_archive');
-      expect(() => markMirrorCleaned(db, 'r1', STAMP)).toThrow(/raw_archive/);
+      expect(() => markMirrorCleaned(db, parseMemoryId('r1'), STAMP)).toThrow(/raw_archive/);
     });
   });
 });
@@ -305,22 +344,42 @@ const mirrorsOf = (home: string, id: string): string[] =>
     .map(String)
     .filter((file) => file.endsWith(`${id}.md`));
 
-/** Wraps the real unlink so `holder` takes the write lock once the first mirror of `ids` is gone, which is after the
- * remove committed, and lets it go before the second one goes. Returns the ids as they are unlinked. */
-function lockAfterFirstMirrorUnlink(holder: Db, ids: readonly string[]): string[] {
+async function withBusyStamps<T>(
+  home: string,
+  ids: readonly string[],
+  busy: readonly boolean[],
+  act: () => Promise<T>,
+): Promise<{ result: T; unlinked: string[] }> {
+  const holder = openHippoDb(home, { busyWaitMs: 50 });
   const realUnlink = fs.unlinkSync;
   const unlinked: string[] = [];
-  vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
+  const unlink = vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
     const id = ids.find((candidate) => path.basename(String(file)) === `${candidate}.md`);
     if (id !== undefined && holder.isTransaction) holder.exec('ROLLBACK');
     realUnlink(file);
     if (id === undefined) return;
+    if (busy[unlinked.length]) holder.exec('BEGIN IMMEDIATE');
     unlinked.push(id);
-    if (unlinked.length === 1) holder.exec('BEGIN IMMEDIATE');
   });
   syncBuiltinESMExports();
-  return unlinked;
+  try {
+    return { result: await act(), unlinked };
+  } finally {
+    unlink.mockRestore();
+    syncBuiltinESMExports();
+    if (holder.isTransaction) holder.exec('ROLLBACK');
+    closeHippoDb(holder);
+  }
 }
+
+type Removal = readonly ['forget' | 'reject', readonly boolean[]];
+
+const REMOVALS = oneOf<Removal>([
+  map(pick([true, false]), (busy): Removal => ['forget', [busy]]),
+  map(arr(pick([true, false]), 1, 3), (busy): Removal => ['reject', busy]),
+]);
+const DUPLICATE = 'duplicate raw text for the mirror stamp tests';
+const SPELLINGS = [DUPLICATE, DUPLICATE.toUpperCase(), `D${DUPLICATE.slice(1)}`];
 
 describe('the mirror stamp of a raw row a command removes', () => {
   afterEach(() => {
@@ -328,19 +387,36 @@ describe('the mirror stamp of a raw row a command removes', () => {
     syncBuiltinESMExports();
   });
 
-  it('is an ISO-8601 UTC millisecond time after resolve --forget', async () => {
-    const home = makeRoot('arch');
-    const seed = await conflictOverRawLoser(home);
-    expect(await forgetLoser(sqliteStore(home), seed)).toBe(true);
-    expect(storedStamp(home, seed.loser.id)).toMatch(ISO_MS_UTC);
-  });
-
-  it('is an ISO-8601 UTC millisecond time after reject', async () => {
-    const home = makeRoot('arch');
-    const loser = createMemory('raw text to reject for the mirror stamp tests', { kind: 'raw' });
-    writeEntry(home, loser);
-    await rejectById(sqliteStore(home), loser.id);
-    expect(storedStamp(home, loser.id)).toMatch(ISO_MS_UTC);
+  it('a forget or reject returns once it committed, whichever raw rows find the store busy at the stamp, and the next open stamps them', async () => {
+    const warned = vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
+    await forAll(0x3003, 8, REMOVALS, async ([verb, busy]) => {
+      warned.mockClear();
+      const home = makeRoot('arch');
+      const conflict = verb === 'forget' ? await conflictOverRawLoser(home) : undefined;
+      const raws = conflict ? [conflict.loser] : busy.map((_, k) => createMemory(SPELLINGS[k]!, { kind: 'raw' }));
+      if (conflict === undefined) for (const raw of raws) writeEntry(home, raw);
+      const ids = raws.map((raw) => raw.id);
+      const { result: removed, unlinked } = await withBusyStamps(home, ids, busy, async () => {
+        const store = sqliteStore(home, { busyWaitMs: 20 });
+        if (conflict) return (await forgetLoser(store, conflict)) ? ids : [];
+        return (await rejectById(store, ids[0]!)).removedRawIds;
+      });
+      const stamped = () => unlinked.map((id) => ISO_MS_UTC.test(storedStamp(home, id) ?? ''));
+      const seen = {
+        removed: [...removed].sort(),
+        mirrors: ids.flatMap((id) => mirrorsOf(home, id)),
+        stamped: stamped(),
+        warned: warned.mock.calls.filter(([key]) => key === BUSY_KEY).length,
+      };
+      closeHippoDb(openHippoDb(home));
+      expect({ ...seen, reopened: stamped() }).toEqual({
+        removed: [...ids].sort(),
+        mirrors: [],
+        stamped: busy.map((held) => !held),
+        warned: busy.filter(Boolean).length,
+        reopened: busy.map(() => true),
+      });
+    });
   });
 
   it('is an ISO-8601 UTC millisecond time after archiveRaw', async () => {
@@ -357,48 +433,74 @@ describe('the mirror stamp of a raw row a command removes', () => {
     });
     expect(storedStamp(home, raw.id)).toMatch(ISO_MS_UTC);
   });
+});
 
-  it('resolve --forget returns when the store turns busy at the stamp, and the next open stamps it', async () => {
-    vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
+describe('archiveRaw through the store', () => {
+  const archiveThroughStore = (home: string, row: MemoryEntry) =>
+    sqliteStore(home).entryWrites.archiveRaw({
+      id: row.id,
+      tenantId: row.tenantId ?? 'default',
+      actor: 'cli',
+      role: 'admin',
+      ownScope: null,
+      reason: 'property test',
+    });
+
+  it('removes the mirror of every row it archives and keeps the mirror of every row it leaves', async () => {
     const home = makeRoot('arch');
-    const seed = await conflictOverRawLoser(home);
-    const holder = openHippoDb(home, { busyWaitMs: 50 });
-    try {
-      lockAfterFirstMirrorUnlink(holder, [seed.loser.id]);
-      expect(await forgetLoser(sqliteStore(home, { busyWaitMs: 100 }), seed)).toBe(true);
-    } finally {
-      if (holder.isTransaction) holder.exec('ROLLBACK');
-      closeHippoDb(holder);
-    }
-    expect(mirrorsOf(home, seed.loser.id)).toEqual([]);
-    expect(storedStamp(home, seed.loser.id)).toBeNull();
-
-    closeHippoDb(openHippoDb(home));
-    expect(storedStamp(home, seed.loser.id)).toMatch(ISO_MS_UTC);
+    const layers = [Layer.Buffer, Layer.Episodic, Layer.Semantic] as const;
+    let run = 0;
+    await forAll(121, 6, arr(both(pick(layers), pick([true, false])), 1, 4), async (plan) => {
+      const rows = plan.map(([layer, archived], i) => ({
+        entry: createMemory(`raw mirror row ${i} of run ${run}`, { kind: 'raw', layer }),
+        archived,
+      }));
+      run++;
+      for (const { entry } of rows) writeEntry(home, entry);
+      for (const { entry } of rows.filter((row) => row.archived)) await archiveThroughStore(home, entry);
+      const left = rows.map(({ entry }) => mirrorsOf(home, entry.id).length);
+      const want = rows.map(({ archived }) => (archived ? 0 : 1));
+      expect(left.join() === want.join() ? 'only kept rows keep a mirror' : 'an archived row left its mirror').toBe(
+        'only kept rows keep a mirror',
+      );
+    });
   });
 
-  it('reject stamps the second duplicate after the first was busy, and the next open stamps the first', async () => {
-    vi.spyOn(log, 'warnThenDebug').mockImplementation(() => {});
+  it('writes each archive_raw audit row under the tenant of the row it archived, whatever HIPPO_TENANT holds', async () => {
     const home = makeRoot('arch');
-    const a = createMemory('duplicate raw text for the mirror stamp tests', { kind: 'raw' });
-    const b = createMemory('DUPLICATE RAW TEXT FOR THE MIRROR STAMP TESTS', { kind: 'raw' });
-    writeEntry(home, a);
-    writeEntry(home, b);
-    const holder = openHippoDb(home, { busyWaitMs: 50 });
-    let unlinked: string[];
+    const tenants = ['default', 'acme', 'globex'];
+    let run = 0;
     try {
-      unlinked = lockAfterFirstMirrorUnlink(holder, [a.id, b.id]);
-      const applied = await rejectById(sqliteStore(home, { busyWaitMs: 100 }), a.id);
-      expect([...applied.removedRawIds].sort()).toEqual([a.id, b.id].sort());
+      await forAll(
+        122,
+        6,
+        both(arr(pick(tenants), 1, 3), pick([undefined, ...tenants])),
+        async ([rowTenants, shell]) => {
+          vi.stubEnv('HIPPO_TENANT', shell);
+          const rows = rowTenants.map((tenantId, i) =>
+            createMemory(`tenant row ${i} of run ${run}`, { kind: 'raw', tenantId }),
+          );
+          run++;
+          for (const row of rows) writeEntry(home, row);
+          for (const row of rows) await archiveThroughStore(home, row);
+          const db = openHippoDbReadOnly(home);
+          try {
+            const audited = rows.map(
+              (row) =>
+                db.prepare(`SELECT tenant_id FROM audit_log WHERE op = 'archive_raw' AND target_id = ?`).get(row.id)?.[
+                  'tenant_id'
+                ],
+            );
+            expect(
+              audited.join() === rowTenants.join() ? 'each row its own tenant' : 'audited under the shell tenant',
+            ).toBe('each row its own tenant');
+          } finally {
+            closeHippoDb(db);
+          }
+        },
+      );
     } finally {
-      if (holder.isTransaction) holder.exec('ROLLBACK');
-      closeHippoDb(holder);
+      vi.unstubAllEnvs();
     }
-    const [first, second] = unlinked;
-    expect(storedStamp(home, first!)).toBeNull();
-    expect(storedStamp(home, second!)).toMatch(ISO_MS_UTC);
-
-    closeHippoDb(openHippoDb(home));
-    expect(storedStamp(home, first!)).toMatch(ISO_MS_UTC);
   });
 });

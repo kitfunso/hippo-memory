@@ -3,9 +3,9 @@
 
 import * as path from 'node:path';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { memoryQualityRepairOnce } from '../../api/auth/audit.js';
 import { cliApiContext } from './api-context.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** Fault-isolated like the project tag repair: a failure warns, leaves the store unmarked and
  * runs again next time. */
@@ -20,7 +20,7 @@ export async function repairQualityOnce(root: string, tenantId: string): Promise
       return;
     }
     // A sleep run from a folder with no project store can resolve to the global store too.
-    const scope = path.resolve(root) === path.resolve(hippoHomeDir()) ? ' --global' : '';
+    const scope = path.resolve(root) === path.resolve(cliGlobalRoot()) ? ' --global' : '';
     const moved = result.appliedIds.length;
     if (moved > 0) {
       console.log(

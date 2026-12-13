@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/recall/recall-trace.ts b/src/store/sqlite/recall/recall-trace.ts
+index b94b56845..8b5110e91 100644
+--- a/src/store/sqlite/recall/recall-trace.ts
++++ b/src/store/sqlite/recall/recall-trace.ts
+@@ -61,7 +61,7 @@ export function writeRecallTrace(db: DatabaseSyncLike, input: RecallTraceInput):
+       return traceId;
+     });
+   } catch (error) {
+-    log.error(`recall trace write failed: ${errorMessage(error)}`, errorFields(error));
++    log.error(`recall trace write failed: ${errorMessage(error)}`);
+     return null;
+   }
+ }

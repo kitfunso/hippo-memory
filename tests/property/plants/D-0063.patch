@@ -1,0 +1,13 @@
+diff --git a/src/db/vector-store.ts b/src/db/vector-store.ts
+index 70a4192e0..a1f9ef790 100644
+--- a/src/db/vector-store.ts
++++ b/src/db/vector-store.ts
+@@ -41,7 +41,7 @@ export function encodeVector(vector: readonly number[]): Uint8Array {
+ 
+ export function decodeVector(blob: Uint8Array): Float32Array {
+   // A view needs 4-byte alignment; Buffer#slice is a view too, so copy with the constructor.
+-  const bytes = blob.byteOffset % 4 === 0 ? blob : new Uint8Array(blob);
++  const bytes = blob.byteOffset % 4 === 0 ? blob : blob.slice();
+   return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+ }
+ 

@@ -6,16 +6,9 @@ import { tenantAnd } from './tenant.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { orderSql, STORE_ORDER } from '../../rules/order.js';
 import type { EntryCursor, EntryPage } from '../../../base/ports/store/types.js';
+import type { PageRequest } from '../../../base/ports/store/reports.js';
 import type { IdPage } from '../../../base/ports/store/vectors.js';
 import { rowToEntry, type MemoryRow } from './rows.js';
-
-/** What a page in loadAllEntries' order asks for; `newest` walks that order backwards, newest
- * row first. */
-export interface EntryPageRequest {
-  readonly limit: number;
-  readonly after?: EntryCursor;
-  readonly newest?: boolean;
-}
 
 /** The tail every read in loadAllEntries' order ends with; its LIMIT binds the `limit` an
  * EntryRowsRead is given. */
@@ -57,7 +50,7 @@ const entryCursorOf = (row: EntryCursor): EntryCursor => ({ created: row.created
  * reads every tenant in one statement. */
 export function entryPage<R extends EntryCursor>(
   tenantId: TenantId,
-  page: EntryPageRequest,
+  page: PageRequest,
   read: EntryRowsRead<R>,
 ): KeysetPage<R, EntryCursor> {
   const keep = page.limit + 1;
@@ -73,7 +66,7 @@ export function entryPage<R extends EntryCursor>(
 /** entryPage over whole rows, decoded. */
 export function entriesPage(
   tenantId: TenantId,
-  page: EntryPageRequest,
+  page: PageRequest,
   read: EntryRowsRead<MemoryRow>,
 ): EntryPage {
   const { rows, next } = entryPage(tenantId, page, read);

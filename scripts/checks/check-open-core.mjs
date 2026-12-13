@@ -3,7 +3,7 @@
 // The commercial list is in README "Open source and commercial"; the override is a line `open-core: reviewed`.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const SCOPED_DIRS = ['src', 'extensions', 'integrations', 'ui', 'python'];
 // Lockfile hashes are random base64 and hit `sso` by chance.
@@ -68,4 +68,4 @@ function main() {
   process.exit(1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (isMainModule(import.meta.url)) main();

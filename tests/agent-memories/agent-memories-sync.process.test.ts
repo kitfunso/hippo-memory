@@ -14,7 +14,7 @@ import type { ImportReport } from '../../src/base/memory/agent-memory-report.js'
 import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { deriveOriginProject, isInitialized } from '../../src/host/project-identity.js';
+import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { removeEntryMirrors } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import {
@@ -37,11 +37,12 @@ import {
   type World,
 } from '../_helpers/agent-memories-world.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { sqliteImportStores } from '../../src/store/sqlite/maintenance/agent-import-stores.js';
+import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry, loadAllEntries, readEntry } from '../_helpers/root-forms.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 pinClock();
 
@@ -71,7 +72,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeWorld(w);
-  vi.unstubAllEnvs();
 });
 
 const sync = (): Promise<ImportReport> =>
@@ -267,6 +267,33 @@ describe('agent memory sync', () => {
     expect(liveRows(w.local).filter((e) => e.content.includes('Weekly'))).toHaveLength(1);
   });
 
+  it('a legacy row holding any emails in clear is adopted by its masked note, and the note never imports again', async () => {
+    const dir = projectNotes(w);
+    const mails = ['ops-team@example.com', 'a.b+tag@corp.example.org', 'oncall_7@example.net', 'X9@Example.IO'];
+    let made = 0;
+    await forAll(
+      0x7505,
+      2,
+      both(arr(pick(mails), 1, 3), pick(['deploys', 'restores', 'rotates'])),
+      async ([drawn, verb]) => {
+        const rows = [[], drawn].map((emails) => {
+          const n = made++;
+          const who = emails.length === 0 ? 'the owner signs off' : `${emails.join(' and ')} sign off`;
+          const text = `Release step ${n} ${verb} the cluster only after ${who}.`;
+          note(dir, `step-${n}.md`, text);
+          return legacyRow(text, `old-step-name-${n}.md`);
+        });
+        const tally = claude(await sync());
+        expect({
+          adopted: tally.adopted,
+          imported: tally.imported,
+          successors: rows.map((row) => readEntry(w.local, row.id)?.supersededBy ?? null),
+          live: liveRows(w.local).length,
+        }).toEqual({ adopted: 2, imported: 0, successors: [null, null], live: made });
+      },
+    );
+  });
+
   it.skipIf(process.platform !== 'win32')(
     'Windows folder case is normalised: the same folders in another case are the same container',
     async () => {
@@ -365,7 +392,7 @@ describe('agent memory sync', () => {
         }),
       ).imported,
     ).toBe(2);
-    const origin = deriveOriginProject(cwd);
+    const origin = resolveProjectIdentity(cwd).name;
     expect(origin).not.toBe('');
     expect(liveTexts(w.global)).toEqual([DEPLOY, QUEUE].sort());
     expect(liveRows(w.global).map((e) => e.originProject)).toEqual([origin, origin]);

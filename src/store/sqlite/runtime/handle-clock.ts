@@ -23,3 +23,9 @@ export function handleNow(db: DatabaseSyncLike): Date {
 export function handleStamp(db: DatabaseSyncLike): string {
   return handleNow(db).toISOString();
 }
+
+const SQL_STAMP_CHARS = 'YYYY-MM-DD HH:MM:SS'.length;
+
+export function handleSqlStamp(db: DatabaseSyncLike): string {
+  return handleNow(db).toISOString().slice(0, SQL_STAMP_CHARS).replace('T', ' ');
+}

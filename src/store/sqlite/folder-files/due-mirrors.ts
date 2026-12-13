@@ -1,7 +1,6 @@
 // Mirrors rewritten after the job that changed their rows. Each row's meta mark commits with the
 // row, so a crash before the rewrite leaves the mark, and the store's next open rewrites that
 // mirror.
-import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import {
   closeHippoDb,
@@ -9,11 +8,13 @@ import {
   getHippoDbPath,
   withWriteScope,
 } from '../../../db/index.js';
-import { oncePerStore, type StoreAt } from '../../../db/connect.js';
+import { oncePerStore, type OpenAt } from '../../../db/connect.js';
 import { grantFor } from '../runtime/grant.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
+import { generateId } from '../../../base/memory/entry.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
-import { deferMirrorWrite, mirrorBestEffort, writeMarkdownMirrors } from './mirrors.js';
+import { deferMirrorWrite, writeMarkdownMirrors } from './mirrors.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 
 const DUE = 'mirror_due:';
@@ -39,30 +40,30 @@ export function markMirrorsDue(db: DatabaseSyncLike, ids: readonly string[]): vo
     db,
     `INSERT INTO meta (key, value) SELECT ? || value, ? FROM json_each(?) WHERE true
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(DUE, randomUUID(), JSON.stringify(ids));
+  ).run(DUE, generateId('due'), JSON.stringify(ids));
 }
 
 /** Rewrites the due mirrors once the current job is done, on a connection of its own. */
-export function deferDueMirrors(at: StoreAt): void {
+export function deferDueMirrors(at: OpenAt): void {
   deferMirrorWrite(at, 'markdown mirrors', () => rewriteDueMirrorsIn(at));
 }
 
 /** On a store's first open in this runtime, rewrites the mirrors a crash or a failed rewrite
  * left due; `due` is the open probe's answer when it had one, so a store with none due reads
  * nothing more. */
-export function recoverDueMirrors(at: StoreAt, db: DatabaseSyncLike, due?: boolean): void {
+export function recoverDueMirrors(at: OpenAt, db: DatabaseSyncLike, due?: boolean): void {
   oncePerStore(at, 'due-mirrors', () => {
     if (due ?? dueMarks(db, DUE).length > 0) {
-      mirrorBestEffort('markdown mirrors', () => rewriteDueMirrorsIn(at));
+      writeBestEffort('markdown mirrors', () => rewriteDueMirrorsIn(at));
     }
   });
 }
 
 // No session, so the rewrite neither shares the job's handle nor counts as the job's commit.
-function rewriteDueMirrorsIn({ hippoRoot, runtime }: StoreAt): void {
+function rewriteDueMirrorsIn({ hippoRoot, runtime, globalRoot }: OpenAt): void {
   // A store removed before its deferred rewrite has nothing left to mirror.
   if (!fs.existsSync(getHippoDbPath(hippoRoot))) return;
-  const db = grantFor({ runtime }).open(hippoRoot);
+  const db = grantFor({ runtime, globalRoot }).open(hippoRoot);
   try {
     rewriteDueMirrors(db, hippoRoot);
   } finally {

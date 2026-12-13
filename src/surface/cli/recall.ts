@@ -21,7 +21,6 @@ import { requireInit } from './shared.js';
 import { recallHeading } from './print.js';
 import { continuityJson, type ContinuityBlockJson } from '../../api/continuity/continuity-json.js';
 import { hostSessionId, hookStoreRoot } from './hook-runtime.js';
-import { hippoHomeDir } from '../../host/agent-homes.js';
 import { fail } from './exit.js';
 import {
   fitRecallBlock,
@@ -31,6 +30,7 @@ import {
   type RankedRecall,
 } from './recall-block.js';
 import { parseRecallFlags, type ParsedRecallFlags } from './recall-flags.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 /** Runs `hippo recall`: the flags name the ranking core and this verb's presenter,
  * `retrieveWithCliCore` ranks and records, then the block prints. */
@@ -232,6 +232,6 @@ export async function handleRecall({
   if (!query) {
     fail('Please provide a search query.');
   }
-  const root = boolFlag(flags, 'global') ? hippoHomeDir() : hookStoreRoot(hippoRoot);
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(hippoRoot);
   await printRecall({ hippoRoot: root, tenantId, query, flags, callers });
 }

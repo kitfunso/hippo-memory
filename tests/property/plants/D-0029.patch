@@ -1,0 +1,11 @@
+diff --git a/src/surface/capture/capture-error.ts b/src/surface/capture/capture-error.ts
+index bb519e3bf..ea24925df 100644
+--- a/src/surface/capture/capture-error.ts
++++ b/src/surface/capture/capture-error.ts
+@@ -118,6 +118,5 @@ export async function storeLesson(
+       ? { entry, actor: CLI_ACTOR }
+       : { entry: { ...entry, originProject: caller.originProject }, actor: caller.actor };
+   await store.entryWrites.writeEntry(write);
+-  embed?.(write.entry);
+   return 'stored';
+ }

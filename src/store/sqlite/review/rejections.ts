@@ -3,6 +3,7 @@
 // an import cycle.
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { parseMemoryId } from '../../../base/memory/memory-id.js';
 import { heldTexts, identityText } from '../../../base/util/same-text.js';
 import { audit } from '../audit/audit-event.js';
 import { deleteEntryCore } from '../entries/delete-and-batch.js';
@@ -219,7 +220,7 @@ function purgeRemovedMirrors(db: DatabaseSyncLike, hippoRoot: string, removal: R
   for (const id of removal.removedIds) {
     const isRaw = rawIds.has(id);
     const mirrorOk = purgeMirrorBestEffort(hippoRoot, { id, isRaw, logPrefix: 'hippo reject' });
-    if (mirrorOk && isRaw) markMirrorCleaned(db, id, handleStamp(db));
+    if (mirrorOk && isRaw) markMirrorCleaned(db, parseMemoryId(id), handleStamp(db));
   }
   for (const successor of removal.successors) writeEntryMirrors(hippoRoot, successor);
 }
@@ -280,7 +281,10 @@ function applyRejection(
   const { hippoRoot } = files;
   const { tenantId, actor, reason, memoryId } = rejection;
   const row = memoryId === undefined ? undefined : entryRejectRow(db, memoryId);
-  const content = rejectedText(rejection, row);
+  const content = rejectedText(
+    { ...rejection, memoryId: memoryId === undefined ? undefined : parseMemoryId(memoryId) },
+    row,
+  );
   // An id reject of a lead-in row names that row's identity; a value reject names the content.
   const leadIn = row?.lead_in || null;
   const digest = tombstoneDigest({ content, leadIn });

@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { dumpFrontmatter } from '../../../base/util/yaml.js';
 import type { TaskSnapshot, SessionEvent } from '../../../base/ports/store/sessions.js';
 import { PRIVATE_DIR } from '../../../host/private-dir.js';
+import { errorCode } from '../../../base/util/log.js';
 import { writeMirror } from '../folder-files/mirrors.js';
 
 // Tenant-scoped mirror paths: the 'default' tenant keeps the original `active-task.md` / `recent-session.md` names;
@@ -19,6 +20,15 @@ function recentSessionMirrorPath(hippoRoot: string, tenantId: string): string {
   const file =
     tenantId === DEFAULT_TENANT_ID ? 'recent-session.md' : `recent-session.${tenantId}.md`;
   return path.join(hippoRoot, 'buffer', file);
+}
+
+function readMirror(filePath: string): string | null {
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return null;
+    throw err;
+  }
 }
 
 export function writeActiveTaskMirror(
@@ -56,15 +66,14 @@ export function writeActiveTaskMirror(
     body.push(`## Session`, snapshot.sessionId, '');
   }
 
+  const text = `${fm}\n\n${body.join('\n')}`;
+  if (readMirror(filePath) === text) return;
   fs.mkdirSync(path.dirname(filePath), PRIVATE_DIR);
-  writeMirror(filePath, `${fm}\n\n${body.join('\n')}`);
+  writeMirror(filePath, text);
 }
 
 export function removeActiveTaskMirror(hippoRoot: string, tenantId: string): void {
-  const filePath = activeTaskMirrorPath(hippoRoot, tenantId);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-  }
+  fs.rmSync(activeTaskMirrorPath(hippoRoot, tenantId), { force: true });
 }
 
 export function writeRecentSessionMirror(
@@ -74,9 +83,7 @@ export function writeRecentSessionMirror(
 ): void {
   const filePath = recentSessionMirrorPath(hippoRoot, tenantId);
   if (events.length === 0) {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    fs.rmSync(filePath, { force: true });
     return;
   }
 

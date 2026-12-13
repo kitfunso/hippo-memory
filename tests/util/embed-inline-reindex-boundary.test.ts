@@ -12,22 +12,23 @@ import { saveStoredEmbeddingModel } from '../../src/store/sqlite/vectors/vector-
 import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { saveStoredVectors, batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
-import { handlesOf } from '../../src/store/sqlite/runtime/handles.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { handlesOf } from '../_helpers/env-global-opens.js';
+import { forAll, int } from '../_helpers/property.js';
 
 const KEY_ENV = 'OPENAI_API_KEY';
 let root: string;
 
-beforeEach(() => {
+function newRoot(): void {
   root = makeRoot('inline-reindex');
   fs.writeFileSync(
     path.join(root, 'config.json'),
     JSON.stringify({ embeddings: { provider: 'openai', model: 'new-m' } }),
     'utf8',
   );
+}
+
+beforeEach(() => {
+  newRoot();
   vi.stubEnv(KEY_ENV, ['sk', 'test'].join('-'));
   vi.stubGlobal(
     'fetch',
@@ -57,11 +58,22 @@ function seed(rows: number): MemoryEntry {
 }
 
 describe('inline reindex row cap', () => {
-  it('rebuilds inline at 256 rows', async () => {
-    await expect(embedMemoryInto(localIndex(root), seed(256))).resolves.toBe('indexed');
-  });
-
-  it('leaves the rebuild to hippo embed at 257 rows', async () => {
-    await expect(embedMemoryInto(localIndex(root), seed(257))).resolves.toBe('failed');
+  it('embeds every row inline up to the cap, and past it asks the model for nothing', async () => {
+    const asked = (): number =>
+      vi.mocked(fetch).mock.calls.reduce((sum, [, init]) => {
+        // SAFETY: the stub only receives the embeddings request body, which is JSON.
+        const body = JSON.parse(String(init?.body)) as JsonValue;
+        return sum + (isJsonObject(body) && Array.isArray(body.input) ? body.input.length : 0);
+      }, 0);
+    await forAll(0x5305, 1, int(1, 16), async (inside) => {
+      for (const rows of [inside, 256, 257]) {
+        newRoot();
+        const before = asked();
+        const outcome = await embedMemoryInto(localIndex(root), seed(rows));
+        expect({ rows, outcome, embedded: asked() - before }).toEqual(
+          rows <= 256 ? { rows, outcome: 'indexed', embedded: rows } : { rows, outcome: 'failed', embedded: 0 },
+        );
+      }
+    });
   });
 });

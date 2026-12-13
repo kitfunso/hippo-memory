@@ -19,10 +19,15 @@ import { githubTrustedUserIds } from '../../src/surface/connectors/github/webhoo
 import { replayGithubDlqEntry } from '../../src/surface/connectors/github/dlq.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import {
+  breakWritesAndFreeing,
+  holdCount,
+  mendWritesAndFreeing,
+  plantHold,
+  rowCount,
+} from '../_helpers/delivery-hold-triggers.js';
+import { parseMemoryId, type MemoryId } from '../../src/base/memory/memory-id.js';
+import { both, forAll, int, pick } from '../_helpers/property.js';
 
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
@@ -299,9 +304,9 @@ describe('POST /v1/connectors/github/events', () => {
 
   async function replayCountsOneFailure(id: number, tenant = 'default'): Promise<void> {
     const ingested: string[] = [];
-    const ingestHook = async (): Promise<{ memoryId: string }> => {
+    const ingestHook = async (): Promise<{ memoryId: MemoryId }> => {
       ingested.push('ran');
-      return { memoryId: 'm1' };
+      return { memoryId: parseMemoryId('m1') };
     };
 
     const result = await replayGithubDlqEntry(apiCtx(root, tenant), id, { ingestHook });
@@ -427,6 +432,102 @@ describe('POST /v1/connectors/github/events', () => {
       body: { error: 'duplicate X-GitHub-Delivery' },
     });
     expect(issueRows()).toHaveLength(1);
+  });
+
+  it('14e. a failed write holds nothing, even when the hold could not be freed, so a redelivery lands', async () => {
+    const body = issueBody({ number: 54 });
+    const rows = () =>
+      loadAllEntries(root, 'default').filter(
+        (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/54',
+      );
+    breakWritesAndFreeing(root, 'github_event_log');
+    expect((await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14e-a'))).status).toBe(500);
+    expect(holdCount(root, `github:${sign(body)}`)).toBe(0);
+    expect(rows()).toHaveLength(0);
+
+    mendWritesAndFreeing(root, 'github_event_log');
+    const again = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14e-b'));
+    expect((await jsonAs<{ status: string }>(again)).status).toBe('ingested');
+    expect(rows()).toHaveLength(1);
+    expect(holdCount(root, `github:${sign(body)}`)).toBe(1);
+  });
+
+  it('14f. a ping holds its signature, so the same ping body under a new delivery id is refused with 409', async () => {
+    const body = JSON.stringify({ zen: 'Speak like a human.', hook_id: 1 });
+    expect((await postWebhook(handle.port, body, defaultHeaders(body, 'ping', 'd-14f-a'))).status).toBe(200);
+    const again = await postWebhook(handle.port, body, defaultHeaders(body, 'ping', 'd-14f-b'));
+    expect({ status: again.status, body: await again.json() }).toEqual({
+      status: 409,
+      body: { error: 'duplicate X-GitHub-Delivery' },
+    });
+  });
+
+  it('14g. a body whose hold is taken is refused with 409 and writes no row and no log row', async () => {
+    const body = issueBody({ number: 56 });
+    plantHold(root, `github:${sign(body)}`, Date.now() + 60_000);
+    const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', 'd-14g'));
+    expect({ status: res.status, body: await res.json() }).toEqual({
+      status: 409,
+      body: { error: 'duplicate X-GitHub-Delivery' },
+    });
+    const rows = loadAllEntries(root, 'default').filter(
+      (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/56',
+    );
+    expect([rows.length, rowCount(root, 'github_event_log')]).toEqual([0, 0]);
+  });
+
+  it('14h. a failed comment deletion holds nothing and keeps the comment, so the redelivery archives it', async () => {
+    const comments = () =>
+      loadAllEntries(root, 'default').filter(
+        (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/42/comment/999',
+      );
+    const created = issueCommentBody('created');
+    expect((await postWebhook(handle.port, created, defaultHeaders(created, 'issue_comment', 'd-14h-a'))).status).toBe(
+      200,
+    );
+
+    const deleted = issueCommentBody('deleted');
+    breakWritesAndFreeing(root, 'github_event_log');
+    expect((await postWebhook(handle.port, deleted, defaultHeaders(deleted, 'issue_comment', 'd-14h-b'))).status).toBe(
+      500,
+    );
+    expect(holdCount(root, `github:${sign(deleted)}`)).toBe(0);
+    expect(comments()).toHaveLength(1);
+
+    mendWritesAndFreeing(root, 'github_event_log');
+    const again = await postWebhook(handle.port, deleted, defaultHeaders(deleted, 'issue_comment', 'd-14h-c'));
+    expect(await again.json()).toEqual({ ok: true, status: 'archived', archivedCount: 1 });
+    expect(comments()).toHaveLength(0);
+    expect(holdCount(root, `github:${sign(deleted)}`)).toBe(1);
+  });
+
+  it('14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once', async () => {
+    const kinds = [
+      { table: 'github_event_log', body: (n: number) => issueBody({ number: 600 + n }) },
+      { table: 'memories', body: (n: number) => issueBody({ number: 600 + n }) },
+      { table: 'github_dlq', body: (n: number) => `not-json-${n}` },
+    ];
+    let next = 0;
+    await forAll(0xd1001, 6, both(pick(kinds), int(1, 3)), async ([kind, failures]) => {
+      const n = next++;
+      const body = kind.body(n);
+      const send = async (delivery: string): Promise<string> => {
+        const res = await postWebhook(handle.port, body, defaultHeaders(body, 'issues', delivery));
+        const reply = await jsonAs<{ status?: string }>(res);
+        return `${res.status} ${reply.status ?? 'refused'} with ${holdCount(root, `github:${sign(body)}`)} holds`;
+      };
+      const tries: string[] = [];
+      breakWritesAndFreeing(root, kind.table);
+      try {
+        for (let i = 0; i < failures; i++) tries.push(await send(`d-14i-${n}-${i}`));
+      } finally {
+        mendWritesAndFreeing(root, kind.table);
+      }
+      const landed = await send(`d-14i-${n}-again`);
+      expect([...tries, landed.replace(/ (ingested|dlq) /, ' stored ')].join(', ')).toBe(
+        [...Array<string>(failures).fill('500 refused with 0 holds'), '200 stored with 1 holds'].join(', '),
+      );
+    });
   });
 
   it('14c. a bad signature never claims a delivery id, so the signed delivery under that id still lands', async () => {

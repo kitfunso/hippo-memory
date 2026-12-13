@@ -6,6 +6,7 @@
  */
 
 import { HOUR_MS } from '../../base/util/time.js';
+import { wallMs } from '../../base/util/deadline.js';
 import { mulberry32 } from '../../base/util/prng.js';
 import {
   PRODUCTION_STRENGTH,
@@ -75,7 +76,7 @@ export async function sampleForReplay({
   survivors,
   count,
   now,
-  seed = Date.now() >>> 0,
+  seed = wallMs() >>> 0,
   model = PRODUCTION_STRENGTH,
 }: SampleForReplayOptions): Promise<string[]> {
   if (count <= 0) return [];

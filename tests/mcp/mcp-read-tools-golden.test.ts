@@ -1,7 +1,7 @@
 // Pins each MCP read tool's text over one fixed store, through the stdio composition root, so moving the render into
 // src/api cannot change a byte of what a client reads.
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
@@ -67,10 +67,6 @@ describe('MCP read tools golden', () => {
     for (const k of CLEARED_ENV) vi.stubEnv(k, '');
     vi.stubEnv('HIPPO_FAKE_NOW', FAKE_NOW);
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   it('hippo_recall: a plain query, then hippo_outcome on the ids it showed', async () => {

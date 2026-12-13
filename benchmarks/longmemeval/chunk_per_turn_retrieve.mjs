@@ -59,7 +59,7 @@ if (effectiveIndex.endsWith('.jsonl')) {
   for await (const line of rl) {
     if (!line) continue;
     let t;
-    try { t = JSON.parse(line); } catch { continue; }
+    try { t = JSON.parse(line); } catch (err) { if (!(err instanceof SyntaxError)) throw err; continue; }
     if (t._meta) {
       MODEL = t._meta.model;
       if (t._meta.dim) dim = t._meta.dim;

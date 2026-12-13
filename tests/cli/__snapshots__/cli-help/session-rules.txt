@@ -1,2 +1,0 @@
-  session-rules            SessionStart hook: send the newest rules you stated to this project, up to
-                           pinnedInject.sessionRulesBudget tokens, from the project store and the global one

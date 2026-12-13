@@ -59,6 +59,7 @@ import {
   handleRecallMemories,
 } from './routes/recall.js';
 import { handleNearestVectors } from './routes/vectors.js';
+import { handleContextPrompt, promptHookCaller } from './routes/context-prompt.js';
 import { parseJsonBody } from './validation.js';
 import type {
   AddonRoute,
@@ -154,6 +155,13 @@ export const V1_ROUTES: readonly Route[] = [
     path: '/v1/context',
     auth: 'viewer',
     handler: handleGetContext,
+  },
+  {
+    method: 'POST',
+    path: '/v1/context/prompt',
+    auth: 'prompt-hook-key',
+    hippoDbOnly: 'reads each store folder through read-only workers',
+    handler: handleContextPrompt,
   },
   {
     method: 'POST',
@@ -292,14 +300,16 @@ function routeMatches(
   return async (r) => run({ ...r, ctx: await passAuthGate(route, r) });
 }
 
-/** The one caller check a gated route passes: sleep refuses a caller off this host before any
- * key work, then one charged auth, then 501 for an unported route, so a bad key is still a 401
- * there, and the row's role last. */
 async function passAuthGate(
   route: Exclude<BoundRoute, { auth: 'webhook-signature' }>,
   { req, opts }: RouteRequest,
 ): Promise<Context> {
   const label = routeLabel(route);
+  if (route.auth === 'prompt-hook-key') {
+    const caller = await promptHookCaller(req, opts, label);
+    if (route.unported) await notPorted();
+    return caller;
+  }
   // Defence in depth, not the boundary: a proxy or a browser page on this host connects from
   // loopback too.
   if (route.auth === 'host-admin-local' && !isLocalCaller(req)) {

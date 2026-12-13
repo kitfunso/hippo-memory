@@ -1,1 +1,4 @@
-{}
+{
+  "disable-directive(@typescript-eslint/no-explicit-any)": 1,
+  "disable-directive(no-control-regex)": 1
+}

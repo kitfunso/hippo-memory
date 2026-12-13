@@ -20,6 +20,7 @@ import { loadProjectBriefs } from '../objects/project-briefs.js';
 import type { Objects, StoreWith } from '../../base/ports/store.js';
 import { assertTenantId } from '../../base/scope/tenant-id.js';
 import { escapeRegex } from '../../base/util/escape.js';
+import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 /** Per-type load cap (the loaders default to 100); a type over it is truncated and `ExtractResult.truncated` records
  *  that. */
@@ -59,7 +60,7 @@ export interface ExtractRow {
   name: string;
   /** The object's full text searched for OTHER entities' names in Pass 3. */
   searchText: string;
-  memoryId: string | null;
+  memoryId: MemoryId | null;
   /** The successor's object id (Y) when this row (X) is superseded; null otherwise. */
   supersededBy: number | null;
 }
@@ -137,7 +138,7 @@ function source<T extends SourceRow>(
           e2Id: r.id,
           name: nameOf(r),
           searchText: textOf(r),
-          memoryId: r.memoryId,
+          memoryId: parseOptionalMemoryId(r.memoryId),
           supersededBy: r.supersededBy,
         });
       }

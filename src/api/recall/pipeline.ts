@@ -86,22 +86,14 @@ export interface RecallReranker {
   topK: number;
 }
 
-/** The rows a ranking may return, and the scope its boosts favour. */
 export interface RankRecallFilters {
   includeSuperseded: boolean;
   asOf?: string;
-  /** `--scope` unlocks that envelope scope on top of the default-admitted set. Under `scopeMode:
-   * 'exact'` it is the only scope read. */
   explicitScope: string | null;
-  /** 'additive' (the default) for the CLI operator, who has no identity; 'exact' for an API
-   * caller. */
   scopeMode?: 'additive' | 'exact';
-  /** The API caller's own personal scope, which the default deny still admits. */
   ownScope?: string;
-  /** The caller's project names: other projects' rows stay out, user-global ones stay in. */
+  grants?: readonly string[];
   originProjects?: readonly string[];
-  /** Scope used for boosting only, never for filtering. Without it, the engine boosts the
-   * store's runtime active scope. */
   activeScope?: string | null;
 }
 

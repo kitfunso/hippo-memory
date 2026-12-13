@@ -1,0 +1,16 @@
+diff --git a/src/base/memory/markdown.ts b/src/base/memory/markdown.ts
+index 0e913204f..bf099ca8e 100644
+--- a/src/base/memory/markdown.ts
++++ b/src/base/memory/markdown.ts
+@@ -91,11 +91,6 @@ function entryFrontmatter(wire: MemoryWire): EntryFrontmatterFields {
+     artifact_ref: wire.artifact_ref ?? null,
+     // A rebuild from these files must keep supersession and the DAG; deserializeEntry reads all
+     // five.
+-    valid_from: wire.valid_from,
+-    superseded_by: wire.superseded_by,
+-    extracted_from: wire.extracted_from,
+-    dag_level: wire.dag_level,
+-    dag_parent_id: wire.dag_parent_id,
+   };
+ }
+ 

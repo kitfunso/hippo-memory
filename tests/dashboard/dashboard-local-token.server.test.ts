@@ -35,7 +35,6 @@ describe('dashboard local access token', () => {
   afterEach(async () => {
     await server?.stop();
     server = undefined;
-    vi.unstubAllEnvs();
   });
 
   it('refuses the API and the page without a ticket, and the per-start token in its place', async () => {

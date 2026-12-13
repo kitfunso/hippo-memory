@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/records/object-writes.ts b/src/store/sqlite/records/object-writes.ts
+index da55ff29e..11767ebaf 100644
+--- a/src/store/sqlite/records/object-writes.ts
++++ b/src/store/sqlite/records/object-writes.ts
+@@ -290,7 +290,6 @@ function onStoreHalfLife(
+   mirror: MemoryEntry,
+   rules: StoreModel,
+ ): MemoryEntry {
+-  if (getMeta(db, META_KEY.typedHalfLife, '') !== '') return mirror;
+   const legacy = { ...mirror, halfLifeDays: deriveHalfLife(LEGACY_TYPED_HALF_LIFE, mirror) };
+   return { ...legacy, strength: calculateStrength(legacy, rules.clock(), rules.strength) };
+ }

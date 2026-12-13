@@ -91,6 +91,6 @@ export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}
       if (url !== undefined && stdout.includes('press Ctrl+C to stop')) resolve(url);
     });
   });
-  ready.catch(() => undefined);
+  void Promise.allSettled([ready]);
   return { ready, stop, output };
 }

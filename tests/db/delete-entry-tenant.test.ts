@@ -7,6 +7,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { arr, both, forAll, pick } from '../_helpers/property.js';
 
 let root: string;
 let db: DatabaseSyncLike;
@@ -38,4 +39,20 @@ it('removes the row for its own tenant', () => {
     dagParentId: null,
   });
   expect(held()).toBe(0);
+});
+
+it('removes a row exactly when the tenant it acts for holds it, for any rows and tenants', async () => {
+  const tenants = ['tenant-a', 'tenant-b', 'default'];
+  const pairs = arr(both(pick(tenants), pick(tenants)), 1, 6);
+  let made = 0;
+  await forAll(0x0943, 30, pairs, (list) => {
+    for (const [holder, actor] of list) {
+      const row = createMemory(`row ${made++} held by ${holder}`, { tenantId: holder });
+      writeEntry(root, row);
+      const removed = deleteEntryCore(db, row.id, actor, { actor: 'test' });
+      expect(removed).toEqual(holder === actor ? { tenantId: holder, dagParentId: null } : null);
+      const left = db.prepare('SELECT COUNT(*) AS n FROM memories WHERE id = ?').get(row.id);
+      expect(left).toEqual({ n: holder === actor ? 0 : 1 });
+    }
+  });
 });

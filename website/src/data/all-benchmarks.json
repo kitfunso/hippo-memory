@@ -3099,6 +3099,223 @@
       }
     },
     {
+      "name": "LoCoMo-Plus, cognitive",
+      "task": "Judge score, correct or wrong, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 400 items, correct 1 or wrong 0, with no partial label. The 5 smoke-test items are never scored; with them, this row is 11.97. The released answer prompt tells the model to show that it remembers the context, which the paper says it removed. The released judge sees the memory and the answer, but not the trigger line. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 21.05 and the text-embedding-large RAG row 15.55.",
+      "caveat": null,
+      "hippo": {
+        "value": "12.00",
+        "num": 12.0,
+        "setting": "embedder, top 5 turns, 400 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "15.80",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "17.20",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, LoCoMo average",
+      "task": "Judge score, half credit for partial on three of the five, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 1,982 items, partial 0.5 only on single-hop, multi-hop and commonsense. The 5 smoke-test items are never scored; with them, this row is 52.84. The average is over items, so single-hop sets 42% of it. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 62.99 and the text-embedding-large RAG row 45.32.",
+      "caveat": null,
+      "hippo": {
+        "value": "52.80",
+        "num": 52.8,
+        "setting": "embedder, top 5 turns, 1,982 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "57.24",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "59.64",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, single-hop",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 840 items, correct 1, partial 0.5, wrong 0. The 5 smoke-test items are never scored; with them, this row is 45.48. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 78.13 and the text-embedding-large RAG row 49.76.",
+      "caveat": null,
+      "hippo": {
+        "value": "45.54",
+        "num": 45.54,
+        "setting": "embedder, top 5 turns, 840 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "80.20",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "77.60",
+          "system": "SeCom",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, multi-hop",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 282 items, correct 1, partial 0.5, wrong 0. The 5 smoke-test items are never scored; with them, this row is 27.48. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 52.30 and the text-embedding-large RAG row 22.78.",
+      "caveat": null,
+      "hippo": {
+        "value": "27.48",
+        "num": 27.48,
+        "setting": "embedder, top 5 turns, 282 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "48.10",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "55.60",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, temporal",
+      "task": "Judge score, correct or wrong, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 320 items, correct 1 or wrong 0, with no partial label. The 5 smoke-test items are never scored; with them, this row is 67.60. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 45.79 and the text-embedding-large RAG row 40.00.",
+      "caveat": null,
+      "hippo": {
+        "value": "67.50",
+        "num": 67.5,
+        "setting": "embedder, top 5 turns, 320 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "39.40",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "49.30",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, commonsense",
+      "task": "Judge score, half credit for partial, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 96 items, correct 1, partial 0.5, wrong 0. The 5 smoke-test items are never scored; with them, this row is 54.69. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 69.79 and the text-embedding-large RAG row 21.35.",
+      "caveat": null,
+      "hippo": {
+        "value": "54.69",
+        "num": 54.69,
+        "setting": "embedder, top 5 turns, 96 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "66.20",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "71.40",
+          "system": "SeCom",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
+      "name": "LoCoMo-Plus, adversarial",
+      "task": "Judge score, correct or wrong, gpt-4o answers and judge",
+      "tag": "our own setup",
+      "reason": "Run with the LoCoMo-Plus authors' released evaluation framework (Locomo-Plus 059f4e3d) on gpt-4o-2024-08-06: answers at temperature 0.3 with 1,024 tokens, and the framework's judge prompts at temperature 0. The framework's judge script defaults to gpt-4o-mini. hippo ran it with its embedder and gave the answer model its top 5 single turns in time order, in place of the whole dialogue. One run, finished 29 Nov 2026. This row scores 444 items, correct 1 or wrong 0, with no partial label. The 5 smoke-test items are never scored; with them, this row is 71.75. The adversarial judge counts any refusal as correct, so a reader that sees less of the dialogue can score higher here. Table 1 gives no retrieval count, answer prompt, internal model or judge for its Mem0, SeCom and A-Mem rows, and its RAG rows retrieve 5 segments. So the published cells are reference values only. In the same table, gpt-4o with the whole dialogue scores 48.99 and the text-embedding-large RAG row 59.73.",
+      "caveat": null,
+      "hippo": {
+        "value": "71.62",
+        "num": 71.62,
+        "setting": "embedder, top 5 turns, 444 items",
+        "status": null
+      },
+      "cells": {
+        "Mem0": {
+          "value": "30.50",
+          "system": null,
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        },
+        "Other": {
+          "value": "35.20",
+          "system": "A-Mem",
+          "model": "GPT-4o",
+          "detail": null,
+          "url": "https://arxiv.org/html/2602.10715v1",
+          "muted": true
+        }
+      }
+    },
+    {
       "name": "HotPotQA-24",
       "task": "Multi-hop questions, F1, Sonnet 5 answers",
       "tag": "our own setup",

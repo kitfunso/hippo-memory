@@ -4,16 +4,11 @@ import * as path from 'node:path';
 import type { SpawnSyncReturns } from 'node:child_process';
 import { expect } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
-import { closeHippoDb, openHippoDbReadOnly } from '../../src/db/index.js';
-import { readDeliveryEvents } from './delivery-events.js';
-import { blockHash } from '../../src/base/util/token-text.js';
-import { realpathOrResolve } from '../../src/host/real-path.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
-import { reconstruct, toolFailures } from '../../scripts/z10-reconstruct.mjs';
-import { hippo, hippoIn, promptPayload, PROMPT_HOOK, type Project, type RunOptions } from './delivery-boundary.js';
-import type { InProcessResult } from './run-in-process.js';
+import { reconstruct } from '../../scripts/z10-reconstruct.mjs';
+import { hippo, promptPayload, PROMPT_HOOK, type Project, type RunOptions } from './delivery-boundary.js';
 import { writeEntry } from './root-forms.js';
 
 interface Json {
@@ -27,7 +22,7 @@ export interface ReadOptions {
   global?: string | false;
 }
 
-export interface TurnVerdict {
+interface TurnVerdict {
   event_id: number | null;
   turn_seq: number | null;
   event_type: string | null;
@@ -64,68 +59,7 @@ export interface Verdict {
   notes: string[];
 }
 
-export interface ToolFailureEntry {
-  event_id: number;
-  turn_seq: number;
-  after_prompt_turn: number | null;
-  tool_use_id: string | null;
-  failure_id: number | null;
-  outcome: string;
-  tool: string | null;
-  duplicates: number;
-  lesson: string | null;
-}
-
-export interface ToolFailureListing {
-  entries: ToolFailureEntry[];
-  notes: string[];
-}
-
-/** What a case's construction and raw rows say the verdict must be, field for field. */
-export interface Oracle {
-  class: string;
-  reason: string | null;
-  turn: { event_id: number; turn_seq: number | null } | null;
-  stage: string | null;
-}
-
-/** The eight registered fields in one comparison, so no case can score fewer. */
-export function expectVerdict(
-  v: Verdict,
-  want: Oracle & { store: string; session: string; memory: string | null; tenant?: string },
-): void {
-  const tenant = want.tenant ?? 'default';
-  const db = openHippoDbReadOnly(want.store);
-  let hooked: string | undefined;
-  try {
-    hooked = readDeliveryEvents(db, tenant, want.session).at(-1)?.store_hash;
-  } finally {
-    closeHippoDb(db);
-  }
-  // A session with no row has no hook hash to read, so the reader's no-row rule stands in.
-  const storeHash = hooked ?? blockHash(realpathOrResolve(path.resolve(want.store)));
-  expect({
-    class: v.class,
-    reason: v.reason,
-    store_hash: v.store_hash,
-    tenant_id: v.tenant_id,
-    session_id: v.session_id,
-    turn: v.turn,
-    stage: v.stage,
-    memory_id: v.memory_id,
-  }).toEqual({
-    class: want.class,
-    reason: want.reason,
-    store_hash: storeHash,
-    tenant_id: tenant,
-    session_id: want.session,
-    turn: want.turn,
-    stage: want.stage,
-    memory_id: want.memory,
-  });
-}
-
-export interface VerdictOptions extends ReadOptions {
+interface VerdictOptions extends ReadOptions {
   store: string;
   session: string;
   memory?: string;
@@ -138,18 +72,7 @@ export function verdictOf(opts: VerdictOptions): Verdict {
   return reconstruct({ global: false, ...opts }) as Verdict;
 }
 
-/** The reader's tool-failure listing, typed here because the script is plain JavaScript. */
-export function listingOf(opts: {
-  store: string;
-  session: string;
-  tenant?: string;
-  global?: string | false;
-}): ToolFailureListing {
-  // SAFETY: toolFailures returns exactly the listing shape the script documents.
-  return toolFailures({ global: false, ...opts }) as ToolFailureListing;
-}
-
-export interface TurnSpec {
+interface TurnSpec {
   /** The text on the transcript's user line. */
   prompt: string;
   /** The hook's stdout; its additionalContext becomes the hippo attachment. */
@@ -166,7 +89,7 @@ export interface TurnSpec {
   queued?: boolean;
 }
 
-export interface TranscriptOptions {
+interface TranscriptOptions {
   name?: string;
   /** The per-file command, shell and notification lines, before the first prompt. Default true. */
   noise?: boolean;
@@ -187,7 +110,7 @@ const hookLine = (text: string, hookName = 'UserPromptSubmit'): string =>
     },
   });
 
-export const additionalContextOf = (stdout: string): string => JSON.parse(stdout).hookSpecificOutput.additionalContext;
+const additionalContextOf = (stdout: string): string => JSON.parse(stdout).hookSpecificOutput.additionalContext;
 
 const toolResult = (id: string): string => user([{ type: 'tool_result', tool_use_id: id, content: 'out' }]);
 
@@ -237,25 +160,6 @@ export function writeHostTranscript(p: Project, turns: TurnSpec[], opts: Transcr
   return file;
 }
 
-export interface Config {
-  promptRecall?: boolean;
-  promptRecallThreshold?: number;
-  promptRecallMinShared?: number;
-  promptRecallMaxItems?: number;
-  holdout?: boolean;
-}
-
-/** Rewrites the project's config, the way the hook tests do, with the ledger on. */
-export function configure(p: Project, cfg: Config = {}): void {
-  const { holdout, ...inject } = cfg;
-  const config: Json = {
-    deliveryLedger: { enabled: true },
-    pinnedInject: { promptRecall: false, promptRecallThreshold: 0.1, promptRecallMinShared: 1, ...inject },
-  };
-  if (holdout) config.pilot = { holdoutRateBp: 10_000 };
-  fs.writeFileSync(path.join(p.hippoRoot, 'config.json'), JSON.stringify(config));
-}
-
 /** One memory written in-process; pass `created` where row order matters, since same-millisecond rows fall back to random ids. */
 export function seed(root: string, content: string, extra: Partial<MemoryEntry> = {}): MemoryEntry {
   const entry = { ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }), ...extra };
@@ -272,19 +176,6 @@ export function fire(
 ): SpawnSyncReturns<string> {
   const { args = PROMPT_HOOK, ...run } = opts;
   const r = hippo(p, args, { ...run, input: promptPayload(sessionId, prompt) });
-  expect(r.status).toBe(0);
-  return r;
-}
-
-/** `fire` run through runCli in this process. */
-export async function fireIn(
-  p: Project,
-  sessionId: string,
-  prompt: string,
-  opts: RunOptions & { args?: string[] } = {},
-): Promise<InProcessResult> {
-  const { args = PROMPT_HOOK, ...run } = opts;
-  const r = await hippoIn(p, args, { ...run, input: promptPayload(sessionId, prompt) });
   expect(r.status).toBe(0);
   return r;
 }

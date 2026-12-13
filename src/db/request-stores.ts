@@ -2,7 +2,7 @@
 // opened lazily and closed with it. A store built with the session hands it to each of its opens.
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import type { DatabaseSyncLike } from './sqlite.js';
-import { connectWithFacts, type OpenedDb } from './connect.js';
+import { connectWithFacts, isSealedHandle, type OpenedDb } from './connect.js';
 import { settledStoreFacts } from './migrate.js';
 import { storeKey, type StoreRuntime } from './store-runtime.js';
 
@@ -49,9 +49,12 @@ export class RequestStores {
 
   /** The session's handle on `hippoRoot`, opened on first use, with the facts of the open's probe
    * (null for a cached handle); `opts.busyWaitMs` overrides the session's lock wait. */
-  [SESSION_OPEN](hippoRoot: string, opts?: { busyWaitMs?: number | undefined }): OpenedDb {
-    const busyWaitMs = opts?.busyWaitMs ?? this.busyWaitMs;
-    const at = { hippoRoot, runtime: this.runtime };
+  [SESSION_OPEN](
+    hippoRoot: string,
+    opts: { busyWaitMs?: number | undefined; globalRoot: string },
+  ): OpenedDb {
+    const busyWaitMs = opts.busyWaitMs ?? this.busyWaitMs;
+    const at = { hippoRoot, runtime: this.runtime, globalRoot: opts.globalRoot };
     // A listener or timer that outlives its request still holds this session, so it gets a
     // connection of its own.
     if (this.#closed) return connectWithFacts(at, busyWaitMs);
@@ -61,6 +64,7 @@ export class RequestStores {
     // An open nested inside a transaction gets its own connection, which its caller closes.
     if (cached?.isOpen) return connectWithFacts(at, busyWaitMs);
     const opened = this.#borrowed(key) ?? connectWithFacts(at, busyWaitMs);
+    if (isSealedHandle(opened.db)) return opened;
     this.#handles.set(key, opened.db);
     owners.set(opened.db, this);
     this.runtime?.track(this);

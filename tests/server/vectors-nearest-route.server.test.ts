@@ -8,6 +8,7 @@ import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { seedVectorRows } from '../_helpers/vector-rows.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const SPEC = { tenantId: 'default', includeSuperseded: false };
 
@@ -24,6 +25,8 @@ beforeAll(async () => {
   ]);
   handle = await serveAsAdmin({ hippoRoot: root, port: 0, keep: ['vectors'] });
 });
+
+restubBeforeEach('HIPPO_HOME');
 
 afterAll(async () => {
   await handle.stop();

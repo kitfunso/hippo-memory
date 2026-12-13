@@ -53,6 +53,7 @@ import { createMemory, applyOutcome } from '../../dist/entry/memory.js';
 import { initStore } from '../../dist/entry/testing.js';
 import { loadAllEntriesIn, writeEntryIn } from '../../dist/store/sqlite/fixtures.js';
 import { storeFilesOf } from '../../dist/store/sqlite/runtime/handles.js';
+import { hippoHomeDir } from '../../dist/host/agent-homes.js';
 import { withSharedStoreHandles } from '../../dist/db/index.js';
 import { hybridSearch } from '../../dist/entry/eval-scripts.js';
 import { outcomeMultiplier } from '../../dist/entry/eval-scripts.js';
@@ -276,7 +277,7 @@ export async function runArmSeed(arm, seed, genOpts = {}, inspect = undefined) {
 
     // One connection for the whole arm: a close per write checkpoints the WAL, which is slow on Windows.
     await withSharedStoreHandles(async (handles) => {
-      const files = storeFilesOf(hippoRoot, { session: handles });
+      const files = storeFilesOf(hippoRoot, { session: handles, globalRoot: hippoHomeDir() });
       for (const session of protocol.sessions) {
         setSimulatedNow(session.date); // mutators stamp simulated time
 

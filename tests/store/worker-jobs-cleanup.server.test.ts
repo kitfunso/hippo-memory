@@ -8,6 +8,7 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { serveJobs } from '../../src/store/sqlite/runtime/worker-jobs.js';
 import type { Job } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { log } from '../../src/base/util/log.js';
+import { hippoHomeDir } from '../../src/host/agent-homes.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 const roots: string[] = [];
@@ -33,7 +34,7 @@ describe('store worker after a reply that cannot be posted', () => {
       throw new Error('port is gone');
     });
     try {
-      serveJobs(port1, { rules: {}, hippoRoot: root, mode: 'write', busyWaitMs: 50 });
+      serveJobs(port1, { rules: {}, hippoRoot: root, mode: 'write', busyWaitMs: 50, globalRoot: hippoHomeDir() });
       const job: Job = {
         id: 7,
         op: 'entryWrites.writeEntry',

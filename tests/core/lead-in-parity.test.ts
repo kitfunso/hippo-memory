@@ -5,7 +5,7 @@ import { FINDABLE_TEXT_SQL, findableText } from '../../src/base/memory/lead-in.j
 import { closeHippoDb, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import { repairFtsDrift } from '../../src/db/migrate.js';
 import { entryText } from '../../src/domain/search/bm25.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { batchWriteAndDeleteInFolder, loadSearchEntries, writeEntry } from '../_helpers/root-forms.js';

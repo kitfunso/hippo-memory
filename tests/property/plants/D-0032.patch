@@ -1,0 +1,22 @@
+diff --git a/src/store/sqlite/runtime/status-transitions.ts b/src/store/sqlite/runtime/status-transitions.ts
+index af0d17053..e53790ce2 100644
+--- a/src/store/sqlite/runtime/status-transitions.ts
++++ b/src/store/sqlite/runtime/status-transitions.ts
+@@ -111,8 +111,7 @@ function updateSql(spec: Spec): string {
+   const sets = ['status = ?', ...spec.set.map((column) => `${column} = ?`)].join(', ');
+   const tenant = spec.tenant ? ' AND tenant_id = ?' : '';
+   return (
+-    `UPDATE ${spec.table} SET ${sets} WHERE ${spec.key} IN (SELECT value FROM json_each(?))${tenant} ` +
+-    `AND status IN (${placeholders(spec.from.length)})`
++    `UPDATE ${spec.table} SET ${sets} WHERE ${spec.key} IN (SELECT value FROM json_each(?))${tenant}`
+   );
+ }
+ 
+@@ -132,7 +131,6 @@ function applyMove(db: DatabaseSyncLike, name: TransitionName, move: LooseMove):
+     ...spec.set.map((column) => set[column]),
+     JSON.stringify(ids),
+     ...(spec.tenant ? [tenantId] : []),
+-    ...spec.from,
+   ];
+   const result = cachedStatement(db, updateSql(spec)).run(...params);
+   return Number(result.changes ?? 0);

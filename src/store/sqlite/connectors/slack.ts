@@ -19,6 +19,7 @@ import type {
 } from '../../../base/ports/store/connectors.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 // Backfill cursors
 
@@ -65,7 +66,7 @@ export function slackEventSeen(db: DatabaseSyncLike, eventId: string): boolean {
 export function markSlackEventSeen(
   db: DatabaseSyncLike,
   eventId: string,
-  memoryId: string | null,
+  memoryId: MemoryId | null,
 ): boolean {
   return markEventSeen(db, { log: SLACK_LOG, key: eventId, extra: [], memoryId });
 }

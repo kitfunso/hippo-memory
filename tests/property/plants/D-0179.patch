@@ -1,0 +1,26 @@
+diff --git a/src/store/sqlite/runtime/executor.ts b/src/store/sqlite/runtime/executor.ts
+index d304fec9f..c8733ab41 100644
+--- a/src/store/sqlite/runtime/executor.ts
++++ b/src/store/sqlite/runtime/executor.ts
+@@ -187,7 +187,7 @@ function endedByDeadline(signal: AbortSignal): boolean {
+ }
+ 
+ function endsUnrun(pending: Pending): boolean {
+-  return pastDeadline(pending.deadlineAt) || pending.signal?.aborted === true;
++  return pastDeadline(pending.deadlineAt);
+ }
+ 
+ function leftError(signal: AbortSignal, mode: OpMode, queued: boolean): Error {
+@@ -422,12 +422,6 @@ class WorkerPool implements SqliteExecutor {
+       return;
+     }
+     pending.leftEarly = !endedByDeadline(signal);
+-    const place = lane.queue.indexOf(pending);
+-    if (place >= 0) {
+-      lane.queue.splice(place, 1);
+-      finish(pending, () => pending.fail(leftError(signal, lane.mode, true)));
+-      return;
+-    }
+     if (
+       lane.mode !== 'read' ||
+       lane.running !== pending ||

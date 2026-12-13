@@ -70,7 +70,7 @@ const LETTERS_SQL = `SELECT 'slack' AS connector, id, tenant_id AS tenantId, raw
   ORDER BY connector DESC, id`;
 
 /** Every row of a statement that names its row type's columns under their field names. */
-export function rowsOf<T>(hippoRoot: string, sql: string): T[] {
+function rowsOf<T>(hippoRoot: string, sql: string): T[] {
   // SAFETY: the caller's statement aliases each column to a field of T.
   return onHandle(hippoRoot, (db) => db.prepare(sql).all() as T[]).map((row) => ({ ...row }));
 }

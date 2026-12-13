@@ -1,0 +1,18 @@
+diff --git a/src/store/sqlite/entries/delete-and-batch.ts b/src/store/sqlite/entries/delete-and-batch.ts
+index d93748663..dd1dece40 100644
+--- a/src/store/sqlite/entries/delete-and-batch.ts
++++ b/src/store/sqlite/entries/delete-and-batch.ts
+@@ -45,12 +45,7 @@ export const MEMORY_BACKED_TABLES = [
+ 
+ /** Deleting a memory that backs an object nulls the object's link, and no restore can repair it,
+  * so no automatic pass may. */
+-const AUTOMATIC_DELETE: SqlFragment = {
+-  sql: `${AUTO_DELETABLE.sql}${MEMORY_BACKED_TABLES.map(
+-    (t) => ` AND NOT EXISTS (SELECT 1 FROM ${t} WHERE ${t}.memory_id = memories.id)`,
+-  ).join('')}`,
+-  params: AUTO_DELETABLE.params,
+-};
++const AUTOMATIC_DELETE: SqlFragment = AUTO_DELETABLE;
+ 
+ /** The ids among `ids` that back a first-class object, one statement per chunk, for passes that
+  * plan deletes before making them. */

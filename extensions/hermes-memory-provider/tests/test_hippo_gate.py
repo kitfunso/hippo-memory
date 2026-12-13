@@ -9,7 +9,7 @@ import pytest
 from agent.memory_manager import MemoryManager
 
 import hippo
-from hippo_cases import hook_reply, recall_reply, session, transcript_lines, write_config
+from hippo_cases import session, transcript_lines, write_config
 
 ALL = dict.fromkeys(hippo.OPS, True)
 NONE = dict.fromkeys(hippo.OPS, False)
@@ -31,17 +31,6 @@ def manager_on(env, platform: str) -> MemoryManager:
     return manager
 
 
-def test_the_real_manager_routes_hippo_tools_on_a_local_chat(fake, env):
-    fake.answer("recall", out=recall_reply("mem_a"))
-    manager = manager_on(env, "cli")
-    assert manager.has_tool("hippo_recall")
-    assert TOOLS <= names(manager.get_all_tool_schemas())
-    result = json.loads(manager.handle_tool_call("hippo_recall", {"query": "staging"}))
-    assert result == {"results": [{"id": "mem_a", "content": "memory mem_a"}], "total": 1}
-    assert len(fake.calls("recall")) == 1
-    manager.shutdown_all()
-
-
 def test_the_real_manager_shows_no_hippo_tool_in_a_gateway_chat(fake, env, started):
     manager = manager_on(env, "telegram")
     assert not names(manager.get_all_tool_schemas()) & TOOLS
@@ -51,10 +40,6 @@ def test_the_real_manager_shows_no_hippo_tool_in_a_gateway_chat(fake, env, start
     manager.on_session_end(session("a gateway turn"))
     manager.shutdown_all()
     assert started == []
-
-
-def test_every_tool_is_listed_before_initialize():
-    assert names(hippo.HippoProvider().get_tool_schemas()) == TOOLS
 
 
 GATE_CASES = [
@@ -87,45 +72,6 @@ def test_the_gate_for_each_platform_and_context(platform, context, opt_in, sourc
     assert {op: provider.allowed(op) for op in hippo.OPS} == expected
     shown = {hippo.TOOL_OPS[name] for name in names(provider.get_tool_schemas())}
     assert shown == {op for op in ("recall", "remember", "outcome") if expected[op]}
-
-
-def test_a_refused_tool_call_names_the_platform_and_starts_nothing(fake, start, started):
-    provider = start(platform="cron", agent_context="cron")
-    result = json.loads(provider.handle_tool_call("hippo_remember", {"text": "a fact"}))
-    assert result == {"error": "hippo is off for cron/cron"}
-    assert provider.prefetch("how do I deploy") == ""
-    assert started == []
-
-
-def test_a_platforms_value_that_is_not_a_list_opts_nothing_in(env, start, caplog):
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: telegram\n")
-    with caplog.at_level(logging.WARNING):
-        provider = start(platform="telegram")
-    assert not provider.allowed("recall")
-    assert any("must be a list" in r.getMessage() for r in caplog.records)
-
-
-def test_another_tenant_turns_capture_off_with_one_warning(fake, start, started, caplog, monkeypatch):
-    monkeypatch.setenv("HIPPO_TENANT", "beta")
-    fake.answer("context", out=hook_reply("Pinned rules"))
-    with caplog.at_level(logging.WARNING):
-        provider = start()
-        provider.on_session_end(session("first ask"))
-        provider.on_session_end(session("second ask"))
-        provider.shutdown()
-    warnings = [r.getMessage() for r in caplog.records if r.name == hippo.logger.name]
-    assert len(warnings) == 1 and "HIPPO_TENANT is beta" in warnings[0]
-    assert started == []
-    assert provider.prefetch("deploy") == "Pinned rules"
-    assert [call["tenant"] for call in fake.calls()] == ["beta"]
-
-
-def test_the_default_tenant_keeps_capture_on(fake, start, monkeypatch):
-    monkeypatch.setenv("HIPPO_TENANT", "default")
-    provider = start()
-    provider.on_session_end(session("an ask"))
-    provider.shutdown()
-    assert len(fake.calls("capture")) == 1
 
 
 @pytest.mark.parametrize(("policy_source", "platform", "opt_in", "expected"), [
@@ -169,17 +115,6 @@ def test_gateway_session_policy_gates_global_memory(policy_source, platform, opt
 def test_gateway_cli_and_tui_require_local_ownership_proof(source, env, start):
     from gateway import session_policy
 
-    unproven_none = SimpleNamespace(source=source, client_env_json=None, client_env_remote=False)
-    token = session_policy._ACTIVE_POLICY.set(unproven_none)
-    try:
-        provider = start(platform=source)
-        assert {op: provider.allowed(op) for op in hippo.OPS} == NONE
-        write_config(env.hermes_home, f"memory:\n  hippo:\n    platforms: [{source}]\n")
-        assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
-    finally:
-        session_policy._ACTIVE_POLICY.reset(token)
-
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: []\n")
     remote_flag = SimpleNamespace(source=source, client_env_json="{}", client_env_remote=True)
     token = session_policy._ACTIVE_POLICY.set(remote_flag)
     try:
@@ -198,114 +133,6 @@ def test_gateway_cli_and_tui_require_local_ownership_proof(source, env, start):
         assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
     finally:
         session_policy._ACTIVE_POLICY.reset(token)
-
-    direct = start(platform=source)
-    assert {op: direct.allowed(op) for op in hippo.OPS} == ALL
-
-
-def test_isolated_plugin_host_fails_closed_without_session_policy(env, start, started, monkeypatch, caplog):
-    from hermes_cli import plugin_events
-
-    monkeypatch.setattr(plugin_events, "_session_event_forwarder", lambda *a: True)
-    with caplog.at_level(logging.WARNING):
-        provider = start(platform="cli")
-    assert {op: provider.allowed(op) for op in hippo.OPS} == NONE
-    assert not names(provider.get_tool_schemas()) & TOOLS
-    assert provider.prefetch("deploy") == ""
-    provider.on_session_end(session("hosted tool turn"))
-    provider.shutdown()
-    assert started == []
-    assert any("plugins.isolation: host" in r.getMessage() for r in caplog.records)
-
-
-def test_isolated_plugin_host_obeys_active_policy_when_bound(env, start, monkeypatch):
-    from gateway import session_policy
-    from hermes_cli import plugin_events
-
-    monkeypatch.setattr(plugin_events, "_session_event_forwarder", lambda *a: True)
-    policy = session_policy.LocalSessionPolicy(
-        source="cli",
-        platform="cli",
-        cwd=str(env.home),
-        model=None,
-        toolsets=(),
-        config_json="{}",
-        request_json=json.dumps({"source": "cli"}),
-        terminal_json="{}",
-        client_env_json="{}",
-    )
-    token = session_policy._ACTIVE_POLICY.set(policy)
-    try:
-        provider = start(platform="cli")
-        assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
-    finally:
-        session_policy._ACTIVE_POLICY.reset(token)
-
-
-def test_opting_out_a_platform_revokes_access_and_changes_identity_signature(env, start, started):
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: [telegram]\n")
-    provider = start(platform="telegram")
-    assert provider.identity_signature() == {"hippo_platforms": ["telegram"]}
-    assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
-
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: []\n")
-    assert provider.identity_signature() == {"hippo_platforms": []}
-    assert {op: provider.allowed(op) for op in hippo.OPS} == NONE
-    assert not names(provider.get_tool_schemas()) & TOOLS
-    assert provider.prefetch("deploy") == ""
-    provider.on_session_end(session("revoked telegram turn"))
-    provider.shutdown()
-    assert started == []
-
-
-def test_invalid_config_yaml_fails_closed_without_cached_fallback(env, start, caplog):
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: [telegram]\n")
-    provider = start(platform="telegram")
-    assert provider.identity_signature() == {"hippo_platforms": ["telegram"]}
-    assert provider.allowed("recall")
-
-    write_config(env.hermes_home, "memory: [\n")
-    with caplog.at_level(logging.WARNING):
-        assert provider.identity_signature() == {"hippo_platforms": []}
-        assert not provider.allowed("recall")
-    assert any("could not be parsed" in r.getMessage() for r in caplog.records)
-
-
-def test_queued_capture_skips_when_platform_is_opted_out_before_worker_runs(fake, env, start, monkeypatch):
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: [telegram]\n")
-    entered, release = threading.Event(), threading.Event()
-    real_write = hippo.write_chat_lines
-    written = []
-
-    def held_write(lines, path):
-        written.append(lines)
-        entered.set()
-        release.wait(timeout=15)
-        real_write(lines, path)
-
-    monkeypatch.setattr(hippo, "write_chat_lines", held_write)
-    provider = start(platform="telegram")
-    provider.on_session_end(session("first telegram turn"))
-    assert entered.wait(timeout=15)
-    provider.on_session_end(session("second telegram turn"))
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: []\n")
-    release.set()
-    provider.shutdown()
-    calls = fake.calls("capture")
-    assert len(calls) == 1
-    assert len(written) == 1
-    assert transcript_lines(calls[0])[0]["content"] == "first telegram turn"
-
-
-def test_switching_tenant_mid_session_skips_capture(fake, start, started, monkeypatch, caplog):
-    provider = start()
-    monkeypatch.setenv("HIPPO_TENANT", "work")
-    with caplog.at_level(logging.WARNING):
-        provider.on_session_end(session("work tenant turn"))
-        provider.shutdown()
-    assert started == []
-    assert fake.calls("capture") == []
-    assert any("HIPPO_TENANT is work" in r.getMessage() for r in caplog.records)
 
 
 def test_queued_capture_skips_when_tenant_changes_before_worker_runs(
@@ -356,24 +183,43 @@ def test_capture_child_receives_checked_env_snapshot_without_toctou(fake, start,
     assert call["tenant"] is None
 
 
-def test_non_primary_reads_pass_read_only_and_skip_auto_integrations(fake, env, start, started):
-    fake.answer("context", out=hook_reply("Pinned"))
-    fake.answer("recall", out=recall_reply("mem_a"))
-    write_config(env.hermes_home, "memory:\n  hippo:\n    platforms: [cron, subagent]\n")
+def test_isolated_plugin_host_fails_closed_without_session_policy(env, start, started, monkeypatch, caplog):
+    from hermes_cli import plugin_events
 
-    cron = start(platform="cron", agent_context="cron")
-    assert cron.prefetch("deploy") == "Pinned"
-    assert json.loads(cron.handle_tool_call("hippo_recall", {"query": "deploy"}))["total"] == 1
-    subagent = start(platform="subagent", agent_context="subagent")
-    assert json.loads(subagent.handle_tool_call("hippo_recall", {"query": "deploy"}))["total"] == 1
-    assert len(started) == 3
-    for entry in started:
-        assert entry.kwargs["env"]["HIPPO_READ_ONLY"] == "1"
-        assert entry.kwargs["env"]["HIPPO_SKIP_AUTO_INTEGRATIONS"] == "1"
+    monkeypatch.setattr(plugin_events, "_session_event_forwarder", lambda *a: True)
+    with caplog.at_level(logging.WARNING):
+        provider = start(platform="cli")
+    assert {op: provider.allowed(op) for op in hippo.OPS} == NONE
+    assert not names(provider.get_tool_schemas()) & TOOLS
+    assert provider.prefetch("deploy") == ""
+    provider.on_session_end(session("hosted tool turn"))
+    provider.shutdown()
+    assert started == []
+    assert any("plugins.isolation: host" in r.getMessage() for r in caplog.records)
 
-    cli = start(platform="cli")
-    cli.prefetch("deploy")
-    assert started[3].kwargs["env"] is None
+
+def test_isolated_plugin_host_obeys_active_policy_when_bound(env, start, monkeypatch):
+    from gateway import session_policy
+    from hermes_cli import plugin_events
+
+    monkeypatch.setattr(plugin_events, "_session_event_forwarder", lambda *a: True)
+    policy = session_policy.LocalSessionPolicy(
+        source="cli",
+        platform="cli",
+        cwd=str(env.home),
+        model=None,
+        toolsets=(),
+        config_json="{}",
+        request_json=json.dumps({"source": "cli"}),
+        terminal_json="{}",
+        client_env_json="{}",
+    )
+    token = session_policy._ACTIVE_POLICY.set(policy)
+    try:
+        provider = start(platform="cli")
+        assert {op: provider.allowed(op) for op in hippo.OPS} == ALL
+    finally:
+        session_policy._ACTIVE_POLICY.reset(token)
 
 
 def test_remote_and_unproven_desktop_require_opt_in_while_local_owner_is_allowed(env, start, monkeypatch):

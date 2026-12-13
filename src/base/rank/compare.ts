@@ -3,6 +3,7 @@
  * sort-site module (search, physics, api, cli, goals, graph-recall, multihop, rerankers), taking
  * structural param types instead, because even a type-only import back would recreate the search
  * <-> physics ESM cycle this module exists to avoid. */
+import type { MemoryId } from '../memory/memory-id.js';
 
 /** Minimal shape for a deterministic tie-break across fresh ingests into different stores; the metadata keys are
  *  optional so `{ content, id }` callers still fit. */
@@ -91,7 +92,7 @@ export function compareScoresDesc(a: number, b: number): number {
  * (content), since the baseScore tie order picks the clusterTopK set. A factory, as two fields sort
  * in turn.
  */
-export function comparePhysicsResultsBy<T extends { memoryId: string }>(
+export function comparePhysicsResultsBy<T extends { memoryId: MemoryId }>(
   scoreOf: (r: T) => number,
   tieKeyOf?: (r: T) => string,
 ): (a: T, b: T) => number {

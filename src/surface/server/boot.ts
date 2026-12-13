@@ -1,4 +1,5 @@
 import { evalStoreRules } from '../../infra/eval-switches.js';
+import { SerialQueues } from '../../base/util/serial-queue.js';
 import {
   envAllowCleartext,
   envLossAversionRatio,
@@ -29,8 +30,11 @@ import { JSON_HEADERS, sendJson } from '../http/http-util.js';
 import { isLocalCaller } from './auth.js';
 import { assertClientIpHeaderPinned, enforceRateLimit } from './client-ip.js';
 import { createSleepQueue } from './sleep-offload.js';
+import { realPathsOnce, realpathOfNearest } from '../../host/real-path.js';
 import { createCallerState, newRowsOn, type CallerState } from '../../api/callers.js';
+import { recallPause } from '../../api/claude-hook.js';
 import {
+  closeUnused,
   DEFAULT_SHUTDOWN_DRAIN_MS,
   DETACHED_SETTLE_MS,
   drainAndClose,
@@ -49,6 +53,7 @@ import type { RequestLimits } from '../../base/util/request-scope.js';
 import { assertTlsOrCleartextAllowed, createListener } from './tls.js';
 import { assertAddonRoutes, assertPublicJson } from './route-checks.js';
 import { answerRequest } from './failure-replies.js';
+import { sealPromptTurn, wasSealedTurn } from './routes/context-prompt.js';
 import { bootLimiters } from './rate-limits.js';
 import type { RateLimiter } from './rate-limit.js';
 import {
@@ -115,6 +120,7 @@ async function handleRequest(
   const request = { method, path };
   if (await dispatchProbeRoute(routeRequest, request, options)) return;
 
+  if (opts.v1Routes.literal(method, path)?.auth === 'prompt-hook-key') sealPromptTurn(req, opts);
   enforceRateLimit(req, path, limiter);
 
   if (await dispatchLimitedRoute(routeRequest, method, path)) return;
@@ -253,7 +259,8 @@ export function resolveTenantId(opts: ResolveOptions): string {
  * refuses a non-loopback host unless `tls` or allowCleartext is given, and refuses
  * HIPPO_CLIENT_IP_HEADER without HIPPO_TRUSTED_PROXIES. Use port: 0 in tests for an ephemeral
  * port. See docs/ARCHITECTURE.md#srcserverbootts. */
-export async function serve(opts: ServeOptions): Promise<ServerHandle> {
+export async function serve(given: ServeOptions): Promise<ServerHandle> {
+  const opts = { ...given, hippoRoot: realpathOfNearest(given.hippoRoot) };
   enableRequestTrail();
   const host = opts.host ?? DEFAULT_SERVER_HOST;
   const requestedPort = opts.port ?? Number(envPort() ?? DEFAULT_SERVER_PORT);
@@ -310,7 +317,7 @@ interface BootPlan {
 
 /** Everything after the pidfile claim; a throw here releases the claim in serve(). */
 async function bindClaimed(opts: ServeOptions, plan: BootPlan): Promise<ServerHandle> {
-  const { host, requestedPort, startedAt } = plan;
+  const { startedAt } = plan;
 
   const runtime = defaultServerRuntime(opts.hippoRoot, {
     store: opts.store,
@@ -328,9 +335,7 @@ async function bindClaimed(opts: ServeOptions, plan: BootPlan): Promise<ServerHa
 
   setKeepAliveTimeouts(server);
 
-  const { port: actualPort, url } = await listenAndDescribe(server, requestedPort, host, opts.tls);
-
-  writePidfile(opts.hippoRoot, { port: actualPort, url, startedAt });
+  const { port: actualPort, url } = await listenAndPublish(opts, server, plan);
   runtime.hold();
 
   let stopping = false;
@@ -394,7 +399,7 @@ function servedOptsFor(
   const { callerLimiter, failedAuthLimiter } = limiters;
   const { store } = runtime;
   const childSleeps = runtime.onHippoDb && hasGroup(store, 'consolidation');
-  const sleeps = createSleepQueue(opts.hippoRoot, childSleeps, opts.sleep);
+  const sleeps = createSleepQueue(opts.hippoRoot, runtime.globalRoot, childSleeps, opts.sleep);
   const counts: ServerCounts = { handlerDeadlines: 0, autoSleeps: 0 };
   const run = (): Promise<void> => {
     counts.autoSleeps += 1;
@@ -424,10 +429,29 @@ function servedOptsFor(
     callers,
     callersFor: (storeFor) => callersOnRequest(callers, counted && storeFor(counted)),
     ledgerStore: hasGroups(store, ['ledger', 'folderFiles']) ? store : undefined,
-    infra: rootInfra(runtime.host),
+    infra: rootInfra(() => runtime.host),
     detached: runtime.detached,
     sleeps,
     counts,
+    promptHook: promptHookOf(opts, runtime),
+  };
+}
+
+function promptHookOf(
+  opts: ServeOptions,
+  runtime: ServerRuntime,
+): ResolvedServeOptions['promptHook'] {
+  return {
+    storeDir: runtime.storeDir,
+    globalRoot: runtime.globalRoot,
+    limits: {},
+    storesAt: (root, limits = {}) => runtime.hookStores(root, limits),
+    setUp: runtime.hookSetUp,
+    realPath: realpathOfNearest,
+    host: runtime.host,
+    builtInAuth: runtime.builtInKeys,
+    recall: recallPause(),
+    sessionTurns: new SerialQueues<string>(),
   };
 }
 
@@ -438,7 +462,9 @@ function acceptingServer(
   options: HandleRequestOptions,
 ): Server {
   return createListener(served.tls, (req, res) => {
-    res.once('finish', runtime.afterResponse);
+    res.once('finish', () => {
+      if (!wasSealedTurn(req)) runtime.afterResponse();
+    });
     inflight.add(res);
     res.once('close', () => inflight.delete(res));
     const answer = (limits: RequestLimits): Promise<void> =>
@@ -462,6 +488,7 @@ function servedFor(
 ): ResolvedServeOptions {
   // One view per store, so the served, caller and ledger stores share the view of one.
   const views = new Map<HippoStore, HippoStore>();
+  const real = realPathsOnce();
   const storeFor = <S extends HippoStore>(own: S): S => {
     // SAFETY: each view was made by runtime.storeFor from the same `own`, so it has its type.
     const view = (views.get(own) as S | undefined) ?? runtime.storeFor(own, limits, session);
@@ -476,6 +503,13 @@ function servedFor(
     callers: served.callersFor(storeFor),
     ledgerStore: served.ledgerStore && storeFor(served.ledgerStore),
     signal: limits.signal,
+    promptHook: {
+      ...served.promptHook,
+      limits,
+      storesAt: (root, given = limits) => runtime.hookStores(root, given, session, real.once),
+      setUp: (root) => runtime.hookSetUp(root, real.once),
+      realPath: real.fresh,
+    },
   };
 }
 
@@ -502,6 +536,21 @@ async function listenAndDescribe(
   const actualPort = addressInfo.port;
   const url = `${tls ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${actualPort}`;
   return { port: actualPort, url };
+}
+
+async function listenAndPublish(
+  opts: ServeOptions,
+  server: Server,
+  { host, requestedPort, startedAt }: BootPlan,
+): Promise<{ port: number; url: string }> {
+  try {
+    const bound = await listenAndDescribe(server, requestedPort, host, opts.tls);
+    writePidfile(opts.hippoRoot, { ...bound, startedAt });
+    return bound;
+  } catch (err) {
+    await closeUnused(server);
+    throw err;
+  }
 }
 
 async function stopListening(

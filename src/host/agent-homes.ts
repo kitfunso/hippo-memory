@@ -23,3 +23,22 @@ export function hippoHomeDir(): string {
   if (xdgData) return path.join(xdgData, 'hippo');
   return path.join(os.homedir(), HIPPO_DIR);
 }
+
+const GLOBAL_ROOT_FIX =
+  'Pass the global store folder the caller resolved once, for example hippoHomeDir().';
+
+function isGlobalRoot(value: string | undefined): value is string {
+  return typeof value === 'string';
+}
+
+export function requireGlobalRoot(caller: string, globalRoot: string | undefined): string {
+  if (isGlobalRoot(globalRoot)) return globalRoot;
+  throw new TypeError(`${caller}: globalRoot is required. ${GLOBAL_ROOT_FIX}`);
+}
+
+export function globalRootIn(
+  caller: string,
+  opts: { readonly globalRoot?: string | undefined } | undefined,
+): string {
+  return requireGlobalRoot(caller, opts?.globalRoot);
+}

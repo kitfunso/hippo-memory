@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { checkerIdentity } from '../../scripts/token-eval/checker-identity.mjs';
 import { CHECKS, cleanup, tmp } from '../fixtures/z0-harness.js';
 import { cli, copyOut, dumpsIn, grading, keyOf, lessonOf, readGrading, regrade, rowFor, rowsOf, sharedRun, TOKEN, type RawSpec, type Shared } from '../fixtures/z0-regrade.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -19,6 +20,9 @@ describe('z0-regrade regrade and grading', () => {
   beforeAll(async () => {
     shared = await sharedRun('regrade');
   }, 600_000);
+
+  restubBeforeEach('HOME', 'USERPROFILE', 'APPDATA', 'HIPPO_HOME', 'FAKE_CLAUDE_LOG', 'Z0_TOGGLE', 'Z0_ENV_DUMP_DIR', 'CLAUDE_CODE_OAUTH_TOKEN');
+
   afterAll(() => {
     cleanup();
   });

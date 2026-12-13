@@ -31,7 +31,7 @@ import type {
 } from '../../../base/ports/store/consolidation.js';
 
 /** Tables whose rows keep a first-class object's backing memory in `memory_id` (ON DELETE SET
- * NULL); tests/store/dormant-memories.test.ts pins it to the schema. */
+ * NULL). */
 export const MEMORY_BACKED_TABLES = [
   'predictions',
   'decisions',

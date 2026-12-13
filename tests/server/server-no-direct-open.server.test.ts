@@ -16,6 +16,7 @@ import { V1_ROWS } from '../_helpers/v1-route-rows.js';
 import { localFileRoutes } from '../_helpers/other-store-server.js';
 import { FOLDER_GROUPS, portOnlyStore } from '../_helpers/port-only-store.js';
 import { seedTwoTenants, type TwoTenantFixture } from '../_helpers/store-conformance.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 
 const SECRETS = { slack: randomBytes(24).toString('hex'), github: randomBytes(24).toString('hex') };
 const AS_OF = '?date=2099-01-01T00:00:00.000Z';
@@ -86,6 +87,7 @@ const SENDS = {
   'POST /v1/memories/:id/promote': { path: '/v1/memories/$mem/promote' },
   'POST /v1/outcome': { body: { good: true } },
   'GET /v1/context': { path: '/v1/context?q=deploy&project=p' },
+  'POST /v1/context/prompt': { body: { cwd: 'p', prompt: 'deploy' } },
   'POST /v1/vectors/nearest': {
     body: { vector: [0.1, 0.2, 0.3], spec: { tenantId: 'acme', includeSuperseded: false, origin: 'p' } },
   },
@@ -196,6 +198,8 @@ describe('serve() under a store that is not hippo.db, on a folder that refuses h
     homeBefore = existsSync(join(hippoHomeDir(), 'hippo.db'));
     handle = await serve({ hippoRoot: served, port: 0, store: portOnlyStore(fixture.dir, SERVED_GROUPS) });
   });
+
+  restubBeforeEach('HIPPO_V1_RPS', 'HIPPO_CALLER_RPS', 'SLACK_SIGNING_SECRET', 'GITHUB_WEBHOOK_SECRET');
 
   afterAll(async () => {
     await handle.stop();

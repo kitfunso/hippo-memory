@@ -121,21 +121,19 @@ export type TimerState =
   | { kind: "running"; left: number; startedAt: number }
   | { kind: "paused"; left: number };
 
-/** Everything the controller knows; changes only through `reduce`. */
 export interface ControllerState {
   entries: readonly OverlayEntry[];
   toast: ToastState | null;
   slot: Slot | null;
   queue: readonly string[];
   timer: TimerState;
-  /** One counter for job owners and toast ids, so each is unique. */
   seq: number;
   drawerId: string | null;
+  listIds: ReadonlySet<string>;
 }
 
 type Ev<T extends ActionEvent["type"]> = Extract<ActionEvent, { type: T }>;
 
-/** Everything that can happen to the controller. */
 export type ActionEvent =
   | { type: "defer"; request: Exclude<ActionRequest, { kind: "pin" }>; projectKey: string; undoKey: string }
   | { type: "pin"; id: string; pinned: boolean; projectKey: string; undoKey: string }
@@ -145,6 +143,7 @@ export type ActionEvent =
   | { type: "failed"; owner: number; message: string | null }
   | { type: "settled"; job: Job; snapshotId: number | null; taken: boolean; message: string | null }
   | { type: "drawerBound"; id: string | null }
+  | { type: "listBound"; ids: readonly string[] }
   | { type: "released"; id: string; snapshotId: number }
   | { type: "restored" }
   | { type: "toastPaused" }
@@ -162,8 +161,8 @@ export interface Reduction {
 
 const OFF: TimerState = { kind: "off" };
 const NONE: readonly Effect[] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
 
-/** The controller before anything happened. */
 export const INITIAL_STATE: ControllerState = {
   entries: [],
   toast: null,
@@ -172,6 +171,7 @@ export const INITIAL_STATE: ControllerState = {
   timer: OFF,
   seq: 0,
   drawerId: null,
+  listIds: NO_IDS,
 };
 
 const TOAST_TEXT = { forget: "Forgetting memory", wrong: "Marking memory wrong", resolve: "Resolving conflict" };
@@ -288,10 +288,9 @@ function onFailed(state: ControllerState, e: Ev<"failed">, now: number): Reducti
   return noEffects(e.message === null ? dropped : notify(dropped, e.message, now));
 }
 
-// A row on the shown memory waits for the drawer's fresh detail, so Keep and Mark wrong never re-enable on stale data.
 function onSettled(state: ControllerState, e: Ev<"settled">, now: number): Reduction {
   const { job, snapshotId } = e;
-  const shown = actionsOf(job.request).some(([id]) => id === state.drawerId);
+  const shown = actionsOf(job.request).some(([id]) => id === state.drawerId || state.listIds.has(id));
   const held = !e.taken && shown && snapshotId !== null;
   const rows = held
     ? mapOwner(state, job.owner, (x) => ({ ...x, row: { phase: "settled", action: x.row.action, snapshotId } }))
@@ -299,12 +298,21 @@ function onSettled(state: ControllerState, e: Ev<"settled">, now: number): Reduc
   return noEffects(e.message === null ? rows : notify(rows, e.message, now));
 }
 
+function keepHeld(entries: readonly OverlayEntry[], drawerId: string | null, listIds: ReadonlySet<string>) {
+  const holders = new Set(entries.filter((e) => e.row.phase === "settled" && e.id === drawerId).map((e) => e.owner));
+  const kept = entries.filter((e) => e.row.phase !== "settled" || holders.has(e.owner) || listIds.has(e.id));
+  return kept.length === entries.length ? entries : kept;
+}
+
 function onDrawerBound(state: ControllerState, id: string | null): Reduction {
   if (state.drawerId === id) return noEffects(state);
-  const holders = new Set(state.entries.filter((e) => e.row.phase === "settled" && e.id === id).map((e) => e.owner));
-  const entries = state.entries.filter((e) => e.row.phase !== "settled" || holders.has(e.owner));
-  const kept = entries.length === state.entries.length ? state.entries : entries;
-  return noEffects({ ...state, drawerId: id, entries: kept });
+  return noEffects({ ...state, drawerId: id, entries: keepHeld(state.entries, id, state.listIds) });
+}
+
+function onListBound(state: ControllerState, ids: readonly string[]): Reduction {
+  if (ids.length === state.listIds.size && ids.every((id) => state.listIds.has(id))) return noEffects(state);
+  const listIds = new Set(ids);
+  return noEffects({ ...state, listIds, entries: keepHeld(state.entries, state.drawerId, listIds) });
 }
 
 function onReleased(state: ControllerState, e: Ev<"released">): Reduction {
@@ -334,7 +342,6 @@ function unreachable(event: never): never {
   throw new Error(`Unhandled action event: ${JSON.stringify(event)}`);
 }
 
-/** The one pure transition; `now` is a parameter so the clock stays outside, and a no-op returns the same state. */
 export function reduce(state: ControllerState, event: ActionEvent, now: number): Reduction {
   switch (event.type) {
     case "defer":
@@ -353,6 +360,8 @@ export function reduce(state: ControllerState, event: ActionEvent, now: number):
       return onSettled(state, event, now);
     case "drawerBound":
       return onDrawerBound(state, event.id);
+    case "listBound":
+      return onListBound(state, event.ids);
     case "released":
       return onReleased(state, event);
     case "restored":

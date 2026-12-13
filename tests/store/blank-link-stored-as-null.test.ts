@@ -14,6 +14,7 @@ import { sqliteStore as kitStore } from '../../src/entry/store-kit.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { forAll, just, oneOf, str } from '../_helpers/property.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
@@ -22,6 +23,7 @@ const { writeEntry, sessionDb, sqliteStore, apiCtx } = sessionPerTest();
 const NO_LINK = { superseded_by: null };
 const BLANK_LINK = { superseded_by: '' };
 const ADMIN = { subject: 'test', role: 'admin' } as const;
+const LINKS = oneOf([just(null), str(' ab', 0, 3)]);
 
 interface LinkRow {
   readonly superseded_by: string | null;
@@ -99,6 +101,21 @@ describe('a blank superseded link is stored as no link', () => {
     expect(result.appliedIds).toEqual([entry.id]);
     expect(storedLink(home, entry.id)).toEqual(NO_LINK);
     expect(await liveIds(home)).toEqual([entry.id]);
+  });
+});
+
+describe('the superseded link a write stores', () => {
+  it('is none for an empty link, the text itself for any other, and a memory is live exactly when it is none', async () => {
+    const home = makeRoot('blank-link-property');
+    let written = 0;
+    await forAll(0x1186, 60, LINKS, async (link) => {
+      const entry = { ...createMemory(`link property ${written++}-${String(link)}`), supersededBy: link };
+      writeEntry(home, entry);
+      const expected = link === '' ? null : link;
+      expect(storedLink(home, entry.id)?.superseded_by).toBe(expected);
+      const listed = await sqliteStore(home).entriesWhere({ tenantId: 'default', live: true }, { limit: 500 });
+      expect(listed.entries.some((e) => e.id === entry.id)).toBe(expected === null);
+    });
   });
 });
 

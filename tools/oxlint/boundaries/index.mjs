@@ -3,6 +3,7 @@ import { eslintCompatPlugin } from '@oxlint/plugins';
 
 import { maxSignatureParamsRule } from './max-signature-params.mjs';
 import { noAdapterNameRule } from './no-adapter-name.mjs';
+import { noAmbientClockRule } from './no-ambient-clock.mjs';
 import { noEnvWriteRule } from './no-env-write.mjs';
 import { noHandFailRule } from './no-hand-fail.mjs';
 import { noHandFlagReadRule } from './no-hand-flag-read.mjs';
@@ -18,6 +19,7 @@ const boundariesPlugin = eslintCompatPlugin({
   rules: {
     'max-signature-params': maxSignatureParamsRule,
     'no-adapter-name': noAdapterNameRule,
+    'no-ambient-clock': noAmbientClockRule,
     'no-env-write': noEnvWriteRule,
     'no-hand-fail': noHandFailRule,
     'no-hand-flag-read': noHandFlagReadRule,

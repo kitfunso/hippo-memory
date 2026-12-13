@@ -16,10 +16,6 @@ import { withFakeHome as withFakeHomeShared } from '../_helpers/with-fake-home.j
 import { trySymlink } from '../_helpers/symlink.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 /**
  * Each test gets its own fake $HOME so we never touch the real
  * ~/.claude/settings.json or ~/.config/opencode/opencode.json on the machine

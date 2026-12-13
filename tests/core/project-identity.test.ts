@@ -3,14 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { assertCallerProject, MAX_PROJECT_ALIASES } from '../../src/base/scope/project-identity.js';
-import { resolveProjectIdentity, deriveOriginProject } from '../../src/host/project-identity.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 
 let tmpRoot: string;
 let home: string;
@@ -183,17 +181,35 @@ describe('resolveProjectIdentity', () => {
   });
 });
 
-describe('deriveOriginProject', () => {
+describe('a store made after its folder was walked', () => {
+  it("names its folder's project as a fresh walk does once it exists, whatever the walk before it found", async () => {
+    const layout = both(arr(pick(['api', 'web', 'svc', 'tools']), 1, 3), int(0, 3));
+    let n = 0;
+    await forAll(0x4303, 5, layout, async ([segments, gitAt]) => {
+      const run = `run${n++}`;
+      const folder = mkdirs(run, ...segments);
+      if (gitAt < segments.length) fs.mkdirSync(path.join(tmpRoot, run, ...segments.slice(0, gitAt + 1), '.git'));
+      const store = sqliteStore(path.join(folder, '.hippo'));
+      const before = (await store.folderFiles.home()).project;
+      const walkedBefore = resolveProjectIdentity(folder);
+      await store.folderFiles.ensure();
+      const after = (await store.folderFiles.home()).project;
+      expect([before, after]).toEqual([walkedBefore, resolveProjectIdentity(folder)]);
+    });
+  });
+});
+
+describe('the project name a write stamps as its origin', () => {
   it('returns the project name inside a project', () => {
     const proj = mkdirs('home', 'origin-app');
     fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
-    expect(deriveOriginProject(proj, { homeDir: home })).toBe('origin-app');
+    expect(resolveProjectIdentity(proj, { homeDir: home }).name).toBe('origin-app');
   });
 
   it('returns the empty string (user-global) at or under home with no markers', () => {
-    expect(deriveOriginProject(home, { homeDir: home })).toBe('');
+    expect(resolveProjectIdentity(home, { homeDir: home }).name).toBe('');
     const misc = mkdirs('home', 'downloads');
-    expect(deriveOriginProject(misc, { homeDir: home })).toBe('');
+    expect(resolveProjectIdentity(misc, { homeDir: home }).name).toBe('');
   });
 });
 

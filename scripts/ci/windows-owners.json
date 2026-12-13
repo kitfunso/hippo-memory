@@ -1,0 +1,174 @@
+[
+  {
+    "file": "tests/host/command-path.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/planted-tool.process.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/file-lock.process.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/kill-tree.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/host/kill-tree-gone.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/host/temp-names-threads.server.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/host/windows-acl.process.test.ts",
+    "reason": "acl"
+  },
+  {
+    "file": "tests/host/write-secret-file.test.ts",
+    "reason": "acl"
+  },
+  {
+    "file": "tests/store/store-guard-ancestors.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/store/store-root-walkup.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/db/delivery-ledger-exit-reader-cli.process.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/hooks/hooks.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/claude-code-plugin-scripts.process.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/codex-wrapper.process.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/session-end-spawn-error.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/cli/install-steps-scheduler.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/cli/scheduler-windows-task.process.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/util/atomic-write.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/util/cmd-arg-quoting.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/util/git-runner-lookup.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/scripts/pack-install.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/db/server-shutdown-bound.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/store/summaries-batch-children.test.ts",
+    "reason": "timing"
+  },
+  {
+    "file": "tests/server/server-sleep-route.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/hooks/copilot-setup.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/mcp-config-hosts.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/codex-wrapper-metadata.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/hermes-setup.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/agent-memories/agent-memories-claude-code.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/agent-memories/agent-memories-copilot.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/agent-memories/agent-memories-sync.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/cli/init-embedder-install.process.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/core/session-digest-text.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/dashboard/dashboard-local-token.server.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/store/support-bundle.test.ts",
+    "reason": "path"
+  },
+  {
+    "file": "tests/core/config.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/core/embed-writes-through-store.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/core/project-identity.test.ts",
+    "reason": "junction"
+  },
+  {
+    "file": "tests/learn/run-watched-stderr-bound.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/util/settings-write.process.test.ts",
+    "reason": "host"
+  },
+  {
+    "file": "tests/eval/token-eval-z0-codex-session.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/scripts/http-prompt-hook-pairs.process.test.ts",
+    "reason": "process"
+  },
+  {
+    "file": "tests/surface/bundle.process.test.ts",
+    "reason": "process"
+  }
+]

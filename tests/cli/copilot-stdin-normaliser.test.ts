@@ -10,7 +10,7 @@ import { readClaudeCodePreCompact } from '../../src/base/session/capture-contrac
 import { lessonFromFailure, payloadString } from '../../src/surface/capture/failure-reading.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { claudeCodePayload, copilotPayload } from '../_helpers/copilot-hooks.js';
-import { sqliteStore } from '../../src/store/sqlite/store.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 
 const CWD = 'C:\\Users\\user\\proj';

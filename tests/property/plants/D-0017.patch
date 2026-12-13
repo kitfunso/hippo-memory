@@ -1,0 +1,12 @@
+diff --git a/src/base/memory/stale-mark.ts b/src/base/memory/stale-mark.ts
+index 2b9601ba4..7a6eb27e5 100644
+--- a/src/base/memory/stale-mark.ts
++++ b/src/base/memory/stale-mark.ts
+@@ -10,7 +10,6 @@ export const SUPERSEDED_TAG = 'superseded';
+  * marker: repeating the act changes nothing, and a marker copied onto a fresh row does not block the first halving. */
+ export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {
+   const tagged = entry.tags.includes(marker);
+-  if (tagged && entry.confidence === 'stale') return { ...entry };
+   return {
+     ...entry,
+     confidence: 'stale',

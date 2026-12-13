@@ -1,0 +1,15 @@
+diff --git a/src/store/sqlite/sessions/sessions.ts b/src/store/sqlite/sessions/sessions.ts
+index dba4237b4..bf12a73aa 100644
+--- a/src/store/sqlite/sessions/sessions.ts
++++ b/src/store/sqlite/sessions/sessions.ts
+@@ -450,8 +450,8 @@ function evictOverCapacity(db: DatabaseSyncLike, scope: string, tenantId: string
+ /** The WHERE clause and arguments that narrow working memory to one tenant and, when set, a
+  * scope and a session. */
+ function wmWhere(tenantId: string, filter: WorkingMemoryFilter) {
+-  const clauses = ['tenant_id = ?'];
+-  const params = [tenantId];
++  const clauses = ['1 = 1'];
++  const params: string[] = [];
+   if (filter.scope) {
+     clauses.push('scope = ?');
+     params.push(filter.scope);

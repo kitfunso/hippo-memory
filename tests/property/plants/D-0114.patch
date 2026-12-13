@@ -1,0 +1,13 @@
+diff --git a/src/surface/connectors/github/ingest.ts b/src/surface/connectors/github/ingest.ts
+index 1b3fcdaa8..1ed876e1c 100644
+--- a/src/surface/connectors/github/ingest.ts
++++ b/src/surface/connectors/github/ingest.ts
+@@ -106,7 +106,7 @@ export async function ingestEvent(
+   const updatedAt = eventUpdatedAt(input.event);
+   const event: ConnectorEvent = {
+     connector: 'github',
+-    idempotencyKey: computeIdempotencyKey(githubEventRef(input.event, input.host), updatedAt),
++    idempotencyKey: computeIdempotencyKey(input.event.eventName, input.rawBody),
+     deliveryId: input.deliveryId,
+     eventName: input.event.eventName,
+   };

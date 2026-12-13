@@ -85,6 +85,7 @@ export {
   requireGroup,
   type RequiredStore,
   type AmbientCandidateRequest,
+  type AudienceKeyMint,
   type CallerItemsSaved,
   type CardCreate,
   type Cards,
@@ -166,6 +167,7 @@ export {
 } from '../store/rules/windows.js';
 export { auditRowsRead } from '../base/ports/store/audit.js';
 export { RawAppendOnlyError } from '../base/errors/raw-append-only.js';
+export { DeliveryHeldError } from '../base/errors/delivery-held.js';
 /** The tags that keep an unpinned row out of ambient context; a list, so a new tag changes no
  * public type. */
 export const RECALL_ONLY_TAGS: readonly string[] = Object.freeze([...recallOnlyTags]);
@@ -230,6 +232,35 @@ export type {
   LegacyStats,
 } from '../base/ports/store/reports.js';
 export type { TokenSummary, TokenUse } from '../base/ports/store/ledger.js';
+export {
+  readDeliveryEvidence,
+  type BetterSqliteReadHandle,
+  type LedgerReadHandle,
+} from '../surface/open-store.js';
+export {
+  assembleDeliveryEvidence,
+  type DeliveredId,
+  type DeliveryCandidateRecord,
+  type DeliveryConfirmation,
+  type DeliveryEventRecord,
+  type DeliveryEvidence,
+  type DeliveryEvidenceOptions,
+  type DeliveryGap,
+  type DeliveryToolFailure,
+  type DeliveryTurn,
+  type SessionLink,
+} from '../base/session/delivery-evidence.js';
+export {
+  attributeOutcome,
+  type Application,
+  type Attribution,
+  type AttributionReason,
+  type DroppedReason,
+  type Label,
+  type OutcomeEvidence,
+  type OutcomeSignal,
+  type UnknownReason,
+} from '../base/session/outcome-evidence.js';
 export type { AmbientTallies } from '../base/memory/ambient.js';
 export type { PhysicsParticle } from '../base/rank/physics.js';
 // An add-on ranks its own particles by physics with hippo.db's code, by passing its store and root

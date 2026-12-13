@@ -46,6 +46,9 @@ export interface CaptureWriteOptions {
   readonly lean: boolean;
   /** The rows the caller's dedup read: textsHolding's tenant and filter. */
   readonly dedup: CaptureDedup;
+  /** Per entry, how many of the person's turns came after the one that said it, so a reversal
+   * retires only a rule of this batch said before it; with no turn, batch order stands in. */
+  readonly turnsFromEnd?: readonly (number | undefined)[];
 }
 
 export interface CaptureDedup {

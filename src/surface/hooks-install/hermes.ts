@@ -1,13 +1,13 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { hermesHomeDir, userHome, type Homes } from '../../base/util/agent-homes.js';
 import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { isJsonObject, isJsonString, tryParseJson } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { processHomes } from '../../host/agent-homes.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
+import { packageRoot } from '../../host/package-root.js';
 import { diskAgentFiles } from '../../infra/agent-files.js';
 
 const PLUGIN_FILES = ['__init__.py', 'plugin.yaml', 'README.md'] as const;
@@ -69,16 +69,6 @@ export function isHermesFailure(
   status: HermesInstallStatus | HermesUninstallStatus,
 ): status is HermesFailure {
   return typeof status === 'object' && 'failed' in status;
-}
-
-function packageRoot(): string {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
-  for (;;) {
-    if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) throw new Error('hippo package.json not found');
-    dir = parent;
-  }
 }
 
 function sha256(data: Buffer): string {

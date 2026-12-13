@@ -10,6 +10,7 @@ import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { errorFields, log } from '../../../base/util/log.js';
+import type { MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface ArchiveOptions {
   reason: string;
@@ -30,7 +31,7 @@ interface ArchivedMemoryRow {
 
 /** Stamps the archived copy of `memoryId` as having its markdown mirror cleaned at `at`; a busy store
  * leaves it unstamped for the reaper, since the change it follows has already committed. */
-export function markMirrorCleaned(db: DatabaseSyncLike, memoryId: string, at: string): void {
+export function markMirrorCleaned(db: DatabaseSyncLike, memoryId: MemoryId, at: string): void {
   try {
     cachedStatement(db, `UPDATE raw_archive SET mirror_cleaned_at = ? WHERE memory_id = ?`).run(
       at,

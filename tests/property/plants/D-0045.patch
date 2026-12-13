@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/remember.ts b/src/api/memories/remember.ts
+index 4e940ec1f..1ae01e8f2 100644
+--- a/src/api/memories/remember.ts
++++ b/src/api/memories/remember.ts
+@@ -114,7 +114,7 @@ function rememberScope(ctx: Context, opts: RememberOptions, untrusted: boolean):
+     assertClientScope(opts.scope);
+     const scope = opts.scope ?? null;
+     // Only the quarantine step below stamps a quarantine scope, so no client request may name one.
+-    if (isQuarantineScope(scope) || (scope !== null && !canReadScope(ctx.actor, scope))) {
++    if (isQuarantineScope(scope)) {
+       throw new ScopeForbiddenError(scope!);
+     }
+     return scope;

@@ -1,0 +1,16 @@
+diff --git a/src/base/memory/memory-quality.ts b/src/base/memory/memory-quality.ts
+index 739a10732..f24e9b1f0 100644
+--- a/src/base/memory/memory-quality.ts
++++ b/src/base/memory/memory-quality.ts
+@@ -423,11 +423,6 @@ export function isContentWorthStoring(content: string): boolean {
+ /** Recent-context floor: rows hippo wrote meet the automatic check, a person's rows only the
+  * older, looser floor. */
+ export function isWorthSurfacing(entry: MemoryEntry): boolean {
+-  if (isAutomaticEntry(entry)) {
+-    return bundleParts(entry).length > 0
+-      ? !hasCertainDefect(entry)
+-      : isContentWorthStoring(entry.content);
+-  }
+   const text = entry.content.trim();
+   return (
+     text.length >= MIN_MEMORY_CHARS &&

@@ -2,11 +2,12 @@
 // write, so the caller sends data and no function crosses the port.
 import { BadRequestError, memoryNotFoundText } from '../errors/api-errors.js';
 import { isPersonalScope, ownScopeTouches } from '../scope/recall-scope.js';
+import type { MemoryId } from '../memory/memory-id.js';
 
 /** What a rejection asks for: a memory's current text by id, or a value the caller states. */
 export interface RejectedTextRequest {
   readonly tenantId: string;
-  readonly memoryId?: string;
+  readonly memoryId?: MemoryId;
   readonly value?: string;
 }
 

@@ -51,6 +51,7 @@ import type {
 import type { EntryCursor, HeldText } from '../../base/ports/store/types.js';
 import type { Captures, TextsHoldingOptions } from '../../base/ports/store/capture.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
+import { AUTO_SHARE_MIN_SCORE } from '../../base/util/limits.js';
 
 /** Tags that indicate project-specific memories (poor transfer candidates) */
 const PROJECT_SPECIFIC_TAGS = new Set([
@@ -110,9 +111,7 @@ export const NO_MERGE_TAGS: ReadonlySet<string> = new Set([
   ...AGENT_MEMORY_TAGS,
 ]);
 
-/** The transfer score a memory needs before sleep or `hippo share --auto` copies it to the
- * global store. */
-export const AUTO_SHARE_MIN_SCORE = 0.6;
+export { AUTO_SHARE_MIN_SCORE };
 
 /** Below this transfer score a hand-run share copies a row only when forced. */
 const SHARE_MIN_SCORE = 0.3;

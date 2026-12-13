@@ -1,7 +1,7 @@
 # A later statement with no rule word stays an unpinned note
 
 Date: 2026-11-04
-Status: accepted
+Status: accepted; amended by `2026-12-09-capture-correction-labels.md` (a reply with a `No:` or `Yes, keep doing that:` label pins)
 Links: `changelog.d/fix-capture-no-pin-statements.md`; `scripts/capture-replay.mjs`
 
 ## Context

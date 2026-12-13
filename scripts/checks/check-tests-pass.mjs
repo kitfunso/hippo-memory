@@ -70,10 +70,11 @@ function runGate() {
       ],
     };
   } finally {
-    // Swallowed on purpose: a cleanup EPERM says nothing, and throwing here would lose the verdict.
     try {
       rmSync(reportDir, { recursive: true, force: true });
-    } catch {}
+    } catch (err) {
+      console.error(`check-tests-pass: could not remove ${reportDir} (${err.message}).`);
+    }
   }
 }
 

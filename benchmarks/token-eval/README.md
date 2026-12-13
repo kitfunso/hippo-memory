@@ -47,7 +47,7 @@ It replays each trace through the real hook in two arms:
 - `every-turn`: the behaviour before TE2;
 - `skip-unchanged`: the default.
 
-It prices only hippo's injected text: written to the cache once at 1.25x, then re-read at 0.1x on every later prompt until a compaction drops it. `tests/eval/token-eval-replay.test.ts` runs a short trace in CI.
+It prices only hippo's injected text: written to the cache once at 1.25x, then re-read at 0.1x on every later prompt until a compaction drops it.
 
 **Latest run, `replay-results.json`, on synthetic traces:**
 
@@ -69,7 +69,6 @@ node scripts/token-eval/budget-curve.mjs --data benchmarks/longmemeval/data/long
 
 - **Data:** download `longmemeval_s_cleaned.json` from the LongMemEval release into `benchmarks/longmemeval/data/`.
 - **Default without data:** it runs on the bundled `synthetic_smoke.json`. Each of those haystacks is about 200 tokens, so every arm reaches the evidence at every budget. That run checks the mechanics and says nothing about hippo.
-- **Tests:** `tests/eval/token-eval-budget-curve.test.ts` checks the scoring on a haystack built so that recency and relevance disagree.
 - **Deferred:** an LLMLingua-2 compression arm.
 
 ## Z0 built-in memory A/B (Claude Code arms)

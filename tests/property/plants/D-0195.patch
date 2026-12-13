@@ -1,0 +1,16 @@
+diff --git a/src/infra/embedding-provider.ts b/src/infra/embedding-provider.ts
+index 129c4c417..44fbe8c6c 100644
+--- a/src/infra/embedding-provider.ts
++++ b/src/infra/embedding-provider.ts
+@@ -328,10 +328,7 @@ class ApiEmbeddingProvider implements EmbeddingProvider {
+     }
+ 
+     try {
+-      return await readCappedJson(
+-        resp,
+-        EMBED_REPLY_BASE_BYTES + inputs * EMBED_REPLY_BYTES_PER_INPUT,
+-      );
++      return await resp.json();
+     } catch (err) {
+       const msg = errorMessage(err);
+       throw new Error(redact(`${this.kind} embeddings returned invalid JSON: ${msg}`, key), {

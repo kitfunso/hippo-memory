@@ -17,6 +17,7 @@ import {
 } from '../_helpers/compaction-hooks.js';
 import { compactionFolder, hookStore } from '../_helpers/cli-stores.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { arr, forAll, pick } from '../_helpers/property.js';
 
 const MINUTE = 60_000;
 const ITEMS = [
@@ -205,6 +206,23 @@ describe('a spool key too long for a request id', () => {
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
     for (const id of ids) expect(id).toMatch(hexId);
+  });
+});
+
+describe('spool keys imported in any order and any number of times', () => {
+  it('keep one record per key, and each import of a key answers the first record of that key', async () => {
+    const hooks = compactionFolder(s.hippoRoot).store.compactionHooks;
+    const keys = [FIRST_STEM, SECOND_STEM, 'k'.repeat(300), `${'k'.repeat(280)}${'a'.repeat(20)}`];
+    let round = 0;
+    await forAll(0x1182, 12, arr(pick(keys), 1, 6), async (list) => {
+      round++;
+      const before = rowsOf(s.hippoRoot).length;
+      const answered: string[] = [];
+      for (const key of list) answered.push((await hooks.recordSpooled(spooled(`${round}-${key}`), {})).id);
+      const firstOf = new Map(list.map((key, i) => [key, answered[i]!] as const).reverse());
+      expect(answered).toEqual(list.map((key) => firstOf.get(key)));
+      expect(rowsOf(s.hippoRoot).length - before).toBe(firstOf.size);
+    });
   });
 });
 

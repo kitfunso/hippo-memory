@@ -4,6 +4,8 @@ import type {
   CardList,
   ForgetResult,
   Layer,
+  LessonOrigin,
+  LessonsPage,
   MemoryDetail,
   MemoryPage,
   Overview,
@@ -57,14 +59,22 @@ interface ErrorBody {
 }
 
 async function failure(response: Response, path: string): Promise<ApiError> {
+  const status = `${response.status} ${response.statusText}: ${path}`;
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (err) {
+    if (err instanceof DOMException && isAbort(err)) throw err;
+    return new ApiError(response.status, `${status} (error body unreadable: ${String(err)})`);
+  }
   let detail = "";
   try {
-    const body: ErrorBody = await response.json();
-    detail = body.error ?? body.message ?? "";
-  } catch {
-    detail = "";
+    const body: ErrorBody | null = JSON.parse(text);
+    detail = body?.error ?? body?.message ?? "";
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
   }
-  return new ApiError(response.status, detail || `${response.status} ${response.statusText}: ${path}`);
+  return new ApiError(response.status, detail || status);
 }
 
 async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {
@@ -131,6 +141,17 @@ export function fetchProject(key: string, opts?: ReadOptions): Promise<ProjectDe
 /** `GET /api/projects/:key/memories`: one page plus chip counts and the decay outlook. */
 export function fetchMemoryPage(key: string, query: MemoryPageQuery, opts?: ReadOptions): Promise<MemoryPage> {
   return get<MemoryPage>(`/api/projects/${encodeURIComponent(key)}/memories${memoryPageQueryString(query)}`, opts);
+}
+
+export interface LessonsQuery extends ReadOptions {
+  days: 7 | 30;
+  origins: readonly LessonOrigin[];
+  limit: number;
+}
+
+export function fetchLessons({ days, origins, limit, signal, fresh }: LessonsQuery): Promise<LessonsPage> {
+  const params = new URLSearchParams({ days: String(days), origins: origins.join(","), limit: String(limit) });
+  return get<LessonsPage>(`/api/lessons?${params.toString()}`, { signal, fresh });
 }
 
 /** `GET /api/memory/:id`: the drawer's detail. */
