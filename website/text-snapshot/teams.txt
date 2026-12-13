@@ -13,5 +13,6 @@ N What is planned
 SSO, SCIM, SIEM export, a hosted service and an SLA are planned, with Jira and Notion connectors next. None of it is released.
 N How we would measure it with you
 The fair test is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. We have no team result to show. If your team wants to try, open an issue and tell us what you'd need.
-Open an issue (opens in new tab) Security policy (opens in new tab)
+Measure whether your coding agents repeat fewer mistakes on your own repositories. Tell us which agents you use and what you want to measure. We'll send a written evaluation plan. Your memories stay on your infrastructure.
+Email Keith Open an issue (opens in new tab) Security policy (opens in new tab)
 hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
