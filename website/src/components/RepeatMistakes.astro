@@ -1,6 +1,7 @@
 ---
-// The three Z0 round 3 rates; each page that shows them writes its own words around them. Only hippo's row takes the accent.
-import { repeatMistakes as z } from '../content/site';
+// Z0 round rates (round 3 by default); each page that shows them writes its own words around them. Only hippo's row takes the accent.
+import { repeatMistakes } from '../content/site';
+const { data: z = repeatMistakes } = Astro.props;
 ---
 
 <ul class="space-y-7">

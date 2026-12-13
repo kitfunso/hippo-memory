@@ -31,9 +31,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `Cmd`: a terminal or config block. `CopyButton`: its copy button; the click handler is in
   `src/layouts/Base.astro`.
 - `VsTable`: hippo against one system, from the README table. `Faq`: a pick of README answers.
-- `RepeatMistakes`: the three Z0 round 3 bars, with no words of its own. `DecayCurve.tsx`: the only Preact island.
-- `AllBenchmarks`: one setup's public benchmarks on /benchmarks/, a table from md up and a card per row below it. Its data,
-  `src/data/all-benchmarks.json`, comes from the bench scoreboard generator (`scoreboard_extras.py --site-json`); never edit it by hand.
+- `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
 - `HowItWorks`: the three stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `Base` and the home page use both.

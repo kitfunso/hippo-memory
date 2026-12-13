@@ -37,6 +37,8 @@ export const site = {
     license: `${REPO}/blob/master/LICENSE`,
     jevEval: `${REPO}/blob/master/docs/evals/2026-09-19-jev-reranker.md`,
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
+    z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
+    round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
     storeCalls: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`,
@@ -86,6 +88,16 @@ export const repeatMistakes = {
     { name: 'No memory', rate: 84, lead: false },
     { name: "Claude Code's built-in memory", rate: 26, lead: false },
     { name: 'Built-in memory plus hippo', rate: 12, lead: true },
+  ],
+} as const;
+
+// Z0 round 4: Sonnet 5.5 at medium effort, 29 repositories, 9 seeds per arm.
+export const repeatMistakesR4 = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Built-in memory', rate: 81, lead: false },
+    { name: 'Hippo with capture off', rate: 82, lead: false },
+    { name: 'Hippo', rate: 42, lead: true },
   ],
 } as const;
 
