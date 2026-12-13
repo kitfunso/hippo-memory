@@ -36,8 +36,6 @@ function dailyStepFailure<E>(err: E, timeoutMs: number): string {
 
 export async function handleDailyRunner({ tenantId }: CommandContext): Promise<void> {
   const globalRoot = cliGlobalRoot();
-  // No workspace sleep ever opens the global store, yet hooks in folders without a store compact
-  // into it.
   if (isInitialized(globalRoot)) await finishGlobalCompactions(globalRoot, tenantId);
   printAgentImport(
     await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())),
@@ -47,8 +45,6 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
   const workspaces = listRegisteredWorkspaces(globalRoot);
 
   const { runStep, counts } = dailyStepRunner(envDailyStepTimeoutMs() ?? DAILY_STEP_TIMEOUT_MS);
-  // Before the no-workspace return: a box with no workspaces still has a global store that hooks
-  // write to.
   if (isInitialized(globalRoot)) await sleepGlobalStore(globalRoot, tenantId, runStep);
 
   if (workspaces.length === 0) {
@@ -62,7 +58,6 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
   reportDailyRun(counts.processed, counts.failed);
 }
 
-// Best effort: a failed write keeps the old list, and the next daily run tries again.
 function dropGoneWorkspaces(globalRoot: string): void {
   try {
     const gone = pruneGoneWorkspaces(globalRoot);

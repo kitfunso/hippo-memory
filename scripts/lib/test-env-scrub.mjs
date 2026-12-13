@@ -1,4 +1,3 @@
-// Variables that move where an agent host keeps its files; vitest and the pack smoke both drop them.
 export const AGENT_HOME_KEYS = Object.freeze([
   'XDG_CONFIG_HOME',
   'CODEX_HOME',

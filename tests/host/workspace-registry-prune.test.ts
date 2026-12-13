@@ -17,7 +17,6 @@ beforeEach(() => {
 });
 afterEach(() => removeScratch(s));
 
-/** Lists a folder, then removes it; the entry is the form the registry holds while the folder exists. */
 function listThenRemove(name: string): string {
   const dir = path.join(s.dir, name);
   fs.mkdirSync(dir);

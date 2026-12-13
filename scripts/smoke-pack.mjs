@@ -21,7 +21,6 @@ function run(command, cwd, env) {
   }).trim();
 }
 
-// The packed CLI must never reach the developer's real ~/.hippo or ~/.claude, so every home it can read moves into the sandbox.
 function sandboxEnv(home) {
   const moved = new Set(
     [...AGENT_HOME_KEYS, 'XDG_DATA_HOME', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA'].map((key) =>

@@ -118,7 +118,6 @@ export function listRegisteredWorkspaces(globalRoot: string): string[] {
   return loadWorkspaceRegistry(globalRoot).workspaces;
 }
 
-/** Gone means the folder is missing on a volume that is mounted; any other stat error (EACCES, EPERM) keeps the entry. */
 export function isGoneEntry(statCode: string | undefined, rootExists: boolean): boolean {
   return rootExists && (statCode === 'ENOENT' || statCode === 'ENOTDIR');
 }
@@ -132,7 +131,7 @@ function statCodeOf(entry: string): string | undefined {
   }
 }
 
-// shortcut: on POSIX the volume root is "/", so a folder under an unmounted mount point that left no directory behind is dropped; `hippo init` there lists it again.
+// SHORTCUT: a POSIX folder under an unmounted mount point reads as gone and is dropped; `hippo init` there lists it again.
 export function pruneGoneWorkspaces(globalRoot: string): string[] {
   const { workspaces } = loadWorkspaceRegistry(globalRoot);
   const gone = workspaces.filter((entry) =>
