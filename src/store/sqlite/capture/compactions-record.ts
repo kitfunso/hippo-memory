@@ -4,7 +4,12 @@ import * as path from 'node:path';
 import { otherSessionsRequest } from '../../rules/request-ids.js';
 import { REPLAY_AFTER_MS } from '../../../base/session/compaction-timing.js';
 import { isStringValue } from '../../../base/session/capture-contract.js';
-import { itemWords, restates, ruleText, writableItemRows } from '../../../base/util/compaction-items.js';
+import {
+  itemWords,
+  restates,
+  ruleText,
+  writableItemRows,
+} from '../../../base/util/compaction-items.js';
 import { withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import { gatedWrite } from './gated-write.js';
 import {
@@ -373,11 +378,7 @@ interface ItemPlaces {
 }
 
 /** Where ordinary items and 'Rule:' items go, each with the rows a restatement is checked against. */
-function itemPlaces(
-  db: DatabaseSyncLike,
-  files: StoreFiles,
-  ctx: ItemContext,
-): ItemPlaces {
+function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): ItemPlaces {
   const origins = ctx.caller?.origins ?? heldOrigins(files, ctx.cwd, ctx.originProject);
   const origin = ctx.caller === undefined ? itemOrigin(files, ctx) : ctx.originProject;
   // A standing rule holds in every folder the person works in, so the global store gives it none.

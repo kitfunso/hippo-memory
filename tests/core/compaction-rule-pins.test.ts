@@ -36,13 +36,7 @@ function rows(root: string): Row[] {
   try {
     return db
       .prepare(`SELECT content, pinned, tags_json, origin_project FROM memories ORDER BY content`)
-      .all()
-      .map((r) => ({
-        content: String(r.content),
-        pinned: Number(r.pinned),
-        tags_json: String(r.tags_json),
-        origin_project: r.origin_project === null ? null : String(r.origin_project),
-      }));
+      .all() as Row[];
   } finally {
     closeHippoDb(db);
   }
