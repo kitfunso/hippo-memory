@@ -139,16 +139,7 @@ function tenantConflicts(
       // Traces are variants of each other, not contradictions: two strategies for the same task can
       // both be valid, and conflict detection is for stated-rule disagreement, not strategy
       // diversity.
-      if (
-        (a.trace && b.trace) ||
-        a.superseded ||
-        b.superseded ||
-        !recalledTogether(a, b) ||
-        a.restated ||
-        b.restated
-      ) {
-        continue;
-      }
+      if ((a.trace && b.trace) || !recalledTogether(a, b)) continue;
       const reasonAndScore = describeConflict(a.profile, b.profile);
       if (!reasonAndScore) continue;
       found.push([a.place, b.place, { memoryAId: a.id, memoryBId: b.id, ...reasonAndScore }]);
