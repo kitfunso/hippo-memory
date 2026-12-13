@@ -119,12 +119,21 @@ export function partitionLessons(lessons: string[]) {
   return { kept, dropped };
 }
 
+/** By exit code, since git words errors per locale: 1 is a repo with no commits, 128 a broken one. */
+function hasNoCommits(git: GitRunner, cwd: string): boolean {
+  const args = ['rev-parse', '--verify', '--quiet', 'HEAD'];
+  const probe = git.run(args, { cwd, timeoutMs: GIT_CALL_TIMEOUT_MS, stderr: 'drop' });
+  return !probe.ok && probe.status === 1;
+}
+
 /** Fetch recent git log lines (subject lines only).
  *  days: how many days of history to include. */
 export function fetchGitLog(git: GitRunner, cwd: string, days: number): string {
   const args = ['log', `--since=${days} days ago`, '--pretty=format:%s'];
   const read = git.run(args, { cwd, timeoutMs: GIT_CALL_TIMEOUT_MS, stderr: 'keep' });
   if (read.ok) return read.stdout;
+  // A new repo has no history yet: that is a normal start, not a failure to report.
+  if (hasNoCommits(git, cwd)) return '';
   log.warn(`autolearn: git log unavailable: ${errorMessage(read.error)}`, errorFields(read.error));
   return '';
 }
