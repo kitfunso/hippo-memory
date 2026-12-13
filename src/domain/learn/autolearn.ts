@@ -119,12 +119,20 @@ export function partitionLessons(lessons: string[]) {
   return { kept, dropped };
 }
 
+/** Whether HEAD names a commit, by exit code: git words its "no commits yet" error per locale. */
+function hasCommits(git: GitRunner, cwd: string): boolean {
+  const args = ['rev-parse', '--verify', '--quiet', 'HEAD'];
+  return git.run(args, { cwd, timeoutMs: GIT_CALL_TIMEOUT_MS, stderr: 'drop' }).ok;
+}
+
 /** Fetch recent git log lines (subject lines only).
  *  days: how many days of history to include. */
 export function fetchGitLog(git: GitRunner, cwd: string, days: number): string {
   const args = ['log', `--since=${days} days ago`, '--pretty=format:%s'];
   const read = git.run(args, { cwd, timeoutMs: GIT_CALL_TIMEOUT_MS, stderr: 'keep' });
   if (read.ok) return read.stdout;
+  // A new repo has no history yet: that is a normal start, not a failure to report.
+  if (!hasCommits(git, cwd)) return '';
   log.warn(`autolearn: git log unavailable: ${errorMessage(read.error)}`, errorFields(read.error));
   return '';
 }
