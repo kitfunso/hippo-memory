@@ -222,7 +222,7 @@ const SUBCOMMAND_USAGE: ReadonlyMap<string, () => void> = new Map([
 function printHelp(command: string, args: string[]): void {
   const printSubcommandUsage = SUBCOMMAND_USAGE.get(`${command} ${args[0] ?? ''}`);
   if (printSubcommandUsage) printSubcommandUsage();
-  else console.log(verbUsage(command) ?? usageText());
+  else console.log(verbUsage(command) ?? usageText(true));
 }
 
 function printVersion(): never {
