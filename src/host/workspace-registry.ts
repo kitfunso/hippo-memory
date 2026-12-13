@@ -90,7 +90,11 @@ function setAsideCorruptRegistry<E>(registryPath: string, err: E): void {
   }
 }
 
-export function saveWorkspaceRegistry(globalRoot: string, registry: WorkspaceRegistry): void {
+export function saveWorkspaceRegistry(
+  globalRoot: string,
+  registry: WorkspaceRegistry,
+  inPlace = true,
+): void {
   fs.mkdirSync(globalRoot, PRIVATE_DIR);
   writeFileAtomic(
     workspaceRegistryPath(globalRoot),
@@ -102,6 +106,7 @@ export function saveWorkspaceRegistry(globalRoot: string, registry: WorkspaceReg
       null,
       2,
     ) + '\n',
+    { inPlace },
   );
 }
 
@@ -145,10 +150,11 @@ export function pruneGoneWorkspaces(globalRoot: string): string[] {
     isGoneEntry(statCodeOf(entry), fs.existsSync(volumeRootOf(entry))),
   );
   if (gone.length > 0) {
-    saveWorkspaceRegistry(globalRoot, {
-      version: 1,
-      workspaces: workspaces.filter((entry) => !gone.includes(entry)),
-    });
+    saveWorkspaceRegistry(
+      globalRoot,
+      { version: 1, workspaces: workspaces.filter((entry) => !gone.includes(entry)) },
+      false,
+    );
   }
   return gone;
 }

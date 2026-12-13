@@ -82,6 +82,18 @@ describe('pruneGoneWorkspaces', () => {
     ]);
   });
 
+  it('never writes the list in place, so a hard link to it keeps the old list', () => {
+    registerWorkspace(s.globalRoot, s.proj);
+    listThenRemove('gone');
+    const file = workspaceRegistryPath(s.globalRoot);
+    const link = `${file}.link`;
+    fs.linkSync(file, link);
+    const before = fs.readFileSync(link, 'utf8');
+
+    expect(pruneGoneWorkspaces(s.globalRoot)).toHaveLength(1);
+    expect(fs.readFileSync(link, 'utf8')).toBe(before);
+  });
+
   it('writes nothing when every folder exists', () => {
     registerWorkspace(s.globalRoot, s.proj);
     const file = workspaceRegistryPath(s.globalRoot);
