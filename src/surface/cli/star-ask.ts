@@ -6,7 +6,7 @@ import { errorCode, errorFields, log } from '../../base/util/log.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { boolFlag, type CliFlags } from './flag-values.js';
 
-export const STAR_LINE =
+const STAR_LINE =
   'Hippo is free and MIT. A star helps other developers find it: https://github.com/kitfunso/hippo-memory';
 
 export interface StarAskEnv {

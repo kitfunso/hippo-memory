@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STAR_LINE, maybeAskForStar } from '../../src/surface/cli/star-ask.js';
+import { maybeAskForStar } from '../../src/surface/cli/star-ask.js';
 
 describe('maybeAskForStar', () => {
   let root: string;
@@ -20,7 +20,7 @@ describe('maybeAskForStar', () => {
     vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });
-  const shown = () => out.filter((l) => l.includes(STAR_LINE)).length;
+  const shown = () => out.filter((l) => l.includes('A star helps other developers find it: https://github.com/kitfunso/hippo-memory')).length;
 
   it('prints once on a TTY and not on the second init', () => {
     maybeAskForStar(root, {}, tty);
