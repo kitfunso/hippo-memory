@@ -6,6 +6,8 @@ import type { JsonValue } from '../../src/base/util/json.js';
 import { MAX_ID_LEN, MAX_LIST_LIMIT } from '../../src/base/util/limits.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { mintAdminKey, serveAsAdmin } from '../_helpers/admin-server.js';
+import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { seedVectorRows } from '../_helpers/vector-rows.js';
@@ -109,6 +111,7 @@ interface NearestSpec {
   tenantId: string;
   includeSuperseded: boolean;
   scope?: { mode: 'default-deny' };
+  origin?: string;
 }
 
 interface NearestReply {
@@ -121,6 +124,7 @@ describe('POST /v1/vectors/nearest from each kind of key', () => {
   let root: string;
   let keyed: ServerHandle;
   let hostAdminKey: string;
+  let memberKey: string;
 
   beforeAll(async () => {
     root = makeRoot('nearest-route-keys', { config: { embeddings: { enabled: false } } });
@@ -131,6 +135,12 @@ describe('POST /v1/vectors/nearest from each kind of key', () => {
       { id: 'quarantined', tenantId: 'default', scope: 'quarantine:private:x', vector: [1, 0.2, 0] },
     ]);
     hostAdminKey = mintAdminKey(root);
+    const db = openHippoDb(root);
+    try {
+      memberKey = createApiKey(db, { tenantId: 'default', label: 'nearest-member' }).plaintext;
+    } finally {
+      closeHippoDb(db);
+    }
     keyed = await serve({
       hippoRoot: root,
       host: '127.0.0.1',
@@ -146,9 +156,10 @@ describe('POST /v1/vectors/nearest from each kind of key', () => {
     removeDir(root);
   });
 
-  async function nearest(token: string, named = false): Promise<NearestReply> {
+  async function nearest(token: string, named = false, origin?: string): Promise<NearestReply> {
     const spec: NearestSpec = { ...SPEC };
     if (named) spec.scope = { mode: 'default-deny' };
+    if (origin !== undefined) spec.origin = origin;
     const res = await fetch(`${keyed.url}/v1/vectors/nearest`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -162,6 +173,15 @@ describe('POST /v1/vectors/nearest from each kind of key', () => {
     'answers 400 to %s with no scope and names no row',
     async (token) => {
       expect(await nearest(token)).toEqual({ status: 400, ids: [], error: REFUSAL });
+      expect(await nearest(token, false, 'proj')).toEqual({ status: 400, ids: [], error: REFUSAL });
+    },
+  );
+
+  it.skipIf(needsHippoDb('team'))(
+    'answers 400 to a minted member key with no scope, with or without a project',
+    async () => {
+      expect(await nearest(memberKey)).toEqual({ status: 400, ids: [], error: REFUSAL });
+      expect(await nearest(memberKey, false, 'proj')).toEqual({ status: 400, ids: [], error: REFUSAL });
     },
   );
 

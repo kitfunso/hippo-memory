@@ -337,11 +337,15 @@ describe('resolveTenant on a store that counts only installations for a named in
     return { route, store: { ...store, connectorEvents: { ...store.connectorEvents, route } } };
   }
 
-  it('parks an unknown installation on an install with repository rows only, after one more ask for every route row', async () => {
-    const { route, store } = addOnStore([], [['acme/repo', 'tenant-a']]);
-    expect(await resolveTenant(store, UNKNOWN, HOST)).toBeNull();
-    expect(route.mock.calls.map(([query]) => query)).toEqual([UNKNOWN, ASKED_AGAIN]);
-  });
+  it.each(['acme/repo', 'other/repo', undefined])(
+    'parks an unknown installation naming repository %s on an install with repository rows only, after one more ask',
+    async (repoFullName) => {
+      const { route, store } = addOnStore([], [['acme/repo', 'tenant-a']]);
+      const query = { ...UNKNOWN, repoFullName };
+      expect(await resolveTenant(store, query, HOST)).toBeNull();
+      expect(route.mock.calls.map(([asked]) => asked)).toEqual([query, ASKED_AGAIN]);
+    },
+  );
 
   it('parks an unknown installation on an install with installation rows, without a second ask', async () => {
     const { route, store } = addOnStore([['12345', 'tenant-a']], [['acme/repo', 'tenant-a']]);

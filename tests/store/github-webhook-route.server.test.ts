@@ -178,8 +178,11 @@ describe('POST /v1/connectors/github/events', () => {
 
       const db2 = openHippoDb(root);
       try {
-        const row = queryOne<{ bucket: string }>(db2, `SELECT bucket FROM github_dlq ORDER BY id DESC LIMIT 1`);
-        expect(row.bucket).toBe('unroutable');
+        const row = queryOne<{ bucket: string; tenant_id: string }>(
+          db2,
+          `SELECT bucket, tenant_id FROM github_dlq ORDER BY id DESC LIMIT 1`,
+        );
+        expect(row).toEqual({ bucket: 'unroutable', tenant_id: '__unroutable__' });
       } finally {
         closeHippoDb(db2);
       }
