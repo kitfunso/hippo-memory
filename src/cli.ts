@@ -168,8 +168,18 @@ const COMMAND_INDEX: ReadonlyMap<string, VerbSpec> = new Map(
 
 // Agents run these verbs most; the full listing costs them about 11k tokens per read.
 const SHORT_HELP_VERBS: ReadonlySet<string> = new Set([
-  'init', 'remember', 'supersede', 'recall', 'context', 'outcome',
-  'forget', 'inspect', 'sleep', 'status', 'serve', 'hook',
+  'init',
+  'remember',
+  'supersede',
+  'recall',
+  'context',
+  'outcome',
+  'forget',
+  'inspect',
+  'sleep',
+  'status',
+  'serve',
+  'hook',
 ]);
 
 export function usageText(all = false): string {
@@ -177,7 +187,11 @@ export function usageText(all = false): string {
     const lines = Object.entries(COMMANDS)
       .filter(([verb]) => SHORT_HELP_VERBS.has(verb))
       .map(([, spec]) => `\n${spec.usage?.[0]?.split('\n')[1] ?? ''}`);
-    return `${USAGE_HEADER}${lines.join('')}\n\nRun hippo help --all for all ${ROWS.length} commands and examples, or hippo <command> --help for one command.`;
+    const listed = ROWS.filter((row) => row.usage?.length || row.listedLast?.length).length;
+    return (
+      `${USAGE_HEADER}${lines.join('')}\n\nRun hippo help --all for all ${listed} commands and examples,` +
+      ' or hippo <command> --help for one command.'
+    );
   }
   const blocks = [
     ...ROWS.flatMap((row) => row.usage ?? []),
