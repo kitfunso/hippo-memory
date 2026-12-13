@@ -43,6 +43,18 @@ const buyerQa = [
       </p>
     </Section>
 
+    <Section title="Use hippo as a Codex MCP server" id="codex-mcp">
+      <p>
+        Give Codex a tool to look up a project decision when you ask. With hippo installed, register its local
+        memory server in your Codex settings and check the entry:
+      </p>
+      <Cmd lines={['codex mcp add hippo-memory -- hippo mcp', 'codex mcp get hippo-memory']} copy />
+      <p>
+        The entry should show <code>stdio</code> as the transport and <code>hippo</code> as the command.
+        Start Codex in your hippo project and ask it to use <code>hippo_recall</code> to find a decision you saved there.
+      </p>
+    </Section>
+
     <Section title="What hippo adds to AGENTS.md" alt>
       <p>
         The block sits between <code>&lt;!-- hippo:start --&gt;</code> and <code>&lt;!-- hippo:end --&gt;</code> markers,
