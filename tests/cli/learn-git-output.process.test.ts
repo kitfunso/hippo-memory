@@ -148,6 +148,27 @@ describe('hippo learn --git (in process)', () => {
     expect(Object.keys(rowsOf(root))).toHaveLength(2);
   });
 
+  it('warns nothing in a repo with no commits yet', async () => {
+    const root = seededStore();
+    process.chdir(gitRepo([]));
+
+    const r = await learn(root, { git: true, days: '30' });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toContain('Git learn complete: 0 new lessons added, 0 duplicates skipped.');
+  });
+
+  it('still warns when git cannot read a repo that has commits', async () => {
+    const root = seededStore();
+    const repo = gitRepo(['fix: first']);
+    execFileSync('git', ['pack-refs', '--all'], { cwd: repo, stdio: 'ignore' });
+    writeFileSync(join(repo, '.git', 'packed-refs'), '# pack-refs with: pe');
+    process.chdir(repo);
+
+    const r = await learn(root, { git: true, days: '30' });
+    expect(r.stderr).toContain('git log unavailable');
+  });
+
   it('says so when no commit is a fix, revert or bug', async () => {
     const root = seededStore();
     process.chdir(gitRepo(['docs: only docs here']));
