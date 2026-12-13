@@ -7,6 +7,7 @@ import {
   normalizeWorkspace,
   pruneGoneWorkspaces,
   registerWorkspace,
+  volumeRootOf,
   workspaceRegistryPath,
 } from '../../src/host/workspace-registry.js';
 import { removeScratch, runHippo, scratch, type Scratch } from '../_helpers/compaction-hooks.js';
@@ -40,6 +41,28 @@ describe('isGoneEntry', () => {
   });
   it.each(rows)('stat code %s with the volume missing is never gone (%s)', (code) => {
     expect(isGoneEntry(code, false)).toBe(false);
+  });
+});
+
+describe('volumeRootOf', () => {
+  const rows: Array<[string, string]> = [
+    ['/Volumes/SSD/code/app', '/Volumes/SSD'],
+    ['/media/keith/USB/p', '/media/keith/USB'],
+    ['/run/media/keith/USB/p', '/run/media/keith/USB'],
+    ['/mnt/data/p', '/mnt/data'],
+    ['/home/keith/p', '/'],
+    ['/Volumes', '/'],
+  ];
+  it.each(rows)('%s is on %s', (entry, root) => {
+    expect(volumeRootOf(entry)).toBe(root);
+  });
+
+  const winRows: Array<[string, string]> = [
+    ['C:/Users/x/p', 'C:/'],
+    ['//server/share/p', '//server/share/'],
+  ];
+  it.runIf(process.platform === 'win32').each(winRows)('%s is on %s', (entry, root) => {
+    expect(volumeRootOf(entry)).toBe(root);
   });
 });
 
@@ -83,15 +106,38 @@ describe('pruneGoneWorkspaces', () => {
 describe('hippo daily-runner', () => {
   it('drops the gone folder, says so once, and leaves a clean list alone', async () => {
     registerWorkspace(s.globalRoot, s.proj);
-    listThenRemove('gone');
+    const gone = listThenRemove('gone');
 
     const first = await runHippo(['daily-runner'], s.dir, s.env);
     expect(first.status).toBe(0);
     expect(first.stdout).toContain('Dropped 1 workspace whose folder is gone.');
+    expect(first.stdout).toContain(`\n  ${gone}\n`);
     expect(listRegisteredWorkspaces(s.globalRoot)).toEqual([normalizeWorkspace(s.proj)]);
 
     const second = await runHippo(['daily-runner'], s.dir, s.env);
     expect(second.status).toBe(0);
     expect(second.stdout).not.toContain('Dropped');
   });
+
+  it.skipIf(process.platform !== 'win32' && process.getuid?.() === 0)(
+    'keeps the list and warns when the write is refused',
+    async () => {
+      registerWorkspace(s.globalRoot, s.proj);
+      listThenRemove('gone');
+      const file = workspaceRegistryPath(s.globalRoot);
+      const before = fs.readFileSync(file, 'utf8');
+      expect(listRegisteredWorkspaces(s.globalRoot)).toHaveLength(2);
+
+      fs.chmodSync(file, 0o444);
+      try {
+        const run = await runHippo(['daily-runner'], s.dir, s.env);
+        expect(run.status).toBe(0);
+        expect(run.stdout).not.toContain('Dropped');
+        expect(run.stderr).toContain('could not drop workspaces whose folders are gone');
+      } finally {
+        fs.chmodSync(file, 0o644);
+      }
+      expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    },
+  );
 });

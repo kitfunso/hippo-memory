@@ -131,11 +131,18 @@ function statCodeOf(entry: string): string | undefined {
   }
 }
 
-// SHORTCUT: a POSIX folder under an unmounted mount point reads as gone and is dropped; `hippo init` there lists it again.
+const REMOVABLE_MOUNT =
+  /^\/(?:Volumes\/[^/]+|media\/[^/]+\/[^/]+|run\/media\/[^/]+\/[^/]+|mnt\/[^/]+)(?=\/|$)/;
+
+export function volumeRootOf(entry: string): string {
+  return REMOVABLE_MOUNT.exec(entry)?.[0] ?? path.parse(entry).root;
+}
+
+// SHORTCUT: a mount outside /Volumes, /media, /run/media and /mnt reads as gone when unmounted; read the mount table.
 export function pruneGoneWorkspaces(globalRoot: string): string[] {
   const { workspaces } = loadWorkspaceRegistry(globalRoot);
   const gone = workspaces.filter((entry) =>
-    isGoneEntry(statCodeOf(entry), fs.existsSync(path.parse(entry).root)),
+    isGoneEntry(statCodeOf(entry), fs.existsSync(volumeRootOf(entry))),
   );
   if (gone.length > 0) {
     saveWorkspaceRegistry(globalRoot, {

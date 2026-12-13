@@ -61,10 +61,10 @@ export async function handleDailyRunner({ tenantId }: CommandContext): Promise<v
 function dropGoneWorkspaces(globalRoot: string): void {
   try {
     const gone = pruneGoneWorkspaces(globalRoot);
-    for (const entry of gone) log.info(`dropped workspace ${entry}: its folder is gone`);
     if (gone.length === 0) return;
     const folders = gone.length === 1 ? 'folder is' : 'folders are';
     console.log(`Dropped ${plural(gone.length, 'workspace')} whose ${folders} gone.`);
+    for (const entry of gone) console.log(`  ${entry}`);
   } catch (err) {
     log.warn(
       `could not drop workspaces whose folders are gone: ${errorMessage(err)}`,
