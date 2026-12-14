@@ -1,0 +1,3 @@
+### Changed
+
+- **A standing rule from a compaction summary now becomes a pin that every project sees.** The PreCompact instruction asks the model to start an item with `Rule:` when the user said how to work from now on. hippo saves that item without its label, pins it, and on the global store gives it no project, so a later "go" or "continue" prompt in any folder gets the rule. Before, these rules saved as ordinary rows that such prompts never recalled. A rule pin fills the pin budget only after every pin a person set, and a rule that looks like an injected instruction saves as an ordinary row.

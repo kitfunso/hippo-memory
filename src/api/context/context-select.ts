@@ -1,6 +1,6 @@
 // contextGet's selection stages: the pinned-only branch and the strongest-first branch.
 import { calculateStrength, type StrengthModel } from '../../base/memory/strength.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { isRulePin, type MemoryEntry } from '../../base/memory/entry.js';
 import { isWorthSurfacing } from '../../base/memory/memory-quality.js';
 import { identityText } from '../../base/util/same-text.js';
 import { DEFAULT_LOCAL_BUMP } from '../../base/rank/search-types.js';
@@ -102,7 +102,7 @@ export function selectPinned({
   const rankedPinned = rankPinned(plan, pinnedLocal, pinnedGlobal, nowP);
   const share = plan.promptRecallPending ? promptRecallShareOf(pinnedCfg.pinnedInject) : 0;
   const cap = effBudget - Math.floor(effBudget * share);
-  const pins = pinsWithinCap(rankedPinned, cap, rejectOverBudget(obs));
+  const pins = pinsPersonFirst(rankedPinned, cap, obs);
   const recentBudget = Math.max(0, effBudget - pins.reduce((sum, r) => sum + r.tokens, 0));
 
   // Prompt recall gates the backfill on the prompt instead of recency.
@@ -169,6 +169,23 @@ interface BackfillFromPromptOptions {
   readonly candidates: (prompt: ReadonlySet<string>) => PromptCandidate[];
   readonly picked: Picked<ContextResultEntry>;
   readonly recentBudget: number;
+}
+
+/** The pins that fit `cap`: a pin a person set outranks one a compaction summary made, whatever
+ * their strengths. */
+function pinsPersonFirst(
+  ranked: readonly ContextResultEntry[],
+  cap: number,
+  obs: DeliveryObserver | undefined,
+): ContextResultEntry[] {
+  const own = pinsWithinCap(
+    ranked.filter((r) => !isRulePin(r.entry)),
+    cap,
+    rejectOverBudget(obs),
+  );
+  const used = own.reduce((sum, r) => sum + r.tokens, 0);
+  const rules = ranked.filter((r) => isRulePin(r.entry));
+  return [...own, ...pinsWithinCap(rules, cap - used, rejectOverBudget(obs))];
 }
 
 function rejectOverBudget(

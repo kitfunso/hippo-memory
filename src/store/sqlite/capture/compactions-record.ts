@@ -4,13 +4,19 @@ import * as path from 'node:path';
 import { otherSessionsRequest } from '../../rules/request-ids.js';
 import { REPLAY_AFTER_MS } from '../../../base/session/compaction-timing.js';
 import { isStringValue } from '../../../base/session/capture-contract.js';
-import { itemWords, restates, writableItemRows } from '../../../base/util/compaction-items.js';
+import {
+  itemWords,
+  restates,
+  ruleText,
+  writableItemRows,
+} from '../../../base/util/compaction-items.js';
 import { withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import { gatedWrite } from './gated-write.js';
 import {
   COMPACTION_MEMORY_TAG,
   COMPACTION_SOURCE_PREFIX,
   Layer,
+  RULE_TAG,
   createMemory,
   generateId,
   type MemoryEntry,
@@ -296,8 +302,13 @@ interface Held {
 
 /** Live rows of one tenant and origin that default recall shows: a compaction often restates
  * what an earlier one, or the user, already saved. */
-function heldRows(db: DatabaseSyncLike, tenantId: string, origins: readonly string[]): Held[] {
-  return heldMemoryRows(db, tenantId, origins).map((r) => ({
+function heldRows(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  origins: readonly string[],
+  pinnedOnly = false,
+): Held[] {
+  return heldMemoryRows(db, tenantId, origins, pinnedOnly).map((r) => ({
     id: r.id,
     sessionId: r.source_session_id,
     words: itemWords(r.content),
@@ -315,6 +326,8 @@ interface CompactionEntryOptions {
   readonly text: string;
   readonly ctx: ItemContext;
   readonly origin: string | null;
+  /** A 'Rule:' item: written as a pin. */
+  readonly rule: boolean;
   readonly baseHalfLifeDays: number;
   readonly now: Date;
 }
@@ -323,6 +336,7 @@ function compactionEntry({
   text,
   ctx,
   origin,
+  rule,
   baseHalfLifeDays,
   now,
 }: CompactionEntryOptions): MemoryEntry {
@@ -331,7 +345,8 @@ function compactionEntry({
       text,
       {
         layer: Layer.Episodic,
-        tags: [COMPACTION_MEMORY_TAG],
+        tags: rule ? [COMPACTION_MEMORY_TAG, RULE_TAG] : [COMPACTION_MEMORY_TAG],
+        pinned: rule,
         source: `${COMPACTION_SOURCE_PREFIX}${ctx.sessionId}`,
         confidence: 'observed',
         kind: 'distilled',
@@ -352,6 +367,32 @@ interface WriteItemRowsOptions {
   readonly baseHalfLifeDays: number;
 }
 
+interface ItemPlace {
+  readonly origin: string | null;
+  readonly held: Held[];
+}
+
+interface ItemPlaces {
+  readonly plain: ItemPlace;
+  readonly rule: ItemPlace;
+}
+
+/** Where ordinary items and 'Rule:' items go, each with the rows a restatement is checked against. */
+function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): ItemPlaces {
+  const origins = ctx.caller?.origins ?? heldOrigins(files, ctx.cwd, ctx.originProject);
+  const origin = ctx.caller === undefined ? itemOrigin(files, ctx) : ctx.originProject;
+  // A standing rule holds in every folder the person works in, so the global store gives it none.
+  // SHORTCUT: a project store keeps its rules in that project; also write them global if users ask.
+  const ruleOrigin =
+    ctx.caller === undefined && files.host.isGlobalRoot(files.hippoRoot) ? '' : origin;
+  // Rules match pins only: an unpinned row that says the same must not stop the pin.
+  const rulePins = heldRows(db, ctx.tenantId, ruleOrigin === '' ? [''] : origins, true);
+  return {
+    plain: { origin, held: heldRows(db, ctx.tenantId, origins) },
+    rule: { origin: ruleOrigin, held: rulePins },
+  };
+}
+
 /** Runs inside saveItems' transaction: restatements of held rows are counted, the rest go
  * through the write gate. */
 function writeItemRows(
@@ -359,16 +400,14 @@ function writeItemRows(
   { files, ctx, rows, baseHalfLifeDays }: WriteItemRowsOptions,
 ): ItemWrites {
   const out: ItemWrites = { written: [], repeats: 0, refused: 0, restated: [] };
-  const held = heldRows(
-    db,
-    ctx.tenantId,
-    ctx.caller?.origins ?? heldOrigins(files, ctx.cwd, ctx.originProject),
-  );
-  const origin = ctx.caller === undefined ? itemOrigin(files, ctx) : ctx.originProject;
+  const places = itemPlaces(db, files, ctx);
   const restated = new Set<string>();
-  for (const text of rows) {
+  for (const item of rows) {
+    const rule = ruleText(item);
+    const text = rule ?? item;
+    const place = rule === null ? places.plain : places.rule;
     const textWords = itemWords(text);
-    const match = held.find((h) => restates(textWords, h.words));
+    const match = place.held.find((h) => restates(textWords, h.words));
     if (match) {
       out.repeats++;
       if (match.id !== null && match.sessionId !== ctx.sessionId) restated.add(match.id);
@@ -379,12 +418,23 @@ function writeItemRows(
       out.refused++;
       continue;
     }
-    const entry = compactionEntry({ text, ctx, origin, baseHalfLifeDays, now: files.clock() });
+    const entry = compactionEntry({
+      text,
+      ctx,
+      origin: place.origin,
+      rule: rule !== null,
+      baseHalfLifeDays,
+      now: files.clock(),
+    });
     if (
-      gatedWrite(db, files, entry, { actor: ctx.caller?.actor ?? 'post-compact' }) === 'written'
+      // A short rule the summary marked is kept, as a short imported note is.
+      gatedWrite(db, files, entry, {
+        actor: ctx.caller?.actor ?? 'post-compact',
+        worthCheck: rule === null,
+      }) === 'written'
     ) {
       out.written.push(entry);
-      held.push({ id: null, sessionId: ctx.sessionId, words: textWords });
+      place.held.push({ id: null, sessionId: ctx.sessionId, words: textWords });
     } else {
       out.refused++;
     }

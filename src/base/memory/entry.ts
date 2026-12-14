@@ -119,6 +119,14 @@ export const EXTRACTED_TAG = 'extracted';
 export const COMPACTION_MEMORY_TAG = 'compaction-memory';
 export const COMPACTION_SOURCE_PREFIX = 'compaction:';
 
+/** Tag on a standing rule: capture's rule category, and a 'Rule:' item of a compaction summary. */
+export const RULE_TAG = 'rule';
+
+/** A pin a compaction summary made from a 'Rule:' item, not one a person set. */
+export function isRulePin(e: Pick<MemoryEntry, 'pinned' | 'tags'>): boolean {
+  return e.pinned && e.tags.includes(COMPACTION_MEMORY_TAG) && e.tags.includes(RULE_TAG);
+}
+
 /** Tag on a rule the person stated, which only capture may set. */
 export const USER_RULE_TAG = 'from-user';
 
