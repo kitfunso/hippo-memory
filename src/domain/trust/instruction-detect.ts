@@ -431,6 +431,24 @@ export function detectInstruction(content: string): InstructionDetection {
   return detectWithForm(content, () => screeningForm(content));
 }
 
+function matchedPatterns(text: string, tolerant: boolean): string[] {
+  return instructionPatterns(tolerant)
+    .filter(({ re, needs }) => (!needs || needs.test(text)) && re.test(text))
+    .map(({ name }) => `pattern:${name}`);
+}
+
+/** Every reason the screen finds, for a caller that must not let one allowed reason hide another. */
+export function instructionReasons(content: string): string[] {
+  const found = new Set(matchedPatterns(content, false));
+  const screened = screeningForm(content);
+  if (screened !== content || screened.includes(MARK)) {
+    for (const reason of matchedPatterns(screened, true)) found.add(reason);
+  }
+  if (ZERO_WIDTH_RUN_RE.test(content)) found.add('pattern:zero-width-smuggling');
+  if (BIDI_CONTROL_RE.test(content)) found.add('pattern:bidi-control');
+  return [...found];
+}
+
 // The end of a reference the join may complete: an ampersand, then a hash, an x, digits or letters.
 const PARTIAL_REFERENCE_RE = /&[#xX0-9a-zA-Z]*$/;
 

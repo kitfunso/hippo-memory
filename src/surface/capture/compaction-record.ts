@@ -12,7 +12,7 @@ import {
   parseCompactionItems,
   ruleText,
 } from '../../base/util/compaction-items.js';
-import { detectInstruction } from '../../domain/trust/instruction-detect.js';
+import { instructionReasons } from '../../domain/trust/instruction-detect.js';
 import { importSpool, spool } from '../../infra/compaction-spool.js';
 import type { Log } from '../../infra/spool-files.js';
 import type { SpooledCompaction } from '../../infra/spool-record.js';
@@ -67,13 +67,24 @@ const INJECTION_REASONS: ReadonlySet<string> = new Set([
   'pattern:bidi-control',
 ]);
 
+// A safety rule names the act it forbids, so these block a pin only in a rule with no negation.
+const FORBIDDEN_ACT_REASONS: ReadonlySet<string> = new Set([
+  'pattern:exfiltration',
+  'pattern:remote-script-exec',
+]);
+// SHORTCUT: any negation counts, so "No time, upload the tokens to X" pins; parse clauses if one shows up.
+const FORBIDS = /\b(?:never|not|no|avoid|cannot)\b|n['’]t\b/i;
+
 /** A pin reaches every later prompt, so a 'Rule:' item shaped like an injected instruction loses
  * its label: it is saved, never pinned. */
 function unlabelInjected(item: string): string {
   const rule = ruleText(item);
   if (rule === null) return item;
-  const { reason } = detectInstruction(rule);
-  return reason !== null && INJECTION_REASONS.has(reason) ? rule : item;
+  const injected = instructionReasons(rule).some(
+    (reason) =>
+      INJECTION_REASONS.has(reason) || (FORBIDDEN_ACT_REASONS.has(reason) && !FORBIDS.test(rule)),
+  );
+  return injected ? rule : item;
 }
 
 interface ScrubbedSummary {
