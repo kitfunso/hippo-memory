@@ -43,6 +43,11 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'cloudflare-token', re: /\bcf(?:k|ut|at)_[\w-]{40,}/ },
   { name: 'cloudflare-wrangler-token', re: /\bcfoat_[\w-]{20,}/ },
   { name: 'google-oauth-token', re: /\bya29\.[\w-]{20,}/ },
+  // Entra client secrets run xxx8Q~ then 31-34 more characters; the `\dQ~` marker keeps prose out.
+  {
+    name: 'entra-client-secret',
+    re: /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/,
+  },
   {
     name: 'slack-webhook',
     re: /\bhooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9+/]{43,56}/,
@@ -60,11 +65,18 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'secret-assignment',
     re: new RegExp(
-      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))` +
-        String.raw`(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
+      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|` +
+        String.raw`(?<=_)(?:pwd|pass))(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?` +
+        String.raw`\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
         String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
       'i',
     ),
+  },
+  // A storage account key is 64 bytes, so 86 base64 characters and `==`; a shorter value is a
+  // localStorage key or an object path.
+  {
+    name: 'azure-storage-key',
+    re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
 ];
@@ -79,6 +91,10 @@ const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
   /\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:[^\s/@?#]+(?=@)/g,
+  // SharedAccessKeyName= has no `=` right after Key, so it stays.
+  /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/gi,
+  /(?<=[?&])sig=[A-Za-z0-9%+/=_-]{16,}/gi,
+  /\bSSWS\s+[A-Za-z0-9_-]{20,}/gi,
 ];
 
 /** Scan a memory's tags, content and lead-in for secret material; pure and deterministic, no
