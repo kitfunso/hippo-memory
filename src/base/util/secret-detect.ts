@@ -25,17 +25,6 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
-/** Secret names end in the keyword (dbPassword), so the match opens there, no prefix scan; pwd and
- * pass need a _ (OLDPWD, bypass are not secrets). `extra` adds characters to the value class. */
-function secretAssignment(extra: string, flags: string): RegExp {
-  return new RegExp(
-    String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))` +
-      String.raw`(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
-      String.raw`(?=[A-Za-z0-9_\-+/${extra}]*\d)[A-Za-z0-9_\-+/=${extra}]{12,}`,
-    flags,
-  );
-}
-
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
@@ -70,8 +59,19 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
   // Value needs 12+ token-safe chars and a digit, or `token = estimateTokens(...)` and
-  // user:password@ templates would hide code lessons from ambient context.
-  { name: 'secret-assignment', re: secretAssignment('', 'i') },
+  // user:password@ templates would hide code lessons from ambient context. Secret names end in the
+  // keyword (dbPassword), so the match opens there, no prefix scan; pwd and pass need a _ (OLDPWD,
+  // bypass are not secrets).
+  {
+    name: 'secret-assignment',
+    re: new RegExp(
+      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|account[_-]?key|storage[_-]?key|secret|token|` +
+        String.raw`passw(?:or)?d|(?<=_)(?:pwd|pass))(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?` +
+        String.raw`\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
+        String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
+      'i',
+    ),
+  },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
 ];
 
@@ -85,14 +85,26 @@ const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
   /\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:[^\s/@?#]+(?=@)/g,
-  // Entra client secrets carry `~` and `.`, which the storage tier's value class leaves out.
-  secretAssignment('~.', 'gi'),
-  // 6+ characters, quoted or env style (PGPASSWORD=x): `password = x` in code stays.
-  /(?:passw(?:or)?d|(?<=_)pwd)(?:["']?\s*[:=]\s*(?:"[^"\n]{6,}"|'[^'\n]{6,}')|=[^\s"']{6,})/gi,
+  // 6+ characters, quoted or env style (PGPASSWORD=x, DB_PASS=x, ;PWD=x, --password x): `password = x`
+  // in code stays. A value needs a digit (quoted: a digit or symbol); `$ ( { [` after `=` is code.
+  new RegExp(
+    String.raw`(?:passw(?:or)?d|(?<=_)(?:pwd|pass)|(?<=;\s*)pwd(?==))(?:` +
+      String.raw`["']?\s*[:=]\s*(?:"(?=[^"\n]*[\d!@#%^&*+=?~])[^"\n]{6,}"` +
+      String.raw`|'(?=[^'\n]*[\d!@#%^&*+=?~])[^'\n]{6,}')` +
+      String.raw`|(?:=|(?<=--passw(?:or)?d)[ \t]+)(?![$({[])(?=[^\s"'(){}[\]$=]*\d)[^\s"'(){}[\]$;&]{6,})`,
+    'gi',
+  ),
+  // An unquoted YAML value (compose, k8s Secret) is a whole line; type names and `$VAR` stay.
+  new RegExp(
+    String.raw`^[ \t]*(?:-[ \t]+)?[\w.-]*passw(?:or)?d:[ \t]+(?!["'|>$])` +
+      String.raw`(?!(?:string|number|boolean|any|unknown|str|int)\b)` +
+      String.raw`(?=[^\s(),;{}]*[\d!@#%^&*+=?~])[^\s(),;{}]{6,}[ \t\r]*$`,
+    'gim',
+  ),
   // SharedAccessKeyName= has no `=` right after Key, so it stays.
   /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/gi,
   /(?<=[?&])sig=[A-Za-z0-9%+/=_-]{16,}/gi,
-  /\bSSWS\s+\S{20,}/gi,
+  /\bSSWS\s+[A-Za-z0-9_-]{20,}/gi,
 ];
 
 /** Scan a memory's tags, content and lead-in for secret material; pure and deterministic, no
@@ -202,12 +214,13 @@ function redactPemBlocks(text: string): string {
   return out + text.slice(from);
 }
 
-// Global copies, so replace and matchAll see every match.
+// Global copies, so replace and matchAll see every match. The wider strict forms run first, or the
+// narrow secret-assignment copy would mask a prefix and strip the key their match needs.
 const STRICT_PATTERNS: readonly RegExp[] = [
+  ...STRICT_ONLY_PATTERNS,
   ...SECRET_PATTERNS.map(
     ({ re }) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`),
   ),
-  ...STRICT_ONLY_PATTERNS,
 ];
 
 /**

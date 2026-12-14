@@ -116,36 +116,65 @@ describe('secret redaction before memory text leaves the box', () => {
 });
 
 const ENTRA_TAIL = 'dEfGhIjKlMnOpQrStUvWxYz0123456789';
-const ENTRA = runtimeJoin('Abc8Q~', ENTRA_TAIL, 'ab');
+const ENTRA = runtimeJoin('Abc8Q~', ENTRA_TAIL, 'a');
 // A digit-free key slips past the digit guard on the access-key assignment pattern.
 const KEY = runtimeJoin('QkvZgFad'.repeat(5), '=');
+const STORAGE_KEY = runtimeJoin('Qkv8gFad'.repeat(10), 'QkvZgF==');
 const SIG = runtimeJoin('Zk9vYmFy'.repeat(4), '%3D');
 const SSWS = runtimeJoin('00a', 'Zk9vYmFy'.repeat(5));
+const ODBC_PWD = runtimeJoin('MyStr0ng', 'P4ssw0rd');
 
 interface MaskRow {
   name: string;
   text: string;
   gone: string | null;
+  exact?: string;
   via?: 'detect';
 }
 
 const MASK_ROWS: MaskRow[] = [
   { name: 'AZURE_CLIENT_SECRET with an Entra secret', text: `AZURE_CLIENT_SECRET=${ENTRA}`, gone: ENTRA },
   { name: 'client_secret with an Entra secret', text: `client_secret=${ENTRA}`, gone: ENTRA },
-  {
-    name: 'a bare Entra secret flags a stored memory',
-    text: `the prod secret is ${runtimeJoin('Abc8Q~', ENTRA_TAIL, 'a')} so rotate it`,
-    gone: ENTRA,
-    via: 'detect',
-  },
+  { name: 'a bare Entra secret', text: `the prod secret is ${ENTRA} so rotate it`, gone: ENTRA },
+  { name: 'a bare Entra secret flags a stored memory', text: `the prod secret is ${ENTRA} so rotate it`, gone: ENTRA, via: 'detect' },
   { name: 'DATABASE_PASSWORD under 12 characters', text: 'DATABASE_PASSWORD=hunter2', gone: 'hunter2' },
   { name: 'PGPASSWORD under 12 characters', text: 'PGPASSWORD=s3cretpass psql', gone: 's3cretpass' },
+  { name: 'a quoted PGPASSWORD', text: "export PGPASSWORD='s3cret'", gone: 's3cret' },
+  { name: 'a libpq password', text: 'host=db user=app password=hunter2 dbname=x', gone: 'hunter2' },
   { name: 'a JSON password key', text: '{"password": "Summer2024!"}', gone: 'Summer2024!' },
+  { name: 'a DB_PASS env value', text: 'DB_PASS=hunter2', gone: 'hunter2' },
+  { name: 'a db_pass JSON key', text: '{"db_pass": "hunter2x"}', gone: 'hunter2x' },
+  { name: 'the --password space form', text: 'docker login -u me --password hunter2 ghcr.io', gone: 'hunter2' },
+  { name: 'an ODBC PWD', text: 'Driver={ODBC Driver 18};Server=x;UID=sa;PWD=hunter2;', gone: 'hunter2' },
+  { name: 'an ODBC Pwd', text: `Server=x;Uid=sa;Pwd=${ODBC_PWD};`, gone: ODBC_PWD },
+  {
+    name: 'a connection string password keeps the next field',
+    text: 'Server=x;User ID=u;Password=hunter2;Encrypt=True',
+    gone: 'hunter2',
+    exact: 'Server=x;User ID=u;[REDACTED];Encrypt=True',
+  },
+  {
+    name: 'a quoted password with spaces leaves no tail',
+    text: '{"password": "correcthorse99 battery staple"}',
+    gone: 'staple',
+    exact: '{"[REDACTED]}',
+  },
+  {
+    name: 'a long password with a symbol leaves no tail',
+    text: 'DB_PASSWORD=correcthorse99!battery',
+    gone: 'battery',
+    exact: 'DB_[REDACTED]',
+  },
+  { name: 'a YAML password', text: 'password: hunter2', gone: 'hunter2' },
+  { name: 'a compose POSTGRES_PASSWORD', text: '  POSTGRES_PASSWORD: s3cret!', gone: 's3cret!' },
+  { name: 'a base64 YAML password', text: '  password: aHVudGVyMg==', gone: 'aHVudGVyMg==' },
   {
     name: 'an Azure storage AccountKey',
     text: `DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=${KEY}=;EndpointSuffix=core.windows.net`,
     gone: KEY,
   },
+  { name: 'AZURE_STORAGE_KEY in an export', text: `export AZURE_STORAGE_KEY=${STORAGE_KEY}`, gone: STORAGE_KEY },
+  { name: 'AZURE_STORAGE_ACCOUNT_KEY', text: `AZURE_STORAGE_ACCOUNT_KEY=${STORAGE_KEY}`, gone: STORAGE_KEY },
   {
     name: 'a Service Bus SharedAccessKey',
     text: `Endpoint=sb://ns/;SharedAccessKeyName=Root;SharedAccessKey=${KEY}`,
@@ -158,20 +187,63 @@ const MASK_ROWS: MaskRow[] = [
   },
   { name: 'an Okta SSWS header', text: `Authorization: SSWS ${SSWS}`, gone: SSWS },
   {
+    name: 'an SSWS token in compact JSON keeps the fields after it',
+    text: `{"Authorization":"SSWS ${SSWS}","Accept":"application/json","x":"keep me"}`,
+    gone: SSWS,
+    exact: '{"Authorization":"[REDACTED]","Accept":"application/json","x":"keep me"}',
+  },
+  {
     name: 'a code lesson with token = estimateTokens(text) is not flagged',
     text: 'Lesson: set token = estimateTokens(text) before the budget check',
     gone: null,
     via: 'detect',
   },
-  { name: 'prose about a password stays', text: 'set the password in the vault', gone: null },
 ];
 
-describe('strict redaction covers Entra, Azure, Okta and short passwords', () => {
-  it.each(MASK_ROWS)('$name', ({ text, gone, via }) => {
+const KEEP_TEXTS: readonly string[] = [
+  'set the password in the vault',
+  'Lesson: call connect(host=h, password=getPassword()) inside the retry',
+  'login(username=user, password=password)',
+  "psycopg2.connect(host=h, password=os.environ['PGPASS'])",
+  'connect(user=u, password=settings.DB_PASSWORD, port=5432)',
+  'Run PGPASSWORD=$DB_PASS psql -h db to skip the prompt',
+  'PASSWORD=${DB_PASSWORD}',
+  'it failed because password=undefined in the env',
+  '{"password": "Password", "confirm_password": "Confirm password"}',
+  "errors.password = 'Password is required'",
+  'password = getPassword()',
+  'PASSWORD_MIN_LENGTH=12',
+  'passwordHash=bcrypt.hash(pw, 10)',
+  'token = estimateTokens(text)',
+  'set token: claude-3.5-sonnet in the config',
+  'private_key: ~/.ssh/id_ed25519',
+  'token=auth.example.com/v1',
+  'SharedAccessKeyName=Root',
+  'the sig= parameter',
+  'append ?sv=2022-11-02&sig=<signature> to the URL',
+  'Okta uses Authorization: SSWS {api_token} headers',
+  'pass --password option to the login command',
+  'PWD=/home/user1234 is the working directory',
+  '  password: string;',
+  'password: z.string().min(8, "Password too short")',
+  'interface User { password: string; passwordHash: string }',
+  '| password | string | The user password |',
+  'password: $DB_PASSWORD1',
+];
+
+const ROWS: MaskRow[] = [
+  ...MASK_ROWS,
+  ...KEEP_TEXTS.map((text) => ({ name: `keeps: ${text}`, text, gone: null })),
+];
+
+describe('strict redaction covers Entra, Azure, Okta and short passwords, and keeps code', () => {
+  it.each(ROWS)('$name', ({ text, gone, exact, via }) => {
     if (via === 'detect') {
       expect(detectSecret({ content: text, tags: [] }).flagged).toBe(gone !== null);
     } else if (gone === null) {
       expect(redactSecretsStrict(text)).toBe(text);
+    } else if (exact !== undefined) {
+      expect(redactSecretsStrict(text)).toBe(exact);
     } else {
       const out = redactSecretsStrict(text);
       expect(out).not.toContain(gone);
