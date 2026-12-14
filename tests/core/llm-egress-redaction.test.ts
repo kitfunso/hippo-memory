@@ -136,7 +136,12 @@ const MASK_ROWS: MaskRow[] = [
   { name: 'AZURE_CLIENT_SECRET with an Entra secret', text: `AZURE_CLIENT_SECRET=${ENTRA}`, gone: ENTRA },
   { name: 'client_secret with an Entra secret', text: `client_secret=${ENTRA}`, gone: ENTRA },
   { name: 'a bare Entra secret', text: `the prod secret is ${ENTRA} so rotate it`, gone: ENTRA },
-  { name: 'a bare Entra secret flags a stored memory', text: `the prod secret is ${ENTRA} so rotate it`, gone: ENTRA, via: 'detect' },
+  {
+    name: 'a bare Entra secret flags a stored memory',
+    text: `the prod secret is ${ENTRA} so rotate it`,
+    gone: ENTRA,
+    via: 'detect',
+  },
   { name: 'DATABASE_PASSWORD under 12 characters', text: 'DATABASE_PASSWORD=hunter2', gone: 'hunter2' },
   { name: 'PGPASSWORD under 12 characters', text: 'PGPASSWORD=s3cretpass psql', gone: 's3cretpass' },
   { name: 'a quoted PGPASSWORD', text: "export PGPASSWORD='s3cret'", gone: 's3cret' },
@@ -231,10 +236,7 @@ const KEEP_TEXTS: readonly string[] = [
   'password: $DB_PASSWORD1',
 ];
 
-const ROWS: MaskRow[] = [
-  ...MASK_ROWS,
-  ...KEEP_TEXTS.map((text) => ({ name: `keeps: ${text}`, text, gone: null })),
-];
+const ROWS: MaskRow[] = [...MASK_ROWS, ...KEEP_TEXTS.map((text) => ({ name: `keeps: ${text}`, text, gone: null }))];
 
 describe('strict redaction covers Entra, Azure, Okta and short passwords, and keeps code', () => {
   it.each(ROWS)('$name', ({ text, gone, exact, via }) => {
