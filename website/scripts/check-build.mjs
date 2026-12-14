@@ -17,6 +17,8 @@ const CARD_FIX = 'Fix: after "astro build", run "node scripts/make-images.mjs", 
 // Site prose is British English with -ise endings (DESIGN.md Copy rules); proper names keep their own spelling.
 const US_UK = JSON.parse(readFileSync(join(SITE, 'scripts', 'us-uk.json'), 'utf8'));
 const KEEP = ['MIT License', 'Recursive Summarization'];
+const PRICE = /[£$€]\s?[\dN]|per developer|a developer a month/i;
+const TEST_SITEKEY = /[123]x0{20}(AA|AB|BB|FF)/;
 /** @type {string[]} */
 const fails = [];
 
@@ -151,6 +153,8 @@ function main() {
     const us = americanSpellings(html);
     if (/gbrain/i.test(html)) fail(`${slug}: the page names gbrain. Fix: take it out; gbrain never goes on the site (owner rule, 18 Nov 2026).`);
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);
+    if (slug === 'teams' && PRICE.test(visibleText(html))) fail(`${slug}: the page shows a price. Fix: take it out; no price goes on the site until the enterprise items ship (owner rule, 13 Dec 2026).`);
+    if (TEST_SITEKEY.test(html) && process.env.ALLOW_TEST_SITEKEY !== '1') fail(`${slug}: the pilot form uses the Turnstile test key. Fix: set enterprise.turnstileSiteKey to the real site key.`);
   }
   const hexes = designHexes();
   unusedHexes(hexes).forEach((h) => fail(`DESIGN.md: ${h} is in the front matter but nowhere in src/ or scripts/. Fix: correct DESIGN.md or the code.`));
