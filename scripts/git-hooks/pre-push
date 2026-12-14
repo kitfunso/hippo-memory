@@ -1,0 +1,4 @@
+#!/bin/sh
+# Git's stdin (ref lines) passes through; no node means no check.
+command -v node >/dev/null 2>&1 || exit 0
+exec node scripts/ci/pre-push.mjs

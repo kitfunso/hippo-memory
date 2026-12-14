@@ -1,0 +1,89 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { checkSteps, leftToCi, needsChecks } from '../../scripts/ci/pre-push.mjs';
+import { gitBash } from '../../scripts/token-eval/homes.mjs';
+
+const jobWith = (...steps: string[]): string =>
+  ['jobs:', '  checks:', '    steps:', ...steps.map((step) => step.replace(/^/gm, '      '))].join('\n');
+
+// Built apart so the expression text never sits in one string literal.
+const EXPR = ['$', '{{ github.sha }}'].join('');
+
+const SKIPPED = jobWith('- run: npm ci', '- name: Audit\n  run: npm run audit:security');
+const EXPRESSION = jobWith(`- run: echo ${EXPR}`, `- run: node a.mjs\n  env:\n    SHA: ${EXPR}`);
+const SHELL = jobWith('- run: echo a\n  shell: bash', '- run: echo b\n  working-directory: website');
+const OTHER_IF = jobWith('- run: echo a\n  if: success()', "- run: echo b\n  if: runner.os == 'Linux'");
+const HEAD_PARENT = jobWith('- run: git show HEAD^1:package.json', '- run: git diff HEAD~1 --stat');
+const ALWAYS = jobWith('- name: Floors\n  if: always()\n  env:\n    A: "1"\n  run: node scripts/checks/floors.mjs');
+const ALWAYS_STEP = { name: 'Floors', run: 'node scripts/checks/floors.mjs', env: { A: '1' } };
+
+describe('checkSteps', () => {
+  it.each([
+    ['drops the two skipped steps', SKIPPED, []],
+    ['drops a step with an expression', EXPRESSION, []],
+    ['drops a step with shell or working-directory', SHELL, []],
+    ['drops if: success() and if: runner.os', OTHER_IF, []],
+    ['drops steps that read HEAD^1 or HEAD~1', HEAD_PARENT, []],
+    ['keeps env and if: always()', ALWAYS, [ALWAYS_STEP]],
+  ])('%s', (_, yaml, want) => {
+    expect(checkSteps(yaml, parse).slice(0, -1)).toEqual(want);
+  });
+
+  it('ends with the build and type check entry', () => {
+    expect(checkSteps(ALWAYS, parse).at(-1)).toEqual({
+      name: 'Build and types',
+      run: 'npm run build:dist && npm run typecheck:tests && npm run check:dts',
+    });
+  });
+
+  it('finds steps in the real ci.yml, so a renamed checks job cannot skip them all', () => {
+    const yaml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    expect(checkSteps(yaml, parse).length).toBeGreaterThan(1);
+  });
+
+  it('names every step it leaves to CI except npm ci', () => {
+    const yaml = jobWith('- run: npm ci', '- name: Audit\n  run: npm run audit:security', '- run: git show HEAD^1:a');
+    expect(leftToCi(yaml, parse)).toEqual(['Audit', 'git show HEAD^1:a']);
+  });
+});
+
+describe('gitBash', () => {
+  it.runIf(process.platform === 'win32')(
+    'finds Git bash when the first git.exe is libexec/git-core, as in a hook',
+    () => {
+      const git = mkdtempSync(join(tmpdir(), 'prepush-git-'));
+      try {
+        const core = join(git, 'mingw64', 'libexec', 'git-core');
+        mkdirSync(core, { recursive: true });
+        mkdirSync(join(git, 'bin'));
+        writeFileSync(join(core, 'git.exe'), '');
+        writeFileSync(join(git, 'bin', 'bash.exe'), '');
+        expect(gitBash({ PATH: core, PATHEXT: '.EXE' }, [])).toBe(join(git, 'bin', 'bash.exe'));
+      } finally {
+        rmSync(git, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
+describe('needsChecks', () => {
+  const ZERO = '0'.repeat(40);
+  const SHA = 'a'.repeat(40);
+  const branch = `refs/heads/fix ${SHA} refs/heads/fix ${ZERO}`;
+  const tag = `refs/tags/v1 ${SHA} refs/tags/v1 ${ZERO}`;
+  const gone = `(delete) ${ZERO} refs/heads/old ${SHA}`;
+
+  it.each([
+    ['skips when every line is a delete', `${gone}\n`, false],
+    ['skips a tags-only push', `${tag}\n`, false],
+    ['skips a delete and a tag together', `${gone}\n${tag}\n`, false],
+    ['runs on a branch line', `${branch}\n`, true],
+    ['runs on a branch line beside a tag', `${tag}\n${branch}\n`, true],
+    ['runs on empty input, a hand run', '', true],
+  ])('%s', (_, stdin, want) => {
+    expect(needsChecks(stdin)).toBe(want);
+  });
+});
