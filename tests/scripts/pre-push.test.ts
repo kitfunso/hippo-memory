@@ -51,19 +51,22 @@ describe('checkSteps', () => {
 });
 
 describe('gitBash', () => {
-  it.runIf(process.platform === 'win32')('finds Git bash when the first git.exe is libexec/git-core, as in a hook', () => {
-    const git = mkdtempSync(join(tmpdir(), 'prepush-git-'));
-    try {
-      const core = join(git, 'mingw64', 'libexec', 'git-core');
-      mkdirSync(core, { recursive: true });
-      mkdirSync(join(git, 'bin'));
-      writeFileSync(join(core, 'git.exe'), '');
-      writeFileSync(join(git, 'bin', 'bash.exe'), '');
-      expect(gitBash({ PATH: core, PATHEXT: '.EXE' }, [])).toBe(join(git, 'bin', 'bash.exe'));
-    } finally {
-      rmSync(git, { recursive: true, force: true });
-    }
-  });
+  it.runIf(process.platform === 'win32')(
+    'finds Git bash when the first git.exe is libexec/git-core, as in a hook',
+    () => {
+      const git = mkdtempSync(join(tmpdir(), 'prepush-git-'));
+      try {
+        const core = join(git, 'mingw64', 'libexec', 'git-core');
+        mkdirSync(core, { recursive: true });
+        mkdirSync(join(git, 'bin'));
+        writeFileSync(join(core, 'git.exe'), '');
+        writeFileSync(join(git, 'bin', 'bash.exe'), '');
+        expect(gitBash({ PATH: core, PATHEXT: '.EXE' }, [])).toBe(join(git, 'bin', 'bash.exe'));
+      } finally {
+        rmSync(git, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe('needsChecks', () => {
