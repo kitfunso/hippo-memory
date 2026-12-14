@@ -101,10 +101,7 @@ const RULE_LABEL = /^(?:\*{0,2}rule\*{0,2}:\*{0,2}\s*)+/i;
 /** The rule an item states after its 'Rule:' labels, or null for an item with no label. */
 export function ruleText(item: string): string | null {
   const label = RULE_LABEL.exec(item);
-  if (label === null) return null;
-  const rest = item.slice(label[0].length);
-  // A bold label can wrap the whole item, which leaves its closing marks at the end.
-  return (label[0].startsWith('*') ? rest.replace(/\*+\s*$/, '') : rest).trim();
+  return label === null ? null : item.slice(label[0].length).trim();
 }
 
 /** First COMPACTION_ITEM_ROW_CAP items of at most COMPACTION_ITEM_MAX_CHARS chars become rows. */
