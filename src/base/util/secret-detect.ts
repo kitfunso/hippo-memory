@@ -91,28 +91,6 @@ const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
   /\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:[^\s/@?#]+(?=@)/g,
-  // A short password (6+ characters with a digit or a symbol) masks only in shapes that are never
-  // code: an UPPERCASE env name, a --password flag and a `;Password=` connection string.
-  new RegExp(
-    String.raw`(?:PASSWORD|PASSWD|(?<=_)(?:PWD|PASS))=(?:"(?=[^"\s]*[\d!@#%^&*+=?~])[^"\s]{6,}"` +
-      String.raw`|'(?=[^'\s]*[\d!@#%^&*+=?~])[^'\s]{6,}'` +
-      String.raw`|(?![$({[])(?=[^\s"';&]*[\d!@#%^&*+=?~])[^\s"';&]{6,})`,
-    'g',
-  ),
-  new RegExp(
-    String.raw`(?<=--)passw(?:or)?d(?:=|[ \t]+)(?!["']?[$\-{])(?:"(?=[^"\n]*[\d!@#%^&*+=?~])[^"\n]{6,}"` +
-      String.raw`|'(?=[^'\n]*[\d!@#%^&*+=?~])[^'\n]{6,}'` +
-      String.raw`|(?=[^\s"';&]*[\d!@#%^&*+=?~])[^\s"';&]{6,})`,
-    'gi',
-  ),
-  /(?<=;[ \t]*)(?:password|pwd)=(?=[^;\r\n]*[\d!@#%^&*+=?~])[^;\r\n]{6,}/gi,
-  // An unquoted YAML value (compose, k8s Secret) is a whole line; type names and `$VAR` stay.
-  new RegExp(
-    String.raw`^[ \t]*(?:-[ \t]+)?[\w.-]*passw(?:or)?d:[ \t]+(?!["'|>$*&])` +
-      String.raw`(?!(?:string|number|boolean|any|unknown|str|int)\b)` +
-      String.raw`(?=[^\s(),;{}]*[\d!@#%^&*+=?~])[^\s(),;{}]{6,}[ \t\r]*$`,
-    'gim',
-  ),
   // SharedAccessKeyName= has no `=` right after Key, so it stays.
   /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/gi,
   /(?<=[?&])sig=[A-Za-z0-9%+/=_-]{16,}/gi,
@@ -226,13 +204,12 @@ function redactPemBlocks(text: string): string {
   return out + text.slice(from);
 }
 
-// Global copies, so replace and matchAll see every match. The wider strict forms run first, or the
-// narrow secret-assignment copy would mask a prefix and strip the key their match needs.
+// Global copies, so replace and matchAll see every match.
 const STRICT_PATTERNS: readonly RegExp[] = [
-  ...STRICT_ONLY_PATTERNS,
   ...SECRET_PATTERNS.map(
     ({ re }) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`),
   ),
+  ...STRICT_ONLY_PATTERNS,
 ];
 
 /**
