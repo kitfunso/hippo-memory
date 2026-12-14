@@ -387,8 +387,9 @@ function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): 
     ctx.caller === undefined && files.host.isGlobalRoot(files.hippoRoot) ? '' : origin;
   // Rules match pins only: an unpinned row that says the same must not stop the pin.
   const rulePins = heldRows(db, ctx.tenantId, ruleOrigin === '' ? [''] : origins, true);
+  // A plain item that says a rule pin again is a repeat, not a second row beside the pin.
   return {
-    plain: { origin, held: heldRows(db, ctx.tenantId, origins) },
+    plain: { origin, held: [...heldRows(db, ctx.tenantId, origins), ...rulePins] },
     rule: { origin: ruleOrigin, held: rulePins },
   };
 }
@@ -434,7 +435,9 @@ function writeItemRows(
       }) === 'written'
     ) {
       out.written.push(entry);
-      place.held.push({ id: null, sessionId: ctx.sessionId, words: textWords });
+      const written = { id: null, sessionId: ctx.sessionId, words: textWords };
+      place.held.push(written);
+      if (rule !== null) places.plain.held.push(written);
     } else {
       out.refused++;
     }

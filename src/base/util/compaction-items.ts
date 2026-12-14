@@ -93,7 +93,11 @@ export function parseCompactionItems(summaryBody: string): ParsedCompactionItems
       break;
     }
   }
-  return { found: true, items: items.filter((item) => !/^none\.?$/i.test(ruleText(item) ?? item)) };
+  // A label or bold marks around 'none' still say there is nothing to keep.
+  const kept = items.filter(
+    (item) => !/^(?:none\.?)?$/i.test((ruleText(item) ?? item).replace(/\*/g, '')),
+  );
+  return { found: true, items: kept };
 }
 
 const RULE_LABEL = /^(?:\*{0,2}rule\*{0,2}:\*{0,2}\s*)+/i;
@@ -106,7 +110,12 @@ export function ruleText(item: string): string | null {
 
 /** First COMPACTION_ITEM_ROW_CAP items of at most COMPACTION_ITEM_MAX_CHARS chars become rows. */
 export function selectItemRows(items: readonly string[]): CompactionItemRows {
-  const fitting = items.filter((item) => item.length <= COMPACTION_ITEM_MAX_CHARS);
+  // A rule the user gave outranks a fact for the cap, and its label does not count toward its length.
+  const rules = items.filter((item) => ruleText(item) !== null);
+  const ordered = [...rules, ...items.filter((item) => ruleText(item) === null)];
+  const fitting = ordered.filter(
+    (item) => (ruleText(item) ?? item).length <= COMPACTION_ITEM_MAX_CHARS,
+  );
   const rows = fitting.slice(0, COMPACTION_ITEM_ROW_CAP);
   return { rows, tooLong: items.length - fitting.length, capped: fitting.length - rows.length };
 }
