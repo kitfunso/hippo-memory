@@ -144,12 +144,13 @@ const MASK_ROWS: MaskRow[] = [
   },
   { name: 'DATABASE_PASSWORD under 12 characters', text: 'DATABASE_PASSWORD=hunter2', gone: 'hunter2' },
   { name: 'PGPASSWORD under 12 characters', text: 'PGPASSWORD=s3cretpass psql', gone: 's3cretpass' },
-  { name: 'a quoted PGPASSWORD', text: "export PGPASSWORD='s3cret'", gone: 's3cret' },
-  { name: 'a libpq password', text: 'host=db user=app password=hunter2 dbname=x', gone: 'hunter2' },
-  { name: 'a JSON password key', text: '{"password": "Summer2024!"}', gone: 'Summer2024!' },
+  { name: 'a quoted PGPASSWORD', text: "export PGPASSWORD='s3cret!'", gone: 's3cret!' },
   { name: 'a DB_PASS env value', text: 'DB_PASS=hunter2', gone: 'hunter2' },
-  { name: 'a db_pass JSON key', text: '{"db_pass": "hunter2x"}', gone: 'hunter2x' },
+  { name: 'a MYSQL_PWD env value', text: 'MYSQL_PWD=hunter22', gone: 'hunter22' },
   { name: 'the --password space form', text: 'docker login -u me --password hunter2 ghcr.io', gone: 'hunter2' },
+  { name: 'a double-quoted --password', text: 'docker login --password "Summer2024!" ghcr.io', gone: 'Summer2024!' },
+  { name: 'a single-quoted --password', text: "docker login --password 's3cret!' ghcr.io", gone: 's3cret!' },
+  { name: 'the --password= form', text: 'mysql --password=hunter2 -h db', gone: 'hunter2' },
   { name: 'an ODBC PWD', text: 'Driver={ODBC Driver 18};Server=x;UID=sa;PWD=hunter2;', gone: 'hunter2' },
   { name: 'an ODBC Pwd', text: `Server=x;Uid=sa;Pwd=${ODBC_PWD};`, gone: ODBC_PWD },
   {
@@ -157,12 +158,6 @@ const MASK_ROWS: MaskRow[] = [
     text: 'Server=x;User ID=u;Password=hunter2;Encrypt=True',
     gone: 'hunter2',
     exact: 'Server=x;User ID=u;[REDACTED];Encrypt=True',
-  },
-  {
-    name: 'a quoted password with spaces leaves no tail',
-    text: '{"password": "correcthorse99 battery staple"}',
-    gone: 'staple',
-    exact: '{"[REDACTED]}',
   },
   {
     name: 'a long password with a symbol leaves no tail',
@@ -180,6 +175,13 @@ const MASK_ROWS: MaskRow[] = [
   },
   { name: 'AZURE_STORAGE_KEY in an export', text: `export AZURE_STORAGE_KEY=${STORAGE_KEY}`, gone: STORAGE_KEY },
   { name: 'AZURE_STORAGE_ACCOUNT_KEY', text: `AZURE_STORAGE_ACCOUNT_KEY=${STORAGE_KEY}`, gone: STORAGE_KEY },
+  { name: 'a JSON accountKey', text: `{"accountKey": "${STORAGE_KEY}"}`, gone: STORAGE_KEY },
+  {
+    name: 'AZURE_STORAGE_KEY flags a stored memory',
+    text: `export AZURE_STORAGE_KEY=${STORAGE_KEY}`,
+    gone: STORAGE_KEY,
+    via: 'detect',
+  },
   {
     name: 'a Service Bus SharedAccessKey',
     text: `Endpoint=sb://ns/;SharedAccessKeyName=Root;SharedAccessKey=${KEY}`,
@@ -200,6 +202,12 @@ const MASK_ROWS: MaskRow[] = [
   {
     name: 'a code lesson with token = estimateTokens(text) is not flagged',
     text: 'Lesson: set token = estimateTokens(text) before the budget check',
+    gone: null,
+    via: 'detect',
+  },
+  {
+    name: 'a storage_key constant is not flagged',
+    text: "const STORAGE_KEY = 'app_state_v1'",
     gone: null,
     via: 'detect',
   },
@@ -234,6 +242,26 @@ const KEEP_TEXTS: readonly string[] = [
   'interface User { password: string; passwordHash: string }',
   '| password | string | The user password |',
   'password: $DB_PASSWORD1',
+  'password: *default_password',
+  'docker login --password-stdin',
+  'docker login --password "$PAT" ghcr.io',
+  'docker login --password ${{ secrets.GHCR_TOKEN }}',
+  "errors.password = 'Password must be at least 8 characters'",
+  "const messages = { password: 'At least 8 characters' }",
+  '{"forgot_password": "Forgot password?"}',
+  '{"password": "Password *", "email": "Email *"}',
+  '{"new_password": "New password (min. 8 characters)"}',
+  '"reset_password": "Reset your password!"',
+  'connect(host=h, password=hashlib.sha256(raw).hexdigest())',
+  'client = Client(password=base64.b64decode(enc))',
+  'call it with password=argon2.hash(pw) first',
+  'authenticate(username=username, password=password1)',
+  "export const storageKey = 'dashboard-layout-v3'",
+  "const THEME_STORAGE_KEY = 'theme-preference-v2'",
+  'Lesson: set storage_key = "uploads/2024/avatars" before the upload',
+  "persist(store, { storageKey: 'hippo-settings-v2' })",
+  "blob = bucket.blob(storage_key='images/user_123/profile')",
+  `accountKey: '${runtimeJoin('acct_', '1234567890')}'`,
 ];
 
 const ROWS: MaskRow[] = [...MASK_ROWS, ...KEEP_TEXTS.map((text) => ({ name: `keeps: ${text}`, text, gone: null }))];
@@ -251,5 +279,14 @@ describe('strict redaction covers Entra, Azure, Okta and short passwords, and ke
       expect(out).not.toContain(gone);
       expect(out).toContain('[REDACTED]');
     }
+  });
+
+  it.each([
+    ['password=', 22223],
+    ['PGPASSWORD=', 18000],
+  ])('a run of %s stays linear', (unit, times) => {
+    const start = performance.now();
+    redactSecretsStrict(unit.repeat(times));
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

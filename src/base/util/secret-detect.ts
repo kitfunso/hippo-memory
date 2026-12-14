@@ -65,12 +65,18 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'secret-assignment',
     re: new RegExp(
-      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|account[_-]?key|storage[_-]?key|secret|token|` +
-        String.raw`passw(?:or)?d|(?<=_)(?:pwd|pass))(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?` +
+      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|` +
+        String.raw`(?<=_)(?:pwd|pass))(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?` +
         String.raw`\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
         String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
       'i',
     ),
+  },
+  // A storage account key is 64 bytes, so 86 base64 characters and `==`; a shorter value is a
+  // localStorage key or an object path.
+  {
+    name: 'azure-storage-key',
+    re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
 ];
@@ -85,18 +91,24 @@ const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
   /\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:[^\s/@?#]+(?=@)/g,
-  // 6+ characters, quoted or env style (PGPASSWORD=x, DB_PASS=x, ;PWD=x, --password x): `password = x`
-  // in code stays. A value needs a digit (quoted: a digit or symbol); `$ ( { [` after `=` is code.
+  // A short password (6+ characters with a digit or a symbol) masks only in shapes that are never
+  // code: an UPPERCASE env name, a --password flag and a `;Password=` connection string.
   new RegExp(
-    String.raw`(?:passw(?:or)?d|(?<=_)(?:pwd|pass)|(?<=;\s*)pwd(?==))(?:` +
-      String.raw`["']?\s*[:=]\s*(?:"(?=[^"\n]*[\d!@#%^&*+=?~])[^"\n]{6,}"` +
-      String.raw`|'(?=[^'\n]*[\d!@#%^&*+=?~])[^'\n]{6,}')` +
-      String.raw`|(?:=|(?<=--passw(?:or)?d)[ \t]+)(?![$({[])(?=[^\s"'(){}[\]$=]*\d)[^\s"'(){}[\]$;&]{6,})`,
+    String.raw`(?:PASSWORD|PASSWD|(?<=_)(?:PWD|PASS))=(?:"(?=[^"\s]*[\d!@#%^&*+=?~])[^"\s]{6,}"` +
+      String.raw`|'(?=[^'\s]*[\d!@#%^&*+=?~])[^'\s]{6,}'` +
+      String.raw`|(?![$({[])(?=[^\s"';&]*[\d!@#%^&*+=?~])[^\s"';&]{6,})`,
+    'g',
+  ),
+  new RegExp(
+    String.raw`(?<=--)passw(?:or)?d(?:=|[ \t]+)(?!["']?[$\-{])(?:"(?=[^"\n]*[\d!@#%^&*+=?~])[^"\n]{6,}"` +
+      String.raw`|'(?=[^'\n]*[\d!@#%^&*+=?~])[^'\n]{6,}'` +
+      String.raw`|(?=[^\s"';&]*[\d!@#%^&*+=?~])[^\s"';&]{6,})`,
     'gi',
   ),
+  /(?<=;[ \t]*)(?:password|pwd)=(?=[^;\r\n]*[\d!@#%^&*+=?~])[^;\r\n]{6,}/gi,
   // An unquoted YAML value (compose, k8s Secret) is a whole line; type names and `$VAR` stay.
   new RegExp(
-    String.raw`^[ \t]*(?:-[ \t]+)?[\w.-]*passw(?:or)?d:[ \t]+(?!["'|>$])` +
+    String.raw`^[ \t]*(?:-[ \t]+)?[\w.-]*passw(?:or)?d:[ \t]+(?!["'|>$*&])` +
       String.raw`(?!(?:string|number|boolean|any|unknown|str|int)\b)` +
       String.raw`(?=[^\s(),;{}]*[\d!@#%^&*+=?~])[^\s(),;{}]{6,}[ \t\r]*$`,
     'gim',
