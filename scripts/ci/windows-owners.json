@@ -174,5 +174,9 @@
   {
     "file": "tests/host/workspace-registry-prune.test.ts",
     "reason": "path"
+  },
+  {
+    "file": "tests/scripts/pre-push.test.ts",
+    "reason": "host"
   }
 ]

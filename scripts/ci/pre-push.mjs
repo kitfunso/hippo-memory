@@ -145,7 +145,7 @@ async function main() {
   if (left.length > 0) console.log(`  (left to CI: ${left.join(', ')})`);
   const startedAt = Date.now();
   // A default Git for Windows install puts only Git\cmd on PATH, so a bare `bash` there is WSL's System32 shim.
-  const bash = process.platform === 'win32' ? gitBash(process.env, []) : 'bash';
+  const bash = process.platform === 'win32' ? gitBash(process.env, ['CLAUDE_CODE_GIT_BASH_PATH']) : 'bash';
   return report(await runAll(steps, POOL, { env: gitEnv(), bash }), startedAt);
 }
 
@@ -155,7 +155,7 @@ if (isMainModule(import.meta.url)) {
   } catch (err) {
     for (const child of live) child.kill();
     const noBash = err.code === 'ENOENT' && /^spawn .*bash(\.exe)?$/.test(err.syscall ?? '');
-    const reason = noBash ? 'no Git bash found' : err.message.split('\n')[0].replace(/[.:]$/, '');
+    const reason = noBash ? 'bash not found' : err.message.split('\n')[0].replace(/[.:]$/, '');
     console.error(`pre-push: ${reason}. Push goes on.`);
     process.exit(0);
   }
