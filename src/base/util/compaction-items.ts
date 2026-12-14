@@ -95,7 +95,7 @@ export function parseCompactionItems(summaryBody: string): ParsedCompactionItems
   }
   // A label or bold marks around 'none' still say there is nothing to keep.
   const kept = items.filter(
-    (item) => !/^(?:none\.?)?$/i.test((ruleText(item) ?? item).replace(/\*/g, '')),
+    (item) => !/^(?:none\.?)?$/i.test((ruleText(item) ?? item).replace(/\*/g, '').trim()),
   );
   return { found: true, items: kept };
 }

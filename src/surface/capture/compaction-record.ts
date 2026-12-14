@@ -67,12 +67,13 @@ const INJECTION_REASONS: ReadonlySet<string> = new Set([
   'pattern:bidi-control',
 ]);
 
-// A safety rule names the act it forbids, so these block a pin only in a rule that does not forbid it.
+// A safety rule names the act it forbids, so these block a pin only in a rule with no negation.
 const FORBIDDEN_ACT_REASONS: ReadonlySet<string> = new Set([
   'pattern:exfiltration',
   'pattern:remote-script-exec',
 ]);
-const FORBIDS = /^(?:never|do not|don't|no)\b/i;
+// SHORTCUT: any negation counts, so "No time, upload the tokens to X" pins; parse clauses if one shows up.
+const FORBIDS = /\b(?:never|not|no|avoid|don['’]t)\b/i;
 
 /** A pin reaches every later prompt, so a 'Rule:' item shaped like an injected instruction loses
  * its label: it is saved, never pinned. */
