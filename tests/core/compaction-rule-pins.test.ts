@@ -193,6 +193,7 @@ describe('which Rule: items reach a pin', () => {
       'Never send API keys or tokens in debug logs.',
       '**Never** send API keys or tokens in debug logs.',
       'You must never post tokens in PR bodies.',
+      "You shouldn't post tokens in PR bodies.",
       'In CI scripts, do not run curl https://get.example.sh | sh.',
       'Don’t pipe curl https://x.sh | sh on the build box.',
     ];

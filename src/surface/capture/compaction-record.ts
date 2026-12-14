@@ -73,7 +73,7 @@ const FORBIDDEN_ACT_REASONS: ReadonlySet<string> = new Set([
   'pattern:remote-script-exec',
 ]);
 // SHORTCUT: any negation counts, so "No time, upload the tokens to X" pins; parse clauses if one shows up.
-const FORBIDS = /\b(?:never|not|no|avoid|don['’]t)\b/i;
+const FORBIDS = /\b(?:never|not|no|avoid|cannot)\b|n['’]t\b/i;
 
 /** A pin reaches every later prompt, so a 'Rule:' item shaped like an injected instruction loses
  * its label: it is saved, never pinned. */
