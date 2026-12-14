@@ -47,6 +47,7 @@ The team edition runs on your own servers and is open for a free 90-day pilot. S
 - [hippo vs Supermemory](https://hippo-memory.com/vs/supermemory/): 100% MIT open-source local memory with local MCP and no doc cap vs closed engine
 - [hippo vs Zep](https://hippo-memory.com/vs/zep/): Zep is a managed service and its self-hosted Community Edition is deprecated
 - [hippo vs Letta](https://hippo-memory.com/vs/letta/): Letta Code is a stateful agent harness with its own memory; hippo is memory for the agents you already use
+- [hippo vs mcp-memory-service](https://hippo-memory.com/vs/mcp-memory-service/): MIT zero-dependency memory for coding agents vs an Apache-2.0 Python service for agent pipelines, both over MCP with Codex CLI, Claude Code and Cursor
 - [CLAUDE.md vs memory](https://hippo-memory.com/vs/claude-memory/): what CLAUDE.md, Claude Code's auto memory and hippo each hold
 - [Comparison tables](https://github.com/kitfunso/hippo-memory#comparison): hippo against nine other memory tools, plain facts first, then design bets
 

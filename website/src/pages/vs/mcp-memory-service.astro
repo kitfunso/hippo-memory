@@ -1,0 +1,82 @@
+---
+import Base from '../../layouts/Base.astro';
+import Nav from '../../components/Nav.astro';
+import Footer from '../../components/Footer.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Section from '../../components/Section.astro';
+import Cmd from '../../components/Cmd.astro';
+import { site } from '../../content/site';
+import Faq from '../../components/Faq.astro';
+import { faqPageLd } from '../../content/readme';
+
+const title = 'hippo vs mcp-memory-service: memory for coding agents, MIT';
+const description =
+  'hippo and mcp-memory-service compared on 14 December 2026. Both are open-source MCP memory servers that work with Codex CLI, Claude Code and Cursor; hippo is MIT with zero runtime dependencies, captures coding rules and tool failures, and ranks memories by outcome.';
+
+const qa = [
+  {
+    q: 'Does mcp-memory-service work with Codex CLI?',
+    a: 'Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked 14 December 2026). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, and hippo hook install codex adds the two Codex hooks.',
+  },
+  {
+    q: 'How do hippo and mcp-memory-service share memory between agents?',
+    a: 'mcp-memory-service says memory is shared across all agents and runs, and scopes retrieval with an X-Agent-ID header. Hippo keeps one store in your repo (.hippo/) that Claude Code, Codex and Cursor all read, with markdown mirrors you can commit to git.',
+  },
+];
+---
+
+<Base title={title} description={description} crumb="hippo vs mcp-memory-service" published="2026-12-14" schema={[faqPageLd(qa)]}>
+  <Nav />
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">hippo vs <span class="text-ink">mcp-memory-service</span></Fragment>
+      <p>
+        Both are open-source memory servers that Claude Code, Codex CLI and Cursor reach over MCP, and both keep memory on your own machine. mcp-memory-service is an Apache-2.0 Python service for agent pipelines such as LangGraph, CrewAI and AutoGen. Hippo is MIT-licensed with zero runtime dependencies, and it is built for the coding agents you already run: it captures the rules you state and the tool calls that fail, then ranks memories by what happened when they were used.
+      </p>
+    </PageIntro>
+
+    <Section title="Memory for pipelines vs memory for coding agents">
+      <p>
+        mcp-memory-service describes itself as persistent memory for agent pipelines and Claude. It stores memories in SQLite on your machine, or in Cloudflare, Hybrid or Milvus backends, runs embeddings locally through ONNX, and schedules consolidation that clusters, compresses and forgets (<a class="link" href="https://github.com/doobidoo/mcp-memory-service" target="_blank" rel="noopener noreferrer">mcp-memory-service repo<span class="sr-only"> (opens in new tab)</span></a>, checked 14 December 2026).
+      </p>
+      <p>
+        Hippo is built for the repeat-mistake problem in coding sessions. It strengthens a memory each time it is recalled, weakens the memories behind a bad answer with <code>hippo outcome --bad</code>, retires outdated facts with <code>hippo supersede</code>, and keeps readable markdown mirrors in <code>.hippo/</code> beside the SQLite store.
+      </p>
+    </Section>
+
+    <Section title="Set up for Codex CLI" alt>
+      <p>
+        Hippo installs from npm, adds an <code>AGENTS.md</code> block that Codex reads before it starts work, and registers its 13 MCP tools with one command.
+      </p>
+      <Cmd lines={[site.installCmd, 'hippo init', 'hippo hook install codex', 'codex mcp add hippo-memory -- hippo mcp']} copy />
+      <p>
+        The same store serves Claude Code and Cursor, so a lesson saved in one tool is recalled in the others. Setup for each is on
+        <a class="link" href="/codex/">the Codex page</a> and
+        <a class="link" href="/shared-memory/">the shared memory page</a>.
+      </p>
+    </Section>
+
+    <Section title="When to pick which">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="rounded-xl border border-rule bg-paper-2 p-6">
+          <h3 class="text-base font-medium text-ink">Pick hippo</h3>
+          <p class="mt-2 text-sm leading-relaxed">
+            Pick hippo when the memory is for coding agents on your machine, and you want MIT code with zero runtime dependencies, automatic rule and error capture, outcome weakening, and a store you can commit to git.
+          </p>
+        </div>
+        <div class="rounded-xl border border-rule bg-paper-2 p-6">
+          <h3 class="text-base font-medium text-ink">Pick mcp-memory-service</h3>
+          <p class="mt-2 text-sm leading-relaxed">
+            Pick mcp-memory-service when you are wiring memory into LangGraph, CrewAI or AutoGen pipelines in Python, or want Cloudflare sync or a Milvus backend.
+          </p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-3 pt-4">
+        <a href="/quickstart/" class="btn">Get started with hippo</a>
+      </div>
+    </Section>
+
+    <Faq items={qa} heading="hippo and mcp-memory-service, asked directly" moreHref="/faq/" />
+  </main>
+  <Footer />
+</Base>
