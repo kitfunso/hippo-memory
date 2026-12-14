@@ -11,8 +11,7 @@ export const enterprise = {
   availability: 'The team edition runs on your own servers and is open for a free 90-day pilot.',
   pilotUrl: 'https://buy.hippo-memory.com/pilot',
   pilotTermsUrl: 'https://buy.hippo-memory.com/pilot/terms',
-  // SHORTCUT: Cloudflare's always-pass test key; Keith's real site key replaces it before merge.
-  turnstileSiteKey: '1x00000000000000000000AA',
+  turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',
 } as const;
 
 export const site = {
