@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { checkSteps, needsChecks } from '../../scripts/ci/pre-push.mjs';
+import { checkSteps, leftToCi, needsChecks } from '../../scripts/ci/pre-push.mjs';
 
 const jobWith = (...steps: string[]): string =>
   ['jobs:', '  checks:', '    steps:', ...steps.map((step) => step.replace(/^/gm, '      '))].join('\n');
@@ -33,6 +33,11 @@ describe('checkSteps', () => {
       name: 'Build and types',
       run: 'npm run build:dist && npm run typecheck:tests && npm run check:dts',
     });
+  });
+
+  it('names every step it leaves to CI except npm ci', () => {
+    const yaml = jobWith('- run: npm ci', '- name: Audit\n  run: npm run audit:security', '- run: git show HEAD^1:a');
+    expect(leftToCi(yaml, parse)).toEqual(['Audit', 'git show HEAD^1:a']);
   });
 });
 

@@ -29,23 +29,24 @@ function runsAsInCi(step) {
 function jobSteps(yamlText, parse) {
   const steps = parse(yamlText)?.jobs?.checks?.steps;
   if (!Array.isArray(steps)) throw new Error('ci.yml has no jobs.checks.steps');
-  return steps.filter((step) => step.run && !SKIP.has(step.run.trim()));
+  return steps.filter((step) => step.run);
 }
 
 const stepName = (step) => step.name ?? step.run.trim();
+const runsHere = (step) => !SKIP.has(step.run.trim()) && runsAsInCi(step);
 
-// Pure: the steps CI runs in the checks job that also run here, plus the build.
+// Pure, so the test pins the step list on a YAML string.
 export function checkSteps(yamlText, parse) {
   return jobSteps(yamlText, parse)
-    .filter(runsAsInCi)
+    .filter(runsHere)
     .map((step) => ({ name: stepName(step), run: step.run, env: step.env }))
     .concat(BUILD);
 }
 
-// Pure: the steps left to CI, so a drift from CI shows in the header.
+// Named in the header, so a drift from CI shows; npm ci is left out because the caller installs.
 export function leftToCi(yamlText, parse) {
   return jobSteps(yamlText, parse)
-    .filter((step) => !runsAsInCi(step))
+    .filter((step) => !runsHere(step) && step.run.trim() !== 'npm ci')
     .map(stepName);
 }
 
@@ -108,7 +109,6 @@ function lockIsNewer() {
   return existsSync(lock) && existsSync(installed) && statSync(lock).mtimeMs > statSync(installed).mtimeMs;
 }
 
-// Prints each failed step with its output, then one summary line; returns the exit code.
 function report(results, startedAt) {
   const failed = results.filter((result) => !result.ok);
   for (const { step, ms, output } of failed) {
@@ -149,7 +149,8 @@ if (isMainModule(import.meta.url)) {
     process.exitCode = await main();
   } catch (err) {
     for (const child of live) child.kill();
-    const reason = err.code === 'ENOENT' ? 'bash is not on PATH' : err.message.split('\n')[0].replace(/[.:]$/, '');
+    const noBash = err.code === 'ENOENT' && err.syscall === 'spawn bash';
+    const reason = noBash ? 'bash is not on PATH' : err.message.split('\n')[0].replace(/[.:]$/, '');
     console.error(`pre-push: ${reason}. Push goes on.`);
     process.exit(0);
   }
