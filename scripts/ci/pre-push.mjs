@@ -4,7 +4,9 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitEnv } from '../lib/git-env.mjs';
 import { isMainModule } from '../lib/is-main-module.mjs';
+import { gitBash } from '../token-eval/homes.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const POOL = 6;
@@ -60,10 +62,10 @@ export function needsChecks(stdinText) {
   });
 }
 
-function runStep(step, env) {
+function runStep(step, { env, bash }) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
-    const child = spawn('bash', ['-e', '-c', step.run], {
+    const child = spawn(bash, ['-e', '-c', step.run], {
       cwd: ROOT,
       env: { ...env, ...step.env },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -74,9 +76,13 @@ function runStep(step, env) {
       reject(new Error(`"${step.name}" ran over ${STEP_TIMEOUT_MS / 1000} s`));
       child.kill();
     }, STEP_TIMEOUT_MS);
-    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (output += chunk));
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8');
+      stream.on('data', (chunk) => (output += chunk));
+    }
     child.on('error', (err) => {
       clearTimeout(timer);
+      live.delete(child);
       reject(err);
     });
     child.on('close', (code) => {
@@ -87,21 +93,18 @@ function runStep(step, env) {
   });
 }
 
-async function runAll(steps, limit, env) {
+async function runAll(steps, limit, run) {
   const results = [];
   let next = 0;
   const drain = async () => {
     while (next < steps.length) {
       const at = next++;
-      results[at] = await runStep(steps[at], env);
+      results[at] = await runStep(steps[at], run);
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, steps.length) }, drain));
   return results;
 }
-
-const withoutGitEnv = () =>
-  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('GIT_')));
 
 function lockIsNewer() {
   const lock = join(ROOT, 'package-lock.json');
@@ -141,7 +144,9 @@ async function main() {
   console.log(`pre-push: ${steps.length - 1} checks from the ci.yml checks job + build and types, ${POOL} at a time`);
   if (left.length > 0) console.log(`  (left to CI: ${left.join(', ')})`);
   const startedAt = Date.now();
-  return report(await runAll(steps, POOL, withoutGitEnv()), startedAt);
+  // A default Git for Windows install puts only Git\cmd on PATH, so a bare `bash` there is WSL's System32 shim.
+  const bash = process.platform === 'win32' ? gitBash(process.env, []) : 'bash';
+  return report(await runAll(steps, POOL, { env: gitEnv(), bash }), startedAt);
 }
 
 if (isMainModule(import.meta.url)) {
@@ -149,8 +154,8 @@ if (isMainModule(import.meta.url)) {
     process.exitCode = await main();
   } catch (err) {
     for (const child of live) child.kill();
-    const noBash = err.code === 'ENOENT' && err.syscall === 'spawn bash';
-    const reason = noBash ? 'bash is not on PATH' : err.message.split('\n')[0].replace(/[.:]$/, '');
+    const noBash = err.code === 'ENOENT' && /^spawn .*bash(\.exe)?$/.test(err.syscall ?? '');
+    const reason = noBash ? 'no Git bash found' : err.message.split('\n')[0].replace(/[.:]$/, '');
     console.error(`pre-push: ${reason}. Push goes on.`);
     process.exit(0);
   }

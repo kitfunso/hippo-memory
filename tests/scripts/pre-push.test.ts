@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { checkSteps, leftToCi, needsChecks } from '../../scripts/ci/pre-push.mjs';
@@ -33,6 +34,11 @@ describe('checkSteps', () => {
       name: 'Build and types',
       run: 'npm run build:dist && npm run typecheck:tests && npm run check:dts',
     });
+  });
+
+  it('finds steps in the real ci.yml, so a renamed checks job cannot skip them all', () => {
+    const yaml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    expect(checkSteps(yaml, parse).length).toBeGreaterThan(1);
   });
 
   it('names every step it leaves to CI except npm ci', () => {

@@ -1,6 +1,6 @@
 ### Added
 
-- **A pre-push hook runs the static checks of CI before a push leaves your machine.** `scripts/git-hooks/pre-push` runs the steps of the `checks` job in `ci.yml`, six at a time, then the build, the test type check and the declaration check. It reads the step list from `ci.yml`, so the hook and CI cannot drift. It skips the dependency audit, which needs the network, and it names every step it leaves to CI. A failed check stops the push and prints its output. An error in the hook itself (no `node_modules`, no `bash`, a step over 300 s) prints one line and lets the push go on. Turn it on once per clone with `git config core.hooksPath scripts/git-hooks`.
+- **A pre-push hook runs the static checks of CI before a push leaves your machine.** `scripts/git-hooks/pre-push` runs the steps of the `checks` job in `ci.yml`, plus the build, the test type check and the declaration check, six at a time. On Windows it runs them in Git's own bash. It reads the step list from `ci.yml`, so the hook and CI cannot drift. It skips the dependency audit, which needs the network, and it names every step it leaves to CI. A failed check stops the push and prints its output. An error in the hook itself (no `node_modules`, no `bash`, a step over 300 s) prints one line and lets the push go on. Turn it on once per clone with `git config core.hooksPath scripts/git-hooks`.
 
 ### Changed
 
