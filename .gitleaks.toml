@@ -3,11 +3,17 @@ title = "hippo-memory gitleaks config"
 [extend]
 useDefault = true
 
-# Two shapes that are never keys, for any file: a file name as the value, and a pinned file digest.
+# Three shapes that are never keys, for any file: a file name as the value, a Claude model id, and a pinned file digest.
 [[allowlists]]
 description = "a file name as the value, such as 'token-eval', 'z0-regrade.mjs' in a path join"
 regexTarget = "secret"
 regexes = ['''^[\w-]+(?:\.[\w-]+)*\.(?:mjs|cjs|js|ts|py|json|jsonl|md|txt|ya?ml|sh)$''']
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "a Claude model id as the value, such as 'token: claude-3.5-sonnet' in a redaction keep row"
+regexTarget = "secret"
+regexes = ['''^claude-[\w.-]+$''']
 targetRules = ["generic-api-key"]
 
 [[allowlists]]
