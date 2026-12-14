@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.25.0 - 2026-12-14
+
+### Added
+
+- `hippo init` asks once for a GitHub star, only in an interactive terminal.
+
+### Changed
+
+- **A standing rule from a compaction summary now becomes a pin that every project sees.** The PreCompact instruction asks the model to start an item with `Rule:` when the user said how to work from now on. hippo saves that item without its label, pins it, and on the global store gives it no project, so a later "go" or "continue" prompt in any folder gets the rule. Before, these rules saved as ordinary rows that such prompts never recalled. A rule pin fills the pin budget only after every pin a person set, and a rule that looks like an injected instruction saves as an ordinary row.
+
+### Fixed
+
+- `hippo init` and `hippo sleep` in a git repo with no commits no longer print a warning with a stack trace. A new repo has no history to learn from yet, which is a normal start.
+- **Compaction rule pins: a rule now reaches its pin in more cases, and the pin screen reads every reason.** A `Rule:` item after ten other items, or near the length cap only because of its label, now becomes a pin. A plain copy of a rule pin, in the same or a later compaction, adds no second row. An empty `Rule:` item and `Rule: **none**` are dropped. The pin screen now checks every pattern a rule matches, so hidden characters behind an allowed phrase block the pin, and a rule that asks to send secrets or pipe a download into a shell pins only when it forbids that act.
+- The web UI gives up on a request after 130 seconds, past the server's own 120-second limit. A server that never answers no longer leaves a page on "Loading" or holds every later pin in the queue.
+
+### Docs
+
+- The README says that a new store's two `hippo doctor` warnings are normal, and that the Claude Code plugin and the `hippo init` hooks are alternatives.
+- New `REVIEW.md`: the capture breaks users already hit, for reviewers to check when a diff touches `src/surface/capture/`.
+
 ## 3.24.2 - 2026-12-13
 
 ### Fixed
