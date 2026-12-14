@@ -255,7 +255,7 @@ jobs:
           retention-days: 14
       - name: List the test files the shards share
         run: npx vitest list --filesOnly --json > .vitest/test-files.json
-      - name: Every test file timed, and the predicted split within 1.15 of the mean
+      - name: Warn on untimed test files or a predicted split over 1.15 of the mean
         run: node scripts/ci/check-timings.mjs 8
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so

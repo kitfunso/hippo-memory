@@ -186,6 +186,7 @@
   "tests/scripts/lint-ratchet-swallowed-error.process.test.ts": 2124,
   "tests/scripts/no-swallowed-error-rule.test.ts": 603,
   "tests/scripts/pack-install.process.test.ts": 1869,
+  "tests/scripts/pre-push.test.ts": 991,
   "tests/scripts/readme-works-with.test.ts": 147,
   "tests/scripts/windows-owners.test.ts": 355,
   "tests/search/cjk-text-recall.test.ts": 1721,

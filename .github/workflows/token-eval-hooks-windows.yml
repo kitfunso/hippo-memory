@@ -1,14 +1,15 @@
 name: Token eval hooks on Windows
 
 on:
-  pull_request:
+  push:
+    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
   group: token-eval-hooks-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   harness:

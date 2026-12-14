@@ -1,0 +1,156 @@
+// Runs the ci.yml checks job before a push.
+// SHORTCUT: checks the working tree, not the pushed commit; a dirty tree can differ from CI.
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isMainModule } from '../lib/is-main-module.mjs';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const POOL = 6;
+const STEP_TIMEOUT_MS = 300_000;
+const SKIP = new Set([
+  'npm ci', // the caller installs
+  'npm run audit:security', // needs the network
+]);
+const BUILD = { name: 'Build and types', run: 'npm run build:dist && npm run typecheck:tests && npm run check:dts' };
+const EXPRESSION = /\$\{\{/;
+const HISTORY_READ = /HEAD[\^~]/;
+const live = new Set();
+
+// Only CI's HEAD is the PR merge ref, so a read of HEAD^ or HEAD~ gives another answer here.
+function runsAsInCi(step) {
+  if (step.shell || step['working-directory']) return false;
+  if (step.if !== undefined && String(step.if).trim() !== 'always()') return false;
+  const texts = [step.run, ...Object.values(step.env ?? {}).map(String)];
+  return !texts.some((text) => EXPRESSION.test(text)) && !HISTORY_READ.test(step.run);
+}
+
+function jobSteps(yamlText, parse) {
+  const steps = parse(yamlText)?.jobs?.checks?.steps;
+  if (!Array.isArray(steps)) throw new Error('ci.yml has no jobs.checks.steps');
+  return steps.filter((step) => step.run && !SKIP.has(step.run.trim()));
+}
+
+const stepName = (step) => step.name ?? step.run.trim();
+
+// Pure: the steps CI runs in the checks job that also run here, plus the build.
+export function checkSteps(yamlText, parse) {
+  return jobSteps(yamlText, parse)
+    .filter(runsAsInCi)
+    .map((step) => ({ name: stepName(step), run: step.run, env: step.env }))
+    .concat(BUILD);
+}
+
+// Pure: the steps left to CI, so a drift from CI shows in the header.
+export function leftToCi(yamlText, parse) {
+  return jobSteps(yamlText, parse)
+    .filter((step) => !runsAsInCi(step))
+    .map(stepName);
+}
+
+// Git sends one line per ref: <local ref> <local sha> <remote ref> <remote sha>. No line means a hand run.
+export function needsChecks(stdinText) {
+  const lines = stdinText.split(/\r?\n/).filter((line) => line.trim());
+  if (lines.length === 0) return true;
+  return lines.some((line) => {
+    const [, localSha = '', remoteRef = ''] = line.trim().split(/\s+/);
+    return !/^0+$/.test(localSha) && !remoteRef.startsWith('refs/tags/');
+  });
+}
+
+function runStep(step, env) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const child = spawn('bash', ['-e', '-c', step.run], {
+      cwd: ROOT,
+      env: { ...env, ...step.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    live.add(child);
+    let output = '';
+    const timer = setTimeout(() => {
+      reject(new Error(`"${step.name}" ran over ${STEP_TIMEOUT_MS / 1000} s`));
+      child.kill();
+    }, STEP_TIMEOUT_MS);
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (output += chunk));
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      live.delete(child);
+      resolve({ step, ok: code === 0, ms: Date.now() - started, output });
+    });
+  });
+}
+
+async function runAll(steps, limit, env) {
+  const results = [];
+  let next = 0;
+  const drain = async () => {
+    while (next < steps.length) {
+      const at = next++;
+      results[at] = await runStep(steps[at], env);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, steps.length) }, drain));
+  return results;
+}
+
+const withoutGitEnv = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('GIT_')));
+
+function lockIsNewer() {
+  const lock = join(ROOT, 'package-lock.json');
+  const installed = join(ROOT, 'node_modules', '.package-lock.json');
+  return existsSync(lock) && existsSync(installed) && statSync(lock).mtimeMs > statSync(installed).mtimeMs;
+}
+
+// Prints each failed step with its output, then one summary line; returns the exit code.
+function report(results, startedAt) {
+  const failed = results.filter((result) => !result.ok);
+  for (const { step, ms, output } of failed) {
+    console.log(`FAIL ${step.name} (${(ms / 1000).toFixed(1)} s)`);
+    const text = output.replace(/\r\n/g, '\n').trimEnd();
+    if (text) console.log(text.replace(/^(?=.)/gm, '     '));
+  }
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  if (failed.length === 0) {
+    console.log(`pre-push: all ${results.length} checks passed in ${seconds} s.`);
+    return 0;
+  }
+  const hint = lockIsNewer() ? ' package-lock.json is newer than node_modules: run npm ci.' : '';
+  console.log(
+    `pre-push: ${failed.length} of ${results.length} failed in ${seconds} s (working tree, untracked files too).${hint}`,
+  );
+  return 1;
+}
+
+async function main() {
+  const stdinText = process.stdin.isTTY ? '' : readFileSync(0, 'utf8');
+  if (!needsChecks(stdinText)) return 0;
+  if (!existsSync(join(ROOT, 'node_modules'))) {
+    throw new Error('no node_modules; run npm ci to get the pre-push check');
+  }
+  const { parse } = await import('yaml');
+  const yamlText = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const steps = checkSteps(yamlText, parse);
+  const left = leftToCi(yamlText, parse);
+  console.log(`pre-push: ${steps.length - 1} checks from the ci.yml checks job + build and types, ${POOL} at a time`);
+  if (left.length > 0) console.log(`  (left to CI: ${left.join(', ')})`);
+  const startedAt = Date.now();
+  return report(await runAll(steps, POOL, withoutGitEnv()), startedAt);
+}
+
+if (isMainModule(import.meta.url)) {
+  try {
+    process.exitCode = await main();
+  } catch (err) {
+    for (const child of live) child.kill();
+    const reason = err.code === 'ENOENT' ? 'bash is not on PATH' : err.message.split('\n')[0].replace(/[.:]$/, '');
+    console.error(`pre-push: ${reason}. Push goes on.`);
+    process.exit(0);
+  }
+}

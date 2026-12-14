@@ -15,6 +15,7 @@ npm run build:all
 npm run smoke:pack
 npm run smoke:openclaw-install
 ```
+Once per clone (a full clone with tags): `git config core.hooksPath scripts/git-hooks`; the pre-push hook then runs the ci.yml checks job and the build.
 
 ## Rules
 - Preserve public CLI and package APIs unless the user asks for a breaking change.
@@ -28,6 +29,7 @@ npm run smoke:openclaw-install
 - Do not commit generated `dist/` or UI build output unless the repo expects it for a release.
 - `bin/hippo.js` runs `dist/bundle`, which only `npm run build` makes. After `tsc` or `tsc --watch`, run `npm run build` before you run bin, or bin runs the old bundle beside new dist workers.
 - A PR's changelog entry goes in its own `changelog.d/<branch-with-dashes>.md`, never in `CHANGELOG.md`; the release commit folds them in (`changelog.d/README.md`).
+- Merge a green PR with `gh pr merge --auto --squash`; it lands when gitleaks and ci-ok pass.
 - The site in `website/` has its own rules, in `website/AGENTS.md`: read them before a change there.
 - CI fails when any oxlint rule's hit count, or the count of `oxlint-disable` and `eslint-disable` comments that name it, rises above `.oxlint-baseline.json`. Fix new hits in the files you touch; after clearing old ones, `node scripts/checks/check-lint-ratchet.mjs --update` and commit the lower baseline.
 - Comments say why, in one line. Ticket codes, versions, reviewer notes and dates go to docs or the git log; CI fails when a file's count of them rises above `.comment-history-baseline.json`. After rewriting old ones, `node scripts/checks/check-comment-history.mjs --update` and commit the lower baseline.
