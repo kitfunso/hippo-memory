@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { runtimeJoin } from '../_helpers/secret-shapes.js';
+import { detectSecret, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { generateDagSummary } from '../../src/domain/consolidate/dag-summary.js';
 import { extractFacts } from '../../src/domain/learn/extract.js';
@@ -107,5 +109,111 @@ describe('secret redaction before memory text leaves the box', () => {
     vi.stubGlobal('fetch', capture({ data: [{ embedding: [1, 0] }] }));
     await resolveEmbeddingProvider(loadConfig(root).embeddings).embed([TEXT], 'passage');
     expectScrubbed(1);
+  });
+});
+
+const ENTRA_TAIL = 'dEfGhIjKlMnOpQrStUvWxYz0123456789';
+const ENTRA = runtimeJoin('Abc8Q~', ENTRA_TAIL, 'a');
+// A digit-free key slips past the digit guard on the access-key assignment pattern.
+const KEY = runtimeJoin('QkvZgFad'.repeat(5), '=');
+const STORAGE_KEY = runtimeJoin('Qkv8gFad'.repeat(10), 'QkvZgF==');
+const SIG = runtimeJoin('Zk9vYmFy'.repeat(4), '%3D');
+const SSWS = runtimeJoin('00a', 'Zk9vYmFy'.repeat(5));
+
+interface MaskRow {
+  name: string;
+  text: string;
+  gone: string | null;
+  exact?: string;
+  via?: 'detect';
+}
+
+const MASK_ROWS: MaskRow[] = [
+  { name: 'AZURE_CLIENT_SECRET with an Entra secret', text: `AZURE_CLIENT_SECRET=${ENTRA}`, gone: ENTRA },
+  { name: 'client_secret with an Entra secret', text: `client_secret=${ENTRA}`, gone: ENTRA },
+  { name: 'a bare Entra secret', text: `the prod secret is ${ENTRA} so rotate it`, gone: ENTRA },
+  {
+    name: 'a bare Entra secret flags a stored memory',
+    text: `the prod secret is ${ENTRA} so rotate it`,
+    gone: ENTRA,
+    via: 'detect',
+  },
+  {
+    name: 'an Azure storage AccountKey',
+    text: `DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=${KEY}=;EndpointSuffix=core.windows.net`,
+    gone: KEY,
+  },
+  { name: 'AZURE_STORAGE_KEY in an export', text: `export AZURE_STORAGE_KEY=${STORAGE_KEY}`, gone: STORAGE_KEY },
+  { name: 'AZURE_STORAGE_ACCOUNT_KEY', text: `AZURE_STORAGE_ACCOUNT_KEY=${STORAGE_KEY}`, gone: STORAGE_KEY },
+  { name: 'a JSON accountKey', text: `{"accountKey": "${STORAGE_KEY}"}`, gone: STORAGE_KEY },
+  {
+    name: 'AZURE_STORAGE_KEY flags a stored memory',
+    text: `export AZURE_STORAGE_KEY=${STORAGE_KEY}`,
+    gone: STORAGE_KEY,
+    via: 'detect',
+  },
+  {
+    name: 'a Service Bus SharedAccessKey',
+    text: `Endpoint=sb://ns/;SharedAccessKeyName=Root;SharedAccessKey=${KEY}`,
+    gone: KEY,
+  },
+  {
+    name: 'a SAS sig in a URL query',
+    text: `https://acct.blob.core.windows.net/c/b?sv=2022-11-02&sig=${SIG}`,
+    gone: SIG,
+  },
+  { name: 'an Okta SSWS header', text: `Authorization: SSWS ${SSWS}`, gone: SSWS },
+  {
+    name: 'an SSWS token in compact JSON keeps the fields after it',
+    text: `{"Authorization":"SSWS ${SSWS}","Accept":"application/json","x":"keep me"}`,
+    gone: SSWS,
+    exact: '{"Authorization":"[REDACTED]","Accept":"application/json","x":"keep me"}',
+  },
+  {
+    name: 'a code lesson with token = estimateTokens(text) is not flagged',
+    text: 'Lesson: set token = estimateTokens(text) before the budget check',
+    gone: null,
+    via: 'detect',
+  },
+  {
+    name: 'a storage_key constant is not flagged',
+    text: "const STORAGE_KEY = 'app_state_v1'",
+    gone: null,
+    via: 'detect',
+  },
+];
+
+const KEEP_TEXTS: readonly string[] = [
+  'token = estimateTokens(text)',
+  'set token: claude-3.5-sonnet in the config',
+  'private_key: ~/.ssh/id_ed25519',
+  'token=auth.example.com/v1',
+  'SharedAccessKeyName=Root',
+  'the sig= parameter',
+  'append ?sv=2022-11-02&sig=<signature> to the URL',
+  'Okta uses Authorization: SSWS {api_token} headers',
+  "export const storageKey = 'dashboard-layout-v3'",
+  "const THEME_STORAGE_KEY = 'theme-preference-v2'",
+  'Lesson: set storage_key = "uploads/2024/avatars" before the upload',
+  "persist(store, { storageKey: 'hippo-settings-v2' })",
+  "blob = bucket.blob(storage_key='images/user_123/profile')",
+  `accountKey: '${runtimeJoin('acct_', '1234567890')}'`,
+];
+
+const ROWS: MaskRow[] = [...MASK_ROWS, ...KEEP_TEXTS.map((text) => ({ name: `keeps: ${text}`, text, gone: null }))];
+
+describe('strict redaction covers Entra, Azure and Okta secrets, and keeps code', () => {
+  it.each(ROWS)('$name', ({ text, gone, exact, via }) => {
+    if (via === 'detect') {
+      expect(detectSecret({ content: text, tags: [] }).flagged).toBe(gone !== null);
+    } else if (gone === null) {
+      expect(redactSecretsStrict(text)).toBe(text);
+    } else if (exact !== undefined) {
+      expect(redactSecretsStrict(text)).toBe(exact);
+    } else {
+      const out = redactSecretsStrict(text);
+      expect(out).not.toContain(gone);
+      expect(out).toContain('[REDACTED]');
+    }
   });
 });
