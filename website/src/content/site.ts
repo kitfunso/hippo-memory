@@ -8,7 +8,10 @@ export { REPO };
 
 // The sync check keeps these two README-shared lines on the site; they postdate the Sep 28 wording.
 export const enterprise = {
-  availability: 'The commercial edition is planned; its private repository is a scaffold, not a released enterprise product.',
+  availability: 'The team edition runs on your own servers and is open for a free 90-day pilot.',
+  pilotUrl: 'https://buy.hippo-memory.com/pilot',
+  pilotTermsUrl: 'https://buy.hippo-memory.com/pilot/terms',
+  turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',
 } as const;
 
 export const site = {

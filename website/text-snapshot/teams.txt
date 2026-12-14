@@ -1,18 +1,20 @@
-hippo for teams: what exists today and what is planned
+hippo for teams: a free N-day pilot on your own servers
 Skip to content hippo Product
 Benchmarks
 Enterprise
 Docs
 GitHub
 Install
-Hippo for teams is planned. Here is what exists today.
-The commercial edition is planned; its private repository is a scaffold, not a released enterprise product.
+Try hippo with your team for N days, free.
+The team edition runs on your own servers and is open for a free N-day pilot.
 N What you can run today
 The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. Slack and GitHub connectors bring in what your team has already written down.
-N What is planned
-SSO, SCIM, SIEM export, a hosted service and an SLA are planned, with Jira and Notion connectors next. None of it is released.
-N How we would measure it with you
-The fair test is a holdout, where a random share of sessions runs without memory and you compare cost per merged PR and repeat errors between the two groups. We have no team result to show. If your team wants to try, open an issue and tell us what you'd need.
-Measure whether your coding agents repeat fewer mistakes on your own repositories. Tell us which agents you use and what you want to measure. We'll send a written evaluation plan. Your memories stay on your infrastructure.
-Email Keith Open an issue (opens in new tab) Security policy (opens in new tab)
+N What the team edition adds
+Developers sign in with company SSO. Admins see who uses hippo and what it stores. A results page compares sessions with hippo against sessions without it. Everything runs on one server of your own.
+N Try it on your own repositories for N days
+Sign up with your work email. We send a licence key and the signed release. You run one server, and each developer runs one command. A fifth of sessions run without hippo, so your results page compares cost and repeat mistakes between the two groups. Your memories and your results stay on your servers.
+Work email Company Developers in the pilot (N to N; a tested result needs N) I accept the pilot terms (opens in new tab).
+Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.
+We keep your email and company name to send your key and two short emails. We delete them N days after the pilot ends.
+Start a free N-day pilot Security policy (opens in new tab)
 hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
