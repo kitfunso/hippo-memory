@@ -25,6 +25,17 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
+/** Secret names end in the keyword (dbPassword), so the match opens there, no prefix scan; pwd and
+ * pass need a _ (OLDPWD, bypass are not secrets). `extra` adds characters to the value class. */
+function secretAssignment(extra: string, flags: string): RegExp {
+  return new RegExp(
+    String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))` +
+      String.raw`(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
+      String.raw`(?=[A-Za-z0-9_\-+/${extra}]*\d)[A-Za-z0-9_\-+/=${extra}]{12,}`,
+    flags,
+  );
+}
+
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
@@ -43,6 +54,11 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'cloudflare-token', re: /\bcf(?:k|ut|at)_[\w-]{40,}/ },
   { name: 'cloudflare-wrangler-token', re: /\bcfoat_[\w-]{20,}/ },
   { name: 'google-oauth-token', re: /\bya29\.[\w-]{20,}/ },
+  // Entra client secrets run xxx8Q~ then 31-34 more characters; the `\dQ~` marker keeps prose out.
+  {
+    name: 'entra-client-secret',
+    re: /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/,
+  },
   {
     name: 'slack-webhook',
     re: /\bhooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9+/]{43,56}/,
@@ -54,18 +70,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
   // Value needs 12+ token-safe chars and a digit, or `token = estimateTokens(...)` and
-  // user:password@ templates would hide code lessons from ambient context. Secret names end in the
-  // keyword (dbPassword), so the match opens there, no prefix scan; pwd and pass need a _ (OLDPWD,
-  // bypass are not secrets).
-  {
-    name: 'secret-assignment',
-    re: new RegExp(
-      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))` +
-        String.raw`(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
-        String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
-      'i',
-    ),
-  },
+  // user:password@ templates would hide code lessons from ambient context.
+  { name: 'secret-assignment', re: secretAssignment('', 'i') },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
 ];
 
@@ -79,6 +85,14 @@ const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
   /\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:[^\s/@?#]+(?=@)/g,
+  // Entra client secrets carry `~` and `.`, which the storage tier's value class leaves out.
+  secretAssignment('~.', 'gi'),
+  // 6+ characters, quoted or env style (PGPASSWORD=x): `password = x` in code stays.
+  /(?:passw(?:or)?d|(?<=_)pwd)(?:["']?\s*[:=]\s*(?:"[^"\n]{6,}"|'[^'\n]{6,}')|=[^\s"']{6,})/gi,
+  // SharedAccessKeyName= has no `=` right after Key, so it stays.
+  /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/gi,
+  /(?<=[?&])sig=[A-Za-z0-9%+/=_-]{16,}/gi,
+  /\bSSWS\s+\S{20,}/gi,
 ];
 
 /** Scan a memory's tags, content and lead-in for secret material; pure and deterministic, no

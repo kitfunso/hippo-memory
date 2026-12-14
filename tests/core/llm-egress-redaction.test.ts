@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { runtimeJoin } from '../_helpers/secret-shapes.js';
+import { detectSecret, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { generateDagSummary } from '../../src/domain/consolidate/dag-summary.js';
 import { extractFacts } from '../../src/domain/learn/extract.js';
@@ -110,5 +112,70 @@ describe('secret redaction before memory text leaves the box', () => {
     vi.stubGlobal('fetch', capture({ data: [{ embedding: [1, 0] }] }));
     await resolveEmbeddingProvider(loadConfig(root).embeddings).embed([TEXT], 'passage');
     expectScrubbed(1);
+  });
+});
+
+const ENTRA_TAIL = 'dEfGhIjKlMnOpQrStUvWxYz0123456789';
+const ENTRA = runtimeJoin('Abc8Q~', ENTRA_TAIL, 'ab');
+// A digit-free key slips past the digit guard on the access-key assignment pattern.
+const KEY = runtimeJoin('QkvZgFad'.repeat(5), '=');
+const SIG = runtimeJoin('Zk9vYmFy'.repeat(4), '%3D');
+const SSWS = runtimeJoin('00a', 'Zk9vYmFy'.repeat(5));
+
+interface MaskRow {
+  name: string;
+  text: string;
+  gone: string | null;
+  via?: 'detect';
+}
+
+const MASK_ROWS: MaskRow[] = [
+  { name: 'AZURE_CLIENT_SECRET with an Entra secret', text: `AZURE_CLIENT_SECRET=${ENTRA}`, gone: ENTRA },
+  { name: 'client_secret with an Entra secret', text: `client_secret=${ENTRA}`, gone: ENTRA },
+  {
+    name: 'a bare Entra secret flags a stored memory',
+    text: `the prod secret is ${runtimeJoin('Abc8Q~', ENTRA_TAIL, 'a')} so rotate it`,
+    gone: ENTRA,
+    via: 'detect',
+  },
+  { name: 'DATABASE_PASSWORD under 12 characters', text: 'DATABASE_PASSWORD=hunter2', gone: 'hunter2' },
+  { name: 'PGPASSWORD under 12 characters', text: 'PGPASSWORD=s3cretpass psql', gone: 's3cretpass' },
+  { name: 'a JSON password key', text: '{"password": "Summer2024!"}', gone: 'Summer2024!' },
+  {
+    name: 'an Azure storage AccountKey',
+    text: `DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=${KEY}=;EndpointSuffix=core.windows.net`,
+    gone: KEY,
+  },
+  {
+    name: 'a Service Bus SharedAccessKey',
+    text: `Endpoint=sb://ns/;SharedAccessKeyName=Root;SharedAccessKey=${KEY}`,
+    gone: KEY,
+  },
+  {
+    name: 'a SAS sig in a URL query',
+    text: `https://acct.blob.core.windows.net/c/b?sv=2022-11-02&sig=${SIG}`,
+    gone: SIG,
+  },
+  { name: 'an Okta SSWS header', text: `Authorization: SSWS ${SSWS}`, gone: SSWS },
+  {
+    name: 'a code lesson with token = estimateTokens(text) is not flagged',
+    text: 'Lesson: set token = estimateTokens(text) before the budget check',
+    gone: null,
+    via: 'detect',
+  },
+  { name: 'prose about a password stays', text: 'set the password in the vault', gone: null },
+];
+
+describe('strict redaction covers Entra, Azure, Okta and short passwords', () => {
+  it.each(MASK_ROWS)('$name', ({ text, gone, via }) => {
+    if (via === 'detect') {
+      expect(detectSecret({ content: text, tags: [] }).flagged).toBe(gone !== null);
+    } else if (gone === null) {
+      expect(redactSecretsStrict(text)).toBe(text);
+    } else {
+      const out = redactSecretsStrict(text);
+      expect(out).not.toContain(gone);
+      expect(out).toContain('[REDACTED]');
+    }
   });
 });

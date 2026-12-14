@@ -1,0 +1,3 @@
+### Fixed
+
+- **Secret masking now hides Entra client secrets, short passwords and Azure and Okta keys in text that leaves the machine.** Before, `AZURE_CLIENT_SECRET=Abc8Q~...`, `DATABASE_PASSWORD=hunter2`, `PGPASSWORD=s3cretpass`, `"password": "Summer2024!"`, an Azure `AccountKey=` or `SharedAccessKey=`, a SAS `sig=` in a URL query and an `Authorization: SSWS` Okta header all passed through the session handover and the write-time redaction. Now the strict redaction masks each of them. Stored-memory flagging gains only the distinctive Entra secret shape, so code lessons such as `token = estimateTokens(text)` stay unflagged.
