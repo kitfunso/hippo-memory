@@ -3,7 +3,7 @@ import fs, { copyFileSync, existsSync, readFileSync, renameSync, utimesSync, wri
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { StoreBusyError } from '../../src/base/util/store-blocked.js';
-import { connectWithFacts, FILE_TICK_MS } from '../../src/db/connect.js';
+import { connectWithFacts } from '../../src/db/connect.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { RequestStores } from '../../src/db/request-stores.js';
 import { StoreRuntime } from '../../src/db/store-runtime.js';
@@ -124,7 +124,7 @@ describe('a sealed read of a closed store', () => {
     const start = sealedCount(root, new StoreRuntime({ sealed: true }));
     const now = Date.now();
     utimesSync(file, now / 1000, now / 1000);
-    keepStamp(file, now + FILE_TICK_MS);
+    keepStamp(file, now + 16);
     const runtime = new StoreRuntime({ sealed: true });
     let runs = 0;
     try {

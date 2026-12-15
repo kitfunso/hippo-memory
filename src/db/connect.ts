@@ -238,7 +238,7 @@ function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
 
 /** The longest file-time tick a sealed open allows for: a 10 ms Linux tick (HZ 100) and the
  * 15.6 ms default Windows timer fit inside it. */
-export const FILE_TICK_MS = 16;
+const FILE_TICK_MS = 16;
 const SETTLE_TRIES = 4;
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
