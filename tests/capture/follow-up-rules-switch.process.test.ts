@@ -142,6 +142,12 @@ describe('capture.followUpRules', () => {
     expect(modelCalls).toBe(0);
   });
 
+  it('a store with no config never asks the model', async () => {
+    initGitRepo(cwd);
+    expect((await sessionEnd([])).status).toBe(0);
+    expect(modelCalls).toBe(0);
+  });
+
   it('no key never asks the model, and says why', async () => {
     writeConfig('model');
     const result = await sessionEnd([], null);
