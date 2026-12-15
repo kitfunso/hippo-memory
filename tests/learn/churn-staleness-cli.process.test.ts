@@ -81,6 +81,31 @@ describe('hippo invalidate --churn (CLI)', () => {
     expect(readEntry(globalRoot, mem.id)!.tags).toContain(CHURN_STALE_TAG);
   });
 
+  it('tags a distilled memory of a changed file and leaves a raw one with the same text untouched', async () => {
+    const hippoRoot = path.join(repoDir, '.hippo');
+    const memory = (kind: 'distilled' | 'raw') => {
+      const mem = createMemory('see k.ts for the setup', {
+        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+        tags: [],
+        kind,
+        ...(kind === 'raw' && { artifactRef: 'slack://T1/C1/1.0', owner: 'user:U1' }),
+      });
+      mem.created = ANCHOR;
+      mem.originProject = path.basename(repoDir).toLowerCase();
+      return mem;
+    };
+    const [distilled, raw] = [memory('distilled'), memory('raw')];
+    for (const mem of [distilled, raw]) writeEntry(hippoRoot, mem);
+    fs.writeFileSync(path.join(repoDir, 'k.ts'), 'v2');
+    commit(repoDir, AFTER_ANCHOR);
+
+    const live = await runCli(repoDir, ['invalidate', '--churn'], env);
+
+    expect(live.stdout).toContain('Tagged 1 memories');
+    expect(readEntry(hippoRoot, distilled.id)!.tags).toContain(CHURN_STALE_TAG);
+    expect(readEntry(hippoRoot, raw.id)!.tags).not.toContain(CHURN_STALE_TAG);
+  });
+
   it('exits non-zero when the git read fails', async () => {
     const mem = createMemory('see k.ts for the setup', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tags: [] });
     mem.created = ANCHOR;
