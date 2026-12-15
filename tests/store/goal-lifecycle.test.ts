@@ -31,14 +31,21 @@ describe('goal lifecycle', () => {
   const goalById = async (id: string) => (await goalsOf()).find((g) => g.id === id);
   const strengthOf = (id: string) => readEntry(root, id, ctx.tenantId)?.strength;
   // Completing the goal rescales the memories its recall log names, inside the goal's active life.
-  const recalledUnder = (goalId: string, strength: number): string => {
+  const recalledUnder = (goalId: string, strength: number, recalledAt = new Date().toISOString()): string => {
     const entry = { ...createMemory('recalled under the goal', { tenantId: ctx.tenantId }), strength };
     writeEntry(root, entry);
-    const recalledAt = new Date().toISOString();
     const row = { goalId, memoryId: entry.id, tenantId: ctx.tenantId, sessionId: ctx.sessionId, recalledAt, score: 1 };
     onHandle(root, (db) => writeGoalRecallLog(db, [row]));
     return entry.id;
   };
+
+  it('completeGoal rescales a recall stamped before the goal was made, as after the clock steps back', async () => {
+    const g = await pushGoal(root, { ...ctx, goalName: 'work' });
+    const stepped = new Date(Date.parse(g.createdAt) - 49).toISOString();
+    const id = recalledUnder(g.id, 0.5, stepped);
+    await completeGoal(root, g.id, { outcomeScore: 0.9 });
+    expect(strengthOf(id)).toBeCloseTo(0.55);
+  });
 
   it('completeGoal sets status, completed_at, outcome_score', async () => {
     const g = await pushGoal(root, { ...ctx, goalName: 'work' });
