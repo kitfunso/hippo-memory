@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.22.2 - 2026-12-15
+
+### Fixed
+
+- **3.22.2 is the first 3.22 release on npm with the secret-masking fix listed under 3.22.1.** The 3.22.1 tag did not reach npm, because its release run stopped at the audit check that the Internal entry below fixes.
+
+### Internal
+
+- **The security audit check passes again after 1 Dec 2026.** GitHub withdrew advisory GHSA-fc5q-39xc-vjpf (picomatch) on 19 Nov, so `npm audit` no longer reports it, but its allowlist entry stayed and its expiry date failed every CI run from 2 Dec. The entry is gone.
+
 ## 3.22.1 - 2026-12-14
 
 ### Fixed
