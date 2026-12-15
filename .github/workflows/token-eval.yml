@@ -1,10 +1,8 @@
 # The slow token-eval harness tests (EVAL_TESTS in vitest.config.ts), kept out of ci.yml's shards because they take a quarter of its Windows time.
-# npm-publish.yml calls this workflow on the tagged commit and publishes only when it passes.
+# npm-publish.yml calls this workflow on the tagged commit and publishes only when it passes; nightly.yml calls it too.
 name: Token eval
 
 on:
-  push:
-    branches: [master, next/2.0, next/3.0]
   workflow_dispatch:
   workflow_call:
 

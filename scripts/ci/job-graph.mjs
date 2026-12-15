@@ -19,10 +19,8 @@ const WRAPPED = /^\s*\$\{\{([\s\S]*)\}\}\s*$/;
 const TEMPLATE = /\$\{\{([\s\S]*?)\}\}/g;
 const MATRIX_REF = /^\s*matrix((?:\.[\w-]+)+)\s*$/;
 const BY_EVENT =
-  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*(?:&&\s*github\.base_ref\s*==\s*'((?:[^']|'')*)'\s*)?&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
-const BY_EVENT_FORM =
-  "${{ fromJSON(github.event_name == '<event>' [&& github.base_ref == '<branch>'] && '<json>' || '<json>') }}";
-const PR_BASE = 'master';
+  /^\s*fromJSON\(\s*github\.event_name\s*==\s*'((?:[^']|'')*)'\s*&&\s*'((?:[^']|'')*)'\s*\|\|\s*'((?:[^']|'')*)'\s*\)\s*$/;
+const BY_EVENT_FORM = "${{ fromJSON(github.event_name == '<event>' && '<json>' || '<json>') }}";
 const LITERALS = { true: true, false: false, null: null };
 const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/([^/]+)$/;
 const NEEDS_VALUE = /^needs\.([^.]+)\.(?:result|outputs\.[^.]+)$/;
@@ -226,9 +224,8 @@ function matrixSource(matrix, key, what) {
 
 function matrixList({ what, list, parts }, event) {
   if (!parts) return list;
-  const [on, base, first, second] = parts;
-  const baseHolds = base === undefined || base.toLowerCase() === (event === 'pull_request' ? PR_BASE : '');
-  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event && baseHolds ? first : second));
+  const [on, first, second] = parts;
+  const decoded = within(what, () => JSON.parse(first && on.toLowerCase() === event ? first : second));
   if (!Array.isArray(decoded)) throw new Error(`${what} is not a list, or ${BY_EVENT_FORM}`);
   return decoded;
 }
@@ -393,6 +390,13 @@ function triggersOf(doc) {
   return doc.on instanceof Object ? doc.on : { [doc.on]: null };
 }
 
+// The jobs one workflow runs in an event, whatever its triggers: the lander runs ci.yml as a pull_request.
+export function eventJobs(root, file, event) {
+  return workflowJobs(root, file, event)
+    .filter((e) => e.status !== 'skipped')
+    .map((e) => (e.status === 'conditional' ? `${e.name}?` : e.name));
+}
+
 export function jobGraph(root = '.') {
   const files = readdirSync(`${root}/${WORKFLOWS}`)
     .filter((f) => /\.ya?ml$/.test(f))
@@ -402,9 +406,7 @@ export function jobGraph(root = '.') {
   for (const [scenario, { event, fires }] of Object.entries(SCENARIOS)) {
     graph[scenario] = {};
     for (const file of files.filter((f) => fires(triggers[f]))) {
-      graph[scenario][file] = workflowJobs(root, file, event)
-        .filter((e) => e.status !== 'skipped')
-        .map((e) => (e.status === 'conditional' ? `${e.name}?` : e.name));
+      graph[scenario][file] = eventJobs(root, file, event);
     }
   }
   return graph;

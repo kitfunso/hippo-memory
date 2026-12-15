@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { LEGS } from '../../scripts/ci/ci-gate.mjs';
 
 const WORKFLOWS = '.github/workflows';
 
@@ -19,6 +20,7 @@ interface EvalStep {
 interface EvalJob {
   if?: unknown;
   needs?: string | string[];
+  uses?: string;
   steps?: EvalStep[];
 }
 interface Trigger {
@@ -108,7 +110,23 @@ function unpinned(jobs: Record<string, EvalJob>, allowed: Exception[]): string[]
 }
 
 describe('the micro-eval job and both token-eval workflows', () => {
-  it('starts on every change: no paths or paths-ignore filter under pull_request or push', () => {
+  it('runs on every PR and before every release: the lander runs micro-eval, and each release and night calls all three', () => {
+    expect(LEGS.pull_request).toContain('micro-eval');
+    const gates = [
+      ['npm-publish.yml', 'publish'],
+      ['release-rehearsal.yml', 'rehearse'],
+      ['nightly.yml', 'notify'],
+    ];
+    for (const [file, gate] of gates) {
+      const { jobs } = load(file);
+      const called = reachable(jobs, gate).map((job) => jobs[job]?.uses);
+      for (const { file: evalFile } of EVAL_WORKFLOWS) {
+        expect(called, `${file} ${gate}`).toContain(`./${WORKFLOWS}/${evalFile}`);
+      }
+    }
+  });
+
+  it('never skips a change by path: no paths or paths-ignore filter under pull_request or push', () => {
     for (const { file } of EVAL_WORKFLOWS) {
       const { on } = load(file);
       for (const event of ['pull_request', 'push'] as const) {
@@ -118,7 +136,7 @@ describe('the micro-eval job and both token-eval workflows', () => {
     }
   });
 
-  it('runs every job on every change: each if of a job, a step or a job it needs is on the allowed list', () => {
+  it('runs every job whenever it runs: each if of a job, a step or a job it needs is on the allowed list', () => {
     for (const { file, only, allowed } of EVAL_WORKFLOWS) {
       const { jobs } = load(file);
       if (only) expect(Object.keys(jobs), file).toContain(only);
