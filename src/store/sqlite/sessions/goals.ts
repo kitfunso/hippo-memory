@@ -103,7 +103,9 @@ const INSERT_GOAL_SQL = `
           COALESCE((SELECT MAX(seq) FROM goal_stack WHERE tenant_id = ? AND session_id = ?), 0) + 1)
 `;
 
-const GOAL_ORDER = 'created_at ASC, seq ASC NULLS LAST, id ASC';
+// Push order is seq, since created_at is wall-clock and steps back; a goal an older binary pushed
+// has no seq and sorts after the others.
+const GOAL_ORDER = 'seq ASC NULLS LAST, created_at ASC, id ASC';
 
 // SAFETY: every read cast to this row selects GOAL_COLUMNS; scripts/checks/check-row-casts.mjs proves it.
 export interface GoalRow {
@@ -358,13 +360,8 @@ function completeGoal(
   const score = opts.outcomeScore ?? null;
 
   withWriteScope(db, 'complete_goal', () => {
-    const goalRow = cachedStatement(
-      db,
-      `SELECT created_at FROM goal_stack WHERE id = ? AND tenant_id = ?`,
-    ).get(goalId, tenantId) as { created_at: string } | undefined;
-    if (!goalRow) return;
-
-    // A goal that is already completed moves no row, so a second call neither restamps nor rescales.
+    // A goal that is already completed, or not in this tenant, moves no row, so the call neither
+    // restamps nor rescales.
     const moved = moveStatus(db, 'goalComplete', {
       tenantId,
       ids: [goalId],
@@ -375,28 +372,23 @@ function completeGoal(
     if (moved === 1 && score !== null && !opts.noPropagate) {
       const multiplier = goalOutcomeMultiplier(score);
 
-      if (multiplier !== 1) {
-        const since = goalRow.created_at;
-        scaleGoalRecalls(db, { tenantId, goalId, multiplier, since, until: completedAt });
-      }
+      if (multiplier !== 1) scaleGoalRecalls(db, { tenantId, goalId, multiplier });
     }
   });
 }
 
-/** A completed goal, its outcome multiplier and the start and end of its active life. */
+/** A completed goal and its outcome multiplier. */
 interface ScaleGoalRecallsOptions {
   readonly tenantId: string;
   readonly goalId: string;
   readonly multiplier: number;
-  readonly since: string;
-  readonly until: string;
 }
 
-// Lifespan window: only recalls during this goal's active life; UNIQUE(memory_id, goal_id) gives
-// one adjustment per pair.
+// The goal's log rows are its active life: a row needs the goal and this runs once, at completion, so
+// no wall-clock compare can drop one. UNIQUE(memory_id, goal_id) gives one adjustment per pair.
 function scaleGoalRecalls(
   db: DatabaseSyncLike,
-  { tenantId, goalId, multiplier, since, until }: ScaleGoalRecallsOptions,
+  { tenantId, goalId, multiplier }: ScaleGoalRecallsOptions,
 ): void {
   cachedStatement(
     db,
@@ -406,11 +398,9 @@ function scaleGoalRecalls(
           WHERE tenant_id = ? AND id IN (
             SELECT memory_id FROM goal_recall_log
             WHERE goal_id = ?
-              AND recalled_at >= ?
-              AND recalled_at <= ?
           )
         `,
-  ).run(multiplier, tenantId, goalId, since, until);
+  ).run(multiplier, tenantId, goalId);
 }
 
 function suspendGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): void {
