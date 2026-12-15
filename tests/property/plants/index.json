@@ -895,7 +895,7 @@
     "patch": "tests/property/plants/DI-0005.patch",
     "files": [".github/workflows/token-eval-hooks-windows.yml"],
     "owner": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
-    "assertion": "starts on every change: no paths or paths-ignore filter under pull_request or push",
+    "assertion": "never skips a change by path: no paths or paths-ignore filter under pull_request or push",
     "failure": "token-eval-hooks-windows.yml push: expected [ 'paths-ignore' ] to deeply equal []",
     "build": "none"
   },

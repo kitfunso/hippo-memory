@@ -1,8 +1,9 @@
+# The hook cases of the harness on Windows. nightly.yml and npm-publish.yml call it; npm publishes only when it passes.
 name: Token eval hooks on Windows
 
 on:
-  push:
-    branches: [master]
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

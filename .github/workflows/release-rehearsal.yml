@@ -24,8 +24,13 @@ jobs:
     permissions:
       contents: read
 
+  token-eval-hooks-windows:
+    uses: ./.github/workflows/token-eval-hooks-windows.yml
+    permissions:
+      contents: read
+
   rehearse:
-    needs: [ci, token-eval]
+    needs: [ci, token-eval, token-eval-hooks-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
