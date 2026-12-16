@@ -2,6 +2,8 @@
 
 You are an AI agent asked to install hippo-memory for a developer or a team. Follow these steps in order, run every command yourself, and finish with the check in step 6. Stop and tell the user if a step fails; `hippo doctor` names the fix for each failure.
 
+For a team pilot, read https://hippo-memory.com/llms.txt, section "Team pilot".
+
 ## 1. Check the prerequisite
 
 ```bash

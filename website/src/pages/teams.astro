@@ -49,11 +49,11 @@ import { enterprise, site } from '../content/site';
         <div class="shead">
           <span class="num" aria-hidden="true">03</span>
           <div>
-            <h2 class="big" id="h-measure">Try it on your own repositories for 90 days</h2>
+            <h2 class="big" id="h-measure" tabindex="-1">Try it on your own repositories for 90 days</h2>
             <p class="lede">
               Sign up with your work email. We send a licence key and the signed release. You run one server, and each developer runs one command. A fifth of sessions run without hippo, so your results page compares cost and repeat mistakes between the two groups. Your memories and your results stay on your servers.
             </p>
-            <form class="pilot" method="post" action={enterprise.pilotUrl}>
+            <form id="pilot" class="pilot" method="post" action={enterprise.pilotUrl}>
               <label>Work email<input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
               <label>Company<input type="text" name="company" maxlength="256" autocomplete="organization" required /></label>
               <label>Developers in the pilot (1 to 50; a tested result needs 20)<input type="number" name="seats" min="1" max="50" value="20" required /></label>
@@ -71,10 +71,39 @@ import { enterprise, site } from '../content/site';
       </div>
     </section>
   </main>
-  <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <script>
+    import { parsePrefill } from '../lib/pilot-prefill.mjs';
+
+    const fillFromFragment = () => {
+      const form = document.getElementById('pilot') as HTMLFormElement | null;
+      const hash = location.hash;
+      const keys = new URLSearchParams(hash.replace(/^#/, ''));
+      if (!form || !['email', 'company', 'seats'].some((k) => keys.has(k))) return;
+      // Turnstile reads location.href, so no value may stay in the address.
+      history.replaceState(null, '', location.pathname + location.search + '#pilot');
+      for (const [name, value] of Object.entries(parsePrefill(hash))) {
+        if (value !== null) (form.elements.namedItem(name) as HTMLInputElement).value = value;
+      }
+      // The browser's own jump to #pilot clears focus while the page loads, so focus after it.
+      const heading = document.getElementById('h-measure');
+      if (document.readyState === 'complete') heading?.focus();
+      else addEventListener('load', () => heading?.focus());
+    };
+
+    try {
+      fillFromFragment();
+    } finally {
+      // Loaded here, after the address is clean, never from a static tag.
+      const turnstile = document.createElement('script');
+      turnstile.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+      turnstile.async = true;
+      document.head.append(turnstile);
+    }
+  </script>
 </Lagoon>
 
 <style>
+  :global(html) { scroll-padding-top: 96px; }
   .pilot { display: grid; gap: 14px; max-width: 520px; margin-top: 28px; }
   .pilot label { display: grid; gap: 6px; color: var(--soft); font-size: 15px; }
   .pilot input[type='email'], .pilot input[type='text'], .pilot input[type='number'] {

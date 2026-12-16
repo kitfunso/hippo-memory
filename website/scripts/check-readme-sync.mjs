@@ -72,6 +72,12 @@ for (const [name, text] of [['README.md', readme], ['llms.txt', llms]]) {
   if (/gbrain/i.test(text)) missing.push(`gbrain: ${name} names it; take it out`);
 }
 
+// One pilot route: the /teams form. The old issue link and "planned" wording must not come back.
+const OLD_ROUTE = /open an issue for a holdout pilot|Pilot%20request|planned commercial edition|none of it is released|\*\*Planned:\*\* a commercial edition/i;
+for (const [name, text] of [['README.md', readme], ['llms.txt', llms], ['index.astro', home], ['site.ts', site]]) {
+  if (OLD_ROUTE.test(text)) missing.push(`pilot route: ${name} names the old pilot route; use /teams`);
+}
+
 if (missing.length) {
   console.error('[readme-sync] DRIFT: website copy no longer matches README.md:');
   for (const m of missing) console.error('  - ' + m);
