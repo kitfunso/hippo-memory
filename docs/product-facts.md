@@ -23,6 +23,7 @@ Track implementation, availability and evidence separately. `building` means wor
 | Repeat mistakes | Claude Code repeated a corrected mistake 12 times per 100 first chances with built-in memory plus hippo, 26 with built-in memory alone and 84 with none, at a cost ratio of 1.006 [0.964, 1.049]. The registered measure is 14.9 points fewer [5.5, 24.3] over 148 units. Always add that the gain was the same with lesson capture removed, so the run cannot credit stored lessons, and that it covered Claude Code only. | `docs/evals/2026-11-08-z0-round3-result.md`; website home and /benchmarks |
 | Model calls to store a memory | Zero on the default path. Storing the LoCoMo chats took Mem0 5,882 model calls. `hippo sleep` with a model set (`HIPPO_LLM_BASE_URL`, which wins, else `ANTHROPIC_API_KEY`) is the exception and must be named with the claim. | `benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`; website home |
 | Enterprise value and low touch | Customer defines objectives and accepted outcomes; Z10/Z2b joins are provider-neutral and CW3 is an optional producer. Count developer and administrator setup, supervision, review and recovery. Unknown outcomes stay unknown; simulated actions do not measure active human time. | EI15/CD14/EV9; Z12; current execution index |
+| Team pilot route | 2026-12-16: the team edition is open for a free 90-day pilot; sign-up is the form on hippo-memory.com/teams. | website `/teams`; `website/public/llms.txt` |
 
 ## Dated publication observations
 
