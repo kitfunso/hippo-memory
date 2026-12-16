@@ -1,5 +1,6 @@
 // The optional Transformers.js package, and a bounded load of a model from it, shared by the local
 // embedder and the cross-encoder.
+import * as os from 'node:os';
 import { resolveTransformersPackage } from '../base/embeddings/local.js';
 import { MINUTE_MS } from '../base/util/time.js';
 import { errorCode, errorMessage } from '../base/util/log.js';
@@ -26,9 +27,10 @@ export async function importTransformers<M>(): Promise<{
   }
 }
 
-// ORT threads busy-wait between ops by default; with several hippo processes that burns idle cores.
+// ORT's default of one spinning thread per core burns idle cores; 4 threads keep batch-1 latency.
 export const ORT_SESSION_OPTIONS = {
-  extra: { session: { intra_op: { allow_spinning: '0' }, inter_op: { allow_spinning: '0' } } },
+  intraOpNumThreads: Math.min(4, os.availableParallelism()),
+  interOpNumThreads: 1,
 } as const;
 
 export interface ModelLoadPolicy {
