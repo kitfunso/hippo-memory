@@ -28,9 +28,9 @@ export async function importTransformers<M>(): Promise<{
 }
 
 // ORT spins a thread per core; 4 keep batch-1 speed; under 8 CPUs ORT's default can be under 4.
-export function ortSessionOptions(
-  logicalCpus = os.availableParallelism(),
-): { readonly intraOpNumThreads?: number } {
+export function ortSessionOptions(logicalCpus = os.availableParallelism()): {
+  readonly intraOpNumThreads?: number;
+} {
   return logicalCpus >= 8 ? { intraOpNumThreads: 4 } : {};
 }
 
