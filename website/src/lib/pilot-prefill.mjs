@@ -8,7 +8,8 @@ const SEATS = /^[1-9]\d?$/;
  * @returns {{ email: string | null, company: string | null, seats: string | null }}
  */
 export function parsePrefill(hash) {
-  const q = new URLSearchParams(hash.replace(/^#/, ''));
+  // HTML-to-text tools copy the separator as &amp;; a value's own & is always %26, so a raw &amp; is only ever a separator.
+  const q = new URLSearchParams(hash.replace(/^#/, '').replaceAll('&amp;', '&'));
   const email = q.get('email') ?? '';
   const company = (q.get('company') ?? '').trim();
   const seats = q.get('seats') ?? '';

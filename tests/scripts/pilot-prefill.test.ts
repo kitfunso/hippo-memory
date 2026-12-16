@@ -31,6 +31,11 @@ describe('/teams pilot prefill fragment', () => {
       { email: 'a@b.co', company: 'Acme', seats: '20' },
     ],
     ['a hash with nothing valid gives nothing', '#email=nope&company=%20&seats=abc', { ...none }],
+    [
+      '&amp; between keys, as HTML-to-text tools copy it, still splits the keys',
+      '#email=a%40b.co&amp;company=Acme%20Robotics&amp;seats=12',
+      { email: 'a@b.co', company: 'Acme Robotics', seats: '12' },
+    ],
   ])('%s', (_, hash, expected) => {
     expect(parsePrefill(hash)).toEqual(expected);
   });
