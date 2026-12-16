@@ -1,5 +1,6 @@
 ---
 import Lagoon from '../layouts/Lagoon.astro';
+import RepeatGrid from '../components/RepeatGrid.astro';
 import { enterprise, site } from '../content/site';
 ---
 
@@ -13,13 +14,37 @@ import { enterprise, site } from '../content/site';
       <div class="wrap">
         <h1>Try hippo with your team for 90 days, free.</h1>
         <p class="lede">{enterprise.availability}</p>
+        <div class="ctas">
+          <a class="btn btn-w" href="#pilot">Start a free 90-day pilot</a>
+          <a href={site.links.security} target="_blank" rel="noopener noreferrer" class="btn btn-g">Security policy<span class="sr-only"> (opens in new tab)</span></a>
+        </div>
       </div>
     </section>
 
-    <section class="sec alt" id="what-you-can-run-today" aria-labelledby="h-today">
+    <section class="sec alt" id="results" aria-labelledby="h-res">
       <div class="wrap">
         <div class="shead">
           <span class="num" aria-hidden="true">01</span>
+          <div>
+            <h2 class="big" id="h-res">Repeat mistakes per 100 chances</h2>
+            <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: 997 real coding tasks with built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run.</p>
+          </div>
+        </div>
+        <RepeatGrid bars={[
+          { label: 'No memory', seed: 11, spoken: 'no memory' },
+          { label: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
+          { label: 'Built-in plus hippo', seed: 47, spoken: 'built-in memory plus hippo' },
+        ]}>
+          <span class="lg"><i class="r"></i>repeated</span><span class="lg"><i class="c"></i>clean</span><span class="cost">Cost with hippo: <b>1.006</b> times, the same</span>
+        </RepeatGrid>
+        <p class="limit"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
+      </div>
+    </section>
+
+    <section class="sec" id="what-you-can-run-today" aria-labelledby="h-today">
+      <div class="wrap">
+        <div class="shead">
+          <span class="num" aria-hidden="true">02</span>
           <div>
             <h2 class="big" id="h-today">What you can run today</h2>
             <p class="lede">
@@ -30,12 +55,12 @@ import { enterprise, site } from '../content/site';
       </div>
     </section>
 
-    <section class="sec" id="what-is-planned" aria-labelledby="h-planned">
+    <section class="sec alt" id="what-the-team-edition-adds" aria-labelledby="h-adds">
       <div class="wrap">
         <div class="shead">
-          <span class="num" aria-hidden="true">02</span>
+          <span class="num" aria-hidden="true">03</span>
           <div>
-            <h2 class="big" id="h-planned">What the team edition adds</h2>
+            <h2 class="big" id="h-adds">What the team edition adds</h2>
             <p class="lede">
               Developers sign in with company SSO. Admins see who uses hippo and what it stores. A results page compares sessions with hippo against sessions without it. Everything runs on one server of your own.
             </p>
@@ -44,30 +69,60 @@ import { enterprise, site } from '../content/site';
       </div>
     </section>
 
+    <section class="sec" id="how-the-pilot-works" aria-labelledby="h-how">
+      <div class="wrap">
+        <div class="shead">
+          <span class="num" aria-hidden="true">04</span>
+          <div>
+            <h2 class="big" id="h-how">How the pilot works</h2>
+          </div>
+        </div>
+        <div class="readers">
+          <article class="reader"><div class="rb"><h3>1 · Sign up</h3><p>Work email, company and developer count. The key arrives by email.</p></div></article>
+          <article class="reader"><div class="rb"><h3>2 · Your agent installs it</h3><p>Paste the prompt from the email into Claude Code on a Linux VM. It checks the signed release, sets up sign-in and starts the server. Each laptop gets one package and one command.</p></div></article>
+          <article class="reader"><div class="rb"><h3>3 · Read your results</h3><p>A fifth of sessions run without hippo. Your results page compares cost per session, repeat errors per 100 sessions and cost per PR.</p></div></article>
+        </div>
+      </div>
+    </section>
+
     <section class="sec alt" id="measured-on-your-work-against-a-holdout" aria-labelledby="h-measure">
       <div class="wrap">
         <div class="shead">
-          <span class="num" aria-hidden="true">03</span>
+          <span class="num" aria-hidden="true">05</span>
           <div>
             <h2 class="big" id="h-measure" tabindex="-1">Try it on your own repositories for 90 days</h2>
-            <p class="lede">
-              Sign up with your work email. We send a licence key and the signed release. You run one server, and each developer runs one command. A fifth of sessions run without hippo, so your results page compares cost and repeat mistakes between the two groups. Your memories and your results stay on your servers.
-            </p>
+            <p class="lede">Your memories and your results stay on your servers.</p>
             <form id="pilot" class="pilot" method="post" action={enterprise.pilotUrl}>
               <label>Work email<input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
               <label>Company<input type="text" name="company" maxlength="256" autocomplete="organization" required /></label>
               <label>Developers in the pilot (1 to 50; a tested result needs 20)<input type="number" name="seats" min="1" max="50" value="20" required /></label>
               <label class="tick"><input type="checkbox" name="terms" required /> I accept the <a href={enterprise.pilotTermsUrl} target="_blank" rel="noopener noreferrer">pilot terms<span class="sr-only"> (opens in new tab)</span></a>.</label>
-              <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey}></div>
+              <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>
               <p class="fine">Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.</p>
               <p class="fine">We keep your email and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</p>
               <div class="ctas">
-                <button type="submit" class="btn btn-w">Start a free 90-day pilot</button>
-                <a href={site.links.security} target="_blank" rel="noopener noreferrer" class="btn btn-g">Security policy<span class="sr-only"> (opens in new tab)</span></a>
+                <button type="submit" class="btn btn-w">Send my pilot key</button>
               </div>
             </form>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section class="sec" id="questions" aria-labelledby="h-q">
+      <div class="wrap">
+        <div class="shead">
+          <span class="num" aria-hidden="true">06</span>
+          <div>
+            <h2 class="big" id="h-q">Questions</h2>
+          </div>
+        </div>
+        <dl class="faq">
+          <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</dd></div>
+          <div><dt>What do we need?</dt><dd>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</dd></div>
+          <div><dt>What happens after 90 days?</dt><dd>The pilot features run for 30 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</dd></div>
+          <div><dt>Can my agent fill in the form?</dt><dd>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</dd></div>
+        </dl>
       </div>
     </section>
   </main>
@@ -114,4 +169,6 @@ import { enterprise, site } from '../content/site';
   .pilot .tick a { color: var(--fg); }
   .pilot .fine { color: var(--mute); font-size: 14px; margin: 0; }
   .pilot .ctas { margin-top: 6px; }
+  .link-fmt span { white-space: nowrap; }
+  .ptop .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
 </style>

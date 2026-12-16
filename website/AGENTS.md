@@ -32,11 +32,12 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   `src/layouts/Base.astro`.
 - `VsTable`: hippo against one system, from the README table. `Faq`: a pick of README answers.
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
+- `RepeatGrid`: the three 100-square repeat-mistake grids of the home #results figure and /teams; it fills them from a fixed seed and reveals them on scroll, with the legend as its slot.
 - `HowItWorks`: the three stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `Base` and the home page use both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles
-  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component.
+  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RepeatGrid`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
 
