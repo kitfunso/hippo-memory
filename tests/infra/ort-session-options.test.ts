@@ -1,11 +1,10 @@
 // Both ONNX loads hand Transformers.js session options that cap the ORT thread count.
-import * as os from 'node:os';
 import { describe, it, expect } from 'vitest';
 import { createLocalEmbedder } from '../../src/infra/local-embedder.js';
 import { transformersCrossEncoder } from '../../src/infra/cross-encoder.js';
 import { ortSessionOptions } from '../../src/infra/transformers.js';
 
-const THREAD_CAP = ortSessionOptions(os.availableParallelism());
+const THREAD_CAP = ortSessionOptions();
 
 interface LoadOptions {
   readonly quantized: boolean;

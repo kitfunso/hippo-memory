@@ -11,7 +11,7 @@ import {
   createModelLoads,
   importTransformers,
   MODEL_LOAD_POLICY,
-  ORT_SESSION_OPTIONS,
+  ortSessionOptions,
 } from './transformers.js';
 
 /** Opens once a model's load starts downloading weights; only then does a recall stop waiting at
@@ -35,7 +35,7 @@ interface EmbeddingPipeline {
 type PipelineFactory = (
   task: 'feature-extraction',
   model: string,
-  options: { quantized: boolean; session_options: typeof ORT_SESSION_OPTIONS },
+  options: { quantized: boolean; session_options: ReturnType<typeof ortSessionOptions> },
 ) => Promise<EmbeddingPipeline>;
 
 /** The settings written on the package's `env` object. */
@@ -179,7 +179,7 @@ async function createPipeline(
   try {
     return await pipelineFn('feature-extraction', model, {
       quantized,
-      session_options: ORT_SESSION_OPTIONS,
+      session_options: ortSessionOptions(),
     });
   } finally {
     gates.delete(model);

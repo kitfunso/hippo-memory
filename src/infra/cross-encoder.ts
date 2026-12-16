@@ -5,7 +5,7 @@ import {
   createModelLoads,
   importTransformers,
   MODEL_LOAD_POLICY,
-  ORT_SESSION_OPTIONS,
+  ortSessionOptions,
 } from './transformers.js';
 
 const MODEL_NAME = 'Xenova/ms-marco-MiniLM-L-6-v2';
@@ -23,7 +23,7 @@ type SeqClsModel = (inputs: Tokenized) => Promise<{ logits: { data: ArrayLike<nu
 interface FromPretrained<T> {
   from_pretrained: (
     model: string,
-    options?: { session_options: typeof ORT_SESSION_OPTIONS },
+    options?: { session_options: ReturnType<typeof ortSessionOptions> },
   ) => Promise<T>;
 }
 
@@ -62,7 +62,7 @@ async function buildPipeline(importModule: ImportModule): Promise<CrossEncoderFn
   const [tokenizer, model] = await Promise.all([
     mod.AutoTokenizer.from_pretrained(MODEL_NAME),
     mod.AutoModelForSequenceClassification.from_pretrained(MODEL_NAME, {
-      session_options: ORT_SESSION_OPTIONS,
+      session_options: ortSessionOptions(),
     }),
   ]);
   return async (query: string, candidate: string) => {
