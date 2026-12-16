@@ -1,0 +1,42 @@
+# ONNX Runtime sessions use 4 threads from 8 logical CPUs
+
+Date: 2026-12-16
+Status: accepted
+Links: PR #1524; `src/infra/transformers.ts` (`ortSessionOptions`); `changelog.d/perf-onnx-no-spin.md`
+
+## Context
+
+Each ONNX Runtime (ORT) session in the local embedder and the cross-encoder started one busy-waiting thread per core. On a box with 24 logical CPUs one hippo process ran 57 threads, and a few processes kept idle cores at 100%.
+
+## Constraints and evidence
+
+- Measured in WSL, 12 cores and 24 logical CPUs, transformers 4.3.2 and ORT 1.30.0 unless noted.
+- Spinning off: micro-eval user CPU fell from 294 and 254 s to 46 and 42 s, but 200 sequential embeds took 3709 ms median against 1048 ms (+254%), and scores +228%. A batch-1 MiniLM runs many small ops, and each op waited for sleeping threads to wake.
+- Thread caps, 200 embeds on a quiet box: 1 thread 1654 ms, 2 threads 1641 ms, 4 threads 635 ms, base 630 ms.
+- Final head against base e5f2d1b30: micro-eval user CPU 387 and 443 s to 101 and 104 s; median head/base time 0.55 for embeds and 0.51 for scores; 17 threads against 57; identical vectors, scores and fixtures.
+- ORT sizes its default pool from the whole machine, not the affinity mask: under `taskset -c 0-3` base and head both ran 57 threads.
+- `interOpNumThreads` does nothing in ORT's default sequential mode.
+
+## Decision
+
+From 8 logical CPUs, each session gets `intraOpNumThreads: 4`. Below 8, hippo passes no thread option and ORT keeps its default. Spinning stays at the ORT default.
+
+## Alternatives considered
+
+- Spinning off for intra-op and inter-op: about 3.5x slower for one process.
+- Inter-op spinning off only: no CPU cut (1181 s against 980 and 1097 s in the probe).
+- 1 or 2 threads: a bigger CPU cut, but about 2.6x slower on a quiet box.
+- `Math.min(4, logical CPUs)` on every machine: on a small hyperthreaded machine (4 vCPUs, 2 cores) it can give more threads than ORT's default.
+- An environment knob: no caller asked for one.
+
+## Consequences
+
+- Machines with 8 or more logical CPUs use about a quarter of the CPU in the micro-eval, at the same or better latency.
+- A cpuset-limited container on a big host keeps the old thread count: no saving and no regression.
+- Users of @xenova/transformers 2.x see no change: that package passes no session options.
+
+## Reconsider when
+
+- ORT changes how it sizes its default pool, or starts to read the affinity mask.
+- Batched calls (many texts in one call) become the main load, where more threads can pay off.
+- hippo moves off ORT or to a GPU execution provider.
