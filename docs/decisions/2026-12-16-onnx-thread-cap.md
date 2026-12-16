@@ -10,7 +10,7 @@ Each ONNX Runtime (ORT) session in the local embedder and the cross-encoder star
 
 ## Constraints and evidence
 
-- Measured in WSL, 12 cores and 24 logical CPUs, transformers 4.3.2 and ORT 1.30.0 unless noted.
+- Measured in WSL, 12 cores and 24 logical CPUs. The CI micro-eval used transformers 4.2.0 and ORT 1.24.3 (the CI pin). The other runs used transformers 4.3.2 and ORT 1.30.0 (the `hippo init` pin).
 - Spinning off: micro-eval user CPU fell from 294 and 254 s to 46 and 42 s, but 200 sequential embeds took 3709 ms median against 1048 ms (+254%), and scores +228%. A batch-1 MiniLM runs many small ops, and each op waited for sleeping threads to wake.
 - Thread caps, 200 embeds on a quiet box: 1 thread 1654 ms, 2 threads 1641 ms, 4 threads 635 ms, base 630 ms.
 - Final head against base e5f2d1b30: micro-eval user CPU 387 and 443 s to 101 and 104 s; median head/base time 0.55 for embeds and 0.51 for scores; 17 threads against 57; identical vectors, scores and fixtures.
@@ -24,9 +24,9 @@ From 8 logical CPUs, each session gets `intraOpNumThreads: 4`. Below 8, hippo pa
 ## Alternatives considered
 
 - Spinning off for intra-op and inter-op: about 3.5x slower for one process.
-- Inter-op spinning off only: no CPU cut (1181 s against 980 and 1097 s in the probe).
+- Inter-op spinning off only: no CPU cut (1181 s against 980 and 1097 s in the probe, on transformers 4.3.2).
 - 1 or 2 threads: a bigger CPU cut, but about 2.6x slower on a quiet box.
-- `Math.min(4, logical CPUs)` on every machine: on a small hyperthreaded machine (4 vCPUs, 2 cores) it can give more threads than ORT's default.
+- `Math.min(4, logical CPUs)` on every machine: on a small hyperthreaded machine (for example 4 logical CPUs on 2 cores) it can give more threads than ORT's default.
 - An environment knob: no caller asked for one.
 
 ## Consequences
