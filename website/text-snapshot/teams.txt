@@ -36,7 +36,7 @@ N Questions
 Where do our memories live?
 Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your key and two short emails. We delete them N days after the pilot ends.
 What do we need?
-Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
+Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
 What happens after N days?
 The pilot features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
 Can my agent fill in the form?

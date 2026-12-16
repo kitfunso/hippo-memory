@@ -157,6 +157,7 @@ function main() {
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);
     if (slug === 'teams' && PRICE.test(visibleText(html))) fail(`${slug}: the page shows a price. Fix: take it out; no price goes on the site until the enterprise items ship (owner rule, 13 Dec 2026).`);
     if (slug === 'home' || slug === 'teams') GRID_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the repeat grid lost ${m}. Fix: restore the rate, seed or aria-label in RepeatGrid or its caller.`));
+    if (slug === 'teams' && /<script\b[^>]*challenges\.cloudflare\.com\/turnstile/i.test(html)) fail(`${slug}: Turnstile loads from a static tag. Fix: load it from the pilot script after the fragment is cleared, never from a tag.`);
     if (TEST_SITEKEY.test(html) && process.env.ALLOW_TEST_SITEKEY !== '1') fail(`${slug}: the pilot form uses the Turnstile test key. Fix: set enterprise.turnstileSiteKey to the real site key.`);
   }
   const hexes = designHexes();

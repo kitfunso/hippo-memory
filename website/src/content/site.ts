@@ -86,9 +86,9 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 export const repeatMistakes = {
   unit: 'in 100',
   bars: [
-    { name: 'No memory', rate: 84, lead: false },
-    { name: "Claude Code's built-in memory", rate: 26, lead: false },
-    { name: 'Built-in memory plus hippo', rate: 12, lead: true },
+    { name: 'No memory', rate: 84, lead: false, grid: 'No memory', seed: 11, spoken: 'no memory' },
+    { name: "Claude Code's built-in memory", rate: 26, lead: false, grid: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
+    { name: 'Built-in memory plus hippo', rate: 12, lead: true, grid: 'Built-in plus hippo', seed: 47, spoken: 'built-in memory plus hippo' },
   ],
 } as const;
 

@@ -4,22 +4,20 @@
 import { repeatMistakes } from '../content/site';
 
 interface Props {
-  // One entry per bar, in the order of repeatMistakes.bars; spoken is the name the aria-label reads.
-  bars: readonly { label: string; seed: number; spoken: string }[];
   class?: string;
 }
-const { bars, class: className } = Astro.props;
-const rates = repeatMistakes.bars;
-const aria = `Repeat mistakes per 100 chances: ${bars.map((b, i) => `${b.spoken} ${rates[i].rate}`).join(', ')}`;
+const { class: className } = Astro.props;
+const bars = repeatMistakes.bars;
+const aria = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${b.rate}`).join(', ')}`;
 ---
 
 <figure class:list={['wfig', className]} aria-label={aria}>
   <div class="grids">
-    {bars.map((b, i) => (
-      <div class:list={['g', rates[i].lead && 'hp']}><div class="g-h"><span>{b.label}</span><b>{rates[i].rate}</b></div><div class="cells" data-n={rates[i].rate} data-seed={b.seed}></div></div>
+    {bars.map((b) => (
+      <div class:list={['g', b.lead && 'hp']}><div class="g-h"><span>{b.grid}</span><b>{b.rate}</b></div><div class="cells" data-n={b.rate} data-seed={b.seed}></div></div>
     ))}
   </div>
-  <figcaption class="wf-foot"><slot /></figcaption>
+  <figcaption class="wf-foot"><span class="lg"><i class="r"></i>repeated</span><span class="lg"><i class="c"></i>clean</span><span class="cost">Cost with hippo: <b>1.006</b> times, the same</span></figcaption>
 </figure>
 
 <script>
@@ -36,12 +34,11 @@ const aria = `Repeat mistakes per 100 chances: ${bars.map((b, i) => `${b.spoken}
     el.innerHTML = Array.from({ length: 100 }, (_, i) => `<i${on.has(i) ? ' class="rep"' : ''} style="transition-delay:${(reduce ? 0 : (i * 6 + (on.has(i) ? 600 + rank.get(i)! * 14 : 0)))}ms"></i>`).join('');
   });
 
-  // Fill first, then observe, so a deep link to #results still animates. A figure with .rv is revealed here too, for a page with no reveal script of its own.
+  // Fill first, then observe, so a deep link to #results still animates.
   const io = new IntersectionObserver((es) => es.forEach((en) => {
     if (!en.isIntersecting) return;
     io.unobserve(en.target);
     en.target.classList.add('in');
   }), { threshold: 0.2 });
   cells.forEach((el) => io.observe(el));
-  document.querySelectorAll('.wfig.rv').forEach((el) => io.observe(el));
 </script>

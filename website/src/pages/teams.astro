@@ -30,13 +30,7 @@ import { enterprise, site } from '../content/site';
             <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: 997 real coding tasks with built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run.</p>
           </div>
         </div>
-        <RepeatGrid bars={[
-          { label: 'No memory', seed: 11, spoken: 'no memory' },
-          { label: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
-          { label: 'Built-in plus hippo', seed: 47, spoken: 'built-in memory plus hippo' },
-        ]}>
-          <span class="lg"><i class="r"></i>repeated</span><span class="lg"><i class="c"></i>clean</span><span class="cost">Cost with hippo: <b>1.006</b> times, the same</span>
-        </RepeatGrid>
+        <RepeatGrid />
         <p class="limit"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
       </div>
     </section>
@@ -119,7 +113,7 @@ import { enterprise, site } from '../content/site';
         </div>
         <dl class="faq">
           <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</dd></div>
-          <div><dt>What do we need?</dt><dd>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</dd></div>
+          <div><dt>What do we need?</dt><dd>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</dd></div>
           <div><dt>What happens after 90 days?</dt><dd>The pilot features run for 30 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</dd></div>
           <div><dt>Can my agent fill in the form?</dt><dd>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</dd></div>
         </dl>
@@ -132,29 +126,47 @@ import { enterprise, site } from '../content/site';
     const fillFromFragment = () => {
       const form = document.querySelector<HTMLFormElement>('form#pilot');
       const hash = location.hash;
-      const keys = new URLSearchParams(hash.replace(/^#/, ''));
-      if (!form || !['email', 'company', 'seats'].some((k) => keys.has(k))) return;
-      // Turnstile reads location.href, so no value may stay in the address.
-      history.replaceState(null, '', location.pathname + location.search + '#pilot');
+      if (!form || !hash.includes('=')) return;
+      // Turnstile reads location.href, so no value may stay in the address, whatever its key.
+      history.replaceState(null, '', location.pathname + location.search);
+      // #pilot comes back at load: while it is in the address during parsing, the browser jumps to the form and drops the heading's focus.
+      const addPilot = () => history.replaceState(null, '', location.pathname + location.search + '#pilot');
+      if (document.readyState === 'complete') addPilot();
+      else addEventListener('load', addPilot, { once: true });
       for (const [name, value] of Object.entries(parsePrefill(hash))) {
         const field = form.elements.namedItem(name);
         if (value !== null && field instanceof HTMLInputElement) field.value = value;
       }
-      // The browser's own jump to #pilot clears focus while the page loads, so focus after it.
       const heading = document.getElementById('h-measure');
-      if (document.readyState === 'complete') heading?.focus();
-      else addEventListener('load', () => heading?.focus());
+      const focusHeading = () => {
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: 'start' });
+      };
+      focusHeading();
+      // The browser's own jump to #pilot can clear focus while the page loads; retry once if nobody has clicked in.
+      if (document.readyState !== 'complete') {
+        addEventListener('load', () => { if (document.activeElement === document.body) focusHeading(); }, { once: true });
+      }
     };
 
-    try {
-      fillFromFragment();
-    } finally {
-      // Loaded here, after the address is clean, never from a static tag.
-      const turnstile = document.createElement('script');
-      turnstile.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
-      turnstile.async = true;
-      document.head.append(turnstile);
-    }
+    let turnstileLoaded = false;
+    const start = () => {
+      try {
+        fillFromFragment();
+      } finally {
+        // Loaded here, after the address is clean, never from a static tag; skipped if a value is still in the address.
+        if (!turnstileLoaded && !location.hash.includes('=')) {
+          turnstileLoaded = true;
+          const turnstile = document.createElement('script');
+          turnstile.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+          turnstile.async = true;
+          document.head.append(turnstile);
+        }
+      }
+    };
+
+    start();
+    addEventListener('hashchange', start);
   </script>
 </Lagoon>
 

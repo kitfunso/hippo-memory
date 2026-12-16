@@ -189,13 +189,7 @@ const description = 'hippo writes what you teach a coding agent into a store in 
         <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: 997 real coding tasks with built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run.</p>
       </div>
     </div>
-    <RepeatGrid class="rv" bars={[
-      { label: 'No memory', seed: 11, spoken: 'no memory' },
-      { label: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
-      { label: 'Built-in plus hippo', seed: 47, spoken: 'built-in memory plus hippo' },
-    ]}>
-      <span class="lg"><i class="r"></i>repeated</span><span class="lg"><i class="c"></i>clean</span><span class="cost">Cost with hippo: <b>1.006</b> times, the same</span>
-    </RepeatGrid>
+    <RepeatGrid class="rv" />
     <p class="limit rv"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
 
     <div class="pub">
