@@ -25,7 +25,7 @@ describe('ONNX session options', () => {
     });
     expect(await embedder.embed('x', 'Xenova/test-model')).toEqual([1]);
     expect(loadOptions).toHaveLength(1);
-    expect(loadOptions[0]).toEqual({ quantized: expect.any(Boolean), session_options: NO_SPIN });
+    expect(loadOptions[0]).toEqual({ quantized: true, session_options: NO_SPIN });
   });
 
   it('the cross-encoder passes spinning off to the model load, not the tokenizer load', async () => {
