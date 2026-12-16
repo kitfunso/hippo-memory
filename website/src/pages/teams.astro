@@ -130,14 +130,15 @@ import { enterprise, site } from '../content/site';
     import { parsePrefill } from '../lib/pilot-prefill.mjs';
 
     const fillFromFragment = () => {
-      const form = document.getElementById('pilot') as HTMLFormElement | null;
+      const form = document.querySelector<HTMLFormElement>('form#pilot');
       const hash = location.hash;
       const keys = new URLSearchParams(hash.replace(/^#/, ''));
       if (!form || !['email', 'company', 'seats'].some((k) => keys.has(k))) return;
       // Turnstile reads location.href, so no value may stay in the address.
       history.replaceState(null, '', location.pathname + location.search + '#pilot');
       for (const [name, value] of Object.entries(parsePrefill(hash))) {
-        if (value !== null) (form.elements.namedItem(name) as HTMLInputElement).value = value;
+        const field = form.elements.namedItem(name);
+        if (value !== null && field instanceof HTMLInputElement) field.value = value;
       }
       // The browser's own jump to #pilot clears focus while the page loads, so focus after it.
       const heading = document.getElementById('h-measure');

@@ -16,9 +16,17 @@ describe('/teams pilot prefill fragment', () => {
     ['seats 51 is refused', '#seats=51', { ...none }],
     ['seats 20 is kept', '#seats=20', { ...none, seats: '20' }],
     ['the first of two duplicate keys wins', '#email=a%40b.co&email=c%40d.co', { ...none, email: 'a@b.co' }],
-    ['markup in the company stays a plain value', '#company=%3Cscript%3Ealert(1)%3C%2Fscript%3E', { ...none, company: '<script>alert(1)</script>' }],
+    [
+      'markup in the company stays a plain value',
+      '#company=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      { ...none, company: '<script>alert(1)</script>' },
+    ],
     ['an empty hash gives nothing', '', { ...none }],
-    ['a leading # is dropped', '#email=a%40b.co&company=Acme&seats=20', { email: 'a@b.co', company: 'Acme', seats: '20' }],
+    [
+      'a leading # is dropped',
+      '#email=a%40b.co&company=Acme&seats=20',
+      { email: 'a@b.co', company: 'Acme', seats: '20' },
+    ],
     ['a hash with nothing valid gives nothing', '#email=nope&company=%20&seats=abc', { ...none }],
   ])('%s', (_, hash, expected) => {
     expect(parsePrefill(hash)).toEqual(expected);
