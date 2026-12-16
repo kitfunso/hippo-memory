@@ -7,6 +7,7 @@ import Section from '../../components/Section.astro';
 import Cmd from '../../components/Cmd.astro';
 import { site } from '../../content/site';
 import Faq from '../../components/Faq.astro';
+import RepeatMistakes from '../../components/RepeatMistakes.astro';
 import { faqPageLd } from '../../content/readme';
 
 const title = 'hippo vs mcp-memory-service: memory for coding agents, MIT';
@@ -20,7 +21,7 @@ const qa = [
   },
   {
     q: 'How do hippo and mcp-memory-service share memory between agents?',
-    a: 'mcp-memory-service says memory is shared across all agents and runs, and scopes retrieval with an X-Agent-ID header. Hippo keeps one store in your repo (.hippo/) that Claude Code, Codex and Cursor all read, with markdown mirrors you can commit to git.',
+    a: 'mcp-memory-service says memory is shared across all agents and runs. Send an X-Agent-ID header when you store a memory, and it tags the memory so a search can filter by agent. Hippo keeps one store in your repo (.hippo/) that Claude Code, Codex and Cursor all read, with markdown mirrors you can commit to git.',
   },
 ];
 ---
@@ -41,6 +42,10 @@ const qa = [
       </p>
       <p>
         Hippo is built for the repeat-mistake problem in coding sessions. It strengthens a memory each time it is recalled, weakens the memories behind a bad answer with <code>hippo outcome --bad</code>, retires outdated facts with <code>hippo supersede</code>, and keeps readable markdown mirrors in <code>.hippo/</code> beside the SQLite store.
+      </p>
+      <RepeatMistakes />
+      <p>
+        On real Claude Code sessions across 29 repositories, adding hippo cut repeat mistakes from 26 in 100 (built-in memory alone) and 84 in 100 (no memory) down to 12 in 100, at the same token cost (<a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">Z0 round 3 result<span class="sr-only"> (opens in new tab)</span></a>).
       </p>
     </Section>
 

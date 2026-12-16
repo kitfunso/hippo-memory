@@ -215,7 +215,7 @@ Hippo is for coding agents on machines you control. [Mem0](https://hippo-memory.
 
 \* The Mem0, Zep and Letta columns were last checked against each vendor's own pages on 2026-09-28; Basic Memory and Cognee were checked on 2026-11-22.
 
-Side-by-side pages on the website: [hippo vs mem0](https://hippo-memory.com/vs/mem0/) · [hippo vs Basic Memory](https://hippo-memory.com/vs/basic-memory/) · [hippo vs claude-mem](https://hippo-memory.com/vs/claude-mem/) · [hippo vs Cognee](https://hippo-memory.com/vs/cognee/) · [hippo vs Supermemory](https://hippo-memory.com/vs/supermemory/) · [hippo vs Zep](https://hippo-memory.com/vs/zep/) · [hippo vs Letta](https://hippo-memory.com/vs/letta/) · [CLAUDE.md vs MEMORY.md](https://hippo-memory.com/vs/claude-memory/).
+Side-by-side pages on the website: [hippo vs mem0](https://hippo-memory.com/vs/mem0/) · [hippo vs Basic Memory](https://hippo-memory.com/vs/basic-memory/) · [hippo vs claude-mem](https://hippo-memory.com/vs/claude-mem/) · [hippo vs Cognee](https://hippo-memory.com/vs/cognee/) · [hippo vs Supermemory](https://hippo-memory.com/vs/supermemory/) · [hippo vs Zep](https://hippo-memory.com/vs/zep/) · [hippo vs Letta](https://hippo-memory.com/vs/letta/) · [hippo vs mcp-memory-service](https://hippo-memory.com/vs/mcp-memory-service/) · [CLAUDE.md vs MEMORY.md](https://hippo-memory.com/vs/claude-memory/).
 
 ---
 
