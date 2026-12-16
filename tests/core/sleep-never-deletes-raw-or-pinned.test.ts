@@ -9,7 +9,7 @@ import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { consolidate } from '../../src/index.js';
 import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
-import { sleepWholeStore, supersede } from '../../src/api/index.js';
+import { projectNameRepair, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { runSleep } from '../../src/api/sleep/sleep-run.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
@@ -563,6 +563,54 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         expect({ missing, autoDeleted, controlsLeft }).toEqual({ missing: [], autoDeleted: [], controlsLeft: 0 });
       },
     );
+  });
+});
+
+describe('a pinned memory survives sleep merge and project repair', () => {
+  it('a pinned look-alike is not merged or demoted while its unpinned look-alikes still merge', async () => {
+    const root = newRoot();
+    const text = 'the staging database restores nightly from the eu bucket';
+    const pinned = createMemory(text, { layer: Layer.Episodic, pinned: true });
+    const alikes = [`${text} at two`, `${text} after the vacuum job`].map((t) =>
+      createMemory(t, { layer: Layer.Episodic }),
+    );
+    for (const e of [pinned, ...alikes]) writeEntry(root, e);
+
+    await consolidate(root, { now: new Date(Date.now() + DAY_MS) });
+
+    const parents = loadEveryTenantEntries(root).flatMap((e) => (e.source === 'consolidation' ? e.parents : []));
+    expect(parents.sort()).toEqual(alikes.map((e) => e.id).sort());
+    // Sleep's other passes may lengthen a pin's half-life; merging would cut it to 0.3 of itself.
+    expect(readEntry(root, pinned.id)).toMatchObject({ pinned: true });
+    expect(readEntry(root, pinned.id)?.halfLifeDays).toBeGreaterThanOrEqual(pinned.halfLifeDays);
+  });
+
+  it('project repair sets aside an unpinned merge across two projects and leaves the pinned one live', async () => {
+    const root = newRoot();
+    const parent = (text: string, origin: string) => ({
+      ...createMemory(text, { layer: Layer.Semantic }),
+      originProject: origin,
+    });
+    const [a, b] = [
+      parent('the deploy script needs node 22', 'repo-a'),
+      parent('the flaky sync test needs a fresh dir', 'repo-b'),
+    ];
+    const merge = (text: string, pinned: boolean) => ({
+      ...createMemory(text, { layer: Layer.Semantic, source: 'consolidation', pinned }),
+      originProject: '',
+      parents: [a.id, b.id],
+    });
+    const [plain, pinned] = [
+      merge('node 22 and a fresh dir fix both repos', false),
+      merge('node 22 and a fresh dir, kept by hand', true),
+    ];
+    for (const e of [a, b, plain, pinned]) writeEntry(root, e);
+
+    const repaired = await projectNameRepair(apiCtx(root), { dryRun: false });
+
+    expect(repaired.setAside).toEqual([plain.id]);
+    expect(repaired.untraced).toEqual([pinned.id]);
+    expect(readEntry(root, pinned.id)).toMatchObject({ pinned: true });
   });
 });
 

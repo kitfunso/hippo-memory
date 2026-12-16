@@ -1996,7 +1996,7 @@
     },
     {
       "id": "DI-0005",
-      "behaviour": "A PR that changes only a file a token-eval workflow loads, such as src/base/util/agent-homes.ts for the Windows hooks job, skips that job because the workflow's `paths-ignore` list names the file.",
+      "behaviour": "A push to master that changes only a file a token-eval workflow loads, such as src/base/util/agent-homes.ts for the Windows hooks job, skips that job because the workflow's `paths-ignore` list names the file.",
       "sources": [
         "9c92ffc5e",
         "#1376",

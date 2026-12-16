@@ -4,5 +4,6 @@ export interface RunJob {
   readonly conclusion: string | null;
 }
 
+export function eventJobs(root: string, file: string, event: string): string[];
 export function jobGraph(root?: string): JobGraph;
 export function missingJobs(expected: readonly string[], runJobs: readonly RunJob[]): string[];

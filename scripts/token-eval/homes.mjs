@@ -101,7 +101,8 @@ export function gitBash(env, passEnv) {
   if (!win) return 'sh';
   if (passEnv.includes('CLAUDE_CODE_GIT_BASH_PATH') && env.CLAUDE_CODE_GIT_BASH_PATH) return env.CLAUDE_CODE_GIT_BASH_PATH;
   const gitExe = which('git', env[pathKey(env)], { env });
-  const tried = gitExe ? [['..', 'bin'], ['..', '..', 'bin'], ['..', 'usr', 'bin']].map((p) => path.resolve(path.dirname(gitExe), ...p, 'bash.exe')) : [];
+  // Inside a git hook the first git.exe on PATH is the one in mingw64/libexec/git-core, three levels below Git's bin.
+  const tried = gitExe ? [['..', 'bin'], ['..', '..', 'bin'], ['..', '..', '..', 'bin'], ['..', 'usr', 'bin']].map((p) => path.resolve(path.dirname(gitExe), ...p, 'bash.exe')) : [];
   const found = tried.find((f) => fs.existsSync(f));
   if (!found) throw new Error(`Git Bash not found (tried ${tried.join(', ') || 'no git on PATH'}); pass --pass-env CLAUDE_CODE_GIT_BASH_PATH`);
   return found;

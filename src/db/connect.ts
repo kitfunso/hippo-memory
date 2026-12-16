@@ -236,6 +236,26 @@ function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
   );
 }
 
+/** The longest file-time tick a sealed open allows for: a 10 ms Linux tick (HZ 100) and the
+ * 15.6 ms default Windows timer fit inside it. */
+const FILE_TICK_MS = 16;
+const SETTLE_TRIES = 4;
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+// A same-size write inside the tick of the file's last write keeps every time, so a stamp taken in
+// that tick could not see it: wait the tick out, and stamp again when a write lands meanwhile.
+function settledStampOf(file: string): FileStamp | undefined {
+  for (let tries = 0; tries < SETTLE_TRIES; tries++) {
+    const stamp = stampOf(file);
+    if (stamp === undefined) return undefined;
+    const left = Number(stamp.mtimeNs / 1_000_000n) + FILE_TICK_MS - Date.now();
+    if (left <= 0) return stamp;
+    Atomics.wait(pause, 0, 0, Math.min(left, FILE_TICK_MS));
+    if (sameStamp(stamp, stampOf(file))) return stamp;
+  }
+  throw new StoreBusyError();
+}
+
 function heldStill(file: string, before: FileStamp): SnapshotCheck {
   return () => !fs.existsSync(`${file}-wal`) && sameStamp(before, stampOf(file));
 }
@@ -271,7 +291,8 @@ function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: numbe
 
 function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
   const file = getHippoDbPath(hippoRoot);
-  const before = stampOf(file);
+  // Only a closed store's open trusts the stamp, so only it waits.
+  const before = fs.existsSync(`${file}-wal`) ? stampOf(file) : settledStampOf(file);
   if (before === undefined) return emptyReadOnlyStore(busyWaitMs);
   const live = fs.existsSync(`${file}-wal`);
   const shm = fs.existsSync(`${file}-shm`);

@@ -24,18 +24,13 @@ export const JOBS = [
 
 const GATE = 'ci-ok';
 const baseId = (name) => name.replace(/ \([^()]*\)$/, '');
-const eventKey = (eventName) => (eventName === 'pull_request' ? 'pull_request' : 'other');
-
+// GitHub runs ci.yml only when called or by hand, so the gate judges `other`; the lander runs `pull_request`.
 export const LEGS = JSON.parse(readFileSync(new URL('./ci-legs.json', import.meta.url), 'utf8'));
-export const SKIPPABLE = Object.fromEntries(
-  Object.entries(LEGS).map(([key, names]) => [key, JOBS.filter((id) => !names.some((name) => baseId(name) === id))]),
-);
+export const SKIPPABLE = JOBS.filter((id) => !LEGS.other.some((name) => baseId(name) === id));
 
 const judged = (needs) => [...new Set([...JOBS, ...Object.keys(needs)])];
 
-const skipAllowed = (id, eventName) => SKIPPABLE[eventKey(eventName)].includes(id);
-
-export function gateProblems(needs, eventName) {
+export function gateProblems(needs) {
   if (Object.keys(needs).length === 0) {
     return ['NEEDS holds no job; set NEEDS: ${{ toJSON(needs) }} on the ci-gate step'];
   }
@@ -46,7 +41,7 @@ export function gateProblems(needs, eventName) {
     .filter((id) => Object.hasOwn(needs, id))
     .filter((id) => {
       const result = needs[id]?.result;
-      return result !== 'success' && !(result === 'skipped' && skipAllowed(id, eventName));
+      return result !== 'success' && !(result === 'skipped' && SKIPPABLE.includes(id));
     })
     .map((id) => `${id} ended ${needs[id]?.result ?? 'with no result'}; open that job's log`);
   return [...missing, ...ended];
@@ -54,13 +49,13 @@ export function gateProblems(needs, eventName) {
 
 const isGate = (name) => baseId(name) === GATE || baseId(name).endsWith(` / ${GATE}`);
 
-export function legProblems(runJobs, needs, eventName) {
+export function legProblems(runJobs, needs) {
   const gate = runJobs.find((job) => isGate(job.name));
   if (!gate) return [`no job named ${GATE} in the job list of this run`];
   const prefix = baseId(gate.name).slice(0, -GATE.length);
   const idOf = (job) => (job.name.startsWith(prefix) ? baseId(job.name.slice(prefix.length)) : null);
   const listed = new Set(runJobs.map((job) => job.name));
-  const expected = LEGS[eventKey(eventName)];
+  const expected = LEGS.other;
   const problems = expected
     .filter((name) => !listed.has(prefix + name))
     .map((name) => `${prefix}${name} is missing from the job list of this run`);
@@ -71,7 +66,7 @@ export function legProblems(runJobs, needs, eventName) {
     }
     for (const leg of legs) {
       if (leg.conclusion === 'success') continue;
-      if (leg.conclusion === 'skipped' && skipAllowed(id, eventName)) continue;
+      if (leg.conclusion === 'skipped' && SKIPPABLE.includes(id)) continue;
       problems.push(`${leg.name} ended ${leg.conclusion ?? 'with no conclusion'}; open that job's log`);
     }
   }
@@ -111,20 +106,10 @@ function readNeeds(text) {
     : { problem: 'NEEDS is not a JSON object of jobs' };
 }
 
-function nameProblems(gateEvent, baseRef) {
-  if (gateEvent !== 'pull_request' || baseRef === 'master') return [];
-  return [
-    `this job is named ${GATE} (pull_request), a name only a PR into master may carry, but the PR targets ${baseRef || 'no branch'}`,
-  ];
-}
-
 async function main(env) {
   const { needs, problem } = readNeeds(env.NEEDS);
   if (!needs) return [problem];
-  const problems = [
-    ...gateProblems(needs, env.GITHUB_EVENT_NAME),
-    ...nameProblems(env.GATE_EVENT, env.GITHUB_BASE_REF),
-  ];
+  const problems = gateProblems(needs);
   if (env.GITHUB_ACTIONS !== 'true') return problems;
   if (!env.GITHUB_RUN_ID || !env.GITHUB_TOKEN) {
     return [...problems, 'GITHUB_RUN_ID or GITHUB_TOKEN is unset; set GITHUB_TOKEN: ${{ github.token }} on the step'];
@@ -135,7 +120,7 @@ async function main(env) {
   } catch (error) {
     return [...problems, `the job list of this run could not be read: ${error.message}`];
   }
-  return [...problems, ...legProblems(runJobs, needs, env.GITHUB_EVENT_NAME)];
+  return [...problems, ...legProblems(runJobs, needs)];
 }
 
 if (isMainModule(import.meta.url)) {

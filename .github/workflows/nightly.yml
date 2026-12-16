@@ -29,6 +29,11 @@ jobs:
     permissions:
       contents: read
 
+  token-eval-hooks-windows:
+    uses: ./.github/workflows/token-eval-hooks-windows.yml
+    permissions:
+      contents: read
+
   plants:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(format('{0}', inputs.plants_timeout || 120)) }}
@@ -42,8 +47,8 @@ jobs:
       - run: npm run replay -- --json --proved
 
   notify:
-    needs: [ci, token-eval, plants]
-    if: always() && (needs.ci.result == 'failure' || needs.ci.result == 'cancelled' || needs.token-eval.result == 'failure' || needs.token-eval.result == 'cancelled' || needs.plants.result == 'failure' || needs.plants.result == 'cancelled')
+    needs: [ci, token-eval, token-eval-hooks-windows, plants]
+    if: always() && (needs.ci.result == 'failure' || needs.ci.result == 'cancelled' || needs.token-eval.result == 'failure' || needs.token-eval.result == 'cancelled' || needs.token-eval-hooks-windows.result == 'failure' || needs.token-eval-hooks-windows.result == 'cancelled' || needs.plants.result == 'failure' || needs.plants.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

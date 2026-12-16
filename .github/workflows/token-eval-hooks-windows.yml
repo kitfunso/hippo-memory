@@ -1,14 +1,16 @@
+# The hook cases of the harness on Windows. nightly.yml and npm-publish.yml call it; npm publishes only when it passes.
 name: Token eval hooks on Windows
 
 on:
-  pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: token-eval-hooks-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   harness:

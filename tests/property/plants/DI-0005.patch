@@ -1,13 +1,15 @@
 diff --git a/.github/workflows/token-eval-hooks-windows.yml b/.github/workflows/token-eval-hooks-windows.yml
-index da1581762..50f150819 100644
+index 4962dc3d5..de9be3add 100644
 --- a/.github/workflows/token-eval-hooks-windows.yml
 +++ b/.github/workflows/token-eval-hooks-windows.yml
-@@ -2,6 +2,8 @@ name: Token eval hooks on Windows
+@@ -2,6 +2,10 @@
+ name: Token eval hooks on Windows
  
  on:
-   pull_request:
++  push:
++    branches: [master]
 +    paths-ignore:
 +      - 'src/**'
+   workflow_dispatch:
+   workflow_call:
  
- permissions:
-   contents: read

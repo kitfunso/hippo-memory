@@ -71,6 +71,15 @@ npm writes `package.json` and the lockfile, then runs the `version` script:
 `--no-git-tag-version` because the tag is cut at publish, from the squash
 commit on master. Never edit the sites by hand.
 
+In the same release PR, refresh `tests/timings.json` from the newest green CI
+push run on master, and commit it with the bump. `check-timings.mjs` only
+warns about a stale file, so this step keeps the shard split balanced:
+
+    id=$(gh run list -w CI -b master -e push -s success -L 1 \
+      --json databaseId --jq '.[0].databaseId')
+    dir=$(mktemp -d) && gh run download "$id" -n test-timings -D "$dir" \
+      && cp "$dir/timings.json" tests/timings.json && rm -r "$dir"
+
 `scripts/checks/check-manifest-versions.mjs` also runs in `prepublishOnly`, so a
 drifted site still blocks the publish. Adding a new lockstep manifest?
 Append it to `LOCKSTEP_MANIFESTS` in the check and to `JSON_MANIFESTS` in

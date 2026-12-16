@@ -29,12 +29,12 @@ function agedCopy(file: string, label: string): string {
   return backup;
 }
 
-function keepStamp(file: string): void {
+function keepStamp(file: string, until = Infinity): void {
   const kept = fs.statSync(file, { bigint: true });
   const real = fs.statSync;
-  // SAFETY: the stand-in answers the one bigint stat of `file` with the stats it had, and passes every other call to the real statSync.
+  // SAFETY: the stand-in answers the one bigint stat of `file` with the stats it had until `until`, and passes every other call to the real statSync.
   const stand = ((at: fs.PathLike, opts?: fs.StatSyncOptions) =>
-    at === file && opts?.bigint === true ? kept : real(at, opts)) as typeof fs.statSync;
+    at === file && opts?.bigint === true && Date.now() < until ? kept : real(at, opts)) as typeof fs.statSync;
   vi.spyOn(fs, 'statSync').mockImplementation(stand);
   syncBuiltinESMExports();
 }
@@ -117,6 +117,29 @@ describe('a sealed read of a closed store', () => {
       expect(runs).toBe(2);
     },
   );
+
+  it('voids a read through a same-size write in the file-time tick of the write before it', async () => {
+    const root = makeRoot('sealed-same-tick');
+    const file = join(root, 'hippo.db');
+    const start = sealedCount(root, new StoreRuntime({ sealed: true }));
+    const now = Date.now();
+    utimesSync(file, now / 1000, now / 1000);
+    keepStamp(file, now + 16);
+    const runtime = new StoreRuntime({ sealed: true });
+    let runs = 0;
+    try {
+      const count = await runtime.steadyRead(() => {
+        runs += 1;
+        const n = sealedCount(root, runtime);
+        if (runs === 1) writeEntry(root, createMemory('written in the tick of the write before the read'));
+        return n;
+      });
+      expect({ count, runs }).toEqual({ count: start + 1, runs: 2 });
+    } finally {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    }
+  });
 
   it('reads a store a same-size backup was copied over as the backup, when the copy keeps every file attribute', async () => {
     const root = makeRoot('sealed-restore');

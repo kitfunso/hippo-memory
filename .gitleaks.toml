@@ -89,3 +89,11 @@ regexTarget = "secret"
 regexes = ['''^ghp_STREAMCANARY0123456789abcdefghijklmn$''', '''^ghs_MINTEDCANARY0123456789abcdefghijklmn$''']
 condition = "AND"
 targetRules = ["github-pat", "github-app-token"]
+
+[[allowlists]]
+description = "egress redaction test: a Claude model id as a keep-row value"
+paths = ['''^tests/(?:[\w-]+/)*llm-egress-redaction[\w.-]*\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^claude-[\w.-]+$''']
+condition = "AND"
+targetRules = ["generic-api-key"]

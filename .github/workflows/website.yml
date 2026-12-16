@@ -1,13 +1,10 @@
 # Builds the website and runs its guards. ci.yml only checks README drift and never
 # runs `astro build`, so an Astro upgrade once changed the rendered text with no check.
+# The lander has no website leg, so run this by hand for a change to website/ or README.md.
 name: Website
 
 on:
-  pull_request:
-    paths:
-      - 'website/**'
-      - 'README.md'
-      - '.github/workflows/website.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

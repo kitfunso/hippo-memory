@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { LEGS } from '../../scripts/ci/ci-gate.mjs';
-import { jobGraph } from '../../scripts/ci/job-graph.mjs';
+import { eventJobs, jobGraph } from '../../scripts/ci/job-graph.mjs';
 
 const baseOf = (name: string): string => name.replace(/\?$/, '').replace(/ \([^()]*\)$/, '');
 const certain = (names: readonly string[] = []): string[] =>
@@ -17,11 +17,21 @@ describe('scripts/ci/full-matrix.json', () => {
 });
 
 describe('scripts/ci/ci-legs.json', () => {
-  it('lists each leg of ci.yml that the job graph runs for certain in each event the ci-ok gate judges', () => {
+  it('lists the legs of ci.yml that run for certain in a pull_request, the event the lander runs it as', () => {
+    expect(LEGS.pull_request).toEqual(certain(eventJobs('.', 'ci.yml', 'pull_request')));
+  });
+
+  it('lists the legs of ci.yml that run for certain when GitHub runs it, called or by hand, for the ci-ok gate', () => {
+    expect(LEGS.other).toEqual(certain(jobGraph('.').workflow_call?.['ci.yml']));
+    expect(LEGS.other).toEqual(certain(eventJobs('.', 'ci.yml', 'workflow_dispatch')));
+  });
+});
+
+describe('the GitHub workflows', () => {
+  it('run no job on a pull request or a push to master, since the lander tests each PR', () => {
     const graph = jobGraph('.');
-    expect(LEGS.pull_request).toEqual(certain(graph.pull_request?.['ci.yml']));
-    expect(LEGS.other).toEqual(certain(graph.push_master?.['ci.yml']));
-    expect(LEGS.other).toEqual(certain(graph.workflow_call?.['ci.yml']));
+    expect(graph.pull_request).toEqual({});
+    expect(graph.push_master).toEqual({});
   });
 });
 

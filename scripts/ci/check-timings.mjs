@@ -79,7 +79,7 @@ if (ratio > MAX_OVER_MEAN) {
     `the slowest shard is predicted at ${ratio.toFixed(3)} times the mean, above ${MAX_OVER_MEAN}. ${REFRESH}`,
   );
 }
-if (failures.length > 0) {
-  for (const failure of failures) console.error(`check-timings: ${failure}`);
-  process.exit(1);
+// Balance costs speed, never a wrong result; each release PR refreshes the file.
+for (const failure of failures) {
+  console.log(`::warning::check-timings: ${failure.replaceAll('\n', '%0A')}`);
 }

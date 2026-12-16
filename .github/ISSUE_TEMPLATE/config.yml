@@ -1,4 +1,4 @@
-# Blank issues stay on: the website's pilot-request link opens a prefilled blank issue.
+# Blank issues stay on for anything that fits neither template.
 blank_issues_enabled: true
 contact_links:
   - name: Report a security problem

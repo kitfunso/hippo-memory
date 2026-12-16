@@ -1,5 +1,7 @@
-# Repository-first CI. Runs on every PR + push to master, and on every release
-# tag: npm-publish.yml calls this workflow and publishes only when all of it passes.
+# Repository-first CI. GitHub runs it nightly, on a release tag and by hand: npm-publish.yml
+# calls this workflow and publishes only when all of it passes. A PR never runs it here: the
+# lander, a home-PC queue, runs its pull_request legs (scripts/ci/ci-legs.json) on the PR merged
+# into master and posts the commit status `lander`, master's one required check.
 #
 # The "Provenance gate" step is the v0.40.0 / 2026-05-05 Company Brain
 # scorecard gate: every kind='raw' row must carry owner + artifact_ref. The
@@ -12,19 +14,17 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [master, 'next/**']
   workflow_call:
+  workflow_dispatch:
 
 # Read-only by default. Workflow does not need contents:write or id-token.
 permissions:
   contents: read
 
-# A new push to a PR cancels the run for the commit it replaced. On master a started run finishes and only the newest waiting run is kept.
+# A started run finishes and only the newest waiting run is kept.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   checks:
@@ -255,7 +255,7 @@ jobs:
           retention-days: 14
       - name: List the test files the shards share
         run: npx vitest list --filesOnly --json > .vitest/test-files.json
-      - name: Every test file timed, and the predicted split within 1.15 of the mean
+      - name: Warn on untimed test files or a predicted split over 1.15 of the mean
         run: node scripts/ci/check-timings.mjs 8
 
   # Commercial-only features live in a separate package; see CONTRIBUTING.md. Own job so
@@ -414,7 +414,7 @@ jobs:
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
 
-  # The Windows lane runs in two parts split by tests/timings.json; as one job it ended after every Linux job.
+  # The lander's Windows lane, in two parts split by tests/timings.json. GitHub runs the suite job instead.
   windows-pr:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
@@ -426,7 +426,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      # The full build, so the CLI start check runs on Windows behind ci-ok.
+      # The full build, so the CLI start check runs on Windows behind the lander.
       - run: npm run build
       - name: Windows owner tests
         run: node scripts/ci/windows-tests.mjs 1/2
@@ -522,29 +522,15 @@ jobs:
   ci-ok:
     if: always()
     needs: [checks, dist-checks, smoke-pack, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, windows-pr-2, ui, python, hermes-provider]
-    strategy:
-      matrix:
-        event: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' && '["pull_request"]' || '["other"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
     steps:
-      - name: Pick the gate commit, the base commit only on a PR into exactly master
-        id: gate
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then ref="$GITHUB_SHA"
-          elif [ "$BASE_REF" = master ] && [ -n "$BASE_SHA" ]; then ref="$BASE_SHA"
-          else ref=refs/heads/master; fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Check out the gate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.gate.outputs.ref }}
           persist-credentials: false
           # The gate reads only scripts/, so the rest of the tree is not fetched.
           sparse-checkout: scripts
@@ -555,4 +541,3 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           GITHUB_TOKEN: ${{ github.token }}
-          GATE_EVENT: ${{ matrix.event }}
