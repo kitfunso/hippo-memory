@@ -15,7 +15,6 @@ Each ONNX Runtime (ORT) session in the local embedder and the cross-encoder star
 - Thread caps, 200 embeds on a quiet box: 1 thread 1654 ms, 2 threads 1641 ms, 4 threads 635 ms, base 630 ms.
 - Final head against base e5f2d1b30: micro-eval user CPU 387 and 443 s to 101 and 104 s; median head/base time 0.55 for embeds and 0.51 for scores; 17 threads against 57; identical vectors, scores and fixtures.
 - ORT sizes its default pool from the whole machine, not the affinity mask: under `taskset -c 0-3` base and head both ran 57 threads.
-- `interOpNumThreads` does nothing in ORT's default sequential mode.
 
 ## Decision
 
@@ -25,13 +24,13 @@ From 8 logical CPUs, each session gets `intraOpNumThreads: 4`. Below 8, hippo pa
 
 - Spinning off for intra-op and inter-op: about 3.5x slower for one process.
 - Inter-op spinning off only: no CPU cut (1181 s against 980 and 1097 s in the probe, on transformers 4.3.2).
-- 1 or 2 threads: a bigger CPU cut, but about 2.6x slower on a quiet box.
+- 1 or 2 threads: a bigger CPU cut in the probe (transformers 4.3.2), but about 2.6x slower on a quiet box.
 - `Math.min(4, logical CPUs)` on every machine: on a small hyperthreaded machine (for example 4 logical CPUs on 2 cores) it can give more threads than ORT's default.
 - An environment knob: no caller asked for one.
 
 ## Consequences
 
-- Machines with 8 or more logical CPUs use about a quarter of the CPU in the micro-eval, at the same or better latency.
+- On the 24-CPU test box the micro-eval used about a quarter of the CPU, at the same or better latency. A machine with fewer CPUs starts fewer ORT threads by default, so it saves less.
 - A cpuset-limited container on a big host keeps the old thread count: no saving and no regression.
 - Users of @xenova/transformers 2.x see no change: that package passes no session options.
 
