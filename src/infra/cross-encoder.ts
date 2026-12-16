@@ -1,7 +1,12 @@
 // The MS-MARCO MiniLM cross-encoder from Transformers.js, behind the cross-encoder port the
 // reranker scores through.
 import type { CrossEncoderFn, CrossEncoderLoad } from '../base/ports/cross-encoder.js';
-import { createModelLoads, importTransformers, MODEL_LOAD_POLICY } from './transformers.js';
+import {
+  createModelLoads,
+  importTransformers,
+  MODEL_LOAD_POLICY,
+  ortSessionOptions,
+} from './transformers.js';
 
 const MODEL_NAME = 'Xenova/ms-marco-MiniLM-L-6-v2';
 
@@ -16,7 +21,10 @@ type TokenizerFn = (
 ) => Promise<Tokenized>;
 type SeqClsModel = (inputs: Tokenized) => Promise<{ logits: { data: ArrayLike<number> } }>;
 interface FromPretrained<T> {
-  from_pretrained: (model: string) => Promise<T>;
+  from_pretrained: (
+    model: string,
+    options?: { session_options: ReturnType<typeof ortSessionOptions> },
+  ) => Promise<T>;
 }
 
 interface TransformersExports {
@@ -53,7 +61,9 @@ async function buildPipeline(importModule: ImportModule): Promise<CrossEncoderFn
   const mod = await importModelClasses(importModule);
   const [tokenizer, model] = await Promise.all([
     mod.AutoTokenizer.from_pretrained(MODEL_NAME),
-    mod.AutoModelForSequenceClassification.from_pretrained(MODEL_NAME),
+    mod.AutoModelForSequenceClassification.from_pretrained(MODEL_NAME, {
+      session_options: ortSessionOptions(),
+    }),
   ]);
   return async (query: string, candidate: string) => {
     const inputs = await tokenizer(query, {

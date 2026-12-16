@@ -1,5 +1,6 @@
 // The optional Transformers.js package, and a bounded load of a model from it, shared by the local
 // embedder and the cross-encoder.
+import * as os from 'node:os';
 import { resolveTransformersPackage } from '../base/embeddings/local.js';
 import { MINUTE_MS } from '../base/util/time.js';
 import { errorCode, errorMessage } from '../base/util/log.js';
@@ -24,6 +25,13 @@ export async function importTransformers<M>(): Promise<{
       },
     );
   }
+}
+
+// ORT spins a thread per core; 4 keep batch-1 speed; under 8 CPUs ORT's default can be under 4.
+export function ortSessionOptions(logicalCpus = os.availableParallelism()): {
+  readonly intraOpNumThreads?: number;
+} {
+  return logicalCpus >= 8 ? { intraOpNumThreads: 4 } : {};
 }
 
 export interface ModelLoadPolicy {

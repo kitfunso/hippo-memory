@@ -7,7 +7,12 @@ import type { EmbeddingRole } from '../base/ports/embedder.js';
 import { envModelCache } from '../base/util/env.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { MINUTE_MS } from '../base/util/time.js';
-import { createModelLoads, importTransformers, MODEL_LOAD_POLICY } from './transformers.js';
+import {
+  createModelLoads,
+  importTransformers,
+  MODEL_LOAD_POLICY,
+  ortSessionOptions,
+} from './transformers.js';
 
 /** Opens once a model's load starts downloading weights; only then does a recall stop waiting at
  * its deadline. */
@@ -30,7 +35,7 @@ interface EmbeddingPipeline {
 type PipelineFactory = (
   task: 'feature-extraction',
   model: string,
-  options: { quantized: boolean },
+  options: { quantized: boolean; session_options: ReturnType<typeof ortSessionOptions> },
 ) => Promise<EmbeddingPipeline>;
 
 /** The settings written on the package's `env` object. */
@@ -172,7 +177,10 @@ async function createPipeline(
     !cache || fs.existsSync(path.join(cache, model, 'onnx', 'model_quantized.onnx'));
   if (fetchesWeights(mod.env, model)) gateOf(gates, model).open();
   try {
-    return await pipelineFn('feature-extraction', model, { quantized });
+    return await pipelineFn('feature-extraction', model, {
+      quantized,
+      session_options: ortSessionOptions(),
+    });
   } finally {
     gates.delete(model);
   }
