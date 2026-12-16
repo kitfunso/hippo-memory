@@ -10,7 +10,7 @@ Agents that read hippo-memory.com can find the free 90-day team pilot, but a per
 
 ## Decision
 
-An agent builds a link to `/teams/#email=<work email>&company=<company>&seats=<1 to 50>` and gives it to its person. The values travel in the fragment, so no server log or analytics beacon sees them. The page fills the three fields from the link with `.value` writes after the same checks the form applies, then clears the values from the address at once and puts `#pilot` back when the page has loaded. The person reads the page, ticks the terms and presses Send my pilot key. `llms.txt` documents the link and the steps after sign-up, and every page names this one route.
+An agent builds a link to `/teams/#email=<work email>&company=<company>&seats=<1 to 50>` and gives it to its person. The values travel in the fragment, so no server log or analytics beacon sees them. The page clears the values from the address at once, fills the three fields with `.value` writes after the same checks the form applies, and puts `#pilot` back when the page has loaded. The person reads the page, ticks the terms and presses Send my pilot key. `llms.txt` documents the link and the steps after sign-up, and every page names this one route.
 
 ## Alternatives considered
 
