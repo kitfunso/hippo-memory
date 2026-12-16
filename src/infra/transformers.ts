@@ -26,6 +26,11 @@ export async function importTransformers<M>(): Promise<{
   }
 }
 
+// ORT threads busy-wait between ops by default; with several hippo processes that burns idle cores.
+export const ORT_SESSION_OPTIONS = {
+  extra: { session: { intra_op: { allow_spinning: '0' }, inter_op: { allow_spinning: '0' } } },
+} as const;
+
 export interface ModelLoadPolicy {
   /**
    * How long one load may run before it counts as failed; nothing can cancel it, so it keeps
