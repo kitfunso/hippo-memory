@@ -3,11 +3,9 @@ import * as os from 'node:os';
 import { describe, it, expect } from 'vitest';
 import { createLocalEmbedder } from '../../src/infra/local-embedder.js';
 import { transformersCrossEncoder } from '../../src/infra/cross-encoder.js';
+import { ortSessionOptions } from '../../src/infra/transformers.js';
 
-const THREAD_CAP = {
-  intraOpNumThreads: Math.min(4, os.availableParallelism()),
-  interOpNumThreads: 1,
-};
+const THREAD_CAP = ortSessionOptions(os.availableParallelism());
 
 interface LoadOptions {
   readonly quantized: boolean;
@@ -15,6 +13,13 @@ interface LoadOptions {
 }
 
 describe('ONNX session options', () => {
+  it('caps ORT at 4 threads from 8 logical CPUs and keeps its default below that', () => {
+    expect(ortSessionOptions(24)).toEqual({ intraOpNumThreads: 4 });
+    expect(ortSessionOptions(8)).toEqual({ intraOpNumThreads: 4 });
+    expect(ortSessionOptions(7)).toEqual({});
+    expect(ortSessionOptions(4)).toEqual({});
+  });
+
   it('the local embedder passes the thread cap with quantized to the pipeline', async () => {
     const loadOptions: LoadOptions[] = [];
     const pipeline = async (_task: string, _model: string, options: LoadOptions) => {

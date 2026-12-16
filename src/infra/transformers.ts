@@ -28,10 +28,12 @@ export async function importTransformers<M>(): Promise<{
 }
 
 // ORT's default of one spinning thread per core burns idle cores; 4 threads keep batch-1 latency.
-export const ORT_SESSION_OPTIONS = {
-  intraOpNumThreads: Math.min(4, os.availableParallelism()),
-  interOpNumThreads: 1,
-} as const;
+// Under 8 logical CPUs a hyperthreaded box can have under 4 physical cores: keep ORT's default.
+export function ortSessionOptions(logicalCpus: number): { readonly intraOpNumThreads?: number } {
+  return logicalCpus >= 8 ? { intraOpNumThreads: 4 } : {};
+}
+
+export const ORT_SESSION_OPTIONS = ortSessionOptions(os.availableParallelism());
 
 export interface ModelLoadPolicy {
   /**
