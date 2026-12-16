@@ -13,7 +13,7 @@ Each ONNX Runtime (ORT) session in the local embedder and the cross-encoder star
 - Measured in WSL, 12 cores and 24 logical CPUs. The CI micro-eval used transformers 4.2.0 and ORT 1.24.3 (the CI pin). The other runs used transformers 4.3.2 and ORT 1.30.0 (the `hippo init` pin).
 - Spinning off: micro-eval user CPU fell from 294 and 254 s to 46 and 42 s, but 200 sequential embeds took 3709 ms median against 1048 ms (+254%), and scores +228%. A batch-1 MiniLM runs many small ops, and each op waited for sleeping threads to wake.
 - Thread caps, 200 embeds on a quiet box: 1 thread 1654 ms, 2 threads 1641 ms, 4 threads 635 ms, base 630 ms.
-- Final head against base e5f2d1b30: micro-eval user CPU 387 and 443 s to 101 and 104 s; median head/base time 0.55 for embeds and 0.51 for scores; 17 threads against 57; identical vectors, scores and fixtures.
+- The final code against base e5f2d1b30 (commits 2ba229ada to f0da86fb8, the same runtime options as the merged head): micro-eval user CPU 93 s against 387 s (24%); every head run faster than its base run (head/base time 0.29 to 0.82); 17 threads against 57; identical vectors, scores and fixtures.
 - ORT sizes its default pool from the whole machine, not the affinity mask: under `taskset -c 0-3` base and head both ran 57 threads.
 
 ## Decision
