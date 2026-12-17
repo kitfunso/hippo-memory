@@ -30,15 +30,16 @@ N Try it on your own repositories for N days
 Your memories and your results stay on your servers.
 Work email Company Developers in the pilot (N to N; a tested result needs N) I accept the pilot terms (opens in new tab).
 Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.
-We keep your email and company name to send your key and two short emails. We delete them N days after the pilot ends.
+Need longer? One click in our email adds N days.
+We keep your email and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
 Send my pilot key
 N Questions
 Where do our memories live?
-Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your key and two short emails. We delete them N days after the pilot ends.
+Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
 What do we need?
 Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
 What happens after N days?
-The pilot features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
+One click in our email adds N days. After the pilot ends, the team features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
 Can my agent fill in the form?
 Yes. Give it this link with each value percent-encoded: hippo-memory.com/teams/#email=…&company=…&seats=…. You tick the terms and send it.
 hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso

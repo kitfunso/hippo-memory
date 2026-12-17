@@ -8,7 +8,7 @@ export { REPO };
 
 // The sync check keeps these two README-shared lines on the site; they postdate the Sep 28 wording.
 export const enterprise = {
-  availability: 'The team edition runs on your own servers and is open for a free 90-day pilot.',
+  availability: 'The team edition runs on your own servers and is open for a free 7-day pilot.',
   pilotUrl: 'https://buy.hippo-memory.com/pilot',
   pilotTermsUrl: 'https://buy.hippo-memory.com/pilot/terms',
   turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',

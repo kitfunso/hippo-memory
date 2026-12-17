@@ -5,17 +5,17 @@ import { enterprise, site } from '../content/site';
 ---
 
 <Lagoon
-  title="hippo for teams: a free 90-day pilot on your own servers"
-  description="Run hippo for your team on your own servers for 90 days, free. Developers sign in with company SSO, and a results page compares sessions with hippo against sessions without it."
+  title="hippo for teams: a free 7-day pilot on your own servers"
+  description="Run hippo for your team on your own servers for 7 days, free. Developers sign in with company SSO, and a results page compares sessions with hippo against sessions without it."
   crumb="Teams"
 >
   <main id="main">
     <section class="ptop">
       <div class="wrap">
-        <h1>Try hippo with your team for 90 days, free.</h1>
+        <h1>Try hippo with your team for 7 days, free.</h1>
         <p class="lede">{enterprise.availability}</p>
         <div class="ctas">
-          <a class="btn btn-w" href="#pilot">Start a free 90-day pilot</a>
+          <a class="btn btn-w" href="#pilot">Start a free 7-day pilot</a>
           <a href={site.links.security} target="_blank" rel="noopener noreferrer" class="btn btn-g">Security policy<span class="sr-only"> (opens in new tab)</span></a>
         </div>
       </div>
@@ -84,7 +84,7 @@ import { enterprise, site } from '../content/site';
         <div class="shead">
           <span class="num" aria-hidden="true">05</span>
           <div>
-            <h2 class="big" id="h-measure" tabindex="-1">Try it on your own repositories for 90 days</h2>
+            <h2 class="big" id="h-measure" tabindex="-1">Try it on your own repositories for 7 days</h2>
             <p class="lede">Your memories and your results stay on your servers.</p>
             <form id="pilot" class="pilot" method="post" action={enterprise.pilotUrl}>
               <label>Work email<input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
@@ -93,7 +93,8 @@ import { enterprise, site } from '../content/site';
               <label class="tick"><input type="checkbox" name="terms" required /> I accept the <a href={enterprise.pilotTermsUrl} target="_blank" rel="noopener noreferrer">pilot terms<span class="sr-only"> (opens in new tab)</span></a>.</label>
               <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>
               <p class="fine">Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.</p>
-              <p class="fine">We keep your email and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</p>
+              <p class="fine">Need longer? One click in our email adds 14 days.</p>
+              <p class="fine">We keep your email and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p>
               <div class="ctas">
                 <button type="submit" class="btn btn-w">Send my pilot key</button>
               </div>
@@ -112,9 +113,9 @@ import { enterprise, site } from '../content/site';
           </div>
         </div>
         <dl class="faq">
-          <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</dd></div>
+          <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</dd></div>
           <div><dt>What do we need?</dt><dd>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</dd></div>
-          <div><dt>What happens after 90 days?</dt><dd>The pilot features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</dd></div>
+          <div><dt>What happens after 7 days?</dt><dd>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</dd></div>
           <div><dt>Can my agent fill in the form?</dt><dd>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</dd></div>
         </dl>
       </div>
