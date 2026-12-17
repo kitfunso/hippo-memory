@@ -27,7 +27,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - Have ready: Claude Code on a Linux VM with Docker; a DNS name for the server with its TLS certificate and key; for Entra ID, an admin who can register apps and grant admin consent; for Okta, an API token from a super admin; a short tenant name; the ID of the pilot developer group; outbound HTTPS to buy.hippo-memory.com, ghcr.io, and graph.microsoft.com or your Okta address.
 - After sign-up, an email from licences@hippo-memory.com brings the licence key and a prompt for Claude Code. On the VM, the agent checks the signed release, sets up sign-in, starts the server and builds the laptop package.
 - Each laptop needs Node.js 22.16 or later and gets that package, or the two release packages, and then runs: `hippo-enterprise connect https://<your server>`
-- The results page runs at any time. Reminder emails arrive on day 30 and day 85.
+- The results page runs at any time. A reminder email arrives about 2 days before the key ends.
 
 ## Docs
 

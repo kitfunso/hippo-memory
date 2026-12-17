@@ -94,7 +94,7 @@ import { enterprise, site } from '../content/site';
               <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>
               <p class="fine">Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.</p>
               <p class="fine">Need longer? One click in our email adds 14 days.</p>
-              <p class="fine">We keep your email and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</p>
+              <p class="fine">We keep your email and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p>
               <div class="ctas">
                 <button type="submit" class="btn btn-w">Send my pilot key</button>
               </div>
@@ -113,7 +113,7 @@ import { enterprise, site } from '../content/site';
           </div>
         </div>
         <dl class="faq">
-          <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your key and two short emails. We delete them 90 days after the pilot ends.</dd></div>
+          <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</dd></div>
           <div><dt>What do we need?</dt><dd>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</dd></div>
           <div><dt>What happens after 7 days?</dt><dd>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</dd></div>
           <div><dt>Can my agent fill in the form?</dt><dd>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</dd></div>
