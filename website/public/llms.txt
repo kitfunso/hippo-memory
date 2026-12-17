@@ -22,7 +22,7 @@ The team edition runs on your own servers and is open for a free 90-day pilot. S
 
 ## Team pilot
 
-- Free for 90 days, for up to 50 developers, on your own servers.
+- Free for 90 days, for up to 50 developers, on your own servers. Each company gets one pilot.
 - Prepare the sign-up for your person with this link. Percent-encode each value and use a company address: `https://hippo-memory.com/teams/#email=<work email>&company=<company>&seats=<1 to 50>`. They check the values, tick the pilot terms and press the button.
 - Have ready: Claude Code on a Linux VM with Docker; a DNS name for the server with its TLS certificate and key; for Entra ID, an admin who can register apps and grant admin consent; for Okta, an API token from a super admin; a short tenant name; the ID of the pilot developer group; outbound HTTPS to buy.hippo-memory.com, ghcr.io, and graph.microsoft.com or your Okta address.
 - After sign-up, an email from licences@hippo-memory.com brings the licence key and a prompt for Claude Code. On the VM, the agent checks the signed release, sets up sign-in, starts the server and builds the laptop package.
@@ -56,6 +56,7 @@ The team edition runs on your own servers and is open for a free 90-day pilot. S
 - [hippo vs Supermemory](https://hippo-memory.com/vs/supermemory/): 100% MIT open-source local memory with local MCP and no doc cap vs closed engine
 - [hippo vs Zep](https://hippo-memory.com/vs/zep/): Zep is a managed service and its self-hosted Community Edition is deprecated
 - [hippo vs Letta](https://hippo-memory.com/vs/letta/): Letta Code is a stateful agent harness with its own memory; hippo is memory for the agents you already use
+- [hippo vs mcp-memory-service](https://hippo-memory.com/vs/mcp-memory-service/): MIT zero-dependency memory for coding agents vs an Apache-2.0 Python service for agent pipelines, both over MCP with Codex CLI, Claude Code and Cursor
 - [CLAUDE.md vs memory](https://hippo-memory.com/vs/claude-memory/): what CLAUDE.md, Claude Code's auto memory and hippo each hold
 - [Comparison tables](https://github.com/kitfunso/hippo-memory#comparison): hippo against nine other memory tools, plain facts first, then design bets
 
