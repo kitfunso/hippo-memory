@@ -18,11 +18,11 @@ Install: `npm install -g hippo-memory`, then `hippo init` in one project. It cre
 
 Installing the package alone captures nothing, and what runs after init depends on the agent. Claude Code's configured PreCompact path saves a derivable working-state snapshot and compaction record; PostCompact extracts listed lessons. Codex's installed hooks deliver context and re-inject it after compaction, with one-time trust; session-end capture requires its opt-in wrapper. MCP access alone supplies tools, not automatic lifecycle capture. All-agent pre-loss preservation remains planned.
 
-The team edition runs on your own servers and is open for a free 90-day pilot. Sign up at https://hippo-memory.com/teams/. The MIT core already provides tenants, API keys, admin/member roles, per-key scope grants and an audit log. The team edition adds SSO, an admin view and the pilot report; SCIM and SIEM export come with the enterprise licence. Organisation/team/project policy and hosted SaaS remain planned.
+The team edition runs on your own servers and is open for a free 7-day pilot. Sign up at https://hippo-memory.com/teams/. The MIT core already provides tenants, API keys, admin/member roles, per-key scope grants and an audit log. The team edition adds SSO, an admin view and the pilot report; SCIM and SIEM export come with the enterprise licence. Organisation/team/project policy and hosted SaaS remain planned.
 
 ## Team pilot
 
-- Free for 90 days, for up to 50 developers, on your own servers. Each company gets one pilot.
+- Free for 7 days, for up to 50 developers, on your own servers. Each company gets one pilot. Need longer? One click in our email adds 14 days.
 - Prepare the sign-up for your person with this link. Percent-encode each value and use a company address: `https://hippo-memory.com/teams/#email=<work email>&company=<company>&seats=<1 to 50>`. They check the values, tick the pilot terms and press the button.
 - Have ready: Claude Code on a Linux VM with Docker; a DNS name for the server with its TLS certificate and key; for Entra ID, an admin who can register apps and grant admin consent; for Okta, an API token from a super admin; a short tenant name; the ID of the pilot developer group; outbound HTTPS to buy.hippo-memory.com, ghcr.io, and graph.microsoft.com or your Okta address.
 - After sign-up, an email from licences@hippo-memory.com brings the licence key and a prompt for Claude Code. On the VM, the agent checks the signed release, sets up sign-in, starts the server and builds the laptop package.
@@ -68,7 +68,7 @@ The team edition runs on your own servers and is open for a free 90-day pilot. S
 
 ## Optional
 
-- [Teams](https://hippo-memory.com/teams/): the team edition on your own servers, open for a free 90-day pilot
+- [Teams](https://hippo-memory.com/teams/): the team edition on your own servers, open for a free 7-day pilot
 - [npm package](https://www.npmjs.com/package/hippo-memory): versions and install
 - [Changelog](https://github.com/kitfunso/hippo-memory/blob/master/CHANGELOG.md): release history
 - [License](https://github.com/kitfunso/hippo-memory/blob/master/LICENSE): MIT
