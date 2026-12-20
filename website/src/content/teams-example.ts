@@ -68,8 +68,8 @@ export const heatOf = (recalls: number): Heat => (recalls === 0 ? 0 : recalls ==
 type WallRow = [author: number, project: number, id: string, created: string, recalls: number, sessions: number, last: string, pick: number];
 
 export function wallData(ex: Example, cells: WallCell[]) {
-  const authors = ex.people.map((p) => p.name);
-  const projects = ex.storedByProject.map((r) => r.project);
+  const authors: string[] = ex.people.map((p) => p.name);
+  const projects: string[] = ex.storedByProject.map((r) => r.project);
   return {
     authors,
     projects,
