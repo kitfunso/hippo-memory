@@ -18,7 +18,7 @@ import { listenOn } from './boot.js';
 import { answerRequest } from './failure-replies.js';
 import { startDashboardReader } from './dashboard-reader.js';
 import { answerDashboard, type DashboardServing } from './dashboard-routes.js';
-import { dashboardTickets } from './dashboard-session.js';
+import { dashboardTickets, type TailscaleTrust } from './dashboard-session.js';
 import {
   DEFAULT_SHUTDOWN_DRAIN_MS,
   DETACHED_SETTLE_MS,
@@ -50,6 +50,8 @@ export interface DashboardOptions {
   readonly handleSignals?: boolean;
   /** The HIPPO_BODY_TIMEOUT_MS value the CLI read; 30 s when unset. */
   readonly bodyDeadlineMs?: number;
+  /** Tailscale mode: requests for this tailnet name sign in by their login; off when unset. */
+  readonly tailscale?: TailscaleTrust;
 }
 
 /** A running dashboard, which hands out the one-time tickets its URL carries. */
@@ -83,15 +85,21 @@ function servingFor(
   // Proved once, so a store without the Board's groups refuses at start, never on a request.
   const dashboardStore = requireGroups(store, DASHBOARD_GROUPS);
   return {
-    access: { token: opts.token, port: opts.port, tickets: dashboardTickets() },
+    access: {
+      token: opts.token,
+      port: opts.port,
+      tickets: dashboardTickets(),
+      ...(opts.tailscale && { tailscale: opts.tailscale }),
+    },
     reader: startDashboardReader(
       { hippoRoot, tenantId, globalRoot },
       { now, cacheClock: opts.cacheClock ?? Date.now },
     ),
-    context: (limits) => ({
+    context: (limits, login) => ({
       hippoRoot,
       tenantId,
-      actor: adminActor(DASHBOARD_ACTOR),
+      // The login rides in the actor, so the audit row of a write from the phone names who made it.
+      actor: adminActor(login === undefined ? DASHBOARD_ACTOR : `${DASHBOARD_ACTOR}:${login}`),
       store: storeFor(dashboardStore, limits),
       config: configAt(hippoRoot),
       infra: infra(),

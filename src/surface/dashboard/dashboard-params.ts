@@ -156,6 +156,21 @@ export function parseMemoryId(raw: string): MemoryId {
 export interface ActionBody {
   pinned?: boolean;
   keep?: string;
+  /** A card comment's text. */
+  body?: string;
+}
+
+// Even at 3 UTF-8 bytes a character the longest comment fits the 4 KB dashboard body cap, so a
+// long one gets this 400, never a 413.
+const COMMENT_MAX = 1000;
+
+/** A card comment's text, trimmed: 1 to COMMENT_MAX characters. */
+export function parseCommentText(body: ActionBody): string {
+  const text = body.body?.trim() ?? '';
+  if (text.length === 0 || text.length > COMMENT_MAX) {
+    throw new ParamError(`body must be 1 to ${COMMENT_MAX} characters`);
+  }
+  return text;
 }
 
 /** Parses a POST body once at the boundary; an empty body is `{}` and invalid JSON is a 400. */
@@ -164,9 +179,11 @@ export function parseActionBody(text: string): ActionBody {
   if (raw === undefined) throw new ParamError('Body is not valid JSON');
   const pinned = isJsonObject(raw) ? raw.pinned : undefined;
   const keep = isJsonObject(raw) ? raw.keep : undefined;
+  const body = isJsonObject(raw) ? raw.body : undefined;
   return {
     pinned: pinned === true || pinned === false ? pinned : undefined,
     keep: isJsonString(keep) ? keep : undefined,
+    body: isJsonString(body) ? body : undefined,
   };
 }
 

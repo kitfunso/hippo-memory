@@ -29,13 +29,39 @@ import {
   DEFAULT_SERVER_PORT,
 } from '../server/defaults.js';
 import type { DashboardHandle } from '../server/dashboard-listener.js';
+import type { TailscaleTrust } from '../server/dashboard-session.js';
 import { localKeyPath } from '../server/local-key.js';
+
+const TS_NET_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i;
+// A login is one printable token, so a log line or an audit actor cannot hide a second one.
+const TAILSCALE_LOGIN = /^[^\s\p{C}]{1,256}$/u;
+
+/** The --tailscale-host and --tailscale-login pair, or undefined when neither is given; one
+ * without the other, or a value of the wrong shape, exits. */
+function tailscaleTrust(flags: CommandContext['flags']): TailscaleTrust | undefined {
+  const host = stringFlagOrExit(flags, 'tailscale-host');
+  const login = stringFlagOrExit(flags, 'tailscale-login');
+  if (host === undefined && login === undefined) return undefined;
+  if (host === undefined || login === undefined) {
+    fail('hippo dashboard: Tailscale mode needs both --tailscale-host and --tailscale-login.');
+  }
+  if (!TS_NET_HOST.test(host)) {
+    fail(`hippo dashboard: --tailscale-host must be this machine's .ts.net name, not "${host}".`);
+  }
+  if (!TAILSCALE_LOGIN.test(login)) {
+    fail(
+      'hippo dashboard: --tailscale-login must be one login with no spaces, such as you@github.',
+    );
+  }
+  return { host: host.toLowerCase(), login };
+}
 
 export async function handleDashboard({
   hippoRoot,
   tenantId,
   flags,
 }: CommandContext): Promise<void> {
+  const tailscale = tailscaleTrust(flags);
   requireInit(hippoRoot);
   const port = numberFlag(flags, 'port') ?? DEFAULT_DASHBOARD_PORT;
   const { DashboardListenError, serveDashboard } = await import('../server/dashboard-listener.js');
@@ -48,6 +74,7 @@ export async function handleDashboard({
     token,
     handleSignals: true,
     bodyDeadlineMs: envBodyTimeoutMs(),
+    ...(tailscale && { tailscale }),
   };
   let dashboard: DashboardHandle;
   try {
@@ -63,6 +90,12 @@ export async function handleDashboard({
     ticket: dashboard.ticket(),
     staticRoot: builtStaticRoot(),
   });
+  if (tailscale) {
+    console.log(
+      `Tailscale mode: https://${tailscale.host}/ signs in ${tailscale.login} with no ticket ` +
+        `once \`tailscale serve --bg ${dashboard.port}\` runs.`,
+    );
+  }
   // A later throw ends in one log line and exit 1, as it does for serve and mcp.
   installCrashHandlers('dashboard');
   await new Promise(() => {}); // run until Ctrl+C

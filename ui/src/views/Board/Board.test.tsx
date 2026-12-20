@@ -141,4 +141,44 @@ describe("Board", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /keep me/i })).toBeInTheDocument();
   });
+
+  it("B9: Enter sends the message; a failure keeps the text for Retry, which sends it and shows it in place", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_m", title: "Talk to me" });
+    const comment = { id: 7, cardId: card.id, author: "keith@github", body: "ship it", createdAt: "2026-01-02T00:00:00.000Z" };
+    let answer: (r: Response) => void = () => {};
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    router.queue(`/api/cards/${card.id}/comments`, { status: 500, body: { error: "boom" } });
+    router.queue(`/api/cards/${card.id}/comments`, new Promise<Response>((resolve) => (answer = resolve)));
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [comment] }) });
+    const posted: unknown[] = [];
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+      if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
+      return router.fetchStub(path);
+    });
+    render(<Board />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /talk to me/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Card details" });
+    const box = await within(dialog).findByRole("textbox", { name: "Message" });
+    expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.change(box, { target: { value: " ship it " } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(posted).toEqual([]);
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Could not send: boom");
+    expect(box).toHaveValue(" ship it ");
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await within(dialog).findByRole("button", { name: "Sending…" })).toBeDisabled();
+    answer(new Response(JSON.stringify(comment), { status: 201 }));
+
+    expect(await within(dialog).findByText(/keith@github: ship it/)).toBeInTheDocument();
+    expect(posted).toEqual([{ body: "ship it" }, { body: "ship it" }]);
+    expect(box).toHaveValue("");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(router.callCount(`/api/cards/${card.id}`)).toBe(2));
+  });
 });

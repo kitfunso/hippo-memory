@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { Card, CardDetail } from "../../types.js";
+import type { Card, CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
 import { isLeaseExpired } from "./lease.js";
 import { BOARD_TOOLBAR_H } from "./layout.js";
 import { useIsPhone } from "../../hooks/useMediaQuery.js";
-import { useFocusTrap, useBodyScrollLock } from "../../hooks/useModalSheet.js";
+import { useFocusTrap, useBodyScrollLock, useKeyboardInset } from "../../hooks/useModalSheet.js";
 import { SheetHandle } from "../../components/SheetHandle.js";
+import { CommentBox } from "./CommentBox.js";
 
 interface CardDialogProps {
   cardId: string;
@@ -48,12 +49,21 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 /** A card's status, runs, comments, deps and latest handoff: a non-modal side panel, a modal bottom sheet on phones. */
 export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
+  const [sent, setSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const escRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const phone = useIsPhone();
   useFocusTrap(panelRef, phone);
   useBodyScrollLock(phone);
+  const keyboard = useKeyboardInset(phone);
+
+  // The stored comment shows at once, newest first as the server orders them; the reload then
+  // brings any an agent wrote meanwhile.
+  function showSent(comment: CardComment) {
+    setDetail((d) => d && { ...d, comments: [comment, ...d.comments] });
+    setSent((n) => n + 1);
+  }
 
   useEffect(() => {
     let ignore = false;
@@ -68,7 +78,7 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
     return () => {
       ignore = true;
     };
-  }, [cardId, refreshKey]);
+  }, [cardId, refreshKey, sent]);
 
   useEffect(() => {
     escRef.current?.focus();
@@ -91,7 +101,7 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
       role="dialog"
       aria-label="Card details"
       aria-modal={phone ? true : undefined}
-      style={phone ? sheetStyle : panelStyle}
+      style={phone ? sheetAbove(keyboard) : panelStyle}
     >
       {phone && <SheetHandle onClose={onClose} />}
       <div style={headerRowStyle}>
@@ -154,6 +164,7 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
           <div role="status" style={loadingTextStyle}>loading card</div>
         )}
       </div>
+      {detail && <CommentBox key={detail.card.id} cardId={detail.card.id} phone={phone} onSent={showSent} />}
     </div>
   );
 }
@@ -163,13 +174,20 @@ const panelStyle: React.CSSProperties = {
   position: "absolute", top: BOARD_TOOLBAR_H, right: 0, width: "min(360px, 48vw)", height: `calc(100% - ${BOARD_TOOLBAR_H}px)`,
   background: "var(--surface)",
   borderLeft: "1px solid var(--line)", overflowY: "auto", zIndex: 50,
+  // A column, so the message box sits at the bottom of a short card, not under its last line.
+  display: "flex", flexDirection: "column",
 };
 
 const sheetStyle: React.CSSProperties = {
   position: "fixed", left: 0, right: 0, bottom: 0, top: "auto", width: "100%", maxHeight: "85vh",
   background: "var(--surface)", borderTop: "1px solid var(--line)", borderRadius: "12px 12px 0 0",
-  overflowY: "auto", zIndex: 50,
+  overflowY: "auto", zIndex: 50, display: "flex", flexDirection: "column",
 };
+
+// With the keyboard up, the sheet rides on top of it, so the message box stays in view.
+function sheetAbove(keyboard: number): React.CSSProperties {
+  return keyboard === 0 ? sheetStyle : { ...sheetStyle, bottom: keyboard, maxHeight: `calc(85vh - ${keyboard}px)` };
+}
 
 const headerRowStyle: React.CSSProperties = {
   padding: "20px 24px 16px", borderBottom: "1px solid var(--line)",
@@ -187,7 +205,7 @@ const escButtonStyle: React.CSSProperties = {
 
 const escButtonSheetStyle: React.CSSProperties = { ...escButtonStyle, minHeight: 44, minWidth: 44 };
 
-const bodyStyle: React.CSSProperties = { padding: "20px 24px" };
+const bodyStyle: React.CSSProperties = { padding: "20px 24px", flex: "1 0 auto" };
 
 const contentTitleStyle: React.CSSProperties = {
   color: "var(--text)", fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap", wordBreak: "break-word",

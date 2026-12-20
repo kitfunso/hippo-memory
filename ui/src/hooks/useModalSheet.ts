@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -38,4 +38,26 @@ export function useBodyScrollLock(active: boolean): void {
       document.body.style.overflow = previous;
     };
   }, [active]);
+}
+
+/** How much of the layout viewport's bottom the on-screen keyboard covers while `active`, so a
+ * bottom sheet can sit above it; 0 with no keyboard, when zoomed, or without visualViewport. */
+export function useKeyboardInset(active: boolean): number {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!active || !view) return;
+    const vv = view;
+    function update() {
+      setInset(vv.scale > 1 ? 0 : Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    }
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [active]);
+  return active ? inset : 0;
 }

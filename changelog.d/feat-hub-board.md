@@ -1,0 +1,5 @@
+### Added
+
+- **`hippo card` takes `--global` on every subcommand.** An agent in any folder now creates, claims and comments on cards in the global store, so every agent on a machine shares one board, even in a folder with no project store.
+- **`hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` opens the board on your phone through `tailscale serve`.** The mode is off by default and needs both flags. A request for that name signs in when the `Tailscale-User-Login` header that `tailscale serve` sets is the named login, with no ticket or cookie; a missing or other login, or another site's Origin, gets a 403, and every other request keeps the ticket and cookie. Writes from the phone are audited as `dashboard:<login>`.
+- **The Board's card panel has a message box.** `POST /api/cards/:id/comments` with `{"body": "..."}` adds a comment of 1 to 1000 characters and answers 201 with it, 404 for an unknown card and 400 for an empty or longer body; each comment writes a `card_comment` audit row. Enter sends on a desktop, Shift+Enter adds a line, a failed send keeps the text for Retry, and on a phone the box stays above the keyboard.

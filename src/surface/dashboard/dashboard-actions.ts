@@ -1,4 +1,4 @@
-// The four dashboard writes, each the api call the CLI makes; the router owns HTTP and the cache.
+// The dashboard writes, each the api call the CLI makes; the router owns HTTP and the cache.
 
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
@@ -6,7 +6,12 @@ import { memoryGet } from '../../api/memories/memories.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
-import { ParamError, parseMemoryId, type ActionBody } from './dashboard-params.js';
+import {
+  ParamError,
+  parseCommentText,
+  parseMemoryId,
+  type ActionBody,
+} from './dashboard-params.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
 import type { ForgetResult, ResolveResult } from '../../api/dashboard/types.js';
 
@@ -74,6 +79,27 @@ export async function forgetMemory(ctx: api.Context, rawId: string): Promise<Act
     }
     throw err;
   }
+}
+
+/** A card comment, read back by the Board, with its own audit row since the cards store writes
+ * none; a card comment touches no memory, so the snapshot id stays. */
+export async function commentOnCard(
+  ctx: ContextWith<'cards'>,
+  { cardId, author, body }: { cardId: string; author: string; body: ActionBody },
+): Promise<ActionResult> {
+  const text = parseCommentText(body);
+  if ((await ctx.store.cards.detail(ctx.tenantId, cardId)) === null) return notFound();
+  const comment = await ctx.store.cards.comment(ctx.tenantId, cardId, author, text);
+  await ctx.store.appendAuditEvents([
+    {
+      tenantId: ctx.tenantId,
+      actor: ctx.actor.subject,
+      op: 'card_comment',
+      targetId: cardId,
+      metadata: { commentId: comment.id },
+    },
+  ]);
+  return { status: 201, body: comment, changed: false };
 }
 
 /** Keeps one side of an open conflict and weakens the other; the api's refusals keep their old

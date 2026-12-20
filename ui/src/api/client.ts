@@ -1,5 +1,6 @@
 import type {
   Card,
+  CardComment,
   CardDetail,
   CardList,
   ForgetResult,
@@ -228,4 +229,9 @@ export async function fetchCards(): Promise<CardList> {
 /** `GET /api/cards/:id`. */
 export function fetchCardDetail(id: string): Promise<CardDetail> {
   return get<CardDetail>(`/api/cards/${encodeURIComponent(id)}`);
+}
+
+/** `POST /api/cards/:id/comments`: answers the comment as stored. */
+export function postCardComment(id: string, body: string): Promise<CardComment> {
+  return post<CardComment>(`/api/cards/${encodeURIComponent(id)}/comments`, { body }, false);
 }

@@ -98,7 +98,7 @@ export const SESSION_VERBS = {
   card: verb(() => import('../card.js'), 'handleCard', {
     needs: ['cards'],
     flags: {
-      switches: ['json'],
+      switches: ['global', 'json'],
       values: [
         'author',
         'body',
@@ -118,6 +118,7 @@ export const SESSION_VERBS = {
     usage: [
       `
   card <sub>                Manage claimable work-queue cards
+    --global                 Use the global store ($HIPPO_HOME or ~/.hippo/), any subcommand
     card create             Create a new card
       --title <text>        Card title (required)
       --repo <name>         Associated repo

@@ -4,6 +4,7 @@ import { readBody, sendJson } from '../http/http-util.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { encodeCursor, parseCursor } from '../../api/cursor.js';
 import {
+  commentOnCard,
   forgetMemory,
   markWrong,
   pinMemory,
@@ -23,6 +24,8 @@ import {
 const BODY_MAX_BYTES = 4096;
 const JSON_CONTENT_TYPE = /^application\/json\s*(;|$)/i;
 const CARD_ID = /^[A-Za-z0-9_-]+$/;
+// The comment author when no Tailscale login signed the request in.
+const DASHBOARD_AUTHOR = 'dashboard';
 
 type Params = Record<string, string>;
 
@@ -106,6 +109,11 @@ export function wrongRoute(r: DashboardRouteRequest, { id }: Params): Promise<vo
 
 export function forgetRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
   return runAction(r, (ctx) => forgetMemory(ctx, id!));
+}
+
+export function commentRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
+  const author = r.login ?? DASHBOARD_AUTHOR;
+  return runAction(r, (ctx, body) => commentOnCard(ctx, { cardId: id!, author, body }));
 }
 
 export function resolveRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
