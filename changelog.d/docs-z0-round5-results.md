@@ -1,0 +1,3 @@
+### Documentation
+
+- **Z0 round 5 result (`docs/evals/2026-12-20-z0-round5-result.md`).** With hippo, Sonnet 5.5 repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone, level with hand-written perfect rules (12.6). A plain memory that saves each correction beat built-in memory (A1), hippo matched it (A2, no win), and a rule that opens with "No:" raised repeats by 33.3 points (B1). The frozen prereg, the read outputs and the drop list sit beside it; /benchmarks/, the README, llms.txt and the eval index carry the round 5 numbers.

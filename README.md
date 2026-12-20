@@ -15,6 +15,8 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
 </p>
 
+With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). ([Round 5 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md))
+
 At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.
 
 [Paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf) · [Result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)
@@ -93,6 +95,20 @@ Installing the package alone captures nothing, and what runs after init depends 
 ## Repeat mistakes per 100 chances
 
 Real sessions on 29 repositories, with the plan registered before the run.
+
+### Round 5, Sonnet 5.5
+
+| The first time a taught lesson applies | Repeats per 100 chances |
+|---|--:|
+| Built-in memory | 83.0 |
+| Hand-written perfect rules | 12.6 |
+| Hippo | **10.9** |
+
+Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule.
+
+29 repositories, 3 seeds per Sonnet arm, pre-registered. The [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md) has every figure.
+
+### Round 4, Sonnet 5.5
 
 | Sonnet 5.5, medium effort | Repeats per 100 chances |
 |---|--:|
@@ -244,6 +260,16 @@ Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the ga
 | Hippo | **42** |
 
 At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
+
+Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson applies.
+
+| Sonnet 5.5 with | Repeats in 100 |
+|---|--:|
+| Built-in memory | 83.0 |
+| Hand-written perfect rules | 12.6 |
+| Hippo | **10.9** |
+
+With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md)).
 
 ### What didn't work
 
