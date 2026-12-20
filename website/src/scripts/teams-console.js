@@ -1,5 +1,3 @@
-// The /teams console: filter, person chips, memory picking, the teacher line, the seat map and the project count.
-// It writes no words, only numbers and names from the page's own attributes, and it toggles classes.
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const NS = 'http://www.w3.org/2000/svg';
@@ -34,10 +32,11 @@ function route() {
   const g = parseFloat(getComputedStyle(pick.parentNode).columnGap);
   const cell = rel(pick);
   const a = rel(chip);
-  const gaps = [...new Set(cells.map((c) => rel(c).l - g / 2))];
   const gx = cell.l - g / 2;
   const mid = (a.l + a.r) / 2;
-  const x0 = gx > a.l + 10 && gx < a.r - 10 ? gx : gaps.reduce((p, x) => (Math.abs(x - mid) < Math.abs(p - mid) ? x : p));
+  const x0 = gx > a.l + 10 && gx < a.r - 10
+    ? gx
+    : [...new Set(cells.map((c) => rel(c).l - g / 2))].reduce((p, x) => (Math.abs(x - mid) < Math.abs(p - mid) ? x : p));
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', `M${x0} ${a.b}V${rel(wall).t - 12}H${gx}V${(cell.t + cell.b) / 2}H${cell.l}`);
   const end = document.createElementNS(NS, 'rect');
@@ -108,25 +107,20 @@ new ResizeObserver(() => {
   frame = requestAnimationFrame(route);
 }).observe(board);
 
-// The seat map: the prefill sets the seats field with no input event, so it is read once here and again after a hash change.
 const seats = $('input[name=seats]');
 const map = $('#seat-map');
 const squares = $$('i', map);
 const drawSeats = () => squares.forEach((s, i) => s.classList.toggle('u', i < +seats.value));
 seats.addEventListener('input', drawSeats);
 addEventListener('hashchange', drawSeats);
-map.addEventListener('click', (e) => {
-  const i = squares.indexOf(e.target);
-  if (i < 0) return;
-  seats.value = i + 1;
-  drawSeats();
-});
 drawSeats();
 
 const limits = $$('.c-lim input');
-$('.c-lim ul').addEventListener('change', () => {
+const countLimits = () => {
   $('#limit-count').textContent = limits.filter((i) => i.checked).length;
-});
+};
+$('.c-lim ul').addEventListener('change', countLimits);
+countLimits();
 
 // Above 1100 px the answer side is never blank, so the open question stays open.
 for (const s of $$('.c-qa summary')) {

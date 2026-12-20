@@ -1,4 +1,3 @@
-// Build-time shapes for the /teams console pictures: seeded, so every build draws the same page and no script draws anything.
 type Rnd = () => number;
 
 export const rng = (seed: number): Rnd => {
@@ -19,7 +18,6 @@ export const shuffle = <T>(a: T[], rnd: Rnd): T[] => {
   return a;
 };
 
-/** 100 lines, exactly `tall` of them tall: the rarer kind is spread evenly with a little jitter. */
 export function stripPaths(tall: number, rnd: Rnd) {
   const few = Math.min(tall, 100 - tall);
   const rare = new Set(Array.from({ length: few }, (_, i) => Math.floor(((i + 0.12 + rnd() * 0.76) * 100) / few)));
@@ -33,7 +31,6 @@ export function stripPaths(tall: number, rnd: Rnd) {
   return { tall: t, short: s };
 }
 
-/** One path of unit squares per tone. `at(i)` gives the cell's column and row; `tone(i)` names the path it joins. */
 export function cellPaths(n: number, size: number, at: (i: number) => [number, number], tone: (i: number) => string) {
   const out: Record<string, string> = {};
   for (let i = 0; i < n; i++) {
@@ -43,6 +40,5 @@ export function cellPaths(n: number, size: number, at: (i: number) => [number, n
   return out;
 }
 
-/** Days 2 to 6 of the pilot: 168 sessions a day, one in five (the cyan ones) run without hippo. */
 export const holdoutDays = (days: number, rnd: Rnd): boolean[][] =>
   Array.from({ length: days }, () => shuffle(Array.from({ length: 168 }, (_, i) => i < 34), rnd));

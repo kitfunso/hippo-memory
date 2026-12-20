@@ -1,11 +1,8 @@
-// Made-up data in the shape of the real admin report, for a team with directory sync (names come from it).
-// It holds no memory text, because the report holds none. Every view that shows it says "Example data".
 import { rng, shuffle } from '../lib/teams-art.ts';
 
 export const example = {
   host: 'hippo.acme.example',
   seats: { used: 24, of: 50 },
-  // Like the report's PersonRow, a row has no role. `spread` is how many of the person's memories sit in each project below.
   people: [
     { name: 'Priya Nair', initials: 'PN', kind: 'person', stored: 41, recalled: 31, last: '2 min ago', spread: [10, 6, 6, 5, 14] },
     { name: 'Tom Okafor', initials: 'TO', kind: 'person', stored: 37, recalled: 40, last: 'just now', spread: [19, 6, 4, 5, 3] },
@@ -21,14 +18,12 @@ export const example = {
     { project: 'mobile-app', memories: 64 },
     { project: 'infra', memories: 51 },
   ],
-  // The fields of the report's WallCell. "Next memory" cycles these four.
   picked: [
     { id: 'mem_4c1e9a', project: 'payments-api', author: 'Tom Okafor', created: '09:12', recalls: 14, sessions: 9, lastRecalled: '11:40' },
     { id: 'mem_9b07d2', project: 'web-checkout', author: 'Lena Fischer', created: '08:51', recalls: 8, sessions: 5, lastRecalled: '10:52' },
     { id: 'mem_51d8c0', project: 'data-pipeline', author: 'Marcus Webb', created: '09:18', recalls: 4, sessions: 3, lastRecalled: '10:07' },
     { id: 'mem_77ae31', project: 'infra', author: 'Priya Nair', created: '09:26', recalls: 11, sessions: 7, lastRecalled: '11:15' },
   ],
-  // A recall keeps the length of its query and leaves out the text.
   audit: [
     { time: '09:12:04', actor: 'Tom Okafor', op: 'remember', target: 'mem_4c1e9a' },
     { time: '09:14:31', actor: 'Marcus Webb', op: 'recall', target: 'query of 46 characters' },
@@ -66,12 +61,10 @@ export interface WallCell {
   pick: number | null;
 }
 
-// Where each picked memory sits among its project's cells, in picked order (the mockup's positions).
 const PICKED_AT = [143, 76, 43, 26];
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const heatOf = (recalls: number): Heat => (recalls === 0 ? 0 : recalls === 1 ? 1 : recalls < 5 ? 2 : recalls < 10 ? 3 : 4);
 
-/** All 540 cells in the mockup's order, from a seeded draw: the client draws nothing random. */
 export function wallCells(ex: Example, seed: number): WallCell[] {
   const rnd = rng(seed);
   let n = 0;

@@ -91,7 +91,9 @@ Display h2, muted body. No eyebrow above a heading, no tagline, no helper text a
 
 - Headings are Geist 500, with no Newsreader. Body is Geist 14px/20px; Geist Mono sets ids and group names. Nothing is smaller than 12px.
 - Motion has two durations (150 ms, 300 ms) and one curve. It changes colour and outline only, and nothing moves under reduced motion. The pictures are SVG drawn at build time.
-- Mint (`--amber`) marks the one active thing: the open view, the picked memory, the person who taught it. The pilot button is white.
+- Mint (`--amber`) marks the active or chosen thing: the open view, the selected cell and chip, switches that are on, ticked boxes, lit seats, the Day 7 card, the wire and the identity-provider border. The pilot button is white.
+- The seat map is display only. The prefill sets the seats field with no input event, so the script reads it at load and again after a hash change.
+- In the audit log an event sits at its time as a share of its lane. Past 72% its word goes left of the mark so it stays inside the lane.
 - Exception to the no-secondary-label rule above: the "Example data" labels and the "Added when you keep the team edition" chips, because a picture of made-up data or of a feature outside the pilot key must say so.
 
 ## Copy rules
