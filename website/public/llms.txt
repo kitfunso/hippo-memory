@@ -37,6 +37,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - [Quickstart](https://hippo-memory.com/quickstart/): install, `hippo init` and the memory loop
 - [How it works](https://hippo-memory.com/how-it-works/): decay, strengthening, outcome marks, supersession, conflicts and sleep, with what each one measured
 - [FAQ](https://hippo-memory.com/faq/): the README FAQ, including setup and automatic-save limits
+- [Stop repeat mistakes](https://hippo-memory.com/repeat-mistakes/): save a lesson with `--error`, pin a rule, catch failed builds with `hippo watch` and mark a misleading memory with `hippo outcome --bad`
 
 ## Agents
 
