@@ -21,7 +21,7 @@ const PRICE = /[£$€]\s?[\dN]|per developer|a developer a month/i;
 const TEST_SITEKEY = /[123]x0{20}(AA|AB|BB|FF)/;
 // The text snapshot masks numbers, so the home grid's rates, seeds and aria-label are pinned here (RepeatGrid), and the /teams proof strip's below.
 const GRID_MARKS = ['data-n="84" data-seed="11"', 'data-n="26" data-seed="29"', 'data-n="12" data-seed="47"', 'aria-label="Repeat mistakes per 100 chances: no memory 84, built-in memory 26, built-in memory plus hippo 12"'];
-const TEAMS_MARKS = ['data-tall="84"', 'data-tall="26"', 'data-tall="12"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances'];
+const TEAMS_MARKS = ['data-tall="84"', 'data-tall="26"', 'data-tall="12"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances: no memory 84, built-in memory 26, built-in memory plus hippo 12"'];
 /** @type {string[]} */
 const fails = [];
 

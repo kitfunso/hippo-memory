@@ -1,3 +1,5 @@
+import { firstMatch, matches, nextPick } from './teams-pick.js';
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const NS = 'http://www.w3.org/2000/svg';
@@ -20,6 +22,7 @@ const meta = $('.c-v-stored .c-meta');
 const svg = $('.c-routes', board);
 const input = $('.c-filter input');
 const named = (name) => chips.some((b) => b.dataset.person === name);
+const whoOf = (c) => (named(info.get(c).author) ? info.get(c).author : null);
 
 let pick = picked[0];
 let who = info.get(pick).author;
@@ -55,17 +58,17 @@ function route() {
 }
 
 function paint() {
-  const hit = (c) => info.get(c).text.includes(q);
-  const pickOn = !q || hit(pick);
+  const pickOn = matches(info.get(pick), q);
   let n = 0;
   for (const c of cells) {
     const on = c === pick && pickOn;
-    const sel = !on && (q ? hit(c) : info.get(c).author === who);
+    const sel = !on && (q ? matches(info.get(c), q) : info.get(c).author === who);
     if (on || sel) n++;
     c.classList.toggle('on', on);
     c.classList.toggle('sel', sel);
     c.classList.toggle('dim', Boolean(q) && !on && !sel);
   }
+  read.classList.toggle('c-blank', !pickOn);
   const d = info.get(pick);
   for (const b of chips) {
     const lit = pickOn && b.dataset.person === d.author;
@@ -84,30 +87,39 @@ function paint() {
 }
 
 board.addEventListener('click', (e) => {
-  const chip = e.target.closest('.c-chip');
+  const chip = e.target.closest('.c-chip:enabled');
   const cell = e.target.closest('.c-c');
   if (chip) {
     const name = chip.dataset.person;
     who = who === name ? null : name;
     const own = cells.filter((c) => info.get(c).author === name);
-    if (who) pick = own.find((c) => info.get(c).pick >= 0) ?? own[0] ?? pick;
-  } else if (cell) {
+    if (who) pick = firstMatch(own.filter((c) => info.get(c).pick >= 0), own, info, q) ?? pick;
+  } else if (cell && matches(info.get(cell), q)) {
     pick = cell;
-    const author = info.get(cell).author;
-    who = named(author) ? author : null;
+    who = whoOf(cell);
   } else return;
   paint();
 });
 read.addEventListener('click', (e) => {
   if (!e.target.closest('.c-next')) return;
-  pick = picked[(picked.indexOf(pick) + 1) % picked.length];
-  who = info.get(pick).author;
+  const next = nextPick(picked, cells, info, q, pick);
+  if (!next) return;
+  pick = next;
+  who = whoOf(next);
   paint();
 });
-input.addEventListener('input', () => {
+function applyFilter() {
   q = input.value.trim().toLowerCase();
+  if (!matches(info.get(pick), q)) {
+    const hit = firstMatch(picked, cells, info, q);
+    if (hit) {
+      pick = hit;
+      who = whoOf(hit);
+    }
+  }
   paint();
-});
+}
+input.addEventListener('input', applyFilter);
 
 let frame = 0;
 new ResizeObserver(() => {
@@ -129,6 +141,12 @@ const countLimits = () => {
 };
 $('.c-lim ul').addEventListener('change', countLimits);
 countLimits();
+
+addEventListener('pageshow', () => {
+  applyFilter();
+  drawSeats();
+  countLimits();
+});
 
 // Above 1100 px the answer side is never blank, so the open question stays open.
 for (const s of $$('.c-qa summary')) {

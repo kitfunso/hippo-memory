@@ -115,7 +115,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
               {people.map((p) => {
                 const lit = p.name === first.author;
                 return (
-                  <button type="button" class={`c-chip${lit ? ' lit' : ''}`} data-person={p.name} aria-pressed={lit ? 'true' : 'false'}>
+                  <button type="button" class={`c-chip${lit ? ' lit' : ''}`} data-person={p.name} aria-pressed={lit ? 'true' : 'false'} disabled={p.stored === 0}>
                     <i class="c-av" aria-hidden="true">{p.initials}</i>
                     <span class="c-who"><b>{p.name}</b><small><span class="c-cap0">{p.stored} stored</span><span class="c-cap1">taught it <span class="c-t">{lit ? first.created : ''}</span></span></small></span>
                   </button>

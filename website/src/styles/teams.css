@@ -74,7 +74,8 @@ html.console .c-chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))
 html.console .c-chips .c-token{grid-column:1/-1;grid-row:1;justify-self:start;margin:4px 0 4px 14px}
 html.console .c-chip{display:flex;align-items:center;gap:10px;min-width:0;height:60px;padding:0 8px 0 14px;border:0;border-top:1px solid var(--line);border-left:1px solid var(--line);border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background var(--c-fast) var(--c-ease)}
 html.console .c-chip:first-child{border-left:0}
-html.console .c-chip:hover,html.console .c-chip[aria-pressed=true]{background:var(--card)}
+html.console .c-chip:enabled:hover,html.console .c-chip[aria-pressed=true]{background:var(--card)}
+html.console .c-chip:disabled{cursor:default}
 html.console .c-chip:focus-visible{outline-offset:-2px}
 html.console .c-av{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:3px;background:var(--card2);color:var(--soft);font:500 12px/1 var(--mono)}
 html.console .c-chip.lit .c-av{box-shadow:0 0 0 1px var(--amber);color:var(--amber)}
@@ -106,6 +107,7 @@ html.console .c-routes path{fill:none;stroke:var(--amber);stroke-width:1.5}
 html.console .c-routes rect{fill:var(--amber)}
 html.console .c-read{display:grid;flex:none;grid-template-columns:minmax(0,1fr) 280px;min-height:150px;border-top:1px solid var(--line)}
 html.console .c-say{display:flex;flex-direction:column;align-items:flex-start;padding:20px}
+html.console .c-read.c-blank :is(.c-say,.c-trace){visibility:hidden}
 html.console .c-sent{color:var(--fg);font-size:23px;line-height:29px;letter-spacing:-.018em;text-wrap:balance}
 html.console .c-sent.c-r1 .c-pl-r,html.console .c-sent.c-s1 .c-pl-s{display:none}
 html.console .c-id{display:flex;align-items:center;gap:14px;width:100%;margin-top:auto;padding-top:14px;color:var(--mute)}
