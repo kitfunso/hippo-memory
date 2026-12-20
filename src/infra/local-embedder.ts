@@ -191,14 +191,22 @@ async function createPipeline(
 }
 
 /** Whether the load will download: remote models are allowed and no folder the package reads
- * holds the model's ONNX files. */
+ * holds a weight file of the model. */
 function fetchesWeights(env: TransformersEnv | undefined, model: string): boolean {
   if (env?.allowRemoteModels === false) return false;
   return !weightsIn([env?.localModelPath, env?.cacheDir], model);
 }
 
+// The quantized file is what a download fetches; the offline bundle ships only the FP32 one.
+const WEIGHT_FILES = ['model_quantized.onnx', 'model.onnx'];
+
+/** A folder with no weight file, as an interrupted download leaves, does not count. */
 function weightsIn(dirs: ReadonlyArray<string | undefined>, model: string): boolean {
-  return dirs.some((dir) => dir !== undefined && fs.existsSync(path.join(dir, model, 'onnx')));
+  return dirs.some(
+    (dir) =>
+      dir !== undefined &&
+      WEIGHT_FILES.some((file) => fs.existsSync(path.join(dir, model, 'onnx', file))),
+  );
 }
 
 /** Whether the model's ONNX files are already on disk, where the embedder looks for them: the

@@ -12,6 +12,7 @@ import { DEFAULT_CONFIG } from '../../base/config/config.js';
 import { loadConfig } from '../../host/config-file.js';
 import { type SpoolFs } from '../../infra/spool-files.js';
 import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddings/local.js';
+import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE } from '../hooks-install/json-hooks.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
@@ -303,9 +304,16 @@ function embeddingsCheck(
       detail: 'embeddings not installed; recall uses BM25 (optional: hippo embed --help)',
     };
   }
-  const model = resolveEmbeddingModel(
-    store === null ? DEFAULT_CONFIG.embeddings : loadConfig(store).embeddings,
-  );
+  const embeddings = store === null ? DEFAULT_CONFIG.embeddings : loadConfig(store).embeddings;
+  const provider = embeddingProviderKind(embeddings);
+  if (provider !== 'local') {
+    return {
+      id: 'embeddings',
+      status: 'info',
+      detail: `embeddings use the ${provider} provider (hybrid search)`,
+    };
+  }
+  const model = resolveEmbeddingModel(embeddings);
   if (modelWeightsOnDisk(model)) {
     return {
       id: 'embeddings',

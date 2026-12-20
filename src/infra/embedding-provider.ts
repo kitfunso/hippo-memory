@@ -362,11 +362,16 @@ export interface ResolveProviderOptions {
 /** Build the active embedding provider from config (or an explicit override). A missing key
  * never throws here (it surfaces via `isAvailable()`); only an invalid config (e.g. insecure
  * apiBaseUrl) throws, deliberately loud, so hot-path callers wrap it. */
+/** The provider a config selects, defaulting to the local embedder. */
+export function embeddingProviderKind(cfg: EmbeddingsConfig, explicit?: string): string {
+  return explicit ?? cfg.provider ?? 'local';
+}
+
 export function resolveEmbeddingProvider(
   cfg: EmbeddingsConfig,
   opts: ResolveProviderOptions = {},
 ): EmbeddingProvider {
-  const requested = opts.provider ?? cfg.provider ?? 'local';
+  const requested = embeddingProviderKind(cfg, opts.provider);
   // An explicit embeddings.enabled=false hard-disables embedding for BOTH local and API providers;
   // for API this prevents unwanted paid off-box calls.
   const enabled = cfg.enabled !== false;
