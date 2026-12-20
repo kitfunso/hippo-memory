@@ -8,13 +8,21 @@ import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
 import { SORT_KEYS, type MemoryQuery } from '../../api/dashboard/queries.js';
 import type { LessonOrigin } from '../../api/dashboard/types.js';
 import { LESSON_ORIGINS } from '../../base/ports/store/dashboard-reads.js';
-import { isJsonObject, isJsonString, knownOption, tryParseJson } from '../../base/util/json.js';
+import {
+  isJsonObject,
+  isJsonString,
+  knownOption,
+  tryParseJson,
+  type JsonValue,
+} from '../../base/util/json.js';
 
 /** A request field failed validation; the server answers 400 with this plain message. */
 export class ParamError extends BadRequestError {}
 
 const CHIPS: readonly Chip[] = ['all', 'risk', 'pinned', 'conflict'];
 const MEMORY_ID = /^[A-Za-z0-9_-]+$/;
+/** The ids a card can have; any other id is no card, so a route answers 404. */
+export const CARD_ID = /^[A-Za-z0-9_-]+$/;
 const INTEGER = /^-?\d+$/;
 export const LIMIT_DEFAULT = 100;
 export const LIMIT_MAX = 500;
@@ -152,23 +160,23 @@ export function parseMemoryId(raw: string): MemoryId {
   return parseMemoryIdInput(raw);
 }
 
-/** The only fields a dashboard POST reads; a field of the wrong type arrives as undefined. */
+/** The only fields a dashboard POST reads; `pinned` and `keep` of the wrong type arrive as undefined. */
 export interface ActionBody {
   pinned?: boolean;
   keep?: string;
-  /** A card comment's text. */
-  body?: string;
+  /** A card comment's text as sent, so its own parser can name a wrong type. */
+  body?: JsonValue;
 }
 
-// Even at 3 UTF-8 bytes a character the longest comment fits the 4 KB dashboard body cap, so a
-// long one gets this 400, never a 413.
+// The UI caps input at COMMENT_MAX, so the app never meets the 4 KB body cap; a longer API body gets a 413.
 const COMMENT_MAX = 1000;
 
-/** A card comment's text, trimmed: 1 to COMMENT_MAX characters. */
-export function parseCommentText(body: ActionBody): string {
-  const text = body.body?.trim() ?? '';
+/** A card comment's text, trimmed: 1 to COMMENT_MAX UTF-16 units, the unit `String.length` counts. */
+export function parseCommentText({ body }: ActionBody): string {
+  if (body !== undefined && !isJsonString(body)) throw new ParamError('body must be a string');
+  const text = body?.trim() ?? '';
   if (text.length === 0 || text.length > COMMENT_MAX) {
-    throw new ParamError(`body must be 1 to ${COMMENT_MAX} characters`);
+    throw new ParamError(`body must be 1 to ${COMMENT_MAX} UTF-16 units`);
   }
   return text;
 }
@@ -183,7 +191,7 @@ export function parseActionBody(text: string): ActionBody {
   return {
     pinned: pinned === true || pinned === false ? pinned : undefined,
     keep: isJsonString(keep) ? keep : undefined,
-    body: isJsonString(body) ? body : undefined,
+    body,
   };
 }
 

@@ -21,6 +21,7 @@ import { pageRoute, SECURITY_HEADERS } from '../dashboard/dashboard-page.js';
 import type { StaticFiles } from '../dashboard/static-file.js';
 import type { DashboardReader } from './dashboard-reader.js';
 import {
+  PAGE_PATH,
   passDashboardSession,
   type DashboardAccess,
   type DashboardSession,
@@ -31,10 +32,6 @@ import { routeLookup } from './route-lookup.js';
 import { bindPath, routeLabel } from './route-table.js';
 
 const SESSION = 'dashboard-session';
-// Every path outside the JSON API is the app's: it routes in the browser, so any of them may be a
-// page load.
-const PAGE = /^\/(?!api\/).*$/;
-
 export const DASHBOARD_ROUTES: readonly DashboardRoute[] = [
   { method: 'GET', path: '/api/overview', auth: SESSION, handler: overviewRoute },
   {
@@ -54,8 +51,8 @@ export const DASHBOARD_ROUTES: readonly DashboardRoute[] = [
   { method: 'POST', pattern: '/api/memory/:id/wrong', auth: SESSION, handler: wrongRoute },
   { method: 'POST', pattern: '/api/memory/:id/forget', auth: SESSION, handler: forgetRoute },
   { method: 'POST', pattern: '/api/conflicts/:id/resolve', auth: SESSION, handler: resolveRoute },
-  { method: 'GET', regex: PAGE, auth: SESSION, handler: pageRoute },
-  { method: 'HEAD', regex: PAGE, auth: SESSION, handler: pageRoute },
+  { method: 'GET', regex: PAGE_PATH, auth: SESSION, handler: pageRoute },
+  { method: 'HEAD', regex: PAGE_PATH, auth: SESSION, handler: pageRoute },
 ];
 
 /** What every dashboard request shares, built once at start. */

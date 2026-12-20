@@ -70,7 +70,14 @@ export interface Cards {
   ): Promise<{ card: Card; promotedChildren: string[] } | null>;
   /** Ids reclaimed. */
   reclaimExpired(tenantId: string): Promise<string[]>;
-  comment(tenantId: string, cardId: string, author: string, body: string): Promise<CardComment>;
+  /** Rejects with NotFoundError for an unknown card; with `actor`, its audit row joins the transaction. */
+  comment(
+    tenantId: string,
+    cardId: string,
+    author: string,
+    body: string,
+    actor?: string,
+  ): Promise<CardComment>;
 }
 
 /** What each Cards method does to the store; every adapter honours it. */

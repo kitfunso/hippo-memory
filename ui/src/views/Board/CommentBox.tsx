@@ -1,10 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment } from "../../types.js";
 import { errorMessage, postCardComment } from "../../api/client.js";
 import { AlertIcon } from "../../components/icons.js";
 
 // The server's cap on a comment.
 const COMMENT_MAX = 1000;
+
+// Unsent text by card id for the page session, so closing the panel (Escape) never loses a draft.
+const drafts = new Map<string, string>();
 
 interface CommentBoxProps {
   cardId: string;
@@ -16,13 +19,18 @@ interface CommentBoxProps {
 /** The card's message box, pinned to the bottom of the panel or sheet: idle, sending, failed with
  * Retry (the text stays), sent (the box clears). Enter sends on desktop; Shift+Enter adds a line. */
 export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => drafts.get(cardId) ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const empty = text.trim() === "";
+
+  useEffect(() => {
+    if (text === "") drafts.delete(cardId);
+    else drafts.set(cardId, text);
+  }, [cardId, text]);
 
   // Grows with the text from one line; the CSS max-height stops it at five, then it scrolls.
   useLayoutEffect(() => {

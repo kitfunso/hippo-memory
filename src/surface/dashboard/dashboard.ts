@@ -12,6 +12,7 @@ import {
   type ActionResult,
 } from './dashboard-actions.js';
 import {
+  CARD_ID,
   parseActionBody,
   parseConflictId,
   parseLessonsQuery,
@@ -23,7 +24,6 @@ import {
 
 const BODY_MAX_BYTES = 4096;
 const JSON_CONTENT_TYPE = /^application\/json\s*(;|$)/i;
-const CARD_ID = /^[A-Za-z0-9_-]+$/;
 // The comment author when no Tailscale login signed the request in.
 const DASHBOARD_AUTHOR = 'dashboard';
 

@@ -3,10 +3,11 @@
 
 import { type DatabaseSyncLike } from '../../../db/index.js';
 import { Card, CardStatus, CardRun, CardComment } from '../../../base/records/card.js';
+import { NotFoundError } from '../../../base/errors/api-errors.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 
-export const unknownCard = (id: string): Error => new Error(`unknown card id: ${id}`);
+export const unknownCard = (id: string): Error => new NotFoundError(`unknown card id: ${id}`);
 
 /** Throws when the text argument `field` is blank. */
 export function assertFilled(field: 'title' | 'runtime' | 'reason' | 'body', value: string): void {

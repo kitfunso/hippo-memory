@@ -118,7 +118,7 @@ export const SESSION_VERBS = {
     usage: [
       `
   card <sub>                Manage claimable work-queue cards
-    --global                 Use the global store ($HIPPO_HOME or ~/.hippo/), any subcommand
+    --global                 Global store ($HIPPO_HOME, else $XDG_DATA_HOME/hippo, else ~/.hippo), any subcommand
     card create             Create a new card
       --title <text>        Card title (required)
       --repo <name>         Associated repo

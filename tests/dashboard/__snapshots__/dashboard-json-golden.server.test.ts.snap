@@ -2858,3 +2858,52 @@ exports[`dashboard JSON bodies > POST /api/memory/mem_g_tenant_b/pin {"pinned":t
   "status": 404,
 }
 `;
+
+exports[`dashboard JSON bodies > POST a comment 1`] = `
+{
+  "body": {
+    "author": "dashboard",
+    "body": "first note",
+    "cardId": "card_#1",
+    "createdAt": "<ts>",
+    "id": 1,
+  },
+  "status": 201,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment on an unknown card 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment over 1000 units 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment that is no text 1`] = `
+{
+  "body": {
+    "error": "body must be a string",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST an empty comment 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;

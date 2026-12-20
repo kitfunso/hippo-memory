@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
 import {
+  CARD_ID,
   ParamError,
   parseCommentText,
   parseMemoryId,
@@ -81,25 +82,26 @@ export async function forgetMemory(ctx: api.Context, rawId: string): Promise<Act
   }
 }
 
-/** A card comment, read back by the Board, with its own audit row since the cards store writes
- * none; a card comment touches no memory, so the snapshot id stays. */
+/** A card comment and its audit row in one write; it touches no memory, so the snapshot id stays. */
 export async function commentOnCard(
   ctx: ContextWith<'cards'>,
   { cardId, author, body }: { cardId: string; author: string; body: ActionBody },
 ): Promise<ActionResult> {
   const text = parseCommentText(body);
-  if ((await ctx.store.cards.detail(ctx.tenantId, cardId)) === null) return notFound();
-  const comment = await ctx.store.cards.comment(ctx.tenantId, cardId, author, text);
-  await ctx.store.appendAuditEvents([
-    {
-      tenantId: ctx.tenantId,
-      actor: ctx.actor.subject,
-      op: 'card_comment',
-      targetId: cardId,
-      metadata: { commentId: comment.id },
-    },
-  ]);
-  return { status: 201, body: comment, changed: false };
+  if (!CARD_ID.test(cardId)) return notFound();
+  try {
+    const comment = await ctx.store.cards.comment(
+      ctx.tenantId,
+      cardId,
+      author,
+      text,
+      ctx.actor.subject,
+    );
+    return { status: 201, body: comment, changed: false };
+  } catch (err) {
+    if (err instanceof NotFoundError) return notFound();
+    throw err;
+  }
 }
 
 /** Keeps one side of an open conflict and weakens the other; the api's refusals keep their old

@@ -6,14 +6,16 @@ import { TLSSocket } from 'node:tls';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { DAY_MS, MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
-import { isCrossSite } from '../http/http-util.js';
+import { log } from '../../base/util/log.js';
+import { isCrossSite, isHeaderString } from '../http/http-util.js';
 import { isForeignPage } from './auth.js';
+import { parseRequest } from './request.js';
 
 /** The one tailnet name and login `hippo dashboard --tailscale-host --tailscale-login` trusts. */
 export interface TailscaleTrust {
   /** The machine's MagicDNS name, lower case, such as `box.tail1234.ts.net`. */
   readonly host: string;
-  /** The `Tailscale-User-Login` that `tailscale serve` sets for the one person let in. */
+  /** The `Tailscale-User-Login` that `tailscale serve` sets for the one person let in, lower case. */
   readonly login: string;
 }
 
@@ -41,6 +43,10 @@ export interface DashboardTickets {
 }
 
 const FOREIGN = 'cross-site or non-local request refused';
+
+// Every path outside the JSON API is the app's: it routes in the browser, so any of them may be a
+// page load.
+export const PAGE_PATH = /^\/(?!api\/).*$/;
 
 const UNAUTHORIZED =
   'Unauthorized: open the dashboard with the URL `hippo dashboard` printed; it carries the access token.';
@@ -126,21 +132,32 @@ export interface PassDashboardSessionOptions {
   readonly now?: () => number;
 }
 
-/** A request for the tailnet name: serve proxies it from this machine over its own TLS, and
- * strips any `Tailscale-User-*` header the client sent, so only serve can set the login. */
+// A link followed from another site only shows the page to its own user, and framing is refused.
+function isPageNavigation(req: IncomingMessage): boolean {
+  const { headers } = req;
+  return (
+    req.method === 'GET' &&
+    headers['sec-fetch-mode'] === 'navigate' &&
+    headers['sec-fetch-dest'] === 'document' &&
+    PAGE_PATH.test(parseRequest(req).path)
+  );
+}
+
+/** A request for the tailnet name: serve strips any client `Tailscale-User-*` header, so only serve sets the login. */
 function passTailscale(req: IncomingMessage, trust: TailscaleTrust): 'tailscale' {
-  if (!isLoopbackAddress(req.socket.remoteAddress) || isCrossSite(req, 'https:')) {
-    throw new HttpError(403, FOREIGN);
-  }
-  if (req.headers['tailscale-user-login'] !== trust.login) {
+  const foreign = isCrossSite(req, 'https:') && !isPageNavigation(req);
+  if (!isLoopbackAddress(req.socket.remoteAddress) || foreign) throw new HttpError(403, FOREIGN);
+  const given = req.headers['tailscale-user-login'];
+  const login = isHeaderString(given) ? given : undefined;
+  if (login?.toLowerCase() !== trust.login) {
+    // The reply names no login; this line does, so a mistyped --tailscale-login shows.
+    log.warn('tailscale login refused', { login });
     throw new HttpError(403, 'Tailscale login missing or not the one this dashboard trusts');
   }
   return 'tailscale';
 }
 
-/** The dashboard gate: a request for the trusted tailnet name passes on its Tailscale login
- * alone; any other refuses a foreign page (403) before any secret is read, then takes a ticket,
- * setting the cookie, or the cookie; anything else is a 401. */
+/** The dashboard gate: Tailscale login, ticket or cookie; a foreign page is a 403, anything else a 401. */
 export function passDashboardSession({
   req,
   res,
@@ -149,7 +166,9 @@ export function passDashboardSession({
   now = Date.now,
 }: PassDashboardSessionOptions): DashboardSession {
   const { tailscale } = access;
-  if (tailscale !== undefined && req.headers.host?.toLowerCase() === tailscale.host) {
+  // Serve on an https port other than 443 keeps the port in Host; isCrossSite still compares the full Host.
+  const name = req.headers.host?.toLowerCase().replace(/:\d+$/, '');
+  if (tailscale !== undefined && name === tailscale.host) {
     return passTailscale(req, tailscale);
   }
   if (isForeignPage(req)) throw new HttpError(403, FOREIGN);

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Board } from "./Board.js";
 import { when } from "./when.js";
+import { PHONE_QUERY } from "../../hooks/useMediaQuery.js";
 import type { CardComment, CardDetail, CardListItem } from "../../types.js";
 
 interface QueuedResponse {
@@ -207,6 +208,39 @@ describe("Board", () => {
     const form = within(dialog).getByRole("form", { name: "Message on this card" });
     expect(thread.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(thread.nextElementSibling).toBeNull();
+  });
+
+  it("B12: Escape closes the panel but keeps an unsent draft, which is back when the card reopens", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_draft", title: "Draft me" });
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    renderBoard(router);
+
+    const tile = await screen.findByRole("button", { name: /draft me/i });
+    fireEvent.click(tile);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    fireEvent.click(tile);
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
+  });
+
+  it("B13: on a phone the card sheet rides above the on-screen keyboard", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_kb", title: "Type on me" });
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    const noop = () => {};
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: noop, removeEventListener: noop }));
+    // The keyboard covers the bottom 300 px of the layout viewport.
+    vi.stubGlobal("visualViewport", { height: window.innerHeight - 300, offsetTop: 0, scale: 1, addEventListener: noop, removeEventListener: noop });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /type on me/i }));
+    expect(await screen.findByRole("dialog", { name: "Card details" })).toHaveStyle({ bottom: "300px" });
   });
 
   it.each([

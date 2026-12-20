@@ -100,4 +100,17 @@ describe('hippo card output (in process)', () => {
     expect(ids).toHaveLength(2);
     expect(transcript.join('\n')).toMatchSnapshot();
   });
+
+  it('--global reads and writes the global store from a folder with no project store, where a plain call finds none', async () => {
+    initTestStore(join(root, 'global'));
+    const elsewhere = join(root, 'elsewhere');
+    const card = (args: string[], flags: Flags) =>
+      runInProcess(() => handleCard({ hippoRoot: elsewhere, tenantId: 'default', args, flags }));
+    const created = await card(['create'], { global: true, title: 'Ship the hub' });
+    const id = /Created card (card_\S+)/.exec(created.stdout)?.[1];
+    expect(id).toBeDefined();
+    expect((await card(['list'], { global: true })).stdout).toBe(`${id}\tready\tShip the hub\n`);
+    const plain = await card(['list'], {});
+    expect([plain.status, plain.stderr]).toEqual([1, expect.stringContaining('No hippo store')]);
+  });
 });

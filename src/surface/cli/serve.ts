@@ -20,6 +20,7 @@ import {
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { cliStdioHost } from './api-context.js';
@@ -33,8 +34,8 @@ import type { TailscaleTrust } from '../server/dashboard-session.js';
 import { localKeyPath } from '../server/local-key.js';
 
 const TS_NET_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i;
-// A login is one printable token, so a log line or an audit actor cannot hide a second one.
-const TAILSCALE_LOGIN = /^[^\s\p{C}]{1,256}$/u;
+// Serve Q-encodes a non-ASCII login in its header, so only printable ASCII can ever match.
+const TAILSCALE_LOGIN = /^[\x21-\x7e]{1,256}$/;
 
 /** The --tailscale-host and --tailscale-login pair, or undefined when neither is given; one
  * without the other, or a value of the wrong shape, exits. */
@@ -50,18 +51,20 @@ function tailscaleTrust(flags: CommandContext['flags']): TailscaleTrust | undefi
   }
   if (!TAILSCALE_LOGIN.test(login)) {
     fail(
-      'hippo dashboard: --tailscale-login must be one login with no spaces, such as you@github.',
+      'hippo dashboard: --tailscale-login must be one ASCII login with no spaces, such as you@github.',
     );
   }
-  return { host: host.toLowerCase(), login };
+  return { host: host.toLowerCase(), login: login.toLowerCase() };
 }
 
 export async function handleDashboard({
-  hippoRoot,
+  hippoRoot: projectRoot,
   tenantId,
   flags,
 }: CommandContext): Promise<void> {
   const tailscale = tailscaleTrust(flags);
+  // --global serves the store `hippo card --global` writes, whatever folder this runs in.
+  const hippoRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : projectRoot;
   requireInit(hippoRoot);
   const port = numberFlag(flags, 'port') ?? DEFAULT_DASHBOARD_PORT;
   const { DashboardListenError, serveDashboard } = await import('../server/dashboard-listener.js');

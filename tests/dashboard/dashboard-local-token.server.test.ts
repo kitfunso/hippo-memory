@@ -1,17 +1,24 @@
 // The dashboard binds loopback, but any local process or user could still read every
 // memory through it, so the URL in dashboard.url carries a one-time ticket, never the
 // per-start token; the first page load trades it for a cookie, and every reply pins what a browser may load.
+// In Tailscale mode the login `tailscale serve` vouches for replaces the ticket and cookie for one tailnet name.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { request } from 'node:http';
+import { IncomingMessage, ServerResponse, request } from 'node:http';
+import { Socket } from 'node:net';
 import { printDashboardBanner } from '../../src/surface/cli/dashboard-banner.js';
 import { serve } from '../../src/server.js';
 import { serveDashboard, type DashboardHandle } from '../../src/surface/server/dashboard-listener.js';
-import { sessionCookie } from '../_helpers/dashboard-fixture.js';
-import { makeStore } from '../_helpers/make-root.js';
+import { dashboardTickets, passDashboardSession } from '../../src/surface/server/dashboard-session.js';
+import { sessionCookie, seed } from '../_helpers/dashboard-fixture.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
+import { createCard } from '../_helpers/root-forms.js';
+import { onHandle } from '../_helpers/test-session.js';
+import { auditRowsOn } from '../_helpers/audit-rows.js';
 
 const TOKEN = 'test-dashboard-token-0123456789';
 
@@ -250,5 +257,250 @@ describe('dashboard local access token', () => {
     expect(readFileSync(join(home, '.hippo-global', 'dashboard.url'), 'utf8')).toBe(
       'http://localhost:4567/?token=tok-win\n',
     );
+  });
+});
+
+describe('hippo dashboard start flags', () => {
+  let noStore = '';
+  /** The cwd and env of a folder with no project store, whose global store `globalHome` names. */
+  const inFolder = (globalHome: string) => ({
+    cwd: noStore,
+    env: { ...process.env, HIPPO_HOME: globalHome, HIPPO_TENANT: '' },
+  });
+
+  beforeEach(() => {
+    noStore = makeRoot('dash-flags', { init: false });
+  });
+
+  it.each([
+    [['--tailscale-host', 'box.tail1234.ts.net'], 'needs both --tailscale-host and --tailscale-login'],
+    [['--tailscale-login', 'keith@github'], 'needs both --tailscale-host and --tailscale-login'],
+    [['--tailscale-host', 'evil.example', '--tailscale-login', 'keith@github'], "must be this machine's .ts.net name"],
+    [['--tailscale-host', 'box.tail1234.ts.net', '--tailscale-login', 'two words'], 'must be one ASCII login'],
+    [['--tailscale-host', 'box.tail1234.ts.net', '--tailscale-login', 'k\u00e9ith@github'], 'must be one ASCII login'],
+  ])('refuses to start with %j', async (flags, message) => {
+    const r = await runCliAs(['dashboard', ...flags], inFolder(join(noStore, 'global-home')));
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining(message)]);
+  });
+
+  it('--global looks for the global store HIPPO_HOME names, not the one in the current folder', async () => {
+    const r = await runCliAs(['dashboard', '--global', '--port', '0'], inFolder(join(noStore, 'global-home')));
+    expect([r.status, r.stderr]).toEqual([1, expect.stringMatching(/No global hippo store at .*global-home/)]);
+  });
+});
+
+const TS_HOST = 'box.tail1234.ts.net';
+const TS_LOGIN = 'keith@github';
+const PHONE = { host: TS_HOST, 'tailscale-user-login': TS_LOGIN };
+
+interface Reply {
+  status: number;
+  body: string;
+}
+
+function send(
+  port: number,
+  method: string,
+  path: string,
+  { headers = {}, json }: { headers?: Record<string, string>; json?: object } = {},
+): Promise<Reply> {
+  const text = json === undefined ? undefined : JSON.stringify(json);
+  const all = text === undefined ? headers : { 'content-type': 'application/json', ...headers };
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, method, headers: all }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => {
+        body += chunk;
+      });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on('error', reject);
+    req.end(text);
+  });
+}
+
+describe('dashboard Tailscale mode', () => {
+  let hippoRoot = '';
+  let cardId = '';
+  let trusted: DashboardHandle;
+  let plain: DashboardHandle;
+
+  beforeAll(async () => {
+    hippoRoot = makeStore('dash-tailscale').root;
+    cardId = (await createCard(hippoRoot, 'default', { title: 'Ship the hub' })).id;
+    for (const id of ['mem_ts_pin', 'mem_ts_wrong', 'mem_ts_forget']) seed(hippoRoot, `memory ${id}`, { id });
+    const base = { hippoRoot, port: 0, token: TOKEN, tenantId: 'default' };
+    trusted = await serveDashboard({ ...base, tailscale: { host: TS_HOST, login: TS_LOGIN } });
+    plain = await serveDashboard(base);
+  });
+
+  afterAll(async () => {
+    await trusted?.stop();
+    await plain?.stop();
+  });
+
+  const comments = '/api/cards/:card/comments';
+  const NAVIGATION = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  it.each([
+    ['the trusted login reads the board', 'trusted', 'GET', '/api/cards', PHONE, undefined, 200],
+    [
+      'the login in another case',
+      'trusted',
+      'GET',
+      '/api/cards',
+      { ...PHONE, 'tailscale-user-login': 'Keith@GitHub' },
+      undefined,
+      200,
+    ],
+    ['an https port in Host', 'trusted', 'GET', '/api/cards', { ...PHONE, host: `${TS_HOST}:8443` }, undefined, 200],
+    [
+      'the trusted login posting from its https page',
+      'trusted',
+      'POST',
+      comments,
+      { ...PHONE, origin: `https://${TS_HOST}` },
+      { body: 'hi' },
+      201,
+    ],
+    [
+      'an https port in Host with an Origin that names no port',
+      'trusted',
+      'POST',
+      comments,
+      { ...PHONE, host: `${TS_HOST}:8443`, origin: `https://${TS_HOST}` },
+      { body: 'hi' },
+      403,
+    ],
+    ['the tailnet name without the login header', 'trusted', 'GET', '/api/cards', { host: TS_HOST }, undefined, 403],
+    [
+      'another login',
+      'trusted',
+      'GET',
+      '/api/cards',
+      { ...PHONE, 'tailscale-user-login': 'eve@github' },
+      undefined,
+      403,
+    ],
+    [
+      'a foreign Origin',
+      'trusted',
+      'POST',
+      comments,
+      { ...PHONE, origin: 'https://evil.example' },
+      { body: 'hi' },
+      403,
+    ],
+    [
+      'a plain-http Origin',
+      'trusted',
+      'POST',
+      comments,
+      { ...PHONE, origin: `http://${TS_HOST}` },
+      { body: 'hi' },
+      403,
+    ],
+    [
+      'a cross-site fetch of the API',
+      'trusted',
+      'GET',
+      '/api/cards',
+      { ...PHONE, 'sec-fetch-site': 'cross-site' },
+      undefined,
+      403,
+    ],
+    ['a cross-site navigation to the API', 'trusted', 'GET', '/api/cards', { ...PHONE, ...NAVIGATION }, undefined, 403],
+    [
+      'a cross-site fetch of the page',
+      'trusted',
+      'GET',
+      '/',
+      { ...PHONE, 'sec-fetch-site': 'cross-site' },
+      undefined,
+      403,
+    ],
+    [
+      'the login header on the loopback name',
+      'trusted',
+      'GET',
+      '/api/cards',
+      { 'tailscale-user-login': TS_LOGIN },
+      undefined,
+      401,
+    ],
+    ['the tailnet name with the mode off', 'plain', 'GET', '/api/cards', PHONE, undefined, 403],
+    ['a comment on an unknown card', 'trusted', 'POST', '/api/cards/card_nope/comments', PHONE, { body: 'hi' }, 404],
+    ['an empty comment', 'trusted', 'POST', comments, PHONE, { body: '   ' }, 400],
+    ['a comment over 1000 characters', 'trusted', 'POST', comments, PHONE, { body: 'x'.repeat(1001) }, 400],
+    ['a comment that is no text', 'trusted', 'POST', comments, PHONE, { body: 5 }, 400],
+  ] as const)('answers %s with the right status', async (_name, server, method, path, headers, json, status) => {
+    const port = (server === 'trusted' ? trusted : plain).port;
+    expect((await send(port, method, path.replace(':card', cardId), { headers, json })).status).toBe(status);
+  });
+
+  it('opens the page from a link another site started, which only shows it to the person who followed it', async () => {
+    const { status } = await send(trusted.port, 'GET', '/', { headers: { ...PHONE, ...NAVIGATION } });
+    expect([401, 403]).not.toContain(status);
+  });
+
+  it('names the login it refused in its log and never in the 403 reply', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const reply = await send(trusted.port, 'GET', '/api/cards', {
+        headers: { ...PHONE, 'tailscale-user-login': 'eve@github' },
+      });
+      expect([reply.status, reply.body.includes('eve@github')]).toEqual([403, false]);
+      expect(stderr.mock.calls.map((c) => String(c[0])).join('')).toMatch(/tailscale login refused .*login=eve@github/);
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  it('refuses a socket that is not loopback, even with the tailnet name and the login', () => {
+    const socket = Object.defineProperty(new Socket(), 'remoteAddress', { value: '100.64.0.1' });
+    const req = Object.assign(new IncomingMessage(socket), { headers: PHONE, method: 'GET', url: '/api/cards' });
+    const access = {
+      token: TOKEN,
+      port: 0,
+      tickets: dashboardTickets(),
+      tailscale: { host: TS_HOST, login: TS_LOGIN },
+    };
+    const gate = () =>
+      passDashboardSession({ req, res: new ServerResponse(req), query: new URLSearchParams(), access });
+    expect(gate).toThrow(expect.objectContaining({ status: 403 }));
+  });
+
+  it('signs a phone comment with the login and a cookie comment as the dashboard', async () => {
+    const phone = await send(trusted.port, 'POST', `/api/cards/${cardId}/comments`, {
+      headers: PHONE,
+      json: { body: ' from the phone ' },
+    });
+    const local = await send(trusted.port, 'POST', `/api/cards/${cardId}/comments`, {
+      headers: { cookie: sessionCookie(trusted.port, TOKEN) },
+      json: { body: 'from the desk' },
+    });
+    expect([phone.status, JSON.parse(phone.body)]).toEqual([
+      201,
+      expect.objectContaining({ author: TS_LOGIN, body: 'from the phone' }),
+    ]);
+    expect([local.status, JSON.parse(local.body)]).toEqual([201, expect.objectContaining({ author: 'dashboard' })]);
+    const detail = JSON.parse((await send(trusted.port, 'GET', `/api/cards/${cardId}`, { headers: PHONE })).body);
+    expect(detail.comments.slice(0, 2).map((c: { author: string; body: string }) => `${c.author}: ${c.body}`)).toEqual([
+      'dashboard: from the desk',
+      `${TS_LOGIN}: from the phone`,
+    ]);
+  });
+
+  it.each([
+    ['a pin', '/api/memory/mem_ts_pin/pin', 'mem_ts_pin', { pinned: true }],
+    ['a wrong mark', '/api/memory/mem_ts_wrong/wrong', 'mem_ts_wrong', {}],
+    ['a forget', '/api/memory/mem_ts_forget/forget', 'mem_ts_forget', {}],
+    ['a card comment', '/api/cards/:card/comments', ':card', { body: 'audited' }],
+  ])('audits %s from the phone as dashboard:<login>', async (_name, path, target, json) => {
+    const id = target.replace(':card', cardId);
+    const reply = await send(trusted.port, 'POST', path.replace(':card', cardId), { headers: PHONE, json });
+    expect(reply.status).toBeLessThan(300);
+    const rows = onHandle(hippoRoot, (db) => auditRowsOn(db)).filter((row) => row.targetId === id);
+    expect(rows.at(-1)?.actor).toBe(`dashboard:${TS_LOGIN}`);
   });
 });

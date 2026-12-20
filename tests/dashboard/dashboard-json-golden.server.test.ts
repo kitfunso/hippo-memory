@@ -140,6 +140,14 @@ function pinned(path: string, reply: Reply): Pinned {
   }
 }
 
+const COMMENTS: ReadonlyArray<readonly [string, string, Json]> = [
+  ['a comment', 'first', { body: ' first note ' }],
+  ['an empty comment', 'first', { body: '  ' }],
+  ['a comment over 1000 units', 'first', { body: 'x'.repeat(1001) }],
+  ['a comment that is no text', 'first', { body: 5 }],
+  ['a comment on an unknown card', 'card_nope', { body: 'hi' }],
+];
+
 // The reads run first, then the writes in order: each write changes what the later reads see.
 describe('dashboard JSON bodies', () => {
   it.each(READS)('GET %s', async (path) => {
@@ -158,5 +166,11 @@ describe('dashboard JSON bodies', () => {
 
   it('GET /api/overview after the writes', async () => {
     expect(pinned('/api/overview', await get(dash.port, '/api/overview'))).toMatchSnapshot();
+  });
+
+  it.each(COMMENTS)('POST %s', async (_name, card, payload) => {
+    const first = /"id":"(card_[A-Za-z0-9]+)"/.exec((await get(dash.port, '/api/cards')).body)?.[1];
+    const path = `/api/cards/${card === 'first' ? first : card}/comments`;
+    expect(pinned(path, await postJson(dash.port, path, payload))).toMatchSnapshot();
   });
 });

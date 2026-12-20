@@ -18,7 +18,9 @@ import type { HandoffOutcome } from '../../src/base/session/handoff.js';
 import { assertFilled } from '../../src/store/sqlite/records/card-rows.js';
 import { outcomeOf } from '../_helpers/store-conformance.js';
 import { root, useCardsRoot } from '../_helpers/work-queue-cards.js';
-import { sqliteStore } from '../_helpers/test-session.js';
+import { onHandle, sqliteStore } from '../_helpers/test-session.js';
+import { auditRowsOn } from '../_helpers/audit-rows.js';
+import { NotFoundError } from '../../src/base/errors/api-errors.js';
 
 const ALL_STATUSES: CardStatus[] = ['backlog', 'ready', 'running', 'blocked', 'review', 'done', 'shelved'];
 
@@ -49,6 +51,7 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
 
     await expect(addCardComment(root, 'tenant2', card.id, 'x', 'y')).rejects.toThrow(`unknown card id: ${card.id}`);
     await expect(addCardComment(root, 'default', 'nope', 'x', 'y')).rejects.toThrow('unknown card id: nope');
+    await expect(addCardComment(root, 'default', 'nope', 'x', 'y')).rejects.toBeInstanceOf(NotFoundError);
 
     expect((await cardDetailOf(root, 'default', card.id))?.comments).toEqual([]);
     expect(await cardDetailOf(root, 'tenant2', card.id)).toBeNull();
@@ -58,6 +61,26 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
     expect((await cardDetailOf(root, 'default', card.id))?.comments).toHaveLength(1);
     const listed = (await sqliteStore(root).cards.list('default', { limit: 10 })).cards;
     expect(listed.map((c) => [c.commentCount, c.lastCommentAt])).toEqual([[1, comment.createdAt]]);
+  });
+});
+
+describe('a comment with an actor writes its audit row in the same transaction', () => {
+  it('audits the comment as the actor, and a failed audit write leaves no comment behind', async () => {
+    const card = await createCard(root, 'default', { title: 'Audited' });
+    const comment = await addCardComment(root, 'default', card.id, 'keith', 'one', 'dashboard:keith');
+    const audits = () => onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
+    expect(audits().map((row) => [row.actor, row.targetId, row.metadata])).toEqual([
+      ['dashboard:keith', card.id, { commentId: comment.id }],
+    ]);
+
+    onHandle(root, (db) =>
+      db.exec("CREATE TRIGGER no_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'audit refused'); END"),
+    );
+    await expect(addCardComment(root, 'default', card.id, 'keith', 'two', 'dashboard:keith')).rejects.toThrow(
+      'audit refused',
+    );
+    expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['one']);
+    expect(audits()).toHaveLength(1);
   });
 });
 
