@@ -1,10 +1,10 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment } from "../../types.js";
 import { errorMessage, postCardComment } from "../../api/client.js";
+import { AlertIcon } from "../../components/icons.js";
 
 // The server's cap on a comment.
 const COMMENT_MAX = 1000;
-const MAX_ROWS = 6;
 
 interface CommentBoxProps {
   cardId: string;
@@ -20,8 +20,17 @@ export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const boxRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const empty = text.trim() === "";
+
+  // Grows with the text from one line; the CSS max-height stops it at five, then it scrolls.
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
 
   async function send() {
     if (sending || empty) return;
@@ -50,79 +59,45 @@ export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
   return (
     <form
       aria-label="Message on this card"
+      className="cmp"
       onSubmit={(e) => {
         e.preventDefault();
         void send();
       }}
-      style={phone ? barSheetStyle : barStyle}
     >
-      <label htmlFor={`${id}-text`} style={labelStyle}>Message</label>
-      <div style={rowStyle}>
-        <textarea
-          id={`${id}-text`}
-          value={text}
-          readOnly={sending}
-          maxLength={COMMENT_MAX}
-          rows={Math.min(MAX_ROWS, Math.max(2, text.split("\n").length))}
-          placeholder="Write to the agent on this card"
-          aria-describedby={phone ? undefined : `${id}-hint`}
-          aria-invalid={error !== null}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-          style={phone ? textSheetStyle : textStyle}
-        />
-        <button type="submit" className="btn primary sm" disabled={sending || empty} style={sendStyle}>
-          {sending ? "Sending…" : "Send"}
-        </button>
-      </div>
-      {!phone && (
-        <div id={`${id}-hint`} style={hintStyle}>Enter sends. Shift+Enter adds a line.</div>
-      )}
       {error !== null && (
-        <div role="alert" style={errorStyle}>
-          <span>Could not send: {error}</span>
+        <div role="alert" className="cmp-err">
+          <AlertIcon />
+          <span className="cmp-err-t">Could not send: {error}</span>
           <button type="button" className="btn sm" onClick={() => void send()} disabled={sending}>
             Retry
           </button>
         </div>
       )}
+      <label htmlFor={`${id}-text`} className="sr-only">Message</label>
+      <div className="cmp-box" data-invalid={error !== null || undefined}>
+        <textarea
+          ref={boxRef}
+          id={`${id}-text`}
+          className="cmp-text"
+          value={text}
+          readOnly={sending}
+          maxLength={COMMENT_MAX}
+          rows={1}
+          placeholder="Write to the agent on this card"
+          aria-describedby={phone ? undefined : `${id}-hint`}
+          aria-invalid={error !== null}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <button type="submit" className="btn primary sm cmp-send" disabled={sending || empty} aria-busy={sending}>
+          {sending ? "Sending…" : "Send"}
+        </button>
+      </div>
+      {!phone && (
+        <div id={`${id}-hint`} className="cmp-hint">Enter sends. Shift+Enter adds a line.</div>
+      )}
       <span role="status" className="sr-only">{note}</span>
     </form>
   );
 }
-
-// Sticky, so the box stays in reach however long the card is.
-const barStyle: React.CSSProperties = {
-  position: "sticky", bottom: 0, background: "var(--surface)", borderTop: "1px solid var(--line)",
-  padding: "12px 24px 16px",
-};
-
-// The home indicator on a notched phone would sit over the Send button.
-const barSheetStyle: React.CSSProperties = {
-  ...barStyle, padding: "12px 16px calc(12px + env(safe-area-inset-bottom, 0px))",
-};
-
-const labelStyle: React.CSSProperties = {
-  display: "block", color: "var(--text-3)", fontSize: 12, fontFamily: "var(--mono)", textTransform: "uppercase",
-  marginBottom: 6,
-};
-
-const rowStyle: React.CSSProperties = { display: "flex", gap: 8, alignItems: "flex-end" };
-
-const textStyle: React.CSSProperties = {
-  flex: 1, minWidth: 0, resize: "none", minHeight: 44, padding: "10px 12px",
-  background: "var(--surface)", color: "var(--text)", border: "1px solid var(--line-2)", borderRadius: 6,
-  fontFamily: "var(--sans)", fontSize: 14, lineHeight: 1.45,
-};
-
-// 16 px stops iOS zooming the page when the box takes focus.
-const textSheetStyle: React.CSSProperties = { ...textStyle, fontSize: 16 };
-
-const sendStyle: React.CSSProperties = { minWidth: 88, justifyContent: "center" };
-
-const hintStyle: React.CSSProperties = { color: "var(--text-3)", fontSize: 12, marginTop: 6 };
-
-const errorStyle: React.CSSProperties = {
-  display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8,
-  padding: "4px 4px 4px 12px", background: "var(--risk-weak)", color: "var(--risk)", borderRadius: 6, fontSize: 13,
-};

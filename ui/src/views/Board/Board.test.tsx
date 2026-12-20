@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Board } from "./Board.js";
-import type { Card, CardDetail } from "../../types.js";
+import { when } from "./when.js";
+import type { CardComment, CardDetail, CardListItem } from "../../types.js";
 
 interface QueuedResponse {
   status: number;
@@ -28,7 +29,7 @@ function createRouter() {
   return { queue, fetchStub, callCount: (path: string) => calls.get(path) ?? 0 };
 }
 
-function makeCard(overrides: Partial<Card> = {}): Card {
+function makeCard(overrides: Partial<CardListItem> = {}): CardListItem {
   return {
     id: "card_1",
     title: "Do the thing",
@@ -43,11 +44,13 @@ function makeCard(overrides: Partial<Card> = {}): Card {
     updatedAt: "2026-01-01T00:00:00.000Z",
     tenantId: "default",
     scope: null,
+    commentCount: 0,
+    lastCommentAt: null,
     ...overrides,
   };
 }
 
-function makeDetail(card: Card, overrides: Partial<CardDetail> = {}): CardDetail {
+function makeDetail(card: CardListItem, overrides: Partial<CardDetail> = {}): CardDetail {
   return {
     card,
     deps: { parents: [], children: [] },
@@ -80,15 +83,15 @@ describe("Board", () => {
     ];
     router.queue("/api/cards", { status: 200, body: { cards } });
     renderBoard(router);
-    await screen.findAllByRole("heading", { level: 3 });
+    await screen.findAllByRole("heading", { level: 2 });
 
-    expect(screen.getByText(/lease until/)).toBeInTheDocument();
-    expect(screen.getAllByText(/lease expired/).length).toBe(2);
+    expect(screen.getByText(/Lease until/)).toBeInTheDocument();
+    expect(screen.getAllByText("Lease expired").length).toBe(2);
     expect(screen.getByText("r4")).toBeInTheDocument();
     expect(screen.getAllByText(/lease/i).length).toBe(3);
   });
 
-  it("B6: opens the dialog on click, focuses esc, and Escape or the esc button both return focus to the tile", async () => {
+  it("B6: opens the dialog on click, focuses Close, and Escape or the Close button both return focus to the tile", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_x", title: "Ship the thing", status: "done" });
     router.queue("/api/cards", { status: 200, body: { cards: [card] } });
@@ -105,12 +108,12 @@ describe("Board", () => {
     fireEvent.click(tile);
 
     const dialog = await screen.findByRole("dialog", { name: "Card details" });
-    const escButton = within(dialog).getByRole("button", { name: "esc, close card details" });
-    await waitFor(() => expect(escButton).toHaveFocus());
+    const closeButton = within(dialog).getByRole("button", { name: "Close card" });
+    await waitFor(() => expect(closeButton).toHaveFocus());
 
     expect(within(dialog).getByText("card_p")).toBeInTheDocument();
     expect(within(dialog).getByText("card_c")).toBeInTheDocument();
-    expect(within(dialog).getByText(/run 1:/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Run 1")).toBeInTheDocument();
     expect(within(dialog).getByText(/note/)).toBeInTheDocument();
     expect(within(dialog).getByText(/handed off/)).toBeInTheDocument();
 
@@ -121,9 +124,9 @@ describe("Board", () => {
     router.queue(`/api/cards/${card.id}`, { status: 200, body: detail });
     fireEvent.click(tile);
     const dialog2 = await screen.findByRole("dialog", { name: "Card details" });
-    const escButton2 = within(dialog2).getByRole("button", { name: "esc, close card details" });
-    await waitFor(() => expect(escButton2).toHaveFocus());
-    fireEvent.click(escButton2);
+    const closeButton2 = within(dialog2).getByRole("button", { name: "Close card" });
+    await waitFor(() => expect(closeButton2).toHaveFocus());
+    fireEvent.click(closeButton2);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(tile).toHaveFocus();
   });
@@ -175,10 +178,46 @@ describe("Board", () => {
     expect(await within(dialog).findByRole("button", { name: "Sending…" })).toBeDisabled();
     answer(new Response(JSON.stringify(comment), { status: 201 }));
 
-    expect(await within(dialog).findByText(/keith@github: ship it/)).toBeInTheDocument();
+    const sent = await within(dialog).findByText("ship it", { selector: "p" });
+    expect(sent.closest("li")).toHaveTextContent("keith@github");
     expect(posted).toEqual([{ body: "ship it" }, { body: "ship it" }]);
     expect(box).toHaveValue("");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     await waitFor(() => expect(router.callCount(`/api/cards/${card.id}`)).toBe(2));
+  });
+
+  it("B10: the thread shows oldest first, the newest message next to the composer, and the tile counts them", async () => {
+    const router = createRouter();
+    const at = (min: number) => new Date(Date.UTC(2026, 11, 20, 22, min)).toISOString();
+    const card = makeCard({ id: "card_t", title: "Thread me", commentCount: 3, lastCommentAt: at(30) });
+    const msg = (id: number, author: string, body: string, min: number): CardComment => ({ id, cardId: card.id, author, body, createdAt: at(min) });
+    // The server answers newest first.
+    const comments = [msg(3, "codex", "third", 30), msg(2, "keith@github", "second", 20), msg(1, "codex", "first\nline two", 10)];
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments }) });
+    renderBoard(router);
+
+    const tile = await screen.findByRole("button", { name: /thread me/i });
+    expect(tile).toHaveTextContent("3 messages");
+    fireEvent.click(tile);
+    const dialog = await screen.findByRole("dialog", { name: "Card details" });
+    const thread = await within(dialog).findByRole("list");
+    const bodies = within(thread).getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent);
+    expect(bodies).toEqual(["first\nline two", "second", "third"]);
+    const form = within(dialog).getByRole("form", { name: "Message on this card" });
+    expect(thread.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(thread.nextElementSibling).toBeNull();
+  });
+
+  it.each([
+    ["30 s ago", 30_000, "just now"],
+    ["in the future", -60_000, "just now"],
+    ["5 min ago", 5 * 60_000, "5 min ago"],
+    ["earlier today", 2 * 3600_000, "Today 21:00"],
+    ["this year", 3 * 86_400_000, "17 Dec 23:00"],
+    ["last year", 400 * 86_400_000, "15 Nov 2025 23:00"],
+  ])("B11: when() reads %s as %s", (_label, ago, expected) => {
+    const now = new Date(2026, 11, 20, 23, 0).getTime();
+    expect(when(new Date(now - ago).toISOString(), now)).toBe(expected);
   });
 });

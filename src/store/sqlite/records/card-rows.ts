@@ -31,6 +31,20 @@ export interface CardRow {
   scope: string | null;
 }
 
+// SAFETY: every read cast to this row selects CARD_COLUMNS and CARD_ACTIVITY_COLUMNS; check-row-casts proves it.
+export interface CardListRow extends CardRow {
+  comment_count: number;
+  last_comment_at: string | null;
+}
+
+const OWN_COMMENTS =
+  'FROM card_comments k WHERE k.tenant_id = cards.tenant_id AND k.card_id = cards.id';
+
+// Both read idx_card_comments_tenant_card, so the board list stays one indexed query.
+export const CARD_ACTIVITY_COLUMNS =
+  `(SELECT COUNT(*) ${OWN_COMMENTS}) AS comment_count, ` +
+  `(SELECT MAX(k.created_at) ${OWN_COMMENTS}) AS last_comment_at`;
+
 export const CARD_COLUMNS =
   'id, title, status, assignee_runtime, repo, contract, budget, lease_until, heartbeat_at, created_at, updated_at, ' +
   'tenant_id, scope';

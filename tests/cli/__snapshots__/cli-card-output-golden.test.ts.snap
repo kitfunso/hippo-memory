@@ -64,7 +64,9 @@ $ card list --json -> 0
       "createdAt": "<ts>",
       "updatedAt": "<ts>",
       "tenantId": "default",
-      "scope": null
+      "scope": null,
+      "commentCount": 0,
+      "lastCommentAt": null
     },
     {
       "id": "card_#2",
@@ -79,7 +81,9 @@ $ card list --json -> 0
       "createdAt": "<ts>",
       "updatedAt": "<ts>",
       "tenantId": "default",
-      "scope": null
+      "scope": null,
+      "commentCount": 0,
+      "lastCommentAt": null
     }
   ]
 }

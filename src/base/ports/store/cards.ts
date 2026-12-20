@@ -26,8 +26,15 @@ export interface CardListQuery {
   readonly after?: KeysetPosition;
 }
 
+/** A listed card with its comment activity, so a board can show it without one read per card. */
+export interface CardListItem extends Card {
+  commentCount: number;
+  /** When the newest comment was written, or null with no comments. */
+  lastCommentAt: string | null;
+}
+
 export interface CardPage {
-  readonly cards: Card[];
+  readonly cards: CardListItem[];
   /** The position the next page starts after, or null when this page was the last. */
   readonly next: KeysetPosition | null;
 }

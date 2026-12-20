@@ -20,6 +20,7 @@ import { bound, type Bodies } from '../runtime/bound.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import {
+  CARD_ACTIVITY_COLUMNS,
   CARD_COLUMNS,
   assertFilled,
   insertCardComment,
@@ -28,7 +29,7 @@ import {
   rowToCardComment,
   rowToCardRun,
   type CardCommentRow,
-  type CardRow,
+  type CardListRow,
   type CardRunRow,
 } from './card-rows.js';
 import {
@@ -135,9 +136,15 @@ function listCards(
   }
   const rows = cachedStatement(
     db,
-    `SELECT ${CARD_COLUMNS} FROM cards WHERE ${conditions.join(' AND ')} ORDER BY updated_at DESC, id DESC LIMIT ?`,
-  ).all(...params, limit + 1) as CardRow[];
-  const page = keysetPage(rows.map(rowToCard), limit, (card) => ({
+    `SELECT ${CARD_COLUMNS}, ${CARD_ACTIVITY_COLUMNS} FROM cards WHERE ${conditions.join(' AND ')} ` +
+      'ORDER BY updated_at DESC, id DESC LIMIT ?',
+  ).all(...params, limit + 1) as CardListRow[];
+  const items = rows.map((row) => ({
+    ...rowToCard(row),
+    commentCount: row.comment_count,
+    lastCommentAt: row.last_comment_at,
+  }));
+  const page = keysetPage(items, limit, (card) => ({
     key: card.updatedAt,
     id: card.id,
   }));

@@ -18,6 +18,7 @@ import type { HandoffOutcome } from '../../src/base/session/handoff.js';
 import { assertFilled } from '../../src/store/sqlite/records/card-rows.js';
 import { outcomeOf } from '../_helpers/store-conformance.js';
 import { root, useCardsRoot } from '../_helpers/work-queue-cards.js';
+import { sqliteStore } from '../_helpers/test-session.js';
 
 const ALL_STATUSES: CardStatus[] = ['backlog', 'ready', 'running', 'blocked', 'review', 'done', 'shelved'];
 
@@ -55,6 +56,8 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
     const comment = await addCardComment(root, 'default', card.id, 'x', 'y');
     expect(comment.body).toBe('y');
     expect((await cardDetailOf(root, 'default', card.id))?.comments).toHaveLength(1);
+    const listed = (await sqliteStore(root).cards.list('default', { limit: 10 })).cards;
+    expect(listed.map((c) => [c.commentCount, c.lastCommentAt])).toEqual([[1, comment.createdAt]]);
   });
 });
 

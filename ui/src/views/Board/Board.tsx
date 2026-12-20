@@ -1,43 +1,97 @@
 import { useEffect, useRef, useState } from "react";
-import type { Card, CardStatus } from "../../types.js";
+import type { CardListItem, CardStatus } from "../../types.js";
 import { fetchCards, errorMessage } from "../../api/client.js";
-import { isLeaseExpired } from "./lease.js";
+import { useIsPhone } from "../../hooks/useMediaQuery.js";
+import { useNow } from "../../hooks/useNow.js";
+import { AlertIcon, ChatIcon, RefreshIcon, StackIcon } from "../../components/icons.js";
 import { CardDialog } from "./CardDialog.js";
-import { BOARD_TOOLBAR_H } from "./layout.js";
+import { LeaseNote, PHONE_STATUSES, STATUSES, STATUS_LABEL, StatusIcon } from "./status.js";
+import { fullTime, lastActivity, when } from "./when.js";
 
-export { BOARD_TOOLBAR_H };
-
-const STATUSES: readonly CardStatus[] = ["backlog", "ready", "running", "blocked", "review", "done", "shelved"];
-
-function formatLeaseTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function CardTile({ card, now, selected, onOpen }: { card: CardListItem; now: number; selected: boolean; onOpen: () => void }) {
+  const active = lastActivity(card);
+  const n = card.commentCount;
+  return (
+    <li>
+      <button type="button" data-card-id={card.id} className={selected ? "bd-card sel" : "bd-card"} onClick={onOpen}>
+        <span className="bd-card-top">
+          <StatusIcon status={card.status} />
+          <span className="bd-card-title">{card.title}</span>
+        </span>
+        <span className="bd-card-meta">
+          {card.assigneeRuntime && <span className="chip-rt">{card.assigneeRuntime}</span>}
+          <LeaseNote card={card} now={now} />
+          <span className="bd-card-end">
+            {n > 0 && (
+              <span className="bd-cc">
+                <ChatIcon size={13} />
+                {n}
+                <span className="sr-only"> {n === 1 ? "message" : "messages"}</span>
+              </span>
+            )}
+            <time dateTime={active} title={fullTime(active)}>{when(active, now)}</time>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
 }
 
-function tileMeta(card: Card, now: number): React.ReactNode {
-  if (card.status === "running") {
-    if (isLeaseExpired(card, now)) {
-      return (
-        <>
-          {card.assigneeRuntime} <span style={expiredDotStyle} />
-          <span style={{ color: "var(--text)" }}> lease expired</span>
-        </>
-      );
-    }
-    if (card.leaseUntil !== null) {
-      return <>{card.assigneeRuntime} lease until {formatLeaseTime(card.leaseUntil)}</>;
-    }
-  }
-  return card.assigneeRuntime || null;
+function Column({ status, cards, children }: { status: CardStatus; cards: number; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={`bd-col-${status}`} className={cards === 0 ? "bd-col empty" : "bd-col"}>
+      <h2 id={`bd-col-${status}`} className="bd-col-h">
+        <StatusIcon status={status} />
+        <span>{STATUS_LABEL[status]}</span>
+        <span className="n">{cards}</span>
+      </h2>
+      {cards > 0 && <ul className="bd-list">{children}</ul>}
+    </section>
+  );
 }
 
-/** Every card in the work queue, laid out in one column per status (CONTEXT.md "Board"). */
+// Static blocks, so reduced motion needs no special case.
+function Skeleton() {
+  return (
+    <div className="bd-cols" aria-busy="true">
+      <span role="status" className="sr-only">Loading cards…</span>
+      {[3, 2, 1].map((rows, i) => (
+        <div key={i} className="bd-col" aria-hidden="true">
+          <div className="bd-col-h"><span className="skel" style={{ width: 88, height: 12 }} /></div>
+          <div className="bd-list">
+            {Array.from({ length: rows }, (_, j) => (
+              <div key={j} className="bd-card bd-skel">
+                <span className="skel" style={{ width: "80%", height: 12 }} />
+                <span className="skel" style={{ width: "45%", height: 10 }} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Notice({ title, fail = false, children }: { title: string; fail?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={fail ? "bd-notice fail" : "bd-notice"}>
+      {fail ? <AlertIcon /> : <StackIcon />}
+      <p className="bd-notice-t">{title}</p>
+      {children}
+    </div>
+  );
+}
+
+/** Every card in the work queue: one column per status on desktop, one list grouped by status on phones. */
 export function Board() {
-  const [cards, setCards] = useState<Card[] | null>(null);
+  const [cards, setCards] = useState<CardListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadCount, setLoadCount] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const phone = useIsPhone();
+  const now = useNow(30_000);
 
   useEffect(() => {
     let ignore = false;
@@ -72,246 +126,60 @@ export function Board() {
     }
   }
 
-  const now = Date.now();
   const total = cards?.length ?? 0;
 
   return (
-    <div style={containerStyle}>
-      <h1 className="sr-only">Card board</h1>
-      <div style={barStyle}>
-        <span aria-live="polite" className="bar-live" style={{ color: "var(--text-3)", fontSize: 12, fontFamily: "var(--mono)" }}>
+    <div className="bd">
+      <div className="bd-bar">
+        <h1 className="bd-h1">Board</h1>
+        <span aria-live="polite" className="bd-total">
           {cards !== null ? `${total} ${total === 1 ? "card" : "cards"}` : ""}
         </span>
-        <div style={{ flex: 1 }} />
-        {cards !== null && error !== null && (
-          <span role="alert" style={{ color: "var(--risk)", fontSize: 12, fontFamily: "var(--mono)" }}>
-            {error}
-          </span>
-        )}
-        <button type="button" onClick={refresh} style={refreshButtonStyle}>
-          {loading ? "refreshing" : "refresh"}
+        <span className="spacer" />
+        <button type="button" className="btn sm" aria-label="Refresh" aria-busy={loading} onClick={refresh}>
+          <RefreshIcon />
+          <span aria-hidden="true">{loading ? "Refreshing…" : "Refresh"}</span>
         </button>
       </div>
+      {cards !== null && error !== null && (
+        <div role="alert" className="bd-alert">
+          <AlertIcon />
+          <span>Refresh failed: {error}</span>
+        </div>
+      )}
 
-      <div ref={frameRef} style={frameStyle}>
-        {cards === null && error === null && (
-          <div style={frameCenterStyle}>
-            <div role="status" style={loadingTextStyle}>loading cards</div>
-          </div>
-        )}
+      <div className="bd-body" ref={frameRef}>
+        {cards === null && error === null && <Skeleton />}
         {cards === null && error !== null && (
-          <div style={frameCenterStyle}>
-            <div role="alert" style={errorTextStyle}>{error}</div>
-            <div style={hintTextStyle}>is hippo dashboard running?</div>
-          </div>
+          <Notice title="Could not load cards" fail>
+            <p role="alert" className="bd-notice-err">{error}</p>
+            <p>Check that hippo dashboard is still running, then try again.</p>
+            <button type="button" className="btn" onClick={refresh}>Try again</button>
+          </Notice>
         )}
         {cards !== null && cards.length === 0 && (
-          <div style={frameCenterStyle}>
-            <div style={emptyTextStyle}>no cards yet</div>
-            <div style={hintTextStyle}>
-              run <span style={{ color: "var(--accent)" }}>hippo card create</span> to begin
-            </div>
+          <Notice title="No cards yet">
+            <p>Cards are units of agent work. Create one from a terminal:</p>
+            <code className="bd-code">hippo card create --title "Fix a bug"</code>
+          </Notice>
+        )}
+        {cards !== null && cards.length > 0 && (
+          <div className="bd-cols">
+            {(phone ? PHONE_STATUSES : STATUSES).map((status) => {
+              const inColumn = cards.filter((c) => c.status === status);
+              return (
+                <Column key={status} status={status} cards={inColumn.length}>
+                  {inColumn.map((card) => (
+                    <CardTile key={card.id} card={card} now={now} selected={card.id === selectedId} onOpen={() => setSelectedId(card.id)} />
+                  ))}
+                </Column>
+              );
+            })}
           </div>
         )}
-        {cards !== null && cards.length > 0 && STATUSES.map((status) => {
-          const inColumn = cards.filter((c) => c.status === status);
-          return (
-            <section key={status} aria-labelledby={`board-col-${status}`} style={columnStyle}>
-              <h3 id={`board-col-${status}`} style={columnTitleStyle}>
-                {status} <span style={columnCountStyle}>{inColumn.length}</span>
-              </h3>
-              <ul style={columnListStyle}>
-                {inColumn.length === 0 ? (
-                  <li style={noneStyle}>none</li>
-                ) : (
-                  inColumn.map((card) => {
-                    const meta = tileMeta(card, now);
-                    return (
-                      <li key={card.id}>
-                        <button
-                          type="button"
-                          data-card-id={card.id}
-                          onClick={() => setSelectedId(card.id)}
-                          style={{
-                            ...tileStyle,
-                            background: card.id === selectedId ? "var(--accent-weak)" : "transparent",
-                            borderColor: card.id === selectedId ? "var(--accent)" : "var(--line)",
-                          }}
-                        >
-                          <div style={tileTitleStyle}>{card.title}</div>
-                          <div style={tileIdStyle}>{card.id}</div>
-                          {meta && <div style={tileMetaStyle}>{meta}</div>}
-                        </button>
-                      </li>
-                    );
-                  })
-                )}
-              </ul>
-            </section>
-          );
-        })}
+        {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
+        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} />}
       </div>
-
-      {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
-      {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} />}
     </div>
   );
 }
-
-const containerStyle: React.CSSProperties = {
-  width: "100%", height: "100%", position: "relative", display: "flex", flexDirection: "column",
-};
-
-const barStyle: React.CSSProperties = {
-  height: BOARD_TOOLBAR_H, flex: "0 0 auto",
-  background: "var(--surface)",
-  borderBottom: "1px solid var(--line)",
-  padding: "0 16px", gap: 12,
-  display: "flex", alignItems: "center",
-};
-
-const frameStyle: React.CSSProperties = {
-  flex: 1,
-  minHeight: 0,
-  margin: 16,
-  border: "1px solid var(--line-2)",
-  borderRadius: 2,
-  background: "var(--surface)",
-  display: "flex",
-  gap: 12,
-  padding: 16,
-  overflowX: "auto",
-};
-
-const refreshButtonStyle: React.CSSProperties = {
-  fontFamily: "var(--mono)",
-  fontSize: 12,
-  textTransform: "uppercase",
-  background: "transparent",
-  border: "1px solid var(--line)",
-  color: "var(--text-3)",
-  padding: "5px 12px",
-  minHeight: 44,
-  borderRadius: 4,
-  cursor: "pointer",
-  transition: "color 150ms ease, border-color 150ms ease, background 150ms ease",
-};
-
-const frameCenterStyle: React.CSSProperties = {
-  flex: 1,
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  justifyContent: "center",
-  textAlign: "center",
-};
-
-const loadingTextStyle: React.CSSProperties = {
-  color: "var(--text-3)",
-  fontFamily: "var(--mono)",
-  fontSize: 12,
-  letterSpacing: "2px",
-};
-
-const errorTextStyle: React.CSSProperties = {
-  color: "var(--risk)",
-  fontFamily: "var(--mono)",
-  fontSize: 12,
-  marginBottom: 8,
-};
-
-const emptyTextStyle: React.CSSProperties = {
-  color: "var(--text-3)",
-  fontSize: 12,
-  fontFamily: "var(--mono)",
-  marginBottom: 8,
-};
-
-const hintTextStyle: React.CSSProperties = {
-  color: "var(--text-3)",
-  fontSize: 12,
-  fontFamily: "var(--mono)",
-};
-
-const columnStyle: React.CSSProperties = {
-  flex: "1 0 180px",
-  minWidth: 0,
-  display: "flex",
-  flexDirection: "column",
-};
-
-const columnTitleStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 400,
-  color: "var(--text)",
-  marginBottom: 4,
-  paddingBottom: 6,
-  borderBottom: "1px solid var(--line)",
-};
-
-const columnCountStyle: React.CSSProperties = {
-  fontFamily: "var(--mono)",
-  fontSize: 12,
-  color: "var(--text-3)",
-};
-
-const columnListStyle: React.CSSProperties = {
-  listStyle: "none",
-  margin: 0,
-  padding: 0,
-  overflowY: "auto",
-  display: "flex",
-  flexDirection: "column",
-  gap: 6,
-};
-
-const noneStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: "var(--text-3)",
-  fontStyle: "italic",
-  fontFamily: "var(--sans)",
-};
-
-const tileStyle: React.CSSProperties = {
-  display: "block",
-  padding: "8px 10px",
-  background: "transparent",
-  border: "1px solid var(--line)",
-  borderRadius: 3,
-  cursor: "pointer",
-  transition: "background 150ms ease",
-  width: "100%",
-  textAlign: "left",
-};
-
-const tileTitleStyle: React.CSSProperties = {
-  fontSize: 13,
-  lineHeight: 1.5,
-  color: "var(--text)",
-  fontFamily: "var(--sans)",
-  marginBottom: 4,
-};
-
-const tileIdStyle: React.CSSProperties = {
-  marginBottom: 4,
-  color: "var(--text-3)",
-  fontFamily: "var(--mono)",
-  fontSize: 12,
-  wordBreak: "break-word",
-};
-
-const tileMetaStyle: React.CSSProperties = {
-  fontFamily: "var(--mono)",
-  fontSize: 12,
-  color: "var(--text-3)",
-};
-
-const expiredDotStyle: React.CSSProperties = {
-  display: "inline-block",
-  width: 8,
-  height: 8,
-  borderRadius: "50%",
-  background: "var(--accent)",
-  boxShadow: "0 0 0 3px var(--accent-weak)",
-  verticalAlign: "middle",
-};
