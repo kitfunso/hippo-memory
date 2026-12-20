@@ -11,6 +11,66 @@ Start a free N-day pilot Views What's stored Tom corrects his agent once, and th
 People People sign in with your company account, and your directory groups set their roles.
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
 Results Compare sessions with hippo and without it, on your own code.
+What's stored N memories in N projects, brighter when they're recalled more N of N memories No memory matches that filter.
+Filter PN Priya NairN storedtaught it TO Tom OkaforN storedtaught it N:N LF Lena FischerN storedtaught it MW Marcus WebbN storedtaught it AT Aiko TanakaN storedtaught it CI ci: payments-apiN storedtaught it Added when you keep the team edition
+TOTOPNTOMWTOTOPNTOTOPNPNMWTOMWLFLFPNPNTOTOLFPNTOPNTOTOTOTOPNTOTOTOLFTOPNMW
+payments-api N
+LFLFLFTOLFLFLFPNTOLFLFLFLFLFLFLFLFLFPNPNPNTOTOTOTOPNLFMWPNMW
+web-checkout N
+MWPNMWPNPNMWPNTOMWMWPNMWMWMWTOMWMWMWMWTOTOMWMWPNLFLF
+data-pipeline N
+PNLFLFTOPNPNPNTOTOTOLFPNLFTOLFLFLF
+mobile-app N
+PNPNPNPNPNPNPNPNPNPNTOPNMWTOPNTOPNMWPN
+infra N
+Tom Okafor taught this memory at N:N Agents recalled it N times in N sessions.
+mem_NcNeNapayments-apiNext memory
+last recalled
+N:N
+project
+payments-api
+Example datahippo.acme.example
+PeopleN developers
+PersonStoredRecalledKeyLast seen
+PNPriya Nair N N active N min ago
+TOTom Okafor N N active just now
+LFLena Fischer N N active N min ago
+MWMarcus Webb N N active N min ago
+ATAiko Tanaka N N active N h ago
+CIci: payments-api N N active N min ago
+N of N seats
+N active keys
+Example datahippo.acme.example
+Audit logN events
+N:N:N:N:N:N:N:N:N:N:N
+Priya NairPN key bind
+Tom OkaforTO rememberrecall
+Lena FischerLF supersede
+Marcus WebbMW recall
+Aiko TanakaAT recall
+ci: payments-apiCI recall
+directory syncsync deactivate user
+TimePersonActionDetail
+N:N:NTom Okaforremembermem_NcNeNa
+N:N:Narcus Webbrecallquery of N characters
+N:N:NPriya Nairkey bindpayments-api
+N:N:NAiko Tanakarecallquery of N characters
+N:N:Nci: payments-apirecallquery of N characters
+N:N:NLena Fischersupersedemem_NbNdN
+N:N:NTom Okaforrecallquery of N characters
+N:N:Ndirectory syncdeactivate userN key revoked
+Example datahippo.acme.example
+ResultsN days, N developers, N sessions
+Repeat errors per session fell N% (range N% to N%).
+Repeat errors per N sessions
+N
+with hippo
+N
+without hippo
+N developers
+N sessions
+N sessions without hippo
+Example datahippo.acme.example
 Repeat mistakes fall from N to N in every N chances
 We ran N real coding tasks with the agent's built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run. The cost stayed the same, at N times. Read the test (opens in new tab)
 N repeat mistakes per N chances with no memory

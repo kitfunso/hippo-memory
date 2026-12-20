@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { example, heatOf, wallCells } from '../../website/src/content/teams-example.ts';
+import { rng, stripPaths } from '../../website/src/lib/teams-art.ts';
+
+const cells = wallCells(example, 7);
+const count = (pick: (c: (typeof cells)[number]) => boolean) => cells.filter(pick).length;
+
+describe('/teams example data', () => {
+  it('draws 540 cells, the same on every build', () => {
+    expect(cells).toHaveLength(540);
+    expect(wallCells(example, 7)).toEqual(cells);
+    expect(new Set(cells.map((c) => c.id)).size).toBe(540);
+  });
+
+  it('gives each project as many cells as it stores', () => {
+    for (const r of example.storedByProject) expect(count((c) => c.project === r.project)).toBe(r.memories);
+  });
+
+  it('gives each chip as many cells as the person stored', () => {
+    for (const p of example.people) expect(count((c) => c.author === p.name)).toBe(p.stored);
+  });
+
+  it('draws initials only for named people, and the heat steps follow the recalls', () => {
+    for (const c of cells) {
+      const person = example.people.find((p) => p.name === c.author);
+      expect(c.initials).toBe(person?.kind === 'person' ? person.initials : null);
+      expect(c.heat).toBe(heatOf(c.recalls));
+    }
+    expect([0, 1, 2, 4, 5, 9, 10].map(heatOf)).toEqual([0, 1, 2, 2, 3, 3, 4]);
+  });
+
+  it('puts the four picked memories on the wall with their own fields', () => {
+    expect(example.picked).toHaveLength(4);
+    for (const [k, m] of example.picked.entries()) {
+      const c = cells.find((x) => x.pick === k);
+      expect(c).toMatchObject({ id: m.id, project: m.project, author: m.author, created: m.created, recalls: m.recalls, sessions: m.sessions, last: m.lastRecalled });
+    }
+  });
+
+  it('draws the proof strip with 84, 26 and 12 tall lines', () => {
+    const r = rng(7);
+    const tall = [84, 26, 12].map((rate) => {
+      const { tall: t, short } = stripPaths(rate, r);
+      expect((t.match(/V100/g) ?? []).length + (short.match(/V100/g) ?? []).length).toBe(100);
+      return (t.match(/M[\d.]+ 0V100/g) ?? []).length;
+    });
+    expect(tall).toEqual([84, 26, 12]);
+  });
+
+  it('holds no memory text, no role and no cost', () => {
+    const json = JSON.stringify(example);
+    for (const k of ['text', 'content', 'body', 'query', 'memory', 'role', 'cost', 'price']) expect(json).not.toContain(`"${k}":`);
+    for (const m of example.picked) expect(Object.keys(m).sort()).toEqual(['author', 'created', 'id', 'lastRecalled', 'project', 'recalls', 'sessions']);
+    for (const a of example.audit) expect(a.target).toMatch(/^(mem_[0-9a-f]{6}|query of \d+ characters|[\w-]+|\d+ key revoked)$/);
+  });
+
+  it('states a fall that follows from the two rates', () => {
+    const { hippo, holdout } = example.results.repeatsPer100;
+    expect(Math.round((1 - hippo / holdout) * 1000) / 10).toBe(example.results.fellPct);
+  });
+});

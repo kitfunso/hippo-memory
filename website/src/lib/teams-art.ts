@@ -11,7 +11,7 @@ export const rng = (seed: number): Rnd => {
   };
 };
 
-const shuffle = <T>(a: T[], rnd: Rnd): T[] => {
+export const shuffle = <T>(a: T[], rnd: Rnd): T[] => {
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
@@ -41,18 +41,6 @@ export function cellPaths(n: number, size: number, at: (i: number) => [number, n
     out[tone(i)] = (out[tone(i)] ?? '') + `M${x} ${y}h${size}v${size}h-${size}z`;
   }
   return out;
-}
-
-/** The 540 memories of the example store as tone names: heat 0 to 4 by repository, and Tom's cells in mint. */
-export function storeTones(repos: readonly number[], tom: readonly number[], rnd: Rnd): string[] {
-  return repos.flatMap((count, r) => {
-    const heat = Array.from({ length: count }, (_, i): string => {
-      const x = rnd() + 0.16 * Math.sin(i / 9 + r * 2);
-      return x < 0.14 ? 't0' : x < 0.5 ? 't1' : x < 0.96 ? 't2' : 't3';
-    });
-    shuffle(Array.from({ length: count }, (_, i) => i), rnd).slice(0, tom[r]).forEach((i) => { heat[i] = 'tom'; });
-    return heat;
-  });
 }
 
 /** Days 2 to 6 of the pilot: 168 sessions a day, one in five (the cyan ones) run without hippo. */

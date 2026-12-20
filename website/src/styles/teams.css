@@ -36,7 +36,7 @@ html.console .menu{border:0;border-radius:0}
   html.console .nav-in{padding-right:4px}
 }
 
-/* the app: side panel and the main area W2 fills */
+/* the app: side panel and the main area */
 html.console .c-app{display:grid;grid-template-columns:var(--c-side) minmax(0,1fr);height:calc(100svh - 56px);min-height:780px;max-height:1200px;border-bottom:1px solid var(--line)}
 html.console .c-side{display:flex;flex-direction:column;padding:44px var(--c-pad) 0;border-right:1px solid var(--line)}
 html.console .c-lead{margin:20px 0 24px;font-size:16px;line-height:25px;text-wrap:pretty}
@@ -50,6 +50,131 @@ html.console .c-views input:checked+label{color:var(--fg);background:var(--bg2);
 html.console .c-views p{display:none;margin-top:-4px;padding:0 var(--c-pad) 18px;background:var(--bg2);text-wrap:pretty}
 html.console .c-views input:checked+label+p{display:block;box-shadow:inset 2px 0 var(--amber)}
 html.console .c-main{display:flex;flex-direction:column;min-width:0;background:var(--bg2)}
+
+/* the main area: each pane is a bar, a body and a status bar. Every pane shows by default and :has() hides the unchecked ones, so a browser without :has() shows them all. */
+html.console [hidden]{display:none!important}
+html.console .c-v{display:flex;flex:1;flex-direction:column;min-height:0}
+html.console .c-app:has(#view-stored:not(:checked)) .c-v-stored,
+html.console .c-app:has(#view-people:not(:checked)) .c-v-people,
+html.console .c-app:has(#view-audit:not(:checked)) .c-v-audit,
+html.console .c-app:has(#view-results:not(:checked)) .c-v-results{display:none}
+html.console .c-bar{display:flex;flex:none;align-items:center;gap:14px;height:52px;padding:0 20px;border-bottom:1px solid var(--line)}
+html.console .c-bar strong{color:var(--fg);font-size:14px;font-weight:500;white-space:nowrap}
+html.console .c-meta{color:var(--mute);font-size:13px}
+html.console .c-filter{display:flex;align-items:center;width:232px;height:32px;margin-left:auto;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);transition:border-color var(--c-fast) var(--c-ease)}
+html.console .c-filter:focus-within{border-color:var(--amber)}
+html.console .c-filter input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--fg);font:400 13px var(--body)}
+html.console .c-filter input::placeholder{color:var(--mute);opacity:1}
+html.console .c-status{display:flex;flex:none;align-items:center;gap:20px;height:32px;padding:0 20px;border-top:1px solid var(--line);color:var(--mute);font-size:12px}
+html.console .c-host{margin-left:auto;font:400 12px var(--mono)}
+
+/* what's stored: person chips, the wall of 540 squares and the readout */
+html.console .c-board{position:relative;display:flex;flex:1;flex-direction:column;min-height:0;padding:0 20px}
+html.console .c-chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0 -20px;border-bottom:1px solid var(--line)}
+html.console .c-chips .c-token{grid-column:1/-1;grid-row:1;justify-self:start;margin:4px 0 4px 14px}
+html.console .c-chip{display:flex;align-items:center;gap:10px;min-width:0;height:60px;padding:0 8px 0 14px;border:0;border-top:1px solid var(--line);border-left:1px solid var(--line);border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background var(--c-fast) var(--c-ease)}
+html.console .c-chip:first-child{border-left:0}
+html.console .c-chip:hover,html.console .c-chip[aria-pressed=true]{background:var(--card)}
+html.console .c-chip:focus-visible{outline-offset:-2px}
+html.console .c-av{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:3px;background:var(--card2);color:var(--soft);font:500 12px/1 var(--mono)}
+html.console .c-chip.lit .c-av{box-shadow:0 0 0 1px var(--amber);color:var(--amber)}
+html.console .c-chip[aria-pressed=true] .c-av{background:var(--amber);color:var(--bg)}
+html.console .c-who{min-width:0}
+html.console .c-who b{display:block;overflow:hidden;color:var(--fg);font-size:13px;line-height:18px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+html.console .c-who small{display:block;color:var(--mute);font-size:12px;line-height:16px;white-space:nowrap}
+html.console .c-cap1,html.console .c-chip.lit .c-cap0{display:none}
+html.console .c-chip.lit .c-cap1{display:inline}
+html.console .c-chip.lit small{color:var(--amber)}
+
+/* the wall is sized from its container before any script runs: no layout shift. 17 rows; the five projects hold 11 + 9 + 6 + 4 + 3 = 33 columns. */
+html.console .c-wall{container:wall/size;display:flex;flex:1;justify-content:space-between;gap:14px;min-height:0;margin-top:26px}
+html.console .c-repo{flex:none}
+html.console .c-cells{--c-g:3px;--c-s:min(calc((100cqh - 25px)/17 - var(--c-g)),calc((100cqw - 41px)/33 - var(--c-g)));display:grid;grid-auto-flow:column;grid-auto-columns:var(--c-s);grid-template-rows:repeat(17,var(--c-s));gap:var(--c-g)}
+html.console .c-c{display:grid;place-items:center;overflow:hidden;border-radius:2px;background:var(--card2);color:var(--mute);font:500 0/1 var(--mono);outline:1.5px solid transparent;outline-offset:2px;cursor:pointer;transition:outline-color var(--c-fast) var(--c-ease)}
+@media (min-width:760px){html.console .c-c{font-size:max(12px,calc(var(--c-s)*.4))}}
+html.console .c-c.h0{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+html.console .c-c.h2{background:var(--line)}
+html.console .c-c.h3{background:var(--line2);color:var(--soft)}
+html.console .c-c.h4{background:color-mix(in srgb,var(--mute) 32%,var(--line2));color:var(--fg)}
+html.console .c-c.sel{background:color-mix(in srgb,var(--amber) 24%,var(--card2));box-shadow:none;color:var(--amber)}
+html.console .c-c.on{z-index:1;background:var(--amber);box-shadow:0 0 0 2px var(--bg2);outline-color:var(--amber);color:var(--bg)}
+html.console .c-c.dim{background:none;box-shadow:inset 0 0 0 1px var(--line);color:transparent}
+html.console .c-lab{margin-top:10px;color:var(--mute);font-size:12px;line-height:16px;white-space:nowrap}
+html.console .c-lab b{color:var(--soft);font-weight:500}
+html.console .c-routes{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+html.console .c-routes path{fill:none;stroke:var(--amber);stroke-width:1.5}
+html.console .c-routes rect{fill:var(--amber)}
+html.console .c-read{display:grid;flex:none;grid-template-columns:minmax(0,1fr) 280px;min-height:150px;border-top:1px solid var(--line)}
+html.console .c-say{display:flex;flex-direction:column;align-items:flex-start;padding:20px}
+html.console .c-sent{color:var(--fg);font-size:23px;line-height:29px;letter-spacing:-.018em;text-wrap:balance}
+html.console .c-sent.c-r1 .c-pl-r,html.console .c-sent.c-s1 .c-pl-s{display:none}
+html.console .c-id{display:flex;align-items:center;gap:14px;width:100%;margin-top:auto;padding-top:14px;color:var(--mute)}
+html.console .c-mono{font:400 12.5px var(--mono)}
+html.console .c-next{margin-left:auto;height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;background:none;color:var(--fg);font:500 12.5px var(--body);cursor:pointer;transition:border-color var(--c-fast) var(--c-ease),background var(--c-fast) var(--c-ease)}
+html.console .c-next:hover{border-color:var(--mute);background:var(--card2)}
+html.console .c-trace{display:grid;align-content:center;gap:14px;padding:20px;border-left:1px solid var(--line)}
+html.console .c-trace dt{color:var(--mute);font-size:12px;line-height:16px}
+html.console .c-trace dd{margin:0;color:var(--fg);font:500 15px/20px var(--mono)}
+
+/* people: the table takes the panel height, with the seat map at its foot */
+html.console .c-tbl{display:flex;flex:1;min-height:0}
+html.console .c-ppl{width:100%;height:100%;border-collapse:collapse}
+html.console .c-ppl th{height:36px;padding:0 20px 0 0;border-bottom:1px solid var(--line);color:var(--mute);font-size:12px;font-weight:400;text-align:left}
+html.console .c-ppl td{padding:0 20px 0 0;border-bottom:1px solid var(--line);font-size:13.5px}
+html.console .c-ppl :is(td,th):first-child{padding-left:20px}
+html.console .c-ppl .c-r{text-align:right}
+html.console .c-ppl .c-r+:is(th,td){padding-left:24px}
+html.console .c-ppl td.c-r{font:400 12.5px var(--mono)}
+html.console .c-ppl em{display:inline-block;width:2ch;font-style:normal}
+html.console .c-person{display:flex;align-items:center;gap:12px;color:var(--fg);font-weight:500}
+html.console .c-gauge{display:inline-block;width:104px;height:4px;margin-right:12px;background:var(--card2);vertical-align:middle;text-align:left}
+html.console .c-gauge i{display:block;height:4px;background:var(--mute)}
+html.console .c-seats{display:flex;flex:none;align-items:center;gap:20px;height:76px;padding:0 20px;border-top:1px solid var(--line)}
+html.console .c-seats p{color:var(--mute);font-size:13px;white-space:nowrap}
+html.console .c-seats b{margin-right:4px;color:var(--fg);font-size:22px;font-weight:500;letter-spacing:-.02em}
+html.console .c-seatrow{display:grid;grid-template-columns:repeat(25,10px);gap:3px}
+html.console .c-seatrow i{width:10px;height:10px;border-radius:1px;box-shadow:inset 0 0 0 1px var(--line2)}
+html.console .c-seatrow i.u{background:var(--soft);box-shadow:none}
+
+/* audit log: one lane a person, an event at left: N% of its lane, then the rows */
+html.console .c-lanes{--c-nm:176px;--c-rt:24px;display:grid;flex:1;grid-template-rows:40px repeat(7,minmax(0,1fr));min-height:0}
+html.console :is(.c-ticks,.c-lane){display:grid;grid-template-columns:var(--c-nm) minmax(0,1fr) var(--c-rt)}
+html.console .c-ticks>div{position:relative;grid-column:2}
+html.console .c-ticks span{position:absolute;top:14px;left:var(--x);color:var(--mute);font:400 12px/16px var(--mono);transform:translateX(-50%)}
+html.console .c-ticks span:first-child{transform:none}
+html.console .c-ticks span:last-child{transform:translateX(-100%)}
+html.console .c-lane{border-top:1px solid var(--line)}
+html.console .c-lane>b{display:flex;align-items:center;padding-left:20px;color:var(--soft);font-size:13px;font-weight:500}
+html.console .c-ini{display:none}
+html.console .c-track{position:relative;background:linear-gradient(90deg,var(--card2) 1px,transparent 1px) 0 0/calc(100%/9) 100%;box-shadow:inset -1px 0 var(--card2)}
+html.console .c-mark{position:absolute;top:6px;bottom:6px;left:var(--x);width:4px;margin-left:-2px;background:var(--soft)}
+html.console .c-mark span{position:absolute;top:50%;left:12px;color:var(--mute);font:400 12px/16px var(--mono);white-space:nowrap;transform:translateY(-50%)}
+html.console .c-mark.c-flip span{right:12px;left:auto}
+html.console .c-two{flex:none;border-top:1px solid var(--line);background:var(--bg)}
+html.console .c-log{width:100%;table-layout:fixed;border-collapse:collapse}
+html.console .c-log th:first-child{width:104px}
+html.console .c-log th:nth-child(2){width:24%}
+html.console .c-log th:nth-child(3){width:20%}
+html.console .c-log td{height:42px;padding:0 12px 0 0;border-bottom:1px solid var(--card2);color:var(--mute);font:400 12.5px/16px var(--mono)}
+html.console .c-log td:first-child{padding-left:20px}
+html.console .c-log td:nth-child(2){color:var(--fg);font:500 13px/16px var(--body)}
+html.console .c-log td:nth-child(3){color:var(--soft)}
+
+/* results */
+html.console .c-say1{flex:none;max-width:720px;padding:28px 20px 0;color:var(--fg);font-size:27px;line-height:34px;letter-spacing:-.022em;text-wrap:balance}
+html.console .c-chart{--c-top:72px;display:flex;flex:1;flex-direction:column;min-height:0;margin:0;padding:24px 20px 0}
+html.console .c-chart figcaption{flex:none;color:var(--mute);font-size:13px;line-height:20px}
+html.console .c-bars{display:grid;flex:1;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;min-height:0;margin-top:12px}
+html.console .c-col{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0}
+html.console .c-fill{position:relative;align-self:end;width:min(100%,240px);height:calc((100% - var(--c-top))*var(--k));background:var(--amber)}
+html.console .c-no .c-fill{background:var(--mute)}
+html.console .c-fill b{position:absolute;bottom:100%;left:0;padding-bottom:8px;color:var(--amber);font-size:52px;line-height:50px;font-weight:500;letter-spacing:-.05em}
+html.console .c-no b{color:var(--soft)}
+html.console .c-col>span{padding:12px 0;border-top:1px solid var(--line2);color:var(--soft);font-size:14px}
+html.console .c-figs{display:grid;flex:none;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;border-top:1px solid var(--line);list-style:none}
+html.console .c-figs li{padding:18px 20px 20px;color:var(--mute);font-size:14px;line-height:20px}
+html.console .c-figs li+li{border-left:1px solid var(--line)}
+html.console .c-figs b{display:block;margin-bottom:2px;color:var(--fg);font-size:40px;line-height:44px;font-weight:500;letter-spacing:-.03em}
 
 /* proof */
 html.console .c-proof{padding-top:104px;border-bottom:1px solid var(--line)}
@@ -232,6 +357,8 @@ html.console footer span{margin-left:auto}
   html.console .c-net{grid-template-columns:var(--c-pad) 170px minmax(90px,3fr) 470px minmax(24px,1fr) 1px 24px 210px var(--c-pad)}
   html.console .c-vm{grid-template-columns:200px 1fr}
   html.console .c-qa details p{padding:72px 40px}
+  html.console .c-chip{gap:8px;padding:0 4px 0 10px}
+  html.console .c-read{grid-template-columns:minmax(0,1fr) 240px}
 }
 @media (max-width:1100px){
   html.console .c-app{display:block;height:auto;min-height:0;max-height:none}
@@ -287,6 +414,13 @@ html.console footer span{margin-left:auto}
   html.console .c-qa summary::after{content:"";flex:none;width:10px;height:10px;margin-left:auto;border-radius:1px;box-shadow:inset 0 0 0 1px var(--mute)}
   html.console .c-qa [open] summary::after{background:var(--amber);box-shadow:none}
   html.console .c-qa details p{position:static;max-width:620px;padding:0 0 26px;color:var(--soft);font-size:16px;line-height:25px;letter-spacing:0}
+  html.console .c-v{flex:none}
+  html.console .c-board{flex:none;padding-bottom:20px}
+  html.console .c-wall{container-type:inline-size;flex:none}
+  html.console .c-cells{--c-s:calc((100cqw - 41px)/33 - var(--c-g))}
+  html.console .c-tbl{flex:none}
+  html.console .c-lanes{flex:none;height:340px}
+  html.console .c-chart{flex:none;height:300px}
 }
 @media (max-width:900px){
   html.console .c-dlg{display:block}
@@ -329,8 +463,61 @@ html.console footer span{margin-left:auto}
   html.console footer .logo{width:100%;margin:0}
   html.console footer nav a{padding:0 20px 0 0}
   html.console footer span{width:100%;margin:8px 0 0}
+  html.console .c-bar{flex-wrap:wrap;height:auto;min-height:56px;padding:0 8px 0 16px;gap:0 10px}
+  html.console .c-bar strong{padding:16px 0}
+  html.console .c-meta{display:none}
+  html.console .c-v-stored .c-meta{display:block;order:3;flex-basis:100%}
+  html.console .c-m0{display:none}
+  html.console :is(.c-m1,.c-m2){display:block;padding-bottom:12px}
+  html.console .c-filter{flex:1;width:auto;max-width:200px;height:44px}
+  html.console .c-filter input{font-size:16px}
+  html.console .c-status{height:auto;padding:10px 16px}
+  html.console .c-board{padding:0 16px 8px}
+  html.console .c-chips{margin:0 -16px}
+  html.console .c-chip{justify-content:center;height:52px;padding:0;border-left:0}
+  html.console .c-who{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  html.console .c-av{width:34px;height:34px}
+  html.console .c-wall{display:block;margin-top:20px}
+  html.console .c-cells{--c-g:1.5px;--c-s:calc((100cqw - 37.5px)/26);grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(26,var(--c-s));grid-template-rows:none;grid-auto-rows:var(--c-s)}
+  html.console .c-c{border-radius:1px}
+  html.console .c-c.on{outline-offset:1px;box-shadow:0 0 0 1px var(--bg2)}
+  html.console .c-lab{margin:6px 0 14px}
+  html.console .c-routes{display:none}
+  html.console .c-read{display:block}
+  html.console .c-say{padding:18px 16px}
+  html.console .c-sent{min-height:81px;font-size:21px;line-height:27px}
+  html.console .c-next{height:44px;padding:0 14px}
+  html.console .c-trace{grid-template-columns:1fr 1fr;padding:12px 16px 16px;border-top:1px solid var(--line);border-left:0}
+  html.console .c-ppl :is(th,td):nth-child(n+4){display:none}
+  html.console .c-ppl :is(td,th):first-child{padding-left:16px}
+  html.console .c-ppl :is(td,th){padding-right:16px}
+  html.console .c-ppl .c-r+:is(th,td){padding-left:0}
+  html.console .c-gauge{display:none}
+  html.console .c-seats{flex-wrap:wrap;height:auto;padding:16px;gap:14px 16px}
+  html.console .c-seatrow{grid-template-columns:repeat(25,minmax(0,1fr));order:3;width:100%}
+  html.console .c-seatrow i{width:auto;aspect-ratio:1}
+  html.console .c-lanes{--c-nm:60px;--c-rt:16px;height:330px}
+  html.console .c-lane>b{padding-left:16px}
+  html.console .c-full{display:none}
+  html.console .c-ini{display:inline}
+  html.console .c-ticks .c-skip{display:none}
+  html.console .c-log th:first-child{width:84px}
+  html.console .c-log th:nth-child(2){width:30%}
+  html.console .c-log th:nth-child(3){width:22%}
+  html.console .c-log td{height:44px;padding:8px 8px 8px 0;overflow-wrap:break-word}
+  html.console .c-log td:first-child{padding-left:16px}
+  html.console .c-say1{padding:22px 16px 0;font-size:23px;line-height:29px}
+  html.console .c-chart{--c-top:56px;height:260px;padding:20px 16px 0}
+  html.console .c-fill b{font-size:36px;line-height:36px}
+  html.console .c-figs li{padding:14px 12px 16px}
+  html.console .c-figs b{font-size:28px;line-height:32px}
 }
 @media (max-width:495px){
   html.console .c-store .c-rows10{display:none}
   html.console .c-store .c-rows15{display:block}
+}
+@media (max-width:359px){html.console .c-sent{min-height:108px}}
+@media (min-width:760px) and (max-width:769px),(min-width:1101px) and (max-width:1129px){html.console .c-sent{font-size:21px;line-height:27px}}
+@media (prefers-reduced-motion:reduce){
+  html.console *,html.console *::before,html.console *::after{transition:none!important;animation:none!important}
 }
