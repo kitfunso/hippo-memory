@@ -160,6 +160,8 @@ function main() {
     if (slug === 'teams' && /<script\b[^>]*challenges\.cloudflare\.com\/turnstile/i.test(html)) fail(`${slug}: Turnstile loads from a static tag. Fix: load it from the pilot script after the fragment is cleared, never from a tag.`);
     if (TEST_SITEKEY.test(html) && process.env.ALLOW_TEST_SITEKEY !== '1') fail(`${slug}: the pilot form uses the Turnstile test key. Fix: set enterprise.turnstileSiteKey to the real site key.`);
   }
+  const redirects = existsSync(join(DIST, '_redirects')) ? readFileSync(join(DIST, '_redirects'), 'utf8') : '';
+  if (!/^\/sitemap\.xml \/sitemap-index\.xml 301$/m.test(redirects) || !existsSync(join(DIST, 'sitemap-index.xml'))) fail('/sitemap.xml no longer redirects to sitemap-index.xml, so crawlers holding the old URL get a 404. Fix: keep the rule in public/_redirects.');
   const hexes = designHexes();
   unusedHexes(hexes).forEach((h) => fail(`DESIGN.md: ${h} is in the front matter but nowhere in src/ or scripts/. Fix: correct DESIGN.md or the code.`));
   staleCards(pages);
