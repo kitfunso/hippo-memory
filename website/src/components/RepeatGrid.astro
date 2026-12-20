@@ -3,11 +3,14 @@
 // Not RepeatMistakes.astro: that one draws light Tailwind bars for /benchmarks.
 import { repeatMistakes } from '../content/site';
 
+interface Bar { rate: number | string; lead: boolean; grid: string; seed: number; spoken: string }
 interface Props {
   class?: string;
+  bars?: ReadonlyArray<Bar>;
+  cost?: string;
 }
-const { class: className } = Astro.props;
-const bars = repeatMistakes.bars;
+// The cost line belongs to round 3, the default data.
+const { class: className, bars = repeatMistakes.bars, cost = bars === repeatMistakes.bars ? '1.006' : undefined } = Astro.props;
 const aria = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${b.rate}`).join(', ')}`;
 ---
 
@@ -17,7 +20,7 @@ const aria = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${
       <div class:list={['g', b.lead && 'hp']}><div class="g-h"><span>{b.grid}</span><b>{b.rate}</b></div><div class="cells" data-n={b.rate} data-seed={b.seed}></div></div>
     ))}
   </div>
-  <figcaption class="wf-foot"><span class="lg"><i class="r"></i>repeated</span><span class="lg"><i class="c"></i>clean</span><span class="cost">Cost with hippo: <b>1.006</b> times, the same</span></figcaption>
+  <figcaption class="wf-foot"><span class="lg"><i class="r"></i>repeated</span><span class="lg"><i class="c"></i>clean</span>{cost && <span class="cost">Cost with hippo: <b>{cost}</b> times, the same</span>}</figcaption>
 </figure>
 
 <script>
@@ -27,7 +30,7 @@ const aria = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${
 
   // Repeats are red, shuffled with a fixed seed.
   cells.forEach((el) => {
-    const nRep = Number(el.dataset.n), r = rng(Number(el.dataset.seed));
+    const nRep = Math.round(Number(el.dataset.n)), r = rng(Number(el.dataset.seed));
     const idx = Array.from({ length: 100 }, (_, i) => i);
     for (let i = 99; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
     const on = new Set(idx.slice(0, nRep)), rank = new Map(idx.map((v, k) => [v, k] as const));

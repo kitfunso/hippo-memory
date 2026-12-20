@@ -65,6 +65,12 @@ Built-in memoryN
 Built-in plus hippoN
 repeatedcleanCost with hippo: N times, the same
 Measured in real Claude Code sessions on N repositories.
+Round N: Claude Sonnet N
+With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N). Result (opens in new tab)
+Built-in memoryN
+Perfect rulesN
+HippoN
+repeatedclean
 Public memory tests
 Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.
 Simple Detailed
