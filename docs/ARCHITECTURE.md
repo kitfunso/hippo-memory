@@ -627,6 +627,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 
 ### benchmarks/a1/p99-recall.ts
 - CI gate (wave 1020h): the checks job runs the 1k store, 5 rounds of 200 queries, and fails when the fastest round's p99 is 40 ms or more. Six CI runs on ubuntu-latest (2026-10-21) gave a fastest-round p99 of 5.7 to 9.3 ms, and no round passed 14.3 ms. Three runs on a Windows 11 box with other test lanes running gave 14.3, 17.2 and 26.9 ms. 40 ms is about 4 times the slowest CI result and 1.5 times the slowest loaded Windows result, so a slow runner passes and a recall that does several times the work fails. The 10k run stays manual.
+- On the lander (2026-12-20), the step runs alone after the other legs, and its 15-minute job clock starts when that wait ends. When the PR measures 40 ms or more, the lander times base and then the PR again, back to back, and fails the leg only when the PR is more than 25% slower than base; a base just as slow means box load.
 
 ### src/domain/objects/decisions.ts
 - module header: E2 decision first-class object (docs/plans/2026-05-28-e2-decision-object.md).
