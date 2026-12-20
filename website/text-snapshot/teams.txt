@@ -5,35 +5,90 @@ Enterprise
 Docs
 GitHub
 Install
-Try hippo with your team for N days, free.
+See what your team's agents remember, and who taught them
 The team edition runs on your own servers and is open for a free N-day pilot.
-Start a free N-day pilot Security policy (opens in new tab)
-N Repeat mistakes per N chances
-AI-PsychosisBench (opens in new tab): N real coding tasks with built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run.
-No memoryN
-Built-in memoryN
-Built-in plus hippoN
-repeatedcleanCost with hippo: N times, the same
-Measured in real Claude Code sessions on N repositories.
-N What you can run today
-The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. Slack and GitHub connectors bring in what your team has already written down.
-N What the team edition adds
-Developers sign in with company SSO. Admins see who uses hippo and what it stores. A results page compares sessions with hippo against sessions without it. Everything runs on one server of your own.
-N How the pilot works
-N · Sign up
-Work email, company and developer count. The key arrives by email.
-N · Your agent installs it
-Paste the prompt from the email into Claude Code on a Linux VM. It checks the signed release, sets up sign-in and starts the server. Each laptop gets one package and one command.
-N · Read your results
-A fifth of sessions run without hippo. Your results page compares cost per session, repeat errors per N sessions and cost per PR.
-N Try it on your own repositories for N days
-Your memories and your results stay on your servers.
+Start a free N-day pilot Views What's stored Tom corrects his agent once, and the team's other agents recall the correction.
+People People sign in with your company account, and your directory groups set their roles.
+Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
+Results Compare sessions with hippo and without it, on your own code.
+Repeat mistakes fall from N to N in every N chances
+We ran N real coding tasks with the agent's built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run. The cost stayed the same, at N times. Read the test (opens in new tab)
+N repeat mistakes per N chances with no memory
+N with the agent's built-in memory
+N with built-in memory and hippo
+Your security team decides who gets in and what they can write
+Example data Company sign-in
+People use the account they already have, over OIDC, and you assign who gets in.
+Identity provider Entra ID Okta Keycloak AuthN
+Directory sync
+hippo follows your directory over SCIM, so people who leave lose their access.
+Follow our directory Added when you keep the team edition
+Roles
+Your directory groups set who's an admin, editor or viewer.
+admin hippo-admins
+editor payments-engineers
+web-engineers
+viewer hippo-viewers
+Project limits
+An admin ties a person or a key to a list of projects, and hippo refuses writes anywhere else.
+payments-api
+web-checkout
+data-pipeline
+mobile-app
+infra
+The key for ci: payments-api can write to N of N projects.
+Expiring keys
+CI jobs and pods sign in with the identity token their platform signs.
+days per key keys per person minutes for a CI key
+SIEM export
+Audit events go to the security tool you choose.
+Send audit events Added when you keep the team edition
+Your memories stay on your server
+Your laptops Each one masks secrets, email addresses and home folder paths before it sends anything, and keeps no memories.
+proxy Caddy with your certificate, on port N
+hippo Runs its own search model inside the image
+store hippo.db or your own Postgres
+worker Tidies the memory and builds the search index each night
+Your identity provider Sends its public signing keys
+By default, one outbound call crosses the edge of your network The licence check works offline too.
+Us We have no access to your server
+Example data
+How the N days run
+Example data Day N
+Sign up The key arrives by email.
+Your agent installs it Paste the prompt from the email into Claude Code on a Linux VM, then run one command on each laptop.
+Reading licence.txt
+Downloading N release files
+cosign verify-blob, Verified OK (N of N)
+sso setup entra --tenant-name acme, done
+store init --holdout N done
+docker compose up -d, proxy, hippo, worker running
+curl https://hippo.acme.example/health, ok
+Laptop package ready: install-hippo.sh, install-hippo.psN
+Day N
+Your team works, and one session in five runs without hippo.
+Day N
+Day N
+Day N
+Day N
+Day N
+Read your results One page compares repeat errors, cost per session and cost per PR.
+N repeat errors per N sessions with hippo
+N without hippo
+One click in our email adds N more days.
+N
+Start a free N-day pilot
 Work email Company Developers in the pilot (N to N; a tested result needs N) I accept the pilot terms (opens in new tab).
-Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.
 Need longer? One click in our email adds N days.
 We keep your email and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
 Send my pilot key
-N Questions
+What you need
+Claude Code
+Linux VM with Docker, N vCPU, N GB RAM and N GB disk
+DNS name with its certificate
+Entra ID or Okta
+Node.js N or later on each laptop
+Questions
 Where do our memories live?
 Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
 What do we need?
@@ -42,4 +97,6 @@ What happens after N days?
 One click in our email adds N days. After the pilot ends, the team features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
 Can my agent fill in the form?
 Yes. Give it this link with each value percent-encoded: hippo-memory.com/teams/#email=…&company=…&seats=…. You tick the terms and send it.
+Can we check the release ourselves?
+Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our security policy (opens in new tab) is public.
 hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso

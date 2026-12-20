@@ -19,8 +19,9 @@ const US_UK = JSON.parse(readFileSync(join(SITE, 'scripts', 'us-uk.json'), 'utf8
 const KEEP = ['MIT License', 'Recursive Summarization'];
 const PRICE = /[£$€]\s?[\dN]|per developer|a developer a month/i;
 const TEST_SITEKEY = /[123]x0{20}(AA|AB|BB|FF)/;
-// The text snapshot masks numbers, so the grid's rates, seeds and aria-label are pinned here (home and /teams share RepeatGrid).
+// The text snapshot masks numbers, so the home grid's rates, seeds and aria-label are pinned here (RepeatGrid), and the /teams proof strip's below.
 const GRID_MARKS = ['data-n="84" data-seed="11"', 'data-n="26" data-seed="29"', 'data-n="12" data-seed="47"', 'aria-label="Repeat mistakes per 100 chances: no memory 84, built-in memory 26, built-in memory plus hippo 12"'];
+const TEAMS_MARKS = ['data-tall="84"', 'data-tall="26"', 'data-tall="12"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances'];
 /** @type {string[]} */
 const fails = [];
 
@@ -156,7 +157,8 @@ function main() {
     if (/gbrain/i.test(html)) fail(`${slug}: the page names gbrain. Fix: take it out; gbrain never goes on the site (owner rule, 18 Nov 2026).`);
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);
     if (slug === 'teams' && PRICE.test(visibleText(html))) fail(`${slug}: the page shows a price. Fix: take it out; no price goes on the site until the enterprise items ship (owner rule, 13 Dec 2026).`);
-    if (slug === 'home' || slug === 'teams') GRID_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the repeat grid lost ${m}. Fix: restore the rate, seed or aria-label in RepeatGrid or its caller.`));
+    if (slug === 'home') GRID_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the repeat grid lost ${m}. Fix: restore the rate, seed or aria-label in RepeatGrid or its caller.`));
+    if (slug === 'teams') TEAMS_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the proof strip lost ${m}. Fix: restore the tall count, seed or aria-label in teams.astro (rates come from repeatMistakes.bars).`));
     if (slug === 'teams' && /<script\b[^>]*challenges\.cloudflare\.com\/turnstile/i.test(html)) fail(`${slug}: Turnstile loads from a static tag. Fix: load it from the pilot script after the fragment is cleared, never from a tag.`);
     if (TEST_SITEKEY.test(html) && process.env.ALLOW_TEST_SITEKEY !== '1') fail(`${slug}: the pilot form uses the Turnstile test key. Fix: set enterprise.turnstileSiteKey to the real site key.`);
   }
